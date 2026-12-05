@@ -35,7 +35,7 @@ function upkeepElsewhere() {
   throw new Error("account: the Vault keys' upkeep runs in AccountFeature, with its system context.");
 }
 
-/** The items a page of the Vault shows (Settings → Vault, Show more for the next). */
+/** The items a page of the Vault shows (Settings → Vault, Show more for the next), and the most read by their ids at once. */
 const VAULT_PAGE = 50;
 
 /** Text as ILIKE matches it as written: its own wildcards (and the escape) match themselves. */
@@ -187,6 +187,27 @@ export function createAccountService({
   async function vaultItem(itemId, options) {
     const found = await recordIn(itemId, options);
     return found ? toItem(found) : null;
+  }
+
+  /**
+   * Several items of the home's Vault as the Vault shows them, by their ids (a chat's Vault cards, D-263, one read for a
+   * page of cards): `ids` as the address gives them, item numbers separated by commas, at most VAULT_PAGE. Answers
+   * `{ items }` newest first, only the home's: an id that isn't one of its items (gone, or another home's) is left out,
+   * as the single read answers 404 for it. One statement however many ids.
+   * @param {unknown} ids
+   * @param {object} options
+   */
+  async function vaultItemsById(ids, options) {
+    const listed = String(ids ?? "").split(",").map((id) => id.trim());
+    if (!listed.length || listed.some((id) => !/^[1-9]\d{0,17}$/u.test(id))) {
+      throw new AccountError(400, "Name the Vault items by their numbers, separated by commas.", { code: "account_vault_ids_invalid" });
+    }
+    const wanted = [...new Set(listed)];
+    if (wanted.length > VAULT_PAGE) {
+      throw new AccountError(400, `Ask for at most ${VAULT_PAGE} Vault items at a time.`, { code: "account_vault_ids_too_many", params: { most: VAULT_PAGE } });
+    }
+    const records = await vaultItems.queryAll({ filters: { id: wanted }, sort: ["-id"] }, inHome(options));
+    return { items: records.map(toItem) };
   }
 
   /** An item's record in the home, or the 404 that says it's gone. */
@@ -341,6 +362,7 @@ export function createAccountService({
     runsThisCopy,
     vault,
     vaultItem,
+    vaultItemsById,
     revealVaultItem,
     addVaultItem,
     updateVaultItem,

@@ -5,6 +5,7 @@ import { buildDraftTools } from "../../packages/bots/src/server/draftTools.js";
 import { HIDDEN_CODE, HIDDEN_LINK, SECRETS_HIDDEN } from "../../packages/bots/src/server/signInSecrets.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 
 // D-111/D-112: every mailbox in the home is everyone's bots' to use, but a sign-in code or link stays with the person who
 // connected the mailbox. search_email, read_email, forwards (signInSecrets.test.js) and new mail (mailArrivedTool.test.js)
@@ -32,7 +33,7 @@ function fakeGmail(context) {
   const original = globalThis.fetch;
   const headers = [{ name: "From", value: "Google <no-reply@accounts.google.com>" }, { name: "To", value: "x@example.org" }, { name: "Subject", value: SUBJECT }];
   const message = { id: "m1", threadId: "t1", snippet: `${SUBJECT}. Don't share it.`, payload: { mimeType: "text/plain", headers, body: { data: Buffer.from(TEXT).toString("base64url") } } };
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = withGmailBatches(async (url) => {
     const address = String(url);
     const body = address.includes("/threads/")
       ? { id: "t1", messages: [message] }
@@ -42,7 +43,7 @@ function fakeGmail(context) {
           ? { id: "d1", message }
           : message;
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
 }
 

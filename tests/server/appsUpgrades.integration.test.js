@@ -3,7 +3,7 @@ import test from "node:test";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { withTemplateState } from "../../packages/apps/src/server/templateFollow.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
@@ -303,6 +303,8 @@ test("the compare counts the records of 1 table and of 5 in the same statements"
 });
 
 test("an upgrade's queries are as many for 500 records as for 5", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const counted = async (slug, count) => {
     const lab = await labHome(context, slug);
     const api = await lab.capability.anyapi.instanceFor(lab.workspaceId);

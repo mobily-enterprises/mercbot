@@ -319,11 +319,20 @@ after its name, and the timeline says "<Name> is asleep. @<Name> to wake it up."
 first message that calls no bot after the bot they were talking with fell asleep (`withAsleepNotes`; again only after
 it wakes and sleeps again).
 
+## Implementation map
+
+- `records/chatRepository.js` `chatReaders`: everyone who can open a chat, with their role in the home (the readers a
+  bot's tool calls and watches pass to the apps' data gate), in one statement: the home's active memberships, kept to the
+  chat's people still in the home for a chat of its own people (`whereExists` over `chat_people`), so a private chat of
+  2 reads 2 rows at a home of 1,000 members. `roleIn` and `isHomeMember` are one read of the person's own membership
+  (`membershipIn`), and `managersIn` the home's owners and admins in one statement (`managersOf`).
+
 ## Proved by
 
 - `tests/server/chatMembers.integration.test.js`
 - `tests/server/chatSections.integration.test.js`
 - `tests/server/botsQueryCounts.integration.test.js`
+- `tests/server/homeMemberReads.integration.test.js`
 - `tests/server/sharedTuckedAway.integration.test.js`
 - `tests/server/rooms.integration.test.js`
 - `tests/server/chatVisibility.integration.test.js`

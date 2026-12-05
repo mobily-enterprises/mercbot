@@ -172,6 +172,28 @@ after it, the ones already handed out at that very time left out), Sedna's feed 
 with nothing (Sedna: at its newest events). A position the provider forgot answers `expired: true` with a fresh one.
 `more` says another read now has more. A provider never sends: drafts are the only way out.
 
+**Requests at any size** (Data pass, 2026-12-06). Reading or sorting many messages costs a few requests, never one a
+message:
+- **Gmail** (`googleApi.js` `batchGet`, `batchCalls`, `BATCH_MOST`): the messages a read found (new mail's summaries,
+  search, recent mail, the drafts list) are read in one request to Gmail's batch endpoint for every 50, each part
+  answered as its own; the bin and its undo (`trash`, `untrash`) go the same way. Other sorting changes the labels of up
+  to 1,000 messages in one `batchModify` (`googleApps.js` `organiseEmails`).
+- **Outlook** (`graphApi.js` `graphBatch`, `microsoftApps.js` `organiseEmails`): moving, flags and read marks go through
+  Graph's `$batch`, 20 calls a request; a label reads the messages' categories in one batch and writes them in another.
+  Graph's own call, refusal and address check (`call`, `graphUrl`) live in `graphApi.js` too.
+- **The Request pace counts each call a batch carries** (D-96, amended 2026-12-06): `appRequests.js` `fetchFor` takes
+  `init.turns` (a whole number, 1 unless given, never sent to the app), and a batch of 40 takes 40 turns, as Google and
+  Microsoft count each part against the account's quota; so after a big batch the account's next request may wait, or
+  answer busy, for its share.
+- **An Email account** (`imapApps.js`): a conversation is one fetch of its messages' envelopes and structures, then one
+  fetch of their text parts for each part number among them (`readMany`); a move on a server without UIDPLUS, and a
+  label's undo, find the messages by one search of their Message-IDs OR'd together for every 50 (`uidsByMessageId`,
+  `SEARCH_MOST`), never a search a message.
+- **Sedna's recent mail** keeps the person's place in the feed by a claim (`feedPositions.js` `keepFeedPosition` with
+  `after`, D-15): it is kept only while the place is still the one the read started from, so two asks at once on two
+  servers never hand the same mail twice; the one that loses reads again from the winner's place, and after 3 tries says
+  "Another reply is reading this person's recent mail just now: ask again in a moment."
+
 ## Adding a provider
 
 1. Its module in `packages/bots/src/server`, answering the functions above for the layer it serves, with its tests

@@ -11,6 +11,8 @@ import { layerAsk, layerRecords } from "./layerAccess.js";
 
 
 const hasTable = (tables, key) => tables.some((table) => !table.obsolete && table.key === key);
+/** The most linked calendars, and books, the bots' line names: one read's; past them it says there are more. */
+const SAID_ROWS = 100;
 /** The most of a calendar's or book's name, or its account's, the bots' line says. */
 const SAID_MOST = 80;
 /**
@@ -37,15 +39,20 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
   const system = (options) => ({ options, actor: { type: "system", id: null, name: "Layers" }, via: { kind: "layer" } });
 
   /**
-   * The bots' line about the home's linked calendars and address books, or "" when none is linked: two reads at most,
-   * one a layer whose tables the home has.
+   * The bots' line about the home's linked calendars and address books, or "" when none is linked: a read a layer whose
+   * tables the home has, and one of a single row past a full one.
    * @param {object} options the call's
    */
   async function stateLine(options) {
     const tables = await registry.loadTables(options);
     const rec = layerRecords(gate, system(options), tables);
-    const named = (rows) => rows.map((row) => `${said(row.name)} (${said(row.account)})`);
-    const linkedTo = async (key, names) => (hasTable(tables, key) ? rec("list", key, { ...linkedWhere(names), limit: 100 }) : []);
+    // A full read says there are more when one more is there (a read past it, of one row), never reading as all of them.
+    const named = (rows) => [...rows.slice(0, SAID_ROWS).map((row) => `${said(row.name)} (${said(row.account)})`), ...(rows.length > SAID_ROWS ? ["and more"] : [])];
+    const linkedTo = async (key, names) => {
+      if (!hasTable(tables, key)) return [];
+      const rows = await rec("list", key, { ...linkedWhere(names), limit: SAID_ROWS });
+      return rows.length < SAID_ROWS ? rows : [...rows, ...await rec("list", key, { ...linkedWhere(names), limit: 1, page: SAID_ROWS + 1 })];
+    };
     const calendars = await linkedTo("calendars", LINKED);
     const books = await linkedTo("address_books", LINKED_BOOKS);
     if (!calendars.length && !books.length) return "";

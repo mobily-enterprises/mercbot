@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
-// Settings → Mercbot account, while the person approves the link on the hub: the copy checks every 3 seconds for up to
+// Settings → Mercbot account, while the person approves the link on the hub: the copy checks every 7 seconds for up to
 // 15 minutes. The link route is a stand-in whose link is never approved.
 const hub = vi.hoisted(() => ({ checks: 0 }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({

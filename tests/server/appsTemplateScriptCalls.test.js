@@ -70,22 +70,27 @@ test("Study's put_away_lessons reads the same for 2 lessons put away as for 20, 
   const many = await run("study", "put_away_lessons", { input: { changes: changesOf(20) }, records: putAwayLessons(20, 3) });
   assert.deepEqual([few.value, many.value], [{ progress: 6 }, { progress: 60 }]);
   assert.equal(many.reads, few.reads);
-  // Its writes are the rows it puts away: each lesson's progress, then the lessons.
-  assert.deepEqual(writesOf(many), { "markObsolete study_progress": 60, "markObsolete study_lessons": 20 });
+  // Its writes are the rows it puts away, 100 a call: each lesson's progress, then the lessons.
+  assert.deepEqual(writesOf(many), { "markObsoleteMany study_progress": 1, "markObsoleteMany study_lessons": 1 });
+  assert.deepEqual(many.writes.map((call) => call.id.length), [60, 20]);
 });
 
 test("Study's put_away_lessons puts away all 25 lessons put away at once, with each one's progress", async () => {
   const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 3) });
   assert.deepEqual(result.value, { progress: 75 });
-  assert.deepEqual(writesOf(result), { "markObsolete study_progress": 75, "markObsolete study_lessons": 25 });
+  assert.deepEqual(writesOf(result), { "markObsoleteMany study_progress": 1, "markObsoleteMany study_lessons": 1 });
+  assert.deepEqual(result.writes.map((call) => call.id.length), [75, 25]);
 });
 
 test("Study's put_away_lessons puts away the lessons its run's 200 record calls allow, and says how many are left", async () => {
   // 25 lessons with 10 people's progress each: a lesson costs 11 writes, so 17 fit beside the run's 4 reads (191 calls).
   const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 10) });
   assert.deepEqual(result.value, { progress: 170, left: 8, note: "8 lessons put away keep their progress for now: put_away_rest puts it away within 15 minutes." });
-  assert.deepEqual(writesOf(result), { "markObsolete study_progress": 170, "markObsolete study_lessons": 17 });
-  assert.equal(result.calls.length, 191);
+  assert.deepEqual(writesOf(result), { "markObsoleteMany study_progress": 2, "markObsoleteMany study_lessons": 1 });
+  assert.deepEqual(result.writes.map((call) => call.id.length), [100, 70, 17]);
+  // 4 reads and 3 calls putting away 187 records, each record counting as a call: 191 of the run's 200.
+  assert.equal(result.calls.length, 7);
+  assert.equal(result.calls.reduce((sum, call) => sum + (Array.isArray(call.id) ? call.id.length : 1), 0), 191);
 });
 
 /** `count` books whose file was just added. */
@@ -127,7 +132,7 @@ test("Study's put_away_lessons puts away every progress in the lesson put away, 
   records.study_lessons[1].status = "Put away";
   const result = await run("study", "put_away_lessons", { input: { changes: [{ action: "update", changed: ["status"], record: { id: "2" } }] }, records });
   assert.deepEqual(result.value, { progress: 5 });
-  assert.deepEqual(result.writes.filter((call) => call.table === "study_progress").map((call) => call.id), ["121", "122", "123", "124", "125"]);
+  assert.deepEqual(result.writes.filter((call) => call.table === "study_progress").map((call) => call.id).flat(), ["121", "122", "123", "124", "125"]);
 });
 
 /** A learner's course of `lessons` lessons with 4 questions each, `done` of them done, and `courses` other courses. */

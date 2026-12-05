@@ -636,6 +636,24 @@ test("a bot only types a password the person gave it, and sign-in clicks never w
   assert.equal(asked, 0, "signing in didn't ask for approval");
 });
 
+// Whether the person gave a password in the chat is asked of the database for one matching message (turnRepository.js
+// `textHas`), never read from their newest 50: one given 60 messages back is still theirs to type.
+test("a password the person gave 60 messages back is still typed; one never given is refused", async (context) => {
+  const { knex, parts, as, userId, bot, seat } = await setup(context);
+  const acted = [];
+  const computer = { act: async (_botId, instruction) => { acted.push(instruction); return { success: true, message: "", url: "", title: "", screenshot: "s" }; }, screenshot: async () => "s" };
+  const run = buildTools(turnDoubles({ records: parts.records, call: as(userId), approvals: { decide: async () => "allow" }, computer, seat }));
+  const said = (text) => ({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_user_id: userId, kind: "text", role: "user", body: { text } });
+  await knex("messages").insert(said("My password is Early-Given-31"));
+  await knex("messages").insert(Array.from({ length: 60 }, (_, index) => said(`Later message ${index + 1}`)));
+  await run.tools.useWebPage.execute({ instruction: "Type Early-Given-31 into the Password field", final: false });
+  const refused = await run.tools.useWebPage.execute({ instruction: "Type Never-Given-77 into the Password field", final: false });
+  assert.deepEqual([acted, refused.error], [
+    ["Type Early-Given-31 into the Password field"],
+    "Only type a password the person gave you in this chat. Use sign_in_with_saved_login, then ask_for_login, instead."
+  ]);
+});
+
 // D-187: a web step waiting for the person's yes keeps the computer awake on its page, as a hand-over does, so the step
 // runs on the page it was asked for.
 test("a reply that asks to approve a web step holds its computer awake", async (context) => {

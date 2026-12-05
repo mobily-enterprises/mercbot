@@ -7,6 +7,7 @@ import { createPractices } from "../../packages/apps/src/server/practice.js";
 import { createRegistry } from "../../packages/apps/src/server/registry.js";
 import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
 import { membersOn, startApps } from "./appsFeatures.mjs";
+import { moduleClock } from "./moduleClock.mjs";
 import { connectTestDatabase } from "./testDatabase.mjs";
 
 const { tenantOf } = anyapiTestables;
@@ -16,6 +17,15 @@ const QUIET = Object.freeze({ publish: async () => {}, subscribe: () => () => {}
 const NO_BOTS = Object.freeze({
   directory: Object.freeze({ listHomeBots: async () => [], findBot: async () => null })
 });
+
+/**
+ * Holds the apps registry's own clock for the test (moduleClock on registry.js, its Date.now() alone): a home's cached
+ * tables then never pass their 5 s of trust (registry.js TRUST_MS) while the test counts statements, as they can between
+ * a few and many on a busy machine, adding the reload's two reads to one count and not the other. A change still drops
+ * them at once. The server's own registry (home.apps) keeps its real TRUST_MS; `advance(ms)` moves its clock on.
+ * @param {import("node:test").TestContext} context
+ */
+export const holdRegistryClock = (context) => moduleClock(context, "packages/apps/src/server/registry.js", { dates: true });
 
 /**
  * A new home for one apps test, with the apps features started on the test database (startApps): the database's

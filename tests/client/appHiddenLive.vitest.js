@@ -48,6 +48,34 @@ describe("a kept-open app hidden behind another", () => {
     view.unmount();
   });
 
+  // Coming back to the tab fires both the window's focus and the page's visibilitychange: the screen reads everything
+  // again once for the two (one request a query, not two), and again when it comes back another time.
+  it("reads everything once as the person comes back to the tab, though both focus and visibilitychange say so", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", class {
+      addEventListener() {}
+      removeEventListener() {}
+      close() {}
+    });
+    // Loaded with the page's own globals; the window and the page as the part listens to them, stood in after.
+    const { useLiveData } = await import("../../src/components/apps/useLiveData.js");
+    const heard = {};
+    const listen = (type, handler) => { (heard[type] ||= []).push(handler); };
+    vi.stubGlobal("window", { addEventListener: listen, removeEventListener() {} });
+    vi.stubGlobal("document", { hidden: false, addEventListener: listen, removeEventListener() {} });
+    const reads = [];
+    const screen = { reloadChanged: (tables) => reads.push(tables), loadAll: () => reads.push("all") };
+    const view = bareMount(defineComponent({ setup: () => (useLiveData(screen), () => null) }));
+    await streamsOpened();
+    const comeBack = () => ["visibilitychange", "focus"].forEach((type) => heard[type].forEach((handler) => handler()));
+    comeBack();
+    expect(reads).toEqual(["all"]);
+    await vi.advanceTimersByTimeAsync(60000);
+    comeBack();
+    expect(reads).toEqual(["all", "all"]);
+    view.unmount();
+  });
+
   it("is told by the page whether it shows: as it says it's ready, and as the app on show changes", async () => {
     let hear = null;
     vi.stubGlobal("window", { location: { origin: ORIGIN }, addEventListener: (_type, handler) => { hear = handler; }, removeEventListener() {} });

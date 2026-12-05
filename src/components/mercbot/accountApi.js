@@ -94,6 +94,46 @@ function asPush(overview) {
   };
 }
 
+// The Vault cards shown together read their items together (D-263, Data pass): the ids asked for in the same moment
+// (before the page's next microtask) go in one GET /vault?ids= for each 50, the most the route answers at a time. The
+// route leaves out an id that isn't one of the home's items any more, so that card's item is null (gone); a failed
+// read fails each card in it, which asks again alone on Try again. accountApi holds the page's one reader.
+const VAULT_IDS_AT_ONCE = 50;
+const ITEM_NUMBER = /^[1-9]\d{0,17}$/u;
+
+function vaultItemReader() {
+  // Each home's Vault path, then each id asked, then the cards waiting for it.
+  const asked = new Map();
+
+  function readAsked() {
+    const homes = [...asked];
+    asked.clear();
+    for (const [vault, waiting] of homes) {
+      const ids = [...waiting.keys()];
+      for (let at = 0; at < ids.length; at += VAULT_IDS_AT_ONCE) {
+        const some = ids.slice(at, at + VAULT_IDS_AT_ONCE);
+        client.request(`${vault}?ids=${some.join(",")}`).then((answer) => {
+          const found = new Map((answer?.items || []).map((item) => [String(item.id), item]));
+          for (const id of some) for (const card of waiting.get(id)) card.resolve(found.get(id) || null);
+        }, (error) => {
+          for (const id of some) for (const card of waiting.get(id)) card.reject(error);
+        });
+      }
+    }
+  }
+
+  return (itemId) => {
+    const id = String(itemId);
+    if (!ITEM_NUMBER.test(id)) return Promise.resolve(null);
+    const vault = homePath("/vault");
+    if (!asked.size) queueMicrotask(readAsked);
+    if (!asked.has(vault)) asked.set(vault, new Map());
+    const waiting = asked.get(vault);
+    if (!waiting.has(id)) waiting.set(id, []);
+    return new Promise((resolve, reject) => waiting.get(id).push({ resolve, reject }));
+  };
+}
+
 const readPush = async () => asPush(await client.request("/api/push"));
 
 export const accountApi = {
@@ -137,9 +177,9 @@ export const accountApi = {
     form.append("photo", photo, "photo.jpg");
     return client.request(homePath("/vault/read-photo"), { method: "POST", body: form });
   },
-  // One item (a chat's Vault card), an item changed in place by the home's owners and admins, and an item's hidden values
-  // for anyone in the home (Show), D-263.
-  vaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`)),
+  // One item as a chat's Vault card shows it, or null once it's gone (read with the other cards', vaultItemReader), an item
+  // changed in place by the home's owners and admins, and an item's hidden values for anyone in the home (Show), D-263.
+  vaultItem: vaultItemReader(),
   updateVaultItem: (itemId, data) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`), { method: "PATCH", body: { data } }),
   revealVaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}/reveal`), { method: "POST", body: {} }),
   deleteVaultItem: (itemId) => client.request(homePath(`/vault/${encodeURIComponent(itemId)}`), { method: "DELETE" }),

@@ -101,6 +101,11 @@ export function registrationKey(plugin) {
   return `${plugin.id}@${createHash("sha256").update(plain(plugin.mcp.url)).digest("hex").slice(0, 24)}`;
 }
 
+/** The search entries connector_apps' owns entry adds: `pluginIds`, the registrations kept under any of these keys. */
+export const CONNECTOR_APP_FILTERS = Object.freeze({
+  pluginIds: { type: "array", actualField: "pluginId", filterOperator: "in", items: { type: "string" } }
+});
+
 /** The app a registration key is of. */
 const appOfKey = (key) => String(key).split("@")[0];
 
@@ -813,36 +818,44 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * Every connector app's actions as last stored, by app: `{ id, name, reads }`. An app each person reaches at their own
    * address (D-265) has a registration for each address: its actions for a home are the first of the home's own
    * registrations, at the addresses of `accounts` (the home's), that listed any, never another home's; none for an app
-   * the home has no account of. One row an app, read in the one statement with every other app's one registration.
+   * the home has no account of. One row an app, read by its key in the one statement with every other app's one
+   * registration.
    * @param {object} options
    * @param {Array<{ pluginId: string, address?: string | null }>} [accounts] the home's accounts
    */
   async function storedTools(options, accounts = []) {
+    // Each app reached at one address keeps its one registration under its id (registrationKey).
+    const plainKeys = catalogue.filter((entry) => entry.mcp && !entry.mcp.address).map(registrationKey);
     const homeKeys = new Map();
     for (const account of accounts) {
       const plugin = catalogue.find((entry) => entry.id === account.pluginId);
       if (!plugin?.mcp?.address || !account.address) continue;
       homeKeys.set(plugin.id, [...new Set([...(homeKeys.get(plugin.id) || []), registrationKey(atAddress(plugin, account.address))])]);
     }
-    const rows = await storedRegistrations(connectorApps, homeKeys, options);
+    const rows = await storedRegistrations(connectorApps, { plainKeys, homeKeys }, options);
     return new Map(rows.map((row) => [appOfKey(row.pluginId), row.tools || []]));
   }
 
   /**
    * Forgets the registrations at the addresses of `removed` accounts that no account, in any home, uses any more (`inUse`,
-   * D-265): a new account there registers again. An app reached at one address keeps its one registration.
+   * D-265): a new account there registers again. An app reached at one address keeps its one registration. One read and
+   * one delete however many were removed; an address written with its last slash or without is one workspace, with one
+   * registration (registrationKey), so an account at either keeps it.
    * @param {Array<{ pluginId: string, address?: string | null }>} removed
-   * @param {(pluginId: string, address: string, options: object) => Promise<boolean>} inUse
+   * @param {(pluginIds: string[], addresses: string[], options: object) => Promise<Array<{ pluginId: string, address: string }>>} inUse
    */
   async function forgetUnused(removed, inUse, options) {
-    const pairs = new Map();
+    const plugins = new Map(catalogue.filter((entry) => entry.mcp?.address).map((entry) => [entry.id, entry]));
+    const keyOf = (pluginId, address) => registrationKey(atAddress(plugins.get(pluginId), address));
+    const gone = new Map();
     for (const account of removed) {
-      const plugin = catalogue.find((entry) => entry.id === account.pluginId);
-      if (plugin?.mcp?.address && account.address) pairs.set(`${plugin.id} ${account.address}`, atAddress(plugin, account.address));
+      if (plugins.has(account.pluginId) && account.address) gone.set(keyOf(account.pluginId, account.address), account);
     }
-    for (const plugin of pairs.values()) {
-      if (!(await inUse(plugin.id, plugin.mcp.url, options))) await forget(plugin, options);
-    }
+    if (!gone.size) return;
+    const spellings = [...gone.values()].flatMap((account) => [plain(account.address), `${plain(account.address)}/`]);
+    const used = await inUse([...new Set([...gone.values()].map((account) => account.pluginId))], [...new Set(spellings)], options);
+    for (const row of used) gone.delete(keyOf(row.pluginId, row.address));
+    if (gone.size) await connectorApps.deleteWhere({ pluginIds: [...gone.keys()] }, passedOn(options));
   }
 
   return Object.freeze({

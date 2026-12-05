@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { appsHome, appsParts, holdRegistryClock } from "../support/appsHome.mjs";
 import { plansDuring, queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { newId } from "../../packages/apps/src/server/registry.js";
@@ -202,6 +202,8 @@ test("the home's Scripts tab never reads a removed app's scripts or their runs",
 });
 
 test("the home's Data tab counts 4 tables' records and 30 tables' with the same statements, each its live and own ones", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const h = await appsHome(context, { slug: "apps-counts-tables" });
   const ben = String((await h.knex("users").orderBy("id").offset(1).first()).id);
   await h.knex("workspace_memberships").insert([

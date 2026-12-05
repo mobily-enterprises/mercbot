@@ -129,15 +129,16 @@ export function createAppRequests({ turns, systemContext, now = Date.now, sleep 
 
   /**
    * Takes the account's next turn, by the pace's spacing: how long to wait for it, in ms. A turn further off than a
-   * caller waits is not taken: the app is busy for it, for that many seconds.
+   * caller waits is not taken: the app is busy for it, for that many seconds. A request carrying `weight` calls (an app's
+   * batch) takes that many turns: the next request is spaced after all of them.
    */
-  function take(accountId, { burst, everyMs }) {
+  function take(accountId, { burst, everyMs }, weight = 1) {
     return withTurn(accountId, async (row, txOptions) => {
       const at = now();
       const next = new Date(row.nextAt).getTime() || at;
       const sendAt = Math.max(at, next - (burst - 1) * everyMs);
       if (sendAt - at > WAIT_MAX_MS) return { busy: Math.ceil((sendAt - at) / 1000) };
-      await turns.patch(String(accountId), { nextAt: new Date(Math.max(next, at) + everyMs).toISOString() }, { ...txOptions, returning: "none" });
+      await turns.patch(String(accountId), { nextAt: new Date(Math.max(next, at) + everyMs * weight).toISOString() }, { ...txOptions, returning: "none" });
       return { waitMs: sendAt - at };
     });
   }
@@ -156,7 +157,8 @@ export function createAppRequests({ turns, systemContext, now = Date.now, sleep 
    * as the app asks; one asking for WAIT_OUT_MAX_S or less is waited out once (the app did nothing, so trying again is
    * safe), else, and when it's busy again, an AppBusyError. A 503 to a change is the exception: the app may have made it,
    * so the requests are held off and the answer is the caller's, never sent again. Any other answer is the caller's, as
-   * fetch gives it.
+   * fetch gives it. `init.turns` (a whole number, 1 unless given) is how many of the app's calls one request carries, such
+   * as Gmail's batch of a page's messages: it takes that many turns, as the app counts each call (D-96), and isn't sent.
    * @param {{ id: string, pace?: string | null }} account
    * @param {{ name: string, limits?: { requests?: number, seconds?: number } } | null} plugin
    * @param {typeof fetch} [via] how the app is reached: fetch, or the general connector's publicFetch
@@ -165,16 +167,18 @@ export function createAppRequests({ turns, systemContext, now = Date.now, sleep 
   function fetchFor(account, plugin, via = (...args) => globalThis.fetch(...args)) {
     const app = plugin?.name || "The app";
     const spaced = spacing(plugin?.limits, paceOf(account));
-    const inTurn = async () => {
-      const turn = await take(account.id, spaced);
+    const inTurn = async (weight) => {
+      const turn = await take(account.id, spaced, weight);
       if (turn.busy) throw new AppBusyError(app, turn.busy);
       if (turn.waitMs > 0) await sleep(turn.waitMs);
     };
-    return async (url, init) => {
-      const change = !["GET", "HEAD"].includes(String(init?.method || "GET").toUpperCase());
+    return async (url, given) => {
+      const { turns: calls, ...init } = given || {};
+      const weight = Math.max(1, Math.floor(Number(calls) || 1));
+      const change = !["GET", "HEAD"].includes(String(init.method || "GET").toUpperCase());
       for (let attempt = 0; ; attempt += 1) {
-        await inTurn();
-        const response = await via(url, init);
+        await inTurn(weight);
+        const response = await via(url, given ? init : undefined);
         const seconds = await busyFor(response);
         if (seconds === null) return response;
         await holdOff(account.id, spaced, seconds);

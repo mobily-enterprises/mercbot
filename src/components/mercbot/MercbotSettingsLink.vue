@@ -34,7 +34,10 @@ async function load() {
 
 // While the person approves on the hub, check every few seconds for up to 15 minutes, one check at a time: a tick while
 // the hub is still answering the last one is skipped, so two answers never both say it's linked. After 15 minutes it
-// stops and says so.
+// stops and says so. Each check calls the hub, and its route takes ten a minute from one address (OUTSIDE_CALLS,
+// packages/integrations registerRoutes.js): one every CHECK_EVERY ms stays under it, and a check refused for its pace
+// (another tab checking too) waits for the next one.
+const CHECK_EVERY = 7000;
 function waitForApproval() {
   clearInterval(poll);
   const started = Date.now();
@@ -56,12 +59,13 @@ function waitForApproval() {
         emit("notify", "This copy is now linked");
       }
     } catch (error) {
+      if (error?.status === 429) return;
       clearInterval(poll);
       problem.value = saidByServer(error, "The link didn't go through. Try again.");
     } finally {
       checking = false;
     }
-  }, 3000);
+  }, CHECK_EVERY);
 }
 
 /**

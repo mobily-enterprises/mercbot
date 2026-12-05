@@ -4,18 +4,19 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 // show.
 
 /**
- * Every other app's one registration and, of each app reached at people's own addresses (D-265), the first of a home's
- * own registrations that listed its actions (`homeKeys`: by app, the registration keys of the addresses the home's
- * accounts are at), as `{ pluginId, tools }` in id order: one statement whatever the number of registrations, each such
- * app's first found by the table's own order. Another home's registrations are never read: an app with no key of the
- * home's has no row.
+ * The one registration of each app reached at one address (`plainKeys`: the catalogue's, each kept under the app's id)
+ * and, of each app reached at people's own addresses (D-265), the first of a home's own registrations that listed its
+ * actions (`homeKeys`: by app, the registration keys of the addresses the home's accounts are at), as `{ pluginId, tools }`
+ * in id order: one statement whatever the number of registrations, each found by its key (connector_apps_plugin_id_unique)
+ * and each address app's first by the table's own order. Another home's registrations, and any app's no longer in the
+ * catalogue, are never read: an app with no key of the home's has no row.
  * @param {any} connectorApps the connector_apps handle
- * @param {Map<string, string[]>} homeKeys
+ * @param {{ plainKeys: string[], homeKeys: Map<string, string[]> }} keys
  * @param {object} options
  * @returns {Promise<Array<{ pluginId: string, tools: Array<object> }>>}
  */
 // Knex: report - one row an app, each address app's by a subquery that stops at its first match (connector_apps_pkey)
-export async function storedRegistrations(connectorApps, homeKeys, options) {
+export async function storedRegistrations(connectorApps, { plainKeys, homeKeys }, options) {
   const column = (field, alias = "stored") => connectorApps.column(field, alias);
   const firsts = [];
   for (const [index, keys] of [...homeKeys.values()].entries()) {
@@ -30,8 +31,9 @@ export async function storedRegistrations(connectorApps, homeKeys, options) {
   const { query } = await connectorApps.scopedQuery({ alias: "stored" }, passedOn(options));
   return query
     .where((stored) => {
-      stored.whereNot(column("pluginId"), "like", "%@%");
-      for (const first of firsts) stored.orWhereIn(column("id"), first);
+      stored.whereIn(column("pluginId"), plainKeys);
+      // `id = (first)`, each run once before the read: an `in (…)` would be checked against every row instead.
+      for (const first of firsts) stored.orWhere(column("id"), first);
     })
     .orderBy(column("id"))
     .select({ pluginId: column("pluginId"), tools: column("tools") });

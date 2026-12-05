@@ -75,3 +75,35 @@ test("a connected account's status and sign-in state are ones Connect apps knows
   assert.equal(await refusedBy(knex, "plugin_accounts", { ...account, status: "connected", sign_in_state: "failed" }), null);
   assert.equal(await refusedBy(knex, "plugin_accounts", { ...account, status: "needs-auth", sign_in_state: "started" }), null);
 });
+
+test("a try of a typed password is a Test or a save: any other is refused by the database", async (context) => {
+  // No person sends these: credentials.js takeTry writes them itself, so a refusal here is a bug's.
+  const { knex, ownerId, homeId } = await setup(context);
+  const [account] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: ownerId, plugin_id: "email", name: "" }).returning("id");
+  const tried = { workspace_id: homeId, account_id: account.id, user_id: ownerId };
+  assert.equal(await refusedBy(knex, "credential_tests", { ...tried, what: "guess" }), "ck_credential_tests_what");
+  assert.equal(await refusedBy(knex, "credential_tests", { ...tried, what: "save" }), null);
+  assert.equal(await refusedBy(knex, "credential_tests", tried), null, "a Test, as rows made before people were counted are");
+});
+
+test("an account's watches and tries go with the account, and a person's tries with the person", async (context) => {
+  const { knex, cleanup, ownerId, homeId } = await setup(context);
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const [other] = await knex("users")
+    .insert({ auth_provider: "test", auth_provider_user_sid: `ack-o-${stamp}`, email: `ack-o-${stamp}@example.com`, username: `acko${stamp}`, display_name: "Otto" })
+    .returning("id");
+  cleanup.after(() => knex("users").where({ id: other.id }).del());
+  const [account] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: ownerId, plugin_id: "vibe64", name: "" }).returning("id");
+  const [kept] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: ownerId, plugin_id: "email", name: "" }).returning("id");
+  await knex("connector_watches").insert({ workspace_id: homeId, account_id: account.id, input: { condition: "question" } });
+  await knex("credential_tests").insert([
+    { workspace_id: homeId, account_id: account.id, user_id: ownerId },
+    { workspace_id: homeId, account_id: kept.id, user_id: other.id, what: "save" },
+    { workspace_id: homeId, account_id: kept.id, user_id: ownerId }
+  ]);
+  await knex("plugin_accounts").where({ id: account.id }).del();
+  assert.deepEqual(await knex("connector_watches").where({ account_id: account.id }).pluck("id"), [], "the account's watches went with it");
+  assert.deepEqual(await knex("credential_tests").where({ account_id: account.id }).pluck("id"), [], "and its tries");
+  await knex("users").where({ id: other.id }).del();
+  assert.deepEqual(await knex("credential_tests").where({ account_id: kept.id }).pluck("user_id").then((ids) => ids.map(String)), [ownerId], "a person's tries went with them");
+});

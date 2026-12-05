@@ -7,20 +7,34 @@ import { addCalendarEvent, bodyText, calendarEvents, readEmail, searchEmail, sen
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import * as github from "../../packages/bots/src/server/githubApps.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
 
 // Bots' Google Calendar and Gmail calls (D-31), and Outlook's, OneDrive's and GitHub's, against a stand-in for their APIs,
 // each with the account's key and its own paced fetch (appKey.mjs, D-96).
 /**
  * The network as the apps' stand-in: each request is answered `[status, body, headers]` by the first of `routes` whose
- * pattern is in its address (404 when none is), and kept, as `{ url, method, body, auth }`, in the list answered.
+ * pattern is in its address (404 when none is), and kept, as `{ url, method, body, auth }`, in the list answered. A
+ * Gmail batch (gmailBatch.mjs) is kept as itself, then each of its reads as Gmail's address with `batched: true`.
  */
 function fakeApis(context, routes) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null, auth: options.headers?.authorization });
+  const answer = (url) => {
     const match = Object.entries(routes).find(([pattern]) => String(url).includes(pattern));
-    const [status, body, headers = {}] = match ? match[1] : [404, { error: { message: "not found" } }];
+    return match ? match[1] : [404, { error: { message: "not found" } }];
+  };
+  globalThis.fetch = async (url, options = {}) => {
+    const auth = options.headers?.authorization;
+    if (String(url) === GMAIL_BATCH) {
+      calls.push({ url: String(url), method: options.method || "GET", body: null, auth });
+      return gmailBatch(options, (path) => {
+        const read = `https://gmail.googleapis.com${path}`;
+        calls.push({ url: read, method: "GET", body: null, auth, batched: true });
+        return answer(read);
+      });
+    }
+    calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null, auth });
+    const [status, body, headers = {}] = answer(url);
     return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   };
   context.after(() => { globalThis.fetch = original; });
@@ -859,4 +873,64 @@ test("Outlook's new mail since a position: oldest first by time, those already h
   const same = await microsoft.mailArrived(key, { position: "2026-12-04T10:00:00.000Z|a1", pageSize: 1 });
   assert.deepEqual([same.messages.map((message) => message.id), same.position], [["a2"], "2026-12-04T10:00:00.000Z|a1,a2"]);
   await assert.rejects(microsoft.mailArrived(key, { position: "yesterday" }), { message: "That isn't a position a mail read answered: start again with none." });
+});
+
+// A page of new mail reads its messages' summaries in one batch request (googleApi.js `batchGet`), never one request for
+// each: as many requests to Gmail, and turns of the account's Request pace (D-96), for 40 messages as for 2.
+test("Gmail's new mail asks Google as often for 40 messages as for 2", async (context) => {
+  const asked = async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `m${index + 1}`);
+    const calls = fakeApis(context, {
+      "/history?": [200, { history: ids.map((id) => ({ messagesAdded: [{ message: { id, labelIds: ["INBOX"] } }] })), historyId: "900" }],
+      "/messages/": [200, { threadId: "t", internalDate: "1764842400000", snippet: "", labelIds: ["INBOX"], payload: { headers: [{ name: "Subject", value: "Order" }] } }]
+    });
+    const key = appKey(`key-${count}`);
+    const read = await google.mailArrived(key, { position: "500", pageSize: 50 });
+    return [read.messages.length, read.messages.at(-1).id, key.sent, calls.filter((call) => call.batched).length];
+  };
+  assert.deepEqual(await asked(2), [2, "m2", 2, 2]);
+  assert.deepEqual(await asked(40), [40, "m40", 2, 40]);
+});
+
+// Outlook's new mail is one request whatever the position holds: the ids already handed out at its time are asked again
+// with the page ($top grows by them), never read one at a time.
+test("Outlook's new mail asks Graph once for a position holding 40 ids at its time, as for 2", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 4, 11) });
+  const at = (id) => ({ id, conversationId: "c", subject: id, receivedDateTime: "2026-12-04T10:00:00Z", bodyPreview: "", isRead: false, from: { emailAddress: { name: "Kim", address: "kim@example.com" } }, toRecipients: [] });
+  const asked = async (count) => {
+    const seen = Array.from({ length: count }, (_, index) => `s${index}`);
+    const calls = fakeApis(context, { "/mailFolders/inbox/messages": [200, { value: [...seen, "n1"].map(at) }] });
+    const key = appKey(`outlook-${count}`);
+    const read = await microsoft.mailArrived(key, { position: `2026-12-04T10:00:00.000Z|${seen.join(",")}`, pageSize: 25 });
+    return [read.messages.map((message) => message.id), key.sent, new URL(calls.at(-1).url).searchParams.get("$top")];
+  };
+  assert.deepEqual(await asked(2), [["n1"], 1, "28"]);
+  assert.deepEqual(await asked(40), [["n1"], 1, "66"]);
+});
+
+// A search's, a recent read's and the drafts list's messages are read in one batch request (googleApi.js `batchGet`),
+// never one request for each: as many requests to Gmail for a full page (10 messages) as for 2.
+test("Gmail's search, recent mail and drafts list ask Google as often for a full page as for 2", async (context) => {
+  const routes = {
+    "/messages?": [200, { messages: [] }],
+    "/drafts?": [200, { drafts: [] }],
+    "/messages/": [200, { internalDate: "1764842400000", labelIds: [], payload: { headers: [{ name: "Subject", value: "Order" }] } }],
+    "/drafts/": [200, { message: { payload: { headers: [{ name: "Subject", value: "Draft" }] } } }]
+  };
+  const calls = fakeApis(context, routes);
+  const asked = async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => ({ id: `m${index + 1}` }));
+    routes["/messages?"] = [200, { messages: ids }];
+    routes["/drafts?"] = [200, { drafts: ids }];
+    const counts = [];
+    for (const read of [(key) => searchEmail(key, "from:kim"), (key) => google.recentEmails(key, new Date(Date.UTC(2025, 0, 1))), (key) => google.listDrafts(key)]) {
+      const key = appKey(`k-${count}-${counts.length}`);
+      const found = await read(key);
+      counts.push([found.length, found.at(-1).id, found.at(-1).subject, key.sent]);
+    }
+    return counts;
+  };
+  assert.deepEqual(await asked(2), [[2, "m2", "Order", 2], [2, "m2", "Order", 2], [2, "m2", "Draft", 2]]);
+  assert.deepEqual(await asked(10), [[10, "m10", "Order", 2], [10, "m10", "Order", 2], [10, "m10", "Draft", 2]]);
+  assert.equal(calls.filter((call) => call.batched).length, 3 * (2 + 10), "every message was read, in its batch");
 });

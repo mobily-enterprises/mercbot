@@ -203,19 +203,44 @@ function personOrNull(options) {
  * Everyone who can open a chat (D-112), each `{ person, role }` with their role in the home: a public room's every
  * active member of the home, any other chat's own people who are still in it. What a bot in the chat writes, they all
  * read, so it uses only what every one of them may (a private table, D-138). Null for no chat (one the caller can't
- * read). One read of the home's members, and one of the chat's people for a chat of its own people.
+ * read). One statement answering the readers alone, without their profiles: a chat of its own people reads its people's
+ * memberships, never every member of the home.
  * @returns {Promise<Array<{ person: string, role: string }> | null>}
  */
+// Knex: report - the home's active memberships, of the chat's own people for a chat of its own, rooted at the
+// memberships' join source (uq_workspace_memberships_workspace_user leads with the home; the chat's people by
+// chat_people's conversation index)
 export async function chatReaders(chat, { memberships, chatPeople, homeOf }, options) {
   if (!chat) return null;
-  const members = await memberships.listActiveByWorkspaceId(homeOf(options), passedOn(options));
-  const own = chat.kind === "public" && !isDirect(chat)
-    ? null
-    : new Set((await chatPeople.queryAll({ filters: { conversationId: String(chat.id) }, fields: ["userId"] }, passedOn(options)))
-      .map((record) => String(record.userId)));
-  return members
-    .filter((member) => !own || own.has(String(member.userId)))
-    .map((member) => ({ person: String(member.userId), role: member.roleSid }));
+  const member = await memberships.joinSource(
+    { alias: "m", filters: { workspace: String(homeOf(options)), status: "active" }, columns: ["userId", "roleSid"] },
+    passedOn(options)
+  );
+  if (!(chat.kind === "public" && !isDirect(chat))) {
+    const seated = await chatPeople.joinSource({ alias: "p", filters: { conversationId: String(chat.id) } }, passedOn(options));
+    member.query.whereExists(seated.query.select(1).whereColumn(seated.column("userId"), member.column("userId")));
+  }
+  const rows = await member.query.select({ person: member.column("userId"), role: member.column("roleSid") });
+  return rows.map((row) => ({ person: String(row.person), role: String(row.role || "member").toLowerCase() }));
+}
+
+/**
+ * A home's active owners and admins (user ids), in one statement answering them alone, whatever the home's size: the
+ * memberships repository's lists read every member, with their profiles.
+ * @param {import("@jskit-ai/workspaces-core/server/types").WorkspaceMembershipsRepository} memberships workspaces.memberships
+ * @param {string} homeId
+ * @param {CallOptions} options
+ * @returns {Promise<string[]>}
+ */
+// Knex: report - the home's active memberships with an owner's or an admin's role, rooted at the memberships' join
+// source (uq_workspace_memberships_workspace_user leads with the home)
+async function managersOf(memberships, homeId, options) {
+  const managing = await memberships.joinSource(
+    { alias: "m", filters: { workspace: String(homeId), status: "active" }, columns: ["userId", "roleSid"] },
+    passedOn(options)
+  );
+  const rows = await managing.query.whereIn(managing.column("roleSid"), ["owner", "admin"]).select({ userId: managing.column("userId") });
+  return rows.map((row) => String(row.userId));
 }
 
 /**
@@ -279,25 +304,24 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return new Map(found.map((user) => [String(user.id), personName({ displayName: user.displayName || null, email: user.email || null }) || "Someone"]));
   }
 
-  /** Whether someone is an active member of the home. */
-  async function isHomeMember(userId, options) {
-    return Boolean(isId(userId) && await memberships.findActiveByWorkspaceIdAndUserId(homeOf(options), String(userId), passedOn(options)));
+  /** Someone's active membership of the home (one read, without their profile), or null. */
+  async function membershipIn(userId, options) {
+    if (!isId(userId)) return null;
+    const found = await memberships.findByWorkspaceIdAndUserId(homeOf(options), String(userId), passedOn(options));
+    return found?.status === "active" ? found : null;
   }
+
+  /** Whether someone is an active member of the home. */
+  const isHomeMember = async (userId, options) => Boolean(await membershipIn(userId, options));
 
   /** Every active member of the home, by id. */
   const everyoneIn = (options) => memberships.activeMemberIds(homeOf(options), passedOn(options));
 
   /** The home's owners and admins (user ids): whom an app's notice "to owners" reaches (D-137). */
-  async function managersIn(options) {
-    const members = await memberships.listActiveByWorkspaceId(homeOf(options), passedOn(options));
-    return members.filter((member) => ["owner", "admin"].includes(member.roleSid)).map((member) => String(member.userId));
-  }
+  const managersIn = (options) => managersOf(memberships, homeOf(options), options);
 
   /** Someone's role in the home ("owner", "admin", "member" or another the home gives), or null when they aren't in it. */
-  async function roleIn(userId, options) {
-    if (!isId(userId)) return null;
-    return (await memberships.findActiveByWorkspaceIdAndUserId(homeOf(options), String(userId), passedOn(options)))?.roleSid ?? null;
-  }
+  const roleIn = async (userId, options) => (await membershipIn(userId, options))?.roleSid ?? null;
 
   /**
    * The people in some chats, in the order they joined, by chat: one read for them all.

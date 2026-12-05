@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // An app's list pages past its first 100 records, sorts by a column the person picks and searches its text fields,
@@ -9,6 +9,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("app lists: pages, the person's sort, search within the screen's filter, the same reads on any page", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const home = await appsHome(context, { slug: "apps-lists" });
   const { knex, userId, options } = home;
   const { registry, gate, apps, runtime } = home.apps;

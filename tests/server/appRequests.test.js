@@ -218,3 +218,26 @@ test("a turn further off than a caller waits isn't taken: the app is busy for it
   await assert.rejects(fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 24, message: "Acme is busy: try again in 24 seconds. Nothing was done." });
   assert.deepEqual([sent.length, clock.now], [2, 0]);
 });
+
+// A request that carries several of the app's calls (Gmail's batch of a page's messages) takes as many turns as it holds,
+// as the app counts each against the account's limit: a batch of 40 spaces the next request as 40 single ones would,
+// and the app never sees `turns`.
+test("a batch of 40 calls takes 40 turns of the account's pace, and the next request waits for them", async () => {
+  // Gmail at Gentle: 15 at once, then one every 4 s; a turn more than 20 s off is the app busy for the caller.
+  const limits = { requests: 300, seconds: 60 };
+  assert.deepEqual(spacing(limits, "gentle"), { burst: 15, everyMs: 4000 });
+  const asked = [];
+  const { fetch, sent } = onClock((_url, init) => {
+    asked.push(init);
+    return ok();
+  }, { limits });
+  await fetch("https://app.example/batch", { method: "POST", body: "40 calls", turns: 40 });
+  assert.deepEqual(asked, [{ method: "POST", body: "40 calls" }], "the app gets the request without `turns`");
+  // The next turn is 40 steps on, 26 past the burst: 104 s away.
+  await assert.rejects(fetch("https://app.example/next"), { message: "Acme is busy: try again in 104 seconds. Nothing was done." });
+  assert.deepEqual(sent, [0]);
+  const one = onClock(ok, { limits });
+  await one.fetch("https://app.example/batch", { method: "POST" });
+  await one.fetch("https://app.example/next");
+  assert.deepEqual(one.sent, [0, 0], "a request of one call takes one turn, within the burst");
+});

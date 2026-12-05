@@ -107,8 +107,8 @@ export function useProviderConnect(providers) {
  * A part's reads of its layer (`ask(op, input)`, the runtime's calendars or addressBooks for the part's path): `available`
  * read with only the latest answer kept, so a read that ends after a later one changes nothing; a first read that fails
  * said as such (`failed`, with Try again), a later one leaving what's shown. And a linked calendar or book still being
- * read is read on a page at a time while the part is open, at most READ_ON_MOST pages a visit, the list read again after
- * each so its progress shows, stopping when another sync holds it; its switch stays free meanwhile. Back from connecting an account in another window, the
+ * read is read on a page at a time while the part is open, at most READ_ON_MOST pages a visit, each page's count shown on
+ * its row and the list read again once it stops (done, refused, held by another sync, or at its most); its switch stays free meanwhile. Back from connecting an account in another window, the
  * part reads again, once it has read. Called in the part's setup.
  * @param {(op: string, input?: object) => Promise<any>} ask
  * @param {import("vue").Ref<boolean>} live whether the app is live (a draft links nothing)
@@ -141,6 +141,18 @@ export function useLayerReads(ask, live) {
     }
   }
 
+  /**
+   * A read-on step's answer shown on its row: how many events or contacts are in (`total`), and whether a book is still
+   * being read, without asking for the whole list again (every provider's) for each page.
+   */
+  function showStep(id, step) {
+    const entries = answer.value?.calendars || answer.value?.books || [];
+    for (const entry of entries) {
+      if (String(entry.linked) !== String(id) || !entry.status || !Number.isFinite(step?.total)) continue;
+      if ("eventsIn" in entry.status) entry.status = { ...entry.status, eventsIn: step.total };
+      if ("contactsIn" in entry.status) entry.status = { ...entry.status, contactsIn: step.total, reading: !step.done };
+    }
+  }
   async function readOn(id) {
     if (!id || reading.value.has(id)) return;
     reading.value = new Set([...reading.value, id]);
@@ -148,10 +160,12 @@ export function useLayerReads(ask, live) {
       for (let page = 0; open && page < READ_ON_MOST; page += 1) {
         const step = await ask("sync", { id });
         if (!open) return;
-        await read();
         // Another sync holds it (`busy`, D-15: the schedule's turn, maybe on another server): it reads it on itself.
-        if (!step || step.done || step.problem || step.busy) return;
+        if (!step || step.done || step.problem || step.busy) break;
+        showStep(id, step);
       }
+      // The list read again once the reading stops: when it was last synced, and how it stands.
+      if (open) await read();
     } finally {
       reading.value = new Set([...reading.value].filter((entry) => entry !== id));
     }

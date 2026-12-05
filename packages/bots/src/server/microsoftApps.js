@@ -1,62 +1,10 @@
 import { ConnectedAppError, cappedBody, hasDotSegment, localTime, unlessBusy, zoned } from "./connectedApps.js";
 import { calendarIncomplete } from "./googleApps.js";
+import { GRAPH_ORIGIN, allDone, call, graphBatch, graphUrl } from "./graphApi.js";
 
 // Bots using the person's connected Microsoft account (D-31): Outlook mail, calendar and contacts,
 // and OneDrive, through Microsoft Graph. The same calls as googleApps.js, so tools treat both alike. Every request goes
-// through the account's own fetch (`key`, an AppKey), in its Request pace (D-96).
-
-const GRAPH = "https://graph.microsoft.com/v1.0/me";
-const GRAPH_ORIGIN = "https://graph.microsoft.com";
-
-/**
- * An address in Graph, refused when a segment of its path is "." or ".." (hasDotSegment), or when it is a whole address
- * of anywhere but Graph: a next page or a delta link comes back from an app's script or a bot as a page or sync token,
- * and the account's key goes with every request.
- * @param {string} url a path under /me, or an address Graph gave (its next page)
- */
-function graphUrl(url) {
-  if (hasDotSegment(url)) {
-    throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
-  }
-  if (!url.startsWith("/") && !url.startsWith("?")) {
-    let origin = "";
-    try {
-      origin = new URL(url).origin;
-    } catch {
-      origin = "";
-    }
-    if (origin !== GRAPH_ORIGIN) throw new ConnectedAppError("That isn't an address Microsoft gave: start again with none.");
-    return url;
-  }
-  return `${GRAPH}${url}`;
-}
-
-async function call(key, url, options = {}) {
-  const response = await key.fetch(graphUrl(url), {
-    ...options,
-    headers: { authorization: `Bearer ${key.token}`, "content-type": "application/json", ...options.headers },
-    signal: AbortSignal.timeout(30000)
-  });
-  const body = response.status === 202 || response.status === 204 ? {} : await response.json().catch(() => ({}));
-  if (response.status === 401) throw new ConnectedAppError("Microsoft refused: the connection may need signing in again in Connect apps.");
-  if (response.status === 403) {
-    throw new ConnectedAppError(
-      "This Microsoft account didn't allow this access when it was signed in, or its organisation blocks it. Ask the person to sign it in again in Connect apps and allow everything.",
-      {
-        person: "Microsoft refused: this account didn't allow it when it was signed in, or its organisation blocks it. Sign it in " +
-          "again in Connect apps and allow everything it asks, then try again."
-      }
-    );
-  }
-  // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
-  // for a caller that reads it (a delta link Graph forgot is 410).
-  if (!response.ok) {
-    const words = body.error?.message ||
-      (response.status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why.");
-    throw new ConnectedAppError(words, { status: response.status });
-  }
-  return body;
-}
+// through the account's own fetch (`key`, an AppKey), in its Request pace (D-96), by graphApi.js.
 
 /** A moment as Graph wants it: UTC, without an offset, with timeZone "UTC" beside it. */
 const utc = (local, timeZone) => new Date(zoned(local, timeZone)).toISOString().replace("Z", "");
@@ -750,6 +698,39 @@ export async function organiseEmail(key, id, { action, undo = false, label }) {
     const { categories = [] } = await call(key, `${url}?$select=categories`);
     const rest = categories.filter((category) => category.toLowerCase() !== String(label).toLowerCase());
     return patch({ categories: undo ? rest : [...rest, label] });
+  }
+  throw new ConnectedAppError(`Outlook can't ${action}.`);
+}
+
+/**
+ * Sorting several messages as organiseEmail sorts one, in one Graph `$batch` request for every 20 (graphBatch), never a
+ * request for each; a folder named is looked up once, and a label reads every message's categories in one batch, then
+ * changes them in another. Moving gives each message a new id, which is answered, in the order given.
+ * @param {import("./connectedApps.js").AppKey} key
+ * @param {string[]} ids
+ * @param {{ action: string, undo?: boolean, label?: string }} args
+ */
+export async function organiseEmails(key, ids, { action, undo = false, label }) {
+  const url = (id) => `/messages/${encodeURIComponent(id)}`;
+  const move = async (destinationId) => ({
+    ids: allDone(await graphBatch(key, ids.map((id) => ({ method: "POST", url: `${url(id)}/move`, body: { destinationId } })))).map((moved) => moved.id)
+  });
+  const patch = async (change) => {
+    allDone(await graphBatch(key, ids.map((id, index) => ({ method: "PATCH", url: url(id), body: typeof change === "function" ? change(index) : change }))));
+    return { ids: [...ids] };
+  };
+  if (action === "bin") return move(undo ? "inbox" : "deleteditems");
+  if (action === "archive") return move(undo ? "inbox" : "archive");
+  if (action === "spam") return move(undo ? "inbox" : "junkemail");
+  if (action === "mark_read") return patch({ isRead: !undo });
+  if (action === "star") return patch({ flag: { flagStatus: undo ? "notFlagged" : "flagged" } });
+  if (action === "move") return move(undo ? "inbox" : await folderId(key, label));
+  if (action === "label") {
+    const read = allDone(await graphBatch(key, ids.map((id) => ({ method: "GET", url: `${url(id)}?$select=categories` }))));
+    return patch((index) => {
+      const rest = (read[index].categories || []).filter((category) => category.toLowerCase() !== String(label).toLowerCase());
+      return { categories: undo ? rest : [...rest, label] };
+    });
   }
   throw new ConnectedAppError(`Outlook can't ${action}.`);
 }

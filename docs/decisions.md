@@ -2500,6 +2500,17 @@ gentle, with a setting per connection.
   message finds the colleague in one request (`filter[user.team]`). Sedna has no read of several messages by id, and its
   events name only the message, so opening the messages found is one request each, as before, now in turn.
 
+*Amended 2026-12-06 (the Data pass, the person's standing rule, recommended answer): **a batch takes a turn for each
+call it carries.** Gmail's batch endpoint (50 calls a request: the messages a search, recent mail, new mail or the
+drafts list found, and the bin) and Graph's `$batch` (20: Outlook's sorting, labels and flags) carry many calls in one
+request, and Google and Microsoft count each against the account's quota. `appRequests.js` `fetchFor` takes
+`init.turns` (a whole number, 1 unless given, never sent to the app) and moves the account's next turn on by that many
+spacings, so after a batch of 40 at Gentle the next request waits, or is busy, for its share. Before, a 40-message read
+was 41 requests and met busy on the way; now it is 2, and the pace's share stays exact (docs/providers.md, "Requests at
+any size"). Proved by `appRequests.test.js` ("a batch of 40 calls takes 40 turns of the account's pace, and the next
+request waits for them"), `googleApps.test.js` and `mailTools.test.js` ("sorting 40 emails asks Gmail and Outlook a
+request for each batch, never one for each email"), each seen failing first.*
+
 ## D-97 — A sign-in to an app is finished only in the browser that started it (2026-11-20)
 
 A security review of Mercbot's sign-ins to apps (Connect apps, D-31) found that the provider's callback finished a
@@ -5122,6 +5133,19 @@ yet, and the owner allowed generic improvements to Mercbot where it needed them.
 Proved by `appsStudy.integration.test.js` (the app end to end, with stand-ins for the model and the picture service),
 `appsDocs.integration.test.js` (docs.text), `appsCheck.test.js` (the part and the step), `appProgress.vitest.js`,
 `builderInstructions.test.js`, and the template tests.
+
+*Amended 2026-12-06 (the Data pass, the person's standing rule, recommended answer): **a job's writes that don't fit
+its 200 record calls wait for the next run, never fail it whole.** "Written again with a new quiz and starts fresh as
+New" still holds, but not always in the same run: in a course many people took, rewriting several lessons at once cost
+more than a job's 200 record calls (8 lessons at 20 people: 240), so the run failed and the lessons stayed Writing.
+`make_quiz` now takes the lessons whose writes fit and leaves the rest Writing, text kept, with their earlier quiz and
+everyone's progress in it still shown; a new job, `make_quiz_rest`, every 15 minutes, makes theirs the same way (its
+code a deliberate copy of `make_quiz`'s, since a job watches a table or runs on a timetable, never both), putting the
+progress away in the run that makes the new quiz. `build_course` counts a course's writes first and puts one that
+doesn't fit to Problem, to plan again; `put_away_book` takes the books whose parts fit and `put_away_rest` finishes the
+rest; `plan_course` and `build_course` read each table a hundred rows a read; `put_away_lessons` puts records away a
+hundred a call. Proved by `appsStudyCalendarScriptCalls.test.js` and `appsTemplateScriptCalls.test.js`, each seen
+failing first.*
 
 ## D-144 — An app may come with its own bot; live app screens; link choices from a list (2026-11-28)
 
@@ -8403,6 +8427,15 @@ Proved by `sednaTools.test.js` (the first ask, reading on, a week-old place, Sed
 beginning), `sednaCredentials.integration.test.js` (the place kept between asks in the database, other teams' mail left
 out) and `requestPace.integration.test.js`, and the departure by `integrationsQueryCounts.integration.test.js`.
 
+*Amended 2026-12-06 (the Data pass, D-15): **the person's place is kept by a claim.** Two asks at once on two
+servers both read from the same place and each kept its own, so the same mail was handed twice. `keepFeedPosition`
+now takes `after`, the place the read started from, and keeps the new one only while the row is still that
+(`onlyIf`; a first place made with `onConflict: ignore`); the ask that loses reads again from the winner's place, and
+after 3 tries says "Another reply is reading this person's recent mail just now: ask again in a moment."
+(`feedPositions.js`, `sednaTools.js` `recentMail`). Proved by `sednaRecentOnce.integration.test.js` ("two asks for
+recent mail at once, as on two servers, hand each new message once"; "two first asks at once make the person's place
+once, and the second reads on from it"), seen failing first.*
+
 ## D-226 — A copy built on Mercbot can add actions to a message, a person and a page (2026-12-03)
 
 Mercbot already lets a copy built on it add to its screens (`src/components/mercbot/extensions.js`): Settings sections,
@@ -9021,6 +9054,11 @@ address book; a script takes them as they are. Proved by `layerKeepers.test.js`,
 `providerIdPaths.test.js`, `outsideWordsMarked.test.js` and `calendarInfo.test.js` (contacts_info's names marked), each
 seen failing first.*
 
+*Amended 2026-12-06 (the Data pass): **a whole read puts gone contacts away a hundred a call.** A book that lost more
+than a hundred contacts failed every whole read for good; the contacts it no longer has are now put away a hundred a
+call, as a page's contacts come in. Proved by `contactsSync.test.js` ("a whole read that finds more than a hundred
+contacts gone puts every one away, a hundred a call"), seen failing first.*
+
 ## D-250 — The Calendar app on the calendar layer (2026-12-04)
 *Amends D-214, D-215, D-217 and D-219, which the calendar layer (D-246) now carries.*
 
@@ -9090,6 +9128,14 @@ old one keeps showing, and a link nothing read again is dropped at 5 minutes, so
 Proved by `tests/client/requestsStayOnServer.vitest.js`, `tests/client/outsideMarkup.vitest.js` (Copy image only from
 the app's server), `tests/client/phoneAppServer.vitest.js`, `tests/client/uploadFile.vitest.js` and
 `tests/client/phoneSignOut.vitest.js`, each seen failing first. One share's size is D-133's (amended the same day).
+
+*Amended 2026-12-06 (the Data pass, JSKIT 0.2.171, which Mercbot asked for): **the paths read in the same moment are
+signed together.** One link a path, again every 4 minutes, met auth-web's 60 a minute for `POST /api/session/link`, so a
+screen of more than 60 pictures left the rest blank. `serverAddress()` now gathers the paths asked in one moment and
+signs them with http-web's `signedUrls` (`POST /api/session/links`, a request per 100): 120 pictures are 2 requests, not
+120. The rest of the amendment of 2026-12-05 holds. Proved by `serverAddress.vitest.js` ("is asked for with the other
+paths read in the same moment: 3 pictures in one request, 120 in two") and `timelineRequests.vitest.js`, seen failing
+first.*
 
 ## D-252 — Layer tables: the home's events and contacts are kept by their layer, and its fields are locked (2026-12-04)
 *The owner, 4 Dec 2026: "we create a way so that the layers *automatically* sync up with a table... an app should 'know'
@@ -9203,6 +9249,15 @@ chosen calendar first and linked, refused there and nothing added), each failing
 chosen calendar at a UTC moment, answering its id); and every apps, calendar and contacts test file run once (1531 tests), which found two defects fixed here
 (a home without the calendar tables, and visitors).
 
+*Amended 2026-12-06 (the Data pass, the person's standing rule, recommended answer): **linked events changed
+together are read once and written together.** "For each … through the layer's `changeEvent`" now means each event
+still goes to its own calendar on its own, but the links, calendars and records the wrapper read are used as read, and
+what the providers took is written a hundred a call (`calendarSync.js` `changeEvents`, `layerWrites.js` `sendEvents`);
+the first refusal, or wait for a yes, stops the rest, those taken before it written. A bulk title change of 40 events
+cost the home 1,094 statements and now 30, as 3 do. Batching the providers' own calls (one request and one yes for
+many events) is the person's to decide, not built. Proved by `layerWriteCounts.integration.test.js` ("changing 40
+linked events at once costs the home the statements 3 do, each sent to Google once"), seen failing first.*
+
 ## D-254 — The platform keeps linked calendars and address books current; apps can nudge (2026-12-04)
 *The owner, 4 Dec 2026, on who runs the layers' sync: "Platform owns it, but app can nudge etc." Until now a linked
 calendar stayed current only while an app with the right jobs (the Calendar app's `take_notices` and `catch_up`) was
@@ -9282,6 +9337,25 @@ minutes, and it's asked again within the hour: no one is kept as the person who 
 on again links it as the person who does. Proved by `appsCalendarTemplate.integration.test.js` (an old Calendar's copy
 goes on the platform's schedule as no one's: no provider asked, both words exact, no event read), seen failing first.*
 
+*Amended 2026-12-06 (the Data pass, the person's standing rule, recommended answers):*
+- ***A whole read marks only the days it covers.** Reading a calendar again whole (its place forgotten) marks and
+  closes only the linked events within the days that read covers (Google's from 30 days back, Outlook's 30 days back to
+  2 years ahead; `calendarSync.js` `coveredWhere`, `markUnseen`, `closeUnseen`); an older linked event, which no whole
+  read brings again, is never marked or cancelled. Before, it was marked as not read again.*
+- ***A first link is claimed.** Two people (or a person and a bot) linking the same calendar or address book at once
+  both found it unlinked and made two, each read in whole. A link now first claims its provider, account and id (a
+  lease on the schedule, `linking:<sha256>`, `linkingOf`, `whileLinking`) before the home's rows are looked at, and lets
+  it go once the calendar or book is made or taken up; the second is refused, "This calendar is being linked by someone
+  else right now: try again in a moment." (an address book likewise). A link a script run makes is inside the run's
+  transaction, so one in the moment between the claim's release and the run's commit can still make a second (left:
+  rare).*
+- ***Catching up asks for the list once**: a part reading a book or calendar on shows each step's count on its row and
+  reads the providers' list again once when the reading stops (2 requests at 2 or 40 steps, was 41).*
+
+Proved by `calendarSync.test.js` ("a whole read marks and closes only the linked events within the days it covers,
+leaving older ones untouched"), `layerLinkRace.integration.test.js` (a calendar and an address book, two links at once:
+one made, read in once, the other told why) and `tests/client/appAddressBooks.vitest.js`, each seen failing first.
+
 ## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
 *The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
 contacts as the home's records, and a person should be able to link a calendar by asking, as easily as by picking.*
@@ -9317,6 +9391,11 @@ of its own. The names are then given inside the home's data marking (`dataOnly`,
 instructions), still on the one line, as the home's records are. Proved by `homeLayersStateLine.test.js` and
 `outsideWordsMarked.test.js` ("the state note's line about the home's linked calendars marks their names as the home's
 data, on one line"), seen failing first; `appsHomeLayers.integration.test.js` holds the exact line.*
+
+*Amended 2026-12-06 (the Data pass, the person's standing rule, recommended answer): **the line says "and more".**
+It names at most 100 linked calendars and 100 books, and read as complete past that; it now adds "and more" when a
+101st is there (`homeLayers.js` `SAID_ROWS`, one more row read). Proved by `homeLayersStateLine.test.js` ("the bots'
+line names a hundred linked calendars, and says there are more when there are"), seen failing first.*
 
 ## D-256 — Mail is an interface, never copied into the home (2026-12-04)
 *The owner, 4 Dec 2026, choosing between this, dropping mail from the calendars plan and the plan's shared mail tables:
@@ -9647,6 +9726,17 @@ once; keeper down, only the held-back reply posted), `onSite.test.js` (a login, 
 site's http page; a router's, a NAS's and localhost's still filled) and `resilience.integration.test.js` (a secure form
 on a public site's http page says so and is open again), each seen failing first.
 
+*Amended 2026-12-06 (the Data pass): **Vault cards shown together read their items together.** Each card read its
+item alone (`GET …/vault/:itemId`), so a page of 16 cards sent 16 requests. `GET …/vault?ids=12,15,40` answers up to 50
+of the home's items in one statement (`{ items }`, newest first; another home's or a gone id left out, as the single
+read 404s it; 400 `account_vault_ids_invalid` "Name the Vault items by their numbers, separated by commas." and
+`account_vault_ids_too_many` "Ask for at most 50 Vault items at a time."), and the cards on a page gather their ids
+into one request per 50 (`accountApi.js`); an id the answer leaves out shows as gone. Vault pages read the same rows
+however many items other homes hold (concurrent indexes on `vault_items (workspace_id, id)` and `(workspace_id, kind,
+id)`, `20270110140100_vault_items_home_id_index.cjs`). Proved by `vaultList.integration.test.js`,
+`vault.integration.test.js`, `tests/client/vaultCard.vitest.js` and `timelineRequests.vitest.js`, each seen failing
+first.*
+
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*
 
@@ -9772,3 +9862,22 @@ Proved by `connectorLimits.test.js` (8 MB refused and read whole at most; three 
 later 60 more), `vibe64Links.test.js` (a secret however deeply nested, in order), `vibe64Connector.integration.test.js` (a
 home's switches its own workspace's actions; one registration read an app at 5 other workspaces' as at 500),
 `outsideLinks.test.js` and `accountRefusals.integration.test.js`, each seen failing first.
+
+*Amended 2026-12-06 (the Data pass):*
+- ***Leases renewed together.** A server renews the leases of every stream it holds in one statement
+  (`accounts.js` `renewStreams`), the same at 5 streams as at 200 (was one each, 600 statements a minute at 200).*
+- ***A registration is the workspace's, whichever way its address is written.** Removing an account at `…/mcp` deleted
+  the registration another home's account at `…/mcp/` still used; whether another account still signs in at a removed
+  account's workspace now reads that workspace's accounts alone (`addressesInUse`, `ACCOUNT_FILTERS.addressIn`, a
+  concurrent partial index on `plugin_accounts.address`, `20270110140000_plugin_accounts_address_index.cjs`), with the
+  address written with its last slash or without, and a home's stored actions are read by their registrations' keys
+  (`storedRegistrations`).*
+- ***Connect apps' change answers carry no skills.** Every change (install, accounts, pace, switches) answers the apps
+  without the person's private skills, reading none (`integrations.changed`); the list's own read (`GET …/plugins`)
+  still carries them.*
+
+Proved by `vibe64Connector.integration.test.js` ("a server renews the leases of every stream it holds in as many
+statements for 5 streams as for 200", "a workspace's registration stays while an account in any home signs in at its
+address, written with its last slash or without", "finding whether other accounts still sign in at a removed account's
+workspace reads that workspace's accounts alone, at 5 other accounts as at 500", "a change in Connect apps answers the
+apps without the person's private skills, and reads none; the list's own read carries them"), each seen failing first.

@@ -157,9 +157,9 @@ export const MAIL_ACTIONS = {
         async run(context, args) {
           const entry = await mailbox(context, args.account);
           const app = MAIL[entry.pluginId];
-          // Gmail sorts them together (organiseEmails); Outlook moves each, and a move gives it a new id.
-          const ids = app.organiseEmails ? (await app.organiseEmails(entry.key, args.ids, args)).ids : [];
-          if (!app.organiseEmails) for (const id of args.ids) ids.push((await app.organiseEmail(entry.key, id, args)).id);
+          // Each app sorts them together (Gmail's batchModify and batch, Graph's $batch, IMAP's ranges), never a request
+          // for each; a move gives a message a new id, which is answered.
+          const { ids } = await app.organiseEmails(entry.key, args.ids, args);
           const said = sorted(args);
           return eventMessage(
             `${said}: ${emails(ids.length)}`,

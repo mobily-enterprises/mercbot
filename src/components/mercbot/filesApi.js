@@ -28,7 +28,9 @@ export const previewUrl = (botId, path, chat = undefined) => `${filesBase()}/pre
 // The file browser (D-47): one place's folders (a chat's, through a bot in it or alone; a bot's own; or, naming neither,
 // the home's), changing them, and the places themselves.
 export const filesApi = {
-  list: (botId, folder, chat) => client.request(`${filesBase()}?folder=${encodeURIComponent(folder)}${and(botId, chat)}`),
+  // One folder's listing; with `q` (Find), only the entries whose name has those letters, found in the whole folder.
+  list: (botId, folder, chat, q = "") =>
+    client.request(`${filesBase()}?folder=${encodeURIComponent(folder)}${q ? `&q=${encodeURIComponent(q)}` : ""}${and(botId, chat)}`),
   folders: (botId, chat) => client.request(`${filesBase()}/folders${first(botId, chat)}`),
   move: (botId, from, to, chat) => client.request(`${filesBase()}/move${first(botId, chat)}`, { method: "POST", body: { from, to } }),
   makeFolder: (botId, path, chat) => client.request(`${filesBase()}/folder${first(botId, chat)}`, { method: "POST", body: { path } }),

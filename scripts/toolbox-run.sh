@@ -24,6 +24,10 @@ toolbox_run() { # runsc state bundle rootfs
       local at=""
       [ -s "$rootfs/install.failed" ] && at=" at: $(head -c 300 "$rootfs/install.failed" | head -1)"
       rm -f "$rootfs/install.failed"
+      # Nothing written at all (no output, no failing command named) is what a full disk leaves: the room left says so.
+      if [ -z "$at" ] && [ ! -s "$bundle/install.log" ] && [ ! -s "$bundle/runsc.log" ]; then
+        at=", having written nothing ($(df -Pk "$rootfs" 2>/dev/null | awk 'NR == 2 { printf "%.1f GB", $4 / 1048576 }') free where it's built, a full disk writes nothing)"
+      fi
       tail -20 "$bundle/runsc.log" >&2
       printf '%s\n' "The toolbox's install failed inside its sandbox (status $status)$at; its output is above." >&2
     else

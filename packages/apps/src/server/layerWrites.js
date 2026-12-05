@@ -72,7 +72,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   /**
    * The values of each linked record among `changes` that change what the layer keeps: a whole record saved (the Data
    * tab's dialog sends every field) sends its calendar or book only what differs from what is kept here, in one read of
-   * the records. Answers a Map of id → those values by key.
+   * the records (a hundred a read). Answers `values`, a Map of id → those values by key, and `stored`, the records read.
    */
   async function changedValues(ctx, tables, table, changes, linkedIds) {
     const kept = layerTableOf(table.key);
@@ -83,12 +83,13 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
       const found = await rec("list", table.key, { where: "=id in params.ids", params: { ids: ids.slice(start, start + READ_MOST) } });
       for (const record of found) stored.set(String(record.id), record);
     }
-    return new Map(changes.filter((change) => linkedIds.has(String(change.id))).map(({ id, input }) => {
+    const values = new Map(changes.filter((change) => linkedIds.has(String(change.id))).map(({ id, input }) => {
       const before = stored.get(String(id)) || {};
-      const values = byKey(table, input);
-      const changing = Object.entries(values).filter(([key, value]) => kept.managed.includes(key) && !sameValue(before[key], value));
+      const given = byKey(table, input);
+      const changing = Object.entries(given).filter(([key, value]) => kept.managed.includes(key) && !sameValue(before[key], value));
       return [String(id), Object.fromEntries(changing)];
     }));
+    return { values, stored };
   }
 
   /**
@@ -136,7 +137,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     return new Set(kept.filter((source) => linked.has(String(source.address_book))).map((source) => String(source.contact)));
   }
 
-  /** The linked events among `ids`: a Map of event id → its link, in one read of links and one of calendars. */
+  /** The linked events among `ids`: a Map of event id → `{ link, calendar }`, in one read of links and one of calendars. */
   async function linkedEvents(ctx, tables, ids) {
     if (!usesLayer(tables)) return new Map();
     return findLinkedEvents(ctx, tables, ids).catch((error) => unreadable(error, new Map()));
@@ -151,8 +152,10 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const kept = links.filter((link) => link.external_id && link.calendar);
     const calendarIds = [...new Set(kept.map((link) => String(link.calendar)))];
     const calendars = calendarIds.length ? await rec("list", "calendars", { where: "=id in params.ids", params: { ids: calendarIds } }) : [];
-    const linked = new Set(calendars.filter((calendar) => LINKED.includes(calendar.provider)).map((calendar) => String(calendar.id)));
-    return new Map(kept.filter((link) => linked.has(String(link.calendar))).map((link) => [String(link.event), link]));
+    const byId = calendars.filter((calendar) => LINKED.includes(calendar.provider)).map((calendar) => [String(calendar.id), calendar]);
+    const linked = new Map(byId);
+    const ofLink = (link) => ({ link, calendar: linked.get(String(link.calendar)) });
+    return new Map(kept.filter((link) => linked.has(String(link.calendar))).map((link) => [String(link.event), ofLink(link)]));
   }
 
   /** A change's values by field key, whether it came by key or by field id. */
@@ -169,7 +172,9 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
 
   /**
    * The events among `changes` ({ id, input }) whose kept fields change, sent through the layer; answers each change's
-   * input without what the layer made (null when nothing is left for the gate).
+   * input without what the layer made (null when nothing is left for the gate). Their links, calendars and records are
+   * read once for them all; each is sent to its calendar on its own, and what the calendars took is written here
+   * together (the layer's changeEvents), never read again or written one at a time.
    */
   async function sendEvents(ctx, tables, table, changes, { asked = false } = {}) {
     const kept = layerTableOf(table.key);
@@ -180,12 +185,13 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const differs = asked ? null : await changedValues(ctx, tables, table, changes, new Set(linked.keys()));
     const layer = calendarLayer(ctx, tables);
     const left = [];
+    const sending = [];
     for (const { id, input } of changes) {
       if (!linked.has(String(id))) {
         left.push(input);
         continue;
       }
-      const values = differs ? differs.get(String(id)) : byKey(table, input);
+      const values = differs ? differs.values.get(String(id)) : byKey(table, input);
       if (values.status === "Cancelled") {
         const answer = await layer.removeEvent(String(id));
         if (!answer.removed) stopped(answer);
@@ -194,11 +200,16 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
       }
       const there = Object.fromEntries(CHANGED_THERE.filter((key) => Object.hasOwn(values, key)).map((key) => [key, values[key]]));
       if (Object.keys(there).length && values.status !== "Cancelled") {
-        const answer = await layer.changeEvent(String(id), there);
-        if (!answer.changed) stopped(answer);
+        const event = differs.stored.get(String(id));
+        if (!event) stopped({ notify: "That event is no longer here." });
+        sending.push({ event, ...linked.get(String(id)), input: there });
       }
       const rest = Object.fromEntries(Object.entries(byKey(table, input)).filter(([key]) => !kept.managed.includes(key)));
       left.push(Object.keys(rest).length ? rest : null);
+    }
+    if (sending.length) {
+      const answer = await layer.changeEvents(sending);
+      if (answer.notify) stopped(answer);
     }
     return left;
   }
@@ -221,7 +232,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
         continue;
       }
       const values = byKey(table, input);
-      const changing = differs.get(String(id));
+      const changing = differs.values.get(String(id));
       if (Object.keys(changing).length) {
         const answer = await layer.changeContact(String(id), changing);
         if (!answer.changed) stopped(answer);

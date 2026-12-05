@@ -197,9 +197,15 @@ export function buildSednaTools({
    */
   async function recentMail(access, person, entry, app, since) {
     const { connections } = app.integrations;
-    const saved = await connections.feedPosition(entry.id, app.call);
-    const read = await recentMessages(access, person, saved, { since });
-    await connections.keepFeedPosition(entry.id, read.position, app.call);
+    // A claim on the person's place (D-15): two asks at once, on two servers, both read from it, and only the one that
+    // keeps its new place hands the mail; the other reads again from there, so no mail is handed twice.
+    let read = null;
+    for (let attempt = 0; !read; attempt += 1) {
+      const saved = await connections.feedPosition(entry.id, app.call);
+      const found = await recentMessages(access, person, saved, { since });
+      if ((await connections.keepFeedPosition(entry.id, found.position, app.call, { after: saved })) !== false) read = found;
+      else if (attempt >= 2) throw new ConnectedAppError("Another reply is reading this person's recent mail just now: ask again in a moment.");
+    }
     const note = read.startedWatching
       ? `${read.wasWatching ? "It's over a week since this person last asked, so" : "This is the first time this person asks, so"} ` +
         "watching Sedna's new mail starts now: only mail from about now on shows here, and asking again later gives what " +

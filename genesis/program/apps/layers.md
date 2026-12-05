@@ -63,25 +63,40 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   one calendar or book chosen for them (`new_events`, `new_contacts`), else stay the home's own; they are checked by the
   gate's own `cleanRecord` (types, required fields) before the provider is asked (`checkedNew`), and made there and here
   while holding the link's lease (`apps_layer_busy` while a sync holds it). An app's rule that refuses the record runs
-  only after the provider took it. Contacts are never merged: one contact a source (`comes_from`, D-249), whose words
+  only after the provider took it. Many linked events changed together (`layerWrites.js` `sendEvents`, `calendarSync.js`
+  `changeEvents`) use the links, calendars and records already read once; each goes to its provider on its own, then
+  what the providers took is written here a hundred a call (events, then their versions), so the statements are the same
+  for 40 events as for 3; the first refused, or waiting for a yes, stops the rest, those taken before it written. Contacts are never merged: one contact a source (`comes_from`, D-249), whose words
   always start with the provider ("Google Contacts", "Outlook", "CardDAV").
 - Linking: linking a calendar or book again after unlinking takes up its old row ("This app", account and id kept,
-  `takenUp`) instead of bringing everything in twice. A provider's change saves the record here before its version, so
+  `takenUp`) instead of bringing everything in twice. A link first claims its provider, account and id (D-254, D-15:
+  `linkingOf`, `whileLinking`, a `layer_links` lease on the record id `linking:<sha256>`, which no record has), before
+  the home's rows are looked at, and lets it go and takes it off the schedule once the calendar or book is made or taken
+  up; two people linking the same one at once make one, and the second is refused: "This calendar is being linked by
+  someone else right now: try again in a moment." ("This address book …" likewise). A link made inside a script run's
+  transaction lets its claim go before the run commits, so a second link in that moment can still make a second one. A provider's change saves the record here before its version, so
   one the home refused is read again at the next sync.
 - One sync a link (D-15, `layerSchedule.js` `lease`; `layer_links.lease_until`/`lease_token`): every sync, whatever asks
   it (the schedule's turn, a part's Sync or read-on, an app's button, a bot's link) and on whichever server, claims the
   link's lease in one conditional statement on the database's clock (at most 5 minutes), else answers `busy` and reads
-  nothing; a part stops reading on when `busy`.
+  nothing; a part stops reading on when `busy`. Several syncs claiming a link not yet on the schedule at the same moment
+  make its row once, and one holds the lease.
 - A whole read (a link, a relink, an expired place) marks the links it may close as not read again yet, and at its end
-  cancels the events and puts away the contacts it didn't bring again: events only starting within the days the provider's whole read
-  covers, kept inside its ends (`WHOLE_READ`: Google from 29 days back, Outlook 29 back to 700 ahead); CalDAV and feeds
-  close by series.
+  cancels the events and puts away the contacts it didn't bring again: only the linked events starting within the days
+  the provider's whole read covers are marked and closed, the days in the query (`WHOLE_READ`: Google from 29 days back,
+  Outlook 29 back to 700 ahead; `coveredWhere`, `markUnseen`, `closeUnseen`), so older ones are never written over;
+  their links are read a hundred at a time and written together. Contacts gone are put away a hundred a call, so a book
+  that lost thousands still finishes its read. CalDAV and feeds close by series (`closeSeries`): a page's series' links
+  are read together and the gone occurrences cancelled together, a few statements a page however many series or
+  occurrences it holds.
 - Parts: `POST /api/w/:home/apps/:slug/calendars` and `…/address-books` `{ path, op, input }`, `op` one of available,
   link, unlink, sync, newEvents (calendars) or newContacts (address books), as the member using the app; an input that
   isn't an object asks with none. A layer's refusal is 422 in its words; a fault in the code or a database error is
   the server's (500, logged), never shown to the member (`layerParts.js`). The parts read
   on a calendar or book still being read (at most 50 pages a visit), keep only their latest read, say a failed read with
-  Try again, and Connect opens Connect apps on the provider (the home's page with `?connect=<app>`). A public screen
+  Try again, and Connect opens Connect apps on the provider; a read-on step's count is shown on its row from the step's
+  own answer, and the list (every provider's) is read again once, when the reading stops (`layerPart.js` `showStep`,
+  `readOn`) (the home's page with `?connect=<app>`). A public screen
   can't hold a Calendars or Address books part (the save check, `check.js`): their routes are for the home's people.
 - Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now; a public
   app's visitor is refused in words and the schedule is never asked (`scriptLayers.js`).
@@ -112,7 +127,8 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   out reads the home's day.
 - Bots (D-255): AppsFeature's `layers`: `stateLine(options)` names the linked calendars and books in every bot's state
   note, each name and account on one line of at most 80 characters, line breaks and control or format characters as
-  spaces, given inside the home's data marking (`dataOnly`, information only), so no name adds a state line of its own; `calendarChoices` and `linkCalendar` back the bots' `calendars_link`
+  spaces, given inside the home's data marking (`dataOnly`, information only), so no name adds a state line of its own;
+  it names at most 100 calendars and 100 books, adding "and more" when there are others (`SAID_ROWS`); `calendarChoices` and `linkCalendar` back the bots' `calendars_link`
   tool.
 - Providers answer the interface in `docs/providers.md`: Google, Outlook and CalDAV calendars and calendar feeds (D-258, D-260, a feed read only; a repeating
   CalDAV event as its occurrences, closed by series within the span read), Google, Outlook and CardDAV address books
@@ -140,3 +156,5 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/layerKeepers.test.js`, `tests/server/layerLockSteering.test.js`, `tests/server/layerPartsFailures.test.js`
 - `tests/server/homeLayersStateLine.test.js`, `tests/server/outlookDeltaPlaces.test.js`, `tests/server/repeatingRuleSteps.test.js`
 - `tests/server/outsideWordsMarked.test.js`
+- `tests/server/calendarSeriesCounts.integration.test.js`, `tests/server/layerLinkRace.integration.test.js`
+- `tests/server/layerWriteCounts.integration.test.js`

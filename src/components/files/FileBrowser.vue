@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useDisplay } from "vuetify";
 import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
@@ -13,7 +13,7 @@ import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } fro
 import { saidByServer } from "@/components/mercbot/accountApi.js";
 import UploadCard from "@/components/apps/UploadCard.vue";
 import MercbotPlacePicker from "./MercbotPlacePicker.vue";
-import { ARCHIVED_NOTE, LOCKED_NOTE, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startFolder, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
+import { ARCHIVED_NOTE, LOCKED_NOTE, PLACE_SEARCH_PAUSE_MS, dropLabel, dropMode, nameOf, onMac, parentOf, pickerLabel, startFolder, useFilePlaces, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 import { useFileTransfer } from "./useFileTransfer.js";
 
 // A file opened loads its viewer as it first opens, not with the folder (Speed pass).
@@ -148,17 +148,47 @@ const dialogAction = computed(() => (dialog.mode === "folder" ? "Make folder" : 
 const picker = reactive({ open: false, mode: "copy", from: null, path: "" });
 const uploadInput = ref(null);
 const entries = computed(() => current.value?.entries || []);
-// The folder's files found by the letters typed (its name), on screen; a new folder starts unfiltered.
+// Find: the folder's files and folders whose name has the letters typed; a new folder starts unfiltered. A folder read
+// whole (no older files left out) is narrowed here at once. One the server listed only the newest 300 of is searched
+// on the server, in the whole folder, once the person pauses typing (PLACE_SEARCH_PAUSE_MS), so an old file is found
+// and "Nothing matches" is true; meanwhile the matches among the newest show. Only the latest search's answer counts.
 const filter = ref("");
 watch(at, () => {
   filter.value = "";
 });
-const shownEntries = computed(() => {
-  const words = filter.value.trim().toLowerCase();
-  return words ? entries.value.filter((entry) => nameOf(entry.path).toLowerCase().includes(words)) : entries.value;
+const words = computed(() => filter.value.trim().toLowerCase());
+const wholeFolder = computed(() => Boolean(current.value) && !current.value.left && !current.value.partial);
+const matchesHere = computed(() => entries.value.filter((entry) => nameOf(entry.path).toLowerCase().includes(words.value)));
+// The server's answer for the words typed in the folder open ({ words, listing } or { words, failed }), or null.
+const searched = shallowRef(null);
+let searchTimer = null;
+let searchRead = 0;
+watch([words, current], ([typed, listing]) => {
+  clearTimeout(searchTimer);
+  const read = ++searchRead;
+  searched.value = null;
+  if (!typed || !listing || wholeFolder.value) return;
+  const { item, folder } = at.value;
+  searchTimer = setTimeout(async () => {
+    try {
+      const found = await filesApi.list(item.botId, folder, item.chat, typed);
+      if (read === searchRead) searched.value = { words: typed, listing: found };
+    } catch (error) {
+      if (read === searchRead) searched.value = { words: typed, failed: error };
+    }
+  }, PLACE_SEARCH_PAUSE_MS);
 });
-const filterEmpty = computed(() => (filter.value.trim() && entries.value.length && !shownEntries.value.length
-  ? `Nothing in this folder matches “${filter.value.trim()}”.` : ""));
+onBeforeUnmount(() => clearTimeout(searchTimer));
+const shownEntries = computed(() => {
+  if (!words.value) return entries.value;
+  return searched.value?.listing ? searched.value.listing.entries : matchesHere.value;
+});
+const filterEmpty = computed(() => {
+  const typed = filter.value.trim();
+  if (!typed || !entries.value.length || shownEntries.value.length) return "";
+  if (searched.value?.failed) return `The whole folder couldn't be searched just now; nothing among its newest 300 matches “${typed}”.`;
+  return wholeFolder.value || searched.value ? `Nothing in this folder matches “${typed}”.` : "";
+});
 const failureText = computed(() => saidByServer(failure.value, "The files couldn't load."));
 // Whether new files can go in the place open: never Database files (D-130) or an archived chat.
 const takesFiles = computed(() => Boolean(place.value) && !place.value.locked && !place.value.archived);
@@ -470,8 +500,15 @@ function endDrag() {
             </li>
           </ul>
         </template>
-        <p v-if="current?.partial" class="mb-files__empty">This folder has more than 5,000 files; the newest 300 of the first 5,000 found are shown.</p>
-        <p v-else-if="current?.left" class="mb-files__empty">The newest 300 are shown; {{ current.left }} older ones aren't.</p>
+        <template v-if="words">
+          <p v-if="!searched && !wholeFolder && current" class="mb-files__empty" role="status">Looking in the whole folder…</p>
+          <p v-else-if="searched?.listing?.partial" class="mb-files__empty">More than 5,000 match; the newest 300 of the first 5,000 found are shown.</p>
+          <p v-else-if="searched?.listing?.left" class="mb-files__empty">The newest 300 that match are shown; {{ searched.listing.left }} older ones aren't.</p>
+        </template>
+        <template v-else>
+          <p v-if="current?.partial" class="mb-files__empty">This folder has more than 5,000 files; the newest 300 of the first 5,000 found are shown.</p>
+          <p v-else-if="current?.left" class="mb-files__empty">The newest 300 are shown; {{ current.left }} older ones aren't. Find searches them all.</p>
+        </template>
       </section>
     </template>
     <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by Upload files -->

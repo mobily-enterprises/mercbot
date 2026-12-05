@@ -213,26 +213,34 @@ export function createIntegrationsService({
 
   /**
    * The catalogue with each plugin's place on the home's list (`installed`, and `canRemove`: whether the call's person
-   * may take it off, mayRemoveApp) and the home's accounts (D-111). With `installed`, only the apps on the home's list,
-   * without the person's skills: what the composer's @ and the search palette offer (SP-2), not the whole catalogue.
+   * may take it off, mayRemoveApp) and the home's accounts (D-111). With `installed`, only the apps on the home's list:
+   * what the composer's @ and the search palette offer (SP-2), not the whole catalogue, without the person's private
+   * skills. The whole list carries them (Your apps and skills), unless `skills` is false: a change's answer (changed),
+   * which the page takes only the apps from, neither reads nor carries them.
    * @param {object} options
-   * @param {{ installed?: boolean }} [how]
+   * @param {{ installed?: boolean, skills?: boolean }} [how]
    */
-  async function list(options, { installed = false } = {}) {
-    const { marks, records } = await withHomeState(options, { installed });
+  async function list(options, { installed = false, skills = true } = {}) {
+    const { marks, records } = await withHomeState(options, { installed, skills: skills && !installed });
     const entries = installed ? catalogue.filter((entry) => marks.has(entry.id)) : catalogue;
     return {
       plugins: entries.map((entry) => ({ ...entry, ...records.stateOf(entry) })),
-      ...(installed ? {} : { skills: records.skills() })
+      ...(skills && !installed ? { skills: records.skills() } : {})
     };
   }
 
+  /** The list as a change in Connect apps answers it: the apps as they now stand, without the person's skills. */
+  function changed(options) {
+    return list(options, { skills: false });
+  }
+
   /**
-   * The home's reads list makes, and each app's state from them (`installed` skips the skills and wishes).
+   * The home's reads list makes, and each app's state from them (`installed` skips the wishes; the skills are read only
+   * with `skills`).
    * The reads don't depend on each other, so they start together, each on a connection of its own (D-15's pool); only
    * the names of who added each account wait for the accounts.
    */
-  async function withHomeState(options, { installed }) {
+  async function withHomeState(options, { installed, skills: withSkills }) {
     const mine = own(options);
     const [markRecords, [accountRows, names, listed], skillRecords, wishes, off] = await Promise.all([
       homePlugins.queryAll({ fields: ["pluginId", "userId"] }, passedOn(options)),
@@ -242,7 +250,7 @@ export function createIntegrationsService({
         ...await Promise.all([namesOf([...new Set(rows.map((row) => row.userId))], options), connectorActionLists(options, rows)])
       ]),
       // The person's skills and wishes, only for an answer that carries them.
-      installed ? null : userSkills.queryAll({ sort: ["id"] }, mine),
+      withSkills ? userSkills.queryAll({ sort: ["id"] }, mine) : null,
       installed ? [] : appInterest.queryAll({ fields: ["pluginId"] }, mine),
       actionsOff(options)
     ]);
@@ -323,11 +331,11 @@ export function createIntegrationsService({
     // Not connectable yet: Add records that the person wants it (D-33).
     if (entry.soon) {
       await appInterest.createMany([{ pluginId: entry.id }], { ...own(options), onConflict: { keys: ["userId", "pluginId"], action: "ignore" } });
-      return list(options);
+      return changed(options);
     }
     if (entry.credentials?.home) return installForHome(entry, options);
     await addToHome(entry, options);
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -341,7 +349,7 @@ export function createIntegrationsService({
       const [account] = await accounts.reachable(txOptions, { filters: { pluginId: entry.id } });
       if (!account) await accounts.addAccount({ pluginId: entry.id, name: "" }, txOptions);
     }));
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -363,7 +371,7 @@ export function createIntegrationsService({
       await accounts.deleteAccounts(appAccounts, txOptions);
       await homePlugins.deleteWhere({ pluginId: entry.id }, passedOn(txOptions));
     });
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -393,7 +401,7 @@ export function createIntegrationsService({
     const accountId = !name && entry.credentials?.home
       ? await retryLostInsertRace(options, () => homePlugins.withTransaction(passedOn(options), add))
       : await add(options);
-    return { ...await list(options), accountId };
+    return { ...await changed(options), accountId };
   }
 
   /** Who may change the account is decided first: someone who may not is refused, never told what a label needs. */
@@ -402,7 +410,7 @@ export function createIntegrationsService({
     const clean = String(name || "").trim().slice(0, 80);
     if (!clean) throw new IntegrationsError(400, "Give the account a label, such as work or family.", { code: "integrations_account_name_missing" });
     await accounts.patchAccount(found, { name: clean }, options);
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -419,7 +427,7 @@ export function createIntegrationsService({
       throw new IntegrationsError(400, "Choose Gentle, Normal or Fast.", { code: "integrations_account_pace_unknown" });
     }
     await accounts.patchAccount(found, { pace: chosen }, options);
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -431,7 +439,7 @@ export function createIntegrationsService({
     const found = await accounts.manageableAccount(accountId, options, { tokens: true });
     await connections.withdraw(found, options);
     await accounts.deleteAccount(found, options);
-    return list(options);
+    return changed(options);
   }
 
   async function updateSkill(skillId, patch = {}, options) {
@@ -529,7 +537,7 @@ export function createIntegrationsService({
         onConflict: { keys: ["workspaceId", "pluginId", "actionId"], action: "ignore" }
       });
     }
-    return list(options);
+    return changed(options);
   }
 
   /**
@@ -703,6 +711,7 @@ export function createIntegrationsService({
     switchAction,
     toolSwitches,
     list,
+    changed,
     comingSoonWanted,
     install,
     uninstall,

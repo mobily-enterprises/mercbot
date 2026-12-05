@@ -3,7 +3,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { parse } from "csv-parse/sync";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -21,6 +21,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("bots export, import and change many records through CSV files", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());

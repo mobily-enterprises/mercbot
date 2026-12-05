@@ -87,7 +87,7 @@ function watchIdOf(result) {
 
 /**
  * @param {object} dependencies
- * @param {import("./types.js").Accounts} dependencies.accounts claimStreams, renewStream, handOverStream
+ * @param {import("./types.js").Accounts} dependencies.accounts claimStreams, renewStreams, handOverStream
  * @param {import("./types.js").ConnectorWatches} dependencies.watches what each stream is asked to watch
  * @param {import("@local/notices/server/types").Notices} dependencies.notices a change of an account's watches
  * @param {import("./catalogue.js").Catalogue} dependencies.catalogue
@@ -266,19 +266,25 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
    * lease could lapse, so two servers never hold one stream.
    */
   async function renew() {
-    await Promise.all([...held].map(async ([id, entry]) => {
-      if (performance.now() - entry.renewedAt > timing.leaseSeconds * 1000 - 2 * timing.renewMs) {
-        entry.stop.abort();
-        return;
-      }
-      const asked = performance.now();
-      try {
-        if (await accounts.renewStream(id, holder, timing.leaseSeconds)) entry.renewedAt = Math.max(entry.renewedAt, asked);
-        else entry.stop.abort();
-      } catch (error) {
-        console.warn(`Renewing account ${id}'s event stream failed; the next beat tries again: ${error?.message || error}`);
-      }
-    }));
+    const due = [];
+    for (const [id, entry] of held) {
+      if (performance.now() - entry.renewedAt > timing.leaseSeconds * 1000 - 2 * timing.renewMs) entry.stop.abort();
+      else due.push([id, entry]);
+    }
+    if (!due.length) return;
+    // Every lease this server holds in one renewal, however many streams it holds.
+    const asked = performance.now();
+    let renewed;
+    try {
+      renewed = await accounts.renewStreams(due.map(([id]) => id), holder, timing.leaseSeconds);
+    } catch (error) {
+      console.warn(`Renewing ${due.length} event streams' leases failed; the next beat tries again: ${error?.message || error}`);
+      return;
+    }
+    for (const [id, entry] of due) {
+      if (renewed.has(id)) entry.renewedAt = Math.max(entry.renewedAt, asked);
+      else entry.stop.abort();
+    }
   }
 
   /**

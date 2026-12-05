@@ -51,8 +51,9 @@ for one person with no chat, and the runner that does the AI work scripts queue.
 - What apps send by themselves (D-137, `appMessages.js`): `notifyMembers` posts the home's main bot's message in each
   person's own chat with it, as that person (unread and push like any message); `sendEmail` sends from the chosen
   mailbox through Gmail or Outlook, logged instead outside production (`sendOrSimulate`, D-69), and refuses a mailbox
-  no longer connected (`apps_email_mailbox_gone`); `mailboxes`, `members` and `managers` (`chats.managersIn`) answer
-  the apps' settings and checks.
+  no longer connected (`apps_email_mailbox_gone`); `mailboxes`, `members` and `managers` (`chats.managersIn`, the home's
+  owners and admins alone in one statement, the same rows at a home of 1,000 members as at one of 4) answer the apps'
+  settings and checks.
 - An app's mail draft may carry up to 3 of its records' files (`attach`, D-140), read through the data gate as the
   person (`gate.recordFile`, 3 MB each); a bot's tool doesn't offer it (`attachOf`, `apps_connected_attach_invalid`).
 
@@ -62,3 +63,4 @@ for one person with no chat, and the runner that does the AI work scripts queue.
 - `tests/server/appAiWork.test.js`
 - `tests/server/appsScriptWriter.integration.test.js`
 - `tests/server/appMessages.test.js`
+- `tests/server/appMessagesAudience.integration.test.js`

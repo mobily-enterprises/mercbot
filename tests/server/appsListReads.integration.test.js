@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { appsHome, appsParts, holdRegistryClock } from "../support/appsHome.mjs";
 import { planOf, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 
 // A screen's lists, the Data tab's export, the hourly sweep and removing a field cost what their rows cost (the data
@@ -50,6 +50,8 @@ const titles = (answer) => answer.records.map((record) => record.title);
 const numbered = (from, count) => Array.from({ length: count }, (_, index) => `Deal ${String(from + index).padStart(4, "0")}`);
 
 test("a list showing more than its first page is read again in one read, as cheap as its first page alone", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const h = await home(context, "apps-list-span");
   await h.seed(0, 250);
   const appId = await h.app("Pipeline", { all: { from: "deals", sort: "title" } });

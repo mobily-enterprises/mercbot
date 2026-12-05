@@ -40,6 +40,7 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20261231130000_vault_home_keys.cjs`
 - `migrations/20261231140000_vault_items_sealed_before_index.cjs`
 - `migrations/20270106120100_vault_items_home_kind_index.cjs`
+- `migrations/20270110140100_vault_items_home_id_index.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -378,6 +379,14 @@ Try again. Its rules and
   `?after=` the page before's `next`), with each tab's count on the
   first page (one read grouped by kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the
   search once typing pauses (a page closed while the person types searches nothing), and Show more reads the next page.
+  A page reads its home's items, or a tab's, in id order and stops at the page's end, the same rows whether other
+  homes' items are older or newer (concurrent indexes `ix_vault_items_home_id` on `(workspace_id, id)` and
+  `ix_vault_items_home_kind_id` on `(workspace_id, kind, id)`, migration `20270110140100`). `GET …/vault?ids=12,15,40`
+  (`account.vaultItemsById`, what a chat's Vault cards read together) answers `{ items }`, those items as the list shapes
+  them, newest first, in one statement, only the home's own: another home's or a gone id is left out, as the single
+  read 404s it. Digits only, comma-separated, at most 50 distinct: else 400 `account_vault_ids_invalid` "Name the Vault
+  items by their numbers, separated by commas." or 400 `account_vault_ids_too_many` "Ask for at most 50 Vault items at a
+  time."
   New item's kind, chosen in Settings' title row before the Vault section has loaded, opens once it has, and choosing
   the same kind again opens it again. The first page loads as rows' shapes, a failed read
   says so in place with Try again, and an empty tab ("No <kind> saved yet.", with " Use New item to add one." for
@@ -484,6 +493,7 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/client/vaultImportClosed.vitest.js`
 - `tests/client/vaultReveal.vitest.js`
 - `tests/client/vaultList.vitest.js`
+- `tests/server/vaultList.integration.test.js`
 - `tests/client/vaultShownCopy.vitest.js`
 - `tests/client/vaultItemFieldNames.vitest.js`
 - `tests/client/settingsStates.vitest.js`

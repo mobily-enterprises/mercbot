@@ -6,7 +6,7 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeVibe64 } from "../support/fakeVibe64.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
+import { plansDuring, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { separateHome } from "./testHome.js";
@@ -17,7 +17,7 @@ import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
 import { registrationKey } from "../../packages/integrations/src/server/connector.js";
-import { createConnectorStreams } from "../../packages/integrations/src/server/connectorStreams.js";
+import { STREAMS, createConnectorStreams } from "../../packages/integrations/src/server/connectorStreams.js";
 import { createConnectorWatches } from "../../packages/integrations/src/server/connectorWatches.js";
 import { INTEGRATIONS_OWNS, addressOfFor } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
@@ -40,6 +40,9 @@ const ENV = Object.freeze({ APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4
 const CALLBACK = "http://localhost:4000/api/connections/callback";
 /** What the stand-in's proxy answers while the workspace restarts, as Mercbot words it. */
 const WATCH_FAILED = "Vibe64 answered with an error (status 502: <html>Bad gateway</html>).";
+
+/** The key Mercbot's registration with the Vibe64 workspace at `address` is kept under in connector_apps. */
+const keyAt = (address) => registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: address } });
 
 /** Waits, a turn of the event loop at a time, until `done()` holds; the cap only catches a hang. */
 async function until(done, what) {
@@ -129,7 +132,10 @@ async function setup(context) {
     const hearing = (count) => (heard.length >= count ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve)).then(() => hearing(count)));
     return { streams, heard, hearing };
   }
-  return { knex, fake, userId, homeId, serve, as, connected, row, kept, holding, keys, startFakeVibe64: () => startFakeVibe64(context) };
+  return {
+    knex, fake, userId, homeId, serve, as, connected, row, kept, holding, keys, cleanup, resources, systemContext, notices,
+    startFakeVibe64: () => startFakeVibe64(context)
+  };
 }
 
 test("a Vibe64 account is added with its workspace's address, signed in there with PKCE, and its actions run as the person", async (context) => {
@@ -343,7 +349,6 @@ test("a home's stored actions read one registration an app, its own workspaces' 
   const integrations = serve();
   const stamp = randomBytes(4).toString("hex");
   const tools = (n) => [{ id: `tool_${n}`, name: `Tool ${n}`, reads: true }];
-  const keyAt = (address) => registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: address } });
   const registration = (address, listed) => {
     keys.add(keyAt(address));
     return { plugin_id: keyAt(address), redirect_uri: CALLBACK, server: {}, client: {}, tools: JSON.stringify(listed) };
@@ -362,7 +367,11 @@ test("a home's stored actions read one registration an app, its own workspaces' 
       stored = await integrations.connections.storedConnectorActions({}, home);
     }, { matching: /connector_apps/u });
     const rows = await rowsFrom(knex, "connector_apps", () => integrations.connections.storedConnectorActions({}, home));
-    return { queries, rows, vibe64: stored.get("vibe64") };
+    // The indexes each read goes through (planOf: an index wherever one fits). Rows summed over a plan's nodes depend on
+    // its shape (a bitmap scan at a few rows counts index and heap, an index scan at many counts once), so the rows
+    // answered and the indexes serving them are what compare.
+    const plans = await plansDuring(knex, () => integrations.connections.storedConnectorActions({}, home));
+    return { queries, rows, indexes: plans.map((plan) => [...plan.indexes].sort()), vibe64: stored.get("vibe64") };
   };
   const few = await read();
   await others(5, 495);
@@ -371,9 +380,10 @@ test("a home's stored actions read one registration an app, its own workspaces' 
   assert.deepEqual(many.vibe64, tools("ours"));
   assert.equal(many.queries, few.queries, "as many statements");
   assert.equal(many.rows, few.rows, "as many rows");
-  // Each app reached at one address has its one registration; of Vibe64's, the home's one is read.
-  const plain = Number((await knex("connector_apps").whereNot("plugin_id", "like", "%@%").count("* as n").first()).n);
-  assert.equal(few.rows, plain + 1, "one registration an app");
+  assert.deepEqual(many.indexes, few.indexes, "the same indexes at 5 as at 500: other workspaces' registrations are never scanned");
+  assert.ok(few.indexes.every((used) => used.length > 0), "every read goes through an index");
+  // Of Vibe64's registrations, the home's one is read; this catalogue has no app reached at one address.
+  assert.equal(few.rows, 1, "one registration an app");
   assert.equal(few.queries, 1, "in one statement");
   assert.equal((await integrations.connections.storedConnectorActions({}, [])).get("vibe64"), undefined, "a home with no workspace has none");
 });
@@ -513,4 +523,114 @@ test("a stream that ends is opened again after five seconds, after thirty when i
   await fake.watching(1);
   assert.equal(opened(), first + 2);
   assert.deepEqual(fake.liveWatches().map((watch) => [watch.sessionId, watch.condition]), [["vault-1", "finished"]]);
+});
+
+test("a server renews the leases of every stream it holds in as many statements for 5 streams as for 200", async (context) => {
+  const { knex, userId, homeId, cleanup, resources, systemContext, notices } = await setup(context);
+  // The streams' own beats wait on a clock the test moves (none passes here): only the renewal the test asks for runs.
+  moduleClock(context, "integrations/src/server/connectorStreams.js");
+  const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
+  const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext, accounts });
+  // Each stream stays open until its server lets it go, as a workspace's does.
+  const open = (_id, _as, { signal }) => new Promise((resolve) => signal.addEventListener("abort", () => resolve("stopped"), { once: true }));
+  const streams = createConnectorStreams({
+    accounts, watches, notices, catalogue: [VIBE64], connectorStream: open, systemContext, timing: { ...STREAMS, take: 1000 }
+  });
+  await streams.start(async () => true);
+  cleanup.after(() => streams.drain(5000));
+  const stamp = randomBytes(4).toString("hex");
+  const workspaces = (from, count) => knex("plugin_accounts").insert(Array.from({ length: count }, (_, index) => ({
+    workspace_id: homeId, user_id: userId, plugin_id: "vibe64", name: `Workspace ${from + index}`, status: "connected",
+    address: `https://held${from + index}-${stamp}.example/mcp`
+  })));
+  const renewed = async () => {
+    await streams.sweep();
+    // Each lease near its end, so a renewal shows.
+    await knex("plugin_accounts").where({ workspace_id: homeId }).update({ stream_until: knex.raw("now() + interval '5 seconds'") });
+    const statements = await queriesDuring(knex, () => streams.renew(), { matching: /plugin_accounts/u });
+    const leased = await knex("plugin_accounts").where({ workspace_id: homeId }).where("stream_until", ">", knex.raw("now() + interval '60 seconds'")).count("* as n").first();
+    return { held: streams.held().length, leased: Number(leased.n), statements };
+  };
+  await workspaces(0, 5);
+  const few = await renewed();
+  await workspaces(5, 195);
+  const many = await renewed();
+  assert.deepEqual([few.held, few.leased, many.held, many.leased], [5, 5, 200, 200], "every held stream's lease renewed");
+  assert.equal(many.statements, few.statements, `${few.statements} statements for 5 streams, ${many.statements} for 200`);
+});
+
+test("removing Vibe64 from a home forgets its workspaces' registrations in as many statements for 2 workspaces as for 20", async (context) => {
+  const { knex, userId, homeId, serve, as, keys } = await setup(context);
+  const integrations = serve();
+  const stamp = randomBytes(4).toString("hex");
+  const removing = async (label, count) => {
+    const addresses = Array.from({ length: count }, (_, index) => `https://${label}${index}-${stamp}.example/mcp`);
+    for (const address of addresses) keys.add(keyAt(address));
+    await knex("plugin_accounts").insert(addresses.map((address, index) => ({
+      workspace_id: homeId, user_id: userId, plugin_id: "vibe64", name: `${label} ${index}`, address
+    })));
+    await knex("connector_apps").insert(addresses.map((address) => ({ plugin_id: keyAt(address), redirect_uri: CALLBACK, server: {}, client: {}, tools: "[]" })));
+    const statements = await queriesDuring(knex, () => integrations.uninstall("vibe64", as), { matching: /connector_apps|plugin_accounts/u });
+    const left = await knex("connector_apps").whereIn("plugin_id", addresses.map(keyAt)).count("* as n").first();
+    return { statements, left: Number(left.n) };
+  };
+  const few = await removing("few", 2);
+  const many = await removing("many", 20);
+  assert.deepEqual([few.left, many.left], [0, 0], "every registration no account signs in with any more goes");
+  assert.equal(many.statements, few.statements, `${few.statements} statements for 2 workspaces, ${many.statements} for 20`);
+});
+
+test("a workspace's registration stays while an account in any home signs in at its address, written with its last slash or without", async (context) => {
+  const { knex, userId, homeId, serve, as, keys, cleanup } = await setup(context);
+  const integrations = serve();
+  const address = `https://slash-${randomBytes(4).toString("hex")}.example/mcp`;
+  assert.equal(keyAt(`${address}/`), keyAt(address), "one workspace, one registration");
+  keys.add(keyAt(address));
+  const elsewhere = await separateHome(knex, userId);
+  cleanup.after(() => knex("workspaces").where({ id: elsewhere }).del());
+  const [mine] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: userId, plugin_id: "vibe64", name: "Mine", address }).returning("id");
+  await knex("plugin_accounts").insert({ workspace_id: elsewhere, user_id: userId, plugin_id: "vibe64", name: "Theirs", address: `${address}/` });
+  await knex("connector_apps").insert({ plugin_id: keyAt(address), redirect_uri: CALLBACK, server: {}, client: {}, tools: "[]" });
+  await integrations.removeAccount(String(mine.id), as);
+  assert.deepEqual(await knex("connector_apps").where({ plugin_id: keyAt(address) }).pluck("plugin_id"), [keyAt(address)]);
+});
+
+test("finding whether other accounts still sign in at a removed account's workspace reads that workspace's accounts alone, at 5 other accounts as at 500", async (context) => {
+  const { knex, userId, homeId, serve, as, keys, cleanup } = await setup(context);
+  const integrations = serve();
+  const stamp = randomBytes(4).toString("hex");
+  const elsewhere = await separateHome(knex, userId);
+  cleanup.after(() => knex("workspaces").where({ id: elsewhere }).del());
+  const others = (from, count) => knex("plugin_accounts").insert(Array.from({ length: count }, (_, index) => ({
+    workspace_id: elsewhere, user_id: userId, plugin_id: "vibe64", name: `Other ${from + index}`, address: `https://other${from + index}-${stamp}.example/mcp`
+  })));
+  const removed = async (label) => {
+    const address = `https://${label}-${stamp}.example/mcp`;
+    keys.add(keyAt(address));
+    const [account] = await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: userId, plugin_id: "vibe64", name: label, address }).returning("id");
+    await knex.raw("analyze plugin_accounts");
+    const plans = (await plansDuring(knex, () => integrations.removeAccount(String(account.id), as))).filter((plan) => /from "plugin_accounts"/u.test(plan.sql));
+    // What each read answers and the indexes that serve it: a plan's own shape (a bitmap scan at a few rows, an index
+    // scan at many) counts its nodes differently, so rows summed over nodes don't compare.
+    return { rows: plans.map((plan) => plan.plan["Actual Rows"]), indexes: plans.map((plan) => [...plan.indexes].sort()) };
+  };
+  await others(0, 5);
+  const few = await removed("few");
+  await others(5, 495);
+  const many = await removed("many");
+  assert.deepEqual(many, few, "the same rows answered through the same indexes at 5 other accounts as at 500");
+  assert.ok(few.indexes.every((used) => used.length > 0), "every read goes through an index");
+});
+
+test("a change in Connect apps answers the apps without the person's private skills, and reads none; the list's own read carries them", async (context) => {
+  const { knex, userId, homeId, serve, as } = await setup(context);
+  const integrations = serve();
+  await knex("user_skills").insert({ workspace_id: homeId, user_id: userId, name: "Weekly report", description: "", instructions: "Sum it up." });
+  const changed = { answer: null };
+  const reads = await queriesDuring(knex, async () => {
+    changed.answer = await integrations.install("vibe64", as);
+  }, { matching: /user_skills/u });
+  assert.deepEqual([changed.answer.skills, reads], [undefined, 0]);
+  assert.equal(changed.answer.plugins.find((plugin) => plugin.id === "vibe64").installed, true);
+  assert.deepEqual((await integrations.list(as)).skills.map((skill) => skill.name), ["Weekly report"]);
 });

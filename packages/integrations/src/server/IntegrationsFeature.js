@@ -8,7 +8,7 @@ import { loadCatalogue } from "./catalogue.js";
 import { SIGN_IN_STATE_FILTERS, createConnections } from "./connections.js";
 import { createConnectorStreams } from "./connectorStreams.js";
 import { WATCH_FILTERS, createConnectorWatches } from "./connectorWatches.js";
-import { connectionPoint } from "./connector.js";
+import { CONNECTOR_APP_FILTERS, connectionPoint } from "./connector.js";
 import { createDepartures } from "./departures.js";
 import { ACTION_SWITCH_FILTERS, SKILL_FILTERS, createIntegrationsService } from "./integrationsService.js";
 import { PROVIDERS, createOAuth } from "./oauth.js";
@@ -21,6 +21,7 @@ import { CREDENTIAL_TEST_FILTERS, testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
 import {
   TABLE_RESOURCES,
+  connectorAppResource,
   connectorWatchResource,
   credentialTestResource,
   oauthStateResource,
@@ -145,6 +146,8 @@ const OWNS_ENTRIES = new Map([
   [pluginAccountFeedResource, { searchSchema: { userIdNot: ACCOUNT_FILTERS.userIdNot } }],
   [oauthStateResource, { searchSchema: SIGN_IN_STATE_FILTERS }],
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
+  // The registrations a removal of accounts at people's own addresses forgets at once (D-265).
+  [connectorAppResource, { searchSchema: CONNECTOR_APP_FILTERS }],
   // The watches of the accounts whose streams a server holds (D-265).
   [connectorWatchResource, { searchSchema: WATCH_FILTERS }],
   // An account's tests of its typed credentials, the ones older than the window going as the next is made (D-257).

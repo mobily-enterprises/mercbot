@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
+import { holdRegistryClock } from "../support/appsHome.mjs";
 import { startApps } from "../support/appsFeatures.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -144,6 +145,8 @@ test("a link field's choices can be one of the screen's lists, filter and search
 });
 
 test("a link field's choices read the same statements for a table of 3 records as of 150, from the table or a list of it", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const { knex, registry, gate, apps, runtime, member, person, ctx } = await linksHome(context, "apps-link-counts", "Link counts test");
   await registry.createTable(person, { key: "books", fields: [{ key: "title", type: "text", required: true }, { key: "ready", type: "yesno" }] }, member);
   await registry.createTable(person, { key: "courses", fields: [{ key: "goal", type: "text", required: true }, { key: "book", type: "link", target: "books" }] }, member);

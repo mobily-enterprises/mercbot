@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // The home's time zone for its apps (D-140): owners and admins choose it, "today" in a screen's filter follows it, and
@@ -13,6 +13,8 @@ const todayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, yea
 const zoneOffUtcDay = () => (todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati");
 
 test("the home's time zone: who sets it, today in a filter, and totals by month", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const home = await appsHome(context, { slug: "apps-dates" });
   const { knex, userId, options, workspace } = home;
   const { registry, gate, apps, runtime, homeZone } = home.apps;

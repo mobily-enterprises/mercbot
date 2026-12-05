@@ -211,6 +211,19 @@ test("Show answers one item's hidden values, which no cache on the way keeps, an
   assert.deepEqual([one.status, one.body.item.label, one.body.item.data], [200, "shown.example", { website: "shown.example", username: "you" }]);
 });
 
+test("a chat's Vault cards read their items in one request, ?ids=, and someone of another home gets none of them", async () => {
+  const made = await imported("contact", [{ fullName: "Card One" }, { fullName: "Card Two" }]);
+  const ids = made.map((item) => item.id).join(",");
+  const read = await owner("GET", `${vault}?ids=${ids}`);
+  assert.deepEqual([read.status, read.body.items.map((item) => item.label)], [200, ["Card Two", "Card One"]]);
+  const refused = await owner("GET", `${vault}?ids=1,x`);
+  assert.deepEqual([refused.status, refused.body.code], [400, "account_vault_ids_invalid"]);
+  const otherEmail = `vault-${randomUUID()}@example.test`;
+  const other = await signedIn(app, otherEmail);
+  const theirs = await other("GET", `/api/w/${(await homeOf(database, otherEmail)).slug}/vault?ids=${ids}`);
+  assert.deepEqual([theirs.status, theirs.body], [200, { items: [] }]);
+});
+
 test("the home's owner deletes an item, and it's gone", async () => {
   const [kept, gone] = await imported("contact", [{ fullName: "Kept Person" }, { fullName: "Gone Person" }]);
   assert.deepEqual((await owner("DELETE", `${vault}/${gone.id}`)).body, { deleted: gone.id });

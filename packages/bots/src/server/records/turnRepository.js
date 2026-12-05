@@ -29,7 +29,10 @@ export const TURN_MESSAGE_SEARCH = Object.freeze({
   // The messages written since a moment: a chat's bots awake now (D-174).
   createdSince: Object.freeze({ type: "dateTime", actualField: "createdAt", filterOperator: ">=" }),
   // The to-do card of one bot in a chat (agent-runtime planning: body.list is its chat_bots id).
-  todoList: onBody("string", (query, body, input) => query.whereRaw("?? ->> 'list' = ?", [body, String(input)]))
+  todoList: onBody("string", (query, body, input) => query.whereRaw("?? ->> 'list' = ?", [body, String(input)])),
+  // A message whose text holds `input` as it is written (a password the person gave in the chat, webTools.js), found by
+  // the database however far back, never by reading the newest few.
+  textHas: onBody("string", (query, body, input) => query.whereRaw("strpos(?? ->> 'text', ?) > 0", [body, String(input)]))
 });
 
 /**

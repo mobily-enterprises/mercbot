@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botsOf, holdRegistryClock } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -216,6 +216,8 @@ test("saving pins reads only the apps asked for", async (context) => {
 });
 
 test("a view part reads the view's screen, tables and style alone", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const h = await home(context, "narrow-part");
   const { apps, views } = h.apps;
   await h.apps.registry.createTable(h.person, DEALS, h.options);
@@ -241,6 +243,8 @@ test("a view part reads the view's screen, tables and style alone", async (conte
 });
 
 test("a view's card in a chat reads its part and the look it's drawn in, not the app's whole page", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const h = await home(context, "narrow-card");
   const { views } = h.apps;
   await h.apps.registry.createTable(h.person, DEALS, h.options);

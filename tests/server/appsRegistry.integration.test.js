@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { queriesDuring } from "../support/queryCount.mjs";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { createAnyapi } from "../../packages/apps/src/server/anyapi.js";
 import { createRegistry } from "../../packages/apps/src/server/registry.js";
 import { loadTables } from "../../packages/apps/src/server/tables.js";
@@ -128,6 +128,8 @@ test("tables and fields made on one server work on another", async (context) => 
 });
 
 test("each server keeps a home's tables until they change, and past a missed notice only briefly", async (context) => {
+  // The registry's cache clock held, so the lookups counted below never meet a refresh; the test moves it past 5 s itself.
+  const registryClock = holdRegistryClock(context);
   const home = await appsHome(context, { slug: "apps-cache" });
   const { knex, userId, options } = home;
 
@@ -165,4 +167,9 @@ test("each server keeps a home's tables until they change, and past a missed not
   bus.resume();
   assert.deepEqual(await keysOn(b), ["name", "phone", "email"]);
   assert.deepEqual(await keysOn(bounded), ["full_name", "phone", "email"]);
+  // B's own trust (TRUST_MS, 5 s) runs out on its clock: its next read finds the change.
+  await registryClock.advance(4999);
+  assert.deepEqual(await keysOn(b), ["name", "phone", "email"], "still trusted just before 5 s");
+  await registryClock.advance(1);
+  assert.deepEqual(await keysOn(b), ["full_name", "phone", "email"]);
 });

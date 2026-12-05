@@ -215,8 +215,10 @@ export function buildWebTools({
       ? [null, text]
       : /\btype\s+["“']?(.+?)["”']?\s+(?:into|in)\b[^.]*\bpass(?:word|code)\b/iu.exec(instruction);
     if (typed) {
-      const given = await turns.messages(chatId, { role: "user", kind: "text", authorUserId: String(userId) }, { newestFirst: true, limit: 50 }, call)
-        .then((messages) => messages.some((message) => String(message.body.text || "").includes(typed[1])))
+      // One message holding it, found by the database however far back (turnRepository.js `textHas`).
+      const filters = { role: "user", kind: "text", authorUserId: String(userId), textHas: typed[1] };
+      const given = await turns.messages(chatId, filters, { newestFirst: true, limit: 1 }, call)
+        .then((messages) => messages.length > 0)
         .catch(() => false);
       if (!given) {
         return {

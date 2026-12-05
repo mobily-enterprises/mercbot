@@ -3,6 +3,8 @@
 // Email account's provider makes (imapApps.js), each search's criteria and each message sent kept for the test to read.
 // `mailbox.Client` and `mailbox.createTransport` take the libraries' places; `mailbox.resolve` the name lookup's.
 // `commands` keeps the name of every call made of a client, in turn, so a test sees how often the server was asked.
+// A message's text may be kept as a server keeps it, `encoding` (base64, quoted-printable) in `charset` (latin1 or
+// utf-8): a fetch of its body part answers those bytes, as IMAP does, and its structure names both.
 
 /** A message's headers from its raw source, as far as a test's own messages need. */
 function headersOf(source) {
@@ -59,6 +61,8 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
       text: fields.text ?? (fields.source ? String(fields.source).split(/\r?\n\r?\n/u).slice(1).join("\n\n") : ""),
       html: fields.html || "",
       attachment: Boolean(fields.attachment),
+      encoding: fields.encoding || "",
+      charset: fields.charset || "utf-8",
       threadId: fields.threadId || "",
       source: fields.source || Buffer.from(`Subject: ${fields.subject || ""}\r\n\r\n${fields.text || ""}`)
     };
@@ -69,8 +73,9 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
   const uidsOf = (range) => String(range).split(",").map(Number);
   const structureOf = (message) => {
     const parts = [];
-    if (message.text) parts.push({ type: "text/plain", part: "1" });
-    if (message.html) parts.push({ type: "text/html", part: String(parts.length + 1) });
+    const kept = { encoding: message.encoding || "7bit", parameters: { charset: message.charset } };
+    if (message.text) parts.push({ type: "text/plain", part: "1", ...kept });
+    if (message.html) parts.push({ type: "text/html", part: String(parts.length + 1), ...kept });
     if (message.attachment) parts.push({ type: "application/pdf", part: String(parts.length + 1), disposition: "attachment" });
     return parts.length === 1 ? { ...parts[0], part: undefined } : { type: "multipart/mixed", childNodes: parts };
   };
@@ -81,8 +86,20 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     ...(query.internalDate ? { internalDate: message.internalDate } : {}),
     ...(query.bodyStructure ? { bodyStructure: structureOf(message) } : {}),
     ...(query.threadId ? { threadId: message.threadId || undefined } : {}),
-    ...(query.source ? { source: message.source } : {})
+    ...(query.source ? { source: message.source } : {}),
+    ...(query.bodyParts ? { bodyParts: new Map(query.bodyParts.map((asked) => [asked.key ?? asked, partBytes(message, asked.key ?? asked, asked.maxLength)])) } : {})
   });
+  /** A body part's bytes as the server keeps them: "1" the first text part, "2" the HTML after a plain one; encoded. */
+  const partBytes = (message, key, maxLength = Infinity) => {
+    const text = key === "1" ? (message.text || message.html) : message.html;
+    const bytes = Buffer.from(text || "", message.charset === "latin1" ? "latin1" : "utf8");
+    const kept = message.encoding === "base64"
+      ? Buffer.from(bytes.toString("base64").replace(/.{76}/gu, "$&\r\n"))
+      : message.encoding === "quoted-printable"
+        ? Buffer.from([...bytes].map((byte) => (byte > 126 || byte === 61 ? `=${byte.toString(16).toUpperCase().padStart(2, "0")}` : String.fromCharCode(byte))).join(""), "latin1")
+        : bytes;
+    return kept.subarray(0, maxLength);
+  };
   // As IMAP has it, n:* takes in the newest message even when its uid is below n: "*" is always the largest uid.
   const matches = (message, criteria, newest) => Object.entries(criteria).every(([name, value]) => {
     if (name === "all") return true;
@@ -94,6 +111,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     if (name === "threadId") return message.threadId === value;
     if (name === "header") return Object.entries(value).every(([header, wanted]) => header.toLowerCase() === "message-id" && message.envelope.messageId === wanted);
     if (name === "gmraw") return true;
+    if (name === "or") return value.some((entry) => matches(message, entry, newest));
     if (name === "uid") return message.uid >= Number(String(value).split(":")[0]) || message.uid === newest;
     return false;
   });

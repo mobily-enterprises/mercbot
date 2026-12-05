@@ -5,6 +5,7 @@ import { createAppConnected } from "../../packages/bots/src/server/appConnected.
 import * as imap from "../../packages/bots/src/server/imapApps.js";
 import { MAIL } from "../../packages/bots/src/server/mailTools.js";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { fakeMailbox } from "../support/fakeImap.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
@@ -40,7 +41,7 @@ function fakeIntegrations({ connected = ["gmail", "outlook", "google-drive"] } =
 function fakeApi(context) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     calls.push(`${options.method || "GET"} ${url}`);
     const body = String(url).includes("/drive/")
       ? { files: [{ id: "f1", name: "Plan", mimeType: "text/plain", modifiedTime: "2026-11-20T10:00:00Z" }] }
@@ -52,7 +53,7 @@ function fakeApi(context) {
           ? { messages: [{ id: "m1" }] }
           : { value: [] };
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   return calls;
 }
@@ -231,13 +232,13 @@ test("the Builder's guide: each allowed, connected app's actions apps may use, w
 test("a person's switched-off action is refused and not listed; codes in a mailbox someone else connected stay hidden", async (context) => {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = withGmailBatches(async (url) => {
     calls.push(String(url));
     const body = String(url).includes("/messages/m1")
       ? { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }
       : { messages: [{ id: "m1" }] };
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => {
     globalThis.fetch = original;
   });
@@ -263,11 +264,11 @@ test("a person's switched-off action is refused and not listed; codes in a mailb
 test("a test copy logs a send instead of sending it, as a bot's would", async (context) => {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     calls.push(`${options.method || "GET"} ${url}`);
     const draft = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "sam@example.com" }, { name: "Subject", value: "Hi" }], body: { data: "" } } } };
     return new Response(JSON.stringify(draft), { status: 200 });
-  };
+  });
   const info = context.mock.method(console, "info", () => {});
   context.after(() => {
     globalThis.fetch = original;
@@ -357,10 +358,10 @@ test("an app's mail draft carries its records' files, read through the gate as t
   };
   const sent = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     sent.push({ line: `${options.method || "GET"} ${url}`, body: options.body ? JSON.parse(options.body) : null });
     return new Response(JSON.stringify({ id: "d1" }), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   const connected = createAppConnected({ integrations: fakeIntegrations(), profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow") });
   const attach = [{ table: "invoices", id: "42", field: "pdf" }];
@@ -455,12 +456,12 @@ test("a script's input the tool's checks refuse is refused before anything reach
 // sign-in code or link, even in the mailbox of the person who pressed (2026-12-06; D-111's hiding, D-136).
 test("a script reading the presser's own mailbox gets its sign-in codes hidden", async (context) => {
   const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = withGmailBatches(async (url) => {
     const body = String(url).includes("/messages/m1")
       ? { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }
       : { messages: [{ id: "m1" }] };
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   const answer = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, { app: "gmail", action: "search_email", input: { query: "code" } }, "read");
   assert.equal(answer.mailboxes[0].account, "Gmail: pat@example.com", "the presser's own Gmail (person 7)");
@@ -490,11 +491,11 @@ test("a script reading the presser's own Sedna mail gets its sign-in codes hidde
 test("a script's forward of an email with a sign-in code is refused, even from the presser's own mailbox, in a script's own words", async (context) => {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, init = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, init = {}) => {
     calls.push(`${init.method || "GET"} ${url}`);
     const body = { id: "m1", threadId: "t1", payload: { mimeType: "text/plain", headers: [{ name: "Subject", value: "Your sign-in code" }], body: { data: Buffer.from("Your verification code is 482913").toString("base64url") } } };
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   const forward = { app: "gmail", action: "forward_email", input: { id: "m1234", to: ["sam@example.com"] } };
   await assert.rejects(connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, forward, "button"), {

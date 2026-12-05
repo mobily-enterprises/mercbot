@@ -158,6 +158,34 @@ describe("the Address books part", () => {
     unmount();
   });
 
+  // Each read-on step answers how many contacts are in (`total`): the row shows it, and the list of books (every
+  // provider's, asked of each) is read again once, when the reading stops, never once a page.
+  it("reads a book on showing each page's count, and asks for the list of books once when it stops, for 40 pages as for 2", async () => {
+    const reading = { ...WORK, linked: "7", count: 2000, status: { synced: null, problem: "", contactsIn: 0, reading: true } };
+    const readOn = async (pages, holdAt = 0) => {
+      let step = 0;
+      let release = () => {};
+      const held = new Promise((resolve) => { release = resolve; });
+      const synced = async () => {
+        step += 1;
+        if (step === holdAt) await held;
+        return { changed: 50, done: step >= pages, total: step * 50 };
+      };
+      return { ...(await part({ listed: () => ({ books: [reading], problems: [] }), synced })), release };
+    };
+    const lists = (asked) => asked.filter(([, op]) => op === "available").length;
+    const few = await readOn(2);
+    for (let tick = 0; tick < 20; tick += 1) await settle();
+    const many = await readOn(40, 3);
+    expect(many.state().statusOf(many.state().accounts[0].books[0])).toEqual({ text: "Reading contacts… 100 of 2,000", tone: "", busy: true });
+    many.release();
+    for (let tick = 0; tick < 80; tick += 1) await settle();
+    expect([few.asked.filter(([, op]) => op === "sync").length, many.asked.filter(([, op]) => op === "sync").length]).toEqual([2, 40]);
+    expect([lists(few.asked), lists(many.asked)]).toEqual([2, 2]);
+    few.unmount();
+    many.unmount();
+  });
+
   it("reads a book on at most fifty pages a visit, and stops when the part closes", async () => {
     const reading = { provider: "Google", account: "pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 9000, primary: true, linked: "4",
       status: { synced: null, problem: "", contactsIn: 0, reading: true, newContacts: false } };

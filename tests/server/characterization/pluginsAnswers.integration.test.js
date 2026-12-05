@@ -87,7 +87,7 @@ test("a change asked with state=1 answers the home's state, which with the catal
   assert.deepEqual(added.body.plugins.map((plugin) => plugin.id).sort(), ["github", "gmail", "notion"], "only the apps with something of the home's");
   const whole = await pat.get(`${home.url}/plugins`);
   assert.deepEqual(merged(catalogue, added.body.plugins), whole.body.plugins);
-  assert.deepEqual([added.body.skills, `"${added.body.catalogue}"`], [whole.body.skills, served.headers.etag], "with the skills, naming the catalogue it goes with");
+  assert.deepEqual([added.body.skills, `"${added.body.catalogue}"`], [undefined, served.headers.etag], "without the skills, which only the list's own read carries, naming the catalogue it goes with");
 
   const switched = await pat.put(`${home.url}/plugins/gmail/actions/read_email?state=1`, { enabled: false });
   assert.equal(switched.status, 200, JSON.stringify(switched.body));

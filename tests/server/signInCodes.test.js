@@ -4,6 +4,7 @@ import { baseDomain, buildSignInCodeTools, namesSite, SIGN_IN_CODE_ACTIONS, sign
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 
 // Sign-in codes a site emails the person, which the bot fetches itself from an inbox it can read, against
@@ -40,11 +41,11 @@ test("a site's domain is the one it's registered as, by the Public Suffix List",
 function fakeMail(context, routes) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     calls.push({ url: String(url), key: options.headers?.authorization || options.headers?.Authorization || "" });
     const match = Object.entries(routes).find(([part]) => String(url).includes(part));
     return new Response(JSON.stringify(match ? match[1] : { error: { message: "not found" } }), { status: match ? 200 : 404 });
-  };
+  });
   context.after(() => {
     globalThis.fetch = original;
   });
@@ -216,7 +217,7 @@ test("a page on another site gets no code, and with nothing found the bot uses t
 // code, which would send the person to look for an email that may well be there.
 test("a mailbox that can't be read is named with why, to the bot and on the person's card, never taken for no code", async (context) => {
   const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: "Invalid Credentials" } }), { status: 401 });
+  globalThis.fetch = withGmailBatches(async () => new Response(JSON.stringify({ error: { message: "Invalid Credentials" } }), { status: 401 }));
   context.after(() => {
     globalThis.fetch = original;
   });

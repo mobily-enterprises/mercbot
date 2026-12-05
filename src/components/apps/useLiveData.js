@@ -78,8 +78,12 @@ export function useLiveData(screen, isVisible = () => true) {
     else everything = true;
     timer ??= setTimeout(catchUp, QUIET_MS);
   }
+  // Coming back to the tab fires both the window's focus and the page's visibilitychange: one read of everything for the
+  // two, never a second straight after the first.
+  let backAt = -Infinity;
   function backOnPage() {
-    if (document.hidden) return;
+    if (document.hidden || Date.now() - backAt < QUIET_MS) return;
+    backAt = Date.now();
     everything = true;
     catchUp();
   }

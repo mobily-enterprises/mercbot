@@ -79,6 +79,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `migrations/20270105120000_connector_addresses_and_streams.cjs`
 - `migrations/20270106120000_credential_tests.cjs`
 - `migrations/20270109130000_credential_tries_person.cjs`
+- `migrations/20270110140000_plugin_accounts_address_index.cjs`
 
 ## Public contract
 
@@ -104,7 +105,9 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   catalogue itself once, from `GET /api/plugins/catalogue?v=<catalogue>` (public, kept by the browser until a release
   names another), and puts the two together (`pluginsApi.js`): every other app is as the catalogue has it, not
   installed, with no accounts, every action on and not wanted. Connect apps, the Apps modal and the connect page read
-  it so: about 2 KB an open and a change instead of the whole list's 281 KB.
+  it so: about 2 KB an open and a change instead of the whole list's 281 KB. Only this read carries the person's
+  private skills: every change below answers the list as it then stands without them, reading none
+  (`integrations.changed`), and the page keeps the skills from its own read.
 - `POST …/plugins/:pluginId/install` (**Add to this home**, **Add** in the catalogue): puts the app on the home's list
   (`home_plugins`, as added by the person; a second add finds the first) and makes no account, except for an app whose
   API credentials are the home's (its one home account, below). It never signs in: the client then opens the Add
@@ -297,7 +300,8 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   Notion and Todoist take each refresh key once (D-15). Removing an account withdraws the sign-in at the app too, where
   it offers revocation.
 - Connect apps' **Tools** read the stored actions in one statement however many registrations there are
-  (`connectorAppsRepository.js` `storedRegistrations`: every other app's one registration, and for an address app the
+  (`connectorAppsRepository.js` `storedRegistrations(connectorApps, { plainKeys, homeKeys })`: every other app's one
+  registration, found by its key (`plainKeys`, the catalogue's apps reached at one address), and for an address app the
   first that listed its actions among the registrations at the addresses of the home's own accounts, none for a home with
   none, so another home's registration never decides a home's actions or which an owner may switch off; `connector.js`
   `storedTools`, `integrationsService.js` `connectorActionLists`, D-265 amended 2026-12-06).
@@ -308,7 +312,13 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   password, query or fragment (`connector.js` `connectionPoint`). Each address is its own sign-in server, its
   registration kept in `connector_apps` under `<app>@<hash of the address>` (`registrationKey`); a registration at an
   address no account in any home uses any more is forgotten as its last account goes (`accounts.whenRemoved`,
-  `connector.forgetUnused`: the bin, removal from the home and departures alike).
+  `connector.forgetUnused`: the bin, removal from the home and departures alike). However many accounts a removal takes,
+  it asks once which of their addresses any account of those apps in any home is still at (`accounts.addressesInUse`,
+  `ACCOUNT_FILTERS.addressIn`, reading the accounts at those addresses alone through the partial index
+  `ix_plugin_accounts_address`, migration `20270110140000`) and deletes the rest's registrations in one statement
+  (`CONNECTOR_APP_FILTERS.pluginIds`). An address written with its last slash or without (`…/mcp`, `…/mcp/`) is one
+  workspace with one registration, so removing an account at one spelling never forgets the registration another
+  home's account at the other still uses.
 - Links, never values (`"elicitation": "url"`): a link the app asks to show during an action is posted in the chat with
   an **Open Vibe64** button only when it is on the app's own address (`shownLink`); an app marked `"secrets":
   "own-pages"` is never sent an input named as a secret, at any depth (walked with its own list, no recursion or depth
@@ -326,7 +336,8 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   or reopened stream; only the app's own refusal, or the app ending it, removes it, and the person is told why.
 - Held streams (`connectorStreams.js`): one web server holds each connected account's stream, claimed with SKIP LOCKED
   under a 90-second lease on the database's clock (`plugin_accounts.stream_holder`, `stream_until`), renewed every 20
-  seconds; every server sweeps for free streams every 30 seconds; a stream that ends opens again after 5 s, 30 s, 2 and
+  seconds, every lease a server holds in one statement (`accounts.renewStreams`, answering the ids it still holds; a
+  stream whose lease another took stops); every server sweeps for free streams every 30 seconds; a stream that ends opens again after 5 s, 30 s, 2 and
   5 minutes; a stopping server hands its streams over (D-19). A stream message past 8 MB fails
   (`integrations_connector_too_big`) instead of being held whole. Each event goes to the person who connected the
   account, through the bots' `appEvents.js` (`genesis/program/bots/bot-tools.md`).
@@ -339,6 +350,9 @@ the general connector's actions and listings, a credentials kind's reads and the
   every account that never chose one, which is Gentle) takes a share of it: Gentle a tenth, Normal four tenths, Fast nine
   tenths; half that share may go at once and the rest is spread evenly over the limit's window (a turn every
   `seconds / (share / 2)`, rounded up to a whole millisecond, as the turn is kept).
+- One request carrying several of the app's calls (Gmail's batch, Graph's `$batch`) takes one turn per call it carries:
+  the account's `fetch` takes `init.turns` (a whole number, 1 unless given, never sent to the app) and moves the next
+  turn on by that many, since the service counts each call (`fetchFor`).
 - An account's next turn is `plugin_account_turns.next_at`, one row per account, taken under the row's lock
   (`lockOrCreate`), so every server's requests share it (D-15); a request then waits its turn. One more than 20 s off is
   refused with `AppBusyError` (503 `integrations_app_busy`, `{ app, seconds }`, "Sedna is busy: try again in 24
@@ -388,8 +402,9 @@ home, `GET/DELETE /api/w/:workspaceSlug/bridge/link`). The link is every home's,
 (`mercbot.copy-runners`, D-84) starts or claims it (403 `integrations_link_forbidden` otherwise; the status's `canLink` says whether Settings offers Link), and each of the
 two routes takes ten requests a minute from one address, as the routes that start a sign-in (`.../connect`), check API
 credentials (`.../credentials`) and search an app's users (`.../app-users`) do. The copy asks the hub for a link request
-(`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address (the page checks for
-15 minutes, then says "The link wasn't approved in time. Start again."), and the copy claims its
+(`POST /api/bridge/link-requests`), the person approves its code at the hub's approval address (the page checks every
+7 seconds, 8 a minute under the check route's ten, and a check refused for its pace (429) waits for the next one; after
+15 minutes it says "The link wasn't approved in time. Start again."; `MercbotSettingsLink.vue`), and the copy claims its
 install token once (`POST /api/bridge/link-requests/:id/claim`). It then calls the hub's
 `POST /api/bridge/connections`, `GET /api/bridge/connections/:ref`, `POST /api/bridge/connections/:ref/token`,
 `DELETE /api/bridge/connections/:ref` and `DELETE /api/bridge/install` with `Authorization: Bearer <install token>`
@@ -584,3 +599,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/server/accountRefusals.integration.test.js`
 - `tests/client/connectFromCard.vitest.js`
 - `tests/client/connectAppsStyles.vitest.js`
+- `tests/server/accountConstraints.integration.test.js`
+- `tests/server/characterization/pluginsAnswers.integration.test.js`
+- `tests/client/settingsLinkPace.vitest.js`
+- `tests/client/settingsLinkExpiry.vitest.js`

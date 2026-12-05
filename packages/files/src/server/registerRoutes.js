@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
-import { BOT, CHAT, FilesError, SHARED } from "./fileStore.js";
+import { BOT, CHAT, FilesError, SHARED, rewriteIfUnchanged } from "./fileStore.js";
 import { chatArchived, placeNotFound } from "./fileTransfer.js";
 import { UPLOAD_LIMIT, tooBig, uploadIncomplete, uploadStopped, writeUpload } from "./uploadedFile.js";
 import { READS_AS_SHEET, sheetPreview } from "./sheetPreview.js";
@@ -230,9 +230,11 @@ export function registerRoutes(http, { files, records, uploads }) {
   }));
 
   // The file browser's listing, one folder at a time (?folder=/files/bot/Invoices): its
-  // sub-folders and its newest files; and every folder there is, for Move to….
+  // sub-folders and its newest files, or with `q` (Find) those whose name has its letters, found in the whole folder;
+  // and every folder there is, for Move to….
   router.register("GET", base, home, served(async function listFiles(request, reply) {
-    reply.send(await store.listFolder(await placeOf(request), String(request.query?.folder || "")));
+    const q = String(request.query?.q ?? "").slice(0, 200);
+    reply.send(await store.listFolder(await placeOf(request), String(request.query?.folder || ""), { q }));
   }));
   router.register("GET", `${base}/folders`, home, served(async function listFolders(request, reply) {
     reply.send(await store.folderTree(await placeOf(request)));
@@ -279,20 +281,28 @@ export function registerRoutes(http, { files, records, uploads }) {
     reply.send({ removed });
   }));
 
-  // Ticking a checklist item on a page: the page's Markdown line changes.
+  // Ticking a checklist item on a page: the page's Markdown line changes. The page is written only while it is still as
+  // the tick read it (rewriteIfUnchanged), so a bot's save or another tick that lands meanwhile, on any server (D-15),
+  // is kept and the tick is made again on it; a page that keeps changing is a 409 that says to try again.
   router.register("POST", `${base}/check`, home, served(async function checkItem(request, reply) {
     const place = await placeOf(request, { writing: true });
     const virtualPath = String(request.body?.path || "");
     if (!virtualPath.endsWith(".md")) throw new FilesError(400, "Only pages have checklists.", { code: "files_checklist_not_page" });
     const file = await store.existingFile(place, virtualPath, { writing: true });
-    const lines = (await fs.promises.readFile(file.real, "utf8")).split("\n");
     const index = Number(request.body?.line);
-    const match = /^(\s*[-*] )\[( |x|X)\]/u.exec(lines[index] ?? "");
-    if (!match) throw new FilesError(409, "That checklist item has changed. Reload the page to see it as it is now.", { code: "files_checklist_item_changed" });
-    lines[index] = `${match[1]}[${request.body?.checked ? "x" : " "}]${lines[index].slice(match[0].length)}`;
-    await fs.promises.writeFile(file.real, lines.join("\n"));
-    await store.settle(place.homeId);
-    reply.send({ line: index, checked: Boolean(request.body?.checked) });
+    for (let tries = 0; tries < 3; tries += 1) {
+      const text = await fs.promises.readFile(file.real, "utf8");
+      const lines = text.split("\n");
+      const match = /^(\s*[-*] )\[( |x|X)\]/u.exec(lines[index] ?? "");
+      if (!match) throw new FilesError(409, "That checklist item has changed. Reload the page to see it as it is now.", { code: "files_checklist_item_changed" });
+      lines[index] = `${match[1]}[${request.body?.checked ? "x" : " "}]${lines[index].slice(match[0].length)}`;
+      if (await rewriteIfUnchanged(file.real, text, lines.join("\n"))) {
+        await store.settle(place.homeId);
+        reply.send({ line: index, checked: Boolean(request.body?.checked) });
+        return;
+      }
+    }
+    throw new FilesError(409, "The page changed while it was being ticked. Try again.", { code: "files_page_changed" });
   }));
 
   // The home's bots for the home's Files page, each leading to its files.

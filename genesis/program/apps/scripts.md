@@ -240,5 +240,7 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsWebhooks.integration.test.js` (webhooks, D-213)
 - `tests/server/appsWebhookKeys.integration.test.js` (a sender's long id kept by its hash, D-213 amended)
+- `tests/server/appsWebhookPlans.integration.test.js` (a call's reads and the 30 days' prune use their indexes beside
+  thousands of calls)
 - `tests/server/appsMemberRoutes.test.js` and `tests/server/smoke.integration.test.js` (the webhook route)
 - `tests/server/appsBackgroundWork.integration.test.js` (the background loop's two parts)

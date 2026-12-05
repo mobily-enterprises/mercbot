@@ -3,10 +3,12 @@
 // the hub's bridge; either way the calls go straight from this server to Google.
 
 import { ConnectedAppError, hasDotSegment, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
-import { call } from "./googleApi.js";
+import { batchCalls, batchGet, call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
-const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+/** Gmail's calls, by their path (a batch names them so) and as an address. */
+const GMAIL_PATH = "/gmail/v1/users/me";
+const GMAIL = `https://gmail.googleapis.com${GMAIL_PATH}`;
 
 /** Whether a calendar's zone is UTC under one of its names: a calendar left on it hasn't really been given a zone. */
 export const onUtc = (zone) => /^(Etc\/)?(UTC|GMT|Zulu)$/iu.test(String(zone));
@@ -220,14 +222,29 @@ export async function answerInvitation(key, { calendarId = "primary", eventId, a
 
 const header = (message, name) => message.payload?.headers?.find((entry) => entry.name.toLowerCase() === name.toLowerCase())?.value || "";
 
+/**
+ * The messages (or drafts) a list named, each read with the metadata headers given, in one batch request (batchGet),
+ * never a request for each; any one Gmail refused is thrown, as its own read would have been.
+ * @param {object} key
+ * @param {string} kind "messages" or "drafts"
+ * @param {string[]} ids
+ * @param {string[]} headers
+ */
+async function metadataOf(key, kind, ids, headers = []) {
+  const asked = headers.map((name) => `&metadataHeaders=${name}`).join("");
+  const read = await batchGet(key, ids.map((id) => `${GMAIL_PATH}/${kind}/${encodeURIComponent(id)}?format=metadata${asked}`));
+  return read.map((answer) => {
+    if (answer instanceof ConnectedAppError) throw answer;
+    return answer;
+  });
+}
+
 /** Gmail's own search syntax (from:, subject:, newer_than:2d, is:unread…), newest first. */
 export async function searchEmail(key, query) {
   const { messages = [] } = await call(key, `${GMAIL}/messages?${new URLSearchParams({ q: query || "in:inbox", maxResults: "10" })}`);
-  return Promise.all(messages.map(async ({ id }) => {
-    const message = await call(
-      key,
-      `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`
-    );
+  const read = await metadataOf(key, "messages", messages.map(({ id }) => id), ["From", "Subject", "Date"]);
+  return read.map((message, index) => {
+    const { id } = messages[index];
     return {
       id,
       from: header(message, "From"),
@@ -237,7 +254,7 @@ export async function searchEmail(key, query) {
       snippet: message.snippet || "",
       unread: message.labelIds?.includes("UNREAD")
     };
-  }));
+  });
 }
 
 /**
@@ -247,9 +264,12 @@ export async function searchEmail(key, query) {
 export async function recentEmails(key, since) {
   const after = Math.floor(since.getTime() / 1000);
   const { messages = [] } = await call(key, `${GMAIL}/messages?${new URLSearchParams({ q: `after:${after}`, maxResults: "10" })}`);
-  const found = await Promise.all(messages.map(async ({ id }) => {
-    const message = await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
-    return { id, from: header(message, "From"), subject: header(message, "Subject"), date: new Date(Number(message.internalDate)).toISOString() };
+  const read = await metadataOf(key, "messages", messages.map(({ id }) => id), ["From", "Subject"]);
+  const found = read.map((message, index) => ({
+    id: messages[index].id,
+    from: header(message, "From"),
+    subject: header(message, "Subject"),
+    date: new Date(Number(message.internalDate)).toISOString()
   }));
   return found.filter((message) => new Date(message.date) >= since).sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -260,9 +280,10 @@ const ARRIVED_PAGE = 25;
 
 /**
  * What arrived in a mailbox since `position` (the mail interface, D-256): a label, the inbox unless named, read from
- * Gmail's history of messages added, oldest first, each message's summary read; at most `pageSize` history entries a
- * read. No position starts now, with nothing; a position Gmail forgot (404) answers `expired` and starts again now. The
- * position is the history id to ask from next, with the page token after it when a read stopped part way.
+ * Gmail's history of messages added, oldest first, the messages' summaries read together in one batch (batchGet), never
+ * a request for each; at most `pageSize` history entries a read. No position starts now, with nothing; a position Gmail
+ * forgot (404) answers `expired` and starts again now. The position is the history id to ask from next, with the page
+ * token after it when a read stopped part way.
  */
 export async function mailArrived(key, { mailbox = "INBOX", position = "", pageSize = ARRIVED_PAGE }) {
   const now = async () => String((await call(key, `${GMAIL}/profile`)).historyId || "");
@@ -281,31 +302,35 @@ export async function mailArrived(key, { mailbox = "INBOX", position = "", pageS
   const added = (answer.history || []).flatMap((entry) => (entry.messagesAdded || []).map((item) => item.message))
     .filter((message) => message?.id && (message.labelIds || []).includes(mailbox));
   const ids = [...new Set(added.map((message) => message.id))];
-  const messages = (await Promise.all(ids.map((id) => arrivedMessage(key, id)))).filter(Boolean);
+  const headers = ["From", "To", "Subject", "Date"].map((name) => `metadataHeaders=${name}`).join("&");
+  const read = await batchGet(key, ids.map((id) => `${GMAIL_PATH}/messages/${encodeURIComponent(id)}?format=metadata&${headers}`));
+  const messages = read.map((message, index) => arrivedMessage(ids[index], message)).filter(Boolean);
   return answer.nextPageToken
     ? { messages, position: `${startHistoryId}|${answer.nextPageToken}`, more: true }
     : { messages, position: String(answer.historyId || startHistoryId), more: false };
 }
 
-/** One message as a mail read lists it, or null when it was deleted since it arrived. */
-async function arrivedMessage(key, id) {
-  const headers = ["From", "To", "Subject", "Date"].map((name) => `metadataHeaders=${name}`).join("&");
-  try {
-    const message = await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&${headers}`);
-    return {
-      id,
-      threadId: message.threadId || "",
-      from: header(message, "From"),
-      to: header(message, "To"),
-      subject: header(message, "Subject"),
-      received: new Date(Number(message.internalDate)).toISOString(),
-      snippet: message.snippet || "",
-      unread: Boolean(message.labelIds?.includes("UNREAD"))
-    };
-  } catch (error) {
-    if (error?.status === 404) return null;
-    throw error;
+/**
+ * One message as a mail read lists it, from its metadata as the batch answered it; null when it was deleted since it
+ * arrived (404), and any other refusal thrown, as a read of it alone would.
+ * @param {string} id
+ * @param {object | ConnectedAppError} message
+ */
+function arrivedMessage(id, message) {
+  if (message instanceof ConnectedAppError) {
+    if (message.status === 404) return null;
+    throw message;
   }
+  return {
+    id,
+    threadId: message.threadId || "",
+    from: header(message, "From"),
+    to: header(message, "To"),
+    subject: header(message, "Subject"),
+    received: new Date(Number(message.internalDate)).toISOString(),
+    snippet: message.snippet || "",
+    unread: Boolean(message.labelIds?.includes("UNREAD"))
+  };
 }
 
 /** The text of a message part tree: plain text when there is some, otherwise the HTML's words. */
@@ -451,9 +476,12 @@ const draftOf = (draft) => ({
 
 export async function listDrafts(key) {
   const { drafts = [] } = await call(key, `${GMAIL}/drafts?maxResults=20`);
-  return Promise.all(drafts.map(async ({ id }) => {
-    const draft = await call(key, `${GMAIL}/drafts/${encodeURIComponent(id)}?format=metadata`);
-    return { id, to: header(draft.message, "To"), subject: header(draft.message, "Subject"), snippet: draft.message?.snippet || "" };
+  const read = await metadataOf(key, "drafts", drafts.map(({ id }) => id));
+  return read.map((draft, index) => ({
+    id: drafts[index].id,
+    to: header(draft.message, "To"),
+    subject: header(draft.message, "Subject"),
+    snippet: draft.message?.snippet || ""
   }));
 }
 
@@ -516,8 +544,8 @@ const BATCH_MODIFY = 1000;
 
 /**
  * Sorting several messages as organiseEmail sorts one: their labels changed together, a request for each 1,000 (Gmail's
- * batchModify), the label looked up once; the bin, which Gmail empties and fills one message at a time, a request each.
- * Answers their ids, which sorting doesn't change.
+ * batchModify), the label looked up once; the bin, which Gmail empties and fills one message at a time, every message's
+ * trash (or untrash) in one batch request for each 50 (batchCalls). Answers their ids, which sorting doesn't change.
  * @param {import("./connectedApps.js").AppKey} key
  * @param {string[]} ids
  * @param {{ action: string, undo?: boolean, label?: string }} args
@@ -531,7 +559,9 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
   };
   const swap = (on, off) => (undo ? modify(off, on) : modify(on, off));
   if (action === "bin") {
-    for (const id of ids) await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}/${undo ? "untrash" : "trash"}`, { method: "POST" });
+    const done = await batchCalls(key, ids.map((id) => ({ method: "POST", path: `${GMAIL_PATH}/messages/${encodeURIComponent(id)}/${undo ? "untrash" : "trash"}` })));
+    const refused = done.find((answer) => answer instanceof ConnectedAppError);
+    if (refused) throw refused;
   } else if (action === "archive") {
     await swap([], ["INBOX"]);
   } else if (action === "spam") {

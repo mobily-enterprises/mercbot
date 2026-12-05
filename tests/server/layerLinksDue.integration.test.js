@@ -82,6 +82,23 @@ test("a link's lease is held by one sync at a time, until it lets go or the leas
   assert.equal(await books.lease("51"), null, "a sync whose lease ended lets go of nothing it no longer holds");
 });
 
+// D-15: two syncs of one book claim its lease at the same moment (a part's Sync and the schedule's turn, on two
+// servers), the book not on the schedule yet: its link is made once (the inserts that lost the race find it), one sync
+// holds the lease, and the others are told it's held.
+test("two syncs claiming one link's lease at once: one holds it, the other finds it held", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "layer-links-lease-race" });
+  const { knex } = home;
+  cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const connected = () => ({ run: async () => assert.fail("no provider is asked") });
+  const made = () => createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
+    .forHome(home.workspaceId, "address_books");
+  const claims = await Promise.all([made().lease("81"), made().lease("81"), made().lease("81")]);
+  assert.deepEqual(claims.map((claim) => typeof claim).sort(), ["function", "object", "object"], "one lease, two told it's held (null)");
+  assert.equal(Number((await knex("layer_links").where({ workspace_id: home.workspaceId, record_id: "81" }).count({ n: "*" }))[0].n), 1);
+});
+
 // The schedule looks at each home that may hold a calendar the old Calendar's update moved over (D-254, layer_homes):
 // one with the old Calendar's table still there is looked at again in an hour, one without it leaves the looks.
 test("a home is looked at for linked calendars again in an hour while it has an old Calendar, and leaves the looks once it has none", async (context) => {

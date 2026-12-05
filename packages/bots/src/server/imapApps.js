@@ -16,6 +16,8 @@ const THREAD_TEXT_MAX = 8000;
 const PART_BYTES = 512 * 1024;
 const ARRIVED_MOST = 50;
 const ARRIVED_PAGE = 25;
+/** How many Message-IDs one OR'd search names at most: a server takes a command line of a few kilobytes. */
+const SEARCH_MOST = 50;
 /** The special folders, by their IMAP special-use flag (RFC 6154), and the usual names of servers that lack them. */
 const SPECIAL = Object.freeze({
   drafts: { use: "\\Drafts", names: ["Drafts", "Draft"] },
@@ -136,20 +138,137 @@ async function partText(client, uid, part) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** The text of a message: its plain text part, else its HTML part's words. */
-async function messageText(client, uid, structure) {
+/** A message's text part, from its structure: its plain text, else its first HTML part (never an attachment), or null. */
+function textPart(structure) {
   const parts = [];
   (function walk(node) {
     if (!node) return;
     if (!node.childNodes?.length && /^text\/(plain|html)$/u.test(node.type) && node.disposition !== "attachment") parts.push(node);
     for (const child of node.childNodes || []) walk(child);
   })(structure);
-  const plain = parts.find((part) => part.type === "text/plain");
-  const chosen = plain || parts[0];
+  return parts.find((part) => part.type === "text/plain") || parts[0] || null;
+}
+
+/** The text of a message: its plain text part, else its HTML part's words. */
+async function messageText(client, uid, structure) {
+  const chosen = textPart(structure);
   if (!chosen) return "";
   const text = await partText(client, uid, chosen.part || "1");
-  if (plain) return text;
-  return htmlWords(text);
+  return chosen.type === "text/plain" ? text : htmlWords(text);
+}
+
+/** Quoted-printable bytes as they were: soft line breaks out, each =XX the byte it names. */
+function fromQuotedPrintable(bytes) {
+  const text = bytes.toString("latin1").replace(/=\r?\n/gu, "");
+  const out = [];
+  for (let at = 0; at < text.length; at += 1) {
+    if (text[at] === "=" && /^[0-9a-f]{2}$/iu.test(text.slice(at + 1, at + 3))) {
+      out.push(Number.parseInt(text.slice(at + 1, at + 3), 16));
+      at += 2;
+    } else {
+      out.push(text.charCodeAt(at) & 0xff);
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** Text in a charset as UTF-8; one Node doesn't know is read as UTF-8, as imapflow leaves an unknown one. */
+function inCharset(bytes, charset) {
+  try {
+    return new TextDecoder(String(charset || "utf-8").trim() || "utf-8").decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
+
+/** Lines of format=flowed text (RFC 3676) joined where they were broken softly (a line ending in a space). */
+function unflowed(text, delSp) {
+  let out = "";
+  for (const raw of text.split(/\r?\n/u)) {
+    const line = raw.startsWith(" ") ? raw.slice(1) : raw;
+    const soft = line.endsWith(" ") && line !== "-- ";
+    out += soft ? (delSp ? line.slice(0, -1) : line) : `${line}\n`;
+  }
+  return out.replace(/\n$/u, "");
+}
+
+/**
+ * A text part's words from its bytes as the server keeps them, as imapflow's download gives them: its transfer encoding
+ * undone, format=flowed lines joined, in UTF-8 from its charset; an HTML part's words only.
+ * @param {Buffer | undefined} raw
+ * @param {{ type: string, encoding?: string, parameters?: Record<string, string> }} node
+ */
+function partWords(raw, node) {
+  const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(raw || "");
+  const encoding = String(node.encoding || "").toLowerCase();
+  const decoded = encoding === "base64"
+    ? Buffer.from(bytes.toString("latin1").replace(/[^a-z0-9+/]/giu, ""), "base64")
+    : encoding === "quoted-printable" ? fromQuotedPrintable(bytes) : bytes;
+  const { charset, format, delsp } = node.parameters || {};
+  let text = inCharset(decoded, charset);
+  if (String(format || "").toLowerCase() === "flowed") text = unflowed(text, String(delsp || "").toLowerCase() === "yes");
+  return node.type === "text/plain" ? text : htmlWords(text);
+}
+
+/**
+ * Messages `uids` of the open folder as a conversation shows them (who, when, their text), in two or three requests
+ * however many they are: one fetch of their envelopes and structures, then one of their text parts for each part
+ * number among them (most messages' is "1"), each read up to PART_BYTES. Never a request per message.
+ * @param {import("imapflow").ImapFlow} client
+ * @param {string} folder
+ * @param {number[]} uids
+ * @param {number} textMax
+ */
+async function readMany(client, folder, uids, textMax) {
+  if (!uids.length) return [];
+  const found = [];
+  for await (const message of client.fetch(uids.join(","), { uid: true, envelope: true, bodyStructure: true, internalDate: true }, { uid: true })) {
+    found.push({ message, part: textPart(message.bodyStructure) });
+  }
+  const byNumber = new Map();
+  for (const entry of found) {
+    if (entry.part) byNumber.set(entry.part.part || "1", [...(byNumber.get(entry.part.part || "1") || []), entry]);
+  }
+  const texts = new Map();
+  for (const [number, entries] of byNumber) {
+    const range = entries.map((entry) => entry.message.uid).join(",");
+    const query = { uid: true, bodyParts: [{ key: number, start: 0, maxLength: PART_BYTES }] };
+    for await (const message of client.fetch(range, query, { uid: true })) {
+      const entry = entries.find((one) => one.message.uid === message.uid);
+      if (entry) texts.set(message.uid, partWords(message.bodyParts?.get(number), entry.part));
+    }
+  }
+  return found.map(({ message }) => ({
+    id: idOf(message.uid, folder),
+    from: addressList(message.envelope?.from),
+    to: addressList(message.envelope?.to),
+    date: (message.internalDate || message.envelope?.date || new Date(0)).toISOString(),
+    text: (texts.get(message.uid) || "").slice(0, textMax)
+  }));
+}
+
+/**
+ * The uids in the open folder of the messages with these Message-IDs, by Message-ID: one search for every SEARCH_MOST
+ * of them (their header criteria OR'd) and one fetch of what it found, whose envelopes say which is which, never a
+ * search per message. An id matches only itself, never a longer one holding it.
+ * @param {import("imapflow").ImapFlow} client
+ * @param {string[]} messageIds
+ * @returns {Promise<Map<string, number[]>>}
+ */
+async function uidsByMessageId(client, messageIds) {
+  const wanted = [...new Set(messageIds.filter(Boolean))];
+  const found = new Map();
+  for (let start = 0; start < wanted.length; start += SEARCH_MOST) {
+    const some = wanted.slice(start, start + SEARCH_MOST);
+    const criteria = some.length === 1 ? { header: { "message-id": some[0] } } : { or: some.map((id) => ({ header: { "message-id": id } })) };
+    const uids = (await client.search(criteria, { uid: true })) || [];
+    if (!uids.length) continue;
+    for await (const message of client.fetch(uids.join(","), { uid: true, envelope: true }, { uid: true })) {
+      const id = message.envelope?.messageId;
+      if (some.includes(id)) found.set(id, [...(found.get(id) || []), message.uid]);
+    }
+  }
+  return found;
 }
 
 /** Whether a message has attachments, from its structure. */
@@ -285,10 +404,7 @@ export async function readThread(key, id) {
     for (const { folder, criteria } of places) {
       await client.mailboxOpen(folder, { readOnly: true });
       const uids = ((await client.search(criteria, { uid: true })) || []).slice(-THREAD_MOST);
-      for (const uid of uids) {
-        const one = await readOne(client, idOf(uid, folder), THREAD_TEXT_MAX);
-        messages.push({ id: one.id, from: one.from, to: one.to, date: one.date, text: one.text });
-      }
+      messages.push(...(await readMany(client, folder, uids, THREAD_TEXT_MAX)));
     }
     const ordered = messages.sort((a, b) => a.date.localeCompare(b.date)).slice(-THREAD_MOST);
     const alone = [{ id: first.id, from: first.from, to: first.to, date: first.date, text: first.text }];
@@ -495,7 +611,10 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
       const { uid, folder } = placeOf(id);
       byFolder.set(folder, [...(byFolder.get(folder) || []), uid]);
     }
-    const target = async () => {
+    // Where the messages go, found once however many folders they come from.
+    let destinationOf = null;
+    const target = () => (destinationOf ??= whereTo());
+    const whereTo = async () => {
       if (action === "bin") return specialFolder(client, "trash");
       if (action === "spam") return specialFolder(client, "junk");
       if (action === "archive") return (await specialFolder(client, "archive", { required: false })) || specialFolder(client, "all");
@@ -522,10 +641,8 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
         }
         const copies = await target();
         await client.mailboxOpen(copies);
-        for (const messageId of messageIds) {
-          const found = await client.search({ header: { "message-id": messageId } }, { uid: true });
-          if (found?.length) await client.messageDelete(found.join(","), { uid: true });
-        }
+        const found = [...(await uidsByMessageId(client, messageIds)).values()].flat();
+        if (found.length) await client.messageDelete(found.join(","), { uid: true });
         answered.push(...uids.map((uid) => idOf(uid, folder)));
         continue;
       }
@@ -544,9 +661,10 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
       const unknown = uids.filter((uid) => !moved.has(uid));
       if (unknown.length) {
         await client.mailboxOpen(destination, { readOnly: true });
+        const found = await uidsByMessageId(client, unknown.map((uid) => messageIds.get(uid)));
         for (const uid of unknown) {
-          const found = messageIds.get(uid) ? await client.search({ header: { "message-id": messageIds.get(uid) } }, { uid: true }) : [];
-          if (found?.length) moved.set(uid, Math.max(...found));
+          const there = found.get(messageIds.get(uid));
+          if (there?.length) moved.set(uid, Math.max(...there));
         }
       }
       answered.push(...uids.map((uid) => (moved.has(uid) ? idOf(moved.get(uid), destination) : null)).filter(Boolean));

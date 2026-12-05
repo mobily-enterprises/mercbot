@@ -1,4 +1,4 @@
-import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, everyRow, linkedWhere, refusalWords, takenUp, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, everyRow, linkedWhere, linkingOf, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -31,6 +31,8 @@ const FIELD_NAMES = Object.freeze({
   birthday: "birthday"
 });
 const LINKED_WHERE = linkedWhere(LINKED_BOOKS);
+/** The most records one many-record call takes (the data gate's MANY_MAX), and one read answers. */
+const PAGE = 100;
 
 /** Each provider as a contact's source starts with it: Contacts and CRM badge a contact by that start. */
 const SOURCE_WORDS = Object.freeze({ Google: "Google Contacts", Outlook: "Outlook", CardDAV: "CardDAV" });
@@ -88,11 +90,17 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     return byName;
   }
 
-  /** Contacts their book no longer has, put away with their sources. */
+  /**
+   * Contacts their book no longer has, put away with their sources, a hundred a call (the most one takes, MANY_MAX): a
+   * whole read's end may find thousands gone.
+   */
   async function removeAll(gone) {
-    if (!gone.length) return 0;
-    await rec("markObsoleteMany", "contact_sources", gone.map((source) => source.id));
-    await rec("markObsoleteMany", "contacts", gone.map((source) => source.contact));
+    for (let start = 0; start < gone.length; start += PAGE) {
+      await rec("markObsoleteMany", "contact_sources", gone.slice(start, start + PAGE).map((source) => source.id));
+    }
+    for (let start = 0; start < gone.length; start += PAGE) {
+      await rec("markObsoleteMany", "contacts", gone.slice(start, start + PAGE).map((source) => source.contact));
+    }
     return gone.length;
   }
 
@@ -229,13 +237,17 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * @param {{ provider: string, account: string, externalId: string, name: string, linkedBy?: string }} chosen
    */
   async function link({ provider, account, externalId, name, linkedBy = "" }) {
-    const [known] = await rec("list", "address_books", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
-    const values = { name, provider, account, external_id: externalId, cursor: "", page_cursor: "", contacts_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
-    const id = known ? known.id : (await rec("create", "address_books", values)).id;
-    if (known) await rec("update", "address_books", id, values);
-    const book = await rec("get", "address_books", id);
-    await schedule.note(book);
-    return { book, read: await sync(id) };
+    // Looked for and made under the link's claim, so a second link of it at once finds it (D-15).
+    const book = await whileLinking(schedule, linkingOf(provider, account, externalId), "address book", async () => {
+      const [known] = await rec("list", "address_books", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
+      const values = { name, provider, account, external_id: externalId, cursor: "", page_cursor: "", contacts_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
+      const id = known ? known.id : (await rec("create", "address_books", values)).id;
+      if (known) await rec("update", "address_books", id, values);
+      const made = await rec("get", "address_books", id);
+      await schedule.note(made);
+      return made;
+    });
+    return { book, read: await sync(book.id) };
   }
 
   /** A book unlinked: nothing more comes from it, and its contacts stay here as the home's own. */

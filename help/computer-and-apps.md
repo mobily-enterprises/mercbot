@@ -259,7 +259,7 @@ Every app limits how many requests it takes from one account, and Mercbot keeps 
 - **Normal** uses four tenths.
 - **Fast** uses nine tenths: close to the app's limit, never over it.
 
-The person who added an account and the home's owners and admins choose its pace. Sedna, for example, allows 100 requests a second: Gentle sends at most 10.
+The person who added an account and the home's owners and admins choose its pace. Sedna, for example, allows 100 requests a second: Gentle sends at most 10. Sorting or reading many emails at once uses a turn for each, so the next request may wait a little longer.
 
 If an app asks Mercbot to wait, Mercbot sends that account nothing until the wait is over, and a bot or card says, for example, **Sedna is busy: try again in 30 seconds. Nothing was done.** It says the same when the account's pace has no turn free in the next 20 seconds because your bots already used it. Try again after the time it names. A routine that meets a busy app reads the same new mail on its next run, so nothing is skipped.
 

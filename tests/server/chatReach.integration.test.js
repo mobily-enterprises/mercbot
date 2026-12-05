@@ -157,6 +157,24 @@ test("a Vault card's item is added once, by an owner or admin, and the card then
   assert.equal(await kit.knex("vault_items").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 1);
 });
 
+test("a Vault card added by two owners at once adds its item once: the other is told the card was dealt with (D-263, D-15)", async (context) => {
+  const kit = await startChatTurns(context);
+  const { homeId, people: [pat, lee] } = await homeOfPeople(kit, ["Pat", "Lee"]);
+  const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
+  const { id: chat } = await seedChat(kit.knex, { homeId, people: [pat, lee], bots: [ada] });
+  const card = await seedMessage(kit.knex, { homeId, chatId: chat, kind: "vault_item", botId: ada, body: { kind: "secret", label: "Office Wi-Fi", status: "asking" } });
+  const managing = (person) => memberOptions({ userId: person, homeId, permissions: ["workspace.settings.update"] });
+  const settled = await Promise.allSettled([pat, lee].map((person) =>
+    kit.turns.chat.settleVaultCard(chat, card, { data: { name: "Office Wi-Fi", value: `Wi-Fi of ${person}` } }, managing(person))));
+
+  assert.deepEqual(settled.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
+  const refused = settled.find((outcome) => outcome.status === "rejected").reason;
+  assert.deepEqual([refused.statusCode, refused.code, refused.message], [409, "bots_vault_card_closed", "That card has already been dealt with."]);
+  const added = settled.find((outcome) => outcome.status === "fulfilled").value.item;
+  assert.deepEqual((await kit.knex("vault_items").where({ workspace_id: homeId }).select("id")).map((row) => String(row.id)), [String(added.id)]);
+  assert.deepEqual((await kit.knex("messages").where({ id: card }).first("body")).body, { kind: "secret", label: "Office Wi-Fi", status: "added", itemId: added.id });
+});
+
 test("a Vault card in a private chat is answered only by its people: an owner outside it is refused and adds nothing (D-263)", async (context) => {
   const kit = await startChatTurns(context);
   const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);

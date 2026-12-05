@@ -26,6 +26,7 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/src/server/googleApps.js`
 - `packages/bots/src/server/googleDrive.js`
 - `packages/bots/src/server/microsoftApps.js`
+- `packages/bots/src/server/graphApi.js`
 - `packages/bots/src/server/githubApps.js`
 - `packages/bots/src/server/githubTools.js`
 - `packages/bots/src/server/githubActions.js`
@@ -48,6 +49,7 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/src/server/sednaApi.js`
 - `packages/bots/src/server/sednaActions.js`
 - `packages/bots/src/server/sednaChanges.js`
+- `packages/bots/src/server/records/turnRepository.js`
 - `packages/bots/src/server/pictureMaker.js`
 - `packages/bots/src/server/skillTools.js`
 - `packages/bots/src/server/skills.js`
@@ -138,7 +140,9 @@ queued for that copy's check when the reply closes; one that can't be queued isn
 with the slides app into `/files/chat/Charts` (a single series of columns shows its highest in a second colour) as a
 `chart` message. `send_voice_memo` speaks one message with Piper in gVisor into `/files/chat/Voice/memo-*.wav`, posted
 as a `voice` message shown as an audio bubble with the waveform, length and transcript (`MercbotVoiceMemo.vue`; one
-that can't play says "This memo couldn't play. Try again.").
+that can't play says "This memo couldn't play. Try again."). Inside a phone app the audio takes its signed address
+when it comes (`serverAddress`), a newer one only while paused, keeping its place; Play before it has come says "This
+memo is still on its way. Try again in a moment." and plays nothing.
 
 **Web work on the chat's computer** (D14, D-197, `webTools.js`, the leader's alone; the computer is
 `genesis/program/computer/bot-computer.md`):
@@ -150,7 +154,10 @@ without the card is sent back once (`replyChecks.js`, `turns.md`). A reply that 
 ends with one screenshot per page, its last four. A page `open_web_page` opened that answered an HTTP error (the status
 the computer reports) has none: a missing one (404, 410) comes back to the bot as "That page doesn't exist (404). Use the
 links on the site's own pages instead of guessing addresses.", and any other error's says which status the site
-answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
+answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). `use_web_page` types a password only when the person the turn works for gave it in this chat ("Only type a password
+the person gave you in this chat. …" otherwise): one message of theirs holding it is found by one database lookup
+however far back it is (`records/turnRepository.js` `TURN_MESSAGE_SEARCH.textHas`), so one given 60 messages back is
+still theirs. Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
 (a login from the home's Vault, D8, filled by the computer and never shown to the model; `vaultLogins.js` matches a
 saved login to the page only on the same host or the same registered domain, by the Public Suffix List through `tldts`
 with private suffixes, so a bare suffix such as com or github.io never matches every login under it; a page with no
@@ -226,7 +233,10 @@ minutes.
 **Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
 IMAP and SMTP through `@local/account/mail-servers`: ids `<uid>@<folder>`, labels as folders (deleted only while
 empty), drafts in Drafts, sending through the person's own server with a copy in Sent (Gmail keeps its own), sorting as
-moves answering the new ids, filters refused in words. Gmail's raw email and this provider's message refuse a line
+moves answering the new ids, filters refused in words. A conversation is read in one fetch of its messages'
+envelopes and structures, then one of their text parts for each part number among them (`readMany`), and a move on a
+server without UIDPLUS, or a label's undo, finds the messages by one search of their Message-IDs OR'd together, 50 a
+search (`uidsByMessageId`): never a request per message. Gmail's raw email and this provider's message refuse a line
 break in to, cc, the message answered or a file's type before a header line is written ("An email's to can't have a line
 break in it.", `connectedApps.js` `oneLineHeaders`).
 
@@ -256,8 +266,14 @@ mailbox isn't the asker's. Drive comments, the words they're on and their replie
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
 nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
-search (`microsoftApps.js`). Gmail sorts several emails in one `batchModify` a thousand (the bin, a request a message);
-Outlook moves each. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
+search (`microsoftApps.js`). Gmail's search, recent mail, drafts list and new mail read their messages' summaries in
+one batch request for every 50 (`googleApi.js` `batchGet`), and Gmail sorts several emails in one `batchModify` a
+thousand, the bin in one batch of trash or untrash calls for every 50 (`batchCalls`); Outlook sorts, labels and flags
+through Graph's `$batch`, 20 calls a request (`graphApi.js` `graphBatch`, `microsoftApps.js` `organiseEmails`; a label
+reads every message's categories in one batch and changes them in another), and `organise_email` always sorts its
+emails together (`mailTools.js`, every mail provider's `organiseEmails`). A batch takes one turn of the account's
+Request pace for each call it carries (integrations' `appRequests.js`, `init.turns`, D-96), since the service counts
+each. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
 it is that calendar's or book's own Graph delta address, else `expired` with nothing sent (`microsoftApps.js`
 `isDeltaOf`), and a watched calendar's id that could leave its calendar in the subscription's path is refused; ids a
 provider answered go into its addresses encoded, a Google contact's only as `people/<id>` (`googleApps.js`
@@ -322,7 +338,10 @@ hide nothing for a bot, but an app's script never reads a sign-in code or link i
 `recent` (D-225) is what came into the person's teams since they last asked, newest first: Sedna's events feed fails
 read from its beginning and can't be read back from its newest event, so it is read as a routine reads it (`feedSince`)
 from the person's place, which integrations keeps (`plugin_account_feeds`, `connections.feedPosition` and
-`keepFeedPosition`); the first ask, and one after a week unasked, starts at the newest event and says so. A read Sedna
+`keepFeedPosition`). Keeping the new place is a claim on the place it read from (`keepFeedPosition`'s `after`, D-15):
+two asks at once, on two servers, both read from it, only the one that keeps its place hands the mail, and the other
+reads again from there, up to 3 tries, then "Another reply is reading this person's recent mail just now: ask again in a
+moment.", so no mail is handed twice; the first ask, and one after a week unasked, starts at the newest event and says so. A read Sedna
 fails is reported with Sedna's own words. Templates are
 listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
 up to 20 pages). Writes, each an
@@ -420,6 +439,8 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/contactsInfoWait.test.js`
 - `tests/server/appEvents.integration.test.js`
 - `tests/server/sednaTools.test.js`
+- `tests/server/sednaRecentOnce.integration.test.js`
+- `tests/server/appRequests.test.js`
 - `tests/server/sednaWrites.test.js`
 - `tests/server/sednaWrites.integration.test.js`
 - `tests/server/testCopySends.test.js`
@@ -436,6 +457,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/sednaAttachmentNames.test.js`
 - `tests/server/outsideWordsMarked.test.js`
 - `tests/server/turnPostsSecrets.integration.test.js`
+- `tests/client/voiceMemoPhoneApp.vitest.js`
 - `tests/e2e/sign-in-chain.spec.ts`
 - `tests/e2e/page-status.spec.ts`
 - `tests/e2e/sedna.spec.ts`

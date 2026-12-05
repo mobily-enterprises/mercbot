@@ -33,6 +33,8 @@ function home() {
   const change = (table, id, values) => Object.assign(tables[table].get(String(id)), values);
   const rec = async (operation, table, ...args) => {
     calls.push([operation, table]);
+    // At most a hundred records a many-record call, as the data gate takes them (manyRecords.js MANY_MAX).
+    if (operation.endsWith("Many") && args[0].length > 100) throw new Error("At most 100 records at a time.");
     const rows = tables[table];
     if (operation === "get") return rows.get(String(args[0])) ? { ...rows.get(String(args[0])) } : null;
     if (operation === "create") return make(table, args[0]);
@@ -301,6 +303,29 @@ test("after the book forgot its place, the whole read again puts away the contac
   answer = { contacts: [], nextPageToken: "", syncToken: "s2" };
   await sync.sync(book.id, { pages: 1 });
   assert.deepEqual([live("contacts").map((contact) => contact.name), live("contact_sources").map((source) => source.external_id)], [["Person a"], ["a"]]);
+});
+
+// A book of thousands loses many contacts while its place is forgotten (or while it's unlinked): the whole read that
+// follows puts away every one it didn't bring again, a hundred a call as the data gate takes them, at any number.
+test("a whole read that finds more than a hundred contacts gone puts every one away, a hundred a call", async () => {
+  const { rec, live, calls } = home();
+  const everyone = Array.from({ length: 150 }, (_, index) => person(`p${index}`, "1"));
+  const pages = { "": "p50", p50: "p100", p100: "" };
+  let left = everyone;
+  const changes = (input) => {
+    if (input.syncToken === "s1") return { expired: true };
+    const from = Number(String(input.pageToken).slice(1)) || 0;
+    return { contacts: left.slice(from, from + 50), nextPageToken: pages[input.pageToken] ?? "", syncToken: pages[input.pageToken] ? "" : "s1" };
+  };
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes }).ask, budget: { pages: 4, pageSize: 50 }, now: NOW });
+  const { book, read } = await sync.link(GOOGLE);
+  assert.deepEqual([read, live("contacts").length], [{ changed: 150, done: true, total: 150 }, 150]);
+  left = everyone.slice(0, 10);
+  const before = calls.length;
+  assert.deepEqual(await sync.sync(book.id), { changed: 150, done: true, total: 10 }, "the ten read again, and the 140 gone");
+  assert.deepEqual([live("contacts").length, live("contact_sources").length, live("address_books")[0].cursor], [10, 10, "s1"]);
+  const putAway = calls.slice(before).filter(([operation]) => operation === "markObsoleteMany");
+  assert.deepEqual(putAway, [["markObsoleteMany", "contact_sources"], ["markObsoleteMany", "contact_sources"], ["markObsoleteMany", "contacts"], ["markObsoleteMany", "contacts"]]);
 });
 
 // D-253: a new contact goes to the one address book chosen for new contacts, there first.

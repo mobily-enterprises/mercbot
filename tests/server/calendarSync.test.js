@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCalendarSync, placed } from "../../packages/apps/src/server/calendarSync.js";
+import { createCalendarSync, linkingOf, placed } from "../../packages/apps/src/server/calendarSync.js";
 
 /**
  * The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept; each sync's
@@ -26,6 +26,8 @@ function home() {
   const calls = [];
   const rec = async (operation, table, ...args) => {
     calls.push([operation, table]);
+    // At most a hundred records a many-record call, as the data gate takes them (manyRecords.js MANY_MAX).
+    if (operation.endsWith("Many") && args[0].length > 100) throw new Error("At most 100 records at a time.");
     const rows = tables[table];
     if (operation === "get") return rows.get(String(args[0])) ? { ...rows.get(String(args[0])) } : null;
     if (operation === "create") {
@@ -46,8 +48,8 @@ function home() {
       });
     }
     if (operation === "updateMany") return args[0].map(({ id, values }) => ({ ...Object.assign(rows.get(String(id)), values) }));
-    // The where formulas the layer asks: "field == params.x", "field != params.x", "field in params.x" and
-    // "field.startsWith(params.x)", joined
+    // The where formulas the layer asks: "field == params.x", "field != params.x", "field in params.x",
+    // "field >= params.x" (moments as ISO texts, an empty one matching none) and "field.startsWith(params.x)", joined
     // by &&, || and parentheses, as the formula language reads them.
     // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
     const { where, params, limit, sort, page = 1 } = args[0];
@@ -55,6 +57,7 @@ function home() {
     const condition = where.slice(1)
       .replace(/(\w+)\.startsWith\(params\.(\w+)\)/gu, "String(row.$1 ?? '').startsWith(params.$2)")
       .replace(/(\w+) in params\.(\w+)/gu, "params.$2.includes(row.$1)")
+      .replace(/(\w+) (>=|<=) params\.(\w+)/gu, "(row.$1 ? String(row.$1) $2 String(params.$3) : false)")
       .replace(/(\w+) == params\.(\w+)/gu, "String(row.$1) === String(params.$2)")
       .replace(/(\w+) != params\.(\w+)/gu, "String(row.$1 ?? '') !== String(params.$2)");
     const matches = new Function("row", "params", `return ${condition};`);
@@ -197,7 +200,8 @@ test("a change the provider took but the home refused keeps the link's version, 
   const { ask } = provider({ watch: { channelId: "ch" }, changes: () => page, change_calendar_event: { status: "done", result: { etag: "v2" } } });
   // An app's rule on events refuses the title, after the provider took it.
   const refusing = async (operation, table, ...args) => {
-    if (operation === "update" && table === "events" && args[1].title === "Refused here") throw new Error("A rule refused this save.");
+    const saving = operation === "update" ? [args[1]] : operation === "updateMany" ? args[0].map((change) => change.values) : [];
+    if (table === "events" && saving.some((values) => values.title === "Refused here")) throw new Error("A rule refused this save.");
     return rec(operation, table, ...args);
   };
   const layer = createCalendarSync({ schedule: SCHEDULE, rec: refusing, ask, notices, now: NOW });
@@ -276,6 +280,24 @@ test("after the provider forgot its place, the whole read again cancels the link
   assert.deepEqual(byTitle, { "Event a": "Confirmed", "Event b": "Cancelled", "Event old": "Confirmed" });
   const links = Object.fromEntries([...tables.calendar_events.values()].map((link) => [tables.events.get(String(link.event)).title, link.external_id]));
   assert.deepEqual(links, { "Event a": "a", "Event b": "", "Event old": "old" }, "the cancelled one no longer linked");
+});
+
+// Google's whole read covers 30 days back (googleApps.js): an older linked event is never read again by it, so it can't
+// tell whether that event is gone, and the whole read leaves it as it is, never marked and written over, every expiry.
+test("a whole read marks and closes only the linked events within the days it covers, leaving older ones untouched", async () => {
+  const { tables, rec, calls } = home();
+  const older = (id) => event(id, "1", { start: "2029-06-01T15:00:00Z", end: "2029-06-01T16:00:00Z" });
+  let answer = { expired: false, events: [event("a", "1"), event("b", "1"), older("old1"), older("old2")], nextPageToken: "", syncToken: "s1" };
+  const changes = (input) => (input.syncToken === "s1" ? { expired: true } : answer);
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ watch: { channelId: "ch" }, changes }).ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  answer = { expired: false, events: [event("a", "1")], nextPageToken: "", syncToken: "s2" };
+  const before = calls.length;
+  await layer.sync(calendar.id);
+  const linkWrites = calls.slice(before).filter(([operation, table]) => operation === "updateMany" && table === "calendar_events").length;
+  const links = Object.fromEntries([...tables.calendar_events.values()].map((link) => [tables.events.get(String(link.event)).title, [link.external_id, link.version]]));
+  assert.deepEqual(links, { "Event a": ["a", "1"], "Event b": ["", "(not read again yet)"], "Event old1": ["old1", "1"], "Event old2": ["old2", "1"] });
+  assert.equal(linkWrites, 3, "marked (a and b), a read again, b closed: three writes of links, none of the older ones");
 });
 
 test("a notice syncs the calendar it names once, only with that calendar's own sealed token", async () => {
@@ -418,7 +440,9 @@ test("the schedule hears of a calendar linked, kept current and unlinked; keepin
   assert.deepEqual(asked.filter((entry) => entry.action === "watch").map((entry) => entry.address), ["https://copy.test/api/hooks/Google", "https://copy.test/api/hooks/Google"]);
   await layer.unlink(calendar.id);
   assert.deepEqual(await layer.keepCurrent(calendar.id), { unlinked: true });
-  assert.deepEqual([SCHEDULE.noted, SCHEDULE.forgotten], [[calendar.id, calendar.id], [calendar.id]]);
+  // The link's claim (by provider, account and id) let go of and taken off the schedule once it had made the calendar.
+  const claim = linkingOf("Google", "pat@example.com", "fam@group");
+  assert.deepEqual([SCHEDULE.noted, SCHEDULE.forgotten], [[calendar.id, calendar.id], [claim, calendar.id]]);
   assert.equal(tables.calendars.size, 1);
 });
 
@@ -517,6 +541,42 @@ test("a page of events costs the same few calls however many it holds, made or c
     const before = calls.length;
     await layer.sync(calendar.id);
     return [linking, calls.length - before];
+  };
+  assert.deepEqual(await callsFor(50), await callsFor(5));
+});
+
+// A CalDAV page names a series per object (caldavApps.js), so its series' links are read together and what's gone from
+// them is cancelled together: the same few calls for a page of 5 objects as of 50, and for a series of 3 occurrences
+// removed as of 40.
+test("a CalDAV page costs the same few calls however many objects it holds, and a series removed however many occurrences", async () => {
+  const span = { from: "2030-02-01T00:00:00.000Z", to: "2031-03-01T00:00:00.000Z" };
+  const callsFor = async (size) => {
+    const { rec, calls, tables } = home();
+    const weekly = "https://dav.example/cal/weekly.ics";
+    const objects = (etag) => Array.from({ length: size }, (_, index) => {
+      const href = `https://dav.example/cal/${index}.ics`;
+      return event(href, etag, { series: href, span });
+    });
+    const occurrences = Array.from({ length: size }, (_, index) => {
+      const start = new Date(Date.parse("2030-03-04T15:00:00Z") + index * 7 * 86400000).toISOString().replace(".000Z", "Z");
+      return event(`${weekly}#${start}`, "w1", { start, end: start.replace("T15", "T16"), series: weekly, span });
+    });
+    let page = [...objects("o1"), ...occurrences];
+    const { ask } = provider({ watch: { none: true }, changes: () => ({ expired: false, events: page, nextPageToken: "", syncToken: "t" }) });
+    const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+    const { calendar } = await layer.link({ provider: "CalDAV", account: "pat at dav.example", externalId: "https://dav.example/cal/", name: "Family" });
+    const counted = async (work) => {
+      const before = calls.length;
+      await work();
+      return calls.length - before;
+    };
+    page = objects("o2");
+    const changed = await counted(() => layer.sync(calendar.id));
+    page = [{ id: weekly, cancelled: true, series: weekly, etag: "", span }];
+    const removed = await counted(() => layer.sync(calendar.id));
+    const live = [...tables.events.values()].filter((row) => row.status !== "Cancelled").length;
+    assert.equal(live, size, "every object's event stays, every occurrence of the series removed is cancelled");
+    return [changed, removed];
   };
   assert.deepEqual(await callsFor(50), await callsFor(5));
 });

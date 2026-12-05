@@ -61,8 +61,32 @@ export const takenUp = Object.freeze({
   where: "=provider == params.provider && account == params.account && external_id == params.id"
     + " || provider == params.unlinked && account == params.account && external_id == params.id"
 });
+/**
+ * A link's claim on the schedule (layerSchedule.js lease), by its provider, account and id there: two links of one
+ * calendar or book at once (two members, a bot and a part, on two servers) are taken one at a time, so the second never
+ * makes a second calendar or book (D-15). A record id no record has: its row is let go of and taken off the schedule
+ * once the link has looked and made, and one a stopped server left leaves at its turn (no such record).
+ */
+export const linkingOf = (provider, account, externalId) =>
+  `linking:${createHash("sha256").update(`${provider}\n${account}\n${externalId}`).digest("base64url")}`;
+/**
+ * Works on a calendar or book being linked while holding its link's claim (linkingOf); held by another link, refused in
+ * words (`what`: "calendar" or "address book").
+ */
+export async function whileLinking(schedule, claim, what, work) {
+  const release = await schedule.lease(claim);
+  if (!release) throw new Error(`This ${what} is being linked by someone else right now: try again in a moment.`);
+  try {
+    return await work();
+  } finally {
+    await release();
+    await schedule.forget(claim);
+  }
+}
 /** The most rows one read answers (a script's records.list, and the layer's own reads, layerAccess.js). */
 const PAGE = 100;
+/** The series one read of their links names (closeSeries): a page's, a page of CalDAV objects naming one each. */
+const SERIES_READ = 50;
 
 /**
  * Every row a read matches, a page at a time: a read answers at most PAGE rows, so a read the caller takes as whole
@@ -233,44 +257,67 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   }
 
   /**
+   * The links kept for a page's series (closeSeries): each series' own (its id) and its occurrences' (`<id>#…`), read
+   * together, SERIES_READ series a read, never a read a series (a CalDAV page names a series per object). Answers a Map of
+   * series id → its links.
+   */
+  async function seriesLinks(calendar, seriesIds) {
+    const linksOf = new Map(seriesIds.map((id) => [id, []]));
+    for (let start = 0; start < seriesIds.length; start += SERIES_READ) {
+      const chunk = seriesIds.slice(start, start + SERIES_READ);
+      const prefixes = chunk.map((_id, index) => ` || external_id.startsWith(params.s${index})`).join("");
+      const params = { calendar: calendar.id, ids: chunk, ...Object.fromEntries(chunk.map((id, index) => [`s${index}`, `${id}#`])) };
+      for (const link of await everyRow(rec, "calendar_events", { where: `=calendar == params.calendar && (external_id in params.ids${prefixes})`, params })) {
+        const external = String(link.external_id || "");
+        // Its series: its own id, or what comes before any of its "#"s.
+        const named = [external, ...[...external.matchAll(/#/gu)].map((found) => external.slice(0, found.index))];
+        for (const id of new Set(named)) linksOf.get(id)?.push(link);
+      }
+    }
+    return linksOf;
+  }
+
+  /**
    * A repeating event from a server keeping it as one object (CalDAV, docs/providers.md): its occurrences come together,
    * each naming its `series` (the object's id) and the `span` they were read for. An occurrence kept here for that series,
    * within the span, that didn't come is gone there, and cancelled here; one outside the span is left as it is. A series
-   * removed comes as one cancelled event whose id is the series': every occurrence kept for it is cancelled. One read of
-   * a series' links (at most its occurrences' count) and one of their events. Answers how many were cancelled.
+   * removed comes as one cancelled event whose id is the series': every occurrence kept for it is cancelled. The page's
+   * series' links are read together (seriesLinks), the gone ones' events a hundred a read, and they are cancelled and
+   * unlinked together: a few calls a page, however many series or occurrences it holds. Answers how many were cancelled.
    */
   async function closeSeries(calendar, events) {
     const series = new Map();
     for (const event of events.filter((entry) => entry.series)) {
-      const one = series.get(event.series) || { ids: new Set(), span: event.span || null, removed: false };
+      const one = series.get(String(event.series)) || { ids: new Set(), span: event.span || null, removed: false };
       one.ids.add(String(event.id));
       if (event.cancelled && String(event.id) === String(event.series)) one.removed = true;
-      series.set(event.series, one);
+      series.set(String(event.series), one);
     }
-    let cancelled = 0;
+    if (!series.size) return 0;
+    const linksOf = await seriesLinks(calendar, [...series.keys()]);
+    // Each gone link once, with what it's judged by: its series' span, or the series removed.
+    const gone = new Map();
     for (const [id, { ids, span, removed }] of series) {
-      const links = await everyRow(rec, "calendar_events", {
-        where: "=calendar == params.calendar && (external_id == params.id || external_id.startsWith(params.prefix))",
-        params: { calendar: calendar.id, id, prefix: `${id}#` }
-      });
-      const gone = links.filter((link) => link.external_id && (removed || !ids.has(link.external_id)));
-      if (!gone.length) continue;
-      const startsOf = new Map();
-      for (let start = 0; start < gone.length; start += PAGE) {
-        const eventIds = gone.slice(start, start + PAGE).map((link) => link.event);
-        const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: eventIds }, limit: PAGE });
-        for (const event of shown) startsOf.set(String(event.id), event.starts);
-      }
-      for (const link of gone) {
-        const starts = Date.parse(startsOf.get(String(link.event)) || "");
-        const inSpan = removed || !span || (starts >= Date.parse(span.from) && starts <= Date.parse(span.to));
-        if (!inSpan) continue;
-        await rec("update", "events", link.event, { status: "Cancelled" });
-        await rec("update", "calendar_events", link.id, { external_id: "", changed_here: false });
-        cancelled += 1;
+      for (const link of linksOf.get(id)) {
+        const isGone = link.external_id && (removed || !ids.has(link.external_id));
+        if (isGone && !gone.get(link.id)?.removed) gone.set(link.id, { link, span, removed });
       }
     }
-    return cancelled;
+    if (!gone.size) return 0;
+    const startsOf = new Map();
+    const eventIds = [...gone.values()].map(({ link }) => String(link.event));
+    for (let start = 0; start < eventIds.length; start += PAGE) {
+      const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: eventIds.slice(start, start + PAGE) }, limit: PAGE });
+      for (const event of shown) startsOf.set(String(event.id), event.starts);
+    }
+    const closing = [...gone.values()].filter(({ link, span, removed }) => {
+      const starts = Date.parse(startsOf.get(String(link.event)) || "");
+      return removed || !span || (starts >= Date.parse(span.from) && starts <= Date.parse(span.to));
+    }).map(({ link }) => link);
+    if (!closing.length) return 0;
+    await inChunks("updateMany", "events", closing.map((link) => ({ id: link.event, values: { status: "Cancelled" } })));
+    await inChunks("updateMany", "calendar_events", closing.map((link) => ({ id: link.id, values: { external_id: "", changed_here: false } })));
+    return closing.length;
   }
 
   /**
@@ -294,32 +341,55 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   }
 
   /**
-   * Before a whole read, each linked event of a provider whose whole read covers known days is marked as not read again
-   * yet (UNSEEN): the read gives each it brings its version again, so the ones still marked when it ends are gone there.
+   * The days a provider's whole read covers (WHOLE_READ), now, as a where over events' `starts`: from its first day, and
+   * to its last when it has one.
+   */
+  function coveredWhere(covered) {
+    const at = now().getTime();
+    const from = new Date(at - covered.back * DAY_MS).toISOString();
+    if (covered.ahead === null) return { where: "starts >= params.from", params: { from } };
+    return { where: "starts >= params.from && starts <= params.to", params: { from, to: new Date(at + covered.ahead * DAY_MS).toISOString() } };
+  }
+
+  /**
+   * Before a whole read, each linked event of a provider whose whole read covers known days, starting within them, is
+   * marked as not read again yet (UNSEEN): the read gives each it brings its version again, so the ones still marked when
+   * it ends are gone there. An older one, which the read never brings again, is left as it is (never marked and written
+   * over at every whole read). The events within the days are read first, then their links a hundred at a time.
    */
   async function markUnseen(calendar) {
-    if (!WHOLE_READ[calendar.provider]) return;
-    const links = await everyRow(rec, "calendar_events", { where: "=calendar == params.calendar && external_id != params.none", params: { calendar: calendar.id, none: "" } });
+    const covered = WHOLE_READ[calendar.provider];
+    if (!covered) return;
+    const days = coveredWhere(covered);
+    const within = await everyRow(rec, "events", { where: `=${days.where}`, params: days.params });
+    const ids = within.map((event) => String(event.id));
+    const links = [];
+    for (let start = 0; start < ids.length; start += PAGE) {
+      links.push(...await everyRow(rec, "calendar_events", {
+        where: "=calendar == params.calendar && external_id != params.none && event in params.ids",
+        params: { calendar: calendar.id, none: "", ids: ids.slice(start, start + PAGE) }
+      }));
+    }
     if (links.length) await inChunks("updateMany", "calendar_events", links.map((link) => ({ id: link.id, values: { version: UNSEEN } })));
   }
 
   /**
    * A whole read ended: each linked event it didn't bring again, starting within the days it covers, is cancelled here
    * and no longer linked (an event deleted there while its place was forgotten, or while it was unlinked). Reads its
-   * marked links and their events a hundred at a time, and writes them together. Answers how many.
+   * marked links, and their events within those days, a hundred at a time, and writes them together. Answers how many.
    */
   async function closeUnseen(calendar) {
     const covered = WHOLE_READ[calendar.provider];
     if (!covered) return 0;
     const linked = await everyRow(rec, "calendar_events", { where: "=calendar == params.calendar && version == params.unseen", params: { calendar: calendar.id, unseen: UNSEEN } });
-    const startsOf = new Map();
+    const days = coveredWhere(covered);
+    const within = new Set();
     for (let start = 0; start < linked.length; start += PAGE) {
-      const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: linked.slice(start, start + PAGE).map((link) => link.event) }, limit: PAGE });
-      for (const event of shown) startsOf.set(String(event.id), Date.parse(event.starts));
+      const ids = linked.slice(start, start + PAGE).map((link) => String(link.event));
+      const shown = await rec("list", "events", { where: `=id in params.ids && ${days.where}`, params: { ids, ...days.params }, limit: PAGE });
+      for (const event of shown) within.add(String(event.id));
     }
-    const from = now().getTime() - covered.back * DAY_MS;
-    const to = covered.ahead === null ? Infinity : now().getTime() + covered.ahead * DAY_MS;
-    const gone = linked.filter((link) => startsOf.get(String(link.event)) >= from && startsOf.get(String(link.event)) <= to);
+    const gone = linked.filter((link) => within.has(String(link.event)));
     if (!gone.length) return 0;
     await inChunks("updateMany", "events", gone.map((link) => ({ id: link.event, values: { status: "Cancelled" } })));
     await inChunks("updateMany", "calendar_events", gone.map((link) => ({ id: link.id, values: { external_id: "", changed_here: false } })));
@@ -407,12 +477,17 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * @param {{ provider: string, account: string, externalId: string, name: string, colour?: string, linkedBy?: string }} chosen
    */
   async function link({ provider, account, externalId, name, colour = "", linkedBy = "" }) {
-    const [known] = await rec("list", "calendars", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
-    const values = { name, provider, account, external_id: externalId, colour, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
-    const id = known ? known.id : (await rec("create", "calendars", values)).id;
-    if (known) await rec("update", "calendars", id, values);
-    const calendar = await rec("get", "calendars", id);
-    await schedule.note(calendar);
+    // Looked for and made under the link's claim, so a second link of it at once finds it (D-15).
+    const calendar = await whileLinking(schedule, linkingOf(provider, account, externalId), "calendar", async () => {
+      const [known] = await rec("list", "calendars", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
+      const values = { name, provider, account, external_id: externalId, colour, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
+      const id = known ? known.id : (await rec("create", "calendars", values)).id;
+      if (known) await rec("update", "calendars", id, values);
+      const made = await rec("get", "calendars", id);
+      await schedule.note(made);
+      return made;
+    });
+    const id = calendar.id;
     await listen(calendar);
     return { calendar, read: await sync(id) };
   }
@@ -437,30 +512,45 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     return calendar && LINKED.includes(calendar.provider) ? { link, calendar } : null;
   }
 
-  /**
-   * An event changed (D-214): a linked one in its provider first, and here only once the provider made the change; when it
-   * refuses, or waits for the person's yes, nothing changes here and `notify` says why.
-   * @param {string} eventId
-   * @param {{ title?: string, starts?: string, ends?: string, notes?: string }} input
-   */
-  async function changeEvent(eventId, input) {
-    const event = await rec("get", "events", eventId);
-    if (!event) return { notify: "That event is no longer here." };
-    const values = {
-      title: String(input.title ?? event.title),
-      starts: input.starts || event.starts,
-      ends: input.ends || event.ends,
-      notes: input.notes ?? event.notes
-    };
-    if (!values.title.trim()) return { notify: "An event needs a title." };
-    if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return { notify: "It can't end before it starts." };
-    const linked = await linkOf(eventId);
-    if (linked && READ_ONLY.includes(linked.calendar.provider)) return { notify: READ_ONLY_WORDS };
+  /** An event's values once `input` (title, times, notes) is applied to it as kept here (`event`, by key). */
+  const changedOf = (event, input) => ({
+    title: String(input.title ?? event.title),
+    starts: input.starts || event.starts,
+    ends: input.ends || event.ends,
+    notes: input.notes ?? event.notes
+  });
+
+  /** Why a change to an event can't be made, in the person's words, or null: `linked` its link and calendar, or none. */
+  function changeProblem(event, values, linked) {
+    if (!values.title.trim()) return "An event needs a title.";
+    if (values.ends && values.starts && new Date(values.ends) < new Date(values.starts)) return "It can't end before it starts.";
+    if (linked && READ_ONLY.includes(linked.calendar.provider)) return READ_ONLY_WORDS;
     if (linked?.link.all_day && (String(values.starts) !== String(event.starts) || String(values.ends ?? "") !== String(event.ends ?? ""))) {
-      return { notify: `This all-day event's days change in ${calendarWords(linked.calendar)}; here you can change its title and notes.` };
+      return `This all-day event's days change in ${calendarWords(linked.calendar)}; here you can change its title and notes.`;
     }
-    if (linked) {
-      const { link, calendar } = linked;
+    return null;
+  }
+
+  /**
+   * Linked events changed together (D-214, a write-through of many, D-253): each in its provider first, one call each (a
+   * provider takes an event's change on its own), then the ones it took written here together, a hundred a call, and then
+   * the versions it gave, so a change coming back changes nothing (D-215); refused here (an app's rule), the versions stay
+   * the events' own, and the next sync brings the provider's changes in. `items`: `{ event, link, calendar, input }` each,
+   * as the caller read them (the event by key, its link, its linked calendar). The first one refused, or waiting for the
+   * person's yes, stops the rest: those taken before it are written, and its words answered as `{ notify, waiting }`;
+   * else `{ changed }`, how many.
+   */
+  async function changeEvents(items) {
+    const events = [];
+    const links = [];
+    let stop = null;
+    for (const { event, link, calendar, input } of items) {
+      const values = changedOf(event, input);
+      const problem = changeProblem(event, values, { link, calendar });
+      if (problem) {
+        stop = { notify: problem };
+        break;
+      }
       const answer = await ask(calendar, "change_calendar_event", {
         eventId: link.external_id,
         calendarId: calendar.external_id,
@@ -471,16 +561,37 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       });
       const failed = answer?.error ? `: ${why(answer)}` : "";
       const refused = refusalWords(answer, calendarWords(calendar), `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
-      if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
-      // Here, then the version the provider keeps, so this change coming back changes nothing (D-215); refused here (an
-      // app's rule), the version stays the one this event has, and the next sync brings the provider's change in.
-      await rec("update", "events", eventId, values);
-      const version = String(answer.result?.etag || answer.result?.updated || link.version || "");
-      await rec("update", "calendar_events", link.id, { version, changed_here: true });
-    } else {
-      await rec("update", "events", eventId, values);
+      if (refused) {
+        stop = { notify: refused, waiting: answer?.status === "waiting_for_approval" };
+        break;
+      }
+      events.push({ id: String(event.id), values });
+      links.push({ id: String(link.id), values: { version: String(answer.result?.etag || answer.result?.updated || link.version || ""), changed_here: true } });
     }
-    return { notify: linked ? `Changed here and in ${calendarWords(linked.calendar)}.` : "Changed.", changed: true };
+    await inChunks("updateMany", "events", events);
+    await inChunks("updateMany", "calendar_events", links);
+    return stop || { changed: events.length };
+  }
+
+  /**
+   * An event changed (D-214): a linked one in its provider first, and here only once the provider made the change; when it
+   * refuses, or waits for the person's yes, nothing changes here and `notify` says why.
+   * @param {string} eventId
+   * @param {{ title?: string, starts?: string, ends?: string, notes?: string }} input
+   */
+  async function changeEvent(eventId, input) {
+    const event = await rec("get", "events", eventId);
+    if (!event) return { notify: "That event is no longer here." };
+    const values = changedOf(event, input);
+    const problem = changeProblem(event, values, null);
+    if (problem) return { notify: problem };
+    const linked = await linkOf(eventId);
+    if (!linked) {
+      await rec("update", "events", eventId, values);
+      return { notify: "Changed.", changed: true };
+    }
+    const answer = await changeEvents([{ event, ...linked, input }]);
+    return answer.notify ? answer : { notify: `Changed here and in ${calendarWords(linked.calendar)}.`, changed: true };
   }
 
   /**
@@ -656,6 +767,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     link,
     unlink,
     changeEvent,
+    changeEvents,
     removeEvent
   });
 }

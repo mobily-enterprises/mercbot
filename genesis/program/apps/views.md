@@ -49,8 +49,9 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - Live: both write paths of the data gate call `publishIn(transaction, "apps-data", home, { tables })`, delivered
   on commit and dropped on rollback, identical ones once. `GET /api/w/:workspaceSlug/apps-events` relays it as
   server-sent `data` events, ends with its page (even one gone before the stream started) and closes on shutdown. `useLiveData` keeps one stream per page, re-reads the
-  queries on changed tables and their link targets after a second, only while seen, and everything on
-  window focus and after a reconnect.
+  queries on changed tables and their link targets after a second, only while seen, and everything after a reconnect
+  and once as the person comes back to the tab (focus and visibilitychange together are one read, `backOnPage` within
+  `QUIET_MS`).
 
 ## Proved by
 
@@ -58,3 +59,4 @@ any bot saves at once, which apps can share or copy (D-55, `docs/views-design.md
 - `tests/server/views.integration.test.js`
 - `tests/server/viewsRealUse.integration.test.js`
 - `tests/e2e/views.spec.ts`
+- `tests/client/appHiddenLive.vitest.js`

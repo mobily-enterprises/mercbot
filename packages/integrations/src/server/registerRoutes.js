@@ -79,15 +79,17 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
     reply.code(200).header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store").send(page);
 
   /**
-   * Connect apps' list (D-31, D-111): the whole catalogue with the home's state of each app. `installed=1` answers only
-   * the apps on the home's list, without skills (the composer's @ and the search palette); `state=1` only the home's
-   * part (asAsked). Every change below answers the list as it then stands, the same way.
+   * Connect apps' list (D-31, D-111): the whole catalogue with the home's state of each app, and the person's private
+   * skills. `installed=1` answers only the apps on the home's list, without skills (the composer's @ and the search
+   * palette); `state=1` only the home's part (asAsked). Every change below answers the list as it then stands, the same
+   * way, without the skills, which the page keeps from this read.
    */
   async function listPlugins(request, options) {
     await connections
       .syncPending(options)
       .catch((error) => console.warn("Finishing pending sign-ins failed; the list shows what is known.", error));
-    const answer = await integrations.list(options, { installed: request.query?.installed === "1" });
+    const installed = request.query?.installed === "1";
+    const answer = await integrations.list(options, { installed });
     return {
       ...answer,
       pasteSignIn: isLocal(env),
@@ -213,7 +215,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   /** API credentials entered for an account (D-93), checked with the app, saved sealed: who they matched, and the list. */
   async function enterCredentials(request, options) {
     const credentials = await connections.saveCredentials(request.params.accountId, request.body || {}, options);
-    return { credentials, ...await integrations.list(options) };
+    return { credentials, ...await integrations.changed(options) };
   }
 
   /** Typed credentials tested with the app, step by step, nothing saved (an Email account's Test button, plan item 14). */
@@ -233,7 +235,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
 
   async function finishPasted(request, options) {
     const result = await connections.finishPasted(request.body?.address, options);
-    return { ...result, ...await integrations.list(options) };
+    return { ...result, ...await integrations.changed(options) };
   }
 
   /**

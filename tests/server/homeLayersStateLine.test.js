@@ -34,3 +34,16 @@ test("a calendar's long name is said in its first 80 characters", async () => {
     `${HEAD}{"calendars":["${"x".repeat(79)}… (pat@example.com)"]}${TAIL}`
   );
 });
+
+// The line names at most a hundred linked calendars (what one read answers, and what a bot's state can hold); past that
+// it says there are more, never reading as if those were all of them.
+test("the bots' line names a hundred linked calendars, and says there are more when there are", async () => {
+  const pagedLayers = (count) => {
+    const rows = Array.from({ length: count }, (_, index) => ({ id: String(index + 1), f_name: `Cal ${index + 1}`, f_provider: "Google", f_account: "pat@example.com" }));
+    const gate = { read: async (_ctx, _key, { page }) => ({ records: rows.slice((page.number - 1) * page.size, page.number * page.size) }) };
+    return createHomeLayers({ gate, registry: { loadTables: async () => [CALENDARS] }, catalog: {}, connected: () => ({}), systemContext: () => ({}), schedule: {}, webhooks: {} });
+  };
+  const names = (count) => Array.from({ length: count }, (_, index) => `Cal ${index + 1} (pat@example.com)`);
+  assert.equal(await pagedLayers(100).stateLine({}), `${HEAD}${JSON.stringify({ calendars: names(100) })}${TAIL}`);
+  assert.equal(await pagedLayers(101).stateLine({}), `${HEAD}${JSON.stringify({ calendars: [...names(100), "and more"] })}${TAIL}`);
+});

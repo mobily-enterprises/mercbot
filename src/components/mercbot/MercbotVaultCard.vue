@@ -30,15 +30,12 @@ async function load() {
   if (!id) return;
   state.value = "loading";
   try {
-    item.value = (await accountApi.vaultItem(id)).item;
-    state.value = "ready";
+    // Read with the other cards shown (accountApi.js); null once it's gone.
+    item.value = await accountApi.vaultItem(id);
+    state.value = item.value ? "ready" : "missing";
   } catch (error) {
-    if (error?.status === 404) {
-      state.value = "missing";
-    } else {
-      problem.value = saidByServer(error, "This item didn't load.");
-      state.value = "failed";
-    }
+    problem.value = saidByServer(error, "This item didn't load.");
+    state.value = "failed";
   }
 }
 watch(() => props.message.body.itemId, load, { immediate: true });

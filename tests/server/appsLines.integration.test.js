@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 
 // Line items through a screen (D-140): an invoice's screen lists its own lines, adds one already linked to it, edits
@@ -82,6 +82,8 @@ test("an invoice's lines: listed, added linked, edited in a dialog, removed, and
 });
 
 test("an invoice's lines are read in the same statements for 2 lines as for 60", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const { home, ctx, gate, runtime, appId, first, lineTable } = await invoices(context, "apps-lines-counts");
   const field = (key) => lineTable.fields.find((entry) => entry.key === key).id;
   const add = (from, to) => gate.importRecords(ctx, "invoice_lines", Array.from({ length: to - from }, (_, index) => ({

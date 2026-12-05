@@ -14,7 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 // runsc's stand-in. `delete` stops what `run` left behind; `run` acts as the variables say: REFUSED fails before
 // the sandbox starts; otherwise the install marks its start, prints a line and exits with INSTALL_STATUS (0), with
-// an error line first when that isn't 0 (and, with FAILED_AT, the command the install says it failed at, as
+// an error line first when that isn't 0 unless SILENT (as a sandbox on a full disk writes nothing) (and, with FAILED_AT, the command the install says it failed at, as
 // install.sh's ERR trap writes it to /install.failed), after shutting down the socket it was given as output (SHUTS_OUTPUT) and
 // leaving a process running that holds that output (OUTLIVES).
 const RUNSC = `#!/usr/bin/env bash
@@ -26,8 +26,8 @@ fi
 echo run >> "$PLACE/calls"
 if [ -n "\${REFUSED:-}" ]; then echo "creating the sandbox: operation not permitted" >&2; exit 128; fi
 : > "$PLACE/rootfs/install.started"
-echo "Installing the toolbox's packages"
-if [ "\${INSTALL_STATUS:-0}" != 0 ]; then echo "dpkg: error processing package tmux" >&2; fi
+[ -n "\${SILENT:-}" ] || echo "Installing the toolbox's packages"
+if [ "\${INSTALL_STATUS:-0}" != 0 ] && [ -z "\${SILENT:-}" ]; then echo "dpkg: error processing package tmux" >&2; fi
 if [ -n "\${FAILED_AT:-}" ]; then printf '%s\n' "$FAILED_AT" > "$PLACE/rootfs/install.failed"; fi
 if [ -n "\${OUTLIVES:-}" ]; then sleep 30 & echo $! > "$PLACE/left.pid"; fi
 if [ -n "\${SHUTS_OUTPUT:-}" ] && [ -S /proc/self/fd/1 ]; then
@@ -142,6 +142,18 @@ test("an install that fails inside its sandbox names the command it failed at, o
   assert.equal(failed.status, 1);
   assert.equal(failed.stderr, "dpkg: error processing package tmux\nThe toolbox's install failed inside its sandbox (status 1) at: unzip -q /chrome.zip -d /opt; its output is above.\n");
   assert.equal(existsSync(path.join(place, "rootfs/install.failed")), false, "the file goes with the run");
+}));
+
+// A sandbox that wrote nothing at all (no output, no failing command: a disk full where it's built writes nothing) says
+// how much room is left there, on the failure's own line. df is a stand-in answering 3 GB free (3,145,728 KB).
+test("an install that fails having written nothing says how much room is left where the toolbox is built", () => withPlace(async (place) => {
+  mkdirSync(path.join(place, "bin"));
+  writeFileSync(path.join(place, "bin/df"), "#!/usr/bin/env bash\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/x 10 7 3145728 70%% /\\n'\n");
+  chmodSync(path.join(place, "bin/df"), 0o755);
+  const failed = await build(place, { INSTALL_STATUS: "1", SILENT: "1", PATH: `${path.join(place, "bin")}:${process.env.PATH}` });
+  assert.equal(failed.status, 1);
+  assert.equal(failed.stdout, "");
+  assert.equal(failed.stderr, "The toolbox's install failed inside its sandbox (status 1), having written nothing (3.0 GB free where it's built, a full disk writes nothing); its output is above.\n");
 }));
 
 test("the build's own output closing stops it with that write's status, never as a host that refuses sandboxes", () => withPlace(async (place) => {

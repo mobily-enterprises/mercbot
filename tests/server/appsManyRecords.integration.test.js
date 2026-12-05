@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // Scripts' records.createMany, records.updateMany and records.markObsoleteMany (the speed pass, manyRecords.js, D-223):
@@ -11,6 +11,8 @@ assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a dispos
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("many records made, changed and put away at once, each checked and audited, in the same statements for 3 as for 40", async (context) => {
+  // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
+  holdRegistryClock(context);
   const home = await appsHome(context, { slug: "apps-many" });
   const { knex, apps: capability, userId, workspaceId, ctx: ctxOf } = home;
   const { gate } = capability;

@@ -165,7 +165,9 @@ test("a record's related records come by table and link, a page of each, in a fi
 
 test("making a shared table, or finding it made, costs the same queries in a home of 3 tables or 40", async (context) => {
   const cost = async (slug, own) => {
-    const { registry, ctx, person, catalog, home } = await setup(context, slug);
+    // The registry never refreshes its cached tables on its own here (trustMs: Infinity), so "kept" holds only the
+    // ensure's own reads, however long the 40 tables take; `changed` still drops them, as another server's change does.
+    const { registry, ctx, person, catalog, home } = await setup(context, slug, { trustMs: Infinity });
     for (let at = 0; at < own; at += 1) {
       await registry.createTable(person, { key: `own_${at}`, fields: Array.from({ length: 8 }, (_, field) => ({ key: `f${field}`, type: "text" })) }, home.options);
     }

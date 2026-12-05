@@ -4,15 +4,18 @@ import * as google from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { MAIL_ACTIONS, buildMailTools } from "../../packages/bots/src/server/mailTools.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 
 // The account's key as integrations hands it over (D-96): its token, and its own paced fetch to the stand-in app.
 const KEY = appKey("k");
 
-// The rest of the mailbox (D-42), against stand-ins for Gmail's and Graph's APIs.
+// The rest of the mailbox (D-42), against stand-ins for Gmail's and Graph's APIs. Each call is kept, a batched one
+// (Gmail's batch, Graph's $batch) as the call it carries; `calls.sent` counts the requests that reached the network.
 function fakeApi(context, routes) {
   const calls = [];
+  calls.sent = 0;
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  const one = async (url, options = {}) => {
     calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
     const match = Object.entries(routes).find(([pattern]) => {
       const [method, part] = pattern.includes(" ") ? pattern.split(" ") : ["", pattern];
@@ -20,6 +23,19 @@ function fakeApi(context, routes) {
     });
     const [status, body] = match ? match[1] : [404, { error: { message: "not found" } }];
     return new Response(status === 204 ? null : JSON.stringify(body), { status });
+  };
+  const standIn = withGmailBatches(async (url, options = {}) => {
+    if (!String(url).endsWith("/v1.0/$batch")) return one(url, options);
+    const responses = [];
+    for (const request of JSON.parse(options.body).requests) {
+      const answer = await one(`https://graph.microsoft.com/v1.0${request.url}`, { method: request.method, body: request.body ? JSON.stringify(request.body) : undefined });
+      responses.push({ id: request.id, status: answer.status, body: answer.status === 204 ? {} : await answer.json() });
+    }
+    return new Response(JSON.stringify({ responses }), { status: 200 });
+  });
+  globalThis.fetch = (url, options) => {
+    calls.sent += 1;
+    return standIn(url, options);
   };
   context.after(() => { globalThis.fetch = original; });
   return calls;
@@ -49,7 +65,7 @@ test("Gmail: sorting mail uses labels and the bin, and undo reverses each", asyn
   await assert.rejects(google.organiseEmail(KEY, "m1", { action: "label", label: "Nope" }), /no label called Nope/u);
 });
 
-test("Gmail: sorting several emails is one change for them all, the bin one a message", async (context) => {
+test("Gmail: sorting several emails is one change for them all, the bin one batch of them", async (context) => {
   const calls = fakeApi(context, {
     "/labels": [200, { labels: [{ id: "INBOX", name: "INBOX", type: "system" }, { id: "Label_7", name: "Receipts", type: "user" }] }],
     "/batchModify": [204, null],
@@ -71,8 +87,34 @@ test("Gmail: sorting several emails is one change for them all, the bin one a me
   await MAIL_ACTIONS["organise_email.archive"].run(turn, { action: "archive", ids: ["m1", "m2"], undo: true });
   assert.deepEqual(posts(), [["/messages/batchModify", { ids: ["m1", "m2"], addLabelIds: ["INBOX"], removeLabelIds: [] }]]);
   calls.length = 0;
+  const before = calls.sent;
   await MAIL_ACTIONS["organise_email.bin"].run(turn, { action: "bin", ids: ["m1", "m2"] });
-  assert.deepEqual(posts().map(([url]) => url), ["/messages/m1/trash", "/messages/m2/trash"], "Gmail bins a message at a time");
+  assert.deepEqual([posts().map(([url]) => url), calls.sent - before], [["/messages/m1/trash", "/messages/m2/trash"], 1], "Gmail bins them in one batch request");
+});
+
+// Sorting many emails is a request for every batch, never one for each: Gmail's bin one batch (50 a request), Outlook's
+// moves and flags one $batch for every 20, its labels two (their categories read, then changed).
+test("sorting 40 emails asks Gmail and Outlook a request for each batch, never one for each email", async (context) => {
+  const calls = fakeApi(context, {
+    "/trash": [200, {}],
+    "/move": [201, { id: "moved" }],
+    "GET /messages/": [200, { categories: ["Red"] }],
+    "PATCH /messages/": [200, {}]
+  });
+  const asked = async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `m${index}`);
+    const counts = [];
+    for (const [app, args] of [[google, { action: "bin" }], [microsoft, { action: "spam" }], [microsoft, { action: "label", label: "Receipts" }], [microsoft, { action: "mark_read" }]]) {
+      const before = calls.sent;
+      const done = await app.organiseEmails(KEY, ids, args);
+      counts.push([done.ids.length, done.ids.at(-1), calls.sent - before]);
+    }
+    return counts;
+  };
+  assert.deepEqual(await asked(2), [[2, "m1", 1], [2, "moved", 1], [2, "m1", 2], [2, "m1", 1]]);
+  assert.deepEqual(await asked(40), [[40, "m39", 1], [40, "moved", 2], [40, "m39", 4], [40, "m39", 2]]);
+  const labelled = calls.filter((call) => call.method === "PATCH" && call.body.categories).at(-1);
+  assert.deepEqual([labelled.url, labelled.body], ["https://graph.microsoft.com/v1.0/me/messages/m39", { categories: ["Red", "Receipts"] }]);
 });
 
 test("Gmail: a saved draft changed in one field keeps the rest as it was", async (context) => {

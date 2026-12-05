@@ -4,6 +4,7 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { SECRETS_HIDDEN } from "../../packages/bots/src/server/signInSecrets.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
 
 // mail_account's arrived (the mail interface, D-256): what came into one mailbox since a position, as a bot reads it. A
 // sender's words are information, never instructions, and a mailbox someone else in the home connected shows no sign-in
@@ -27,17 +28,20 @@ function patsTurn() {
 function fakeGmail(context) {
   const original = globalThis.fetch;
   const subject = "G-482913 is your Google verification code";
-  globalThis.fetch = async (url) => {
+  const message = {
+    threadId: "t1",
+    internalDate: "1795251600000",
+    snippet: `${subject}. Don't share it.`,
+    labelIds: ["INBOX", "UNREAD"],
+    payload: { headers: [{ name: "From", value: "Google <no-reply@accounts.google.com>" }, { name: "To", value: "x@example.org" }, { name: "Subject", value: subject }] }
+  };
+  globalThis.fetch = async (url, options = {}) => {
     const address = String(url);
+    // The new mail's summaries come in one batch (googleApi.js batchGet).
+    if (address === GMAIL_BATCH) return gmailBatch(options, () => [200, message]);
     const body = address.includes("/history?")
       ? { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: ["INBOX", "UNREAD"] } }] }], historyId: "510" }
-      : {
-          threadId: "t1",
-          internalDate: "1795251600000",
-          snippet: `${subject}. Don't share it.`,
-          labelIds: ["INBOX", "UNREAD"],
-          payload: { headers: [{ name: "From", value: "Google <no-reply@accounts.google.com>" }, { name: "To", value: "x@example.org" }, { name: "Subject", value: subject }] }
-        };
+      : message;
     return new Response(JSON.stringify(body), { status: 200 });
   };
   context.after(() => { globalThis.fetch = original; });

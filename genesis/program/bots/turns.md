@@ -249,7 +249,8 @@ anyone else's save and the login is still typed in, D-263) and marks the card `s
 waiting); `…/vault-cards/:messageId {data}` adds the item a `vault_item` card asks for (claimed `asking` → `adding`,
 then `added` with its `itemId`; 409 `bots_vault_card_closed` once settled; a refusal, such as a member's 403
 `account_vault_manage_forbidden`, puts the card back) and starts no turn: the card (`MercbotVaultCard.vue`) reads its
-item live (`GET …/vault/:itemId`, "No longer in the Vault." once gone), with Show for everyone, Edit and Add for the
+item live, with the other cards shown in the same moment (`accountApi.js` `vaultItemReader`: one `GET …/vault?ids=` for
+each 50, so a page of 16 cards is one request), and an id the answer leaves out is gone ("No longer in the Vault."), with Show for everyone, Edit and Add for the
 home's owners and admins, "Only owners and admins can change this." for the others, and "All items: Settings → Vault";
 `…/connect-cards/:messageId
 {timeZone, language}` marks a Connect card `connecting` (409 `bots_connect_card_closed` once settled);
@@ -483,6 +484,7 @@ chat (`chatId`).
 - `tests/server/botTalk.test.js`
 - `tests/server/runClaims.integration.test.js`
 - `tests/server/chatReach.integration.test.js`
+- `tests/server/replyAtSize.integration.test.js`
 - `tests/server/glassWall.integration.test.js`
 - `tests/server/glassWallPrompts.integration.test.js`
 - `tests/server/modelInputPaths.test.js`

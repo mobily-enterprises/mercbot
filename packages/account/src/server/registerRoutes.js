@@ -66,9 +66,11 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
   }
 
   // A page of the Vault: ?kind= (login, card, secret or contact; every kind without it), ?q= (words in an item's label or plain
-  // fields) and ?after= (the page before's next).
+  // fields) and ?after= (the page before's next). With ?ids=12,15,40 (at most 50), those items alone, as `{ items }`:
+  // a chat's Vault cards, read together (D-263).
   async function vault(request) {
-    const { kind, q, after } = request.query || {};
+    const { kind, q, after, ids } = request.query || {};
+    if (ids !== undefined) return account.vaultItemsById(ids, await request.callOptions());
     return account.vault({ kind, q, after }, await request.callOptions());
   }
 

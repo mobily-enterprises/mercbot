@@ -309,3 +309,5 @@ them and taking no second press. Add bots' A ready-made set and the welcome
 - `tests/e2e/team-add.spec.ts`
 - `tests/e2e/add-bots-describe.spec.ts`
 - `tests/server/templateDrafts.integration.test.js`
+- `tests/server/addBotsReads.integration.test.js` (One bot's home templates and a ready-made set's screen: the same
+  statements at 4 as at 60)

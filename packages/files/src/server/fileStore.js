@@ -139,6 +139,28 @@ const nameTaken = (target) => new FilesError(409, `There's already a file or fol
 });
 const fileGone = () => new FilesError(404, "That file isn't there any more.", { code: "files_file_gone" });
 
+/**
+ * A file's text replaced with `text` only while it still holds `was`, as read before the change was worked out: false
+ * when it changed meanwhile (a bot's save, another tick, on any server, D-15), so the caller reads it again; a file gone
+ * meanwhile is a 404, never made again. The check and the write are one open of the file, so only a write landing in
+ * the moment between them could still be lost.
+ * @param {string} real the file's real path
+ * @param {string} was its text as read
+ * @param {string} text its new text
+ */
+export async function rewriteIfUnchanged(real, was, text) {
+  const handle = await fs.open(real, "r+").catch(() => null);
+  if (!handle) throw fileGone();
+  try {
+    if ((await handle.readFile("utf8")) !== was) return false;
+    await handle.truncate(0);
+    await handle.write(text, 0);
+    return true;
+  } finally {
+    await handle.close();
+  }
+}
+
 /** The place's folders by their link-free real paths, as [name, real folder, prefix], to tell where a link leads. */
 const allowedOf = (dirs) => Promise.all(rootsOf(dirs).map(async ([at, dir, name]) => [name, await fs.realpath(dir).catch(() => dir), at]));
 
@@ -638,20 +660,20 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   }
 
   /**
-   * What's directly in one of the place's folders, for the file browser: { path, entries, left,
-   * partial }. `entries` are its sub-folders ({ path, folder: true }, by name), then its newest
-   * 300 files ({ path, size, modified }); `left` counts its older files left out. Only its first
-   * 5,000 entries are read, and `partial` then says it has more. A folder that isn't there (any
-   * more) is empty.
+   * What's directly in one of the place's folders, for the file browser: { path, entries, left, partial }. `entries` are
+   * its sub-folders ({ path, folder: true }, by name), then its newest 300 files ({ path, size, modified }); `left` counts
+   * its older files left out. Only its first 5,000 entries are read, and `partial` then says it has more. A folder that
+   * isn't there (any more) is empty. With `q` (Find), only the entries whose name has it, in any case, chosen from the
+   * whole folder before the newest 300 are taken; the others are never looked at.
    */
-  async function listFolder(place, virtualFolder) {
+  async function listFolder(place, virtualFolder, { q = "" } = {}) {
     const at = path.posix.normalize(String(virtualFolder || "").trim()).replace(/(?<=.)\/+$/u, "");
     const dir = await folderAt(place, at);
-    const entries = dir ? visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) : [];
+    const words = String(q).trim().toLowerCase();
+    const entries = (dir ? visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) : [])
+      .filter((entry) => entry.name.toLowerCase().includes(words));
     const read = entries.slice(0, WALK_LIMIT);
-    const folders = read
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => ({ path: `${at}/${entry.name}`, folder: true }))
+    const folders = read.filter((entry) => entry.isDirectory()).map((entry) => ({ path: `${at}/${entry.name}`, folder: true }))
       .sort((a, b) => a.path.localeCompare(b.path));
     const files = (await filesIn(dir, at, read.filter((entry) => entry.isFile()))).sort(byNewest);
     return {

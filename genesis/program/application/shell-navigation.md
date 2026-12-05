@@ -108,8 +108,9 @@ render across compact, medium, and expanded layouts.
   anything is sent, so the app's token reaches only its own server (D-251, amended 2026-12-06; JSKIT 0.2.170 adds the
   token only for that server too).
 - A picture, a sound, a download link or a screenshot of a server path, which sends no credentials there, takes a
-  signed link to the path (`serverAddress.js`, http-web's `signedUrl`, lasting 5 minutes), asked for once however many
-  screens show it: nothing until the first arrives (a picture isn't drawn, and Download isn't offered, until then),
+  signed link to the path (`serverAddress.js`, http-web's `signedUrls`, JSKIT 0.2.171, each link lasting 5 minutes),
+  asked for once however many screens show it, and the paths read in the same moment signed together, a request per
+  100 (120 pictures are 2 requests, so a screen of many stays within the link route's 60 a minute; D-251): nothing until the first arrives (a picture isn't drawn, and Download isn't offered, until then),
   asked for again 4 minutes after it came while the one it has keeps showing, and dropped once its 5 minutes end when
   nothing read it again. On the web it is the path itself.
 - The app's shortcuts (a long press on its icon) are the home the person is in, its Files and its Apps, none outside a
@@ -450,6 +451,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/chatEventsStream.vitest.js`
 - `tests/client/paletteTypeAhead.vitest.js`
 - `tests/client/serverAddress.vitest.js`
+- `tests/client/timelineRequests.vitest.js`
 - `tests/client/phoneShortcuts.vitest.js`
 - `tests/client/phoneWidget.vitest.js`
 - `tests/client/phoneActivities.vitest.js`

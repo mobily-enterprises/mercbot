@@ -2,14 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 // A picture's, a sound's or a download's address for a server path (serverAddress.js): the path itself on the web, and
-// inside a phone app a signed link (http-web's signedUrl, a stand-in here), "" until it comes, asked again before its
-// 5 minutes end.
-const signing = vi.hoisted(() => ({ asked: [] }));
+// inside a phone app a signed link (http-web's signedUrls since JSKIT 0.2.171, a stand-in here, one request per 100
+// paths as the real one sends), "" until it comes, asked again before its 5 minutes end.
+const signing = vi.hoisted(() => ({ asked: [], requests: 0 }));
 vi.mock("@jskit-ai/http-web/client", async (importOriginal) => ({
   ...(await importOriginal()),
-  signedUrl: async (path) => {
-    signing.asked.push(path);
-    return `https://server.example/api/session/link/${signing.asked.length}`;
+  signedUrls: async (paths) => {
+    signing.requests += Math.ceil(paths.length / 100);
+    return new Map(paths.map((path) => {
+      signing.asked.push(path);
+      return [path, `https://server.example/api/session/link/${signing.asked.length}`];
+    }));
   }
 }));
 
@@ -20,6 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
   signing.asked = [];
+  signing.requests = 0;
 });
 
 const inPhoneApp = () => vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
@@ -44,6 +48,21 @@ describe("a server path's address", () => {
     await settled();
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
     expect(signing.asked).toEqual([PATH]);
+  });
+
+  // A screen of many pictures asks for their links together, a request per 100 (JSKIT's POST /api/session/links), so
+  // more than the route's 60 a minute never leaves pictures blank.
+  it("is asked for with the other paths read in the same moment: 3 pictures in one request, 120 in two", async () => {
+    inPhoneApp();
+    const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
+    const paths = (count, from = 0) => Array.from({ length: count }, (_, index) => `${PATH}&n=${from + index}`);
+    for (const path of paths(3)) serverAddress(path);
+    await settled();
+    expect(signing.requests).toBe(1);
+    for (const path of paths(120, 3)) serverAddress(path);
+    await settled();
+    expect(signing.requests).toBe(3);
+    expect(serverAddress(`${PATH}&n=122`)).toBe("https://server.example/api/session/link/123");
   });
 
   // A picture on show keeps its address while the next link is on its way, so it never goes blank and loads again.

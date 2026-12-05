@@ -33,7 +33,7 @@ export class IntegrationsError extends AppError {
  * - `ids`: these accounts (the ones a removal withdrew, deleted in one statement).
  * - `pluginIds`: the accounts of any of these apps (a bot tool's apps: Gmail and Outlook for mail).
  * - `userIdNot`: the accounts someone other than this person added.
- * - `addressIs`: the accounts at one address (D-265).
+ * - `addressIs`: the accounts at one address (D-265); `addressIn`, at any of these.
  */
 export const ACCOUNT_FILTERS = Object.freeze({
   ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
@@ -54,6 +54,7 @@ export const ACCOUNT_FILTERS = Object.freeze({
   statusNot: { type: "string", actualField: "status", filterOperator: "!=" },
   // The accounts at one connection point, for an app each person reaches at their own address (D-265).
   addressIs: { type: "string", actualField: "address", filterOperator: "=" },
+  addressIn: { type: "array", actualField: "address", filterOperator: "in", items: { type: "string" } },
   // A connected account whose event stream no server holds: none ever did, or its lease lapsed (D-265).
   streamFree: {
     type: "boolean",
@@ -202,13 +203,20 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     await removed(found, options);
   }
 
-  /** Whether any account of an app, in any home, is at `address` (D-265); one row read at most. */
-  async function anyAt(pluginId, address, options = {}) {
-    const { records } = await pluginAccounts.query(
-      { filters: { pluginId: String(pluginId), addressIs: String(address) }, fields: ["pluginId"], page: { size: 1 } },
+  /**
+   * Which of these addresses any account of these apps, in any home, is still at (D-265): `{ pluginId, address }` once
+   * each, in one statement however many there are, reading the accounts at those addresses alone
+   * (ix_plugin_accounts_address).
+   * @param {string[]} pluginIds
+   * @param {string[]} addresses
+   */
+  async function addressesInUse(pluginIds, addresses, options = {}) {
+    if (!pluginIds.length || !addresses.length) return [];
+    const rows = await pluginAccounts.aggregate(
+      { measures: { accounts: { count: "*" } }, groupBy: ["pluginId", "address"], filters: { pluginIds: pluginIds.map(String), addressIn: addresses.map(String) } },
       { ...passedOn(options), context: systemContext("see whether any account in any home still signs in at an app's address") }
     );
-    return records.length > 0;
+    return rows.map((row) => ({ pluginId: row.pluginId, address: row.address }));
   }
 
   /** An account of the call's home, added by the call's person. */
@@ -396,14 +404,20 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     });
   }
 
-  /** Keeps a held stream's lease `seconds` more while its account is connected; answers whether `holder` still holds it. */
-  async function renewStream(id, holder, seconds, options = {}) {
+  /**
+   * Keeps the leases of the streams `holder` holds `seconds` more, each while its account is connected, in as many
+   * statements however many there are (D-15: a server holds up to a thousand); answers the ids it still holds.
+   * @param {string[]} ids
+   * @returns {Promise<Set<string>>}
+   */
+  async function renewStreams(ids, holder, seconds, options = {}) {
+    if (!ids.length) return new Set();
     const renewed = await pluginAccounts.patchWhere(
-      { ...heldBy(id, holder), status: "connected" },
+      { id: ids.map(String), streamHolder: String(holder), status: "connected" },
       { streamUntil: secondsFromNow(seconds) },
-      { ...streamOptions(options), returning: "count" }
+      { ...streamOptions(options), returning: "ids" }
     );
-    return Number(renewed) > 0;
+    return new Set(renewed.map(String));
   }
 
   /** Hands a held stream over now (its server stops, or stops holding it): its lease ends, so a sweep takes it at once. */
@@ -416,7 +430,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
 
   return Object.freeze({
     claimStreams,
-    renewStream,
+    renewStreams,
     handOverStream,
     signingIn,
     signedIn,
@@ -433,7 +447,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     deleteAccount,
     deleteAccounts,
     whenRemoved,
-    anyAt,
+    addressesInUse,
     addAccount,
     addedBy,
     anywhere,

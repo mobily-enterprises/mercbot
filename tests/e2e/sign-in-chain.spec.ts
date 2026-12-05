@@ -4,6 +4,7 @@ import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { WebSocket, WebSocketServer } from "ws";
 import { buildSignInCodeTools, SIGN_IN_CODE_ACTIONS } from "../../packages/bots/src/server/signInCodes.js";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { SIGN_IN_CHAIN_MS } from "../../packages/computer/src/server/signInChain.js";
 
@@ -86,7 +87,10 @@ function standInSites() {
   return new Promise<Server>((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-/** The person's Gmail, as its API answers: one sign-in code from example.com, a minute old. Other requests go out as usual. */
+/**
+ * The person's Gmail, as its API answers: one sign-in code from example.com, a minute old, its batch requests answered
+ * part by part (withGmailBatches). Other requests go out as usual.
+ */
 function standInGmail() {
   const original = globalThis.fetch;
   const header = (name: string, value: string) => ({ name, value });
@@ -104,11 +108,11 @@ function standInGmail() {
       }
     }
   };
-  globalThis.fetch = async (url, options) => {
+  globalThis.fetch = withGmailBatches(async (url, options) => {
     if (!String(url).includes("gmail.googleapis.com")) return original(url, options);
     const found = Object.entries(routes).find(([part]) => String(url).includes(part));
     return new Response(JSON.stringify(found ? found[1] : { error: { message: "not found" } }), { status: found ? 200 : 404 });
-  };
+  });
   return () => {
     globalThis.fetch = original;
   };

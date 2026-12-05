@@ -171,7 +171,9 @@ files are kept.
   is directly in one folder, for the file browser: `{path, entries, left, partial}`, its
   sub-folders as `{path, folder: true}` by name, then its newest 300 files; `left` counts its
   older files, only its first 5,000 entries are read and `partial` says it has more; a folder
-  that isn't there is empty), `folderTree(place)` (`{chat?, bot?, shared}`: every sub-folder's
+  that isn't there is empty; with `{q}` (Find) only the entries whose name has it, in any case, are kept, chosen from
+  the whole folder before the 5,000 and newest-300 cuts, so only the matches are looked at and `left` counts the
+  matches left out), `folderTree(place)` (`{chat?, bot?, shared}`: every sub-folder's
   path, in name order, at most 5,000 in each folder), `move`
   (files and folders, between any of the folders, never over a file or a folder into itself),
   `remove` (a file or an empty folder: 409 `files_folder_not_empty`, "That folder isn't empty. Move or delete what's in
@@ -307,11 +309,17 @@ home's folder alone. A chat the caller can't open, a bot not in the home or not 
 chat's wider folders take it (the place is widened, D13). The page names the chat in every address (`filesApi.js`
 through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…`, `/files/bot/…`, `/files/shared/…`):
 
-- `GET …/files?folder=` lists one of the place's folders (`listFolder`), and
+- `GET …/files?folder=[&q=]` lists one of the place's folders (`listFolder`; `q`, Find's words, at most 200
+  characters, searches the whole folder on the server), and
   `GET …/files/folders` every folder there is (`folderTree`, for Move to…); `POST …/files/move
   {from, to}` (moving and renaming inside one place), `POST …/files/folder {path}` and `DELETE …/files?path=` change
   them. An archived chat's files are read and downloaded, never written: an upload, move, new folder, delete or
   checklist tick naming it answers 409 `bots_chat_archived` ("This chat is archived. Unarchive it to continue.").
+- `POST …/files/check {path, line, checked}` ticks a checklist item of an older Markdown page (`.md`, else 400
+  `files_checklist_not_page`; a line that is no longer an item 409 `files_checklist_item_changed`). The page is written
+  only while it is as the tick read it (`fileStore.js` `rewriteIfUnchanged`), so a bot's save or another tick landing
+  meanwhile, on any server (D-15), is kept and the tick made on it; after 3 tries it answers 409 `files_page_changed`,
+  "The page changed while it was being ticked. Try again.".
 
 Two routes name their places in the body instead (`fileTransfer.js`, D-120), each place
 `{kind: "home"} | {kind: "bot", botId} | {kind: "chat", chatId}`, resolved with the caller's rights as `placeOf` does
@@ -419,8 +427,12 @@ On the home's Files page (`HomeFiles.vue`, `FileBrowser` `addressed`) the place 
 (`?place=<key>&folder=<path>`, the folder left out at the place's root, replaced in place as they change), which a reload
 or a shared link opens; a place it doesn't list opens Home files. New folder's dialog says "Make folder". The folder's
 tools are worded buttons, New folder and Upload; uploads that went are said once, "Uploaded <name or N files> to
-<folder in place>."; "Find in <folder>" filters the folder's files on screen by name, saying "Nothing in this folder
-matches “<words>”." when none has them (no server search).
+<folder in place>."; "Find in <folder>" narrows a folder read whole (no older files left out) on screen at once, with no
+request; one the server listed only the newest 300 of is searched in the whole folder on the server once the person
+pauses typing (`PLACE_SEARCH_PAUSE_MS`, the latest answer only), one request per search however big the folder, the
+matches among the newest showing meanwhile. It says "Nothing in this folder matches “<words>”." only once the whole
+folder was searched, the foot says how many older matches are left out, and a folder's own foot adds "Find searches
+them all.".
 `useFileTransfer` runs all of them alike: a move inside one place is the place's own `POST …/files/move`; anything else
 is `POST …/files/transfer`, and its 409 `files_wider_needs_confirm` asks "Let more people see it?", "Everyone who can
 open <place> will see this file.", sending it again with `confirmed: true` on its yes, which says what it does: Copy or
@@ -480,3 +492,5 @@ address that would download the page.
 - `tests/server/filesKeys.integration.test.js`
 - `tests/server/profilePictures.integration.test.js`
 - `tests/server/profilePictures.test.js`
+- `tests/server/filesFindAndTicks.test.js`
+- `tests/client/fileBrowserFind.vitest.js`

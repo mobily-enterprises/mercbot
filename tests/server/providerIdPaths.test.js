@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import * as google from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 
@@ -8,13 +9,13 @@ import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 // one that can't be an id of that kind is refused before anything is sent. "." and ".." stay refused
 // (connectedApps.js `hasDotSegment`; security pass, 2026-12-06).
 
-/** A key whose fetch records each "METHOD address" and answers `answer`. */
+/** A key whose fetch records each "METHOD address" (each of a Gmail batch's at Gmail's own) and answers `answer`. */
 function recordingKey(answer = {}) {
   const sent = [];
-  const fetch = async (url, init = {}) => {
+  const fetch = withGmailBatches(async (url, init = {}) => {
     sent.push(`${init.method || "GET"} ${String(url)}`);
     return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
-  };
+  });
   return { key: { token: "t", fetch }, sent };
 }
 

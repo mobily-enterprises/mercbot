@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { fileUrl } from "./filesApi.js";
 
 // A bot's voice memo: play, a speed pill, the waveform filling as it plays, the
@@ -11,8 +11,24 @@ const props = defineProps({
   memo: { type: Object, required: true }
 });
 const SPEEDS = [1, 1.5, 2];
-const audio = new Audio(fileUrl(props.botId, props.memo.path, { download: false, chat: props.chatId }));
+// Its file's address: the path on the web; inside a phone app "" until its signed link comes, then a new link before
+// each one ends (serverAddress.js). The audio takes it as it comes, and a newer one only while it isn't playing, so a
+// memo playing never starts over; paused part-way, it goes on from where it was.
+const address = computed(() => fileUrl(props.botId, props.memo.path, { download: false, chat: props.chatId }));
+let given = address.value;
+const audio = new Audio(given || undefined);
 audio.preload = "none";
+function takeAddress() {
+  const now = address.value;
+  if (!now || now === given) return;
+  const at = audio.currentTime;
+  given = now;
+  audio.src = now;
+  if (at) audio.currentTime = at;
+}
+watch(address, () => {
+  if (audio.paused) takeAddress();
+});
 const playing = ref(false);
 const position = ref(0);
 const speed = ref(1);
@@ -32,8 +48,16 @@ const shown = computed(() => {
 
 function toggle() {
   problem.value = "";
-  if (audio.paused) audio.play().catch(() => { problem.value = "This memo couldn't play. Try again."; });
-  else audio.pause();
+  if (!audio.paused) {
+    audio.pause();
+    return;
+  }
+  takeAddress();
+  if (!given) {
+    problem.value = "This memo is still on its way. Try again in a moment.";
+    return;
+  }
+  audio.play().catch(() => { problem.value = "This memo couldn't play. Try again."; });
 }
 
 function nextSpeed() {

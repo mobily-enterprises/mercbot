@@ -273,3 +273,67 @@ test("a page of new mail and a search ask the server as often for 40 messages as
   assert.deepEqual(await asked(2), [2, 2, arrived, searched]);
   assert.deepEqual(await asked(40), [40, 10, arrived, searched]);
 });
+
+// A conversation's messages come in one fetch of their details and one of their text, never a read per message: the
+// server is asked the same commands for a conversation of 40 as of 2 (its newest 20 shown).
+test("a conversation asks the server as often for 40 messages as for 2", async () => {
+  const asked = async (count) => {
+    const { key, mailbox } = account();
+    for (let index = 0; index < count; index += 1) {
+      mailbox.put("INBOX", { subject: index ? "Re: Quote" : "Quote", from: "Kim <kim@brokers.example>", text: `Message ${index + 1}`, date: new Date(Date.UTC(2026, 11, 1, 9, index)).toISOString() });
+    }
+    mailbox.put("Sent", { subject: "Re: Quote", from: "Pat <pat@shop.example>", text: "Deal.", date: "2026-12-02T09:00:00Z" });
+    const before = mailbox.commands.length;
+    const thread = await email.readThread(key, `${count}@INBOX`);
+    return [thread.messages.length, thread.messages.at(-2).text, thread.messages.at(-1).text, mailbox.commands.slice(before)];
+  };
+  const commands = ["connect", "mailboxOpen", "fetchOne", "download", "list", "mailboxOpen", "search", "fetch", "fetch", "mailboxOpen", "search", "fetch", "fetch", "logout"];
+  assert.deepEqual(await asked(2), [3, "Message 2", "Deal.", commands]);
+  assert.deepEqual(await asked(40), [20, "Message 40", "Deal.", commands]);
+});
+
+// A conversation's text parts come as the server keeps them (base64, quoted-printable, another charset) and are read as
+// their words, as a single message's download reads them.
+test("a conversation's messages kept in base64 or quoted-printable, in Latin-1, read as their words", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Café", from: "kim@brokers.example", text: "Crème brûlée à 40 = deal", encoding: "base64", charset: "latin1", date: "2026-12-01T09:00:00Z" });
+  mailbox.put("INBOX", { subject: "Re: Café", from: "kim@brokers.example", text: "Très bien, ça marche.", encoding: "quoted-printable", charset: "latin1", date: "2026-12-01T10:00:00Z" });
+  mailbox.put("INBOX", { subject: "Re: Café", from: "kim@brokers.example", html: "<p>Merci&nbsp;!</p>", encoding: "base64", date: "2026-12-01T11:00:00Z" });
+  const thread = await email.readThread(key, "1@INBOX");
+  assert.deepEqual(thread.messages.map((message) => message.text), ["Crème brûlée à 40 = deal", "Très bien, ça marche.", "Merci !"]);
+});
+
+// On a server that doesn't say where moved messages went, they are found in their new folder by one search naming every
+// Message-ID, never a search per message: the same commands for 40 as for 2, each answered with its own new id.
+test("a move on a server without UIDPLUS asks the server as often for 40 messages as for 2", async () => {
+  const asked = async (count) => {
+    const { key, mailbox } = account({ uidPlus: false });
+    for (const n of [1, 2, 3]) mailbox.put("Archive", { subject: `Already archived ${n}`, messageId: `<old${n}@mail.example>` });
+    const ids = [];
+    for (let index = 0; index < count; index += 1) ids.push(`${mailbox.put("INBOX", { subject: `Order ${index}`, messageId: `<order${index}@mail.example>` }).uid}@INBOX`);
+    const before = mailbox.commands.length;
+    const moved = await email.organiseEmails(key, ids, { action: "archive" });
+    const subjects = moved.ids.map((id) => mailbox.folder("Archive").messages.find((message) => `${message.uid}@Archive` === id).envelope.subject);
+    return [moved.ids.at(-1), subjects.at(-1), subjects.length, mailbox.commands.slice(before)];
+  };
+  const commands = ["connect", "mailboxOpen", "list", "fetch", "messageMove", "mailboxOpen", "search", "fetch", "logout"];
+  assert.deepEqual(await asked(2), ["5@Archive", "Order 1", 2, commands]);
+  assert.deepEqual(await asked(40), ["43@Archive", "Order 39", 40, commands]);
+});
+
+// A label's undo takes every copy out with one search and one delete, never one search per message.
+test("a label's undo asks the server as often for 40 messages as for 2", async () => {
+  const asked = async (count) => {
+    const { key, mailbox } = account();
+    mailbox.put("Quotes", { subject: "Kept", messageId: "<kept@mail.example>" });
+    const ids = [];
+    for (let index = 0; index < count; index += 1) ids.push(`${mailbox.put("INBOX", { subject: `Order ${index}`, messageId: `<order${index}@mail.example>` }).uid}@INBOX`);
+    await email.organiseEmails(key, ids, { action: "label", label: "Quotes" });
+    const before = mailbox.commands.length;
+    await email.organiseEmails(key, ids, { action: "label", label: "Quotes", undo: true });
+    return [mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), mailbox.commands.slice(before)];
+  };
+  const commands = ["connect", "mailboxOpen", "fetch", "list", "mailboxOpen", "search", "fetch", "messageDelete", "logout"];
+  assert.deepEqual(await asked(2), [["Kept"], commands]);
+  assert.deepEqual(await asked(40), [["Kept"], commands]);
+});

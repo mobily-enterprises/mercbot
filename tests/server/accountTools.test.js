@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildAccountTools } from "../../packages/bots/src/server/accountTools.js";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleDrive from "../../plugins/google-drive/plugin.json" with { type: "json" };
@@ -29,7 +30,7 @@ const integrations = {
 function fakeDrive(context) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     calls.push({ url: String(url), method: options.method || "GET", body: options.body });
     const body = String(url).includes("/upload/")
       ? { id: "u1", name: "plan.txt", webViewLink: "https://drive.example/u1" }
@@ -39,7 +40,7 @@ function fakeDrive(context) {
           ? { messages: [{ id: "m1" }] }
           : { files: [{ id: "F1" }] };
     return new Response(JSON.stringify(body), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   return calls;
 }

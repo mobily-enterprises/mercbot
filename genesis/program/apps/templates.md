@@ -161,14 +161,24 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     keeping its old details, counted in the run's note. Insights' This week lists the screen's own `data.week`, so
     `channel_week` runs once for it.
   - Study's `put_away_lessons` puts away as many of a run's lessons as its 200 record calls allow, each with all its
-    progress (counted first, in one read), and returns how many are left with a note, kept with the run. `build_course`
+    progress (counted first, in one read), a hundred records a call (`markObsoleteMany`, each record still counting as a
+    call of the run's), and returns how many are left with a note, kept with the run. `build_course`
     builds a course planned again in one run, however many people took it: the lessons the plan leaves out are put away
     by their status (`updateMany`, 100 a call), which sets off `put_away_lessons`, and its left-out units with
-    `markObsoleteMany`; the new job `put_away_rest` (every 15 minutes, the next 20 put-away lessons, their progress 100
-    a read put away at once within 200 calls, then the lessons once none is left) finishes what that run had no room for.
+    `markObsoleteMany`; the job `put_away_rest` (every 15 minutes, the next 20 put-away lessons, their progress 100
+    a read put away at once within 200 calls, then the lessons once none is left; then, likewise, the books put away
+    whose parts `put_away_book` had no room for, their parts and then the books) finishes what those runs had no room for.
     Until it has, Learn's lessons-done count (`my_courses`) may still count progress in those put-away lessons: the
-    200-call limit's accepted trade-off. `put_away_book` puts away every book of a batch, read 100 a call, each with its
-    parts a page (100) at a time, each 100 put away in one call.
+    200-call limit's accepted trade-off. `put_away_book` takes the books of a batch whose parts fit its 200 record calls
+    (read 100 a call, how many parts each has in one more read, the parts a page at a time, each 100 put away in one
+    call), and leaves the rest put away for `put_away_rest`, saying so in its note.
+  - Study's `make_quiz` takes at most 8 written lessons a run and, of them, the ones whose writes (the earlier quiz put
+    away, the new one made, everyone's progress in the lesson put away, the lesson itself, each record a call) fit its 200
+    record calls, room kept for each course's check; it reads the lessons, their earlier quizzes and everyone's progress
+    once each, a hundred a read. A lesson with no room keeps its text in `material`, its earlier quiz and everyone's
+    progress, still Writing (not offered by `next`, `up_next` or `carry_on`, its course Writing), and the run's note says
+    so; the job `make_quiz_rest` (every 15 minutes, make_quiz's own code on a timetable, a deliberate copy) takes the
+    lessons still Writing whose text is in, so rewriting lessons in a course many people took never fails whole.
   - Hiring pipeline keeps its roles in `job_openings` (Shortlist's table, under Roles: each role's page lists who
     applied for it) and links each candidate to theirs (`opening`, Role), with `applied` and `next_step` dates for
     Shortlist's weekly status; its upgrade `roles-as-openings` linked the text roles of apps made before to the opening
@@ -176,10 +186,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   - Budget's month (`month_categories`) reads its categories a page (100) at a time, so a home with more has every
     one.
   - Study's jobs work within a run's limits: `read_book` reads at most 3 files a run, its parts in one batch of at most
-    100 for the bot, in 200 record calls; `plan_course` sends one batch, draws at most 5 covers and makes 200 record
-    calls. A book or course that doesn't fit is put to Problem with a note saying why and what to press ("I read the
+    100 for the bot, in 200 record calls, a book's earlier parts put away in one call and its new parts made in another;
+    `plan_course` sends one batch, draws at most 5 covers and makes 200 record calls, reading the batch's courses, books,
+    parts, units and lessons once each, a hundred a read, however many courses it plans (as `build_course` does);
+    `build_course` counts each course's writes before making them and builds the courses that fit beside the others. A
+    book or course that doesn't fit is put to Problem with a note saying why and what to press ("I read the
     other books added with it first: press Read it again to read this one.", "I planned the other courses asked for
-    with it first: press Plan again to plan this one."), so none stays waiting. Plan again is off only while a course
+    with it first: press Plan again to plan this one.", "I built the other courses planned with it first: press Plan
+    again to build this one."), so none stays waiting. Plan again is off only while a course
     plans, never while it writes: a writing whose AI work failed after its lessons were queued leaves the course at
     Writing, and planning again sends the lessons still waiting to be written again (one still being written may be
     written twice), as its notice and confirmation say (`appsTemplates.test.js`).
@@ -210,7 +224,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
-  `study_progress` and `study_answers`), brings 21 scripts (jobs reading a book in parts, planning a course, building
+  `study_progress` and `study_answers`), brings 22 scripts (jobs reading a book in parts, planning a course, building
   the plan with lessons kept by title, writing lessons, making their quizzes and putting lessons and books away; the rule
   keeping a part's heading; the formula function `time_left`; the sources `my_courses`, `up_next` and `quiz_choices`;
   and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
@@ -441,6 +455,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsStudyJobs.integration.test.js`
 - `tests/server/appsStudyPictures.test.js`
 - `tests/server/appsStudyPlanAgain.integration.test.js`
+- `tests/server/appsStudyCalendarScriptCalls.test.js` (Study's jobs within a run's calls, at few and many)
+- `tests/server/appsTemplateScriptCalls.test.js`
 - `tests/server/appsCalendarTemplate.integration.test.js`
 - `tests/server/appsCalendarToday.integration.test.js`
 - `tests/server/appsShopping.integration.test.js`

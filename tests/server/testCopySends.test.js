@@ -7,6 +7,7 @@ import { sendOrSimulate } from "../../packages/bots/src/server/connectedApps.js"
 import { SEDNA_ACTIONS } from "../../packages/bots/src/server/sednaActions.js";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // Mercbot's own sends follow APP_ENV (D-69, D-87): the live copy (`production`) sends them; any other copy, a
@@ -18,10 +19,10 @@ const TEST_COPY = { APP_ENV: "test" };
 function fakeApis(context, answer) {
   const calls = [];
   const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
     calls.push(`${options.method || "GET"} ${decodeURIComponent(String(url))}`);
     return new Response(JSON.stringify(answer(String(url))), { status: 200 });
-  };
+  });
   context.after(() => { globalThis.fetch = original; });
   return calls;
 }
