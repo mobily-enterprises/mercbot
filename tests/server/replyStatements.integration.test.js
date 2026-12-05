@@ -6,7 +6,8 @@ import { statementsDuring } from "../support/queryCount.mjs";
 
 // What one bot's reply to a person costs the database, on the disposable test database: the rows a turn reads again
 // and again (its run, its chat's seats and people, their names and its bots) read once where the turn already has them,
-// and passed on. The model is the turns' reply stand-in, so the statements are the turn's own.
+// and passed on, and the home's saved logins and secrets read once, so their values never show in its reply (D-263).
+// The model is the turns' reply stand-in, so the statements are the turn's own.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -23,7 +24,7 @@ async function byTable(knex, work) {
   return { ...counts, all: list.length };
 }
 
-test("a bot's reply to a person in a chat of one person and one bot, and the work it leaves, take 103 statements: 15 on its run, 9 on the chat's seats, 6 on names, 10 on its people and 7 on bots", async (context) => {
+test("a bot's reply to a person in a chat of one person and one bot, and the work it leaves, take 104 statements: 15 on its run, 9 on the chat's seats, 6 on names, 10 on its people and 7 on bots", async (context) => {
   const kit = await startChatTurns(context, { reply: async (bot) => ({ transcript: [], text: `${bot.name} here.` }) });
   const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
   const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
@@ -43,5 +44,5 @@ test("a bot's reply to a person in a chat of one person and one bot, and the wor
   await replyTo("Hello");
   const { answer, counts } = await replyTo("Hello again");
   assert.deepEqual(answer.messages.map((message) => message.body.text), ["Ada here."]);
-  assert.deepEqual(counts, { agent_runs: 15, chat_bots: 9, users: 6, chat_people: 10, bots: 7, all: 103 });
+  assert.deepEqual(counts, { agent_runs: 15, chat_bots: 9, users: 6, chat_people: 10, bots: 7, all: 104 });
 });
