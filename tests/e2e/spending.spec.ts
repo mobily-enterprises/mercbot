@@ -218,15 +218,15 @@ test("the person reads what was spent by day, week and range, and downloads it a
     await expect(report.getByTestId("report-total")).toHaveText("$21.00");
     await settings.getByRole("button", { name: "Period" }).click();
     await page.getByRole("option", { name: "Custom range" }).click();
-    await report.getByLabel("First day").fill("2026-01-02");
-    await report.getByLabel("Last day").fill("2026-01-01");
+    await report.getByLabel("From", { exact: true }).fill("2026-01-02");
+    await report.getByLabel("To", { exact: true }).fill("2026-01-01");
     await expect(report.getByRole("alert")).toHaveText("The last day comes before the first.");
     // From the first day whose daily totals are still kept (the first of the month a year before this one), whenever
     // this runs.
     const now = new Date();
     const kept = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 12, 1));
-    await report.getByLabel("Last day").fill(new Date(kept.getTime() + 30 * 86_400_000).toISOString().slice(0, 10));
-    await report.getByLabel("First day").fill(kept.toISOString().slice(0, 10));
+    await report.getByLabel("To", { exact: true }).fill(new Date(kept.getTime() + 30 * 86_400_000).toISOString().slice(0, 10));
+    await report.getByLabel("From", { exact: true }).fill(kept.toISOString().slice(0, 10));
     await expect(report.getByRole("alert")).toHaveCount(0);
 
     // The CSV of this month: a line per day (UTC), bot, person and kind; the test's bot has three.
