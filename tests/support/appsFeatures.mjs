@@ -77,6 +77,21 @@ function routeMatcher(path) {
 }
 
 /**
+ * The test's env as the apps features read it: the test's own object, read as it is when read, so a key a test sets
+ * after the start reaches them (and never changed, as a test may freeze it), with the change horizon every server has
+ * (server/lib/runtimeEnv.js: DB_CHANGE_HORIZON=database, D-210) unless the test sets its own. startTestFeatures reads
+ * it, as the tests' wait does (earlierTransactionsEnded).
+ * @param {Record<string, unknown>} env
+ */
+function withServersHorizon(env) {
+  return new Proxy(env, {
+    get: (target, name, receiver) => (name === "DB_CHANGE_HORIZON" && target.DB_CHANGE_HORIZON === undefined
+      ? "database"
+      : Reflect.get(target, name, receiver))
+  });
+}
+
+/**
  * Starts the apps features on `knex`.
  * @param {object} options
  * @param {import("knex").Knex} options.knex
@@ -114,9 +129,7 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
       // Never listening ("onListen" never runs), so the watch loop doesn't run behind the test's back; "preClose" runs on
       // stop().
       "runtime.fastify": { addHook: (name, hook) => name === "preClose" && closing.push(hook) },
-      // As every server has it (server/lib/runtimeEnv.js): a change horizon that waits only on this database's
-      // transactions (D-210), which startTestFeatures reads from here, as the tests' wait does (earlierTransactionsEnded).
-      "runtime.env": { DB_CHANGE_HORIZON: "database", ...env },
+      "runtime.env": withServersHorizon(env),
       // Uploads aren't part of these tests' routes: a record's file is given to the gate directly.
       "runtime.uploads": { readSingleMultipartFile: async () => { throw new Error("These apps tests upload no files."); } },
       // Person fields read the home's members through the chats records; a stand-in without them gets the database's.
