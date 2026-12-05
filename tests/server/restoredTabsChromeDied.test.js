@@ -46,17 +46,19 @@ test("a bot's tabs, cookies and own tab come back on another server after one th
   context.mock.timers.tick(30_000);
   await snapshotted;
 
-  // Killed: no teardown, so nothing saves the profile.
+  // Killed: no teardown, so nothing saves the profile. Chrome's browser process is the one on the profile that isn't one
+  // of its helpers (--type=). Chromium rewrites that process's command line as its title, its arguments joined by
+  // spaces rather than kept apart, so each is looked for between spaces.
   let killed = 0;
   for (const pid of readdirSync("/proc").filter((name) => /^\d+$/u.test(name))) {
-    const args = (() => {
+    const line = (() => {
       try {
-        return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+        return ` ${readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim()} `;
       } catch {
-        return [];
+        return "";
       }
     })();
-    if (args.includes(`--user-data-dir=${profile}`) && !args.some((arg) => arg.startsWith("--type="))) {
+    if (line.includes(` --user-data-dir=${profile} `) && !line.includes(" --type=")) {
       process.kill(Number(pid), "SIGKILL");
       killed += 1;
     }
