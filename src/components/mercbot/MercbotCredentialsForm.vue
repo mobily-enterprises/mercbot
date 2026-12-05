@@ -23,10 +23,35 @@ const problem = ref("");
 const guideOpen = ref(false);
 const testing = ref(false);
 const tested = ref(null);
-// The setup guide's provider for the address typed, by its domain.
+/**
+ * The domain a typed value names: an email address's (an Email account's address, a CalDAV or CardDAV username), else
+ * a server's or a link's host (caldav.icloud.com, webcal://…), or "".
+ * @param {unknown} value
+ */
+function placeOf(value) {
+  const text = String(value || "").trim().toLowerCase();
+  if (!text) return { domain: "", path: "" };
+  if (/^[^@\s/]+@[^@\s/]+$/u.test(text)) return { domain: text.split("@")[1], path: "" };
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//u.test(text) ? text : `https://${text}`);
+    return { domain: url.hostname, path: url.pathname };
+  } catch {
+    return { domain: "", path: "" };
+  }
+}
+// The setup guide's provider for what's typed, field by field in the form's order: the first whose domain is one of a
+// provider's, or a host within one (caldav.fastmail.com is Fastmail's), or whose server path is one of a provider's
+// (any host's /remote.php/dav is a Nextcloud).
 const guess = computed(() => {
-  const domain = String(values.address || "").trim().toLowerCase().split("@")[1] || "";
-  return props.plugin.credentials.setup?.find((provider) => provider.domains?.includes(domain))?.id || "";
+  const setup = props.plugin.credentials.setup || [];
+  for (const field of props.plugin.credentials.fields) {
+    const { domain, path } = placeOf(values[field.id]);
+    const found = domain && setup.find((provider) =>
+      provider.domains?.some((name) => domain === name || domain.endsWith(`.${name}`)) ||
+      provider.paths?.some((start) => path === start || path.startsWith(`${start}/`)));
+    if (found) return found.id;
+  }
+  return "";
 });
 // Fields marked `advanced` (an Email account's name and servers) wait behind More options, folded so the form stays
 // short, which opens by itself once an address is typed whose provider's servers aren't filled in.
@@ -45,10 +70,13 @@ const page = computed(() => {
   return link && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(tenant) ? { label: link.label, url: link.url.replace("{tenant}", tenant) } : null;
 });
 
-// A test's results are for the values it tried: a value changed since clears them, so they never speak for others.
+// A test's results are for the values it tried: a value changed since clears them, and drops the answer of a test still
+// running, so they never speak for others.
+let typed = 0;
 watch(values, () => {
+  typed += 1;
   tested.value = null;
-});
+}, { flush: "sync" });
 /** Save waits while a test runs (a save then would be refused for a moment, and look as though nothing happened). */
 const saveHeld = computed(() => !filled.value || testing.value);
 /** A step's outcome in words, which a screen reader says too (its icon is only a picture). */
@@ -59,8 +87,10 @@ async function test() {
   testing.value = true;
   problem.value = "";
   tested.value = null;
+  const tried = typed;
   try {
-    tested.value = await pluginsApi.testCredentials(props.account.id, { ...values });
+    const answer = await pluginsApi.testCredentials(props.account.id, { ...values });
+    if (tried === typed) tested.value = answer;
   } catch (error) {
     problem.value = saidByServer(error, "The test didn't run. Check the values and try again.");
   } finally {

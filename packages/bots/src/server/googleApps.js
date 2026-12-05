@@ -78,8 +78,15 @@ async function allPages(read, url) {
  * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free. With
  * `q`, only those Google finds with the words (in their title, description, place or people): `searched` says so.
  */
+/**
+ * The calendars the person sees (at least as a reader with `readable`), every page of the list (250 each, up to
+ * EVENT_PAGES): its items, and `more` when pages were left.
+ */
+const calendarList = (key, { readable = false } = {}) =>
+  allPages((page) => call(key, page), `${CALENDAR}/users/me/calendarList?${readable ? "minAccessRole=reader&" : ""}maxResults=250`);
+
 export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
-  const { items: calendars = [] } = await call(key, `${CALENDAR}/users/me/calendarList?minAccessRole=reader`);
+  const { items: calendars, more: moreCalendars } = await calendarList(key, { readable: true });
   const zone = calendarZone(calendars, timeZone);
   const query = new URLSearchParams({
     timeMin: zoned(from, zone),
@@ -99,7 +106,9 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
     return { events: items.map((event) => toEvent(calendar, event)), more, unread: unread ? name : null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  return { timeZone: zone, events, ...(q ? { searched: true } : {}), ...calendarIncomplete(lists) };
+  // A person with more calendars than a read lists: the ones left out are unseen, so the read isn't whole.
+  const incomplete = calendarIncomplete([...lists, { more: moreCalendars, unread: null }]);
+  return { timeZone: zone, events, ...(q ? { searched: true } : {}), ...incomplete };
 }
 
 /**
@@ -120,7 +129,7 @@ const eventUrl = (calendarId, eventId) =>
 
 /** The calendars the person sees, with whose they are and what they may do in them (D-42). */
 export async function listCalendars(key) {
-  const { items = [] } = await call(key, `${CALENDAR}/users/me/calendarList`);
+  const { items } = await calendarList(key);
   return items.map((calendar) => ({
     id: calendar.id,
     name: calendar.summaryOverride || calendar.summary,
@@ -132,13 +141,16 @@ export async function listCalendars(key) {
   }));
 }
 
-/** The occurrences of a repeating event between two local times, in the calendar's zone. */
+/**
+ * The occurrences of a repeating event between two local times, in the calendar's zone: every page (250 each, up to
+ * EVENT_PAGES), `incomplete` when there were more, as a calendar's read says.
+ */
 export async function eventOccurrences(key, { calendarId = "primary", eventId, from, to, timeZone }) {
-  const { items: calendars = [] } = await call(key, `${CALENDAR}/users/me/calendarList?minAccessRole=reader`);
+  const { items: calendars } = await calendarList(key, { readable: true });
   const zone = calendarZone(calendars, timeZone);
-  const query = new URLSearchParams({ timeMin: zoned(from, zone), timeMax: zoned(to, zone), maxResults: "50", timeZone: zone });
-  const { items = [] } = await call(key, `${eventUrl(calendarId, eventId)}/instances?${query}`);
-  return { timeZone: zone, events: items.map((event) => toEvent({ id: calendarId }, event)) };
+  const query = new URLSearchParams({ timeMin: zoned(from, zone), timeMax: zoned(to, zone), maxResults: "250", timeZone: zone });
+  const { items, more } = await allPages((page) => call(key, page), `${eventUrl(calendarId, eventId)}/instances?${query}`);
+  return { timeZone: zone, events: items.map((event) => toEvent({ id: calendarId }, event)), ...(more ? { incomplete: true } : {}) };
 }
 
 export async function getCalendarEvent(key, { calendarId = "primary", eventId }) {
@@ -614,7 +626,15 @@ function syncedPerson(person, bookId) {
 
 /** The person's address books (the contacts layer, D-249): My Contacts and the groups they made, with how many each holds. */
 export async function addressBooks(key) {
-  const { contactGroups = [] } = await call(key, `${PEOPLE}/contactGroups?pageSize=200`);
+  // Every page of the person's groups (`nextPageToken`), up to EVENT_PAGES of 1,000.
+  const contactGroups = [];
+  let token = "";
+  for (let page = 0; page < EVENT_PAGES; page += 1) {
+    const answer = await call(key, `${PEOPLE}/contactGroups?pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`);
+    contactGroups.push(...(answer.contactGroups || []));
+    token = answer.nextPageToken || "";
+    if (!token) break;
+  }
   return contactGroups
     .filter((group) => group.resourceName === MY_CONTACTS || group.groupType === "USER_CONTACT_GROUP")
     .map((group) => ({ id: group.resourceName, name: group.formattedName || group.name || "", count: group.memberCount ?? null, primary: group.resourceName === MY_CONTACTS }));

@@ -33,6 +33,7 @@ export class IntegrationsError extends AppError {
  * - `ids`: these accounts (the ones a removal withdrew, deleted in one statement).
  * - `pluginIds`: the accounts of any of these apps (a bot tool's apps: Gmail and Outlook for mail).
  * - `userIdNot`: the accounts someone other than this person added.
+ * - `addressIs`: the accounts at one address (D-265).
  */
 export const ACCOUNT_FILTERS = Object.freeze({
   ids: { type: "array", actualField: "id", filterOperator: "in", items: { type: "id" } },
@@ -51,6 +52,8 @@ export const ACCOUNT_FILTERS = Object.freeze({
     }
   },
   statusNot: { type: "string", actualField: "status", filterOperator: "!=" },
+  // The accounts at one connection point, for an app each person reaches at their own address (D-265).
+  addressIs: { type: "string", actualField: "address", filterOperator: "=" },
   // A connected account whose event stream no server holds: none ever did, or its lease lapsed (D-265).
   streamFree: {
     type: "boolean",
@@ -166,9 +169,27 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     });
   }
 
+  /** @type {Set<(removed: Array<ReturnType<typeof toRecord>>, options: object) => Promise<void>>} */
+  const removedListeners = new Set();
+
+  /**
+   * Work elsewhere once accounts are removed (connections.js: a registration at an address no account uses any more,
+   * D-265), told in the call's transaction, if any, after the delete. Answers how to stop listening.
+   */
+  function whenRemoved(listener) {
+    removedListeners.add(listener);
+    return () => removedListeners.delete(listener);
+  }
+
+  async function removed(found, options) {
+    for (const listener of removedListeners) await listener(found, options);
+  }
+
   /** @param {{ id: string }} account a record a scoped read answered */
-  function deleteAccount(account, options) {
-    return pluginAccounts.delete(account.id, passedOn(options));
+  async function deleteAccount(account, options) {
+    const deleted = await pluginAccounts.delete(account.id, passedOn(options));
+    await removed([account], options);
+    return deleted;
   }
 
   /**
@@ -176,7 +197,18 @@ export function createAccounts({ pluginAccounts, systemContext }) {
    * @param {Array<{ id: string }>} found
    */
   async function deleteAccounts(found, options) {
-    if (found.length) await pluginAccounts.deleteWhere({ ids: found.map((account) => account.id) }, passedOn(options));
+    if (!found.length) return;
+    await pluginAccounts.deleteWhere({ ids: found.map((account) => account.id) }, passedOn(options));
+    await removed(found, options);
+  }
+
+  /** Whether any account of an app, in any home, is at `address` (D-265); one row read at most. */
+  async function anyAt(pluginId, address, options = {}) {
+    const { records } = await pluginAccounts.query(
+      { filters: { pluginId: String(pluginId), addressIs: String(address) }, fields: ["pluginId"], page: { size: 1 } },
+      { ...passedOn(options), context: systemContext("see whether any account in any home still signs in at an app's address") }
+    );
+    return records.length > 0;
   }
 
   /** An account of the call's home, added by the call's person. */
@@ -400,6 +432,8 @@ export function createAccounts({ pluginAccounts, systemContext }) {
     withLockedAccount,
     deleteAccount,
     deleteAccounts,
+    whenRemoved,
+    anyAt,
     addAccount,
     addedBy,
     anywhere,

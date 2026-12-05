@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { bareMount } from "./bareMount.js";
+import { rule, stylesOf } from "./componentStyles.js";
 
 // The help centre (/help): its search's results are reached from the keyboard as well as the mouse, and Copy for AI
 // says when the browser refused the copy. The pages are Mercbot's own help/ files; the router is a stand-in.
@@ -117,5 +118,17 @@ describe("a help page", () => {
   it("draws a quote with the rich text's rule at its left", () => {
     const quote = /\.mb-help__article :deep\(blockquote\)\s*\{([^}]*)\}/u.exec(SOURCE)?.[1] || "";
     expect(quote).toMatch(/border-left:\s*2px solid rgb\(var\(--v-theme-outline-variant\)\)/u);
+  });
+});
+
+// The results open under the search field, never over its foot: their top is the field's height, as Vuetify draws a field
+// of its density (VInput.css's --v-input-control-height), and the 4px gap every search's results keep (Connect apps').
+describe("the help centre's search results", () => {
+  it("open 4px under the search field, as tall as Vuetify draws it", () => {
+    const density = /<div class="mb-help__search-box">\s*<v-text-field[^>]*?\sdensity="(\w+)"/u.exec(SOURCE)?.[1];
+    const vuetify = readFileSync(new URL("../../node_modules/vuetify/lib/components/VInput/VInput.css", import.meta.url), "utf8");
+    const height = Number(new RegExp(`\\.v-input--density-${density}\\s*\\{[^}]*--v-input-control-height:\\s*(\\d+)px`, "u").exec(vuetify)?.[1]);
+    const top = Number(/^(\d+)px$/u.exec(rule(stylesOf("components/help/HelpCentre.vue"), ".mb-help__results").top || "")?.[1]);
+    expect([density, height, top]).toEqual(["comfortable", 48, height + 4]);
   });
 });

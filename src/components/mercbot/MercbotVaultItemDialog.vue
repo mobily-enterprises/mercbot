@@ -13,7 +13,7 @@ import { saveVaultItem } from "./vaultSave.js";
 // A Vault item's dialog (D-17, D-263), in Mercbot's dialog frame (MercbotDialogFrame, which gives the focus back as it
 // closes): a new login, card, secret or contact info, or one changed in place (`item`), by the home's owners and admins.
 // Settings → Vault and a chat's Vault card open it. It saves only when its required fields are filled in, by the rules
-// the server checks (shared/vault.js). Changing an item, its hidden fields start empty and are kept when left so: only
+// the server checks (shared/vault.js), and once something is typed says what's still missing. Changing an item, its hidden fields start empty and are kept when left so: only
 // what's typed replaces them. `submit` saves another way (a Vault card adds through its chat, botCards.js). Its fields are
 // Vuetify's (docs/ui-style.md, section 6); a hidden one's eye button sits inside it, named apart from the field's label.
 const kind = defineModel({ type: String, default: "" });
@@ -48,12 +48,15 @@ const billing = ref(false);
 const fromPhoto = ref(false);
 const editing = computed(() => Boolean(props.item));
 
+// The form as it opened, so what can't be saved yet is said only once something has been typed.
+const opened = ref("");
 watch(kind, (value) => {
   if (!value) return;
   shownKind.value = value;
   const plain = props.item ? { ...props.item.data, secret: undefined } : props.preset;
   form.value = Object.fromEntries(Object.keys(EMPTY[value]).map((field) => [field, String(plain?.[field] ?? "")]));
   if (value === "card" && props.item) form.value.number = "";
+  opened.value = JSON.stringify(form.value);
   error.value = "";
   showHidden.value = false;
   billing.value = false;
@@ -72,6 +75,16 @@ const checked = computed(() => {
   return { ...form.value, ...stand };
 });
 const valid = computed(() => Boolean(kind.value) && !vaultProblem(kind.value, checked.value));
+// Why Save can't be taken yet, in the rules the server checks, once something has been typed: never a disabled Save alone.
+const missing = computed(() => (kind.value && JSON.stringify(form.value) !== opened.value ? vaultProblem(kind.value, checked.value)?.message || "" : ""));
+
+// Once it has finished closing (unless it opened again meanwhile), what was typed, a password among it, is let go: it's
+// kept until then so the closing dialog looks as it did.
+function closed() {
+  if (kind.value) return;
+  form.value = {};
+  shownKind.value = "";
+}
 
 async function save() {
   if (!valid.value || saving.value) return;
@@ -110,6 +123,7 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
     :opacity="0.5"
     @close="kind = ''"
     @submit="save"
+    @after-leave="closed"
   >
     <div class="mb-item__fields">
       <template v-if="shownKind === 'login'">
@@ -178,6 +192,7 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
         </div>
       </template>
 
+      <p v-if="missing && !error" class="mb-item__missing" aria-live="polite">{{ missing }}</p>
       <p v-if="error" class="mb-item__error" role="alert">{{ error }}</p>
     </div>
     <template #actions>
@@ -250,6 +265,12 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
 }
 
 .mb-item__note {
+  margin: 0;
+  font-size: 12px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-item__missing {
   margin: 0;
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));

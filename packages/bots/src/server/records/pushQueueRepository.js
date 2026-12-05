@@ -9,6 +9,8 @@ import { idPairs } from "./searchSchemas.js";
 
 /** A notification waits this long, then goes if its message is still unread. */
 export const PUSH_DELAY_MS = 15 * 1000;
+/** How long a notification a sweep couldn't send waits before it's tried again (putBack). */
+export const PUT_BACK_MS = 60 * 1000;
 /** The kinds of message that wait for the person: a question, a draft or email to approve, an account to connect. */
 const WAITING_KINDS = new Set(["choice", "draft", "email", "connect", "approval"]);
 
@@ -194,10 +196,28 @@ export function createPushQueueRepository({ resources, systemContext, blocks, no
     return earliest(first);
   }
 
+  /**
+   * Puts back the notifications a sweep took (takeDue) but couldn't send, each as the sweep folded it (its newest message
+   * and most pressing kind), due PUT_BACK_MS later: a failed send loses none, and isn't tried again at once. One insert
+   * for each home of them.
+   * @param {Array<{ workspaceId: string, userId: string, chatId: string, kind: string, messageId: string }>} due
+   */
+  async function putBack(due) {
+    const sendAfter = new Date(now().getTime() + PUT_BACK_MS).toISOString();
+    for (const [homeId, rows] of Map.groupBy(due, (row) => String(row.workspaceId))) {
+      const options = { context: systemContext("put back the notifications a sweep couldn't send").forWorkspace(homeId) };
+      const back = rows.map(({ userId, chatId, kind, messageId }) => ({
+        workspaceId: homeId, userId: String(userId), chatId: String(chatId), kind, messageId: String(messageId), sendAfter
+      }));
+      await pushQueue.createMany(back, { ...options, returning: "none" });
+    }
+  }
+
   return Object.freeze({
     notePosted,
     notePostedEach,
     takeDue,
+    putBack,
     nextDue,
     stillUnread
   });

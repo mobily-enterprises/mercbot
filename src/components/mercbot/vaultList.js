@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { accountApi, saidByServer } from "./accountApi.js";
 
 // Settings → Vault's list (D-17): a page of the home's Vault at a time, newest first, of the tab chosen and matching what
@@ -77,6 +77,8 @@ export function useVaultList({ onFailure }) {
     clearTimeout(pause);
     pause = setTimeout(load, SEARCH_PAUSE);
   });
+  // A page closed while the person was typing searches nothing.
+  onScopeDispose(() => clearTimeout(pause));
 
   const counted = (kind, change) => {
     counts.value = { ...counts.value, all: counts.value.all + change, [kind]: (counts.value[kind] ?? 0) + change };

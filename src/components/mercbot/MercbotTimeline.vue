@@ -277,7 +277,8 @@ function clickRich(event, message) {
 }
 
 // Screenshots from the chat's computer: skeleton until loaded, then a lightbox. One whose picture didn't load (the
-// computer's files cleared) says so in its tile.
+// computer's files cleared) says so in its tile. Inside a phone app a picture's address is "" until its signed link
+// comes (serverAddress.js): no picture is drawn meanwhile, as the browser counts one with no address as failed.
 const loadedShots = ref({});
 const failedShots = ref({});
 const shotFailed = (name) => { failedShots.value = { ...failedShots.value, [name]: true }; };
@@ -504,7 +505,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
                 :aria-label="`Image that couldn't load: ${file.name}`"
               ><v-icon icon="$image" size="24" aria-hidden="true" /><span class="mb-picture-failed__words">This image couldn't load.</span></span>
               <img
-                v-else
+                v-else-if="fileOf(message, file.path)"
                 class="mb-bubble__picture"
                 :src="fileOf(message, file.path)"
                 :alt="file.name"
@@ -683,6 +684,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
             @click="lightbox = { src: shotOf(image.name), caption: image.caption, fileName: image.name }"
           >
             <img
+              v-if="shotOf(image.name)"
               :src="shotOf(image.name)"
               :alt="image.caption"
               :class="{ 'mb-shot__img--loaded': loadedShots[image.name] }"
@@ -719,6 +721,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
             @click="lightbox = { src: fileOf(message, image.path), caption: image.caption, fileName: `${image.title}.png` }"
           >
             <img
+              v-if="fileOf(message, image.path)"
               :src="fileOf(message, image.path)"
               :alt="image.caption"
               @error="pictureFailed(fileOf(message, image.path))"
@@ -747,6 +750,7 @@ const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
           @click="lightbox = { src: fileOf(message, message.body.path), caption: message.body.caption, fileName: `${message.body.title}.png` }"
         >
           <img
+            v-if="fileOf(message, message.body.path)"
             :src="fileOf(message, message.body.path)"
             :alt="message.body.caption"
             @error="pictureFailed(fileOf(message, message.body.path))"

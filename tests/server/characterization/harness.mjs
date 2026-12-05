@@ -230,7 +230,9 @@ export async function createTables(knex, workspaceId, actor, definitions) {
   const systemContext = runtime.declareSystemScope("tests.characterization", "make a home's Apps tables as the Builder's tools do");
   const inHome = (id) => ({ context: systemContext("make a home's Apps tables").forWorkspace(String(id)) });
   const anyapi = createAnyapi({ knex, notices: QUIET, loadTables: (id) => loadTables(resources, inHome(id)) });
-  const registry = createRegistry({ resources, anyapi, notices: QUIET });
+  // Only tables are made here, which hold no home's row (createTable): no workspaces repository, and a change that
+  // holds the home (changeFormula) would fail loudly rather than run unheld.
+  const registry = createRegistry({ resources, anyapi, notices: QUIET, homes: null });
   for (const definition of definitions) await registry.createTable(actor, definition, inHome(workspaceId));
 }
 

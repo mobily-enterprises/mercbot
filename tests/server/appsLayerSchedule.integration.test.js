@@ -156,6 +156,8 @@ test("the platform keeps a linked address book current at its turn: contacts mad
   const names = async () => (await gate.read(home.ctx(owner), "contacts", { page: { size: 50, number: 1 } })).records.map((record) => record[nameField.id]).sort();
   const sources = async () => (await gate.read(home.ctx(owner), "contact_sources", { page: { size: 50, number: 1 } })).records.length;
 
+  // Its turn (a new link's first is 15 minutes away, layerSchedule.js `note`), brought to now.
+  await schedule.nudge(home.workspaceId, "address_books");
   await schedule.runDue();
   assert.deepEqual([await names(), await sources()], [["Ana", "Ben"], 2], "the book's contacts come in, each with its source");
 

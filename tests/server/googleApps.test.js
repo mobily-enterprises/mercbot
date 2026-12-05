@@ -44,6 +44,18 @@ test("local times become moments in the person's time zone", () => {
   assert.equal(zoned("2026-10-28T09:30:00Z", "Australia/Sydney"), "2026-10-28T09:30:00Z");
 });
 
+// The offset is the one in force at that local time, not at the same digits read as UTC: the evening before Auckland's
+// clocks go forward is still +12:00, the early morning after New York's is already -04:00, and Sydney's 1 am on the
+// day its clocks go forward is still +10:00.
+test("a local time near a change of the clocks takes the offset in force at that time", () => {
+  assert.equal(zoned("2026-09-26T20:00", "Pacific/Auckland"), "2026-09-26T20:00:00+12:00");
+  assert.equal(zoned("2026-09-27T09:00", "Pacific/Auckland"), "2026-09-27T09:00:00+13:00");
+  assert.equal(zoned("2026-03-08T05:00", "America/New_York"), "2026-03-08T05:00:00-04:00");
+  assert.equal(zoned("2026-03-08T01:00", "America/New_York"), "2026-03-08T01:00:00-05:00");
+  assert.equal(zoned("2026-10-04T01:00", "Australia/Sydney"), "2026-10-04T01:00:00+10:00");
+  assert.equal(zoned("2026-10-04T03:00", "Australia/Sydney"), "2026-10-04T03:00:00+11:00");
+});
+
 test("calendar events come from every visible calendar, in time order, in the calendar's own zone", async (context) => {
   const calls = fakeApis(context, {
     "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Sydney", summary: "Pat" }, { id: "family@group", summary: "Family" }, { id: "hidden", summary: "Hidden", selected: false }] }],
@@ -210,7 +222,7 @@ test("Outlook: Gmail-style search words become filters, and events are added in 
   assert.equal(found[0].from, "Ana <ana@example.com>");
   assert.equal(new URL(calls[0].url).searchParams.get("$filter"), "receivedDateTime ge 2026-11-23T12:00:00.000Z and isRead eq false");
   await microsoft.searchEmail(appKey("key"), "from:airline newer_than:30d");
-  assert.match(decodeURIComponent(calls[1].url), /\$search="from:airline"/u);
+  assert.equal(new URL(calls[1].url).searchParams.get("$search"), "\"from:airline received>=2026-10-31\"", "the date is asked of Outlook, so its 25 are all recent");
   await microsoft.addCalendarEvent(appKey("key"), { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney", attendees: ["ana@example.com"] });
   assert.deepEqual(calls[2].body.start, { dateTime: "2026-11-03T02:00:00.000", timeZone: "UTC" });
   assert.deepEqual(calls[2].body.attendees, [{ emailAddress: { address: "ana@example.com" }, type: "required" }]);
@@ -466,6 +478,8 @@ test("a connected app's refusals give the person their own words: switched off, 
 // both alike. Graph's calendarView delta reads a window a page at a time (`@odata.nextLink`), ends with the
 // `@odata.deltaLink` to ask from next time, marks a removed event `@removed`, and answers 410 when it forgot the link.
 test("an Outlook calendar's changes come a page at a time from its delta link, as a Google calendar's do", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
+  const month = "m24323~";
   const next = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$skiptoken=p2";
   const delta = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1";
   const calls = fakeApis(context, {
@@ -492,13 +506,116 @@ test("an Outlook calendar's changes come a page at a time from its delta link, a
   });
   assert.match(calls[0].url, /startDateTime=.+&endDateTime=/u, "a window, as Graph's delta asks");
   const last = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: next });
-  assert.deepEqual([last.nextPageToken, last.syncToken, last.events.map((event) => [event.id, event.cancelled])], ["", delta, [["o2", true]]]);
-  assert.deepEqual((await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: delta })).events, []);
-  assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: delta.replace("t1", "old") }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
+  assert.deepEqual([last.nextPageToken, last.syncToken, last.events.map((event) => [event.id, event.cancelled])], ["", `${month}${delta}`, [["o2", true]]]);
+  assert.deepEqual((await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${delta}` })).events, []);
+  assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${delta.replace("t1", "old")}` }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
   assert.ok(calls.every((entry) => entry.auth === "Bearer key-1"));
 });
 
+// A sync or page token comes back from an app's script or a bot, and Outlook's are addresses: one naming anywhere but
+// Graph itself is refused before anything is sent, so the account's key never goes with it to another server.
+test("an Outlook sync or page token that isn't Graph's own address is refused before the key goes anywhere", async (context) => {
+  const calls = fakeApis(context, {});
+  const elsewhere = [
+    "https://evil.example/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1",
+    "https://graph.microsoft.com.evil.example/v1.0/me/contacts/delta",
+    "http://graph.microsoft.com/v1.0/me/contacts/delta?$deltatoken=t1"
+  ];
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
+  const month = "m24323~";
+  for (const token of elsewhere) {
+    await assert.rejects(microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${token}` }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
+    await assert.rejects(microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: token }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
+    await assert.rejects(microsoft.contactChanges(appKey("key-1"), { bookId: "contacts", syncToken: token }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
+  }
+  assert.deepEqual(calls, [], "nothing was sent, with the key or without");
+});
+
+// Graph answers a list a page at a time (`@odata.nextLink`): a person with more calendars than its first page holds has
+// every one listed and read, never the first page's alone with the rest called free.
+test("Outlook: every page of the person's calendars is listed and read", async (context) => {
+  const lunch = { id: "o9", subject: "Lunch", start: { dateTime: "2026-11-03T02:00:00.0000000" }, end: { dateTime: "2026-11-03T03:00:00.0000000" } };
+  const calls = fakeApis(context, {
+    "/calendars/c11/calendarView": [200, { value: [lunch] }],
+    "/calendarView": [200, { value: [] }],
+    "/me/calendars-page-2": [200, { value: [{ id: "c11", name: "Team" }] }],
+    "/me/calendars?": [200, { value: [{ id: "c1", name: "Calendar", isDefaultCalendar: true, canEdit: true }], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/calendars-page-2" }]
+  });
+  assert.deepEqual((await microsoft.listCalendars(appKey("key"))).map((calendar) => calendar.name), ["Calendar", "Team"]);
+  const read = await microsoft.calendarEvents(appKey("key"), { from: "2026-11-03", to: "2026-11-04", timeZone: "Australia/Sydney" });
+  assert.deepEqual([read.events.map((event) => `${event.calendar}: ${event.title}`), read.incomplete], [["Team: Lunch"], undefined]);
+  assert.ok(calls.some((call) => call.url.includes("/calendars/c11/calendarView")));
+});
+
+test("Outlook: every page of the person's contact folders is an address book", async (context) => {
+  fakeApis(context, {
+    "/me/contactFolders-page-2": [200, { value: [{ id: "f2", displayName: "Family" }] }],
+    "/me/contactFolders?": [200, { value: [{ id: "f1", displayName: "Suppliers" }], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/contactFolders-page-2" }]
+  });
+  assert.deepEqual((await microsoft.addressBooks(appKey("m"))).map((book) => book.id), ["contacts", "f1", "f2"]);
+});
+
+// Graph's delta keeps the stretch of its first read (a month back, two years ahead): a place from an earlier month reads
+// the calendar whole again, so the stretch moves on and events past the first one's end still arrive (2026-12-05).
+test("an Outlook calendar's place from an earlier month reads it whole again, so its stretch moves on", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 30, 9) });
+  const delta = "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1";
+  const calls = fakeApis(context, {
+    "$deltatoken=t1": [200, { value: [], "@odata.deltaLink": delta }],
+    "/calendars/cal-1/calendarView/delta?startDateTime": [200, { value: [], "@odata.deltaLink": delta }]
+  });
+  const first = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1" });
+  assert.equal(first.syncToken, `m24323~${delta}`, "the place names the month its stretch was asked in");
+  assert.equal((await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: first.syncToken })).expired, false);
+  context.mock.timers.setTime(Date.UTC(2027, 0, 2, 9));
+  assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: first.syncToken }), { expired: true, events: [], nextPageToken: "", syncToken: "" });
+  assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: delta }), { expired: true, events: [], nextPageToken: "", syncToken: "" }, "a place kept before it was marked is read whole once");
+  const again = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1" });
+  assert.equal(again.syncToken, `m24324~${delta}`);
+  const stretch = new URL(calls.at(-1).url).searchParams;
+  assert.deepEqual([stretch.get("startDateTime"), stretch.get("endDateTime")], ["2026-12-03T09:00:00.000Z", "2029-01-01T09:00:00.000Z"], "the new month's stretch");
+  assert.equal(calls.length, 3, "nothing was asked for a place read whole again");
+});
+
+// A long Outlook conversation is read newest first, its newest 50 put oldest first, and says when older ones were left.
+test("Outlook: a conversation's newest messages come oldest first, saying when older ones were left out", async (context) => {
+  const message = (id, time) => ({ id, receivedDateTime: time, from: { emailAddress: { name: "Kim", address: "kim@example.com" } }, toRecipients: [], body: { content: id } });
+  const calls = fakeApis(context, {
+    "/messages/m3?$select=conversationId": [200, { conversationId: "c'1", subject: "Quote" }],
+    "/messages?$filter": [200, { value: [message("m3", "2026-12-04T10:00:00Z"), message("m2", "2026-12-03T10:00:00Z")], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/messages?$skip=50" }]
+  });
+  const thread = await microsoft.readThread(appKey("key"), "m3");
+  assert.deepEqual([thread.subject, thread.messages.map((entry) => entry.id), thread.incomplete], ["Quote", ["m2", "m3"], true]);
+  const asked = new URL(calls[1].url).searchParams;
+  assert.deepEqual([asked.get("$filter"), asked.get("$orderby"), asked.get("$top")],
+    ["receivedDateTime ge 1900-01-01T00:00:00Z and conversationId eq 'c''1'", "receivedDateTime desc", "50"]);
+});
+
+// Google's calendar list and contact groups come a page at a time: every page is read.
+test("Google: every page of the person's calendars is listed and read", async (context) => {
+  const calls = fakeApis(context, {
+    "/calendarList?maxResults=250&pageToken=p2": [200, { items: [{ id: "team@group", summary: "Team" }] }],
+    "/calendarList?minAccessRole=reader&maxResults=250&pageToken=p2": [200, { items: [{ id: "team@group", summary: "Team" }] }],
+    "/calendarList?": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Perth", summary: "Pat" }], nextPageToken: "p2" }],
+    "/calendars/team%40group/events": [200, { items: [{ id: "t1", summary: "Standup", start: { dateTime: "2026-11-04T09:00:00+08:00" }, end: { dateTime: "2026-11-04T09:15:00+08:00" } }] }],
+    "/events": [200, { items: [] }]
+  });
+  assert.deepEqual((await google.listCalendars(appKey("g"))).map((calendar) => calendar.name), ["Pat", "Team"]);
+  const read = await calendarEvents(appKey("g"), { from: "2026-11-04T00:00", to: "2026-11-05T00:00", timeZone: "UTC" });
+  assert.deepEqual([read.events.map((event) => `${event.calendar}: ${event.title}`), read.incomplete], [["Team: Standup"], undefined]);
+  assert.ok(calls.some((call) => call.url.includes("/calendars/team%40group/events")));
+});
+
+test("Google: every page of the person's contact groups is an address book", async (context) => {
+  fakeApis(context, {
+    "contactGroups?pageSize=1000&pageToken=p2": [200, { contactGroups: [{ resourceName: "contactGroups/b", formattedName: "Family", groupType: "USER_CONTACT_GROUP", memberCount: 4 }] }],
+    "contactGroups?": [200, { contactGroups: [{ resourceName: "contactGroups/myContacts", formattedName: "My Contacts", groupType: "SYSTEM_CONTACT_GROUP", memberCount: 9 }], nextPageToken: "p2" }]
+  });
+  assert.deepEqual((await google.addressBooks(appKey("g"))).map((book) => book.id), ["contactGroups/myContacts", "contactGroups/b"]);
+});
+
 test("an app asks Outlook for a calendar's notices at its webhook, and stops them", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2030, 2, 1, 6) });
   const calls = fakeApis(context, {
     "/v1.0/subscriptions/sub-1": [200, {}],
     "/v1.0/subscriptions": [201, { id: "sub-1", resource: "/me/calendars/cal-1/events", expirationDateTime: "2030-03-04T00:00:00Z" }]
@@ -506,9 +623,14 @@ test("an app asks Outlook for a calendar's notices at its webhook, and stops the
   const watch = await microsoft.watchCalendar(appKey("key-1"), { calendarId: "cal-1", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret-1" });
   assert.deepEqual(watch, { channelId: "sub-1", resourceId: "/me/calendars/cal-1/events", ends: "2030-03-04T00:00:00.000Z" });
   assert.equal(calls[0].url, "https://graph.microsoft.com/v1.0/subscriptions");
-  const { expirationDateTime, ...asked } = calls[0].body;
-  assert.deepEqual(asked, { changeType: "created,updated,deleted", notificationUrl: "https://copy.test/api/hooks/1.x", resource: "/me/calendars/cal-1/events", clientState: "secret-1" });
-  assert.ok(Date.parse(expirationDateTime) - Date.now() <= 4230 * 60000, "within Graph's most for calendar events");
+  assert.deepEqual(calls[0].body, {
+    changeType: "created,updated,deleted",
+    notificationUrl: "https://copy.test/api/hooks/1.x",
+    resource: "/me/calendars/cal-1/events",
+    // 4,200 minutes on, within Graph's most for calendar events (4,230).
+    expirationDateTime: "2030-03-04T04:00:00.000Z",
+    clientState: "secret-1"
+  });
   assert.deepEqual(await microsoft.stopWatching(appKey("key-1"), { channelId: "sub-1", resourceId: "/me/calendars/cal-1/events" }), { stopped: true });
   assert.deepEqual([calls[1].method, calls[1].url], ["DELETE", "https://graph.microsoft.com/v1.0/subscriptions/sub-1"]);
 });

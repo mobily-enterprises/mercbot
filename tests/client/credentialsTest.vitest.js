@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
@@ -101,5 +102,59 @@ describe("an Email account's form", () => {
     await nextTurn();
     expect(page.setup.tested).toBe(null);
     page.unmount();
+  });
+
+  it("drops a test's answer when what's typed changed while it ran", async () => {
+    const page = bareMount(MercbotCredentialsForm, { plugin: EMAIL, account: { id: "4" } });
+    Object.assign(page.setup.values, { address: "pat@gmail.com", password: "abcd" });
+    page.setup.test();
+    page.setup.values.password = "efgh";
+    await nextTurn();
+    held.calls[0].resolve({ ok: true, steps: [{ id: "read", ok: true, words: "Signed in to read." }] });
+    await nextTurn();
+    expect([page.setup.tested, page.setup.testing]).toEqual([null, false]);
+    page.unmount();
+  });
+
+  it("opens a CalDAV account's setup guide on the provider of the username or the server typed", () => {
+    const CALDAV = {
+      id: "caldav",
+      name: "CalDAV calendar",
+      credentials: {
+        help: "",
+        fields: [{ id: "server", label: "Calendar server" }, { id: "username", label: "Username" }, { id: "password", label: "App password", secret: true }],
+        setup: [
+          { id: "icloud", name: "iCloud", domains: ["icloud.com", "me.com", "mac.com"], steps: ["Make an app-specific password."] },
+          { id: "fastmail", name: "Fastmail", domains: ["fastmail.com", "fastmail.fm"], steps: ["Make an app password."] },
+          { id: "other", name: "Another provider", steps: ["Find its CalDAV address."] }
+        ]
+      }
+    };
+    const page = bareMount(MercbotCredentialsForm, { plugin: CALDAV, account: { id: "5" } });
+    page.setup.values.username = "pat@fastmail.com";
+    expect(page.setup.guess).toBe("fastmail");
+    page.setup.values.username = "pat";
+    page.setup.values.server = "https://caldav.icloud.com/";
+    expect(page.setup.guess).toBe("icloud");
+    page.setup.values.server = "cloud.example.com/remote.php/dav";
+    expect(page.setup.guess).toBe("");
+    page.unmount();
+  });
+
+  it("opens a DAV account's setup guide on a provider known by its server's path, as Nextcloud's /remote.php/dav is", () => {
+    const DAV = (id) => {
+      const plugin = JSON.parse(readFileSync(new URL(`../../plugins/${id}/plugin.json`, import.meta.url), "utf8"));
+      return { ...plugin, credentials: { help: "", ...plugin.credentials } };
+    };
+    for (const id of ["caldav", "carddav"]) {
+      const page = bareMount(MercbotCredentialsForm, { plugin: DAV(id), account: { id: "5" } });
+      page.setup.values.server = "https://cloud.example.com/remote.php/dav";
+      expect(page.setup.guess, id).toBe("nextcloud");
+      page.setup.values.server = "cloud.example.com/remote.php/dav/";
+      expect(page.setup.guess, id).toBe("nextcloud");
+      page.setup.values.server = "https://dav.example.com/caldav";
+      expect(page.setup.guess, id).toBe("");
+      page.unmount();
+    }
   });
 });

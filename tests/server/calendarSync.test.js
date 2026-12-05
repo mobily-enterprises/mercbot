@@ -2,8 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createCalendarSync, placed } from "../../packages/apps/src/server/calendarSync.js";
 
-/** The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept. */
-const SCHEDULE = Object.freeze({ noted: [], forgotten: [], note: async (record) => { SCHEDULE.noted.push(String(record.id)); }, forget: async (id) => { SCHEDULE.forgotten.push(String(id)); } });
+/**
+ * The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept; each sync's
+ * lease on its link given (`held` ids are another sync's), and each lease let go of, kept.
+ */
+const SCHEDULE = Object.freeze({
+  noted: [],
+  forgotten: [],
+  held: new Set(),
+  released: [],
+  note: async (record) => { SCHEDULE.noted.push(String(record.id)); },
+  forget: async (id) => { SCHEDULE.forgotten.push(String(id)); },
+  lease: async (id) => (SCHEDULE.held.has(String(id)) ? null : async () => { SCHEDULE.released.push(String(id)); })
+});
 
 // The calendar layer's sync (D-246) on an in-memory home (the shared calendars, calendar_events and events tables, read
 // and written as a script's records are) and a stand-in provider answering calendar_info as Google and Outlook do.
@@ -35,7 +46,8 @@ function home() {
       });
     }
     if (operation === "updateMany") return args[0].map(({ id, values }) => ({ ...Object.assign(rows.get(String(id)), values) }));
-    // The where formulas the layer asks: "field == params.x", "field in params.x" and "field.startsWith(params.x)", joined
+    // The where formulas the layer asks: "field == params.x", "field != params.x", "field in params.x" and
+    // "field.startsWith(params.x)", joined
     // by &&, || and parentheses, as the formula language reads them.
     // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
     const { where, params, limit, sort, page = 1 } = args[0];
@@ -43,7 +55,8 @@ function home() {
     const condition = where.slice(1)
       .replace(/(\w+)\.startsWith\(params\.(\w+)\)/gu, "String(row.$1 ?? '').startsWith(params.$2)")
       .replace(/(\w+) in params\.(\w+)/gu, "params.$2.includes(row.$1)")
-      .replace(/(\w+) == params\.(\w+)/gu, "String(row.$1) === String(params.$2)");
+      .replace(/(\w+) == params\.(\w+)/gu, "String(row.$1) === String(params.$2)")
+      .replace(/(\w+) != params\.(\w+)/gu, "String(row.$1 ?? '') !== String(params.$2)");
     const matches = new Function("row", "params", `return ${condition};`);
     const found = [...rows.values()].filter((row) => matches(row, params));
     if (sort) found.sort((x, y) => String(x[sort] ?? "").localeCompare(String(y[sort] ?? "")));
@@ -178,6 +191,25 @@ test("a linked event changes in its provider first, and here only once it took t
   assert.equal(asked.findLast((entry) => entry.via === "delete_calendar_event").eventId, "e1");
 });
 
+test("a change the provider took but the home refused keeps the link's version, so the next sync brings the provider's change in", async () => {
+  const { tables, rec } = home();
+  let page = { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" };
+  const { ask } = provider({ watch: { channelId: "ch" }, changes: () => page, change_calendar_event: { status: "done", result: { etag: "v2" } } });
+  // An app's rule on events refuses the title, after the provider took it.
+  const refusing = async (operation, table, ...args) => {
+    if (operation === "update" && table === "events" && args[1].title === "Refused here") throw new Error("A rule refused this save.");
+    return rec(operation, table, ...args);
+  };
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec: refusing, ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const [id] = tables.events.keys();
+  await assert.rejects(layer.changeEvent(id, { title: "Refused here" }), /A rule refused this save/u);
+  assert.equal([...tables.calendar_events.values()][0].version, "v1", "the version the event here still has");
+  page = { expired: false, events: [event("e1", "v2", { title: "Taken there" })], nextPageToken: "", syncToken: "s2" };
+  await layer.sync(calendar.id);
+  assert.equal(tables.events.get(id).title, "Taken there", "the provider's change comes in, never left out by a version it didn't bring");
+});
+
 test("an event of an unlinked calendar, or of none, changes here alone; unlinking stops the notices and keeps the events", async () => {
   const { tables, rec } = home();
   const { asked, ask } = provider({ watch: { channelId: "ch-1", resourceId: "res-1" }, changes: { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" } });
@@ -192,6 +224,58 @@ test("an event of an unlinked calendar, or of none, changes here alone; unlinkin
   assert.deepEqual(await layer.changeEvent(id, { title: "Ours now" }), { notify: "Changed.", changed: true });
   assert.equal(asked.length, count, "nothing asked of Google");
   assert.equal(tables.events.size, 1);
+});
+
+test("a calendar unlinked and linked again is taken up again: its events' links count once more, never a second copy of each", async () => {
+  const { tables, rec } = home();
+  const { ask } = provider({ watch: { channelId: "ch" }, changes: { expired: false, events: [event("e1", "v1"), event("e2", "v1")], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const chosen = { provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" };
+  const { calendar } = await layer.link(chosen);
+  await layer.unlink(calendar.id);
+  const again = await layer.link(chosen);
+  assert.deepEqual([again.calendar.id, again.calendar.provider], [calendar.id, "Google"]);
+  assert.deepEqual(again.read, { changed: 2, done: true, total: 2 }, "each read again as it is there, so one changed here meanwhile is Google's again");
+  assert.deepEqual([tables.calendars.size, tables.events.size, tables.calendar_events.size], [1, 2, 2]);
+});
+
+// D-15: two syncs of one calendar (the schedule's turn, a part's Sync, an app's button, a bot's link) never read it at
+// once: each holds its link's lease, and one finding it held reads nothing, so no event is made twice.
+test("a sync of a calendar another sync holds reads nothing and changes nothing, and a sync lets go of its lease", async () => {
+  const { tables, rec } = home();
+  const { asked, ask } = provider({ watch: { channelId: "ch" }, changes: { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  assert.ok(SCHEDULE.released.includes(calendar.id), "the link's own read let go of its lease");
+  const reads = asked.filter((entry) => entry.action === "changes").length;
+  const before = JSON.stringify([...tables.calendars.values()]);
+  SCHEDULE.held.add(calendar.id);
+  try {
+    assert.deepEqual(await layer.sync(calendar.id), { changed: 0, done: false, total: 1, busy: true });
+  } finally {
+    SCHEDULE.held.delete(calendar.id);
+  }
+  assert.equal(asked.filter((entry) => entry.action === "changes").length, reads, "nothing asked of Google");
+  assert.equal(JSON.stringify([...tables.calendars.values()]), before, "nothing written");
+});
+
+// Google and Outlook forget a calendar's place now and then (410): the calendar is read whole again, and an event
+// deleted there meanwhile, never told as a change, is cancelled here once the whole read ends, within the days the
+// provider's whole read covers (Google's from 30 days back; Outlook's 30 back to 2 years ahead), so an older one stays.
+test("after the provider forgot its place, the whole read again cancels the linked events it no longer has", async () => {
+  const { tables, rec } = home();
+  let answer = { expired: false, events: [event("a", "1"), event("b", "1"), event("old", "1", { start: "2030-01-01T15:00:00Z", end: "2030-01-01T16:00:00Z" })], nextPageToken: "", syncToken: "s1" };
+  const changes = (input) => (input.syncToken === "s1" ? { expired: true } : answer);
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask: provider({ watch: { channelId: "ch" }, changes }).ask, notices, now: NOW });
+  const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  answer = { expired: false, events: [event("a", "1")], nextPageToken: "p2", syncToken: "" };
+  await layer.sync(calendar.id, { pages: 1 });
+  answer = { expired: false, events: [], nextPageToken: "", syncToken: "s2" };
+  await layer.sync(calendar.id, { pages: 1 });
+  const byTitle = Object.fromEntries([...tables.events.values()].map((row) => [row.title, row.status]));
+  assert.deepEqual(byTitle, { "Event a": "Confirmed", "Event b": "Cancelled", "Event old": "Confirmed" });
+  const links = Object.fromEntries([...tables.calendar_events.values()].map((link) => [tables.events.get(String(link.event)).title, link.external_id]));
+  assert.deepEqual(links, { "Event a": "a", "Event b": "", "Event old": "old" }, "the cancelled one no longer linked");
 });
 
 test("a notice syncs the calendar it names once, only with that calendar's own sealed token", async () => {

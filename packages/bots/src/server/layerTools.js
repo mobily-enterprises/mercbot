@@ -47,7 +47,7 @@ const CALENDARS_LINK_INPUT = z.object({
  * @param {(actionId: string, input: object) => Promise<object>} shared.attempt an action on a card the person approves
  */
 export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) {
-  async function calendarsLink({ action, provider, account, id, name }) {
+  async function calendarsLink({ action, provider, account, id }) {
     try {
       if (!userId) return { error: "Calendars are linked in a chat with a person: there's no one here to link one as." };
       const { calendars, problems } = await apps.layers.calendarChoices(tableCtx(call, await actor()), userId);
@@ -55,8 +55,9 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
       const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
       if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
       if (chosen.linked) return { status: "already linked", name: chosen.name };
+      // The card names the calendar as listed: the person says yes to the calendar that is linked, never to a bot's name.
       const { colour } = chosen;
-      return await attempt("calendars_link", { provider, account, id, name: name || chosen.name, colour, as: await actor() });
+      return await attempt("calendars_link", { provider, account, id, name: chosen.name, colour, as: await actor() });
     } catch (error) {
       return failed(error);
     }

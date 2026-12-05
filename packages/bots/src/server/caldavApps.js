@@ -92,7 +92,7 @@ export function eventsOfParts(href, etag, parts, span) {
   const from = Date.parse(span.from);
   const to = Date.parse(span.to);
   const found = [];
-  const walk = master.iterator();
+  const walk = master.iterator(steppedFrom(master, from));
   for (let next = walk.next(), steps = 0; next && steps < 5000 && found.length < SERIES_MOST; next = walk.next(), steps += 1) {
     if (next.toJSDate().getTime() > to) break;
     const details = master.getOccurrenceDetails(next);
@@ -100,6 +100,37 @@ export function eventsOfParts(href, etag, parts, span) {
     found.push(shaped(`${href}#${details.recurrenceId.toString()}`, details.item, details.startDate, details.endDate));
   }
   return found.length < SERIES_MOST ? found : coveredTo(found, found.at(-1).start);
+}
+
+/** How long one step of a repeating rule is, for the rules whose step is always the same: a day, an hour, a minute. */
+const STEP_SECONDS = Object.freeze({ DAILY: 86400, HOURLY: 3600, MINUTELY: 60, SECONDLY: 1 });
+
+/**
+ * Where a repeating event's dates are stepped from for a span starting at `from` (ms): its own start moved on by whole
+ * steps of its rule to just before the span, so a daily one begun twenty years ago reaches today in a few steps, on the
+ * days its rule gives (2026-12-05). Its own start (undefined) for a rule counted from it (COUNT), several rules or added
+ * dates, a rule whose steps differ in length (weekly and longer, which reach any span within the step limit), or a span
+ * near its start. A start moved there may not be a date of its own: it falls before the span, which leaves it out.
+ * @param {object} master the event (ICAL.Event)
+ * @param {number} from
+ */
+function steppedFrom(master, from) {
+  const rules = master.component.getAllProperties("rrule");
+  if (rules.length !== 1 || master.component.hasProperty("rdate")) return undefined;
+  const rule = rules[0].getFirstValue();
+  const seconds = STEP_SECONDS[rule.freq];
+  if (!seconds || rule.count) return undefined;
+  const interval = Math.max(1, Number(rule.interval) || 1);
+  const start = master.startDate;
+  const length = master.endDate ? master.endDate.toJSDate().getTime() - start.toJSDate().getTime() : 0;
+  // A step short of the span, and its length before it, so no date overlapping the span is stepped past.
+  const steps = Math.floor((from - length - start.toJSDate().getTime()) / (seconds * 1000 * interval)) - 1;
+  if (steps <= 0) return undefined;
+  const moved = start.clone();
+  // A day is stepped as a day in the event's own zone, whatever its clocks did meanwhile.
+  if (rule.freq === "DAILY") moved.adjust(steps * interval, 0, 0, 0);
+  else moved.adjust(0, 0, 0, steps * interval * seconds);
+  return moved;
 }
 
 /**
@@ -190,9 +221,20 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
   return { expired: false, events, nextPageToken: page.nextPageToken, syncToken: placeOf(page.syncToken) };
 }
 
-/** A calendar's events between two local times, as the bots' calendar tools read Google's, with its occurrences. */
-async function eventsBetween(key, calendar, { from, to, timeZone }) {
-  const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
+/** The span between two local times in a zone, as ISO moments. */
+const spanOf = ({ from, to, timeZone }) => ({
+  from: new Date(zoned(from, timeZone)).toISOString(),
+  to: new Date(zoned(to, timeZone)).toISOString()
+});
+
+/**
+ * Whether a read's events were cut at a cap (a series' most occurrences, a feed's most events: `coveredTo`) before the
+ * end of `span`: what comes after where it stopped wasn't read, so no time there may be called free.
+ */
+export const cutShort = (events, span) => events.some((event) => event.span && Date.parse(event.span.to) < Date.parse(span.to));
+
+/** A calendar's events within a span, as the bots' calendar tools read Google's, with its occurrences. */
+async function eventsBetween(key, calendar, span) {
   const objects = await fetchCalendarObjects({
     calendar: { url: calendar.id },
     timeRange: { start: span.from, end: span.to },
@@ -227,12 +269,13 @@ export const toEvent = (calendar, event, timeZone) => ({
 export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const calendars = await listCalendars(key);
   const words = String(q || "").toLowerCase();
+  const span = spanOf({ from, to, timeZone });
   const lists = await Promise.all(calendars.map(async (calendar) => {
-    const found = await eventsBetween(key, calendar, { from, to, timeZone }).catch(() => null);
+    const found = await eventsBetween(key, calendar, span).catch(() => null);
     if (!found) return { events: [], more: false, unread: calendar.name };
     const matching = words ? found.filter((event) => `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)) : found;
     const events = matching.slice(0, SHOWN).map((event) => toEvent(calendar, event, timeZone));
-    return { events, more: matching.length > SHOWN, unread: null };
+    return { events, more: matching.length > SHOWN || cutShort(found, span), unread: null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   return { timeZone, events, ...(words ? { searched: true } : {}), ...calendarIncomplete(lists) };
@@ -253,7 +296,7 @@ export async function getCalendarEvent(key, { calendarId, eventId, timeZone = "U
 export async function eventOccurrences(key, { calendarId, eventId, from, to, timeZone }) {
   const object = await objectOf(key, seriesOf(eventId));
   if (!object) throw new ConnectedAppError("That event isn't in the calendar any more.");
-  const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
+  const span = spanOf({ from, to, timeZone });
   const events = eventsOf(own(key, seriesOf(eventId)), object.etag, object.data, span).filter((event) => overlaps(event, span));
   return { timeZone, events: events.map((event) => toEvent({ id: calendarId, name: "" }, event, timeZone)) };
 }
@@ -267,7 +310,10 @@ export async function addCalendarEvent(key, { calendarId, title, start, end, tim
   if (attendees.length) {
     throw new ConnectedAppError("Invitations aren't sent from a CalDAV calendar here: add the event, then invite people from the calendar app.");
   }
-  const calendar = own(key, calendarId || key.api);
+  // No calendar named ("my calendar"): the account's first, as Google's main one is; the home itself holds no events.
+  const first = calendarId ? "" : (await listCalendars(key))[0]?.id;
+  if (!calendarId && !first) throw new ConnectedAppError("This CalDAV account has no calendar to add the event to: make one in the calendar app.");
+  const calendar = own(key, calendarId || first);
   const uid = randomUUID();
   const starts = timeZone ? zoned(start, timeZone) : start;
   const ends = end ? (timeZone ? zoned(end, timeZone) : end) : new Date(Date.parse(starts) + 3600000).toISOString();

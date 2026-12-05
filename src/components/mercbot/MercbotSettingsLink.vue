@@ -122,11 +122,16 @@ async function unlink() {
   }
 }
 
+// A link found waiting once the person has left the section isn't watched: nothing would stop the checks.
+let left = false;
 onMounted(async () => {
   await load();
-  if (status.value?.pending) waitForApproval();
+  if (status.value?.pending && !left) waitForApproval();
 });
-onBeforeUnmount(() => clearInterval(poll));
+onBeforeUnmount(() => {
+  left = true;
+  clearInterval(poll);
+});
 </script>
 
 <template>

@@ -108,7 +108,7 @@ export function useProviderConnect(providers) {
  * read with only the latest answer kept, so a read that ends after a later one changes nothing; a first read that fails
  * said as such (`failed`, with Try again), a later one leaving what's shown. And a linked calendar or book still being
  * read is read on a page at a time while the part is open, at most READ_ON_MOST pages a visit, the list read again after
- * each so its progress shows; its switch stays free meanwhile. Back from connecting an account in another window, the
+ * each so its progress shows, stopping when another sync holds it; its switch stays free meanwhile. Back from connecting an account in another window, the
  * part reads again, once it has read. Called in the part's setup.
  * @param {(op: string, input?: object) => Promise<any>} ask
  * @param {import("vue").Ref<boolean>} live whether the app is live (a draft links nothing)
@@ -149,7 +149,8 @@ export function useLayerReads(ask, live) {
         const step = await ask("sync", { id });
         if (!open) return;
         await read();
-        if (!step || step.done || step.problem) return;
+        // Another sync holds it (`busy`, D-15: the schedule's turn, maybe on another server): it reads it on itself.
+        if (!step || step.done || step.problem || step.busy) return;
       }
     } finally {
       reading.value = new Set([...reading.value].filter((entry) => entry !== id));

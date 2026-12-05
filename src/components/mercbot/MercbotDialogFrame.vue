@@ -18,7 +18,8 @@ const props = defineProps({
   frame: { type: Object, default: () => ({}) },
   form: { type: String, default: "" }
 });
-const emit = defineEmits(["close", "submit"]);
+// `after-leave`: it has finished closing, so a view may let go of what its body showed.
+const emit = defineEmits(["close", "submit", "after-leave"]);
 useReturnFocus(() => props.open);
 // A phone, by usePhone.js's rule, read here rather than through it: the frame is in every page's first load (JSKIT's
 // own dialogs use it), which takes no module it can do without (firstLoadImports.vitest.js).
@@ -39,7 +40,7 @@ const frameWidth = computed(() => (phone.value ? undefined : { width: `min(${pro
     :fullscreen="phone"
     @update:model-value="(value) => value || emit('close')"
     :aria-labelledby="titleId"
-    @after-leave="shown = false"
+    @after-leave="shown = false; emit('after-leave')"
   >
     <div v-bind="frame" class="mb-ctemp mb-dialog-frame" :class="{ 'mb-ctemp--phone': phone }" :style="frameWidth">
       <div class="mb-ctemp__head">

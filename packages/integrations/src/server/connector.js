@@ -3,6 +3,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publicFetch } from "@local/account/public-address";
 import { AppBusyError, busyFor } from "./appRequests.js";
 import { ConnectionError, callbackUrl, credentials } from "./oauth.js";
+import { storedRegistrations } from "./connectorAppsRepository.js";
 
 // The general connector (D-34): one way to connect every app that hosts its own connection point for
 // AI assistants, a remote MCP server. A plugin says where it is (plugin.json "mcp": { "url" }) and
@@ -28,6 +29,9 @@ const CALL_MS = 60000;
 const TOOL_PAGES = 10;
 // How many redirects a description's address may take, each checked like the address itself.
 const REDIRECTS = 3;
+// The most one message of an app's stream may hold: an app at an address a person gives could otherwise send one that
+// never ends, which a held stream would keep growing until the server ran out of memory.
+const MESSAGE_CHARS = 8 * 1024 * 1024;
 // Who this copy is, as each conversation with an app starts.
 const INITIALIZE = Object.freeze({ protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "Mercbot", version: "1" } });
 // The same for an app that asks people things on its own pages: Mercbot shows its links, never a form of the app's
@@ -190,8 +194,9 @@ export function resultText(result) {
  * @param {(value: unknown) => object} dependencies.sealed seals with the vault key
  * @param {(value: object) => any} dependencies.opened
  * @param {typeof fetch} [dependencies.fetch] how apps are reached: publicFetch() (tests: a stand-in, or publicFetch(true))
+ * @param {ReadonlyArray<object>} dependencies.catalogue the apps, whose stored actions storedTools reads
  */
-export function createConnector({ connectorApps, env, sealed, opened, fetch: fetchImpl = publicFetch() }) {
+export function createConnector({ connectorApps, env, sealed, opened, fetch: fetchImpl = publicFetch(), catalogue }) {
   const unavailable = (plugin, why) =>
     new ConnectionError(502, `Couldn't reach ${plugin.name}'s sign-in (${why}). Try again in a few minutes.`, {
       code: "integrations_connector_discovery_failed",
@@ -376,9 +381,10 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
 
   /**
    * Each message of a stream of server-sent events, in order, to `visit` with its event's id, until `visit` answers true
-   * (true) or the stream ends (false). An event that isn't JSON is skipped.
+   * (true) or the stream ends (false). An event that isn't JSON is skipped; one past MESSAGE_CHARS is an error.
+   * @param {{ name: string }} plugin
    */
-  async function eachEvent(body, visit) {
+  async function eachEvent(plugin, body, visit) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -400,6 +406,12 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
             message = null;
           }
           if (message && (await visit(message, eventId))) return true;
+        }
+        if (buffer.length > MESSAGE_CHARS) {
+          throw new ConnectionError(502, `${plugin.name} sent more than ${MESSAGE_CHARS / 1048576} MB in one message.`, {
+            code: "integrations_connector_too_big",
+            params: { app: plugin.name }
+          });
         }
       }
     } finally {
@@ -527,7 +539,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
         let answer = null;
         try {
           if (type.includes("text/event-stream")) {
-            await eachEvent(response.body, async (event) => {
+            await eachEvent(plugin, response.body, async (event) => {
               if (event.id === message.id && ("result" in event || "error" in event)) {
                 answer = event;
                 return true;
@@ -597,7 +609,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       // What the app is asked once its stream can carry the answers (the app's notifications go only to an open stream).
       onOpen().catch((error) => console.warn(`Asking ${plugin.name} for what its stream tells failed: ${error?.message || error}`));
       try {
-        await eachEvent(response.body, async (event, eventId) => {
+        await eachEvent(plugin, response.body, async (event, eventId) => {
           if (eventId) state.lastEvent = eventId;
           if (event.method && event.id !== undefined) await respond(event, () => {});
           else if (event.method) await onNotification(event);
@@ -738,16 +750,30 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
 
   /**
    * Every connector app's actions as last stored, by app: `{ id, name, reads }`. An app each person reaches at their own
-   * address (D-265) has a registration for each: its actions are the first one's that listed any.
+   * address (D-265) has a registration for each: its actions are the first one's that listed any, one row whatever the
+   * number of addresses, read in the one statement with every other app's one registration.
    */
   async function storedTools(options) {
-    const rows = await connectorApps.queryAll({ fields: ["pluginId", "tools"] }, passedOn(options));
-    const byApp = new Map();
-    for (const row of rows) {
-      const app = appOfKey(row.pluginId);
-      if (!byApp.get(app)?.length) byApp.set(app, row.tools || []);
+    const addressApps = catalogue.filter((plugin) => plugin.mcp?.address).map((plugin) => plugin.id);
+    const rows = await storedRegistrations(connectorApps, addressApps, options);
+    return new Map(rows.map((row) => [appOfKey(row.pluginId), row.tools || []]));
+  }
+
+  /**
+   * Forgets the registrations at the addresses of `removed` accounts that no account, in any home, uses any more (`inUse`,
+   * D-265): a new account there registers again. An app reached at one address keeps its one registration.
+   * @param {Array<{ pluginId: string, address?: string | null }>} removed
+   * @param {(pluginId: string, address: string, options: object) => Promise<boolean>} inUse
+   */
+  async function forgetUnused(removed, inUse, options) {
+    const pairs = new Map();
+    for (const account of removed) {
+      const plugin = catalogue.find((entry) => entry.id === account.pluginId);
+      if (plugin?.mcp?.address && account.address) pairs.set(`${plugin.id} ${account.address}`, atAddress(plugin, account.address));
     }
-    return byApp;
+    for (const plugin of pairs.values()) {
+      if (!(await inUse(plugin.id, plugin.mcp.url, options))) await forget(plugin, options);
+    }
   }
 
   return Object.freeze({
@@ -758,6 +784,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     stream,
     signedIn,
     storeTools,
-    storedTools
+    storedTools,
+    forgetUnused
   });
 }

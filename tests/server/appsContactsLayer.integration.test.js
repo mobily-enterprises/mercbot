@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -176,13 +177,32 @@ test("the Address books part reads a whole address book into the home's contacts
 
   // Write-through (D-253): through the gate as apps' callers have it, a linked contact's change goes to Google first,
   // as the person who linked the book, then here; refused, nothing changes here; removed, it's deleted there first.
-  const schedule = { forHome: () => ({ note: async () => {}, forget: async () => {} }) };
+  const schedule = { forHome: () => ({ note: async () => {}, forget: async () => {}, lease: async () => async () => {} }) };
   const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule });
   await through.update(ctx, "contacts", synced.id, { phone: "+34 600", notes: "Met at the fair, twice" });
   assert.deepEqual(google.writes, [["contact_change.change", "people/c3", { phone: "+34 600" }]]);
   const now = (await all("contacts")).find((contact) => contact.id === synced.id);
   assert.deepEqual([now.phone, now.notes], ["+34 600", "Met at the fair, twice"]);
   assert.equal((await all("contact_sources")).find((source) => String(source.contact?.id) === synced.id).version, "2");
+  // What write-through adds to a change of many linked contacts' own fields costs the same statements for 5 as for 50 (a
+  // read of their sources, one of their books, a hundred at a time, never one a contact): the statements it sends
+  // beyond the gate's own for the same change.
+  const linkedIds = (await all("contact_sources")).map((source) => String(source.contact?.id ?? source.contact)).filter((id) => id !== synced.id);
+  const notesFor = (count, note) => linkedIds.slice(0, count).map((id) => ({ id, values: { notes: `${note} ${count}` } }));
+  const added = async (count) => {
+    const wrapped = await queriesDuring(knex, () => through.updateMany(ctx, "contacts", notesFor(count, "through")));
+    const plain = await queriesDuring(knex, () => gate.updateMany(ctx, "contacts", notesFor(count, "plain")));
+    return wrapped - plain;
+  };
+  const [few, many] = [await added(5), await added(50)];
+  assert.equal(many, few, `write-through added ${few} statements to 5 contacts' change, ${many} to 50's`);
+  // A whole contact saved (the Data tab's dialog sends every field) sends Google only what changed: here, nothing it keeps.
+  const whole = (await all("contacts")).find((contact) => contact.id === synced.id);
+  const sent = google.writes.length;
+  const asSaved = Object.fromEntries(CONTACT_FIELDS.filter((key) => key !== "organisation").map((key) => [key, whole[key]]));
+  await through.update(ctx, "contacts", synced.id, { ...asSaved, notes: "Met at the fair, thrice" });
+  assert.equal(google.writes.length, sent, "nothing Google keeps changed, so nothing is asked of it");
+  assert.equal((await all("contacts")).find((contact) => contact.id === synced.id).notes, "Met at the fair, thrice");
   google.writeAnswer = { error: "Request had insufficient authentication scopes." };
   await assert.rejects(through.update(ctx, "contacts", synced.id, { phone: "+34 700" }), {
     statusCode: 422, code: "apps_layer_refused", message: "Google Contacts didn't take the change, so nothing changed: Request had insufficient authentication scopes."
@@ -206,7 +226,15 @@ test("the Address books part reads a whole address book into the home's contacts
   assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);
   await assert.rejects(part.ask(options, "address_books", { slug: "contacts", screen, path: "content/1", op: "available" }), { statusCode: 404, code: "apps_address_books_not_found" });
   // A CardDAV book's contacts are held to the same lock, and named as what they are (D-259), never as Google's.
-  await gate.update(ctx, "address_books", book.id, { provider: "CardDAV" });
+  // What links a book is the layer's (the review, 5 Dec 2026): by hand, refused; as the layer, as a CardDAV book.
+  await assert.rejects(gate.update(ctx, "address_books", book.id, { provider: "CardDAV" }), {
+    statusCode: 409,
+    code: "apps_layer_locked",
+    message: "This address book is linked to Google Contacts: it's linked, unlinked and kept by the contacts layer (an Address books part), " +
+      "so its account, its id there, who linked it and its contacts' links aren't changed by hand."
+  });
+  await assert.rejects(gate.update(ctx, "address_books", book.id, { linked_by: null }), { statusCode: 409, code: "apps_layer_locked" });
+  await gate.update({ ...ctx, layer: true }, "address_books", book.id, { provider: "CardDAV" });
   const four = contacts.find((contact) => contact.name === "Person 4");
   await assert.rejects(gate.update(ctx, "contacts", four.id, { phone: "+34 800" }), {
     statusCode: 409, code: "apps_layer_locked", message: "This contact comes from a CardDAV address book: change it there, and it changes here."

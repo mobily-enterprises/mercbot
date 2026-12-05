@@ -85,8 +85,14 @@ const answerWebhook = (webhooks) => async (request, reply) => {
     reply.code(statusCode).send(answer);
   } catch (error) {
     const statusCode = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
-    if (statusCode === 500) request.log?.error({ err: error }, "An app's webhook call failed");
-    reply.code(statusCode).send({ error: statusCode === 500 ? "That webhook call didn't go through. Try again." : error.message, code: error.code || "apps_webhook_failed" });
+    // A failure of the server's own answers in the route's words and code, never its cause's (a database's code), which
+    // is logged; a refusal keeps its status, code and words.
+    if (statusCode === 500) {
+      request.log?.error({ err: error }, "An app's webhook call failed");
+      reply.code(500).send({ error: "That webhook call didn't go through. Try again.", code: "apps_webhook_failed" });
+      return;
+    }
+    reply.code(statusCode).send({ error: error.message, code: error.code || "apps_webhook_failed" });
   }
 };
 
@@ -95,17 +101,27 @@ const LAYER_HOOK_PATH = "/api/hooks/layers/:token";
 
 /**
  * A notice at a linked calendar's address (D-254): 202 once its turn is brought forward, 404 for an address the server
- * didn't seal; Microsoft Graph's check of the address answered with its code as plain text, nothing changed.
+ * didn't seal; Microsoft Graph's check of the address answered with its code as plain text, nothing changed; a failure of
+ * the server's own is 500 without its cause, which is logged.
  * @param {{ addressed: (token: string) => object | null, notice: (token: string) => Promise<boolean> }} schedule
  */
 const answerLayerNotice = (schedule) => async (request, reply) => {
   const missing = { error: "There is no calendar at this address.", code: "apps_layer_hook_missing" };
-  if (request.query?.validationToken !== undefined) {
-    const code = String(request.query.validationToken ?? "");
-    if (!schedule.addressed(request.params.token) || !code || code.length > 1024) return reply.code(404).send(missing);
-    return reply.code(200).header("content-type", "text/plain; charset=utf-8").header("x-content-type-options", "nosniff").send(code);
+  try {
+    if (request.query?.validationToken !== undefined) {
+      const code = String(request.query.validationToken ?? "");
+      if (!schedule.addressed(request.params.token) || !code || code.length > 1024) return reply.code(404).send(missing);
+      return reply.code(200).header("content-type", "text/plain; charset=utf-8").header("x-content-type-options", "nosniff").send(code);
+    }
+    return (await schedule.notice(request.params.token)) ? reply.code(202).send({}) : reply.code(404).send(missing);
+  } catch (error) {
+    // As an app's webhook call (answerWebhook): a refusal with its words, the server's own failure without its cause,
+    // which is logged; the provider sends its notice again later.
+    const statusCode = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+    if (statusCode === 500) request.log?.error({ err: error }, "A linked calendar's notice failed");
+    if (statusCode === 500) return reply.code(500).send({ error: "That notice didn't go through. Try again.", code: "apps_layer_hook_failed" });
+    return reply.code(statusCode).send({ error: error.message, code: error.code || "apps_layer_hook_failed" });
   }
-  return (await schedule.notice(request.params.token)) ? reply.code(202).send({}) : reply.code(404).send(missing);
 };
 
 /** How long one Update all request goes on starting updates: less than a proxy waits for an answer. */

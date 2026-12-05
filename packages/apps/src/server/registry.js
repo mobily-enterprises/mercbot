@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { CALCULATED_TYPES, ROLLUP_MEASURES, checkCalculated, isCalculated, isRollup } from "../shared/calculated.js";
 import { tableFormulaToIds } from "../shared/definitions.js";
 import { isFileField } from "../shared/formulas.js";
@@ -55,13 +56,14 @@ export function keepOwnerField(field, table) {
 
 /**
  * A field a layer keeps (D-252: an event's title and times, a contact's name and emails) is never removed or renamed, by
- * any app or person: the layer fills it, and every app built on the table reads it.
+ * any app or person: the layer fills it, and every app built on the table reads it. Nor does it take checks of its own,
+ * which would refuse what its provider sends and stop the layer's sync (`outcome`: what the refusal says can't happen).
  */
-export function keepLayerField(field, table) {
+export function keepLayerField(field, table, outcome = "can't be removed or renamed") {
   const kept = layerTableOf(table.key);
   if (!kept?.managed.includes(field.key)) return;
   const layer = kept.layer === "calendars" ? "calendar" : "contacts";
-  throw new RegistryError(409, `${field.label} is kept by the ${layer} layer, so it can't be removed or renamed.`, {
+  throw new RegistryError(409, `${field.label} is kept by the ${layer} layer, so it ${outcome}.`, {
     code: "apps_field_layer_kept",
     params: { field: field.label, table: table.label }
   });
@@ -143,6 +145,15 @@ export function frozen(value) {
 }
 
 /**
+ * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps or tables,
+ * so it takes the rows in the order the home's delete does: the home, then what cascades from it. One that took an
+ * app first and its home last (publishing's audit row names the home) deadlocked with a delete of the home while its
+ * starter apps were being added (D-130). Now the delete waits for the transaction, or the transaction finds the home
+ * gone. Shared, so the home's other apps work goes on beside it.
+ */
+export const holdHomeOf = (homes) => (txOptions) => homes.lock(homeIdOf(txOptions), { ...passedOn(txOptions), lockMode: "share" });
+
+/**
  * A home's tables and fields: made, changed and marked obsolete, never deleted (see above). Every
  * method takes the call's options last; the handles keep each read and write in that home.
  * @param {object} dependencies
@@ -150,10 +161,13 @@ export function frozen(value) {
  *   feature's handles (appTables, appFields, auditEvents)
  * @param {import("./types.js").Anyapi} dependencies.anyapi
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
+ * @param {{ lock: Function }} dependencies.homes JSKIT's workspaces repository: a formula's change, which locks its table's
+ *   row first, holds the home before it (holdHomeOf, D-130)
  * @param {number} [dependencies.trustMs] How long cached tables are used without news (see above).
  */
-export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS }) {
+export function createRegistry({ resources, anyapi, notices, homes, trustMs = TRUST_MS }) {
   const { appTables, appFields, auditEvents } = resources;
+  const holdHome = holdHomeOf(homes);
   const cached = new Map(); // home id → { tables: Promise<object[]>, at }
   // home id → the tables last read: a reload that finds them the same keeps these objects, so what's worked out from
   // them and kept by them (apps.js's derived definitions, calculated plans) is kept too.
@@ -408,6 +422,12 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     return { rollup, child };
   }
 
+  /**
+   * A change's audit row, which names the home. A change of a field's or a table's row writes it before it changes the
+   * row, so it takes the home before the row, in the order the home's delete takes them (D-130): a change that held its
+   * row while it waited to name the home deadlocked with a delete of the home, which held the home and waited for the row.
+   * Stopped at its audit row, it holds nothing yet: the delete goes through and the change finds the home gone.
+   */
   function audit(actor, tableId, changes, txOptions) {
     return auditEvents.create({ actor, via: { kind: "schema" }, tableId, action: "schema", changes }, { ...txOptions, returning: "none" });
   }
@@ -560,10 +580,11 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
       }
       if (input?.label !== undefined) changes.label = cleanLabel(input.label, record.label);
       if (!Object.keys(changes).length) return toField(record);
-      await appFields.patch(record.id, changes, { ...txOptions, returning: "none" });
+      // Its audit row, which names the home, before the field's row is changed (see audit).
       await audit(actor, record.tableId, {
         renamedField: { id: record.id, from: { key: record.key, label: record.label }, to: changes }
       }, txOptions);
+      await appFields.patch(record.id, changes, { ...txOptions, returning: "none" });
       return toField({ ...record, ...changes });
     });
     await changed(options);
@@ -576,6 +597,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
    */
   async function changeFormula(actor, fieldId, formula, options) {
     const field = await appFields.withTransaction(options, async (txOptions) => {
+      // The formula's check locks the table's row: the home first (D-130).
+      await holdHome(txOptions);
       const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
       if (!record) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
       if (!isCalculated(record) || record.obsoleteAt) {
@@ -621,6 +644,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
       if (asked.required && isFileField(record)) throw fileRequired(record.type);
       const kept = Object.fromEntries(Object.entries(record.options).filter(([key]) => !keys.includes(key)));
       const next = { ...kept, ...(asked.required ? { required: true } : {}), ...fieldChecks(record.type, asked) };
+      if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
+      keepLayerField(record, await liveTable(record.tableId, txOptions), "takes no checks of its own");
       if (next.unique && !record.options.unique) {
         const filled = { plan: { kind: "compare", op: "<>", field: { name: record.id, lower: false }, value: "null" }, variables: {}, values: {} };
         // On a personal table each person's values are their own (D-145): two people may hold the same one.
@@ -636,9 +661,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
           });
         }
       }
-      if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
-      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
       await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: next } }, txOptions);
+      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
       return toField({ ...record, options: next });
     });
     await changed(options);
@@ -657,12 +681,14 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
         throw new RegistryError(409, `${record.key} isn't a choice field.`, { code: "apps_field_not_choice", params: { field: record.key } });
       }
       const have = record.options?.choices || [];
+      // A tags field without a list of its own takes any tag already: a list now would take the others away.
+      if (record.type === "tags" && !have.length) return toField(record);
       const asked = [...new Set((choices || []).map((choice) => String(choice).trim()).filter(Boolean))];
       const added = asked.filter((choice) => !have.includes(choice));
       if (!added.length) return toField(record);
       const next = { ...record.options, choices: [...have, ...added] };
-      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
       await audit(actor, record.tableId, { addedChoices: { id: record.id, key: record.key, added } }, txOptions);
+      await appFields.patch(record.id, { options: next }, { ...txOptions, returning: "none" });
       return toField({ ...record, options: next });
     });
     await changed(options);
@@ -695,8 +721,8 @@ export function createRegistry({ resources, anyapi, notices, trustMs = TRUST_MS 
     const access = read === "everyone" && change === "everyone" ? null : { read, change, people: named };
     const table = await appTables.withTransaction(options, async (txOptions) => {
       const row = await tableOf(tableIdOrKey, txOptions);
-      await appTables.patch(row.id, { access }, { ...txOptions, returning: "none" });
       await audit(actor, row.id, { changedAccess: { key: row.key, label: row.label, access: access ?? { read: "everyone", change: "everyone" } } }, txOptions);
+      await appTables.patch(row.id, { access }, { ...txOptions, returning: "none" });
       return { id: row.id, key: row.key, access };
     });
     await changed(options);

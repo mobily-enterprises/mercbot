@@ -25,8 +25,3 @@ export async function showHomeShortcuts(slug) {
   if (!appShortcuts) return;
   await appShortcuts.set(slug ? homeShortcuts(slug) : []);
 }
-
-/** Opens a shortcut's page as it is tapped: `open(path)`. Answers how to stop; on the web, nothing to stop. */
-export function onPhoneShortcut(open) {
-  return appShortcuts ? appShortcuts.onShortcut((shortcut) => open(shortcut.path)) : () => {};
-}

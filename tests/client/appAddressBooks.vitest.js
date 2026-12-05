@@ -146,6 +146,16 @@ describe("the Address books part", () => {
     draft.unmount();
   });
 
+  // D-15: another sync holds the book (the schedule's turn, on another server), so this one read nothing: the part stops
+  // reading on, never asking again and again while the other reads it.
+  it("stops reading on a book another sync is reading, after the one ask", async () => {
+    const reading = { ...WORK, linked: "7", status: { synced: null, problem: "", contactsIn: 5, reading: true } };
+    const { asked, unmount } = await part({ listed: () => ({ books: [reading], problems: [] }), synced: () => ({ changed: 0, done: false, total: 5, busy: true }) });
+    for (let tick = 0; tick < 20; tick += 1) await settle();
+    expect(asked.map(([, op]) => op)).toEqual(["available", "sync", "available"]);
+    unmount();
+  });
+
   it("reads a book on at most fifty pages a visit, and stops when the part closes", async () => {
     const reading = { provider: "Google", account: "pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 9000, primary: true, linked: "4",
       status: { synced: null, problem: "", contactsIn: 0, reading: true, newContacts: false } };

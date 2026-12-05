@@ -1,3 +1,5 @@
+import { NOT_ALLOWED } from "./scriptConnected.js";
+
 // The mail interface for apps' scripts (D-256): `mail.mailboxes()`, `mail.arrived(mailbox, position)`,
 // `mail.read(mailbox, messageId)` and `mail.draft(mailbox, { to, cc, subject, text })`, one shape for the home's Gmail,
 // Outlook, Email (any provider, over IMAP) and Sedna, as the run's person, through the app's connected apps
@@ -32,7 +34,8 @@ const listed = (message) => ({
 
 /** The provider and its Connect app a mailbox names, or a refusal saying what a mailbox is. */
 function providerOf(mailbox) {
-  const app = MAIL_PROVIDERS[mailbox?.provider];
+  // Its own names only: "toString" and the like are any object's, never a provider.
+  const app = Object.hasOwn(MAIL_PROVIDERS, String(mailbox?.provider)) ? MAIL_PROVIDERS[mailbox.provider] : null;
   if (!app) throw new Error(`a mailbox is one mail.mailboxes() gave: { provider: ${Object.keys(MAIL_PROVIDERS).join(", ")}, account, id }`);
   return app;
 }
@@ -72,7 +75,7 @@ export function createScriptMail({ connectedApps }) {
             }
           }
         } catch (error) {
-          problems.push({ provider, problem: String(error?.message || error), notAllowed: error?.code === "apps_connected_not_allowed" });
+          problems.push({ provider, problem: String(error?.message || error), notAllowed: error?.code === NOT_ALLOWED });
         }
       }
       return { mailboxes: found, problems };

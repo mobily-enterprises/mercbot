@@ -35,13 +35,22 @@ export function createPushSweep({ records, workspaces, push, systemContext }) {
   /**
    * One sweep: every notification due, a batch at a time, until a batch comes back short (at most BATCHES_A_SWEEP
    * batches, the rest at the next sweep), so the queue never falls behind how fast it fills. Answers what push-core
-   * did with them, added up: devices sent to, forgotten as gone, and skipped by people's settings.
+   * did with them, added up: devices sent to, forgotten as gone, and skipped by people's settings. A batch whose sending
+   * fails (push-core, or a read for it) is put back, due a minute later, and the sweep fails, which the loop logs.
    */
   async function sweepOnce() {
     const total = { sent: 0, gone: 0, skipped: 0 };
     for (let batch = 0; batch < BATCHES_A_SWEEP; batch += 1) {
       const { due, claimed } = await records.pushQueue.takeDue(BATCH);
-      const done = await sendBatch(due);
+      let done;
+      try {
+        done = await sendBatch(due);
+      } catch (error) {
+        // Taken out of the queue to be sent, a batch that couldn't be is put back for a later sweep (D-15, D-19).
+        await records.pushQueue.putBack(due).catch((putting) =>
+          console.warn(`Putting back ${due.length} notification(s) a sweep couldn't send failed, so they're lost: ${putting?.message || putting}`));
+        throw error;
+      }
       for (const key of Object.keys(total)) total[key] += done[key];
       if (claimed < BATCH) break;
     }

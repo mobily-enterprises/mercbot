@@ -1,6 +1,7 @@
 import { homeIdOf } from "./callOptions.js";
 import { BOOK_RECORDS, createScriptAddressBooks } from "./scriptAddressBooks.js";
 import { createScriptCalendars } from "./scriptCalendars.js";
+import { refused } from "./scriptConnected.js";
 import { createScriptMail } from "./scriptMail.js";
 
 // The home's layers for apps' scripts and their screens' parts: `calendars` (D-246, scriptCalendars.js) and
@@ -28,6 +29,8 @@ export function createScriptLayers({ connectedApps, webhooks, schedule }) {
 
   /** An app's nudge: `layers.refresh("calendars" | "addressBooks", id?)`. */
   async function refresh(ctx, [kind, id]) {
+    // The layers never act for a visitor (as their connected calls refuse one, scriptConnected.js).
+    if (ctx.visitor) throw refused("the home's calendars and address books are for the home's people: a public app's visitors can't use them");
     if (!Object.hasOwn(KINDS, String(kind))) throw new Error(`layers.refresh takes "calendars" or "addressBooks", and maybe one's id`);
     await schedule.nudge(homeIdOf(ctx.options), KINDS[kind], id ? String(id) : "");
     return { refreshing: true };

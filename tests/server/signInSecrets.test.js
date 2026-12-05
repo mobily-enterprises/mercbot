@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { HIDDEN_CODE, HIDDEN_LINK, SECRETS_HIDDEN, hiddenInEmail, hideSignInSecrets } from "../../packages/bots/src/server/signInSecrets.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { MAIL_ACTIONS } from "../../packages/bots/src/server/mailTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
 
@@ -128,4 +129,38 @@ test("search_email and read_email hide sign-in codes and links in a mailbox some
   const pats = await tools.readEmail.execute({ id: "m1", account: "pat@example.org" });
   assert.match(JSON.stringify(pats), /482913/u);
   assert.match(JSON.stringify(pats), /token=abc/u);
+});
+
+// A forward is another way out for a code: an email holding a sign-in code or link in a mailbox someone else connected is
+// never forwarded, asked from a chat or made from a card or an app's button; the person's own goes ahead (2026-12-05).
+const NOT_FORWARDED = "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it isn't forwarded: " +
+  "only their own bots pass those on. Say so plainly in one line; don't try to send it another way.";
+test("an email with a sign-in code in a mailbox someone else connected is never forwarded; the person's own is", async (context) => {
+  const calls = [];
+  fakeGmail(context);
+  const reading = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method || "GET" });
+    return reading(url, init);
+  };
+  const tools = patsTurn();
+  const refused = await tools.forwardEmail.execute({ id: "m1", to: ["sam@example.com"], account: "kim@example.org", personAsked: true });
+  assert.deepEqual(refused, { error: NOT_FORWARDED });
+  const accounts = [
+    { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
+    { id: "2", pluginId: "gmail", name: "", label: "kim@example.org", status: "connected", userId: "8" }
+  ];
+  const asPat = (env) => ({
+    call: { context: { actor: { id: "7" } } },
+    env: { APP_ENV: env },
+    integrations: { reachableAccounts: async () => accounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } }
+  });
+  await assert.rejects(MAIL_ACTIONS.forward_email.run(asPat("production"), { id: "m1", to: ["sam@example.com"], account: "kim@example.org" }), {
+    message: NOT_FORWARDED,
+    person: "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it wasn't forwarded."
+  });
+  assert.equal(calls.filter((call) => call.method === "POST").length, 0, "nothing was sent");
+  // Pat's own mailbox: forwarded (as a test copy does it), its subject as it is.
+  const own = await MAIL_ACTIONS.forward_email.run(asPat("test"), { id: "m1", to: ["sam@example.com"], account: "pat@example.org" });
+  assert.equal(own.body.text, "Forwarded: G-482913 is your Google verification code");
 });

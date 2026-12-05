@@ -21,7 +21,8 @@ const SCREENS = [
   ["MercbotShortcutsDialog", {}],
   ["MercbotNewBotDialog", {}],
   ["MercbotSettingsTemplates", {}],
-  ["MercbotKnowledgeSection", { bot: { id: "7", name: "Chef" }, tab: "knowledge" }]
+  ["MercbotKnowledgeSection", { bot: { id: "7", name: "Chef" }, tab: "knowledge" }],
+  ["MercbotVaultImport", {}]
 ];
 
 describe("a phone", () => {

@@ -157,7 +157,10 @@ export async function updateContact(key, { contactId, changes = {} }) {
 
 /** A new contact in an address book. */
 export async function createContact(key, { bookId, changes = {} }) {
-  const book = own(key, bookId || key.api);
+  // No address book named: the account's main one (its first), as Google's My Contacts is; the home itself holds none.
+  const main = bookId ? "" : (await addressBooks(key))[0]?.id;
+  if (!bookId && !main) throw new ConnectedAppError("This CardDAV account has no address book to add the contact to.");
+  const book = own(key, bookId || main);
   const uid = randomUUID();
   const card = changed(new ICAL.Component(ICAL.parse(["BEGIN:VCARD", "VERSION:3.0", `UID:${uid}`, "END:VCARD", ""].join("\r\n"))), changes);
   const text = card.toString();

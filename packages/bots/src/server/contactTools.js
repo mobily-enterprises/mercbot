@@ -80,7 +80,7 @@ export function buildContactTools({ attempt, removed, failed, account, statusLin
     contactChange: createTool(Object.freeze({
       id: "contact_change",
       description:
-        "Change the person's connected contacts (Google Contacts or Outlook): change a contact's details (only the fields given), add a contact to an address book, or remove one. Prefer changing the home's contacts records, which change here and there together.",
+        "Change the person's connected contacts (Google Contacts, Outlook or CardDAV): change a contact's details (only the fields given), add a contact to an address book, or remove one. Prefer changing the home's contacts records, which change here and there together.",
       inputSchema: inputOnce(`contact_change:${actions}`, [account, statusLine, personAsked], () => z.object({
         action: z.enum(actions),
         acknowledgement: statusLine,

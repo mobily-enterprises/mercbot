@@ -226,7 +226,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   any call in a filter. At run time, one use sets off at most 1,000 named formulas (`MAX_CALLS`). The details panel's Logic tab lists them.
 - A form shows a calculated field read-only, worked out from what is typed (`calculate`), and never
   sends it; on the server a form writes only the stored fields it shows, and `form.<field>` of a
-  calculated field follows the form's values. The save check refuses calculated fields in a
+  calculated field follows the form's values. On a create form, `form.<field>` of a file or picture field is the chosen
+  file's name until the record is made and the file goes up (empty before one is chosen or once it's put aside), so a
+  button can wait for one (`form.picture == ""`, Study's Add my picture; `AppForm.vue`). The save check refuses calculated fields in a
   query's `where`, `sort` and `groupBy`, and in `create.values`, `preset` and `update.set`; a
   visitor reads one only with the fields it is worked out from, and never writes it.
 - Queries also take `limit` (a list's 1 to 100 rows) and `grandTotal` (a totals query's one figure across

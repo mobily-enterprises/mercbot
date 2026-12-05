@@ -64,6 +64,8 @@ const READ_ONLY = {
   ...Object.fromEntries(Object.entries(LIBRARY_PARTS).map(([type, keys]) => [type, keys.filter((key) => key !== "onOpen")])),
   ...BOARD_READ_ONLY
 };
+// The layers' ready-made parts (D-246, D-249), by the names people know them by.
+const LAYER_PARTS = Object.freeze({ calendars: "Calendars", address_books: "Address books" });
 const READ_ONLY_QUERY = new Set(["record", "from", "id", "where", "sort", "limit", "groupBy", "by", "sum", "avg", "grandTotal", "every"]);
 // The periods a date field's totals can be grouped by (D-140), in the home's time zone.
 const GROUP_PERIODS = ["day", "week", "month", "year"];
@@ -276,6 +278,8 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
     if (node?.type === "input") return steps(`${at}.onEnter`, node.onEnter, form);
     if (node?.type === "view") report(at, "a public screen can't show a view yet.");
     if (node?.type === "list" || node?.type === "chips") return report(at, `a ${node.type === "list" ? "list" : "chips"} part is for the home's people: a public screen can't have one yet; use a table.`);
+    // The layers' parts link the home's own calendars and books, as a member (D-246, D-249): a visitor can't use them.
+    if (LAYER_PARTS[node?.type]) return report(at, `a ${LAYER_PARTS[node.type]} part is for the home's people: a public screen can't have one.`);
     steps(`${at}.do`, node?.do, form);
     steps(`${at}.onRowClick`, node?.onRowClick, form);
     steps(`${at}.swipe.do`, node?.swipe?.do, form);

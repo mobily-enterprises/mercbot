@@ -6,6 +6,7 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { accountApi } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
+import { runsInNativeApp } from "./nativeApp.js";
 import {
   askedThisVisit, dismissedAt, notificationsChanged, notifyNudge, nudgeFor, rememberAsked, rememberDismissed
 } from "./notifyNudge.js";
@@ -30,11 +31,11 @@ async function look() {
   try {
     const answer = await accountApi.push();
     registered.value = Boolean(await app.thisDeviceIn(answer.devices).catch(() => ""));
+    permission.value = await app.permission();
     push.value = answer;
   } catch {
     // Without the server's answer there's nothing to say yet; the next look tries again.
   }
-  permission.value = globalThis.Notification ? globalThis.Notification.permission : "unsupported";
   now.value = Date.now();
 }
 
@@ -94,7 +95,9 @@ function showHow() {
 const words = computed(() => ({
   turnOn: "Notifications are off on this device: you won't know when someone messages you or a bot needs you.",
   install: "To get notifications on this iPhone or iPad, add Mercbot to your Home Screen and open it from there.",
-  blocked: "Notifications are blocked for Mercbot in this browser, so you won't know when someone messages you. Only the browser can allow them again."
+  blocked: runsInNativeApp()
+    ? "Notifications are blocked for Mercbot on this phone, so you won't know when someone messages you. Only the phone's Settings can allow them again."
+    : "Notifications are blocked for Mercbot in this browser, so you won't know when someone messages you. Only the browser can allow them again."
 }[nudge.value.what] || ""));
 
 // Looked at again as it opens, when this device's notifications change, when Mercbot comes back to the front, and every
@@ -106,7 +109,7 @@ onMounted(() => {
   look();
   timer = window.setInterval(() => {
     now.value = Date.now();
-    permission.value = globalThis.Notification ? globalThis.Notification.permission : "unsupported";
+    app.permission().then((answer) => { permission.value = answer; }, () => {});
   }, 60 * 1000);
   document.addEventListener("visibilitychange", onVisible);
 });

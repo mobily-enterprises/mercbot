@@ -5,6 +5,8 @@ import { bareMount } from "./bareMount.js";
 // after what was added, and a failure on the way says the import didn't work, never the browser's words. The file's
 // reading and the import route are stand-ins: `refusal` is what the route throws.
 const route = vi.hoisted(() => ({ refusal: null }));
+// The window is a computer's (usePhone.js reads it from Vuetify, which a bare mount has none of).
+vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("../../src/components/mercbot/vaultImport.js", async (importOriginal) => ({
   ...(await importOriginal()),
   readCsvFile: async () => [["url", "username", "password"], ["https://shop.example", "anna", "pw"]]

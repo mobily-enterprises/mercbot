@@ -29,11 +29,11 @@ async function screen(act) {
     await act(setup);
   });
 }
-// Answers the tickets asked for so far, in order: "first", "second", ...
-const answerTickets = async () => {
+// Answers the tickets asked for so far, in order: "first", "second", ..., then waits for the connects asking for them to
+// finish (each opened its screen, or, superseded, stopped).
+const answerTickets = async (connects) => {
   vnc.tickets.forEach((resolve, at) => resolve({ ticket: ["first", "second", "third"][at] }));
-  // jskit-test: fixed-wait - the window in which a connect given its ticket opens its screen, or, superseded, must not
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await Promise.all(connects);
 };
 
 beforeEach(() => {
@@ -47,10 +47,10 @@ afterEach(() => vi.unstubAllGlobals());
 describe("a computer's screen while its ticket is on its way", () => {
   it("opens the screen asked for since, with its own ticket, when the bot changes", async () => {
     await screen(async (setup) => {
-      setup.connect();
+      const first = setup.connect();
       setup.disconnect();
-      setup.connect();
-      await answerTickets();
+      const second = setup.connect();
+      await answerTickets([first, second]);
     });
     expect(vnc.tickets.length, "the new bot's ticket is asked for").toBe(2);
     expect(vnc.opened).toEqual(["second"]);
@@ -58,11 +58,26 @@ describe("a computer's screen while its ticket is on its way", () => {
 
   it("opens nothing once the computer is asleep or the screen is gone", async () => {
     await screen(async (setup) => {
-      setup.connect();
+      const first = setup.connect();
       setup.disconnect();
-      await answerTickets();
+      await answerTickets([first]);
     });
     expect(vnc.opened).toEqual([]);
+  });
+});
+
+// A screen that was showing and is opened again (control changed hands, the computer slept or another chat's is shown)
+// isn't showing meanwhile: it says it's connecting or starting again, and tells the live view, which offers Take over
+// only while the screen shows.
+describe("a computer's screen opened again while it showed", () => {
+  it("says it's no longer showing, once, until the new screen comes", async () => {
+    const told = [];
+    const { text } = await rendered(MercbotVncScreen, { chatId: "9", awake: false, onDisconnected: () => told.push("disconnected") }, (setup) => {
+      setup.connected = true;
+      setup.disconnect();
+      setup.disconnect();
+    });
+    expect([text, told]).toEqual(["Starting the desktop…", ["disconnected"]]);
   });
 });
 

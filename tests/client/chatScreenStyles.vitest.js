@@ -143,9 +143,8 @@ describe("components: the shared pill, switch and icon button (section 6)", () =
   });
   it("Settings' title row keeps clear of Close, so New item never sits under it", () => {
     const styles = stylesOf("MercbotSettingsDialog.vue");
-    const [, right] = rule(styles, ".mb-settings__head").padding.split(" ").map((size) => Number.parseFloat(size));
-    // Close: its offset from the edge, Vuetify's small icon button (40px) and 8px between them.
-    expect(right).toBeGreaterThanOrEqual(Number.parseFloat(rule(styles, ".mb-settings__close").right) + 40 + 8);
+    // Its right padding, 64px, is Close's 14px from the edge, Vuetify's small icon button (40px) and 10px between them.
+    expect([rule(styles, ".mb-settings__head").padding, rule(styles, ".mb-settings__close").right]).toEqual(["32px 64px 18px 40px", "14px"]);
   });
   it("a chat's Vault card sits on surface, as its secure form card does", () => {
     expect(rule(stylesOf("MercbotVaultCard.vue"), ".mb-vault-card").background).toBe("rgb(var(--v-theme-surface))");

@@ -285,9 +285,12 @@ const picked = ({ to, folder }) => send({ mode: picker.mode, from: picker.from, 
 
 function menuFor(entry) {
   const item = place.value;
+  // A file's download address is "" inside a phone app until its signed link comes (serverAddress.js): no Download
+  // meanwhile, never a link to "".
+  const download = entry.folder ? "" : fileUrl(item.botId, entry.path, { chat: item.chat });
   const reading = [
     { title: "Open", action: () => open(entry) },
-    ...(entry.folder ? [] : [{ title: "Download", href: fileUrl(item.botId, entry.path, { chat: item.chat }) }])
+    ...(download ? [{ title: "Download", href: download }] : [])
   ];
   // Database files are opened and copied out, never changed by hand (D-130); so is an archived chat, which is
   // read-only (the transfer route refuses a move out of it).

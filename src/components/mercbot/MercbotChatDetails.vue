@@ -156,6 +156,7 @@ function confirmAsked() {
           aria-label="Chat name"
           placeholder="Its members' names"
           maxlength="120"
+          autofocus
           @keydown.enter.prevent="commitRename"
           @keydown.esc.stop.prevent="renaming = false"
           @blur="commitRename"

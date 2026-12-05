@@ -40,7 +40,7 @@ import { createWatches } from "./watches.js";
  */
 export function createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes, connected }) {
   const repository = createAppsRepository(resources);
-  const registry = createRegistry({ resources, anyapi, notices });
+  const registry = createRegistry({ resources, anyapi, notices, homes });
   const practices = createPractices({ resources, anyapi, systemContext });
   // A cycle: scripts read and write records through the gate, and the gate runs scripts' rules
   // inside its writes; the gate is made first, so it asks for them late.
@@ -96,7 +96,12 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     people,
     recordFiles: () => recordFiles
   });
-  const gate = zoned(withLayerWrites(rawGate, { registry, connected, systemContext, schedule: () => layerSchedule }), ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"]);
+  const ZONED = ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"];
+  const gate = zoned(withLayerWrites(rawGate, { registry, connected, systemContext, schedule: () => layerSchedule }), ZONED);
+  // The layers' own reads and writes (their schedule, D-254, and a calendar linked from a chat, D-255) go straight to the
+  // gate, past the write-through they are, but in the home's time zone as every other call: a formula they work out (a
+  // roll-up's filter on today()) reads the home's day.
+  const layerGate = zoned(rawGate, ZONED);
   const apps = createApps({ resources, records, registry, anyapi, practices, notices, homes });
   const icons = createAppIcon({ resources, apps, files: () => recordFiles });
   // Every app's bot to talk to (D-147): who it is, each person's chat with it, and what its turn is told of the app.
@@ -107,7 +112,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const computer = () => programs;
   // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
-  layerSchedule = createLayerSchedule({ resources, gate: rawGate, registry, connected, systemContext, webhooks });
+  layerSchedule = createLayerSchedule({ resources, gate: layerGate, registry, connected, systemContext, webhooks, homes });
   scripts = createScripts({
     resources,
     repository,
@@ -137,7 +142,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
   // The home's layers as bots reach them (D-255): the linked calendars and address books, and a calendar linked from a chat.
-  const homeLayers = createHomeLayers({ gate: rawGate, registry, catalog, connected, systemContext, schedule: layerSchedule, webhooks });
+  const homeLayers = createHomeLayers({ gate: layerGate, registry, catalog, connected, systemContext, schedule: layerSchedule, webhooks });
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
   // and the home's today, which a sample's dates move on to from the day it was written for.
   const installTemplateFor = (ctx, key, options) =>
@@ -170,6 +175,26 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     await appTests.mustPass(ctx, slug);
     return apps.publish(ctx.actor, slug, { canManage }, ctx.options);
   };
+  /**
+   * The background loop's due work besides watches (AppsFeature): the scripts' due jobs, then the layers' links whose turn
+   * has come (D-254), each a part of its own as the loop's are (watches.js start): one's failure is said in the server's
+   * log and never keeps the other from its turn. Answers whether either stopped at its most, with more maybe due.
+   */
+  const runDue = async ({ matchChanges }) => {
+    let more = false;
+    const parts = [
+      ["run the scripts' due jobs", () => scripts.runDue({ matchChanges })],
+      ["bring the linked calendars and address books up to date", () => layerSchedule.runDue()]
+    ];
+    for (const [what, work] of parts) {
+      try {
+        if (await work()) more = true;
+      } catch (error) {
+        console.warn(`The apps' background loop couldn't ${what}; it tries again on its next turn.`, error);
+      }
+    }
+    return more;
+  };
   return Object.freeze({
     anyapi,
     registry,
@@ -190,6 +215,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     // The layers' schedule (D-254): the background loop's runDue, and the notices route's address checks.
     layerSchedule,
     homeLayers,
+    runDue,
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,

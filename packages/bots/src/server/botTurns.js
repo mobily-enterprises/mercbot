@@ -48,6 +48,10 @@ function computerLines(status, seat) {
   ];
 }
 
+/** What a reply says instead when the Vault's values couldn't be read to blank them out of it (withoutSecrets). */
+const HELD_BACK =
+  "I can't show my reply just now: the home's Vault didn't answer, so I couldn't make sure no saved password is in it. Ask me again in a moment.";
+
 /** Whether the turn's bot, seated in the chat, is its leader (D-197): it alone uses the chat's computer and runs routines. */
 const leadsIn = (seat, leader) => Boolean(seat.chat_bot_id) && leader?.chatBotId === String(seat.chat_bot_id);
 
@@ -103,12 +107,20 @@ export function createBotTurns({
   cards
 }) {
   /**
-   * Passwords from the home's vault, blanked out of a reply: a bot may read one on a
-   * page or a form, but never writes it in the chat.
+   * Passwords and secrets' values from the home's vault, blanked out of a reply (D-263): a bot may read one on a page or
+   * a form, but never writes it in the chat. A server that keeps no Vault has none (vaultPasswords). When they can't be
+   * opened (the key keeper down, D-264), the reply is held back with a sorry and one log line: never posted unblanked.
+   * `heldBack` is what it says then: the sorry for a reply, "" for a status line, which then isn't posted.
    */
-  async function withoutSecrets(text, call) {
+  async function withoutSecrets(text, call, heldBack = HELD_BACK) {
     if (!text) return text;
-    const secrets = await vaultPasswords(account, call).catch(() => []);
+    let secrets;
+    try {
+      secrets = await vaultPasswords(account, call);
+    } catch (error) {
+      console.warn(`A bot's reply was held back: the Vault's values couldn't be read to keep them out of it: ${error?.message || error}`);
+      return heldBack;
+    }
     return blankPasswords(
       secrets.filter((secret) => secret.length >= 4).reduce((result, secret) => result.split(secret).join("•••"), text)
     );
@@ -454,6 +466,8 @@ export function createBotTurns({
       goalOperations,
       inbox,
       post,
+      // The status lines it writes as it works are its reply too (D-263): blanked, and not posted when they can't be.
+      withoutSecrets: (text) => withoutSecrets(text, call, ""),
       knowledgeTools: knowledge.toolsFor(seat, known, call),
       roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
       commonKnowledgeTools: commonKnowledgeToolsFor({

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { addAccountStep, sharedWith } from "./appsCatalogue.js";
 import { signInInThisTab } from "./signInReturn.js";
@@ -22,10 +22,17 @@ const label = ref("");
 const address = ref("");
 const asksAddress = computed(() => props.plugin.mcp?.address || null);
 const addressNeeded = (value) => Boolean(String(value || "").trim()) || `Give ${asksAddress.value?.label.replace(/^Your /u, "your ") || "its address"}.`;
+// What a press without the address says in its field (its rule speaks only once something was typed), until it's typed.
+const missing = ref("");
+watch(address, () => {
+  missing.value = "";
+});
 
 function submit() {
   if (props.busy) return;
-  if (asksAddress.value && addressNeeded(address.value) !== true) return;
+  const needed = asksAddress.value ? addressNeeded(address.value) : true;
+  missing.value = needed === true ? "" : needed;
+  if (missing.value) return;
   emit("add", { label: label.value.trim(), ...(asksAddress.value ? { address: address.value.trim() } : {}) });
 }
 </script>
@@ -39,6 +46,7 @@ function submit() {
       class="mb-add-account__input"
       :placeholder="asksAddress.example || ''"
       :rules="[addressNeeded]"
+      :error-messages="missing"
       type="url"
       inputmode="url"
       autocomplete="url"
@@ -52,9 +60,8 @@ function submit() {
     />
     <v-text-field
       v-model="label"
-      label="Label (optional)"
+      label="Label for the new account (optional)"
       class="mb-add-account__input"
-      aria-label="Label for the new account (optional)"
       placeholder="e.g. Work"
       maxlength="80"
       :autofocus="!asksAddress"

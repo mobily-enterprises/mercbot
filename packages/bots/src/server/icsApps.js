@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { feedIdOf } from "@local/apps/server/calendarSync";
-import { coveredTo, eventsOfParts, overlaps, placeFrom, placeOf, spanFrom, toEvent, withZones } from "./caldavApps.js";
+import { coveredTo, cutShort, eventsOfParts, overlaps, placeFrom, placeOf, spanFrom, toEvent, withZones } from "./caldavApps.js";
 import { ConnectedAppError, zoned } from "./connectedApps.js";
 
 // A calendar feed (ICS, plan item 12), read-only: the bots' calendar tools read it, and the calendar layer keeps its
@@ -29,9 +29,39 @@ function baseOf(key, calendarId) {
 /** An event id's feed base: the link for a feed linked by its link before, else the id made from it. */
 const baseOfEvent = (key, eventId) => (String(eventId).startsWith(`${key.api}#`) ? key.api : feedIdOf(key.api));
 
+/** The redirects a feed's link may answer with, and how many are followed. */
+const REDIRECTS = Object.freeze([301, 302, 303, 307, 308]);
+const REDIRECTS_MOST = 3;
+
+/**
+ * The feed's answer from its link: a redirect followed up to REDIRECTS_MOST times (a published feed often answers from
+ * another address), each to an https address and asked through the account's own fetch, which reaches public addresses
+ * only (2026-12-05).
+ */
+async function feedAnswer(key) {
+  let address = key.api;
+  for (let hop = 0; ; hop += 1) {
+    const response = await key.fetch(address, { headers: { accept: "text/calendar, */*" } });
+    const location = REDIRECTS.includes(response.status) ? response.headers.get("location") : null;
+    if (!location) return response;
+    await response.body?.cancel().catch(() => {});
+    if (hop >= REDIRECTS_MOST) throw new ConnectedAppError("The calendar feed's link sends Mercbot on more than 3 times: check the link where it's published.");
+    let next = null;
+    try {
+      next = new URL(location, address);
+    } catch {
+      next = null;
+    }
+    if (next?.protocol !== "https:" || next.username || next.password) {
+      throw new ConnectedAppError("The calendar feed's link sends Mercbot to an address that isn't https, so it isn't followed: check the link where it's published.");
+    }
+    address = next.href;
+  }
+}
+
 /** The feed's text and its name. */
 async function feedOf(key) {
-  const response = await key.fetch(key.api, { headers: { accept: "text/calendar, */*" } });
+  const response = await feedAnswer(key);
   if (!response.ok) throw new ConnectedAppError(`The calendar feed didn't answer (it gave ${response.status}): its link may have changed.`);
   const text = await response.text();
   if (!/BEGIN:VCALENDAR/u.test(text)) throw new ConnectedAppError("The calendar feed's link no longer gives a calendar.");
@@ -98,8 +128,12 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const words = String(q || "").toLowerCase();
   const calendar = { id: feedIdOf(key.api), name };
-  const found = feedEvents(calendar.id, text, span).filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
-  return { timeZone, events: found.map((event) => toEvent(calendar, event, timeZone)), ...(words ? { searched: true } : {}) };
+  const read = feedEvents(calendar.id, text, span);
+  const found = read.filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
+  // A feed, or a series in it, cut at its most before the end of the span: the days after weren't read.
+  const incomplete = cutShort(read, span) ? { incomplete: true } : {};
+  const events = found.map((event) => toEvent(calendar, event, timeZone));
+  return { timeZone, events, ...(words ? { searched: true } : {}), ...incomplete };
 }
 
 /** One of the feed's events, by its id. */

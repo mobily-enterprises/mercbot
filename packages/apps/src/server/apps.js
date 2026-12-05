@@ -14,7 +14,7 @@ import { listedStored } from "../shared/visitorAccess.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
-import { RegistryError, frozen, keepLayerField, keepOwnerField, newId } from "./registry.js";
+import { RegistryError, frozen, holdHomeOf, keepLayerField, keepOwnerField, newId } from "./registry.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
@@ -98,14 +98,6 @@ const forkOf = (appRows) => async (app, txOptions) => {
   await appRows.patch(String(app.id), { forkedAt: new Date().toISOString() }, { ...txOptions, returning: "none" });
 };
 
-/**
- * The home's own row, held shared until the transaction ends, first in a transaction that locks or changes its apps,
- * so it takes the rows in the order the home's delete does: the home, then what cascades from it. One that took an
- * app first and its home last (publishing's audit row names the home) deadlocked with a delete of the home while its
- * starter apps were being added (D-130). Now the delete waits for the transaction, or the transaction finds the home
- * gone. Shared, so the home's other apps work goes on beside it.
- */
-const holdHomeOf = (homes) => (txOptions) => homes.lock(homeIdOf(txOptions), { ...passedOn(txOptions), lockMode: "share" });
 
 /** The next version number of an app: its highest so far, plus one. */
 const nextNumberOf = (appVersions) => async (appId, txOptions) => {

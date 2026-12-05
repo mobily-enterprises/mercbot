@@ -78,7 +78,8 @@ async function remove(item) {
   }
 }
 
-// The item dialog: New item's kind from the title row's menu (`create`), or an item changed from its row.
+// The item dialog: New item's kind from the title row's menu (`create`), or an item changed from its row. The menu is in
+// Settings' head, which shows before this section's code has arrived, so a kind picked then is taken as it starts.
 const dialog = ref("");
 const editing = ref(null);
 const importing = ref(false);
@@ -91,7 +92,7 @@ watch(create, (kind) => {
   }
   editing.value = null;
   dialog.value = kind;
-});
+}, { immediate: true });
 function edit(item) {
   editing.value = item;
   dialog.value = item.kind;

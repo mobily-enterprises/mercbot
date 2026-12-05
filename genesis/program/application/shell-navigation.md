@@ -15,6 +15,7 @@ render across compact, medium, and expanded layouts.
 - `src/components/ShellLayout.vue`
 - `src/components/mercbot/MercbotSidebar.vue`
 - `src/components/mercbot/MercbotChatList.vue`
+- `src/components/mercbot/MercbotChatList.css`
 - `src/components/mercbot/MercbotSidebarRow.vue`
 - `src/components/files/MercbotFilesEntry.vue`
 - `src/components/apps/MercbotAppsEntry.vue`
@@ -75,6 +76,14 @@ render across compact, medium, and expanded layouts.
 - `src/views/NotFound.vue`
 - `src/error.js`
 - `src/components/mercbot/accountApi.js`
+- `src/components/mercbot/typeAhead.js`
+- `src/components/mercbot/eventStream.js`
+- `src/components/mercbot/httpClient.js`
+- `src/components/mercbot/nativeApp.js`
+- `src/components/mercbot/serverAddress.js`
+- `src/components/mercbot/phoneShortcuts.js`
+- `src/components/mercbot/phoneWidget.js`
+- `src/components/mercbot/phoneActivities.js`
 
 ## Public contract
 
@@ -90,6 +99,26 @@ render across compact, medium, and expanded layouts.
 - From 600 px up, the desktop layout applies (rail below 704 px). Crossing 600 px keeps the chat list mounted
   (`MercbotDrawer.vue` holds it in one element either way), so what it has open, such as New home and what was typed
   in it, stays open.
+
+**The phone app** (Mercbot inside JSKIT's Capacitor app, as http-web's `serverUrl` tells it: `nativeApp.js`
+`runsInNativeApp`):
+- Every request goes to the server's address with the app's token instead of the cookie, through the one HTTP client
+  Mercbot's API clients share (`httpClient.js`, which also reads the CSRF token once for uploads); on the web each path
+  is the page's own.
+- A picture, a sound, a download link or a screenshot of a server path, which sends no credentials there, takes a
+  signed link to the path (`serverAddress.js`, http-web's `signedUrl`, lasting 5 minutes), asked for once however many
+  screens show it: nothing until the first arrives (a picture isn't drawn, and Download isn't offered, until then),
+  asked for again 4 minutes after it came while the one it has keeps showing, and dropped once its 5 minutes end when
+  nothing read it again. On the web it is the path itself.
+- The app's shortcuts (a long press on its icon) are the home the person is in, its Files and its Apps, none outside a
+  home (`phoneShortcuts.js`); a tapped one is opened once, by JSKIT's mobile runtime.
+- Its home-screen widget shows the home, how many of its chats have news and the first three of them, each opening its
+  chat, written to the widget's store only when that changed (`phoneWidget.js`).
+- On an iPhone, a bot's work in a chat that has gone on for a minute shows as a Live Activity (Lock Screen and Dynamic
+  Island): the chat's name and the bot's step, following each new step and ending with the work, or only the chat and
+  "Working…" to a person who hides message text (`phoneActivities.js`, looked at as the work changes and every 15
+  seconds, one look at a time, so overlapping looks start one activity and work that ended while it was starting ends
+  it). On the web and on Android there is none.
 
 - The initial document shows Mercbot's splash before JavaScript is available: the orange cloud (D-44), the name,
   an indeterminate bar (still under reduced motion) and "Loading Mercbot…" as a polite status, on the app's own
@@ -224,7 +253,8 @@ render across compact, medium, and expanded layouts.
   people, bots, then hidden and archived when open); the rail shows the same faces in groups with dividers. A room's
   menu (`chatMenus.js`, on right-click) has Pin, Move to (the sections, Unassigned, Create section) or Move to new
   section, Mark as read or unread, Rename room (its maker and the home's owners and admins; the name becomes a field in
-  place, on a row or a pin: Enter keeps it, Escape doesn't), Copy room ID, Hide from
+  place, on a row or a pin: Enter keeps it, Escape doesn't; a section's Rename likewise keeps Enter's trimmed name, and
+  Escape's or an empty name's old one), Copy room ID, Hide from
   sidebar, Leave room (not the everyone chat), Archive (a Public room only) and Delete (its maker and the home's owners
   and admins; not the everyone chat; `chatMenus.js` `chatRights`); a person's or a bot's row, once its chat is made, has
   Pin, Mark as read or unread, Copy chat ID, Leave chat (a chat between two people only) and Delete. Each change is on the
@@ -295,7 +325,9 @@ render across compact, medium, and expanded layouts.
   or Resume, Edit (puts `Edit your routine "<name>": ` in the composer and
   focuses it) and Delete (after a confirmation). Right-click menus and delete
   confirmations share one menu and one dialog component with the chat list.
-- The shell listens to `/api/w/:workspaceSlug/bot-events` (`useChatEvents.js`): a bot's work plays its avatar's
+- The shell listens to `/api/w/:workspaceSlug/bot-events` (`useChatEvents.js`, through JSKIT's `openEventStream`,
+  `eventStream.js`: a fresh sign-in ticket each connection; a dropped stream opens again on a new connection a second
+  later, its handlers on that one only, and closes for good, releasing them, as the shell goes): a bot's work plays its avatar's
   moods on the chat's row and its new messages are read in, marking the chat unread unless it is open. A `messages`
   notice reads that chat's row again and, if its messages are loaded, only what changed since its cursor; a `chat`
   notice reads the chat again (each time, when news comes quickly; an older read answering after a newer one is dropped)
@@ -317,7 +349,8 @@ render across compact, medium, and expanded layouts.
   visit.
 - The search palette opens with Ctrl+K (which also closes
   it), Ctrl+Shift+F or the sidebar's search button, with no motion and nothing
-  remembered. It's a fixed 560×453 panel at 20% from the top over a 50% scrim.
+  remembered. What is typed while it loads with its first opening is kept for its search (Backspace and Enter too),
+  never sent to the chat's message box (`typeAhead.js`). It's a fixed 560×453 panel at 20% from the top over a 50% scrim.
   Empty, it lists the person's chats, then commands: Add bots, New room,
   Keyboard shortcuts, Settings: <section>, Connect apps, Skills, and Theme: System, Light or Dark (ticked, applied
   at once and saved to the account). Typing matches a name that starts with what was typed first, then one with a word
@@ -407,6 +440,13 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/commonKnowledgeSettings.vitest.js`
 - `tests/e2e/instructions.spec.ts`
 - `tests/client/chatList.vitest.js`
+- `tests/client/chatEventsStream.vitest.js`
+- `tests/client/paletteTypeAhead.vitest.js`
+- `tests/client/serverAddress.vitest.js`
+- `tests/client/phoneShortcuts.vitest.js`
+- `tests/client/phoneWidget.vitest.js`
+- `tests/client/phoneActivities.vitest.js`
+- `tests/client/phoneAppShell.vitest.js`
 - `tests/client/chatDirectory.vitest.js`
 - `tests/client/chatHeader.vitest.js`
 - `tests/client/shellAddress.vitest.js`

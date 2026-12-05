@@ -291,9 +291,10 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   width: 100%;
 }
 
+/* Under the search field (comfortable: 48px tall), 4px below it as every search's results are. */
 .mb-help__results {
   position: absolute;
-  top: 44px;
+  top: 52px;
   left: 0;
   right: 0;
   margin: 0;

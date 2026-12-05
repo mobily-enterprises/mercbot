@@ -89,7 +89,7 @@ export function appsParts(home, { trustMs, beforeSave = async (_ctx, _table, _ac
   const repository = createAppsRepository(resources);
   /** The system context factory the platform's parts take: the tests' own, which reads every home. */
   const systemContext = () => home.systemContext;
-  const registry = createRegistry({ resources, anyapi, notices: QUIET, ...(trustMs === undefined ? {} : { trustMs }) });
+  const registry = createRegistry({ resources, anyapi, notices: QUIET, homes: home.workspaces, ...(trustMs === undefined ? {} : { trustMs }) });
   const practices = createPractices({ resources, anyapi, systemContext });
   const chats = records.chats ?? membersOn(home.knex);
   // Someone's role in the home, as the gate's people and scripts (createScripts' roleOf) read it.

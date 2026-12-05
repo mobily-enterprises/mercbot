@@ -16,8 +16,9 @@ import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.
 /** Google as the layer reaches it, each request kept: the person's calendars, one calendar's changes, its notices; no Outlook. */
 function google() {
   const asked = [];
-  return {
+  const stand = {
     asked,
+    swim: { etag: "1", title: "Swim" },
     usable: () => true,
     choices: async () => [],
     actions: async () => [],
@@ -29,12 +30,13 @@ function google() {
       if (input.action === "calendars") return { accounts: [{ account: "pat@example.com", calendars: [{ id: "family@group", name: "Family", access: "owner" }] }] };
       if (input.action === "watch") return { channelId: input.channelId, resourceId: "res-1", ends: "2099-01-01T00:00:00.000Z" };
       if (input.action === "changes") {
-        const swim = { id: "g-1", etag: "1", title: "Swim", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", cancelled: false, location: "", description: "" };
+        const swim = { id: "g-1", ...stand.swim, start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", cancelled: false, location: "", description: "" };
         return { expired: false, events: [swim], nextPageToken: "", syncToken: "t1" };
       }
       return { stopped: true };
     }
   };
+  return stand;
 }
 
 test("a calendar linked from a chat makes the home's calendar tables, reads its events in and names it to the bots", async (context) => {
@@ -76,6 +78,16 @@ test("a calendar linked from a chat makes the home's calendar tables, reads its 
       "their events and contacts as the home's records (events, contacts): a change goes to Google or Outlook first by itself."
   );
   assert.equal((await layers.calendarChoices(ctx, userId)).calendars[0].linked, linked.id);
+
+  // The schedule keeps it current as the person who linked it (D-254): a home whose events only its owners and admins
+  // read and change (D-138) still gets Google's change, the linker being its owner.
+  const owner = { type: "person", id: String(userId), name: "Pat" };
+  await registry.chooseAccess(owner, "events", { read: "managers", change: "managers" }, options);
+  provider.swim = { etag: "2", title: "Swim at 4" };
+  await schedule.nudge(home.workspaceId, "calendars");
+  await schedule.runDue();
+  const after = await gate.read(home.ctx(owner), "events", { page: { size: 10, number: 1 } });
+  assert.deepEqual(after.records.map((record) => record[titleField.id]), ["Swim at 4"]);
 
   // Only Google and Outlook calendars are linked.
   await assert.rejects(layers.linkCalendar(ctx, userId, { provider: "This app", account: "", id: "x", name: "X" }), /Google or Outlook/u);

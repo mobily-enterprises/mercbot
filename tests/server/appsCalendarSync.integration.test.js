@@ -11,12 +11,30 @@ import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js
 
 // The Calendar app's sync (D-219, now the calendar layer's, D-246): two syncs of one calendar at the same moment, as on
 // two servers (Google's notice taken by one, the 15-minute catch-up by the other), each its own run and transaction,
-// never make the same events twice. The template's own two jobs run on the real runners; a stand-in for Google answers
-// the page only once both runs have asked, so they surely overlap. The second run waits on the calendar's row, which
-// the first wrote, and then finds the links the first made.
+// never make the same events twice. An app's two jobs on the calendar layer (as the Calendar app had them: one taking
+// Google's notices, one catching up every 15 minutes) run on the real runners; a stand-in for Google answers
+// the page only once both runs have asked, so they surely overlap. The second run finds the calendar's lease held by
+// the first (layerSchedule.js `lease`, D-15) and reads nothing.
 
-const template = JSON.parse(readFileSync(new URL("../../packages/apps/templates/calendar.json", import.meta.url), "utf8"));
-const script = (key) => template.scripts.find((entry) => entry.key === key);
+/** The app's two jobs, each a sync of the calendar on the layer: Google's notices taken, and the 15-minute catch-up. */
+const JOBS = Object.freeze({
+  take_notices: {
+    key: "take_notices",
+    kind: "job",
+    summary: "Brings a linked calendar up to date when Google says it changed.",
+    settings: { watch: { table: "calendar_notices", on: "create" } },
+    code: "async function main(input) { return calendars.takeNotices(input.changes.map((change) => change.record)); }",
+    tests: [{ name: "takes a batch of notices", input: { changes: [{ record: { body: "", headers: "{}" } }] }, calendars: { takeNotices: { synced: ["1"], refused: 0 } }, expect: { synced: ["1"], refused: 0 } }]
+  },
+  catch_up: {
+    key: "catch_up",
+    kind: "job",
+    summary: "Keeps every linked calendar current.",
+    settings: { every: "15min" },
+    code: "async function main() { return calendars.catchUp(); }",
+    tests: [{ name: "catches up", input: {}, calendars: { catchUp: { synced: ["1"] } }, expect: { synced: ["1"] } }]
+  }
+});
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
 const SECRET = "calendar sync test secret";
 const RUNS = 2;
@@ -26,8 +44,9 @@ const EVENTS = ["g-1", "g-2", "g-3"].map((id, index) => ({
 
 /**
  * Google's stand-in: a read of what changed waits until `runs` reads have come, or another run is seen waiting on a
- * lock (as a second sync of the calendar waits on its row), then every read gets the same page. Without the row's lock
- * both runs read Google and get the page together; with it, the second waits, and the first answers.
+ * lock (as a second sync of the calendar waits on its row) or ended without reading (it found the calendar's lease
+ * held), then every read gets the same page. Without the lease (or the row's lock) both runs read Google and get the
+ * page together; with it, the second reads nothing, and the first answers.
  */
 function heldGoogle(runs, knex) {
   let release = null;
@@ -38,7 +57,9 @@ function heldGoogle(runs, knex) {
   const watchForWaiting = async () => {
     while (!released) {
       const [{ waiting }] = await knex.raw("select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").then((result) => result.rows);
-      if (waiting > 0) release();
+      // Or the other run ended without reading: it found the calendar's lease held (layerSchedule.js `lease`, D-15).
+      const [{ ended }] = await knex.raw("select count(*)::int as ended from app_script_runs").then((result) => result.rows);
+      if (waiting > 0 || ended >= runs - 1) release();
       else await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };
@@ -78,14 +99,15 @@ test("syncs of one calendar at the same moment make each Google event once", asy
   await registry.createTable(owner, { key: "events", fields: [{ key: "title", type: "text" }, { key: "starts", type: "datetime" }, { key: "ends", type: "datetime" }, { key: "status", type: "choice", choices: ["Planned", "Confirmed", "Cancelled", "Done"] }, { key: "notes", type: "longtext" }] }, options);
   for (const key of ["calendars", "calendar_events", "calendar_notices"]) await registry.createTable(owner, { key, fields: catalog(key).fields }, options);
   await apps.createApp(owner, { name: "Calendar" }, options);
-  for (const key of ["take_notices", "catch_up"]) assert.deepEqual((await scripts.save(owner, "calendar", script(key), options)).errors, [], key);
+  for (const key of ["take_notices", "catch_up"]) assert.deepEqual((await scripts.save(owner, "calendar", JOBS[key], options)).errors, [], key);
   await earlierTransactionsEnded(knex);
   await apps.publish(owner, "calendar", {}, options);
   const app = await apps.find("calendar", options);
   await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-calendar"]) });
   const ctx = home.ctx(owner);
-  // A linked calendar whose live notices last well past the run, so the catch-up only syncs it.
-  const family = await gate.create(ctx, "calendars", {
+  // A linked calendar whose live notices last well past the run, so the catch-up only syncs it; made as the layer, whose
+  // alone what links a calendar is (D-252).
+  const family = await gate.create({ ...ctx, layer: true }, "calendars", {
     name: "Family", provider: "Google", account: "pat@example.com", external_id: "family@group", cursor: "t1", channel_id: "ch-1", channel_ends: "2099-01-01T00:00:00.000Z"
   });
   // Google's notice, as the webhook records it, with the token the server sealed for that calendar, for the notice job;

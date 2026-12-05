@@ -17,11 +17,12 @@ import { createSednaCredentials } from "./sednaCredentials.js";
 import { cappedFetch, createDavCredentials } from "./davCredentials.js";
 import { createEmailCredentials } from "./emailCredentials.js";
 import { createIcsCredentials } from "./icsCredentials.js";
-import { testCredentials } from "./credentials.js";
+import { CREDENTIAL_TEST_FILTERS, testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
 import {
   TABLE_RESOURCES,
   connectorWatchResource,
+  credentialTestResource,
   oauthStateResource,
   pluginAccountPersonResource,
   pluginAccountFeedResource,
@@ -146,6 +147,8 @@ const OWNS_ENTRIES = new Map([
   [pluginActionsOffResource, { searchSchema: ACTION_SWITCH_FILTERS }],
   // The watches of the accounts whose streams a server holds (D-265).
   [connectorWatchResource, { searchSchema: WATCH_FILTERS }],
+  // An account's tests of its typed credentials, the ones older than the window going as the next is made (D-257).
+  [credentialTestResource, { searchSchema: CREDENTIAL_TEST_FILTERS }],
   // A person's own skills reach the model only in a private chat whose one person they are (the bots' rule, D-112).
   [userSkillResource, { rowPolicy: ({ requires, ...args }) => requires.records.rules.personalRule(args), searchSchema: SKILL_FILTERS }]
 ]);
@@ -228,12 +231,12 @@ const IntegrationsFeature = defineFeature({
       }),
       // Typed credentials tested with their app, nothing saved: an Email account's Test button (plan item 14).
       testCredentials: (accountId, body, options) =>
-        testCredentials({ accounts, pluginOf, credentialKinds: kinds }, accountId, body, options),
+        testCredentials({ accounts, pluginOf, credentialKinds: kinds, tests: resources.credentialTests }, accountId, body, options),
       // Where each person last read an app's events feed (D-225): Sedna's, for their recent mail.
       ...createFeedPositions({ accounts, feeds: resources.pluginAccountFeeds })
     });
     // The event streams of the apps that tell of events (D-265), held by the web servers the bots start them on.
-    const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext });
+    const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext, accounts });
     const streams = createConnectorStreams({
       accounts, watches, notices, catalogue, connectorStream: connections.connectorAccounts.stream, systemContext
     });

@@ -8,6 +8,9 @@ import { ConnectionError } from "./oauth.js";
 // reading it before it's kept: it must be a calendar, and its name labels the account.
 
 const KEY_SECONDS = 3600;
+/** The redirects a feed's link may answer with, and how many are followed (as reading it does, bots icsApps.js). */
+const REDIRECTS = Object.freeze([301, 302, 303, 307, 308]);
+const REDIRECTS_MOST = 3;
 
 /**
  * A feed's https address, from what the person pasted (webcal: taken as https); plain http and addresses with a
@@ -46,12 +49,24 @@ export function createIcsCredentials({ fetch: via = cappedFetch(publicFetch()) }
   async function check({ values, access }) {
     const host = org(values);
     const unreadable = (words) => new ConnectionError(400, words, { code: "integrations_feed_unreadable", params: { host } });
-    let response;
-    try {
-      response = await (access.fetch || via)(values.link, { headers: { accept: "text/calendar, */*" } });
-    } catch (error) {
+    const fetch = access.fetch || via;
+    const ask = (address) => fetch(address, { headers: { accept: "text/calendar, */*" } }).catch((error) => {
       if (error?.code === "integrations_app_busy") throw error;
       throw unreadable(error?.code === "PRIVATE_ADDRESS" ? `${host} isn't an address on the internet, so Mercbot doesn't read it.` : `${host} didn't answer: check the link.`);
+    });
+    // A published feed often answers from another address: up to REDIRECTS_MOST redirects, each to https, each asked
+    // through the same public-address fetch.
+    let address = values.link;
+    let response = await ask(address);
+    for (let hop = 0; REDIRECTS.includes(response.status) && response.headers.get("location"); hop += 1) {
+      await response.body?.cancel().catch(() => {});
+      if (hop >= REDIRECTS_MOST) throw unreadable(`The calendar's link sends Mercbot on more than ${REDIRECTS_MOST} times: check the link where it's published.`);
+      const next = URL.canParse(response.headers.get("location"), address) ? new URL(response.headers.get("location"), address) : null;
+      if (next?.protocol !== "https:" || next.username || next.password) {
+        throw unreadable("The calendar's link sends Mercbot to an address that isn't https, so it isn't followed: check the link where it's published.");
+      }
+      address = next.href;
+      response = await ask(address);
     }
     if (!response.ok) throw unreadable(`${host} didn't give the calendar (it answered ${response.status}): check the link.`);
     const text = await response.text();

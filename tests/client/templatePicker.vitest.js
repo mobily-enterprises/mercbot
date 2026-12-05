@@ -31,8 +31,10 @@ vi.mock("../../src/components/templates/templatesApi.js", () => ({
 const { default: TemplateBrowser } = await import("../../src/components/templates/TemplateBrowser.vue");
 
 const enter = (target) => ({ key: "Enter", target, preventDefault: vi.fn() });
-// No DOM here: nothing is an element but the search box, which the picker knows by its ref.
+// No DOM here: an element stands in for the input the key comes from, inside the search field Vuetify draws round it
+// (the field's root, which the picker marks), as the browser hands the key to the picker.
 vi.stubGlobal("Element", class {});
+const searchInput = Object.assign(new Element(), { closest: (selector) => (selector === "[data-template-search]" ? {} : null) });
 
 describe("the template picker", () => {
   it("picks the first template found when Enter is pressed in the search, the home's own by its id", async () => {
@@ -41,11 +43,11 @@ describe("the template picker", () => {
     const picker = bareMount(TemplateBrowser, { picking: true, home, onPick: (choice) => picked.push(choice) });
     await nextTurn();
     picker.setup.query = "bills";
-    picker.setup.onKeydown(enter(picker.setup.search));
+    picker.setup.onKeydown(enter(searchInput));
     picker.setup.query = "dinners";
-    picker.setup.onKeydown(enter(picker.setup.search));
+    picker.setup.onKeydown(enter(searchInput));
     picker.setup.query = "nothing like it";
-    picker.setup.onKeydown(enter(picker.setup.search));
+    picker.setup.onKeydown(enter(searchInput));
     expect(picked).toEqual([{ library: "bill-tracker" }, { home: "4" }]);
     picker.unmount();
   });
@@ -68,6 +70,11 @@ describe("the template picker's search box", () => {
   it("says in its placeholder what it searches, as its name does", async () => {
     const { html } = await rendered(TemplateBrowser, { picking: true, home: [] });
     expect(/<input[^>]*type="search"[^>]*>/u.exec(html)?.[0]).toMatch(/placeholder="Search templates"[^>]*aria-label="Search templates"/u);
+  });
+
+  it("is marked round its input, so the picker knows a key pressed in it", async () => {
+    const { html } = await rendered(TemplateBrowser, { picking: true, home: [] });
+    expect(html).toMatch(/<div class="v-input[^"]*mb-tbrowse__search[^"]*"[^>]*data-template-search[^>]*>(?:(?!<div class="v-input )[\s\S])*<input[^>]*type="search"/u);
   });
 });
 

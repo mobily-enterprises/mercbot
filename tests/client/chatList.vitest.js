@@ -342,3 +342,38 @@ describe("a sidebar row's name", () => {
     expect(await nameOf({ unread: true, hint: 3 })).toBe("Kitchen reno, unread");
   });
 });
+
+// A section renamed in place (its menu's Rename): Vuetify's field under its heading, named for a screen reader, with the
+// section's name to change. Enter keeps the new name, trimmed; Escape, or a name left empty, keeps the old one.
+describe("a section renamed in place", () => {
+  const key = (name) => ({ key: name, preventDefault: () => {}, stopPropagation: () => {} });
+  /** The list with Renovations being renamed, `typed` into its field, then `keys` pressed: its HTML and its commands. */
+  async function renamed(typed, keys = []) {
+    vi.stubGlobal("document", { querySelector: () => null });
+    const commands = [];
+    const model = buildSidebarModel({ chats: [BATHROOM], sections: SECTIONS, publicRooms: [], people: PEOPLE, bots: BOTS, me: "1", folded: {}, more: {} });
+    const { html } = await rendered(MercbotChatList, { model, sections: SECTIONS, me: "1", onCommand: (entry) => commands.push(entry) }, (setup) => {
+      setup.startSectionRename(SECTIONS[0]);
+      if (typed !== null) setup.renameValue = typed;
+      for (const name of keys) setup.onRenameKeydown(key(name));
+    });
+    vi.unstubAllGlobals();
+    return { html, commands };
+  }
+
+  it("shows the field, named Section name, with the section's name", async () => {
+    const { html } = await renamed(null);
+    const field = html.match(/<input[^>]*aria-label="Section name"[^>]*>/u)?.[0] || "";
+    expect(/value="([^"]*)"/u.exec(field)?.[1]).toBe("Renovations");
+  });
+
+  it("keeps the new name, trimmed, on Enter", async () => {
+    expect((await renamed("  Bathrooms ", ["Enter"])).commands).toEqual([{ name: "renameSection", args: { sectionId: "s1", name: "Bathrooms" } }]);
+  });
+
+  it("keeps the old name on Escape, or with the name left empty", async () => {
+    const escaped = await renamed("Bathrooms", ["Escape"]);
+    const emptied = await renamed("   ", ["Enter"]);
+    expect([escaped.commands, emptied.commands, escaped.html.includes("aria-label=\"Section name\"")]).toEqual([[], [], false]);
+  });
+});

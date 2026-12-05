@@ -52,14 +52,16 @@ test("an app may send from the home's connected Gmail, Outlook and Email mailbox
       return [
         { id: 9, pluginId: "gmail", label: "office@acme.example", status: "connected" },
         { id: 10, pluginId: "outlook", label: "old@acme.example", status: "broken" },
-        { id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" }
+        { id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" },
+        { id: 12, pluginId: "email", label: "desk@acme.example", status: "connected" }
       ];
     }
   };
   const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
   assert.deepEqual(await messages.mailboxes(call), [
     { id: "9", app: "gmail", address: "office@acme.example" },
-    { id: "11", app: "outlook", address: "sales@acme.example" }
+    { id: "11", app: "outlook", address: "sales@acme.example" },
+    { id: "12", app: "email", address: "desk@acme.example" }
   ]);
   assert.deepEqual(asked, [["gmail", "outlook", "email"]], "only the mail apps' accounts are asked for");
 });
@@ -88,6 +90,20 @@ test("a test copy logs an app's email instead of sending it", async (context) =>
     { appEnv: "test", kind: "email", from: "office@acme.example", to: ["sam@example.com"] },
     'Test: "Your booking" from office@acme.example to sam@example.com was logged, not sent.'
   ]], "it is logged instead");
+});
+
+test("an email from a mailbox known only by its name is logged as from that name, as the mailboxes list it", async (context) => {
+  const sent = fakeGmail(context);
+  const info = context.mock.method(console, "info", () => {});
+  const { records } = parts();
+  const integrations = { reachableAccounts: async () => [{ id: 11, pluginId: "outlook", name: "sales@acme.example", status: "connected" }] };
+  const logged = await createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system }).sendEmail(call, { ...mail, account: "11" });
+  assert.deepEqual(logged, { simulated: true });
+  assert.deepEqual(sent, []);
+  assert.deepEqual(info.mock.calls.map((entry) => entry.arguments), [[
+    { appEnv: "test", kind: "email", from: "sales@acme.example", to: ["sam@example.com"] },
+    'Test: "Your booking" from sales@acme.example to sam@example.com was logged, not sent.'
+  ]]);
 });
 
 test("a live copy sends an app's email once, from the chosen mailbox", async (context) => {

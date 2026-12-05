@@ -164,6 +164,12 @@ function disconnect() {
   const current = rfb;
   rfb = null;
   current?.disconnect();
+  // The screen that showed is gone (its own disconnect, above, is no longer heard): it says it's connecting or starting
+  // again, and the live view no longer offers what needs it, until the next screen's first frame.
+  if (connected.value) {
+    connected.value = false;
+    emit("disconnected");
+  }
 }
 
 // A change of control, of chat or of awake opens the screen again from the start (connect waits while it's asleep).

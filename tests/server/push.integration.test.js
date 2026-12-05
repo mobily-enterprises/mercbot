@@ -66,6 +66,8 @@ async function startSweep(context, homeSlug, slugs = new Map()) {
   const homeReads = [];
   const skipping = new Set();
   const handed = [];
+  // How many of the next calls push-core fails, as when it can't read people's devices (its database unreachable).
+  const failing = { next: 0 };
   const sweep = createPushSweep({
     records,
     // JSKIT's homes repository, as the sweep uses it: every home's address is `homeSlug`'s, or its own when it has one.
@@ -77,6 +79,10 @@ async function startSweep(context, homeSlug, slugs = new Map()) {
     },
     push: {
       sendEach: async (notifications) => {
+        if (failing.next > 0) {
+          failing.next -= 1;
+          throw new Error("push-core couldn't read people's devices");
+        }
         handed.push(notifications.length);
         sent.push(...notifications);
         const skipped = notifications.filter((note) => skipping.has(note.userIds[0])).length;
@@ -86,7 +92,7 @@ async function startSweep(context, homeSlug, slugs = new Map()) {
     systemContext
   });
   const due = () => knex("push_queue").update({ send_after: knex.raw("now() - interval '1 second'") });
-  return { records, sweep, sent, due, homeReads, skipping, handed };
+  return { records, sweep, sent, due, homeReads, skipping, handed, failing };
 }
 
 /** What the sweep answers when push-core sent `sent` and skipped `skipped`. */
@@ -295,6 +301,28 @@ test("a notification's unread count leaves a muted chat out, as the open app doe
   await knex("push_queue").insert(queuedNote(homeId, ben, plans.id, message));
   assert.deepEqual(await sweep.sweepOnce(), swept(1));
   assert.equal(sent[0].badge, 1, "Plans, not the muted chat");
+});
+
+// D-15, D-19: a sweep takes its notifications out of the queue before it sends them, so a send that fails puts them
+// back, as the sweep folded them, due a minute later: they go at the next sweep after that, once, and are never lost.
+test("a batch whose send fails is put back and goes at a later sweep, once", async (context) => {
+  const { homeId, slug, anna, ben, botId } = await home(context);
+  const { sweep, sent, due, failing } = await startSweep(context, slug);
+  const plans = await seedChat(knex, { homeId, kind: "private", title: "Plans", people: [anna, ben], bots: [botId] });
+  const [older, newer] = await seedMessages(knex, { homeId, chatId: plans.id, rows: [{ userId: anna, body: { text: "Oak?" } }, { userId: anna, body: { text: "Pine?" } }] });
+  await knex("chat_people").where({ conversation_id: plans.id }).update({ unread: true });
+  await knex("push_queue").insert([queuedNote(homeId, ben, plans.id, older), queuedNote(homeId, ben, plans.id, newer, { kind: "waiting", due: false })]);
+  failing.next = 1;
+  await assert.rejects(sweep.sweepOnce(), { message: "push-core couldn't read people's devices" });
+  const kept = await knex("push_queue").where({ workspace_id: homeId }).select("user_id", "chat_id", "kind", "message_id", knex.raw("send_after > now() + interval '50 seconds' as later"));
+  assert.deepEqual(kept.map((row) => [String(row.user_id), String(row.chat_id), row.kind, String(row.message_id), row.later]), [[ben, String(plans.id), "waiting", String(newer), true]],
+    "put back once, as the sweep folded it, a minute on");
+  assert.deepEqual(await sweep.sweepOnce(), swept(0), "not again at once");
+  await due();
+  assert.deepEqual(await sweep.sweepOnce(), swept(1));
+  assert.deepEqual(sent.splice(0).map((note) => [note.userIds[0], note.kind, note.body]), [[ben, "waiting", "Pine?"]]);
+  assert.deepEqual(await sweep.sweepOnce(), swept(0), "sent once");
+  assert.deepEqual(await knex("push_queue").where({ workspace_id: homeId }), []);
 });
 
 test("the database refuses what the notification queue must never hold", async (context) => {

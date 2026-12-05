@@ -416,9 +416,25 @@ export const layerLinkResource = defineTableResource({
   schema: {
     createdAt: { type: "dateTime" },
     kind: { type: "string", maxLength: 20, noTrim: true, required: true, search: true },
+    leaseToken: { type: "string", maxLength: 64, noTrim: true, nullable: true, search: true },
+    leaseUntil: { type: "dateTime", nullable: true },
     linkedByUserId: { type: "id", nullable: true },
     nextSyncAt: { type: "dateTime" },
     recordId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
+/** layer_homes
+ * a home whose linked calendars and address books the layers' schedule looks for, and its next look (D-254, layerSchedule.js)
+ */
+export const layerHomeResource = defineTableResource({
+  name: "layerHomes",
+  tableName: "layer_homes",
+  ownership: "workspace",
+  schema: {
+    createdAt: { type: "dateTime" },
+    nextLookAt: { type: "dateTime" },
     workspaceId: { type: "id", hidden: true, search: true }
   }
 });
@@ -444,5 +460,6 @@ export const TABLE_RESOURCES = Object.freeze([
   appSendCountResource,
   appWebhookResource,
   appWebhookCallResource,
-  layerLinkResource
+  layerLinkResource,
+  layerHomeResource
 ]);

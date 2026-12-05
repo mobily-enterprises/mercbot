@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { startFakeVibe64 } from "../support/fakeVibe64.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { separateHome } from "./testHome.js";
@@ -79,7 +80,7 @@ async function setup(context) {
       recordActivity: async () => {},
       bridgedSignIns: null
     });
-    const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext });
+    const watches = createConnectorWatches({ watches: resources.connectorWatches, notices, systemContext, accounts });
     const streams = createConnectorStreams({ accounts, watches, notices, catalogue, connectorStream: connections.connectorAccounts.stream, systemContext });
     return createIntegrationsService({
       resources, accounts, catalogue, connections, account: accountService, profiles, systemContext, streams, watches, addressOf: addressOfFor(ENV)
@@ -250,6 +251,35 @@ test("the person's watches are listed and ended, and one the workspace refuses g
   assert.deepEqual(await kept(accountId), []);
 });
 
+test("a watch the workspace couldn't be asked for on the way stays kept, and is asked for again at the next change", async (context) => {
+  const { fake, serve, as, connected, kept, holding } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  const one = await holding(integrations);
+  await fake.watching(0);
+  // What the stream's server says of the failure, kept off the run's output.
+  const warn = console.warn;
+  const warned = [];
+  console.warn = (...args) => warned.push(args.join(" "));
+  context.after(() => {
+    console.warn = warn;
+  });
+
+  // A proxy in front of the workspace answers 502 while it restarts: nothing the workspace said no to.
+  fake.settings.watchFails = 502;
+  await integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "vault-1", condition: "question" }, as);
+  await fake.failedWatches(1);
+  fake.settings.watchFails = 0;
+  await integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "vault-1", condition: "finished" }, as);
+  await fake.watching(1);
+  assert.deepEqual((await kept(accountId)).map((row) => row.input.condition), ["question", "finished"], "the person's watch stays kept");
+  await fake.watching(2);
+  assert.deepEqual(fake.liveWatches().map((watch) => watch.condition).sort(), ["finished", "question"]);
+  assert.deepEqual(one.heard, [], "the person is told of no refusal");
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^Asking Vibe64 for account \d+'s watches failed; asked again when its stream next opens: Vibe64 answered with an error \(status 502/u);
+});
+
 test("another server takes a handed-over stream, and asks the workspace again for the watches the person keeps", async (context) => {
   const { fake, serve, as, connected, row, holding } = await setup(context);
   const integrations = serve();
@@ -270,4 +300,88 @@ test("another server takes a handed-over stream, and asks the workspace again fo
   assert.deepEqual(other.streams.held(), [accountId]);
   await fake.watching(1);
   assert.deepEqual(fake.liveWatches(), [{ watchId: "w_2", projectSlug: "shop", condition: "published", once: false, source: "release" }]);
+});
+
+test("a workspace's sign-in registration stays while an account uses it, and goes with its last one", async (context) => {
+  const { knex, fake, serve, as, connected } = await setup(context);
+  const integrations = serve();
+  const first = await connected(integrations, fake);
+  const second = await connected(integrations, fake);
+  const key = registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: fake.url } });
+  const registrations = () => knex("connector_apps").where({ plugin_id: key }).count("* as n").first().then((row) => Number(row.n));
+  assert.equal(fake.state.registrations, 1, "both accounts signed in with the one registration");
+  await integrations.removeAccount(first.accountId, as);
+  assert.equal(await registrations(), 1, "another account still signs in with it");
+  await integrations.removeAccount(second.accountId, as);
+  assert.equal(await registrations(), 0, "no account uses it any more");
+  assert.deepEqual(fake.state.revoked, ["v64-refresh-1", "v64-refresh-2"], "each sign-in was withdrawn first, with the registration");
+});
+
+test("every app's stored actions read one registration an app, at 5 workspaces' registrations as at 500", async (context) => {
+  const { knex, serve, keys } = await setup(context);
+  const integrations = serve();
+  const tools = (n) => [{ id: `tool_${n}`, name: `Tool ${n}`, reads: true }];
+  const register = async (from, count) => {
+    const rows = Array.from({ length: count }, (_, index) => ({
+      plugin_id: `vibe64@stored${String(from + index).padStart(17, "0")}`,
+      redirect_uri: CALLBACK,
+      server: {},
+      client: {},
+      tools: JSON.stringify(tools(from + index))
+    }));
+    for (const row of rows) keys.add(row.plugin_id);
+    await knex("connector_apps").insert(rows);
+  };
+  const read = async () => {
+    let stored = null;
+    const queries = await queriesDuring(knex, async () => {
+      stored = await integrations.connections.storedConnectorActions({});
+    }, { matching: /connector_apps/u });
+    const rows = await rowsFrom(knex, "connector_apps", () => integrations.connections.storedConnectorActions({}));
+    return { queries, rows, vibe64: stored.get("vibe64") };
+  };
+  // Workspaces that never listed their actions come first: an app's actions are the first registration's that has some.
+  await knex("connector_apps").insert({ plugin_id: "vibe64@stored-empty00000000", redirect_uri: CALLBACK, server: {}, client: {}, tools: "[]" });
+  keys.add("vibe64@stored-empty00000000");
+  await register(0, 5);
+  const few = await read();
+  await register(5, 495);
+  const many = await read();
+  assert.deepEqual(few.vibe64, tools(0));
+  assert.deepEqual(many.vibe64, tools(0));
+  assert.equal(many.queries, few.queries, "as many statements");
+  assert.equal(many.rows, few.rows, "as many rows");
+  // Each app reached at one address has its one registration; of Vibe64's, one is read.
+  const plain = Number((await knex("connector_apps").whereNot("plugin_id", "like", "%@%").count("* as n").first()).n);
+  assert.equal(few.rows, plain + 1, "one registration an app");
+  assert.equal(few.queries, 1, "in one statement");
+});
+
+test("an account keeps at most 30 watches, however many are asked for at once", async (context) => {
+  const { knex, fake, homeId, serve, as, connected, kept } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  await knex("connector_watches").insert(Array.from({ length: 25 }, (_, index) => ({
+    workspace_id: homeId, account_id: accountId, input: { projectSlug: "vault", sessionId: `s-${index}`, condition: "question" }
+  })));
+  const asked = await Promise.allSettled(Array.from({ length: 10 }, (_, index) =>
+    integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: `t-${index}`, condition: "question" }, as)));
+  assert.deepEqual(asked.map((answer) => answer.status).sort(), [...Array(5).fill("fulfilled"), ...Array(5).fill("rejected")]);
+  assert.ok(asked.filter((answer) => answer.status === "rejected").every((answer) => answer.reason.code === "integrations_watches_full"));
+  assert.equal((await kept(accountId)).length, 30);
+});
+
+test("a watch the workspace ends goes, and the person is told why", async (context) => {
+  const { fake, serve, as, connected, kept, holding } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  const one = await holding(integrations);
+  await fake.watching(0);
+  await integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "vault-1", condition: "finished", once: false }, as);
+  await fake.watching(1);
+  const [live] = fake.liveWatches();
+  assert.equal(fake.endWatch(live.watchId, "The session closed."), 1);
+  await one.hearing(1);
+  assert.deepEqual(one.heard.map((event) => event.text), ["Vibe64: stopped watching: The session closed."]);
+  assert.deepEqual(await kept(accountId), [], "a watch kept for good goes once the workspace ends it");
 });

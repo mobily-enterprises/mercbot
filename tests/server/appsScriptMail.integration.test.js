@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
@@ -10,11 +11,13 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // The mail interface for apps' scripts (D-256) on the test database: `mail.mailboxes()` lists the Gmail and Sedna
 // mailboxes of the connected apps the app may use (Outlook and Email, not allowed, are problems saying so), `mail.arrived` and
-// `mail.read` answer one shape whatever the provider, `mail.draft` saves a draft through the person's approval rules,
-// and a run's mail calls have their own allowance. Nothing of the mail is kept. A stand-in answers as appConnected.js's
-// `run` does, each request kept.
+// `mail.read` answer one shape whatever the provider, `mail.draft` saves a draft through the person's approval rules
+// from a button and never from a job, which only reads, and a run's mail calls have their own allowance; a mailbox of
+// no provider is refused in words. Listing the mailboxes asks each provider once, however many it has. Nothing of the
+// mail is kept. A stand-in answers as appConnected.js's `run` does, each request kept.
 
-function mailApps() {
+/** The stand-in, with `more` answers in place of its own (by "app action"). */
+function mailApps(more = {}) {
   const asked = [];
   const answers = {
     "gmail mail_account.labels": { mailboxes: [{ account: "pat@example.com", labels: [{ id: "INBOX", name: "INBOX", system: true }, { id: "SPAM", name: "SPAM", system: true }, { id: "Label_1", name: "Quotes" }] }] },
@@ -22,7 +25,8 @@ function mailApps() {
     "gmail mail_account.arrived": { account: "pat@example.com", messages: [{ id: "m1", threadId: "t1", from: "Kim <kim@example.com>", to: "", subject: "Quote", received: "2026-12-04T10:00:00.000Z", snippet: "Quote…", unread: true }], position: "510", more: false },
     "sedna sedna_messages.since": { result: { messages: [{ id: "1001", from: "Kim Broker <kim@brokers.example>", subject: "Fixture recap", received: "2026-11-19T08:00:00Z", snippet: "Fixture…", teams: ["Chartering"] }], position: "{\"cursor\":\"c2\",\"seen\":[]}", more: true } },
     "gmail read_email": { id: "m1", from: "Kim <kim@example.com>", to: "pat@example.com", subject: "Quote", date: "Thu, 4 Dec 2026 10:00:00 +0000", text: "Twelve boxes at 40 each." },
-    "gmail mail_drafts.create": { status: "done", result: { id: "d1" } }
+    "gmail mail_drafts.create": { status: "done", result: { id: "d1" } },
+    ...more
   };
   return {
     asked,
@@ -31,6 +35,10 @@ function mailApps() {
     actions: async () => [],
     async run(_call, request, mode) {
       asked.push({ ...request, mode });
+      // As appConnected.js refuses it: a change asked for by anything but a button press.
+      if (request.action === "mail_drafts.create" && mode !== "button") {
+        throw Object.assign(new Error("Only a button someone presses can change anything in a connected app; a job or a screen only reads."), { code: "apps_connected_write_refused" });
+      }
       return answers[`${request.app} ${request.action}`] ?? { error: `no answer for ${request.app} ${request.action}` };
     }
   };
@@ -63,6 +71,28 @@ const SCRIPTS = [
     tests: [{ name: "drafts", input: {}, mail: ANSWERS, expect: { status: "done" } }]
   },
   {
+    key: "nightly",
+    kind: "job",
+    summary: "Looks at the inbox each night and saves a note to Kim.",
+    settings: { every: "day" },
+    code: "async function main() { const inbox = { provider: \"Gmail\", account: \"pat@example.com\", id: \"INBOX\" }; await mail.arrived(inbox, \"500\"); return mail.draft(inbox, { to: [\"kim@example.com\"], subject: \"Hi\", text: \"Hi\" }); }",
+    tests: [{ name: "looks", input: {}, mail: ANSWERS, expect: { status: "done" } }]
+  },
+  {
+    key: "odd_box",
+    kind: "action",
+    summary: "Asks for the mail of a mailbox no provider has.",
+    code: "async function main() { return mail.arrived({ provider: \"toString\", account: \"\", id: \"INBOX\" }, \"\"); }",
+    tests: [{ name: "asks", input: {}, mail: ANSWERS, expect: ANSWERS.arrived }]
+  },
+  {
+    key: "count_boxes",
+    kind: "action",
+    summary: "Counts the mailboxes.",
+    code: "async function main() { const { mailboxes, problems } = await mail.mailboxes(); return { boxes: mailboxes.length, problems: problems.length }; }",
+    tests: [{ name: "counts", input: {}, mail: ANSWERS, expect: { boxes: 0, problems: 0 } }]
+  },
+  {
     key: "too_many",
     kind: "action",
     summary: "Asks for new mail more often than a run may.",
@@ -71,10 +101,10 @@ const SCRIPTS = [
   }
 ];
 
-test("an app's scripts read the home's Gmail and Sedna in one shape, draft through approvals, and keep nothing", async (context) => {
+/** A home with the Quotes app and its scripts, published, Gmail and Sedna allowed, on `provider`. */
+async function mailHome(context, provider, slug) {
   const cleanup = cleanupStack(context);
-  const provider = mailApps();
-  const home = await appsHome(cleanup, { slug: "apps-script-mail", extras: { inputs: { "mercbot.app-connected": provider } } });
+  const home = await appsHome(cleanup, { slug, extras: { inputs: { "mercbot.app-connected": provider } } });
   const { knex, userId, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
@@ -92,6 +122,12 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
   await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["gmail", "sedna"]) });
   await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const press = (key) => scripts.runNamed("action", app.id, key, {}, { kind: "button" }, null, options, { confirms: [] });
+  return { knex, app, scripts, press };
+}
+
+test("an app's scripts read the home's Gmail and Sedna in one shape, draft through approvals, and keep nothing", async (context) => {
+  const provider = mailApps();
+  const { knex, app, scripts, press } = await mailHome(context, provider, "apps-script-mail");
   const tablesBefore = await knex("app_tables").count({ n: "*" }).first();
 
   const read = await press("check_mail");
@@ -125,8 +161,50 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
   assert.deepEqual(await press("reply"), { status: "done", result: { id: "d1" } });
   assert.deepEqual(provider.asked.map(({ action, input }) => [action, input]), [["mail_drafts.create", { to: ["kim@example.com"], cc: [], subject: "Re: Quote", text: "Thanks" }]]);
 
+  // A mailbox names one of the providers, never anything else an object has.
+  provider.asked.length = 0;
+  await assert.rejects(press("odd_box"), { message: "Something went wrong in “Asks for the mail of a mailbox no provider has.”: a mailbox is one mail.mailboxes() gave: { provider: Gmail, Outlook, Email, Sedna, account, id }" });
+  assert.deepEqual(provider.asked, [], "nothing asked of any provider");
+
   // A run's mail has its own allowance of connected calls.
   await assert.rejects(press("too_many"), /at most 10 connected-app calls per run/u);
+  // A job only reads (D-256): its mail is asked for as reading, so its draft is refused and nothing is saved.
+  provider.asked.length = 0;
+  await knex("app_scripts").where({ app_id: app.id, key: "nightly", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });
+  await earlierTransactionsEnded(knex);
+  await scripts.runDue({ matchChanges: async () => ({ matches: [], count: 0 }), max: 1 });
+  assert.deepEqual(provider.asked.map(({ action, mode }) => [action, mode]), [["mail_account.arrived", "read"], ["mail_drafts.create", "read"]]);
+  const nightly = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "nightly" })).first("ok", "error");
+  assert.deepEqual(nightly, { ok: false, error: "Error: Only a button someone presses can change anything in a connected app; a job or a screen only reads." });
+
   // Nothing of the mail became the home's: no table was made.
   assert.deepEqual(await knex("app_tables").count({ n: "*" }).first(), tablesBefore);
+});
+
+// Listing the mailboxes asks each provider once, and the database the same few times, however many mailboxes the home's
+// accounts have: 2 accounts with 3 labels and a team, or 5 accounts with 200 labels and 50 teams.
+test("listing the mailboxes asks each provider once, however many mailboxes there are", async (context) => {
+  const labelled = (accounts, labels, teams) => ({
+    "gmail mail_account.labels": {
+      mailboxes: Array.from({ length: accounts }, (_, at) => ({
+        account: `pat${at}@example.com`,
+        labels: [{ id: "INBOX", name: "INBOX", system: true }, ...Array.from({ length: labels - 1 }, (__, n) => ({ id: `Label_${n}`, name: `Label ${n}` }))]
+      }))
+    },
+    "sedna sedna_lists.teams": { result: Array.from({ length: teams }, (_, n) => ({ id: String(n + 1), name: `Team ${n + 1}` })) }
+  });
+  const sizes = [[2, 3, 1], [5, 200, 50]];
+  const counted = [];
+  for (const [index, [accounts, labels, teams]] of sizes.entries()) {
+    const provider = mailApps(labelled(accounts, labels, teams));
+    const { knex, press } = await mailHome(context, provider, `apps-script-mail-boxes-${index}`);
+    const { answer, queries } = await queriesAndAnswer(knex, () => press("count_boxes"));
+    counted.push({ answer, asked: provider.asked.map(({ app, action }) => `${app} ${action}`), queries });
+  }
+  const asked = ["gmail mail_account.labels", "sedna sedna_lists.teams"];
+  assert.deepEqual(counted.map(({ answer, asked: made }) => [answer, made]), [
+    [{ boxes: 2 * 3 + 1, problems: 2 }, asked],
+    [{ boxes: 5 * 200 + 50, problems: 2 }, asked]
+  ]);
+  assert.equal(counted[1].queries, counted[0].queries, "the same statements at either size");
 });

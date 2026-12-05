@@ -9,7 +9,8 @@ import MercbotPill from "./MercbotPill.vue";
 // the install section, the account menu's Install app and Settings open it: on an iPhone or iPad, Safari's Share → Add
 // to Home Screen; anywhere else (Firefox, a private or incognito tab, which can't install apps, or a browser that
 // hasn't offered it yet), the browser's own menu, from a normal tab. Also how to allow notifications again once the
-// browser was told no ("blocked"): a page can't ask again, so the steps are this browser's own site settings.
+// browser was told no ("blocked"): a page can't ask again, so the steps are this browser's own site settings, or inside
+// a phone app the phone's own Settings.
 // It is drawn in the shared dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes; the
 // guide shown stays while it fades out, rather than turning into another as the state clears.
 const app = useAppInstall();
@@ -20,6 +21,7 @@ const title = computed(() => TITLES[guide.value] || "Install Mercbot from your b
 // Where this browser keeps a site's notifications: the installed app's own menu, Safari's Settings, Firefox's or
 // Chrome's (and Edge's) site controls beside the address.
 const unblockIn = computed(() => {
+  if (app.state.native) return app.state.apple ? "iphone" : "android";
   if (app.state.installed && !app.state.apple) return "app";
   if (app.state.apple) return "apple";
   return { Safari: "safari", Firefox: "firefox" }[app.state.browser] || "chrome";
@@ -42,7 +44,17 @@ const close = () => app.closeGuide();
       </template>
       <template v-else-if="guide === 'blocked'">
         <ol class="mb-app-guide__steps" data-testid="unblock-steps">
-          <template v-if="unblockIn === 'app'">
+          <template v-if="unblockIn === 'android'">
+            <li><span>Open your phone's <strong>Settings</strong>, then <strong>Apps</strong>.</span></li>
+            <li><span>Choose <strong>Mercbot</strong>, then <strong>Notifications</strong>.</span></li>
+            <li><span>Turn on <strong>Allow notifications</strong>, then come back to Mercbot.</span></li>
+          </template>
+          <template v-else-if="unblockIn === 'iphone'">
+            <li><span>Open the <strong>Settings</strong> app, then <strong>Notifications</strong>.</span></li>
+            <li><span>Find <strong>Mercbot</strong> and turn on <strong>Allow Notifications</strong>.</span></li>
+            <li><span>Come back to Mercbot.</span></li>
+          </template>
+          <template v-else-if="unblockIn === 'app'">
             <li><span>Open Mercbot's menu</span><v-icon icon="$moreVert" size="18" /><span>at the top of its window.</span></li>
             <li><span>Choose <strong>App info</strong> or <strong>Site settings</strong>.</span></li>
             <li><span>Set <strong>Notifications</strong> to <strong>Allow</strong>.</span></li>
@@ -68,7 +80,8 @@ const close = () => app.closeGuide();
             <li><span>Reload Mercbot</span><v-icon icon="$refresh" size="18" /></li>
           </template>
         </ol>
-        <p class="mb-app-guide__note">Once notifications are blocked, a website can't ask again: only the browser can allow them.</p>
+        <p v-if="app.state.native" class="mb-app-guide__note">Once notifications are blocked, an app can't ask again: only the phone's Settings can allow them.</p>
+        <p v-else class="mb-app-guide__note">Once notifications are blocked, a website can't ask again: only the browser can allow them.</p>
       </template>
       <template v-else>
         <ol class="mb-app-guide__steps">

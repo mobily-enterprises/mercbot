@@ -26,6 +26,7 @@ const props = defineProps({
 const emit = defineEmits(["copied", "failure"]);
 
 const html = computed(() => isHtmlPage(props.path));
+const download = computed(() => fileUrl(props.botId, props.path, { chat: props.chatId }));
 const homePage = computed(() => isHomePage(props.path));
 const access = computed(() => (props.path.startsWith("/files/chat/")
   ? { icon: "$group", name: "Everyone who can open this chat", note: "Can open it, like every file in this chat" }
@@ -80,7 +81,8 @@ async function copyText() {
         <MercbotPill class="mb-page-share__button" @click="copyText">
           <v-icon icon="$contentCopy" size="16" /> Copy text
         </MercbotPill>
-        <MercbotPill class="mb-page-share__button" :href="fileUrl(botId, path, { chat: chatId })" :download="`${title}.md`">
+        <!-- Inside a phone app its address is "" until its signed link comes (serverAddress.js): offered once it has. -->
+        <MercbotPill v-if="download" class="mb-page-share__button" :href="download" :download="`${title}.md`">
           <v-icon icon="$download" size="16" /> Download
         </MercbotPill>
       </div>

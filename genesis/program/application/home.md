@@ -130,7 +130,11 @@ cloud with big manga eyes (`tinyCloud.js`, `MercbotTinyCloud.vue`, D-229). The c
 phone or tablet, a camera view inside the page (`MercbotCameraDialog.vue`, `useCamera.js`), so Android never closes
 the page behind its camera app; a camera that didn't start says why, with Try again, and Switch camera wears a
 camera-switch icon. A page that starts again while Attach files' chooser was open, or before a photo it gave was sent,
-says once that the photo didn't arrive, with Take a photo on a phone or tablet (`lostPhoto.js`, D-230). The home's Builder alone wears a propeller beanie (`builderBot.js`, updated when another bot becomes the Builder). The
+says once that the photo didn't arrive, with Take a photo on a phone or tablet (`lostPhoto.js`, D-230). Inside a
+phone app the + uses the phone's own sources instead (JSKIT uploads' native source, as the app installed them): Attach
+files its files picker, several at once, Take a photo its camera and Scan a document its document scanner, one each;
+what is picked is attached as a chosen file is, a pick that failed says why in its own words (else "That didn't work.
+Try again.") and a cancelled one attaches nothing. The home's Builder alone wears a propeller beanie (`builderBot.js`, updated when another bot becomes the Builder). The
 favicon, Mercbot's logo, is its own orange cloud.
 
 Add bots (D-109, which was New bot) opens from the sidebar's Bots + ("Add bots"), Ctrl+Alt+N or the search
@@ -177,3 +181,4 @@ service) and speech synthesis; there's no server speech service.
 - `tests/e2e/final-sweep.spec.ts`
 - `tests/client/chatTimeline.vitest.js`
 - `tests/client/chatComposer.vitest.js`
+- `tests/client/chatPhoneSources.vitest.js`

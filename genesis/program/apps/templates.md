@@ -4,9 +4,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 ## Sources
 
-- `packages/apps/src/server/appCatalogue.js`
-
 - Main: `packages/apps/src/server/templates.js`
+- `packages/apps/src/server/appCatalogue.js`
 - `packages/apps/src/server/sampleDays.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
@@ -103,10 +102,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   is false, so BotApp Center hides the button.
 - **Calendar (D-214, D-250):** events on the shared `events`, its calendars on the home's calendar layer (`calendars`,
   `calendar_events`, `calendar_notices`, D-246), with `cal_event_details` of its own. `change_event` and `remove_event`
-  change a linked event in its Google or Outlook calendar first (`calendars.change`, `calendars.remove`); the rule
-  the data gate's layer locks (D-252) refuse any other change to it; `take_notices` and `catch_up` keep it in sync through the layer;
-  its Calendars screen is the ready-made Calendars part. It comes with Planner.
-
+  change a linked event in its Google, Outlook or CalDAV calendar first (`calendars.change`, `calendars.remove`); a
+  calendar feed's event is read-only; the data gate's layer locks (D-252) refuse any other change to it. It has no job
+  of its own: the platform's schedule keeps its linked calendars current (D-254). Its Calendars screen is the
+  ready-made Calendars part. It comes with Planner.
 
 - 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
   Household bills into Bills and subscriptions, Quotes into Quotes and invoices, Bookings into Appointments, Wish list
@@ -162,7 +161,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     keeping its old details, counted in the run's note. Insights' This week lists the screen's own `data.week`, so
     `channel_week` runs once for it.
   - Study's `put_away_lessons` puts away as many of a run's lessons as its 200 record calls allow, each with all its
-    progress (counted first, in one read), and returns how many are left with a note, kept with the run.
+    progress (counted first, in one read), and returns how many are left with a note, kept with the run. `build_course`
+    builds a course planned again in one run, however many people took it: the lessons the plan leaves out are put away
+    by their status (`updateMany`, 100 a call), which sets off `put_away_lessons`, and its left-out units with
+    `markObsoleteMany`; the new job `put_away_rest` (every 15 minutes, the next 20 put-away lessons, their progress 100
+    a read put away at once within 200 calls, then the lessons once none is left) finishes what that run had no room for.
+    Until it has, Learn's lessons-done count (`my_courses`) may still count progress in those put-away lessons: the
+    200-call limit's accepted trade-off. `put_away_book` puts away every book of a batch, read 100 a call, each with its
+    parts a page (100) at a time, each 100 put away in one call.
   - Hiring pipeline keeps its roles in `job_openings` (Shortlist's table, under Roles: each role's page lists who
     applied for it) and links each candidate to theirs (`opening`, Role), with `applied` and `next_step` dates for
     Shortlist's weekly status; its upgrade `roles-as-openings` linked the text roles of apps made before to the opening
@@ -204,7 +210,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   ("planned"); Quotes and invoices titles invoices by number. Each is in `tests/server/appsTemplatesAnswers.test.js`.
 - Study (D-143) shares `books` with Reading list (its own `contents_status`, `contents_note`, `file`), adds
   `book_parts` and its own `study_courses`, `study_units`, `study_lessons` and `study_questions` (with the personal
-  `study_progress` and `study_answers`), brings 20 scripts (jobs reading a book in parts, planning a course, building
+  `study_progress` and `study_answers`), brings 21 scripts (jobs reading a book in parts, planning a course, building
   the plan with lessons kept by title, writing lessons, making their quizzes and putting lessons and books away; the rule
   keeping a part's heading; the formula function `time_left`; the sources `my_courses`, `up_next` and `quiz_choices`;
   and the buttons `answer`, `draw_picture`, `finish`, `next`, `retake`, `move`, `remove_unit` and `carry_on`) and its
@@ -222,7 +228,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   are written, a link's `choices`, D-144, and How much I know already) whose Make my course creates the course in
   Planning. A course is archived (`study_courses.archived`, a yes/no) from its page, off Learn, into the `archived`
   screen with Unarchive (and Undo); a lesson's pictures (`study_pictures`: its lesson, order, caption and picture, at most
-  six) show as cards after its text, each put in by the person or drawn on request by `draw_picture` (`ai.picture`),
+  six) show as cards after its text, each put in by the person (Add my picture, off until a picture is chosen:
+  `form.picture == ""`, screens.md) or drawn on request by `draw_picture` (`ai.picture`),
   Study's bot tool too (D-245, D-247), never for every lesson (D-159); a lesson's older single `picture` still shows
   under its title.
 - **Shopping (D-166)** keeps the template key `shopping_list` (apps from the old list take it through Has updates,
@@ -283,14 +290,22 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   and `calendar_notices` (Google's and Outlook's notices, D-213), with `cal_event_details` of its own. Its Calendars
   screen is the ready-made Calendars part (link by picking, each calendar's colour and sync shown); Month asks to
   "Bring in your calendars" until one is linked. Change and Remove run `change_event` and `remove_event`, which call
-  `calendars.change` and `calendars.remove`: a linked event changes in its Google or Outlook calendar first, and here
-  only once it took it, a refusal or a change waiting for the person's yes leaving it as it was, with words saying why.
-  The data gate's layer locks (D-252) refuse any other change to a linked event's title, times, notes or status, naming
-  Google or Outlook; the layer's own changes go through. `take_notices` (watching `calendar_notices`) and `catch_up`
-  (every 15 minutes) keep its linked calendars current; `events_shown` gives Today each event's calendar name and nearest
-  named colour, by the home's day, and `event_calendar` an event's page its calendar. An app on the old Calendar moves
-  its calendars and links into the shared tables with the upgrade `calendar-layer`; the old `cal_calendars` and
-  `cal_event_links` stay, as "Old calendars" and "Old linked events". It comes with Planner (D-212).
+  `calendars.change` and `calendars.remove`: a linked event changes in its Google, Outlook or CalDAV calendar first, and
+  here only once it took it, a refusal or a change waiting for the person's yes leaving it as it was, with words saying
+  why. Change also sets the event's place (a link to the home's places; empty clears it), the home's own, never sent to
+  a calendar: `change_event` sets it once the calendar's change went through. A calendar feed's event is read-only: its
+  page names it "<calendar> · Calendar feed" and says it changes where the feed is published, and a CalDAV calendar's
+  "<calendar> · CalDAV calendar", saying Change and Remove change it there too (the Remove dialog, tools and brief say
+  the same). The data gate's layer locks (D-252) refuse any other change to a linked event's title, times, notes or
+  status, naming its provider; the layer's own changes go through. The event page lists its Event details
+  (`cal_event_details`: who it's for, tags, what to get ready), with add, edit and remove. The app has no job of its
+  own (no `take_notices` or `catch_up`): the platform's schedule takes the providers' notices and keeps every linked
+  calendar current, those the upgrade moves over included (D-254, layers.md). `events_shown` gives Today each event's
+  calendar name and nearest named colour, by the home's day, in the same statements at 3 events as at 40, and
+  `event_calendar` an event's page its calendar (none for an event of no calendar). An app on the old Calendar moves its
+  calendars and links into the shared tables with the upgrade `calendar-layer`, and its update takes away the old
+  app's own sync scripts (below); the old `cal_calendars` and `cal_event_links` stay, as "Old calendars" and "Old
+  linked events". It comes with Planner (D-212).
 - **Courses checked on the computer (D-146):** a template's definition may bring files for its scripts' programs
   (`computer.files`, read-only in `/work`, scripts.md). Learn to program (`prog_*`, with its bot Coach) has Coach plan
   and write a course to the person's wishes in Python or JavaScript, and runs each lesson's solution against its tests
@@ -333,8 +348,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   nothing: screens and scripts added, removed or changed, each with the app's and the template's version, compared by
   content whatever the key order, and the tables and fields it would add) comes first, then `template_update` when the
   person says yes, which is AI work, counted in Spending (the Builder's guide, `building-apps.md`). `apps.fork` marks an app forked in the transaction of a
-  change not from its template: `saveDraft` and `scripts.save` (unless `{ fromTemplate: true }`, which installs and
-  updates pass), `scripts.remove`, `restore`. `withTemplateState` adds `templateUpdate` (any app from a
+  change not from its template: `saveDraft`, `scripts.save` and `scripts.remove` (unless `{ fromTemplate: true }`, which
+  installs and updates pass), `restore`. `updateFromTemplate`, for an app not forked, also takes away in its draft each
+  script its template no longer has (`removeDroppedScripts`, through `scripts.remove(…, { fromTemplate: true })`, so the
+  app stays unforked), so an old version's job never runs beside the new one's; a fork keeps them, as they may be the
+  person's own. `withTemplateState` adds `templateUpdate` (any app from a
   template whose version moved on) to the apps list and an app's read; App Center's tile and the app's details show
   **Has updates!** to owners and admins (`AppUpdateDialog.vue`: Update for an app not forked; for a fork, Explore the
   differences, opening the app's Builder chat with the request ready to send; a refusal is said in the server's words,
@@ -421,6 +439,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
 - `tests/server/appsStudyJobs.integration.test.js`
+- `tests/server/appsStudyPictures.test.js`
+- `tests/server/appsStudyPlanAgain.integration.test.js`
+- `tests/server/appsCalendarTemplate.integration.test.js`
+- `tests/server/appsCalendarToday.integration.test.js`
 - `tests/server/appsShopping.integration.test.js`
 - `tests/server/toolbox/appsLearnToProgram.toolbox.js`
 - `tests/server/toolbox/appsLlmCourse.toolbox.js`

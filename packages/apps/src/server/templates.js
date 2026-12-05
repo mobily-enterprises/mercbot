@@ -90,6 +90,19 @@ async function saveScripts(scripts, actor, slug, template, options) {
   return errors;
 }
 
+/**
+ * The scripts an app has that its template no longer does, taken away in its draft by the template's update (the
+ * templates review, 5 Dec): an app following its template has only its template's scripts, so an old version's job (the
+ * old Calendar's own sync) never runs beside the new one's. Taken away as the template's, so the app isn't made a fork.
+ */
+async function removeDroppedScripts(scripts, actor, slug, template, options) {
+  const kept = new Set((template.scripts || []).map((script) => script.key));
+  const { scripts: saved } = await scripts.list(slug, { runs: 0 }, options);
+  for (const script of saved) {
+    if (!kept.has(script.key) && script.draft !== "removed") await scripts.remove(actor, slug, script.key, options, { fromTemplate: true });
+  }
+}
+
 /** The current version of the template `key`, or null for a key no template has (D-130). */
 export const templateVersionNow = (key) => {
   const template = templateNamed(key);
@@ -363,6 +376,8 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
       }
     }
     const scriptErrors = await saveScripts(scripts, actor, before.app.slug, template, txOptions);
+    // A fork keeps the scripts its template dropped: they may be the person's own, which the Builder merges by hand.
+    if (!before.app.forked) await removeDroppedScripts(scripts, actor, before.app.slug, template, txOptions);
     const summary = `Updated from the ${template.name} template`;
     const { errors: draftErrors = [] } = await apps.saveDraft(actor, before.app.slug, template.definition, summary, txOptions, {
       fromTemplate: true

@@ -333,7 +333,11 @@ test("an app's mail draft carries its records' files, read through the gate as t
   const attached = sent.find((entry) => entry.line.endsWith("/messages/d1/attachments"));
   assert.deepEqual([attached.body.name, Buffer.from(attached.body.contentBytes, "base64").toString()], ["INV-42.pdf", "%PDF-1.4 invoice 42"]);
 
-  await assert.rejects(connected.run(call, { app: "gmail", action: "search_email", input: { query: "x", attach } }, "read"), { code: "apps_connected_attach_invalid" });
+  // The refusal names every mailbox that takes a record's files: Gmail, Outlook and an Email account.
+  await assert.rejects(connected.run(call, { app: "gmail", action: "search_email", input: { query: "x", attach } }, "read"), {
+    code: "apps_connected_attach_invalid",
+    message: "attach goes with mail_drafts.create or mail_drafts.update of Gmail, Outlook or an Email account."
+  });
   await assert.rejects(connected.run(call, { ...draft("gmail"), input: { ...draft("gmail").input, attach: [...attach, ...attach, ...attach, ...attach] } }, "button"), { code: "apps_connected_attach_invalid" });
   await assert.rejects(connected.run(call, { ...draft("gmail"), input: { ...draft("gmail").input, attach: [{ table: "invoices" }] } }, "button"), { code: "apps_connected_attach_invalid" });
 });

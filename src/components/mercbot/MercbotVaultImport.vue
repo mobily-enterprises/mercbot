@@ -1,12 +1,12 @@
 <script setup>
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { computed, ref, watch } from "vue";
-import { pageMatchesMedia } from "@/browser.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { VAULT_FIELDS } from "@local/account/shared/vault";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { FIELD_TITLES, KIND_TITLES, ROW_LIMIT, guessKind, importItems, itemsFrom, matchColumns, previewValue, readCsvFile } from "./vaultImport.js";
 import { useReturnFocus } from "./useReturnFocus.js";
+import { usePhone } from "./usePhone.js";
 import MercbotPill from "./MercbotPill.vue";
 
 // Settings → Vault → Import from a CSV file (vaultImport.js): choose a file, say what's in it,
@@ -14,8 +14,8 @@ import MercbotPill from "./MercbotPill.vue";
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 const emit = defineEmits(["imported"]);
-// A phone's width (docs/ui-style.md, section 7), read as the dialog is made.
-const phone = pageMatchesMedia("(max-width: 599px)");
+// A phone's width (docs/ui-style.md, section 7), followed as the window changes.
+const phone = usePhone();
 // Closing while it imports does nothing: the import finishes first.
 function close() {
   if (!busy.value) open.value = false;
@@ -42,6 +42,11 @@ function reset() {
 watch(open, (value) => {
   if (value) reset();
 });
+// Once it has finished closing (unless it opened again meanwhile), the file read here, its passwords among it, is let
+// go: it's kept until then so the closing dialog looks as it did.
+function closed() {
+  if (!open.value) reset();
+}
 
 async function choose(value) {
   const chosen = Array.isArray(value) ? value[0] : value;
@@ -95,7 +100,7 @@ async function run() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy">
+  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy" @after-leave="closed">
     <div class="mb-ctemp mb-import" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Import from a CSV file">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">

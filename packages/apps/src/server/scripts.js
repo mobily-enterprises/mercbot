@@ -23,6 +23,9 @@ import { createAppWebhooks } from "./appWebhooks.js";
 import { LAYERS, createScriptLayers } from "./scriptLayers.js";
 import { createLayerSchedule } from "./layerSchedule.js";
 
+/** The homes a runner made on its own (a test's) knows: none, so no owner; the server's (appsRuntime.js) is given JSKIT's. */
+const NO_OWNERS = Object.freeze({ findById: async () => null });
+
 // Scripts (D-35, owner 2026-10-29: "make it powerful"). The Builder writes them with tests; people
 // read them. Five kinds: `action` (a button runs it), `source` (data for a screen), `rule` (runs
 // before a table's records are saved), `function` (called by name in the app's formulas) and `job`
@@ -256,7 +259,7 @@ export function createScripts({
   computer,
   homeZone = createHomeZone({ resources }),
   webhooks = createAppWebhooks({ resources, systemContext, gate, env }),
-  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks })
+  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes: NO_OWNERS })
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
@@ -326,14 +329,14 @@ export function createScripts({
     return { errors: [], results, script: show(row, tables) };
   }
 
-  /** A script taken away in the app's draft (D-139): a live one goes when it's published; a draft's own goes now. */
-  async function remove(actor, appSlug, key, options) {
+  /** A script taken away in the draft (D-139; a live one goes when published): a fork unless its template took it (D-141). */
+  async function remove(actor, appSlug, key, options, { fromTemplate = false } = {}) {
     const app = await apps.find(appSlug, options);
     await scriptOf(app, key, options);
     await appScripts.withTransaction(options, async (txOptions) => {
       // The home first, as its delete takes it, before the fork or the draft locks the app (D-130's holdHome).
       await apps.holdHome(txOptions);
-      await apps.fork(app, txOptions);
+      if (!fromTemplate) await apps.fork(app, txOptions);
       await apps.scriptDrafts.remove(actor, app.id, String(key), txOptions);
       await audit({ actor, via: { kind: "app", appId: app.id }, action: "script", changes: { script: { key, removed: true, draft: true } } }, txOptions);
     });
@@ -840,5 +843,3 @@ export function createScripts({
     close
   });
 }
-
-/** Pure helpers and data the tests reach directly (rule 64). */

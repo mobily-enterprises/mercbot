@@ -21,6 +21,7 @@ vi.mock("../../src/components/mercbot/appInstall.js", () => ({
   notificationsOutcome: () => "",
   useAppInstall: () => ({
     thisDeviceIn: async () => "",
+    permission: async () => "default",
     needsInstallForPush: computed(() => false),
     pushSupported: computed(() => true)
   })

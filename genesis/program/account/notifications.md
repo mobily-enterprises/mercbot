@@ -8,6 +8,7 @@ notifications on their devices when a bot has news (D-133), through JSKIT's push
 
 - Main: `packages/account/src/server/pushKeys.js`
 - `packages/bots/src/server/pushSweep.js`
+- `packages/notices/src/server/wakeLoop.js`
 - `packages/account/src/server/keys.js`
 - `server.js`
 - `config/public.js`
@@ -31,6 +32,9 @@ notifications on their devices when a bot has news (D-133), through JSKIT's push
 - `index.html`
 - `src/main.js`
 - `src/components/mercbot/appInstall.js`
+- `src/components/mercbot/nativeApp.js`
+- `src/components/mercbot/notifyNudge.js`
+- `src/components/mercbot/MercbotNotifyNudge.vue`
 - `src/App.vue`
 - `src/components/mercbot/MercbotInstallSection.vue`
 - `src/components/mercbot/MercbotInstallGuide.vue`
@@ -97,7 +101,10 @@ a chat of one person or two people's direct chat (the chat's own update in the a
 statement), else those a message mentions and the person a bot's work is for. Its kind is `waiting` when a bot's message
 asks something of them, `results` for a bot's post in background work (a routine or a watch), else `messages`.
 
-Every 5 seconds a web server's sweep claims due rows 100 at a time, batch after batch until one comes back short (at most 20 batches a sweep, the rest 5 seconds later), each batch up to 100 due rows (SKIP LOCKED, so once across servers), each with its
+A server's sweep sleeps until the queue's first notification is due, at most a minute (`wakeLoop.js`, D-222), and a
+chat's news (the `bots` notices, which reach every server) has it look 15 seconds on, when the notification that
+message may have queued falls due. It claims due rows batch after batch until one comes back short (at most 20 batches
+a sweep, the rest a second later), each batch up to 100 due rows (SKIP LOCKED, so once across servers), each with its
 home, and, with them, those people's own other rows for those chats (exact person and chat pairs, never another
 person's or chat's, up to 1,000; any past that wait for the next sweep), due or not, deleting them all in one short
 transaction; each person and chat becomes one notification about the newest message, as the most pressing kind. Those
@@ -106,7 +113,9 @@ dropped: the sweep reads only those people's own places in those chats. The rest
 (the kind on, outside quiet hours), named after the chat, the bot of a person's own chat with it, or the other person
 of two people's direct chat, and linking to the chat in its home (the batch's homes read at once), handed to push-core in
 one call (`sendEach`), which sends to every device of theirs as their settings allow (the kind on, outside quiet hours):
-in production through web push, APNs or FCM, elsewhere logged. A device its service no longer knows, or the fifth
+in production through web push, APNs or FCM, elsewhere logged. A batch whose sending fails (push-core's, or a read
+for it) is put back as the sweep folded it, due a minute later (`putBack`), and the failed sweep is logged: none is
+lost, and each goes once, at a later sweep. A device its service no longer knows, or the fifth
 failure in a row, is forgotten; push-core reads the batch's devices and settings in a few statements however many.
 
 On the device JSKIT's worker, which Mercbot's loads first (`importScripts("/jskit-sw.js")`, with Mercbot's icon and badge
@@ -125,10 +134,18 @@ at the top of the shell (first in its column, pushing the frame down) says they'
 close, or **Not now**), it comes back an hour later (localStorage). On an iPhone or iPad not on the Home Screen both say
 to add it there, with **Show me how**; with permission refused, there's no question (the browser won't ask) and the bar
 says to allow it in the site settings. **Do not remind me about notifications being off** (Settings →
-Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. A change
-there that fails says what went wrong under the card until the next change is made (`MercbotSettingsNotifications.vue`);
-Send a test notification ("Sending…") and a device's Remove ("Removing…") are sent once, pending until the answer. Browser
-specs run as a person who chose it (the harness's init script), but those that test it (`optInNotifyNudge`).
+Notifications, under this device's switch, per device in localStorage) is the only thing that silences both. Settings → Notifications
+saves one change at a time, each save the whole settings as they are then: a change made while one is out goes once it
+answers, with every change so far, so two quick changes can't land out of order; a change that fails puts back what
+the server last kept and says what went wrong under the card until the next change is made
+(`MercbotSettingsNotifications.vue`);
+Send a test notification ("Sending…") and a device's Remove ("Removing…") are sent once, pending until the answer. Inside a phone app this device's permission is the phone's own (`useAppInstall().permission()`, push-web's; on the
+web the browser's), read as the question, the bar and Settings look; Settings has no Send a test notification row,
+which needs the web's service worker; and a phone that was told no reads "Notifications are blocked for Mercbot on
+this phone. Only the phone's Settings can allow them again." (the bar adds that the person won't know when someone
+messages them), whose **Show me how** gives the phone's steps (Android: Settings → Apps → Mercbot → Notifications;
+iPhone: Settings → Notifications → Mercbot). Turning notifications on leaves no wait behind once the device answered.
+Browser specs run as a person who chose it (the harness's init script), but those that test it (`optInNotifyNudge`).
 
 ## Data
 
@@ -144,13 +161,16 @@ fixed number per batch.
 
 `tests/client/installSection.vitest.js` and `tests/e2e/install-section.spec.ts` (the invitation to install and its
 button's three ways), `tests/client/installedApp.vitest.js` (turning notifications on and off through push-web, the
-device's name, Mercbot's outcomes and words, this device among the listed ones, inside a phone app),
+device's name, Mercbot's outcomes and words, this device among the listed ones, inside a phone app, this device's
+permission and the phone's own steps to allow it), `tests/client/notificationsInPhoneApp.vitest.js` and
+`tests/client/notifyNudgeInPhoneApp.vitest.js` (no test notification and the phone's blocked words),
+`tests/client/notificationSettingsSaves.vitest.js` (one save at a time, and a refusal putting back what was kept),
 `tests/server/pushRules.test.js` (the key the same since D-133, push-core's settings made from the secret, who hears of
 what, a notification's words), `tests/server/pushRoutes.integration.test.js` (push-core's routes in Mercbot's server: the
 key made from the secret, signed out, an address inside the network or not a push service's, another person's device, a
 forged request), `tests/server/push.integration.test.js` (the 15-second rule, folding past 1,000 other waiting
 notifications, read and muted chats, direct chats named after the other person, what push-core is handed and what it
-answers, homes read once and the batch in one call, 250 due in one sweep, the icon's count per home with muted chats
+answers, homes read once and the batch in one call, 250 due in one sweep, a batch whose send fails put back and sent once later, the icon's count per home with muted chats
 left out, the queue's constraints, and fixed query counts at 5 and 41 people), `tests/server/pushCoreRows.integration.test.js`
 (every device and setting carried into push-core's tables exactly, and the order the migrations left run in on a database
 that ran Mercbot's), and `tests/server/serviceWorker.test.js` (the worker, with JSKIT's in it).

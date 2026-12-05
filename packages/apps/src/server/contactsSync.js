@@ -1,4 +1,4 @@
-import { ALWAYS_OFFERED, accountKeyOf, everyRow, linkedWhere, refusalWords, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, everyRow, linkedWhere, refusalWords, takenUp, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
@@ -32,11 +32,18 @@ const FIELD_NAMES = Object.freeze({
 });
 const LINKED_WHERE = linkedWhere(LINKED_BOOKS);
 
+/** Each provider as a contact's source starts with it: Contacts and CRM badge a contact by that start. */
+const SOURCE_WORDS = Object.freeze({ Google: "Google Contacts", Outlook: "Outlook", CardDAV: "CardDAV" });
 /**
- * Where a contact comes from, in the person's words (D-249's source, shown by every app using the home's contacts):
- * its account and address book, "Google Contacts: pat@example.com · Work".
+ * Where a contact comes from, in the person's words (D-249's source, shown by every app using the home's contacts): its
+ * provider, account and address book, "Google Contacts: pat@example.com · Work". It always starts with its provider, which
+ * an account's own words do only when several contacts apps are allowed for the call (the account as an address,
+ * accountKeyOf, so a renamed account reads the same).
  */
-export const sourceWords = (book) => `${book.account} · ${book.name}`;
+export const sourceWords = (book) => {
+  const named = SOURCE_WORDS[book.provider];
+  return `${named ? `${named}: ${accountKeyOf(book.account)}` : book.account} · ${book.name}`;
+};
 
 /** A provider's contact as the home's contact's fields, its organisation the home's record of that name. */
 function contactValues(contact, organisations, book) {
@@ -142,7 +149,39 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * `{ changed, done, total }`, or with `problem` when the provider refused, which the book keeps.
    */
   async function sync(bookId, { pages = budget.pages, pageSize = budget.pageSize } = {}) {
-    // Its row first, so a second sync of it at the same moment waits for this one and reads the sources it made.
+    // One sync of a book at a time, whatever asks it and on whichever server (D-15): its link's lease, let go of at the
+    // end. One finding it held reads nothing and changes nothing (`busy`): the other is reading it.
+    const release = await schedule.lease(String(bookId));
+    if (!release) {
+      const held = await rec("get", "address_books", bookId);
+      return { changed: 0, done: false, total: Number(held?.contacts_in || 0), busy: true };
+    }
+    try {
+      return await syncHeld(bookId, { pages, pageSize });
+    } finally {
+      await release();
+    }
+  }
+
+  /** A book's sources with an id there, every one: what a whole read marks. */
+  const sourcesOf = (book) => everyRow(rec, "contact_sources", { where: "=address_book == params.book && external_id != params.none", params: { book: book.id, none: "" } });
+  /** A book's sources a whole read didn't bring again. */
+  const unseenOf = (book) => everyRow(rec, "contact_sources", { where: "=address_book == params.book && version == params.unseen", params: { book: book.id, unseen: UNSEEN } });
+
+  /**
+   * Before a whole read, each source is marked as not read again yet (UNSEEN): the read gives each it brings its version
+   * again, so the ones still marked when it ends are gone from the book (deleted while its place was forgotten, or while
+   * it was unlinked), and are put away. A book's whole read is all of it, so nothing is left out by its days.
+   */
+  async function markUnseen(book) {
+    const sources = await sourcesOf(book);
+    for (let start = 0; start < sources.length; start += 100) {
+      await rec("updateMany", "contact_sources", sources.slice(start, start + 100).map((source) => ({ id: source.id, values: { version: UNSEEN } })));
+    }
+  }
+
+  async function syncHeld(bookId, { pages, pageSize }) {
+    // Its row first, so a second sync of it in a run at the same moment waits for this one and reads the sources it made.
     await rec("update", "address_books", bookId, { sync_started: now().toISOString() });
     const book = await rec("get", "address_books", bookId);
     if (!book || !LINKED_BOOKS.includes(book.provider)) return { changed: 0, done: true, total: 0, unlinked: true };
@@ -153,6 +192,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     // the changes adds the contacts new here and takes off the ones put away, so none is counted twice.
     let count = !cursor && !page ? 0 : Number(book.contacts_in || 0);
     const total = () => count;
+    if (!cursor && !page) await markUnseen(book);
     const changes = () => ask(book, "contacts_info", { action: "changes", bookId: book.external_id, syncToken: cursor, pageToken: page, pageSize });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
@@ -160,6 +200,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         cursor = "";
         page = "";
         count = 0;
+        await markUnseen(book);
         answer = await changes();
       }
       if (!answer || answer.error) {
@@ -171,6 +212,8 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
+        // A whole read ended (no place to read the changes from): what it didn't bring again is gone from the book.
+        if (!cursor) changed += await removeAll(await unseenOf(book));
         await rec("update", "address_books", book.id, { cursor: answer.syncToken || cursor, page_cursor: "", contacts_in: total(), synced: now().toISOString(), problem: "" });
         return { changed, done: true, total: total() };
       }
@@ -186,11 +229,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * @param {{ provider: string, account: string, externalId: string, name: string, linkedBy?: string }} chosen
    */
   async function link({ provider, account, externalId, name, linkedBy = "" }) {
-    const [known] = await rec("list", "address_books", {
-      where: "=provider == params.provider && account == params.account && external_id == params.id",
-      params: { provider, account, id: externalId },
-      limit: 1
-    });
+    const [known] = await rec("list", "address_books", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
     const values = { name, provider, account, external_id: externalId, cursor: "", page_cursor: "", contacts_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
     const id = known ? known.id : (await rec("create", "address_books", values)).id;
     if (known) await rec("update", "address_books", id, values);
@@ -204,7 +243,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     const book = await rec("get", "address_books", bookId);
     if (!book) return false;
     await schedule.forget(book.id);
-    await rec("update", "address_books", book.id, { provider: "This app", cursor: "", page_cursor: "" });
+    await rec("update", "address_books", book.id, { provider: UNLINKED, cursor: "", page_cursor: "" });
     return true;
   }
 
@@ -292,10 +331,13 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
       const failed = answer?.error ? `: ${why(answer)}` : "";
       const refused = refusalWords(answer, bookWords(book), `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
-      // The version the book keeps, so this change coming back changes nothing.
+      // Here, then the version the book keeps, so this change coming back changes nothing; refused here (an app's rule),
+      // the version stays the one this contact has, and the next sync brings the book's change in.
+      await rec("update", "contacts", String(contactId), values);
       await rec("update", "contact_sources", source.id, { version: String(answer.result?.etag || source.version || "") });
+    } else {
+      await rec("update", "contacts", String(contactId), values);
     }
-    await rec("update", "contacts", String(contactId), values);
     return { notify: linked ? `Changed here and in ${bookWords(linked.book)}.` : "Changed.", changed: true };
   }
 
@@ -318,14 +360,20 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * book takes new contacts (the contact stays the home's own).
    * @param {Record<string, unknown>} values the new contact's fields, by key
    */
-  async function makeThere(values) {
-    const [book] = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 1 });
-    if (!book || !LINKED_BOOKS.includes(book.provider)) return null;
+  async function makeThere(values, chosen = undefined) {
+    const book = chosen === undefined ? await newContactsBook() : chosen;
+    if (!book) return null;
     const answer = await ask(book, "contact_change.add", { bookId: book.external_id, contact: String(values.name || ""), changes: await providerChanges(values) });
     const failed = answer?.error ? `: ${why(answer)}` : "";
     const refused = refusalWords(answer, bookWords(book), `didn't take the new contact, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
     if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
     return { book, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
+  }
+
+  /** The linked address book a new contact goes to first, or null when none is chosen. */
+  async function newContactsBook() {
+    const [book] = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 1 });
+    return book && LINKED_BOOKS.includes(book.provider) ? book : null;
   }
 
   /** The linked address book new contacts go to (one for the home), or none when `bookId` is empty. */
@@ -348,6 +396,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     changeContact,
     removeContact,
     makeThere,
+    newContactsBook,
     chooseNewContacts
   });
 }

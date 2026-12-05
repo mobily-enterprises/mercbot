@@ -217,6 +217,8 @@ const { libraryItems, libraryLoaded, libraryProblem, loadLibrary, expandedDays, 
 // A picture whose thumbnail didn't load shows a picture's icon in its square, never a blank one. Keyed by its path.
 const failedThumbs = ref({});
 const thumbFailed = (path) => { failedThumbs.value = { ...failedThumbs.value, [path]: true }; };
+// Its address: "" inside a phone app until its signed link comes (serverAddress.js), when the icon shows meanwhile.
+const thumbOf = (item) => fileUrl(String(bot.value.id), item.path, { download: false, chat: itemChatId(item) });
 const madeAt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 // The chat a Library entry was made in: as it names it, else the person's row of it, else the open chat.
 const itemChatId = (item) => {
@@ -602,9 +604,9 @@ async function openInstructions() {
                   <div v-bind="cardProps" class="mb-library__row" @contextmenu.prevent="openItemMenu($event, item)">
                     <button type="button" class="mb-library__open" :aria-label="`Open ${item.name}`" @click="openItem = item">
                       <img
-                        v-if="item.kind === 'picture' && !failedThumbs[item.path]"
+                        v-if="item.kind === 'picture' && !failedThumbs[item.path] && thumbOf(item)"
                         class="mb-library__icon mb-library__thumb"
-                        :src="fileUrl(String(bot.id), item.path, { download: false, chat: itemChatId(item) })"
+                        :src="thumbOf(item)"
                         alt=""
                         @error="thumbFailed(item.path)"
                       >

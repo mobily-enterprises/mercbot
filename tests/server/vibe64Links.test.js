@@ -24,7 +24,7 @@ const answered = (value) => ({ content: [{ type: "text", text: JSON.stringify(va
 /** A stand-in workspace, the connector as a server makes it (reaching this machine, as only tests may), and a key. */
 async function setup(context) {
   const fake = await startFakeVibe64(context);
-  const connector = createConnector({ connectorApps: null, env: ENV, sealed: (value) => value, opened: (value) => value, fetch: publicFetch(true) });
+  const connector = createConnector({ connectorApps: null, env: ENV, sealed: (value) => value, opened: (value) => value, fetch: publicFetch(true), catalogue: [VIBE64] });
   return { fake, connector, plugin: atAddress(VIBE64, fake.url), access: { token: fake.signedInKey() } };
 }
 
@@ -140,6 +140,24 @@ test("a held stream hands Mercbot its connection once open, hands on what a watc
   assert.deepEqual(links, [{ url: `${fake.base}/requests/req-1`, message: "Confirm: save the vault session", elicitationId: "req-1" }]);
   stop.abort();
   assert.equal(await ended, "stopped");
+});
+
+test("a held stream that sends a message past 8 MB fails, rather than being held whole", async (context) => {
+  const { fake, connector, plugin, access } = await setup(context);
+  const stop = new AbortController();
+  context.after(() => stop.abort());
+  let opened;
+  const open = new Promise((resolve) => { opened = resolve; });
+  const ended = connector.stream(plugin, access, {
+    signal: stop.signal,
+    onOpen: async () => opened(),
+    onNotification: async () => {},
+    onLink: async () => false
+  });
+  await open;
+  await fake.watching(0);
+  fake.flood(9 * 1024 * 1024);
+  await assert.rejects(ended, { code: "integrations_connector_too_big", message: "Vibe64 sent more than 8 MB in one message." });
 });
 
 test("what a Vibe64 watch reports is the person's line, with a link to its project on the workspace's own address", () => {

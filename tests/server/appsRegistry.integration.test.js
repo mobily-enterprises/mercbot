@@ -45,7 +45,7 @@ function server(home, bus, settings = {}) {
     notices,
     loadTables: (workspaceId) => loadTables(home.handles, { context: home.systemContext.forWorkspace(workspaceId) })
   });
-  const registry = createRegistry({ resources: home.handles, anyapi, notices, ...settings });
+  const registry = createRegistry({ resources: home.handles, anyapi, notices, homes: home.workspaces, ...settings });
   return { anyapi, registry };
 }
 

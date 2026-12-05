@@ -20,6 +20,10 @@ import { managesHome } from "@local/account/manages-home";
 const CONNECTOR = "connector";
 
 const token = () => randomBytes(32).toString("base64url");
+/** The most an account's label holds (plugin_accounts.label). */
+const LABEL_CHARS = 200;
+/** What a credentials kind found names the account, kept to what a label holds (a feed's name, a DAV "user at host"). */
+const labelOf = (checked) => (checked.label == null ? null : String(checked.label).slice(0, LABEL_CHARS));
 const olderThan = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
 /** Whether a sign-in in progress started more than SIGN_IN_MINUTES ago (or when isn't known): it can't be finished. */
 const tooOld = (row) => !(new Date(row.createdAt).getTime() >= Date.now() - SIGN_IN_MINUTES * 60000);
@@ -147,7 +151,7 @@ export function createConnections({
     requests.fetchFor(account, plugin, plugin?.credentials ? credentialKinds[plugin.credentials.kind]?.via : undefined);
   /** The sign-in in progress with this state, or null. */
   const signInRow = async (state, options) => (state ? oauthStates.get(String(state), {}, { ...passedOn(options), missing: "skip" }) : null);
-  const connector = createConnector({ connectorApps: resources.connectorApps, env, sealed, opened, fetch: fetchImpl });
+  const connector = createConnector({ connectorApps: resources.connectorApps, env, sealed, opened, fetch: fetchImpl, catalogue });
   // Every request to a connected account's app waits its turn in the account's Request pace (D-96).
   const requests = createAppRequests({ turns: resources.pluginAccountTurns, systemContext });
   const connectorAccounts = createConnectorAccounts({
@@ -362,12 +366,12 @@ export function createConnections({
     const checked = await kind.check({ values, access, people: await homePeople(options) });
     await accounts.connectedHere(account, {
       tokens: sealed({ values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt }),
-      label: checked.label,
+      label: labelOf(checked),
       status: "connected",
       signInState: null,
       connectedAt: new Date().toISOString()
     }, options);
-    return { app: plugin.name, label: checked.label, matched: checked.matched, unmatched: checked.unmatched, more: checked.more };
+    return { app: plugin.name, label: labelOf(checked), matched: checked.matched, unmatched: checked.unmatched, more: checked.more };
   }
 
   const people = createAppPeople({

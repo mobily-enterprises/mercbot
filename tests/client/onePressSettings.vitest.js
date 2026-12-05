@@ -42,6 +42,7 @@ vi.mock("../../src/components/mercbot/appInstall.js", async () => {
     notificationsOutcome: () => "",
     useAppInstall: () => ({
       thisDeviceIn: async () => "d1",
+      permission: async () => "granted",
       testNotification: hold("testNotification"),
       stopNotifications: hold("stopNotifications"),
       needsInstallForPush: vueRef(false),

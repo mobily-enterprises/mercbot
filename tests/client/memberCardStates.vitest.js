@@ -41,6 +41,13 @@ vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", async () => {
   };
 });
 
+// A picture's address (serverAddress.js), "" while `links.waiting`: inside a phone app, until its signed link comes.
+const links = vi.hoisted(() => ({ waiting: false }));
+vi.mock("../../src/components/mercbot/serverAddress.js", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, serverAddress: (path) => (links.waiting ? "" : real.serverAddress(path)) };
+});
+
 const { default: MercbotMemberCard } = await import("../../src/components/mercbot/MercbotMemberCard.vue");
 
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
@@ -176,6 +183,20 @@ describe("a bot's Library on its card", () => {
     expect(row("menu.png")).not.toContain("<img");
     expect(row("menu.png")).toMatch(/^<span class="mb-library__icon"[^>]*><i[^>]*mdi-image|^<span class="mb-library__icon"[^>]*><i[^>]*><svg/u);
     expect(row("cake.png")).toMatch(/^<img class="mb-library__icon mb-library__thumb" src="[^"]*cake\.png[^"]*"/u);
+  });
+});
+
+// Inside a phone app a thumbnail's address is "" until its signed link comes (serverAddress.js): the row shows the
+// picture's icon meanwhile, never a picture with no address, which the browser would count as one that couldn't load.
+describe("a picture's thumbnail whose link is still asked for", () => {
+  afterEach(() => { links.waiting = false; });
+
+  it("shows the picture's icon, not a picture with no address", async () => {
+    links.waiting = true;
+    api.library = async () => ({ items: [{ kind: "picture", name: "menu.png", path: "/files/bot/Pictures/menu.png", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false }] });
+    const { html } = await card("library", nextTurn);
+    const row = /<button[^>]*aria-label="Open menu\.png"[^>]*>([\s\S]*?)<\/button>/u.exec(html)?.[1] || "";
+    expect([row.includes("<img"), /^<span class="mb-library__icon"/u.test(row)]).toEqual([false, true]);
   });
 });
 

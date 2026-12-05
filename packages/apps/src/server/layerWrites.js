@@ -1,9 +1,9 @@
-import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
-import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync, sourceWords } from "./contactsSync.js";
+import { CALENDAR_PROVIDERS, LINKED, calendarWords, capitalised, createCalendarSync } from "./calendarSync.js";
+import { CONTACT_PROVIDERS, LINKED_BOOKS, bookWords, createContactsSync, sourceWords } from "./contactsSync.js";
 import { homeIdOf } from "./callOptions.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 import { layerTableOf } from "./tableCatalog.js";
-import { GateError } from "./validate.js";
+import { GateError, cleanRecord } from "./validate.js";
 import { isFenced } from "./visitorAccess.js";
 
 // Write-through (D-253): a change to an event of a linked Google or Outlook calendar, from anywhere (a form, the Data
@@ -22,6 +22,23 @@ const CHANGED_THERE = Object.freeze(["title", "starts", "ends", "notes"]);
 const READ_MOST = 100;
 /** The fields of `values` named in `keys`. */
 const only = (values, keys) => Object.fromEntries(keys.filter((key) => Object.hasOwn(values, key)).map((key) => [key, values[key]]));
+/** A value as it compares: a link by its id, nothing as empty. */
+const plain = (value) => String(value && typeof value === "object" && "id" in value ? value.id : value ?? "");
+const MOMENT = /^\d{4}-\d{2}-\d{2}T/u;
+/** Whether a field's new value is the one kept: a moment by its time, whichever way it's written. */
+function sameValue(kept, value) {
+  const [was, now] = [plain(kept), plain(value)];
+  if (was === now) return true;
+  return MOMENT.test(was) && MOMENT.test(now) && Number.isFinite(Date.parse(was)) && Date.parse(was) === Date.parse(now);
+}
+/**
+ * A read of the layer's own tables the caller may not make (D-138): nothing is found linked, so the call goes to the
+ * gate as it came, whose lock reads those tables as the home keeps them and refuses a linked record in its own words.
+ */
+const unreadable = (error, none) => {
+  if (error?.statusCode === 403) return none;
+  throw error;
+};
 /** Whether a home's apps use a layer's tables (a record's sources and their owners): without them, nothing is linked. */
 const hasTables = (tables, keys) => keys.every((key) => tables.some((table) => !table.obsolete && table.key === key));
 const usesLayer = (tables) => hasTables(tables, ["calendar_events", "calendars"]);
@@ -47,6 +64,33 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   }
 
   const recordsOf = (ctx, tables) => layerRecords(gate, ctx, tables);
+  /**
+   * The caller may change the table (D-138: a private one, or a chat whose readers may not read it, is refused) before
+   * any of it goes to a calendar or book, which takes the change as the person who linked it.
+   */
+  const mayChange = (ctx, tableIdOrKey) => gate.tableAs(ctx, tableIdOrKey, { forWrite: true });
+  /**
+   * The values of each linked record among `changes` that change what the layer keeps: a whole record saved (the Data
+   * tab's dialog sends every field) sends its calendar or book only what differs from what is kept here, in one read of
+   * the records. Answers a Map of id → those values by key.
+   */
+  async function changedValues(ctx, tables, table, changes, linkedIds) {
+    const kept = layerTableOf(table.key);
+    const ids = [...new Set(changes.map((change) => String(change.id)).filter((id) => linkedIds.has(id)))];
+    const rec = recordsOf(ctx, tables);
+    const stored = new Map();
+    for (let start = 0; start < ids.length; start += READ_MOST) {
+      const found = await rec("list", table.key, { where: "=id in params.ids", params: { ids: ids.slice(start, start + READ_MOST) } });
+      for (const record of found) stored.set(String(record.id), record);
+    }
+    return new Map(changes.filter((change) => linkedIds.has(String(change.id))).map(({ id, input }) => {
+      const before = stored.get(String(id)) || {};
+      const values = byKey(table, input);
+      const changing = Object.entries(values).filter(([key, value]) => kept.managed.includes(key) && !sameValue(before[key], value));
+      return [String(id), Object.fromEntries(changing)];
+    }));
+  }
+
   /**
    * A provider's call for a calendar, as the person who linked it (or, for one linked before that was kept, the person
    * changing it). A person's own change is theirs to make; a bot's or a script's waits for the yes its rules ask for.
@@ -76,6 +120,10 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   /** The linked contacts among `ids` (a Set), in one read of their sources and one of their books. */
   async function linkedContacts(ctx, tables, ids) {
     if (!hasTables(tables, ["contact_sources", "address_books"])) return new Set();
+    return findLinkedContacts(ctx, tables, ids).catch((error) => unreadable(error, new Set()));
+  }
+
+  async function findLinkedContacts(ctx, tables, ids) {
     const rec = recordsOf(ctx, tables);
     const sources = [];
     for (let start = 0; start < ids.length; start += READ_MOST) {
@@ -91,6 +139,10 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   /** The linked events among `ids`: a Map of event id → its link, in one read of links and one of calendars. */
   async function linkedEvents(ctx, tables, ids) {
     if (!usesLayer(tables)) return new Map();
+    return findLinkedEvents(ctx, tables, ids).catch((error) => unreadable(error, new Map()));
+  }
+
+  async function findLinkedEvents(ctx, tables, ids) {
     const rec = recordsOf(ctx, tables);
     const links = [];
     for (let start = 0; start < ids.length; start += READ_MOST) {
@@ -119,11 +171,13 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
    * The events among `changes` ({ id, input }) whose kept fields change, sent through the layer; answers each change's
    * input without what the layer made (null when nothing is left for the gate).
    */
-  async function sendEvents(ctx, tables, table, changes) {
+  async function sendEvents(ctx, tables, table, changes, { asked = false } = {}) {
     const kept = layerTableOf(table.key);
     const touching = changes.filter(({ input }) => kept.managed.some((key) => Object.hasOwn(byKey(table, input), key)));
     const linked = touching.length ? await linkedEvents(ctx, tables, touching.map((change) => String(change.id))) : new Map();
     if (!linked.size) return changes.map(({ input }) => input);
+    // A put-away is always sent; a change only for what it changes.
+    const differs = asked ? null : await changedValues(ctx, tables, table, changes, new Set(linked.keys()));
     const layer = calendarLayer(ctx, tables);
     const left = [];
     for (const { id, input } of changes) {
@@ -131,7 +185,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
         left.push(input);
         continue;
       }
-      const values = byKey(table, input);
+      const values = differs ? differs.get(String(id)) : byKey(table, input);
       if (values.status === "Cancelled") {
         const answer = await layer.removeEvent(String(id));
         if (!answer.removed) stopped(answer);
@@ -143,7 +197,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
         const answer = await layer.changeEvent(String(id), there);
         if (!answer.changed) stopped(answer);
       }
-      const rest = Object.fromEntries(Object.entries(values).filter(([key]) => !kept.managed.includes(key)));
+      const rest = Object.fromEntries(Object.entries(byKey(table, input)).filter(([key]) => !kept.managed.includes(key)));
       left.push(Object.keys(rest).length ? rest : null);
     }
     return left;
@@ -158,6 +212,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const touching = changes.filter(({ input }) => kept.managed.some((key) => Object.hasOwn(byKey(table, input), key)));
     const linked = touching.length ? await linkedContacts(ctx, tables, touching.map((change) => String(change.id))) : new Set();
     if (!linked.size) return changes.map(({ input }) => input);
+    const differs = await changedValues(ctx, tables, table, changes, linked);
     const layer = contactsLayer(ctx, tables);
     const left = [];
     for (const { id, input } of changes) {
@@ -166,8 +221,11 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
         continue;
       }
       const values = byKey(table, input);
-      const answer = await layer.changeContact(String(id), only(values, kept.managed));
-      if (!answer.changed) stopped(answer);
+      const changing = differs.get(String(id));
+      if (Object.keys(changing).length) {
+        const answer = await layer.changeContact(String(id), changing);
+        if (!answer.changed) stopped(answer);
+      }
       const rest = Object.fromEntries(Object.entries(values).filter(([key]) => !kept.managed.includes(key)));
       left.push(Object.keys(rest).length ? rest : null);
     }
@@ -183,6 +241,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   async function update(ctx, tableIdOrKey, id, input, options) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (!layerOf(ctx, table)) return gate.update(ctx, tableIdOrKey, id, input, options);
+    await mayChange(ctx, tableIdOrKey);
     const [left] = await send(ctx, tables, table, [{ id, input }]);
     return left ? gate.update(ctx, tableIdOrKey, id, left, options) : gate.get(ctx, tableIdOrKey, id);
   }
@@ -190,6 +249,7 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   async function updateMany(ctx, tableIdOrKey, changes) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (!layerOf(ctx, table) || !Array.isArray(changes)) return gate.updateMany(ctx, tableIdOrKey, changes);
+    await mayChange(ctx, tableIdOrKey);
     const left = await send(ctx, tables, table, changes.map((change) => ({ id: change?.id, input: change?.values })));
     const rest = changes.map((change, index) => ({ id: change.id, values: left[index] })).filter((change) => change.values);
     if (rest.length) await gate.updateMany(ctx, tableIdOrKey, rest);
@@ -204,7 +264,8 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
   async function putAway(ctx, tableIdOrKey, ids) {
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     const kind = layerOf(ctx, table);
-    if (kind === "calendars") await sendEvents(ctx, tables, table, ids.map((id) => ({ id, input: { status: "Cancelled" } })));
+    if (kind) await mayChange(ctx, tableIdOrKey);
+    if (kind === "calendars") await sendEvents(ctx, tables, table, ids.map((id) => ({ id, input: { status: "Cancelled" } })), { asked: true });
     if (kind !== "contacts") return;
     const linked = await linkedContacts(ctx, tables, ids);
     if (!linked.size) return;
@@ -223,31 +284,59 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     const { tables, table } = await tableOf(ctx, tableIdOrKey);
     if (layerOf(ctx, table) === "contacts") return createContact(ctx, tables, table, tableIdOrKey, input, options);
     if (!isEvents(ctx, table) || !usesLayer(tables) || !takesNewEvents(tables)) return gate.create(ctx, tableIdOrKey, input, options);
-    const rec = recordsOf(ctx, tables);
-    const there = await calendarLayer(ctx, tables).makeThere(byKey(table, input));
-    if (there?.notify) stopped(there);
-    const record = await gate.create(ctx, tableIdOrKey, input, options);
-    if (there) {
-      const link = { event: record.id, calendar: there.calendar.id, external_id: there.externalId, version: there.version, all_day: false };
-      await rec("create", "calendar_events", link);
+    await mayChange(ctx, tableIdOrKey);
+    const values = checkedNew(table, input);
+    const layer = calendarLayer(ctx, tables);
+    const calendar = await layer.newEventsCalendar(values);
+    if (!calendar) return gate.create(ctx, tableIdOrKey, input, options);
+    return holding(ctx, "calendars", calendar, calendarWords(calendar), async () => {
+      const there = await layer.makeThere(values, calendar);
+      if (there?.notify) stopped(there);
+      const record = await gate.create(ctx, tableIdOrKey, input, options);
+      const link = { event: record.id, calendar: calendar.id, external_id: there.externalId, version: there.version, all_day: false };
+      await recordsOf(ctx, tables)("create", "calendar_events", link);
+      return record;
+    });
+  }
+
+  /**
+   * A new record's values by key, held to the gate's own checks of them (each value's type, the required fields) before
+   * anything goes to a calendar or book: a moment that isn't one is the gate's 400, never sent there.
+   */
+  const checkedNew = (table, input) => byKey(table, cleanRecord(table, input, { creating: true }));
+
+  /**
+   * Work on a calendar or book while holding its link's lease (D-15, layerSchedule.js): no sync reads it meanwhile, so
+   * none brings in what the work makes there before its link here exists. Held by a sync, refused in words.
+   */
+  async function holding(ctx, kind, owner, name, work) {
+    const release = await schedule().forHome(homeIdOf(ctx.options), kind).lease(owner.id);
+    if (!release) throw new GateError(409, `${capitalised(name)} is being brought up to date: try again in a moment.`, { code: "apps_layer_busy" });
+    try {
+      return await work();
+    } finally {
+      await release();
     }
-    return record;
   }
 
   /** A new contact, made in the address book chosen for new contacts first when there is one, then here, its source kept. */
   async function createContact(ctx, tables, table, tableIdOrKey, input, options) {
     const usesBooks = hasTables(tables, ["contact_sources", "address_books"]) && takesNew(tables, "address_books", "new_contacts");
     if (!usesBooks) return gate.create(ctx, tableIdOrKey, input, options);
-    const values = byKey(table, input);
-    const there = await contactsLayer(ctx, tables).makeThere(only(values, layerTableOf(table.key).managed));
-    if (there?.notify) stopped(there);
-    const record = await gate.create(ctx, tableIdOrKey, input, options);
-    const source = there && { contact: record.id, address_book: there.book.id, external_id: there.externalId, version: there.version };
-    if (!source) return record;
-    const rec = recordsOf(ctx, tables);
-    await rec("create", "contact_sources", source);
-    await rec("update", "contacts", String(record.id), { comes_from: sourceWords(there.book) });
-    return gate.get(ctx, tableIdOrKey, String(record.id));
+    await mayChange(ctx, tableIdOrKey);
+    const values = checkedNew(table, input);
+    const layer = contactsLayer(ctx, tables);
+    const book = await layer.newContactsBook();
+    if (!book) return gate.create(ctx, tableIdOrKey, input, options);
+    return holding(ctx, "address_books", book, bookWords(book), async () => {
+      const there = await layer.makeThere(only(values, layerTableOf(table.key).managed), book);
+      if (there?.notify) stopped(there);
+      const record = await gate.create(ctx, tableIdOrKey, input, options);
+      const rec = recordsOf(ctx, tables);
+      await rec("create", "contact_sources", { contact: record.id, address_book: book.id, external_id: there.externalId, version: there.version });
+      await rec("update", "contacts", String(record.id), { comes_from: sourceWords(book) });
+      return gate.get(ctx, tableIdOrKey, String(record.id));
+    });
   }
 
   async function markObsolete(ctx, tableIdOrKey, id, options) {

@@ -51,6 +51,16 @@ const listedIdOf = (calendar) => (READ_ONLY.includes(calendar.provider) && /^htt
  * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
  */
 export const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
+/** What an unlinked calendar or address book is kept as: the home's own, its account and id kept. */
+export const UNLINKED = "This app";
+/**
+ * The read of the calendar or book a link takes up: the one linked to that provider's account and id, or the one that was
+ * and was unlinked, whose events' or contacts' links then count again, so linking again never brings in a second copy.
+ */
+export const takenUp = Object.freeze({
+  where: "=provider == params.provider && account == params.account && external_id == params.id"
+    + " || provider == params.unlinked && account == params.account && external_id == params.id"
+});
 /** The most rows one read answers (a script's records.list, and the layer's own reads, layerAccess.js). */
 const PAGE = 100;
 
@@ -71,6 +81,15 @@ export async function everyRow(rec, table, query) {
 }
 
 const DAY_MS = 86400000;
+/** What a whole read leaves as the version of each link it hasn't read again yet: no provider's version is ever this. */
+export const UNSEEN = "(not read again yet)";
+/**
+ * The days a provider's whole read covers, from the moment it ends (googleApps.js reads from 30 days back with no end;
+ * microsoftApps.js from 30 back to 730 ahead), each kept well inside its end: a linked event starting within them that
+ * the whole read didn't bring is gone there. A provider not named keeps its own way (CalDAV's and a feed's series are
+ * closed by the span they were read for, closeSeries).
+ */
+const WHOLE_READ = Object.freeze({ Google: Object.freeze({ back: 29, ahead: null }), Outlook: Object.freeze({ back: 29, ahead: 700 }) });
 const HOUR_MS = 3600000;
 const midday = (day) => `${day}T12:00:00.000Z`;
 const dayBefore = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
@@ -254,7 +273,55 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * carries on. Answers `{ changed, done, total }`, or with `problem` when the provider refused, which the calendar keeps.
    */
   async function sync(calendarId, { pages = 4, pageSize = 50 } = {}) {
-    // Its row first, so a second sync of it at the same moment waits for this one and reads the links it made.
+    // One sync of a calendar at a time, whatever asks it and on whichever server (D-15): its link's lease, let go of at
+    // the end. One finding it held reads nothing and changes nothing (`busy`): the other is reading it.
+    const release = await schedule.lease(String(calendarId));
+    if (!release) {
+      const held = await rec("get", "calendars", calendarId);
+      return { changed: 0, done: false, total: Number(held?.events_in || 0), busy: true };
+    }
+    try {
+      return await syncHeld(calendarId, { pages, pageSize });
+    } finally {
+      await release();
+    }
+  }
+
+  /**
+   * Before a whole read, each linked event of a provider whose whole read covers known days is marked as not read again
+   * yet (UNSEEN): the read gives each it brings its version again, so the ones still marked when it ends are gone there.
+   */
+  async function markUnseen(calendar) {
+    if (!WHOLE_READ[calendar.provider]) return;
+    const links = await everyRow(rec, "calendar_events", { where: "=calendar == params.calendar && external_id != params.none", params: { calendar: calendar.id, none: "" } });
+    if (links.length) await inChunks("updateMany", "calendar_events", links.map((link) => ({ id: link.id, values: { version: UNSEEN } })));
+  }
+
+  /**
+   * A whole read ended: each linked event it didn't bring again, starting within the days it covers, is cancelled here
+   * and no longer linked (an event deleted there while its place was forgotten, or while it was unlinked). Reads its
+   * marked links and their events a hundred at a time, and writes them together. Answers how many.
+   */
+  async function closeUnseen(calendar) {
+    const covered = WHOLE_READ[calendar.provider];
+    if (!covered) return 0;
+    const linked = await everyRow(rec, "calendar_events", { where: "=calendar == params.calendar && version == params.unseen", params: { calendar: calendar.id, unseen: UNSEEN } });
+    const startsOf = new Map();
+    for (let start = 0; start < linked.length; start += PAGE) {
+      const shown = await rec("list", "events", { where: "=id in params.ids", params: { ids: linked.slice(start, start + PAGE).map((link) => link.event) }, limit: PAGE });
+      for (const event of shown) startsOf.set(String(event.id), Date.parse(event.starts));
+    }
+    const from = now().getTime() - covered.back * DAY_MS;
+    const to = covered.ahead === null ? Infinity : now().getTime() + covered.ahead * DAY_MS;
+    const gone = linked.filter((link) => startsOf.get(String(link.event)) >= from && startsOf.get(String(link.event)) <= to);
+    if (!gone.length) return 0;
+    await inChunks("updateMany", "events", gone.map((link) => ({ id: link.event, values: { status: "Cancelled" } })));
+    await inChunks("updateMany", "calendar_events", gone.map((link) => ({ id: link.id, values: { external_id: "", changed_here: false } })));
+    return gone.length;
+  }
+
+  async function syncHeld(calendarId, { pages, pageSize }) {
+    // Its row first, so a second sync of it in a run at the same moment waits for this one and reads the links it made.
     await rec("update", "calendars", calendarId, { sync_started: now().toISOString() });
     const calendar = await rec("get", "calendars", calendarId);
     if (!calendar || !LINKED.includes(calendar.provider)) return { changed: 0, done: true, total: 0, unlinked: true };
@@ -265,6 +332,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     // changes adds the events new here and takes off the ones cancelled, so a change or a read again counts none twice.
     let count = !cursor && !page ? 0 : Number(calendar.events_in || 0);
     const total = () => count;
+    if (!cursor && !page) await markUnseen(calendar);
     const changes = () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
@@ -272,6 +340,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         cursor = "";
         page = "";
         count = 0;
+        await markUnseen(calendar);
         answer = await changes();
       }
       if (!answer || answer.error) {
@@ -283,6 +352,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
+        // A whole read ended (no place to read the changes from): what it didn't bring again is gone there.
+        if (!cursor) changed += await closeUnseen(calendar);
         await rec("update", "calendars", calendar.id, { cursor: answer.syncToken || cursor, page_cursor: "", events_in: total(), synced: now().toISOString(), problem: "" });
         return { changed, done: true, total: total() };
       }
@@ -330,11 +401,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * @param {{ provider: string, account: string, externalId: string, name: string, colour?: string, linkedBy?: string }} chosen
    */
   async function link({ provider, account, externalId, name, colour = "", linkedBy = "" }) {
-    const [known] = await rec("list", "calendars", {
-      where: "=provider == params.provider && account == params.account && external_id == params.id",
-      params: { provider, account, id: externalId },
-      limit: 1
-    });
+    const [known] = await rec("list", "calendars", { ...takenUp, params: { provider, account, id: externalId, unlinked: UNLINKED }, limit: 1 });
     const values = { name, provider, account, external_id: externalId, colour, cursor: "", page_cursor: "", events_in: 0, problem: "", ...(linkedBy ? { linked_by: linkedBy } : {}) };
     const id = known ? known.id : (await rec("create", "calendars", values)).id;
     if (known) await rec("update", "calendars", id, values);
@@ -353,7 +420,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     if (!calendar) return false;
     await stopListening(calendar);
     await schedule.forget(calendar.id);
-    await rec("update", "calendars", calendar.id, { provider: "This app", cursor: "", page_cursor: "", channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
+    await rec("update", "calendars", calendar.id, { provider: UNLINKED, cursor: "", page_cursor: "", channel_id: "", channel_resource: "", channel_ends: null, live_problem: "" });
     return true;
   }
 
@@ -399,11 +466,14 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
       const failed = answer?.error ? `: ${why(answer)}` : "";
       const refused = refusalWords(answer, calendarWords(calendar), `didn't take the change, so nothing changed${failed}.`, "nothing has changed here yet: it shows here once it has it");
       if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
-      // The version the provider keeps, so this change coming back changes nothing (D-215).
+      // Here, then the version the provider keeps, so this change coming back changes nothing (D-215); refused here (an
+      // app's rule), the version stays the one this event has, and the next sync brings the provider's change in.
+      await rec("update", "events", eventId, values);
       const version = String(answer.result?.etag || answer.result?.updated || link.version || "");
       await rec("update", "calendar_events", link.id, { version, changed_here: true });
+    } else {
+      await rec("update", "events", eventId, values);
     }
-    await rec("update", "events", eventId, values);
     return { notify: linked ? `Changed here and in ${calendarWords(linked.calendar)}.` : "Changed.", changed: true };
   }
 
@@ -413,10 +483,9 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
    * linked calendar takes new events (the event stays the home's own). An all-day one, or one without a start, stays here.
    * @param {{ title?: string, starts?: string, ends?: string, notes?: string }} values
    */
-  async function makeThere(values) {
-    if (!values.starts) return null;
-    const [calendar] = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 1 });
-    if (!calendar || !LINKED.includes(calendar.provider)) return null;
+  async function makeThere(values, chosen = undefined) {
+    const calendar = chosen === undefined ? await newEventsCalendar(values) : chosen;
+    if (!calendar) return null;
     const starts = utc(values.starts);
     const ends = values.ends ? utc(values.ends) : utc(Date.parse(values.starts) + HOUR_MS);
     const answer = await ask(calendar, "add_calendar_event", {
@@ -430,6 +499,13 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     const refused = refusalWords(answer, calendarWords(calendar), `didn't take the new event, so nothing was added${failed}.`, "nothing has been added yet: it shows here once it has it");
     if (refused) return { notify: refused, waiting: answer?.status === "waiting_for_approval" };
     return { calendar, externalId: String(answer.result?.id || ""), version: String(answer.result?.etag || "") };
+  }
+
+  /** The linked calendar a new event (`values`, by key) goes to first, or null: none chosen, or the event has no start. */
+  async function newEventsCalendar(values) {
+    if (!values.starts) return null;
+    const [calendar] = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 1 });
+    return calendar && LINKED.includes(calendar.provider) ? calendar : null;
   }
 
   /** The linked calendar new events go to (one for the home), or none when `calendarId` is empty. */
@@ -562,6 +638,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     keepCurrent,
     catchUp,
     makeThere,
+    newEventsCalendar,
     chooseNewEvents,
     sync,
     listen,

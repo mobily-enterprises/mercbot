@@ -127,6 +127,21 @@ describe("a form's own name for a field", () => {
   });
 });
 
+// A file chosen for a new record goes on once the record is made, but its buttons' formulas see it at once, by its name, so
+// a button can wait for one (Study's Add my picture: `=!form.valid || form.picture == ""`); none chosen, it is empty.
+describe("a form adding a record with a file to choose", () => {
+  it("lets its buttons' formulas see the chosen file by its name, and empty before one is chosen or once it's put aside", async () => {
+    const node = { type: "form", table: "graphics", fields: ["title", "picture"], buttons: [{ type: "button", label: "Add" }] };
+    const { setup } = await rendered(AppForm, { node, path: "content/0" }, undefined, { provide: { [APP_SCREEN_KEY]: { ...runtime, filesOnNew: true } } });
+    const picture = () => setup.buttonScope.values.form.picture;
+    expect(picture()).toBe("");
+    calls.fileFields.picture["onUpdate:chosen"]({ name: "sprout.png" });
+    expect(picture()).toBe("sprout.png");
+    calls.fileFields.picture["onUpdate:chosen"](null);
+    expect(picture()).toBe("");
+  });
+});
+
 // A form adding a record makes it first and puts its file on after (D-130): meanwhile its buttons wait and its field
 // still shows the file going up, so pressing again can't add a second record without its file.
 describe("a form adding a record with a file", () => {

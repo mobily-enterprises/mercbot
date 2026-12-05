@@ -47,7 +47,8 @@ describe("a Vault card", () => {
     expect(pills((await card(body, true)).html)).toEqual(["Add"]);
     const member = await card(body);
     expect(pills(member.html)).toEqual([]);
-    expect(member.text).toContain("Only owners and admins can change this.");
+    expect(member.text).toContain("Only owners and admins can add it to the Vault.");
+    expect(member.text).not.toContain("change this");
   });
 
   it("links to Settings → Vault in one line", async () => {

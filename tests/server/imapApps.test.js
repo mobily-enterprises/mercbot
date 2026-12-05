@@ -166,10 +166,34 @@ test("an HTML email's words are read in one pass: a crafted one never stalls the
   mailbox.put("INBOX", { subject: "News", html: "<p>Hello <b>there</b></p><style>p { color: red }</style><script>alert(1)</script><p>&nbsp;Pat</p>" });
   mailbox.put("INBOX", { subject: "Crafted", html: `${"<style".repeat(40000)}<p>end</p>` });
   assert.equal((await email.readEmail(key, "1@INBOX")).text, "Hello there Pat");
-  const started = performance.now();
-  await email.readEmail(key, "2@INBOX");
-  assert.ok(performance.now() - started < 1000, "a quarter of a megabyte of unclosed tags is read at once");
+  // One pass, counted rather than timed: the characters looked at while reading it are a few times its length, never a
+  // search of the rest of the text for each of its forty thousand tags.
+  const crafted = `${"<style>a".repeat(40000)}<p>end</p>`;
+  mailbox.put("INBOX", { subject: "Unclosed", html: crafted });
+  const looked = await charactersLookedAt(() => email.readEmail(key, "3@INBOX"));
+  assert.ok(looked < 4 * crafted.length, `${looked} characters looked at for ${crafted.length}`);
 });
+
+/**
+ * How many characters `work` looks at with String's indexOf (a reader's every search): from where each search starts to
+ * where it finds its text, or to the end. A reader that searched the rest of a text again for each tag looks at the text's
+ * length once a tag.
+ */
+async function charactersLookedAt(work) {
+  const indexOf = String.prototype.indexOf;
+  let looked = 0;
+  String.prototype.indexOf = function counted(search, from = 0) {
+    const found = indexOf.call(this, search, from);
+    looked += Math.max(0, (found < 0 ? this.length : found + String(search).length) - Math.max(0, from));
+    return found;
+  };
+  try {
+    await work();
+  } finally {
+      String.prototype.indexOf = indexOf;
+  }
+  return looked;
+}
 
 test("an account with a name sends and drafts as the name beside its address; the server is told the address alone", async () => {
   const { key, mailbox } = account({ name: "Pat Smith" });

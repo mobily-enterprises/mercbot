@@ -29,26 +29,33 @@ const toWatch = (record) => ({ id: String(record.id), accountId: String(record.a
  * @param {object} dependencies.watches the connector_watches handle
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(reason: string) => object} dependencies.systemContext the feature's
+ * @param {Pick<import("./types.js").Accounts, "withLockedAccount">} dependencies.accounts whose row lock keeps an account's
+ *   watches to MOST when several are asked for at once
  */
-export function createConnectorWatches({ watches, notices, systemContext }) {
+export function createConnectorWatches({ watches, notices, systemContext, accounts }) {
   const anyHome = (options = {}) => ({ ...passedOn(options), context: systemContext("apply and end what people asked an account's event stream to watch, in every home") });
   const told = (accountId) => notices.publish(WATCHES_CHANGED, String(accountId), {}).catch((error) =>
     console.warn(`Telling the servers of account ${accountId}'s changed watches failed; its stream applies them when it next opens: ${error?.message || error}`));
 
   /**
    * Keeps a watch of an account the call reaches (`account`, a scoped read's): the app's watch input as the bot gave it.
-   * Answers the watch; 409 when the account keeps as many as it may.
+   * Answers the watch; 409 when the account keeps as many as it may. The count and the new row are taken under the
+   * account's row lock, so of several asked for at once only those within MOST are kept.
    */
   async function add(account, input, options) {
-    const [row] = await watches.aggregate({ measures: { kept: { count: "*" } }, filters: { accountId: account.id } }, passedOn(options));
-    if (Number(row?.kept) >= MOST) {
-      throw new IntegrationsError(409, `That account already keeps ${MOST} watches: end one first.`, { code: "integrations_watches_full", params: { most: MOST } });
-    }
     const given = input && typeof input === "object" && !Array.isArray(input) ? input : {};
     if (JSON.stringify(given).length > INPUT_CHARS) {
       throw new IntegrationsError(400, "That watch says too much.", { code: "integrations_watch_too_long" });
     }
-    const [made] = await watches.createMany([{ accountId: account.id, input: given }], { ...passedOn(options), returning: "records" });
+    const made = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
+      if (!locked) throw new IntegrationsError(404, "Account not found.", { code: "integrations_account_not_found" });
+      const [row] = await watches.aggregate({ measures: { kept: { count: "*" } }, filters: { accountId: account.id } }, passedOn(txOptions));
+      if (Number(row?.kept) >= MOST) {
+        throw new IntegrationsError(409, `That account already keeps ${MOST} watches: end one first.`, { code: "integrations_watches_full", params: { most: MOST } });
+      }
+      const [kept] = await watches.createMany([{ accountId: account.id, input: given }], { ...passedOn(txOptions), returning: "records" });
+      return kept;
+    });
     await told(account.id);
     return toWatch(made);
   }

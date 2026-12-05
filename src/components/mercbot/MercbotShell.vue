@@ -25,7 +25,7 @@ import { chatsApi } from "./chatsApi.js";
 import { followOpenChat } from "./chatPlace.js";
 import { composerPlaceholder } from "./composerPlaceholder.js";
 import { currentHome } from "./homeApi.js";
-import { onPhoneShortcut, showHomeShortcuts } from "./phoneShortcuts.js";
+import { showHomeShortcuts } from "./phoneShortcuts.js";
 import { showWidgetSummary, widgetSummary } from "./phoneWidget.js";
 import { runsInNativeApp } from "./nativeApp.js";
 import { followChatWork } from "./phoneActivities.js";
@@ -137,12 +137,11 @@ onBeforeUnmount(() => {
   window.removeEventListener("offline", followConnection);
 });
 
-// Inside a phone app, its shortcuts open the home the person is in, its Files and its Apps (phoneShortcuts.js); a tapped
-// one opens its page here. On the web there are none.
+// Inside a phone app, its shortcuts open the home the person is in, its Files and its Apps (phoneShortcuts.js). A tapped
+// one is opened by JSKIT's mobile runtime, which listens from the app's start: the shell listening too would open its
+// page twice. On the web there are none.
 const homeSlug = computed(() => String(route.params.workspaceSlug || currentHome() || ""));
 watch(homeSlug, (slug) => showHomeShortcuts(slug).catch(() => {}), { immediate: true });
-const stopShortcuts = onPhoneShortcut((path) => router.push(path));
-onBeforeUnmount(stopShortcuts);
 // And its home-screen widget shows what waits in this home (phoneWidget.js): written when the chats' news changes.
 // Only inside a phone app: the web has no widget, so it never reads the chats for one.
 const widgetHome = () => ({ slug: homeSlug.value, homeName: homeName.value, chats: chats.value });

@@ -1,3 +1,4 @@
+import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { ConnectionError } from "./oauth.js";
 
 // Apps connected with API credentials an admin makes in the app (D-93), beside the sign-ins of oauth.js and the general
@@ -81,27 +82,43 @@ export function credentialsMissing(kind) {
 
 /** How many tests of typed credentials one account may make, and in how long (a test signs in for real). */
 const TESTS = Object.freeze({ most: 5, minutes: 10 });
-const testsMade = new Map();
+
+/** The search entries credential_tests' owns entry adds: `testedBefore`, the tests made before a time. */
+export const CREDENTIAL_TEST_FILTERS = Object.freeze({
+  testedBefore: { type: "dateTime", actualField: "tested_at", filterOperator: "<" }
+});
 
 /**
  * A test of typed credentials for an account its caller may change (the Test button, plan item 14): the kind's own
- * test, step by step, with nothing saved. At most TESTS.most an account in TESTS.minutes on this server, as a test
- * signs in to the person's servers and could be used to try passwords.
- * @param {{ accounts: { manageableAccount: Function }, pluginOf: (id: string) => object, credentialKinds: Record<string, object> }} parts
+ * test, step by step, with nothing saved. At most TESTS.most an account in TESTS.minutes, counted in credential_tests for
+ * every server alike (D-15), as a test signs in to the person's servers and could be used to try passwords: the count
+ * is taken under the account's row lock, so two tests at once never both take the last one, and the account's tests
+ * older than the window go as it's taken.
+ * @param {{ accounts: { manageableAccount: Function, withLockedAccount: Function }, pluginOf: (id: string) => object,
+ *   credentialKinds: Record<string, object>, tests: any }} parts `tests`: the credential_tests handle
  * @param {string} accountId
  * @param {Record<string, unknown>} body the form's values
  * @param {object} options
  */
-export async function testCredentials({ accounts, pluginOf, credentialKinds }, accountId, body, options) {
+export async function testCredentials({ accounts, pluginOf, credentialKinds, tests }, accountId, body, options) {
   const account = await accounts.manageableAccount(accountId, options);
   const plugin = pluginOf(account.pluginId);
   const kind = credentialKind(plugin, credentialKinds);
   if (!kind.test) throw new ConnectionError(409, `${plugin.name} has no test: save the credentials to check them.`, { code: "integrations_credentials_untestable" });
-  const since = Date.now() - TESTS.minutes * 60000;
-  const recent = (testsMade.get(account.id) || []).filter((at) => at > since);
-  if (recent.length >= TESTS.most) {
+  const values = kind.normalize(credentialValues(plugin, body));
+  const since = new Date(Date.now() - TESTS.minutes * 60000).toISOString();
+  const taken = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
+    if (!locked) return null;
+    const own = { ...passedOn(txOptions), returning: "none" };
+    await tests.deleteWhere({ accountId: account.id, testedBefore: since }, own);
+    const [row] = await tests.aggregate({ measures: { made: { count: "*" } }, filters: { accountId: account.id } }, passedOn(txOptions));
+    if (Number(row?.made) >= TESTS.most) return false;
+    await tests.createMany([{ accountId: account.id }], own);
+    return true;
+  });
+  if (taken === null) throw new ConnectionError(404, "Account not found.", { code: "integrations_account_not_found" });
+  if (!taken) {
     throw new ConnectionError(429, `That's ${TESTS.most} tests in ${TESTS.minutes} minutes: wait a few minutes before testing again.`, { code: "integrations_credentials_tests_limit" });
   }
-  testsMade.set(account.id, [...recent, Date.now()]);
-  return kind.test(kind.normalize(credentialValues(plugin, body)));
+  return kind.test(values);
 }

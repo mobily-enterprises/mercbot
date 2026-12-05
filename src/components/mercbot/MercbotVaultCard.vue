@@ -107,7 +107,8 @@ function openVault() {
     </div>
     <MercbotVaultShown v-if="shown && values" :item="item" :values="values" />
     <p v-if="item && showProblem.id === item.id" class="mb-vault-card__detail mb-vault-card__detail--error" role="alert">{{ showProblem.text }}</p>
-    <p v-if="!manages && (asking || state === 'ready')" class="mb-vault-card__note">Only owners and admins can change this.</p>
+    <p v-if="!manages && asking" class="mb-vault-card__note">Only owners and admins can add it to the Vault.</p>
+    <p v-else-if="!manages && state === 'ready'" class="mb-vault-card__note">Only owners and admins can change this.</p>
     <p class="mb-vault-card__note">All items: <a href="?settings=vault" class="mb-vault-card__link" @click.prevent="openVault">Settings → Vault</a></p>
     <MercbotVaultItemDialog
       v-model="dialog"

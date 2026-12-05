@@ -4,6 +4,8 @@ import { bareMount } from "./bareMount.js";
 // Settings → Vault → Import from a CSV file: the rows shown and imported are always those of the file chosen last. A
 // file is read in the browser, so a large one chosen first may finish reading after a small one chosen next; its rows
 // are dropped. The reading is a stand-in that finishes when the test says.
+// The window is a computer's (usePhone.js reads it from Vuetify, which a bare mount has none of).
+vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
 const reading = vi.hoisted(() => new Map());
 vi.mock("../../src/components/mercbot/vaultImport.js", async (importOriginal) => ({
   ...(await importOriginal()),

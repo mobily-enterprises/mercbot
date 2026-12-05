@@ -62,12 +62,13 @@ test("a shared table made before gains a choice the catalog added, keeping its o
   const { registry, gate, ctx, person, catalog, home } = await setup(context, "apps-catalog-choices");
   // As a home had it before CalDAV and calendar feeds joined the calendar layer, with a choice of its own.
   await registry.createTable(person, { key: "calendars", fields: [{ key: "name", type: "text", required: true }, { key: "provider", type: "choice", choices: ["This app", "Google", "Outlook", "Paper"] }] }, home.options);
-  const family = await gate.create(ctx, "calendars", { name: "Family", provider: "Google" });
+  // Linked calendars, made as the layer, whose alone what links a calendar is (D-252).
+  const family = await gate.create({ ...ctx, layer: true }, "calendars", { name: "Family", provider: "Google" });
   const { table } = await catalog.ensureTable(ctx, "calendars");
   const provider = table.fields.find((field) => field.key === "provider");
   assert.deepEqual(provider.options.choices, ["This app", "Google", "Outlook", "Paper", "CalDAV", "Calendar feed"]);
   assert.equal((await gate.get(ctx, "calendars", family.id))[provider.id], "Google");
-  const work = await gate.create(ctx, "calendars", { name: "Work", provider: "CalDAV" });
+  const work = await gate.create({ ...ctx, layer: true }, "calendars", { name: "Work", provider: "CalDAV" });
   assert.equal((await gate.get(ctx, "calendars", work.id))[provider.id], "CalDAV");
 
   // Asked again, nothing changes; a field that isn't a choice takes none.
@@ -76,6 +77,12 @@ test("a shared table made before gains a choice the catalog added, keeping its o
   assert.deepEqual(again.options.choices, ["This app", "Google", "Outlook", "Paper", "CalDAV", "Calendar feed"]);
   const name = table.fields.find((field) => field.key === "name");
   await assert.rejects(registry.addChoices(person, name.id, ["X"], home.options), { code: "apps_field_not_choice" });
+  // A tags field with no list of its own takes any tag: given choices, it still does, so no record's tag stops being one.
+  const labels = await registry.addField(person, "calendars", { key: "labels", type: "tags" }, home.options);
+  await gate.create(ctx, "calendars", { name: "Club", labels: ["swimming"] });
+  assert.equal((await registry.addChoices(person, labels.id, ["work"], home.options)).options.choices, undefined);
+  const club = await gate.create(ctx, "calendars", { name: "Club 2", labels: ["swimming"] });
+  assert.deepEqual((await gate.get(ctx, "calendars", club.id))[labels.id], ["swimming"]);
 });
 
 test("an extension holds one row per record of its base, made once, and never takes a shared table's name", async (context) => {

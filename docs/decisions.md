@@ -3650,6 +3650,9 @@ bots work on the brief alone. A person's saved skills are theirs per home; the a
 When the Builder changes, the new one joins every app chat and the old one stays until removed. Template files carry no
 `changes` entry for this: no bot predates it.
 
+*Amended 2026-12-05 by D-263 (the review): a Vault card is the one card not answered only by the person whose message
+started the turn: any of the home's owners or admins who can open the chat may press its Add.*
+
 ## D-113 — Bots remember their public chats; private chats are one-way glass (2026-11-22)
 
 *Phase B2 of the rebuild, on D-112. It records the owner's D9 and D10 and the prompt's layout, and completes D-112's
@@ -4554,6 +4557,14 @@ zone writes its audit row first, which names the home, before it locks the home'
 `tests/server/appsHoldHome.integration.test.js`, `tests/server/appsHomeLockOrder.integration.test.js` and
 `tests/server/appsHoldHomeSettings.integration.test.js`, each stopping the operation part way and deleting the home then
 (`tests/support/homeDelete.mjs`).*
+
+*Amended 2026-12-05 (the review): the registry's own changes take the home first too. `addChoices`, `renameField`,
+`changeChecks` and `chooseAccess` write their audit row, which names the home, before they change a field's or a
+table's row (`registry.js` `audit`), so a delete of the home started meanwhile goes through and the change finds the
+home gone, where it deadlocked; and changing a calculated field's formula, whose check locks its table's row, holds the
+home first (`changeFormula`). `holdHomeOf` moved from `apps.js` to `registry.js`, which takes the homes repository.
+`addChoices` leaves a tags field with no list of its own as it is (a list would take the other tags away). Tests:
+`tests/server/appsRegistryHoldHome.integration.test.js`, each operation stopped part way and the home deleted then.*
 
 ## D-131 — A server starts in a role: web, or computers (2026-11-24)
 
@@ -8806,6 +8817,13 @@ sync on an in-memory home, its token check and renewal each seen failing when sw
 token syncs nothing; only an open Outlook address echoes Microsoft's check) and `appsMemberRoutes.test.js` (the route
 answers the check as text/plain). The ready-made Calendars picker and the Calendar app on the layer follow.
 
+*Amended 2026-12-05 (the review): Microsoft's address check is proved on its own by
+`appsWebhooks.integration.test.js` ("Microsoft's check has its code back only from an open Outlook calendar address, and
+is never recorded"): only an open `calendar_outlook` address echoes the code, as it came, up to 1,024 characters;
+another kind of address, a wrong seal, a closed address, or an empty or longer code is refused, and nothing is recorded.
+The Calendar app's `take_notices` and `catch_up` jobs no longer exist (D-254, amended 2026-12-05); the scripts'
+`calendars.takeNotices` and `catchUp` remain for an app that keeps its own.*
+
 ## D-247 — A Study lesson holds several pictures, each about one idea, shown after its text with its caption (2026-12-03)
 *Amends D-245 and D-163. The owner, 3 Dec 2026: "you can have MULTIPLE images in the lessons, and they can be part of the
 lesson to show things and learn." A lesson held one picture, a 56px circle beside its title.*
@@ -8926,6 +8944,10 @@ changes and removes in Google or Outlook first, refuses other changes, takes not
 the catalogue's checks of every script's tests, `calendarSync.test.js` (problems kept apart; 2 notices' channels as 60 in
 one read) and `appsCalendarSync.integration.test.js` (two syncs at once link each event once), each seen failing first.
 
+*Amended 2026-12-05 by D-254's amendment of the same day (the review): the Calendar app has no `take_notices` or
+`catch_up` job any more. The platform's schedule keeps every linked calendar current, including those this decision's
+upgrade moved over.*
+
 ## D-251 — A page reaches its server through JSKIT's http-web (2026-12-04)
 *JSKIT 0.2.153's rules (`no-raw-network`, `no-server-path-string`, `server-path-binding`, `no-service-worker`): inside a
 phone app a page comes from the app, not the server, so the browser's own network objects and server paths as they are
@@ -8942,6 +8964,12 @@ reach nothing.*
   uploads do), noVNC's socket (it drives the socket itself from its first moment, with the computer's one-use ticket and
   the "binary" subprotocol), the service worker's and offline page's own fetches (plain files the server serves), and
   registering the service worker for web push and the offline page.
+
+*Amended 2026-12-05 (the review): **pictures, sounds and download links inside a phone app** go through
+`serverAddress()` (`src/components/mercbot/serverAddress.js`): on the web the path itself (`serverUrl`), inside an app
+http-web's `signedUrl`, which lasts 5 minutes. It is "" until the first link comes, and a screen draws the picture, or
+offers Download, only once it has; after 4 minutes the link goes stale and the next read asks for a new one while the
+old one keeps showing, and a link nothing read again is dropped at 5 minutes, so a picture on show never goes blank.*
 
 ## D-252 — Layer tables: the home's events and contacts are kept by their layer, and its fields are locked (2026-12-04)
 *The owner, 4 Dec 2026: "we create a way so that the layers *automatically* sync up with a table... an app should 'know'
@@ -8975,6 +9003,21 @@ database: a kept field can't be removed or renamed, its label can change; a link
 by update, updateMany, put away and putting away many, its notes and the home's own contact changed freely; the lock
 first seen letting a change through when it misread a link) and `appsCalendarTemplate.integration.test.js` (a person's
 and a bot's change to a linked event refused by the platform, after the app's rule went).
+
+*Amended 2026-12-05 (the review, the person's standing rule, recommended answers):*
+- *A kept field takes **no checks of its own** (required, pattern, min/max, unique), which would refuse what its provider
+  sends and stop the sync: `changeChecks` refuses them (`keepLayerField`, 409 `apps_field_layer_kept`, "… takes no checks
+  of its own"), before a unique check counts anything. Its label still changes.*
+- ***What links a calendar or book is the layer's alone**: a linked calendar's or address book's provider, account, id
+  there and who linked it, and the `calendar_events` and `contact_sources` rows tying a record to a linked one, are made,
+  changed and put away only by the layer (`layerLocks.js` `checkLinking`, `created`; 409 `apps_layer_locked`). Who linked
+  is the person the layer acts as, so anyone else setting it would act as them. A practice copy's rows stay free.*
+- ***The lock covers what save rules fill in**: a single update checks the kept fields after the table's save rules run,
+  as updateMany and a bot's bulk change do, so a rule can't fill in a kept field on a linked record. A member gets the
+  lock's refusal, not a 403, and the lock reads the record's links past the table-access fence, within the home.*
+
+Tests: `appsLayerLockRules.integration.test.js` (checks refused on a kept field; a rule's value refused),
+`appsContactsLayer.integration.test.js` (a linked address book's link fields refused to anyone but the layer).
 
 ## D-253 — Write-through: a linked event changed anywhere changes in its calendar first (2026-12-04)
 *Amends D-252's lock for events. The owner, 4 Dec 2026: "MAYBE we should have a system even that will automatically map
@@ -9056,6 +9099,35 @@ holds, never a change counted twice; a linked calendar or book keeps working aft
 apps (matched by the account's address). Proved by `appsLayerSchedule.integration.test.js`, `calendarSync.test.js`,
 `contactsSync.test.js`, `connectedAccountNames.test.js` and `layerLinksDue.integration.test.js` (the schedule's claim by
 its index at 5,000 links).*
+
+*Amended 2026-12-05 (the review, the person's standing rule, recommended answers):*
+- ***A new link's first turn is 15 minutes on** (`layerSchedule.js` `note`), not now: the link has just read it, maybe in
+  a run whose transaction hasn't ended, and another server's loop finding it then would see no linked calendar or book
+  and take it off the schedule.*
+- ***The schedule adopts links it wasn't keeping.** The only linked rows the layer didn't make are the calendars the old
+  Calendar app's update (`calendar-layer`) copies into the home's shared calendars. A new list, `layer_homes`
+  (`20270108120000_layer_homes.cjs`, add-only, filled once with every home holding old or shared calendars or address
+  books), is looked at by the background loop, a few homes a look, each claimed with SKIP LOCKED and looked at again in
+  an hour (`adoptDue`); each linked calendar or book not on the schedule is put on with its turn now, and a home with no
+  old Calendar left leaves the list. A copied calendar, which names no one who linked it, is kept as the home's owner,
+  since everything linked is the home's.*
+- ***Calendar has no jobs of its own** keeping its calendars current: `take_notices` and `catch_up` go from its
+  template (the platform takes notices and keeps every linked calendar current), and an update from a template now takes
+  away the scripts the template dropped, as the template's, so the app isn't made a fork (D-141); a forked app keeps
+  them. So the old Calendar's own sync jobs no longer run beside the platform's. D-250 says so.*
+- ***One sync of a link at a time**: every sync of a calendar or book (the schedule's turn, a part's Sync, an app's
+  button, a bot's link), on any server, first claims the link's lease (`layer_links.lease_until`, `lease_token`,
+  `20270107120000_layer_links_lease.cjs`), and one finding it held reads nothing and answers `busy`. A lease ends by
+  itself, so a server that stopped mid-sync holds nothing for long (D-15).*
+- ***The background loop's two parts are separate** (`appsRuntime.js` `runDue`): the scripts' due jobs and the layers'
+  schedule each run whatever the other did, so a script job that keeps failing can't stop calendars and address books
+  syncing in every home. A script's `layers.refresh` refuses a visitor.*
+
+Tests: `layerLinksDue.integration.test.js` (the first turn 15 minutes on), `appsCalendarTemplate.integration.test.js`
+(an old Calendar's update: its dropped scripts gone, the app not forked; a calendar it moved over kept current by the
+platform's turn as the home's owner), `appsCalendarSync.integration.test.js` (two syncs at once make each event once),
+`calendarSync.test.js` and `contactsSync.test.js` (the lease, `busy`), `scriptLayers.test.js` (a visitor refused) and
+`appsBackgroundWork.integration.test.js` (a script job that keeps failing never keeps the schedule from its turn).
 
 ## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
 *The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
@@ -9247,6 +9319,14 @@ test file refused, and `idleServer` (71 statements an idle minute with the defau
 with `server`, the horizon then a single read). Its count was 68 before today's layers' schedule (D-254), whose
 minute claim is a transaction of three statements: the expectation is 71 now.
 
+*Amended 2026-12-05 (the review): with the apps' event streams (D-265), whose sweep for a stream no server holds
+is a claim every 30 seconds, an idle web server sends 77 statements a minute, not 71: `idleServer.integration.test.js`
+puts `packages/integrations/src/server` on the clock it moves, so the sweep is counted, where a real-time run past 30
+seconds counted it only by chance.*
+
+*Amended 2026-12-05 (the review, later): the layers' schedule now also looks for homes whose linked calendars and
+address books it isn't keeping yet (`layer_homes`, D-254's `adoptDue`), a claim in its own transaction each minute
+like the links' own: 80 statements an idle minute, not 77. A fixed cost a minute that doesn't grow with the homes.*
 
 ## D-262 — Notifications through JSKIT's push-core and push-web (2026-12-04)
 *Amends D-133. Mercbot's own web push (`packages/account/src/server/push.js`, its routes and its two tables) moves onto
@@ -9313,6 +9393,13 @@ cheap. So there are no rights per item.
   typed in and not kept.
 - **What stays apart.** Apps' secret headers, connected accounts' tokens, a home's own storage details and saved
   browsers are sealed with the same key but are not Vault items, and nobody changes them here.
+
+*Amended 2026-12-05 (the review, the person's standing rule, recommended answer): the Vault card is the exception
+to D-112's rule that a card is answered only by the person whose message started the turn. Any of the home's owners or
+admins who can open the chat may press a card's Add, since adding to the Vault is theirs, whoever asked; anyone else's
+press is refused before the card is touched (`botCards.js` `settleVaultCard`, `mustManageVault` from
+`@local/account/manage-vault`), so it never holds the card from an owner pressing at that moment. The card tells a
+member that only owners and admins can add the item. D-112 says so.*
 
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*

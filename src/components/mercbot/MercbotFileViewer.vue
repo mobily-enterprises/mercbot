@@ -36,6 +36,9 @@ const editable = computed(() => Boolean(props.chatId) && !String(props.file.path
 const opening = ref(false);
 // Why Edit on computer didn't work, said beside it; the file stays shown.
 const editProblem = ref("");
+// Its download's address: "" inside a phone app until its signed link comes (serverAddress.js), when Download isn't
+// offered, never as a link to "".
+const download = computed(() => fileUrl(props.botId, props.file.path, { chat: props.chatId }));
 
 // Edit it in its app on the chat's computer; the live view takes over from here.
 async function edit() {
@@ -112,14 +115,14 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
       <MercbotPill v-if="editable" v-pending="opening" tone="dark" @click="edit">
         <v-icon icon="$screenshotMonitor" size="16" />{{ opening ? "Opening…" : "Edit on computer" }}
       </MercbotPill>
-      <MercbotIconButton icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name" />
+      <MercbotIconButton v-if="download" icon="$download" label="Download" tone="secondary" size="small" :icon-size="18" :href="download" :download="file.name" />
       <MercbotIconButton icon="$close" label="Close" tone="secondary" size="small" :icon-size="18" @click="emit('close')" />
     </div>
     <div class="mb-viewer__body" @click.self="emit('close')">
       <v-progress-circular v-if="loading" indeterminate size="32" width="3" />
       <div v-else-if="problem" class="mb-viewer__problem">
         <p>{{ problem }}</p>
-        <MercbotPill tone="dark" :href="fileUrl(botId, file.path, { chat: chatId })" :download="file.name">Download {{ file.name }}</MercbotPill>
+        <MercbotPill v-if="download" tone="dark" :href="download" :download="file.name">Download {{ file.name }}</MercbotPill>
       </div>
       <img v-else-if="preview.kind === 'image'" class="mb-viewer__picture" :src="fileUrl(botId, file.path, { download: false, chat: chatId })" :alt="file.name">
       <div v-else-if="preview.kind === 'sheet'" class="mb-viewer__sheet">

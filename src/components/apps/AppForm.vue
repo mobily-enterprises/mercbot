@@ -245,6 +245,9 @@ const storedValues = () => Object.fromEntries(entries.value.filter(typedIn).map(
 function formRecord(asFormulas) {
   const current = { ...formulaRecord(table.value, record.value) };
   for (const entry of entries.value) if (typedIn(entry)) current[entry.field] = formulaRecord(table.value, { [entry.field]: toStored(entry.def, draft[entry.field]) })[entry.field];
+  // A file chosen for a new record goes on once the record is made; its formulas see it now, by its name, so a button can
+  // wait for one (`form.picture == ""` until a picture is chosen).
+  if (creating.value) for (const entry of entries.value) if (isFileField(entry.def) && pending[entry.field]) current[entry.field] = String(pending[entry.field].name || "");
   return table.value ? calculate(table.value, current, { asFormulas }) : current;
 }
 const worked = computed(() => formRecord(false));

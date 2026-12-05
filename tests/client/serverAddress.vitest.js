@@ -46,13 +46,31 @@ describe("a server path's address", () => {
     expect(signing.asked).toEqual([PATH]);
   });
 
-  it("is asked for again 4 minutes after it came, before the link's 5 minutes end", async () => {
+  // A picture on show keeps its address while the next link is on its way, so it never goes blank and loads again.
+  it("is asked for again 4 minutes after it came, the link it has kept until the next one comes", async () => {
     vi.useFakeTimers();
     inPhoneApp();
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     serverAddress(PATH);
     await settled();
     vi.advanceTimersByTime(4 * 60 * 1000);
+    expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
+    expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
+    await settled();
+    expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/2");
+    expect(signing.asked).toEqual([PATH, PATH]);
+  });
+
+  // A path no screen reads again isn't asked for again, and its link goes once its 5 minutes end, so the page keeps no
+  // links it no longer shows; read after that, it's asked for anew, "" until it comes, as a dead link shows nothing.
+  it("is dropped once its 5 minutes end when nothing read it again, and asked for anew when read after", async () => {
+    vi.useFakeTimers();
+    inPhoneApp();
+    const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
+    serverAddress(PATH);
+    await settled();
+    vi.advanceTimersByTime(5 * 60 * 1000);
+    expect(signing.asked).toEqual([PATH]);
     expect(serverAddress(PATH)).toBe("");
     await settled();
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/2");

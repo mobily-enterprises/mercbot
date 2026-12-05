@@ -602,7 +602,7 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
     await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
     await expect(step.getByRole("radio")).toHaveCount(0);
     await expect(step.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
-    await step.getByRole("textbox", { name: "Label (optional)" }).fill("Card");
+    await step.getByRole("textbox", { name: "Label for the new account (optional)" }).fill("Card");
     await step.getByRole("button", { name: "Sign in with Google" }).click();
     await expect.poll(async () => (await knex("messages").where({ id: waiting }).first()).body.status).toBe("connecting");
     const opened = await page.evaluate(() => (window as unknown as { openedSignIns: string[] }).openedSignIns);

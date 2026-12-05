@@ -142,7 +142,8 @@ export function buildCalendarTools({
             };
           }
           const found = await calendar.eventOccurrences(entry.key, { eventId, calendarId, from, to, timeZone: timezone });
-          return { account: entry.account, ...found, sayTimesAs: zoneName(found.timeZone) };
+          const cut = found.incomplete ? { howToAnswer: INCOMPLETE } : {};
+          return { account: entry.account, ...found, sayTimesAs: zoneName(found.timeZone), ...cut };
         }
         const accounts = await connectedKeys(app, Object.keys(CALENDARS), "calendar", wanted);
         if (action === "calendars") {
@@ -247,8 +248,9 @@ export function buildCalendarTools({
           eventId: z.string().max(1100).optional().describe("For event: its id; for occurrences: the repeats id"),
           calendarId: z.string().max(500).optional().describe("Its calendarId from calendar_events (Google)"),
           words: z.string().max(200).optional().describe("For search"),
-          syncToken: z.string().max(500).optional().describe("For changes: the token the last changes gave"),
-          pageToken: z.string().max(500).optional().describe("For changes: the nextPageToken of the page before"),
+          // Outlook's are Graph's whole addresses, often past 500 characters (2026-12-05).
+          syncToken: z.string().max(4000).optional().describe("For changes: the token the last changes gave"),
+          pageToken: z.string().max(4000).optional().describe("For changes: the nextPageToken of the page before"),
           address: z.string().url().max(500).optional().describe("For watch: the app's webhook address"),
           channelId: z.string().max(64).optional().describe("For watch and stop: the channel's id"),
           channelToken: z.string().max(256).optional().describe("For watch: the token Google sends back with each notice"),

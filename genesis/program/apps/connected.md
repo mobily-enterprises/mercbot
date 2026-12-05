@@ -43,10 +43,12 @@ admins allowed it, and never in a public app.
   database), 5 `ai.picture` a run. A preview queues nothing. The Logic tab lists the app's newest 20 jobs with done of
   total and why one failed (`app_jobs.error`).
 - The mail interface (D-256), `mail.mailboxes()`, `mail.arrived(mailbox, position)`, `mail.read(mailbox, id)` and
-  `mail.draft(mailbox, { to, cc, subject, text })` for `action` and `job` scripts: one shape for Gmail, Outlook and Sedna
-  over `connected.run` (`mail_account.labels` / `sedna_lists.teams`, `mail_account.arrived` / `sedna_messages.since`,
+  `mail.draft(mailbox, { to, cc, subject, text })` for `action` and `job` scripts: one shape for Gmail, Outlook, Email
+  (any provider over IMAP, D-257) and Sedna (`MAIL_PROVIDERS`; a mailbox naming any other provider is refused as not a
+  mailbox `mail.mailboxes()` gave) over `connected.run` (`mail_account.labels` / `sedna_lists.teams`, `mail_account.arrived` / `sedna_messages.since`,
   `read_email` / `sedna_messages.read`, `mail_drafts.create` / `sedna_mail.save_draft`), so the same allowance, person
-  and approval rules apply, with 10 connected calls a run of its own. `mailboxes` answers `{ mailboxes: [{ provider,
+  and approval rules apply, with 10 connected calls a run of its own; a job's mail calls only read, so its `draft` is
+  refused and the run fails (a button's draft goes through the approval rules). `mailboxes` answers `{ mailboxes: [{ provider,
   account, id, name }], problems }` (a provider not allowed or not connected is a problem, `notAllowed` for the former);
   `arrived` answers `{ messages, position, more, expired? }`, the position the app keeps; nothing of the mail is kept by
   the platform. `docs/providers.md` says what each provider answers.
@@ -57,6 +59,7 @@ admins allowed it, and never in a public app.
 
 - `tests/server/appsConnected.integration.test.js`
 - `tests/server/appsScriptMail.integration.test.js`
+- `tests/server/appMessages.test.js`
 - `tests/server/appsAi.integration.test.js`
 - `tests/server/appsCanary.integration.test.js`
 - `tests/client/apps.vitest.js`

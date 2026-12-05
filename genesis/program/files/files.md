@@ -31,6 +31,8 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `packages/files/src/server/ownMachine.js`
 - `packages/files/src/server/mediaChecks.js`
 - `packages/files/src/server/uploadedFile.js`
+- `packages/files/src/server/accountFiles.js`
+- `packages/files/src/server/chatArchived.js`
 - `migrations/20261117120000_media_checks.cjs`
 - `migrations/20261113120000_baseline.cjs`
 - `src/components/mercbot/MercbotSettingsFiles.vue`
@@ -43,6 +45,7 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `scripts/namespace.sh`
 - `scripts/hosting/vibe64.sh`
 - `src/components/mercbot/filesApi.js`
+- `src/components/mercbot/serverAddress.js`
 - `src/components/mercbot/storageNotices.js`
 - `src/components/mercbot/MercbotFileViewer.vue`
 - `src/components/mercbot/useViewerFocus.js`
@@ -97,7 +100,9 @@ files are kept.
   `files_wider_needs_card`: "This is a private chat, so its bots only read …"), unless it is widened
   (`store.widened(place)`): what a person does themselves (the file routes) or a card a person tapped, never the bot
   alone; only server code can mark a place so. `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
-  folder. **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
+  folder. When an account is deleted (JSKIT's `account.deleting`, once every package agreed), the homes the person
+  owns, which go with it, are emptied from Mercbot's own storage; a home kept in the person's own Google Drive or
+  WebDAV keeps its files (`accountFiles.js`, two reads whatever the number of homes). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
   people, bots' file tools and office apps (403 `files_db_protected`: "Database files belong to their table's records:
   copy one out instead of moving it."), and mounted read-only for bots' commands and computers; it is never a Move-to
   destination. Copying out works everywhere: Copy to… (`POST …/files/transfer`) takes a path under `/files/db` from any
@@ -442,7 +447,10 @@ other text as it is; and documents, other spreadsheets, slides and PDFs as page 
 open, the viewer shows that one, a late preview of the one before never showing; it takes the keyboard's focus as it
 opens, keeps Tab inside it and gives focus back as it closes (`useViewerFocus.js`); Escape closes it first, unless
 it ends a word still being composed (`useEscapeToClose.js`), and Edit on computer refused says the server's words,
-else "The computer couldn't open it.".
+else "The computer couldn't open it.". Inside a phone app, where a picture or a link sends no cookie, a file's preview, picture and
+Download take a signed link to their path (`serverAddress.js`, which the application shell explains): Download, in the
+viewer, the file browser's menu and an old page's Share, is offered only once its link has arrived, never as an empty
+address that would download the page.
 
 ## Proved by
 
@@ -463,6 +471,8 @@ else "The computer couldn't open it.".
 - `tests/client/uploadRefusal.vitest.js`
 - `tests/client/composerUploads.vitest.js`
 - `tests/client/fileBrowser.vitest.js`
+- `tests/client/downloadLinksPending.vitest.js`
+- `tests/server/accountFiles.test.js`
 - `tests/e2e/files.spec.ts`
 - `tests/e2e/drive-storage.spec.ts`
 - `tests/server/filesRoutes.integration.test.js`

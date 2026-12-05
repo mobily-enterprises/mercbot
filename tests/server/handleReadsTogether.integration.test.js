@@ -79,9 +79,10 @@ test("Connect apps' list starts its six reads together: the other five, and the 
   const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const connector = createConnector({ connectorApps: resources.connectorApps, env: {}, sealed: (value) => value, opened: (value) => value });
+  const catalogue = await loadCatalogue();
+  const connector = createConnector({ connectorApps: resources.connectorApps, env: {}, sealed: (value) => value, opened: (value) => value, catalogue });
   const connections = { lacksAccess: () => false, github: { shown: () => null }, storedConnectorActions: connector.storedTools };
-  const integrations = createIntegrationsService({ resources, accounts, catalogue: await loadCatalogue(), connections, profiles, systemContext });
+  const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
   const owner = requestContextOptions({
     user: { id: pat }, workspace: { id: homeId }, membership: { roleSid: "owner" }, permissions: ["workspace.settings.update"]
   });

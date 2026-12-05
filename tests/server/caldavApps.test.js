@@ -175,3 +175,38 @@ test("a first read a page at a time goes on after the last event it handed out: 
   const second = await caldav.calendarChanges(key, { calendarId: FAMILY, pageToken: first.nextPageToken, pageSize: 2 });
   assert.deepEqual(second.events.map((event) => event.title), ["Event c", "Event d"]);
 });
+
+// "My calendar" names none: the event goes in the account's first calendar, as Google's main one; the calendar home
+// holds calendars, not events, and a server refuses one written there.
+test("an event added with no calendar named goes in the account's first calendar, never the calendar home", async () => {
+  const { key, server } = account({ calendars: [{ path: "family/", name: "Family" }, { path: "work/", name: "Work" }] });
+  const added = await caldav.addCalendarEvent(key, { title: "Lunch", start: "2030-03-04T12:00:00Z", end: "2030-03-04T13:00:00Z" });
+  assert.match(added.id, new RegExp(`^${FAMILY}[0-9a-f-]{36}\\.ics$`, "u"));
+  assert.equal(server.objects.has(added.id), true);
+});
+
+// A repeating event's dates are read up to a hundred: a stretch holding more says the list ends early, so the bot never
+// calls the days after the hundredth free.
+test("the bots' read of a repeating event cut at its most dates says the list ends early", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/d.ics", ics("d", ["DTSTART:20300301T090000Z", "DTEND:20300301T091500Z", "RRULE:FREQ=DAILY", "SUMMARY:Standup"]));
+  const long = await caldav.calendarEvents(key, { from: "2030-03-01T00:00", to: "2030-09-01T00:00", timeZone: "UTC" });
+  assert.deepEqual([long.events.length, long.incomplete], [100, true]);
+  const week = await caldav.calendarEvents(key, { from: "2030-03-01T00:00", to: "2030-03-08T00:00", timeZone: "UTC" });
+  assert.deepEqual([week.events.length, week.incomplete], [7, undefined]);
+});
+
+// A repeating event started long ago still shows its dates now: its dates are stepped from the requested stretch, not
+// from its first date, which a daily one of 25 years would never reach (2026-12-05).
+test("an old repeating event's dates now come, every one, on the days its rule gives", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/d.ics", ics("d", ["DTSTART:20050301T090000Z", "DTEND:20050301T091500Z", "RRULE:FREQ=DAILY", "SUMMARY:Pills"]));
+  server.put("/cal/pat/family/w.ics", ics("w", ["DTSTART:20050301T100000Z", "DTEND:20050301T110000Z", "RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR", "SUMMARY:Work"]));
+  server.put("/cal/pat/family/o.ics", ics("o", ["DTSTART:20050301T120000Z", "DTEND:20050301T130000Z", "RRULE:FREQ=DAILY;INTERVAL=2", "SUMMARY:Run"]));
+  const { events } = await caldav.calendarEvents(key, { from: "2030-03-01T00:00", to: "2030-03-08T00:00", timeZone: "UTC" });
+  const days = (title) => events.filter((event) => event.title === title).map((event) => event.start.slice(5, 16));
+  assert.deepEqual(days("Pills"), ["03-01T09:00", "03-02T09:00", "03-03T09:00", "03-04T09:00", "03-05T09:00", "03-06T09:00", "03-07T09:00"]);
+  assert.deepEqual(days("Work"), ["03-01T10:00", "03-04T10:00", "03-05T10:00", "03-06T10:00", "03-07T10:00"], "weekdays only");
+  assert.deepEqual(days("Run"), ["03-02T12:00", "03-04T12:00", "03-06T12:00"], "every other day, as counted from its first");
+  assert.equal(new Set(events.map((event) => event.id)).size, 15, "each date's id is its own");
+});

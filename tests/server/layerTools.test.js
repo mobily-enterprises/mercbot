@@ -44,6 +44,15 @@ test("a bot lists the person's calendars with no card, as the person, and links 
   }]);
 });
 
+// The card names the calendar as the list answered it: a bot naming it otherwise never has the person say yes to
+// "Family" while another name is shown.
+test("a link's card names the calendar as listed, whatever name the bot gives", async () => {
+  const { link, asked } = tools();
+  await link({ action: "link", provider: "Google", account: "pat@example.com", id: "family@group", name: "Holidays" });
+  assert.equal(asked[0].input.name, "Family");
+  assert.equal(LAYER_ACTIONS.calendars_link.question(asked[0].input), "Shall I link your calendar \"Family\" (pat@example.com) to the home? Everyone in the home will see its events, and Mercbot keeps them in step.");
+});
+
 test("a calendar that isn't the person's, or is linked already, never reaches a card", async () => {
   const { link, asked } = tools();
   assert.match((await link({ action: "link", provider: "Google", account: "pat@example.com", id: "other@group" })).error, /isn't one of the person's calendars/u);

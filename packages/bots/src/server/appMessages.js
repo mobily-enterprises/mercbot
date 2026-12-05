@@ -5,7 +5,7 @@ import { AppConnectedError } from "./appConnected.js";
 
 // What apps send without a button press (D-137): a notice to the home's members, as a message from the home's main bot
 // in each one's own chat with it (unread for them, and on their devices as any message is), and an email from one of the
-// home's connected mailboxes (Gmail or Outlook) that the app's owners and admins chose. The apps decide whether an app
+// home's connected mailboxes (Gmail, Outlook or Email) that the app's owners and admins chose. The apps decide whether an app
 // may send at all and count what it sends (appSending.js); here it is only made. A test or staging copy logs an email
 // instead of sending it (D-69). An app's script also tells one person something in their own chat with the app's bot
 // (D-147, chat.tell), which they answer there.
@@ -72,7 +72,9 @@ export function createAppMessages({ records, integrations, env, systemContext, n
     if (!entry || entry.status !== "connected") {
       throw new AppConnectedError("The mailbox chosen for this app isn't connected any more: an owner or admin chooses another in the app's Logic tab.", "apps_email_mailbox_gone");
     }
-    const effect = { kind: "email", summary: `"${subject}" from ${entry.label} to ${to.join(", ")}`, details: { from: entry.label, to } };
+    // The mailbox by its address, as mailboxes() names it: its label, or the name it was given when it has none.
+    const from = entry.label || entry.name;
+    const effect = { kind: "email", summary: `"${subject}" from ${from} to ${to.join(", ")}`, details: { from, to } };
     return sendOrSimulate({ env }, effect, async () => {
       const token = await integrations.connections.accessToken(entry.id, call);
       return MAIL[entry.pluginId].sendEmail({ token: token.accessToken, fetch: token.fetch }, { to, subject, text });

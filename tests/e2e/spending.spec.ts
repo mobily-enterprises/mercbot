@@ -1,13 +1,15 @@
 import { readFile } from "node:fs/promises";
+import { providerCostNano } from "../../packages/account/src/server/cost.js";
 import { connectTestDb, deleteBot, expect, homeApi, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it. Nothing is held and no work is ever refused: a
 // bot's reply is recorded with its provider's cost. The home is this file's own, a new home of the copy's one person,
-// so no other spec's use reaches its figures. The first two tests add their use straight to its daily and monthly
-// totals, today (UTC), as recording does (the stand-in model's calls cost a small fraction of a cent), the person's and
-// some for nobody in particular, and take it away again when they end; their bot has its direct chat with the person
-// (D-112), as a bot a person made has. A member's own use is for a copy built on Mercbot that has members to test.
+// so no other spec's use reaches its figures, and it goes when the file's tests end. The first two tests add their use
+// straight to its daily and monthly totals, today (UTC), as recording does (the stand-in model's calls cost a small
+// fraction of a cent), the person's and some for nobody in particular, and take it away again when they end; their bot
+// has its direct chat with the person (D-112), as a bot a person made has. A member's own use is for a copy built on
+// Mercbot that has members to test.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/spending.spec.ts
 // The test target's AI is the stand-in model (tools/standInModel.mjs): a reply says so in the chat.
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
@@ -22,6 +24,26 @@ async function ownHome(page: Page) {
   if (!ownHomeAddress) ownHomeAddress = (await newHome(page, `Spending ${Date.now().toString(36)}`)).path;
   return ownHomeAddress;
 }
+
+// The file's home goes once its tests are done, with all in it, so the next spec on this Test Preview finds the
+// person's homes as the fixtures made them.
+test.afterAll(async () => {
+  if (!ownHomeAddress) return;
+  const knex = connectTestDb();
+  try {
+    const home = await knex("workspaces").where({ slug: ownHomeAddress.slice("/w/".length) }).first("id");
+    if (!home) return;
+    await knex("conversations").where({ workspace_id: home.id }).del();
+    await knex("bots").where({ workspace_id: home.id }).del();
+    for (const table of ["usage_events", "usage_daily", "usage_monthly", "internet_days", "workspace_settings", "workspace_memberships"]) {
+      await knex(table).where({ workspace_id: home.id }).del();
+    }
+    await knex("workspaces").where({ id: home.id }).del();
+    ownHomeAddress = "";
+  } finally {
+    await knex.destroy();
+  }
+});
 
 // Whose use: the person's, or nobody in particular's (work for no one person, recorded as user 0).
 type Use = [who: "person" | "nobody", kind: string, amounts: Record<string, number>];
@@ -321,11 +343,15 @@ test("a bot's reply is recorded with its provider's cost, and nothing is held or
     const replies = messages.filter((message: { authorBotId?: string | null }) => String(message.authorBotId) === String(bot.id));
     expect(replies.some((message: { body?: { text?: string } }) => STAND_IN_REPLY.test(message.body?.text || "")), "the bot replied").toBe(true);
 
-    // Its AI calls, each with what it cost at the provider's list rates, in the day's totals as the reply ends.
+    // Its one AI call (a bot of no template answers the stand-in in one step; its greeting was skipped), with what the
+    // stand-in's figures cost at its provider's list prices, in the day's totals as the reply ends.
     const today = new Date().toISOString().slice(0, 10);
     const totals = async () => (await knex("usage_daily").where({ bot_id: bot.id, day: today }).sum({ calls: "calls", cost: "cost_nano" }).first()) as { calls: string | null, cost: string | null };
-    await expect.poll(async () => Number((await totals()).calls)).toBeGreaterThan(0);
-    expect(Number((await totals()).cost), "its provider's cost").toBeGreaterThan(0);
+    await expect.poll(async () => Number((await totals()).calls)).toBe(1);
+    const [call] = await knex("usage_events").where({ bot_id: bot.id });
+    const used = { cacheHit: Number(call.cache_hit_tokens), cacheMiss: Number(call.cache_miss_tokens), output: Number(call.output_tokens) };
+    expect([call.state, used], "the stand-in's own figures").toEqual(["done", { cacheHit: 0, cacheMiss: 100, output: 20 }]);
+    expect(Number((await totals()).cost), "its provider's cost").toBe(providerCostNano(used, String(call.served_by).split("/")[0]));
 
     // Settings → Spending counts it under the bot.
     await openShell(page, "", home);

@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
-import { CALENDAR_PROVIDERS, createCalendarSync } from "./calendarSync.js";
+import { CALENDAR_PROVIDERS, createCalendarSync, everyRow, linkedWhere } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, createContactsSync } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 
@@ -14,6 +14,15 @@ import { layerAsk, layerRecords } from "./layerAccess.js";
 
 /** How often a linked calendar or book is brought up to date when no notice says it changed. */
 const EVERY_SECONDS = 15 * 60;
+/**
+ * How long a sync's lease on its link lasts at most: a sync reads a few pages, each call bounded, so one that stopped
+ * with its server (D-19) holds nothing past this.
+ */
+const LEASE_SECONDS = 5 * 60;
+/** How often a home is looked at for linked calendars and books not on the schedule yet (adoptDue). */
+const LOOK_HOME_SECONDS = 60 * 60;
+/** The old Calendar's own calendars table: a home with it may still take the update that moves them (calendar-layer). */
+const OLD_CALENDARS = "cal_calendars";
 /** The links one look of the loop brings up to date: the rest wait for the next look, a minute later at most. */
 const LOOK_MOST = 5;
 /** What one turn reads of a calendar or book: as a job's. */
@@ -32,16 +41,23 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  * @param {{ loadTables: Function }} dependencies.registry
  * @param {() => { run: Function }} dependencies.connected the bots' connected apps, read at call time
  * @param {Function} dependencies.systemContext
+ * @param {{ findById: (id: string, options?: object) => Promise<{ ownerUserId?: string | number | null } | null> }} dependencies.homes
+ *   JSKIT's homes (workspaces): a home's owner, whom a linked calendar or book that names no one who linked it is kept as
  * @param {{ seal: (text: string) => string, base: () => string }} dependencies.webhooks appWebhooks.js: the copy's seal
  *   and its public address
  */
-export function createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks }) {
-  const { layerLinks } = resources;
+export function createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes }) {
+  const { layerLinks, layerHomes } = resources;
   const inHome = (workspaceId, reason) => ({ context: systemContext(reason).forWorkspace(String(workspaceId)) });
   const nextTurn = (seconds) => layerLinks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
 
-  /** A link's row, made or its linker kept, its turn now (a calendar or book just linked, or found linked). */
-  async function note(workspaceId, kind, recordId, linkedBy) {
+  /**
+   * A link's row, made or its linker kept (a calendar or book just linked, or found linked). A new one's first turn is
+   * EVERY_SECONDS away: the link, or the catch-up that found it, has just read it, maybe in a run whose transaction
+   * hasn't ended, so its calendar or book isn't there yet for another server's loop, which would take it off the
+   * schedule.
+   */
+  async function note(workspaceId, kind, recordId, linkedBy, { firstTurn = EVERY_SECONDS } = {}) {
     const options = inHome(workspaceId, "a layer keeps a linked calendar or address book on the schedule");
     await retryLostInsertRace(options, () => layerLinks.withTransaction(options, async (txOptions) => {
       const [row] = await layerLinks.lockWhere({ kind, recordId: String(recordId) }, txOptions);
@@ -51,7 +67,58 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
         return;
       }
       await layerLinks.create({ kind, recordId: String(recordId), linkedByUserId }, { ...txOptions, returning: "none" });
+      await layerLinks.patchWhere({ kind, recordId: String(recordId) }, { nextSyncAt: nextTurn(firstTurn) }, { ...txOptions, returning: "none" });
     }));
+  }
+
+  /**
+   * A home's linked calendars and address books put on the schedule, each one not on it yet (D-254): a calendar the old
+   * Calendar app's update moved into the home's shared calendars (upgrade calendar-layer) is copied there with no link on
+   * the schedule, as the only linked row the layer didn't make. Each is put on as whoever linked it, else as the home's
+   * owner (everything linked is the home's; the old Calendar kept no one), its first turn now: the copy is in, with no
+   * link still reading it. Two reads a kind (its linked rows, its links on the schedule), whatever the home holds.
+   * Answers whether the home may still take that update (it has the old Calendar's calendars), so it's looked at again.
+   */
+  async function adopt(workspaceId) {
+    const options = inHome(workspaceId, "the layers' schedule looks for linked calendars and address books not on it");
+    const tables = await registry.loadTables(options);
+    const live = (key) => tables.some((entry) => !entry.obsolete && entry.key === key);
+    const owner = (await homes.findById(String(workspaceId), options))?.ownerUserId ?? null;
+    const ctx = { options, actor: { type: "system", id: null, name: "Layers" }, via: { kind: "layer" }, person: owner ? String(owner) : null };
+    const rec = layerRecords(gate, ctx, tables);
+    for (const [kind, { table, providers }] of Object.entries(KINDS)) {
+      if (!live(table)) continue;
+      const linked = await everyRow(rec, table, linkedWhere(Object.keys(providers)));
+      if (!linked.length) continue;
+      const kept = new Set((await layerLinks.queryAll({ filters: { kind } }, options)).map((row) => String(row.recordId)));
+      for (const record of linked.filter((entry) => !kept.has(String(entry.id)))) {
+        await note(workspaceId, kind, record.id, record.linked_by || owner || "", { firstTurn: 0 });
+      }
+    }
+    return live(OLD_CALENDARS);
+  }
+
+  /**
+   * The homes whose look has come (layer_homes), a few a look, each claimed with SKIP LOCKED and given its next look in
+   * an hour before it is looked at; one with no old Calendar left leaves the list. One that fails is said in the log and
+   * looked at again in an hour.
+   */
+  async function adoptDue() {
+    const anyHome = { context: systemContext("the layers' schedule takes the homes whose look has come") };
+    for (let done = 0; done < LOOK_MOST; done += 1) {
+      const home = await layerHomes.withTransaction(anyHome, async (txOptions) => {
+        const [due] = await layerHomes.claim({ filters: { due: true }, sort: ["nextLookAt"], take: 1 }, { ...txOptions, fields: ["id", "workspaceId"] });
+        if (due) await layerHomes.patchWhere({ id: String(due.id) }, { nextLookAt: nextTurn(LOOK_HOME_SECONDS) }, { ...txOptions, returning: "none" });
+        return due ?? null;
+      });
+      if (!home) return;
+      try {
+        const again = await adopt(home.workspaceId);
+        if (!again) await layerHomes.deleteWhere({ id: String(home.id) }, inHome(home.workspaceId, "a home with no old Calendar leaves the layers' looks"));
+      } catch (error) {
+        console.warn("The layers' schedule couldn't look at a home's linked calendars and address books; it looks again in an hour.", error);
+      }
+    }
   }
 
   /** A link off the schedule (unlinked, or gone). */
@@ -65,10 +132,35 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
     await layerLinks.patchWhere(filters, { nextSyncAt: layerLinks.raw("now()") }, { ...inHome(workspaceId, "a layer's sync is asked for now"), returning: "none" });
   }
 
+  /**
+   * A sync's lease on a link (D-15): every sync of one calendar or book, whatever asks it (the schedule's turn, a part's
+   * Sync, an app's button, a bot's link) and on whichever server, claims it first, so two never read it at once and
+   * make the same events or contacts twice. Claimed in one statement while it is free (none, or ended), on the
+   * database's clock; a link not on the schedule yet is put on first. Answers the way to let it go, or null while
+   * another sync holds it.
+   */
+  async function lease(workspaceId, kind, recordId) {
+    const options = inHome(workspaceId, "a sync holds a linked calendar or address book");
+    const token = randomUUID();
+    const claim = () => layerLinks.patchWhere(
+      { kind, recordId: String(recordId), leaseFree: true },
+      { leaseUntil: nextTurn(LEASE_SECONDS), leaseToken: token },
+      { ...options, returning: "count" }
+    );
+    let claimed = await claim();
+    if (!claimed) {
+      await note(workspaceId, kind, recordId, "");
+      claimed = await claim();
+    }
+    if (!claimed) return null;
+    return () => layerLinks.patchWhere({ kind, recordId: String(recordId), leaseToken: token }, { leaseUntil: null, leaseToken: null }, { ...options, returning: "none" });
+  }
+
   /** What a layer of one home is told of its calendars or books: the schedule, bound to them. */
   const forHome = (workspaceId, kind) => Object.freeze({
     note: (record) => note(workspaceId, kind, record.id, record.linked_by || ""),
-    forget: (recordId) => forget(workspaceId, kind, recordId)
+    forget: (recordId) => forget(workspaceId, kind, recordId),
+    lease: (recordId) => lease(workspaceId, kind, recordId)
   });
 
   /** The platform's address for a calendar's notices, and its seal. */
@@ -97,7 +189,9 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
   /** One link brought up to date, as its linker: a calendar kept current (its notices renewed), a book synced. */
   async function bringUpToDate(link) {
     const options = inHome(link.workspaceId, "a layer brings a linked calendar or address book up to date");
-    const ctx = { options, actor: { type: "system", id: null, name: link.kind === "calendars" ? "Calendars" : "Address books" }, via: { kind: "layer" } };
+    // Its records as the person who linked it (D-254), so a home's private events or contacts (D-138) are theirs to keep.
+    const person = link.linkedByUserId ? String(link.linkedByUserId) : null;
+    const ctx = { options, actor: { type: "system", id: null, name: link.kind === "calendars" ? "Calendars" : "Address books" }, via: { kind: "layer" }, person };
     const tables = await registry.loadTables(options);
     const { table, providers } = KINDS[link.kind] || {};
     const kept = tables.some((entry) => !entry.obsolete && entry.key === table);
@@ -125,6 +219,7 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
    * that fails is said in the log and tried again at its next turn. Answers whether more may be due.
    */
   async function runDue() {
+    await adoptDue();
     const anyHome = { context: systemContext("the layers' schedule takes the links whose turn has come") };
     let done = 0;
     for (; done < LOOK_MOST; done += 1) {
@@ -147,6 +242,8 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
     forHome,
     note,
     forget,
+    adopt,
+    lease,
     nudge,
     address,
     addressed,

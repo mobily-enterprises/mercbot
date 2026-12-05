@@ -9,7 +9,7 @@
     "family",
     "personal"
   ],
-  "description": "Your own events and your Google and Outlook calendars side by side, on the home's shared calendars: link one by picking it, and a change made here changes there too.",
+  "description": "Your own events and your Google, Outlook and CalDAV calendars side by side, with any calendar feed you follow, on the home's shared calendars: link one by picking it, and a change made here changes there too (a feed is read-only).",
   "bot": "planner",
   "uses": [
     "events",
@@ -183,8 +183,8 @@
     {
       "key": "change_event",
       "kind": "action",
-      "summary": "Changes an event: a linked one in its Google or Outlook calendar first.",
-      "code": "// A change to an event from its Change dialog (D-214, D-246), through the home's calendar layer: a linked event changes\n// in its Google or Outlook calendar first, and here only once that calendar took it; when it refuses, or waits for the\n// person's yes, nothing changes here and they're told why.\nasync function main(input) {\n  const values = { title: input.title, starts: input.starts, ends: input.ends, notes: input.notes };\n  const answer = await calendars.change(String(input.id || \"\"), values);\n  return { notify: answer.notify };\n}\n",
+      "summary": "Changes an event: a linked one in its Google, Outlook or CalDAV calendar first.",
+      "code": "// A change to an event from its Change dialog (D-214, D-246), through the home's calendar layer: a linked event changes\n// in its Google, Outlook or CalDAV calendar first, and here only once that calendar took it; when it refuses, or waits for\n// the person's yes, nothing changes here and they're told why. Its place is the home's own, never sent to a calendar:\n// set here once the change went through.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const values = { title: input.title, starts: input.starts, ends: input.ends, notes: input.notes };\n  const answer = await calendars.change(id, values);\n  if (answer.changed && input.place !== undefined) await records.update(\"events\", id, { place: input.place ? String(input.place) : null });\n  return { notify: answer.notify };\n}\n",
       "tests": [
         {
           "name": "a change the layer made says so",
@@ -220,17 +220,46 @@
           "expect": {
             "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed."
           }
+        },
+        {
+          "name": "a change with a place says what changed",
+          "input": {
+            "id": "1",
+            "title": "Choir",
+            "place": "Town hall"
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Choir",
+                "starts": "2030-03-04T18:00:00.000Z",
+                "ends": "2030-03-04T19:00:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ]
+          },
+          "calendars": {
+            "change": {
+              "notify": "Changed.",
+              "changed": true
+            }
+          },
+          "expect": {
+            "notify": "Changed."
+          }
         }
       ],
       "settings": {
         "tool": {
-          "description": "Changes an event in the Calendar app: a linked one in its Google or Outlook calendar first, and here only once that calendar took it.",
+          "description": "Changes an event in the Calendar app: a linked one in its Google, Outlook or CalDAV calendar first, and here only once that calendar took it. A calendar feed's event is read-only.",
           "input": {
             "id": "string",
             "title": "string",
             "starts": "string",
             "ends": "string",
-            "notes": "string"
+            "notes": "string",
+            "place": "string"
           },
           "writes": true
         }
@@ -239,7 +268,7 @@
     {
       "key": "remove_event",
       "kind": "action",
-      "summary": "Removes an event: a linked one in its Google or Outlook calendar first.",
+      "summary": "Removes an event: a linked one in its Google, Outlook or CalDAV calendar first.",
       "code": "// Removing an event (D-214, D-246), through the home's calendar layer: a linked one is deleted in its Google or Outlook\n// calendar first, and cancelled here only once it was; when it refuses, or waits for the person's yes, it stays and\n// they're told why. Removed, the month shows again.\nasync function main(input) {\n  const answer = await calendars.remove(String(input.id || \"\"));\n  return answer.removed ? { notify: answer.notify, go: { screen: \"month\" } } : { notify: answer.notify };\n}\n",
       "tests": [
         {
@@ -277,7 +306,7 @@
       ],
       "settings": {
         "tool": {
-          "description": "Removes an event from the Calendar app: a linked one is deleted in its Google or Outlook calendar first, and here only once that calendar did it.",
+          "description": "Removes an event from the Calendar app: a linked one is deleted in its Google, Outlook or CalDAV calendar first, and here only once that calendar did it. A calendar feed's event is read-only.",
           "input": {
             "id": "string"
           },
@@ -286,78 +315,10 @@
       }
     },
     {
-      "key": "take_notices",
-      "kind": "job",
-      "summary": "Brings a linked calendar up to date when Google or Outlook says it changed.",
-      "settings": {
-        "watch": {
-          "table": "calendar_notices",
-          "on": "create"
-        }
-      },
-      "code": "// Google's and Outlook's notices that a linked calendar changed (D-213, D-246), as the home's webhook keeps them in\n// calendar_notices: each calendar a batch names syncs once, and only when the notice carries the token the server sealed\n// for that calendar, so a notice anyone could send proves nothing.\nasync function main(input) {\n  return calendars.takeNotices(input.changes.map((change) => change.record));\n}\n",
-      "tests": [
-        {
-          "name": "takes a batch of notices",
-          "input": {
-            "changes": [
-              {
-                "record": {
-                  "body": "",
-                  "headers": "{}"
-                }
-              }
-            ]
-          },
-          "calendars": {
-            "takeNotices": {
-              "synced": [
-                "1"
-              ],
-              "refused": 0
-            }
-          },
-          "expect": {
-            "synced": [
-              "1"
-            ],
-            "refused": 0
-          }
-        }
-      ]
-    },
-    {
-      "key": "catch_up",
-      "kind": "job",
-      "summary": "Keeps every linked calendar current, and renews its live changes.",
-      "settings": {
-        "every": "15min"
-      },
-      "code": "// Every 15 minutes (D-246): the linked calendars synced longest ago brought up to date, for whatever no notice told, each\n// asked again for its live changes when they end within a day or were refused.\nasync function main() {\n  return calendars.catchUp();\n}\n",
-      "tests": [
-        {
-          "name": "catches up",
-          "input": {},
-          "calendars": {
-            "catchUp": {
-              "synced": [
-                "1"
-              ]
-            }
-          },
-          "expect": {
-            "synced": [
-              "1"
-            ]
-          }
-        }
-      ]
-    },
-    {
       "key": "events_shown",
       "kind": "source",
       "summary": "Today's events with the calendar each is in, by name and colour.",
-      "code": "// Today's events with the calendar each is in (D-246): its name, and its colour as the named colour nearest to it, so\n// Today shows Family's events in Family's teal and Work's in Work's red. Read a hundred at a time, never cut short.\nconst LINKED = [\"Google\", \"Outlook\"];\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values`, 100 values a read.\nasync function whereIn(table, field, values) {\n  const found = [];\n  for (let start = 0; start < values.length; start += 100) {\n    found.push(...await everyRecord(table, { where: \"=\" + field + \" in params.values\", params: { values: values.slice(start, start + 100) } }));\n  }\n  return found;\n}\n\n// A colour (\"#9fe1e7\") as the named colour nearest its hue: the names a list row's colour takes.\nfunction colourName(hex) {\n  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || \"\"));\n  if (!match) return \"\";\n  const [r, g, b] = [0, 2, 4].map((at) => parseInt(match[1].slice(at, at + 2), 16) / 255);\n  const max = Math.max(r, g, b);\n  const min = Math.min(r, g, b);\n  if (max - min < 0.12) return \"grey\";\n  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240;\n  const bands = [[15, \"red\"], [40, \"orange\"], [50, \"amber\"], [65, \"yellow\"], [160, \"green\"], [195, \"teal\"], [240, \"blue\"], [260, \"indigo\"], [300, \"purple\"], [345, \"pink\"], [360, \"red\"]];\n  return bands.find(([end]) => hue < end)[1];\n}\n\n// A day (\"2030-03-04\") moved by `n` days.\nfunction addDay(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main() {\n  // The days around today in UTC, then those on the home's today, whatever its time zone.\n  const day = today();\n  const around = { from: addDay(day, -1) + \"T00:00:00.000Z\", to: addDay(day, 2) + \"T00:00:00.000Z\" };\n  const where = \"=starts >= params.from && starts < params.to && status != \\\"Cancelled\\\"\";\n  const events = (await everyRecord(\"events\", { where, params: around, sort: \"starts\" })).filter((event) => homeDay(event.starts) === day);\n  const links = await whereIn(\"calendar_events\", \"event\", events.map((event) => String(event.id)));\n  const linkOf = new Map(links.map((link) => [String(link.event), link]));\n  const calendarIds = [...new Set(links.map((link) => String(link.calendar || \"\")).filter(Boolean))];\n  const calendars = new Map((await whereIn(\"calendars\", \"id\", calendarIds)).map((calendar) => [String(calendar.id), calendar]));\n  return events.map((event) => {\n    const link = linkOf.get(String(event.id));\n    const calendar = link ? calendars.get(String(link.calendar || \"\")) : null;\n    return {\n      ...event,\n      all_day: Boolean(link && link.all_day),\n      calendar: calendar ? calendar.name : \"\",\n      colour: calendar ? colourName(calendar.colour) : \"\",\n      linked: Boolean(calendar && LINKED.includes(calendar.provider) && link.external_id)\n    };\n  });\n}\n",
+      "code": "// Today's events with the calendar each is in (D-246): its name, and its colour as the named colour nearest to it, so\n// Today shows Family's events in Family's teal and Work's in Work's red. Read a hundred at a time, never cut short.\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values`, 100 values a read.\nasync function whereIn(table, field, values) {\n  const found = [];\n  for (let start = 0; start < values.length; start += 100) {\n    found.push(...await everyRecord(table, { where: \"=\" + field + \" in params.values\", params: { values: values.slice(start, start + 100) } }));\n  }\n  return found;\n}\n\n// A colour (\"#9fe1e7\") as the named colour nearest its hue: the names a list row's colour takes.\nfunction colourName(hex) {\n  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || \"\"));\n  if (!match) return \"\";\n  const [r, g, b] = [0, 2, 4].map((at) => parseInt(match[1].slice(at, at + 2), 16) / 255);\n  const max = Math.max(r, g, b);\n  const min = Math.min(r, g, b);\n  if (max - min < 0.12) return \"grey\";\n  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240;\n  const bands = [[15, \"red\"], [40, \"orange\"], [50, \"amber\"], [65, \"yellow\"], [160, \"green\"], [195, \"teal\"], [240, \"blue\"], [260, \"indigo\"], [300, \"purple\"], [345, \"pink\"], [360, \"red\"]];\n  return bands.find(([end]) => hue < end)[1];\n}\n\n// A day (\"2030-03-04\") moved by `n` days.\nfunction addDay(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main() {\n  // The days around today in UTC, then those on the home's today, whatever its time zone.\n  const day = today();\n  const around = { from: addDay(day, -1) + \"T00:00:00.000Z\", to: addDay(day, 2) + \"T00:00:00.000Z\" };\n  const where = \"=starts >= params.from && starts < params.to && status != \\\"Cancelled\\\"\";\n  const events = (await everyRecord(\"events\", { where, params: around, sort: \"starts\" })).filter((event) => homeDay(event.starts) === day);\n  const links = await whereIn(\"calendar_events\", \"event\", events.map((event) => String(event.id)));\n  const linkOf = new Map(links.map((link) => [String(link.event), link]));\n  const calendarIds = [...new Set(links.map((link) => String(link.calendar || \"\")).filter(Boolean))];\n  const calendars = new Map((await whereIn(\"calendars\", \"id\", calendarIds)).map((calendar) => [String(calendar.id), calendar]));\n  return events.map((event) => {\n    const link = linkOf.get(String(event.id));\n    const calendar = link ? calendars.get(String(link.calendar || \"\")) : null;\n    return {\n      ...event,\n      all_day: Boolean(link && link.all_day),\n      calendar: calendar ? calendar.name : \"\",\n      colour: calendar ? colourName(calendar.colour) : \"\"\n    };\n  });\n}\n",
       "tests": [
         {
           "name": "today's events, each with its calendar's name and colour",
@@ -415,8 +376,7 @@
               "id": "2",
               "all_day": false,
               "calendar": "",
-              "colour": "",
-              "linked": false
+              "colour": ""
             },
             {
               "title": "Swim",
@@ -427,8 +387,7 @@
               "id": "1",
               "all_day": false,
               "calendar": "Family",
-              "colour": "teal",
-              "linked": true
+              "colour": "teal"
             }
           ]
         }
@@ -438,7 +397,7 @@
       "key": "event_calendar",
       "kind": "source",
       "summary": "The calendar an event is in, for its page.",
-      "code": "// The calendar an event is in, for its page (D-246): its name, where it's kept, and whether Change and Remove change it\n// there too (only while its calendar is linked to Google or Outlook). None for an event of no calendar.\nasync function main(input) {\n  const [link] = await records.list(\"calendar_events\", { where: \"=event == params.id\", params: { id: String(input.id || \"\") }, limit: 1 });\n  const calendar = link && link.calendar ? await records.get(\"calendars\", link.calendar) : null;\n  if (!calendar) return [];\n  const linked = [\"Google\", \"Outlook\"].includes(calendar.provider) && Boolean(link.external_id);\n  const kept = [\"Google\", \"Outlook\"].includes(calendar.provider) ? calendar.provider + \" Calendar\" : \"kept in this app\";\n  return [{ id: String(calendar.id), name: calendar.name, provider: calendar.provider, linked, words: calendar.name + \" · \" + kept }];\n}\n",
+      "code": "// The calendar an event is in, for its page (D-246, D-258, D-260): its name, where it's kept, and whether it's linked\n// there (its calendar linked to Google, Outlook, a CalDAV server or a calendar feed, and the event read from it). None\n// for an event of no calendar.\nconst KEPT = { Google: \"Google Calendar\", Outlook: \"Outlook Calendar\", CalDAV: \"CalDAV calendar\", \"Calendar feed\": \"Calendar feed\" };\n\nasync function main(input) {\n  const [link] = await records.list(\"calendar_events\", { where: \"=event == params.id\", params: { id: String(input.id || \"\") }, limit: 1 });\n  const calendar = link && link.calendar ? await records.get(\"calendars\", link.calendar) : null;\n  if (!calendar) return [];\n  const kept = KEPT[calendar.provider] || \"\";\n  const linked = Boolean(kept && link.external_id);\n  return [{ id: String(calendar.id), name: calendar.name, provider: calendar.provider, linked, words: calendar.name + \" · \" + (kept || \"kept in this app\") }];\n}\n",
       "tests": [
         {
           "name": "a linked event's calendar",
@@ -478,6 +437,88 @@
               "provider": "Google",
               "linked": true,
               "words": "Family · Google Calendar"
+            }
+          ]
+        },
+        {
+          "name": "a CalDAV calendar's event is linked there",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "work-1.ics"
+              }
+            ],
+            "calendars": [
+              {
+                "name": "Work",
+                "provider": "CalDAV",
+                "account": "CalDAV: pat@fastmail.example",
+                "external_id": "/dav/calendars/pat/work/"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Work",
+              "provider": "CalDAV",
+              "linked": true,
+              "words": "Work · CalDAV calendar"
+            }
+          ]
+        },
+        {
+          "name": "a calendar feed's event comes from its feed",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "events": [
+              {
+                "title": "Dentist",
+                "starts": "2030-03-04T15:00:00.000Z",
+                "ends": "2030-03-04T15:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [
+              {
+                "event": "1",
+                "calendar": "1",
+                "external_id": "feed:abc"
+              }
+            ],
+            "calendars": [
+              {
+                "name": "School terms",
+                "provider": "Calendar feed",
+                "account": "Calendar feed: School",
+                "external_id": "feed:school"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "School terms",
+              "provider": "Calendar feed",
+              "linked": true,
+              "words": "School terms · Calendar feed"
             }
           ]
         },
@@ -536,7 +577,7 @@
         }
       ]
     },
-    "brief": "The home's calendar: its own events and the events of the Google and Outlook calendars linked on its Calendars screen, on the home's shared calendars and events. A linked event changes in its calendar first (Change and Remove), its id and version there in Calendar events; what the home adds to any event is in Event details. A linked calendar's Problem says why it wouldn't sync, its Live problem why its changes come every 15 minutes instead of at once.",
+    "brief": "The home's calendar: its own events and the events of the Google, Outlook and CalDAV calendars and calendar feeds linked on its Calendars screen, on the home's shared calendars and events. A linked event changes in its calendar first (Change and Remove), except a calendar feed's, which is read-only, its id and version there in Calendar events; what the home adds to any event is in Event details. A linked calendar's Problem says why it wouldn't sync, its Live problem why its changes come every 15 minutes instead of at once.",
     "formulas": {
       "day_group": {
         "params": [
@@ -726,8 +767,13 @@
             "notices": [
               {
                 "tone": "primary",
-                "text": "=\"This event is in \" + data.calendar[0].provider + \" Calendar: Change and Remove change it there too.\"",
-                "showIf": "=size(data.calendar) > 0 && data.calendar[0].linked"
+                "text": "=size(data.calendar) == 0 ? \"\" : \"This event is in \" + (data.calendar[0].provider == \"CalDAV\" ? \"the CalDAV calendar\" : data.calendar[0].provider + \" Calendar\") + \": Change and Remove change it there too.\"",
+                "showIf": "=size(data.calendar) > 0 && data.calendar[0].linked && data.calendar[0].provider != \"Calendar feed\""
+              },
+              {
+                "tone": "primary",
+                "text": "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.",
+                "showIf": "=size(data.calendar) > 0 && data.calendar[0].linked && data.calendar[0].provider == \"Calendar feed\""
               }
             ],
             "fields": [
@@ -774,6 +820,37 @@
             "edit": false
           },
           {
+            "type": "records",
+            "kind": "list",
+            "from": "cal_event_details",
+            "name": "details",
+            "where": "=event == params.id",
+            "label": "Event details",
+            "icon": "notes",
+            "title": "=row.prep != \"\" ? row.prep : \"Nothing to get ready\"",
+            "overline": "=row.tags",
+            "supporting": "=row.for_whom",
+            "preset": {
+              "event": "=params.id"
+            },
+            "fields": [
+              {
+                "field": "for_whom",
+                "label": "Who it's for"
+              },
+              {
+                "field": "tags",
+                "label": "Tags"
+              },
+              {
+                "field": "prep",
+                "label": "To get ready"
+              }
+            ],
+            "remove": true,
+            "empty": "No details yet: add who it's for, its tags and what to get ready."
+          },
+          {
             "type": "dialog",
             "key": "change",
             "title": "Change the event",
@@ -785,6 +862,7 @@
                   "title",
                   "starts",
                   "ends",
+                  "place",
                   "notes"
                 ],
                 "buttons": [
@@ -806,7 +884,8 @@
                             "title": "=form.title",
                             "starts": "=form.starts",
                             "ends": "=form.ends",
-                            "notes": "=form.notes"
+                            "notes": "=form.notes",
+                            "place": "=form.place"
                           }
                         }
                       }
@@ -823,7 +902,7 @@
             "content": [
               {
                 "type": "text",
-                "value": "A linked event is deleted in its Google or Outlook calendar too.",
+                "value": "A linked event is deleted in its Google, Outlook or CalDAV calendar too.",
                 "size": "body"
               },
               {
@@ -899,6 +978,138 @@
             "expect": {
               "hides": [
                 "Bring in your calendars"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An event's page names its CalDAV calendar, or its read-only calendar feed",
+        "today": "2030-03-01",
+        "given": [
+          {
+            "table": "calendars",
+            "values": {
+              "name": "Work",
+              "provider": "CalDAV",
+              "account": "CalDAV: pat@fastmail.example",
+              "external_id": "/dav/calendars/pat/work/"
+            }
+          },
+          {
+            "table": "calendars",
+            "values": {
+              "name": "School terms",
+              "provider": "Calendar feed",
+              "account": "Calendar feed: School",
+              "external_id": "feed:school"
+            }
+          },
+          {
+            "table": "events",
+            "values": {
+              "title": "Standup",
+              "starts": "2030-03-04T09:00:00.000Z",
+              "ends": "2030-03-04T09:15:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "events",
+            "values": {
+              "title": "Term starts",
+              "starts": "2030-03-05T12:00:00.000Z",
+              "ends": "2030-03-05T12:00:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "calendar_events",
+            "values": {
+              "event": "Standup",
+              "calendar": "Work",
+              "external_id": "standup.ics"
+            }
+          },
+          {
+            "table": "calendar_events",
+            "values": {
+              "event": "Term starts",
+              "calendar": "School terms",
+              "external_id": "feed:term"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "(open an item)",
+            "row": {
+              "title": "Standup"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "Work · CalDAV calendar",
+                "This event is in the CalDAV calendar: Change and Remove change it there too."
+              ]
+            }
+          },
+          {
+            "screen": "upcoming"
+          },
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Term starts"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "School terms · Calendar feed",
+                "This event comes from a calendar feed, which is read-only here: it changes where the feed is published."
+              ],
+              "hides": [
+                "Change and Remove change it there too."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An event's page shows its details: tags and what to get ready",
+        "today": "2030-03-01",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Swim gala",
+              "starts": "2030-03-04T09:00:00.000Z",
+              "ends": "2030-03-04T12:00:00.000Z",
+              "status": "Confirmed"
+            }
+          },
+          {
+            "table": "cal_event_details",
+            "values": {
+              "event": "Swim gala",
+              "tags": "school",
+              "prep": "Pack goggles and a towel"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "(open an item)",
+            "row": {
+              "title": "Swim gala"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "Event details",
+                "Pack goggles and a towel"
               ]
             }
           }

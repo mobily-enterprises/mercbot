@@ -395,7 +395,7 @@ export function createDataGate({
     const mine = await guard.owned(ctx, table, input); // a personal table's: the acting person's (D-145)
     const values = cleanRecord(table, await rules(cleanRecord(table, mine, { creating: true })), { creating: true });
     await checkLinks(api, tables, table, values, known, ctx);
-    await checkPeople(ctx, table, values);
+    await Promise.all([checkPeople(ctx, table, values), checks.locks.created(ctx, tables, table, values)]); // D-252: links the layer's
     return values;
   }
 
@@ -444,13 +444,13 @@ export function createDataGate({
         throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
       }
       values = guard.keepOwner(table, values, before); // whose it is never changes (D-145)
-      if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]);
       if (action === "update") {
         const ruled = await beforeSave(ctx, table, "update", values, before, cleanRecord);
         if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), new Map(), ctx);
         // Someone set now is in the home; a person kept as they were (a member who has left) stays.
         await checkPeople(ctx, table, values, before);
       }
+      if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]); // D-252, rules' values too
       // A record restored, or a one-to-one link changed, still holds the only live link to its target.
       if (action !== "obsolete" && !(before[OBSOLETE] && action === "update")) {
         await checkUnique(ctx, api, table, { ...before, ...values }, id, txOptions);
@@ -697,7 +697,7 @@ export function createDataGate({
   }
 
   const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
-  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ read }) };
+  const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ apiFor, toRecord }) };
   const writes = { withTransaction, within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
   const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, files } });
   return Object.freeze({

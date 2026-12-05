@@ -100,6 +100,21 @@ describe("a settings dropdown by keyboard", () => {
     page.unmount();
   });
 
+  it("leaves Enter and Space on the search's Clear button to the button, choosing nothing", async () => {
+    const { page, chosen } = await opened({ value: "light", searchable: true });
+    page.setup.query = "dar";
+    page.setup.searched();
+    // The key comes up from Clear, a button inside the search field, to the field's own keydown.
+    const clear = { tagName: "BUTTON" };
+    const pressed = ["Enter", " "].map((key) => {
+      const event = { key, target: clear, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {} };
+      page.setup.onKeydown(event);
+      return event.prevented;
+    });
+    expect([chosen.value, page.setup.open, pressed]).toEqual(["light", true, [false, false]]);
+    page.unmount();
+  });
+
   it("names its list and options for a screen reader, the one it's at as the list's active option", async () => {
     const { html } = await rendered(MercbotSettingsSelect, { options: OPTIONS, label: "Theme", modelValue: "light" }, (select) => {
       select.open = true;

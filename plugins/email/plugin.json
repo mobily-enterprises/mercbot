@@ -74,7 +74,7 @@
       {
         "id": "yahoo",
         "filled": true,
-        "domains": ["yahoo.com", "ymail.com", "rocketmail.com"],
+        "domains": ["yahoo.com", "ymail.com", "rocketmail.com", "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.it", "yahoo.es"],
         "name": "Yahoo Mail",
         "steps": [
           "Sign in to Yahoo's Account Security page.",

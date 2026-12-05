@@ -85,6 +85,26 @@ describe("the draft screen while a call runs", () => {
   });
 });
 
+// Every part of the draft is Vuetify's field (docs/ui-style.md, section 6), outlined, with its own border and focused
+// outline, and a part with a problem its error state: never a bare browser box.
+describe("the draft's parts", () => {
+  it("are each Vuetify's outlined field, a part with a problem in its error state", async () => {
+    const { html } = await rendered(MercbotTemplateDraft, EDIT, (setup) => setup.state.refuse([{ field: "tag", text: "Pick another tag." }]));
+    const fields = elements(html, /^<(input|textarea)\b(?![^>]*type="checkbox")(?![^>]*v-textarea__sizer)/u);
+    expect(fields.map((field) => [field.id, field.class.split(/\s+/u).includes("v-field__input")])).toEqual([
+      ["mb-tdraft-tag", true],
+      ["mb-tdraft-description", true],
+      ["mb-tdraft-greeting", true],
+      ["mb-tdraft-instructions", true],
+      ["mb-tdraft-skills-0-description", true],
+      ["mb-tdraft-skills-0-instructions", true],
+      ["mb-tdraft-request", true]
+    ]);
+    expect(html.match(/<div class="v-field [^"]*v-field--variant-outlined[^"]*"/gu)?.length).toBe(7);
+    expect(html.match(/<div class="v-field [^"]*v-field--error[^"]*"/gu)?.length).toBe(1);
+  });
+});
+
 describe("Ask for changes", () => {
   it("is named by the words above it, not by a different hidden label", async () => {
     const { html } = await rendered(MercbotTemplateDraft, EDIT);

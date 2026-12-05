@@ -216,6 +216,21 @@ export const connectorWatchResource = defineTableResource({
   }
 });
 
+/** credential_tests
+ * each test of an account's typed credentials (an Email account's Test button, D-257), so every server keeps to the same
+ * few an account in a while (D-15, credentials.js testCredentials)
+ */
+export const credentialTestResource = defineTableResource({
+  name: "credentialTests",
+  tableName: "credential_tests",
+  ownership: "workspace",
+  schema: {
+    accountId: { type: "id", required: true, search: true },
+    testedAt: { type: "dateTime" },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   pluginAccountResource,
@@ -229,5 +244,6 @@ export const TABLE_RESOURCES = Object.freeze([
   pluginActionsOffResource,
   bridgeLinkResource,
   connectorAppResource,
-  connectorWatchResource
+  connectorWatchResource,
+  credentialTestResource
 ]);

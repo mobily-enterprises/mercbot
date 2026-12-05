@@ -84,12 +84,9 @@ const AppsFeature = defineFeature({
           await jobs.prune({ context: systemContext("prune finished app jobs") });
           await apps.practices.sweep();
         },
-        // The scripts' due jobs, then the layers' links whose turn has come (D-254): each may leave more for soon.
-        also: async () => {
-          const scriptsMore = await apps.scripts.runDue({ matchChanges: apps.watches.matchChanges });
-          const layersMore = await apps.layerSchedule.runDue();
-          return scriptsMore || layersMore;
-        },
+        // The scripts' due jobs, then the layers' links whose turn has come (D-254), each its own part: each may leave
+        // more for soon, and one that fails never keeps the other from its turn.
+        also: () => apps.runDue({ matchChanges: apps.watches.matchChanges }),
         notices
       });
     });

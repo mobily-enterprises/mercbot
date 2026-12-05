@@ -13,6 +13,7 @@ import {
   appWebhookCallResource,
   appWebhookResource,
   layerLinkResource,
+  layerHomeResource,
   auditEventResource
 } from "./tableResources.js";
 import { likeLiteral } from "@local/account/like-literal";
@@ -34,6 +35,14 @@ const hasCome = (field) => ({
   type: "boolean",
   applyFilter(query, due, { column }) {
     if (due) query.whereRaw("?? <= now()", [column(field)]);
+  }
+});
+
+/** A lease that is free (`free: true`): none, or ended, on the database's clock. */
+const leaseFree = (field) => ({
+  type: "boolean",
+  applyFilter(query, free, { column }) {
+    if (free) query.where((either) => either.whereNull(column(field)).orWhereRaw("?? <= now()", [column(field)]));
   }
 });
 
@@ -275,7 +284,9 @@ const PLATFORM_OWNS = Object.freeze([
     }
   },
   // The layers' schedule (layerSchedule.js): the links whose turn has come, by ix_layer_links_due.
-  { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt") } },
+  { resource: layerLinkResource, searchSchema: { due: hasCome("nextSyncAt"), leaseFree: leaseFree("leaseUntil") } },
+  // The homes the layers' schedule looks for links in (layerSchedule.js `adoptDue`): those whose look has come.
+  { resource: layerHomeResource, searchSchema: { due: hasCome("nextLookAt") } },
   // An app's send counts by day (appSending.js): those past their days, removed.
   { resource: appSendCountResource, searchSchema: { dayBefore: { type: "date", actualField: "day", filterOperator: "<" } } },
   // The web addresses a home lets its scripts reach, looked up by origin (webAccess.js).

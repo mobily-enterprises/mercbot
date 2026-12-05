@@ -152,7 +152,7 @@ test("an archived bot is read-only: its reads answer, and only the routes that t
 test("an archived chat is read-only: it reads, and only leaving, its place, unarchiving, deleting it and stopping a discussion or its bots' work change anything", async () => {
   const ran = [];
   const service = recording(ran, ["chat.sendMessage", "chat.reply", "chats.addPerson", "chats.change", "chats.archive", "handOverNote",
-    "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion",
+    "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion", "chat.settleVaultCard",
     "chat.messages", "chats.leave", "chats.changePlace", "chats.markRead", "chats.unarchive", "chats.remove", "chat.stopDiscussion", "chat.stopWork"]);
   const params = { workspaceSlug: "home-3", chatId: "40", messageId: "5" };
   const writes = [
@@ -166,7 +166,9 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
     "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/start",
     "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/round",
     "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/wrap",
-    "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/cancel"
+    "POST /api/w/:workspaceSlug/chats/:chatId/discussions/:messageId/cancel",
+    // A Vault card's Add (D-263).
+    "POST /api/w/:workspaceSlug/chats/:chatId/vault-cards/:messageId"
   ];
   const taking = [
     "GET /api/w/:workspaceSlug/chats/:chatId/messages",
@@ -191,7 +193,7 @@ test("an archived chat is read-only: it reads, and only leaving, its place, unar
   const open = routesWith(() => null, { service });
   for (const key of writes) assert.equal((await open.call(key, params, { text: "Hi", title: "Plans", userId: "8" })).status, 200, key);
   assert.deepEqual(ran, ["chat.sendMessage", "chat.reply", "chats.addPerson", "chats.change", "chats.archive", "handOverNote",
-    "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion"]);
+    "chat.discuss", "chat.startDiscussion", "chat.discussMore", "chat.wrapUpDiscussion", "chat.cancelDiscussion", "chat.settleVaultCard"]);
 });
 
 test("Continue with others' note is one billed call: a paused home's is refused before it's written (D-73, D-114)", async () => {
@@ -262,4 +264,15 @@ test("a card's answer passes another repository only as its name (D-128)", async
     ["40", "5", { selected: ["Always for this bot"], repository: "pat/site" }],
     ["40", "5", { selected: ["No"], repository: null }]
   ]);
+});
+
+test("a Vault card's Add hands its settling the chat, the card and what was typed, in the request's options (D-263)", async () => {
+  const asked = [];
+  const service = { chat: { settleVaultCard: async (...args) => { asked.push(args); return { messages: [] }; } } };
+  const params = { workspaceSlug: "home-3", chatId: "40", messageId: "5" };
+  const data = { name: "Office Wi-Fi", value: "Purple-Llama-9" };
+  const answer = await routesWith(() => null, { service }).call("POST /api/w/:workspaceSlug/chats/:chatId/vault-cards/:messageId", params, { data });
+  assert.deepEqual([answer.status, answer.body], [200, { messages: [] }]);
+  assert.deepEqual(asked.map(([chatId, messageId, body]) => [chatId, messageId, body]), [["40", "5", { data }]]);
+  assert.ok(asked[0][3].context, "in the request's own options");
 });

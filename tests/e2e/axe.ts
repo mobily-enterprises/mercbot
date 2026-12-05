@@ -57,8 +57,9 @@ const UNDECIDED_CONTRAST = 3;
  * decides those axe left elmPartiallyObscuring that it can (decidePartial): one below its minimum is a violation, one
  * above it passes. Two are not counted:
  *
- * - An empty field (no value, no placeholder): it draws no text of its own, and the label resting over it is a text
- *   axe reads on its own.
+ * - An empty field that axe leaves undecided only for having no value (`emptyValue`): it draws no value of its own, the
+ *   label resting over it is a text axe reads on its own, and its shown placeholder, which axe never reads, is decided by
+ *   readable.ts in ::placeholder's colour and opacity (screens-contrast.spec.ts).
  * - A text of a Vuetify field (its label, selection, value or shown placeholder) that axe finds under the field's own
  *   outline (`bgOverlap`): Vuetify draws the outline, an absolute box, over the field's content, so axe judges no
  *   field's text however it is coloured. readable.ts measures each of them against the field's background instead.

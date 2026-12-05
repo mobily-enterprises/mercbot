@@ -12,6 +12,12 @@ vi.mock("../../src/components/apps/MercbotViewCard.vue", () => ({ default: { ren
 vi.mock("../../src/components/apps/MercbotViewViewer.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotAppDraftCard.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/MercbotFieldRemovalCard.vue", () => ({ default: { render: () => null } }));
+// A picture's address (serverAddress.js), "" while `links.waiting`: inside a phone app, until its signed link comes.
+const links = vi.hoisted(() => ({ waiting: false }));
+vi.mock("../../src/components/mercbot/serverAddress.js", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, serverAddress: (path) => (links.waiting ? "" : real.serverAddress(path)) };
+});
 const { default: MercbotTimeline } = await import("../../src/components/mercbot/MercbotTimeline.vue");
 const { default: MercbotHandoverCard } = await import("../../src/components/mercbot/MercbotHandoverCard.vue");
 
@@ -445,5 +451,24 @@ describe("a picture that couldn't load", () => {
     expect(part).not.toContain("<img");
     expect(part).toContain("I'm done");
     expect(part).toContain("Take over");
+  });
+});
+
+// Inside a phone app a picture's address is "" until its signed link comes (serverAddress.js): the timeline draws no
+// picture with no address meanwhile, which the browser would count as one that couldn't load (a screenshot's tile would
+// then say so for good), and says nothing failed.
+describe("pictures whose links are still asked for", () => {
+  afterEach(() => { links.waiting = false; });
+
+  it("draws no picture with no address, and no tile saying one couldn't load", async () => {
+    links.waiting = true;
+    const sent = said(ANNA, "Our cat", { body: { text: "Our cat", attachments: [{ name: "cat.png", type: "image/png", size: 3, path: "/files/chat/Uploads/cat.png" }] } });
+    const shots = card("screenshots", "7", { images: [{ name: "shot-1.png", caption: "The page" }] });
+    const pictures = card("pictures", "7", { images: [{ path: "/files/chat/Pictures/menu.png", title: "Menu", caption: "The menu" }] });
+    const chart = card("chart", "8", { path: "/files/bot/Charts/costs.png", title: "Costs", caption: "Costs by month" });
+    const html = await timeline({ chat: KITCHEN, messages: [sent, shots, pictures, chart] });
+    expect([...html.matchAll(/<img\b[^>]*>/gu)].map(([tag]) => tag).filter((tag) => !/\ssrc="[^"]+"/u.test(tag))).toEqual([]);
+    expect(html).not.toContain("couldn't load");
+    expect([item(html, shots), item(html, pictures), item(html, chart)].map((part) => /aria-label="Open (screenshot|picture|chart): /u.test(part))).toEqual([true, true, true]);
   });
 });

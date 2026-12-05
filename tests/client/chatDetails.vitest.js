@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { nextTurn } from "./settle.js";
-import { textOf } from "./ssrRendered.js";
+import { rendered, textOf } from "./ssrRendered.js";
 import { stylesOf } from "./componentStyles.js";
 
 // Chat details (plan 4.4): the chat's name, whether it's Public or Private and what that means, its people (you among
@@ -307,5 +307,15 @@ describe("Chat details' small round buttons on keyboard focus", () => {
     const css = stylesOf("MercbotChatDetails.vue");
     const body = /\.mb-chat-details__remove:focus-visible,\s*\.mb-chat-details__lead:focus-visible\s*\{([^}]*)\}/u.exec(css)?.[1] || "";
     expect(body.replace(/\s+/gu, " ").trim()).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
+  });
+});
+
+// Rename takes the pencil away, so the name's field takes the keyboard as it shows (Vuetify's autofocus): the person types
+// at once, and leaving it saves, rather than the focus falling to the page.
+describe("Renaming a chat from its details", () => {
+  it("puts the keyboard in the name's field", async () => {
+    const { html } = await rendered(MercbotChatDetails, { chat: KITCHEN, me: "1", manages: true }, (setup) => setup.startRename());
+    const field = /<input[^>]*aria-label="Chat name"[^>]*>/u.exec(html)?.[0] ?? "";
+    expect([/value="Kitchen reno"/u.test(field), /\sautofocus(?=[\s>=])/u.test(field)]).toEqual([true, true]);
   });
 });

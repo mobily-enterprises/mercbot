@@ -74,7 +74,7 @@ const UPDATE_ROUTINE_INPUT = z.object({
  * @param {string} shared.chatBotId
  * @param {string} shared.userId the person the turn works for: only a routine's maker resumes or changes it (R4)
  * @param {import("./types.js").AttemptAction} shared.attempt
- * @param {(text: string) => void} shared.acknowledge
+ * @param {(text: string) => Promise<void>} shared.acknowledge
  */
 export function buildRoutineTools({ work, call, chatBotId, userId, attempt, acknowledge }) {
   async function createRoutine({ acknowledgement, once, paused, ...input }) {
@@ -84,7 +84,7 @@ export function buildRoutineTools({ work, call, chatBotId, userId, attempt, ackn
     if (await work.routineNamed(chatBotId, args.name, call)) {
       return { error: `There's already a routine called "${args.name}". Use update_routine to change it.` };
     }
-    acknowledge(acknowledgement);
+    await acknowledge(acknowledgement);
     return { ...await attempt("create_routine", args), ...whenItRuns(args) };
   }
   async function updateRoutine({ acknowledgement, ...input }) {
@@ -99,7 +99,7 @@ export function buildRoutineTools({ work, call, chatBotId, userId, attempt, ackn
       const problem = scheduleProblem(merged.cron, merged.timezone);
       if (problem) return { error: problem };
     }
-    acknowledge(acknowledgement);
+    await acknowledge(acknowledgement);
     return { ...await attempt("update_routine", args), ...whenItRuns(merged) };
   }
   return {

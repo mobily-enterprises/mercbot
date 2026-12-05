@@ -19,6 +19,9 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/oauth.js`
 - `packages/integrations/src/server/connector.js`
 - `packages/integrations/src/server/connectorAccounts.js`
+- `packages/integrations/src/server/connectorAppsRepository.js`
+- `packages/integrations/src/server/connectorStreams.js`
+- `packages/integrations/src/server/connectorWatches.js`
 - `packages/integrations/src/server/tokenRenewal.js`
 - `packages/integrations/src/server/unlinking.js`
 - `packages/integrations/src/server/departures.js`
@@ -26,6 +29,8 @@ the home's accounts, and keeps the private skills their bots have made.
 - `plugins/README.md`
 - `migrations/20261113120000_baseline.cjs`
 - `src/components/mercbot/MercbotAppsModal.vue`
+- `src/components/mercbot/MercbotAppsModal.css`
+- `src/components/mercbot/MercbotAppsModalDetail.css`
 - `src/components/mercbot/MercbotGithubRepoPick.vue`
 - `src/components/mercbot/useAppAccounts.js`
 - `src/components/mercbot/usePrivateSkill.js`
@@ -43,6 +48,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/sednaCredentials.js`
 - `packages/integrations/src/server/emailCredentials.js`
 - `packages/integrations/src/server/davCredentials.js`
+- `packages/integrations/src/server/icsCredentials.js`
 - `packages/account/src/server/mailServers.js`
 - `src/components/mercbot/MercbotSetupGuideDialog.vue`
 - `packages/integrations/src/server/appPeople.js`
@@ -64,6 +70,14 @@ the home's accounts, and keeps the private skills their bots have made.
 - `migrations/20261119220000_request_pace.cjs`
 - `src/components/mercbot/MercbotRequestPace.vue`
 - `src/components/mercbot/MercbotPluginLogo.vue`
+- `plugins/vibe64/plugin.json`
+- `plugins/vibe64/skill.md`
+- `plugins/email/plugin.json`
+- `plugins/caldav/plugin.json`
+- `plugins/carddav/plugin.json`
+- `plugins/ics-feed/plugin.json`
+- `migrations/20270105120000_connector_addresses_and_streams.cjs`
+- `migrations/20270106120000_credential_tests.cjs`
 
 ## Public contract
 
@@ -167,8 +181,10 @@ descriptions; their and its connectors' code names are in View source) and the I
 - **+ Add account** opens the Add account step (`MercbotAddAccount.vue`, `addAccountStep`): a label (optional), the
   same sentence for "the account you connect", a note on what opens ("A Google window opens so you can pick the
   account.", or on a phone "Google's sign-in opens here, then brings you back."), Cancel, and **Sign in with Google**,
-  never disabled for want of a label. A bot's connect card's **Connect** opens what connecting means above the same
-  step (`MercbotConnectExplainer.vue`).
+  never disabled for want of a label; the label field's accessible name is what it shows ("Label for the new account
+  (optional)"). An app reached at each person's own address (D-265, below) asks for it first: Add with none typed says
+  so in its field ("Give your Vibe64 workspace's address."), never doing nothing. A bot's connect card's **Connect**
+  opens what connecting means above the same step (`MercbotConnectExplainer.vue`).
 - **Remove from this home** shows only where `canRemove`, and asks first (`removeAppQuestion`): "Remove Gmail from
   <home>, with its account? Everyone's bots stop using it.".
 
@@ -279,6 +295,31 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   (`accounts.withLockedAccount`): of two servers renewing at once, the second takes the first's new key, as
   Notion and Todoist take each refresh key once (D-15). Removing an account withdraws the sign-in at the app too, where
   it offers revocation.
+- Connect apps' **Tools** read the stored actions in one statement however many registrations there are
+  (`connectorAppsRepository.js` `storedRegistrations`: every other app's one registration, and each address app's first
+  that listed its actions).
+
+**Apps at each person's own address, and their event streams** (D-265; Vibe64, `plugins/vibe64/plugin.json`):
+- An app whose `mcp.address` names one has no connection point in the catalogue: the Add account step asks for it and
+  the account keeps it (`plugin_accounts.address`), https with the app's path added when none was given and no name,
+  password, query or fragment (`connector.js` `connectionPoint`). Each address is its own sign-in server, its
+  registration kept in `connector_apps` under `<app>@<hash of the address>` (`registrationKey`); a registration at an
+  address no account in any home uses any more is forgotten as its last account goes (`accounts.whenRemoved`,
+  `connector.forgetUnused`: the bin, removal from the home and departures alike).
+- Links, never values (`"elicitation": "url"`): a link the app asks to show during an action is posted in the chat with
+  an **Open Vibe64** button only when it is on the app's own address (`shownLink`); an app marked `"secrets":
+  "own-pages"` is never sent an input named as a secret (400 `integrations_connector_secret_input`).
+- Watches (`connectorWatches.js`, `connector_watches`): a bot's watch, unwatch and list never reach the app directly;
+  Mercbot keeps each watch, at most 30 an account, counted and added under the account's row lock (409
+  `integrations_watches_full`), and tells the servers ("connector-watches" notices). A watch the app couldn't be asked
+  for on the way (a 502, a timeout, a busy answer, a refused key) stays kept and is asked for again at the next change
+  or reopened stream; only the app's own refusal, or the app ending it, removes it, and the person is told why.
+- Held streams (`connectorStreams.js`): one web server holds each connected account's stream, claimed with SKIP LOCKED
+  under a 90-second lease on the database's clock (`plugin_accounts.stream_holder`, `stream_until`), renewed every 20
+  seconds; every server sweeps for free streams every 30 seconds; a stream that ends opens again after 5 s, 30 s, 2 and
+  5 minutes; a stopping server hands its streams over (D-19). A stream message past 8 MB fails
+  (`integrations_connector_too_big`) instead of being held whole. Each event goes to the person who connected the
+  account, through the bots' `appEvents.js` (`genesis/program/bots/bot-tools.md`).
 
 **Request pace** (D-96, `appRequests.js`): every request to a connected account's app goes through the account's own
 `fetch`, which integrations makes: `connections.accessToken` answers it beside the key (`fetch`), and the bots' keys,
@@ -448,16 +489,23 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   (`accounts.connectedHere`, which tells `whenConnected` listeners), and answers `{ credentials: { app, label, matched,
   unmatched, more }, plugins, skills }`.
 - **Personal credentials kinds** (`home: false`): Email (any provider, `emailCredentials.js`, D-257: address, app
-  password, servers filled in for the common providers, Microsoft's addresses refused to Outlook, both servers signed in
-  before saving) and CalDAV and CardDAV (`davCredentials.js`: a server's home found and kept with the credentials). A
-  kind's `check` may answer `values` to keep in their place, and `via`, the fetch its app is reached with (public
-  addresses only, answers capped). `credentials.setup` in plugin.json gives the form a setup guide per provider
-  (`MercbotSetupGuideDialog.vue`); `credentials.test` a Test: `POST …/plugin-accounts/:accountId/credentials/test
-  {fields…}` runs the kind's `test` on what is typed, step by step, nothing saved, at most 5 an account in 10 minutes on
-  a server (429 `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without
-  one); `credentials.what` words the Add step and Availability; fields marked `advanced` (an Email account's name and
-  servers) wait behind More options. An app with `servers: "mail"` reaches mail servers, not web requests: it has no
-  Request pace.
+  password, servers filled in for the common providers (`EMAIL_PRESETS`, whose domains the setup guide lists too),
+  Microsoft's addresses refused to Outlook, both servers signed in before saving, a server on a private address never
+  connected to), CalDAV and CardDAV (`davCredentials.js`: a server's home found and kept with the credentials) and a
+  calendar feed (`icsCredentials.js`, D-260: an https or webcal link, read before it's kept, which must be a calendar and
+  whose name labels the account; up to 3 redirects followed, each https with no name or password and asked through the
+  same public-address fetch, a fourth or any other refused in words). A kind's `check` may answer `values` to keep in
+  their place, and `via`, the fetch its app is reached with (public addresses only, answers capped); the label a kind
+  finds is cut to the 200 characters an account's label holds. `credentials.setup` in plugin.json gives the form a
+  setup guide per provider (`MercbotSetupGuideDialog.vue`), opened on the provider what's typed names (a provider's
+  `domains`, or its `paths` on the server), field by field. `credentials.test` gives a Test: `POST
+  …/plugin-accounts/:accountId/credentials/test {fields…}` runs the kind's `test` on what is typed, step by step, nothing
+  saved, at most 5 an account in 10 minutes for every server alike: each test is a `credential_tests` row, counted
+  under the account's row lock, the account's rows older than 10 minutes removed as the next is made (429
+  `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without one, before
+  anything is counted). The form drops a Test's answer when what's typed changed while it ran. `credentials.what` words
+  the Add step and Availability; fields marked `advanced` (an Email account's name and servers) wait behind More
+  options. An app with `servers: "mail"` reaches mail servers, not web requests: it has no Request pace.
 - `connections.accessToken` makes a key from the credentials when the saved one is about to run out or was refused,
   under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); it answers `api`, the
   address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`).
@@ -507,3 +555,14 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/server/accountsBelongToHomes.integration.test.js`
 - `tests/server/departedAccounts.integration.test.js`
 - `tests/server/connectAppsReads.integration.test.js`
+- `tests/server/vibe64Links.test.js`
+- `tests/server/vibe64Connector.integration.test.js`
+- `tests/server/typedCredentials.integration.test.js`
+- `tests/server/emailCredentials.test.js`
+- `tests/server/davCredentials.test.js`
+- `tests/server/icsCredentials.test.js`
+- `tests/server/outsideCallLimits.integration.test.js`
+- `tests/client/addAccountAddress.vitest.js`
+- `tests/client/credentialsTest.vitest.js`
+- `tests/client/connectFromCard.vitest.js`
+- `tests/client/connectAppsStyles.vitest.js`

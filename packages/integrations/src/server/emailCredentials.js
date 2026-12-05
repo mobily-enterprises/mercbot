@@ -9,8 +9,11 @@ import { ConnectionError } from "./oauth.js";
 // passwords for mail programs any more, so their addresses are pointed to the Outlook connection. Saving signs in to
 // both servers; `test` also sends the person a test message and looks for it in their inbox, step by step.
 
-/** The servers of the common providers, by the domains of their addresses (each provider's own help page, 4 Dec 2026). */
-const PRESETS = Object.freeze([
+/**
+ * The servers of the common providers, by the domains of their addresses (each provider's own help page, 4 Dec 2026). The
+ * setup guide (plugins/email/plugin.json `credentials.setup`, `filled`) opens on the same domains.
+ */
+export const EMAIL_PRESETS = Object.freeze([
   { provider: "Gmail", domains: ["gmail.com", "googlemail.com"], imap: { host: "imap.gmail.com", port: 993 }, smtp: { host: "smtp.gmail.com", port: 465 } },
   // iCloud signs in to IMAP with the name part of the address, and to SMTP with the whole of it.
   { provider: "iCloud", domains: ["icloud.com", "me.com", "mac.com"], imap: { host: "imap.mail.me.com", port: 993, local: true }, smtp: { host: "smtp.mail.me.com", port: 587 } },
@@ -29,7 +32,7 @@ const KEY_SECONDS = 3600;
 const refused = (message, code, params = {}) => new ConnectionError(400, message, { code, params });
 
 /** The preset for an address's domain, or null. */
-export const emailPreset = (address) => PRESETS.find((preset) => preset.domains.includes(String(address).split("@")[1])) || null;
+export const emailPreset = (address) => EMAIL_PRESETS.find((preset) => preset.domains.includes(String(address).split("@")[1])) || null;
 
 /**
  * A server's name and port as typed, or the preset's, checked: a host name (never an address in it), and a port the

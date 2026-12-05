@@ -86,6 +86,15 @@ export default [
         {
           selector: "VElement[rawName=/^(input|textarea|select)$/]",
           message: "A form field is Vuetify's: v-text-field, v-textarea or SelectField (outlined, comfortable), v-checkbox or v-radio-group (docs/ui-style.md, section 6). Only the chat composer and file pickers stay plain, excused with a reason."
+        },
+        // The same field drawn through <component>, its `is` naming it as words (:is="long ? 'textarea' : 'input'").
+        {
+          selector: "VElement[name='component'] > VStartTag > VAttribute[key.name='is'][value.value=/^(input|textarea|select)$/]",
+          message: "A form field is Vuetify's, through <component> too: v-text-field, v-textarea or SelectField (docs/ui-style.md, section 6)."
+        },
+        {
+          selector: "VElement[name='component'] > VStartTag > VAttribute[directive=true][key.argument.name='is'] Literal[value=/^(input|textarea|select)$/]",
+          message: "A form field is Vuetify's, through <component> too: v-text-field, v-textarea or SelectField (docs/ui-style.md, section 6)."
         }
       ]
     }

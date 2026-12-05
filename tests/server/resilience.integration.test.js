@@ -502,10 +502,56 @@ test("a member's login from the secure form is typed in and never saved to the v
   const computer = { fill: async () => ({ filled: ["username", "password"], url: "", screenshot: "s" }) };
   const bots = start({ computer });
   const card = await botPosts("secure_form", { site: "member.example", form: "login", status: "pending" });
+  const warned = context.mock.method(console, "warn", () => {});
   const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "kim", password: "Kim-secret-1", save: true }, as(userId));
   assert.equal(result.messages[0].body.status, "submitted");
   assert.equal(result.messages[0].body.vaultItem, undefined);
   assert.equal(await knex("vault_items").where({ workspace_id: bot.workspace_id, label: "member.example" }).first(), undefined);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [], "a member's refused save is no failure to log");
+});
+
+// An owner's save the Vault couldn't keep (no Vault on this server, its database down) is no reason not to sign in: the
+// login is typed in all the same, and the failure is one log line, without the login, never lost in silence.
+test("a login the Vault can't keep is still typed in, and the failure is logged without the login", async (context) => {
+  const { userId, bot, parts, start, botPosts } = await setup(context);
+  const computer = { fill: async () => ({ filled: ["username", "password"], url: "", screenshot: "s" }) };
+  const unavailable = Object.assign(new Error("The Vault isn't set up on this server."), { statusCode: 503, code: "account_vault_unavailable" });
+  const bots = start({ computer, account: { ...parts.account, saveLogin: async () => { throw unavailable; } } });
+  const card = await botPosts("secure_form", { site: "owner.example", form: "login", status: "pending" });
+  const warned = context.mock.method(console, "warn", () => {});
+  const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "pat", password: "Pat-secret-2", save: true }, managing(userId, bot.workspace_id));
+  assert.deepEqual([result.messages[0].body.status, result.messages[0].body.vaultItem], ["submitted", undefined]);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [
+    ["The login typed in on owner.example wasn't saved to the Vault: The Vault isn't set up on this server."]
+  ]);
+});
+
+// D-263: who may change the Vault is checked before anything else, so a member's Add on a Vault card never touches the
+// card: an owner's Add at the same moment adds the item.
+test("a member's Add on a Vault card is refused before the card is touched, and an owner's at the same moment adds it", async (context) => {
+  const { knex, as, userId, bot, parts, start, botPosts } = await setup(context);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  // The account's add waits at the gate, so a press that got as far as adding holds there; each press's arrival is told.
+  let arrive = null;
+  const nextArrival = () => new Promise((resolve) => { arrive = resolve; });
+  const account = { ...parts.account, addVaultItem: async (input, options) => { arrive?.(); await gate; return parts.account.addVaultItem(input, options); } };
+  const bots = start({ account });
+  const card = await botPosts("vault_item", { kind: "secret", label: "Office Wi-Fi", status: "asking" });
+  const data = { name: "Office Wi-Fi", value: "Purple-Llama-9" };
+  const press = (options) => bots.chat.settleVaultCard(bot.conversation_id, card.id, { data }, options).then((answer) => ({ answer }), (error) => ({ error }));
+  // The member presses first; the owner presses while the member's press is refused or still adding.
+  const memberArrives = nextArrival();
+  const member = press(as(userId));
+  await Promise.race([member, memberArrives]);
+  const ownerArrives = nextArrival();
+  const owner = press(managing(userId, bot.workspace_id));
+  await Promise.race([owner, ownerArrives]);
+  release();
+  const [byMember, byOwner] = await Promise.all([member, owner]);
+  assert.deepEqual([byMember.error?.statusCode, byMember.error?.code], [403, "account_vault_manage_forbidden"]);
+  assert.equal(byOwner.answer?.messages[0].body.status, "added", byOwner.error?.message);
+  await knex("vault_items").where({ id: byOwner.answer.item.id }).del();
 });
 
 test("a vault password never shows in a bot's reply", async (context) => {

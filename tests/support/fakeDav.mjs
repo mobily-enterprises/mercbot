@@ -1,7 +1,8 @@
 // A stand-in for a CalDAV and CardDAV server, as the account's fetch reaches it: a calendar home with calendars, each holding
 // iCalendar objects with versions (etags), answering the requests tsdav makes (PROPFIND, REPORT sync-collection,
 // calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE), every request
-// kept. `changes` is what a sync-collection from a token answers: the objects changed or gone since it.
+// kept. `changes` is what a sync-collection from a token answers: the objects changed or gone since it. An object is
+// written only in a calendar or an address book, as a server refuses one anywhere else (403).
 
 const ORIGIN = "https://dav.example";
 const MULTISTATUS = Object.freeze({ status: 207, headers: { "content-type": "application/xml; charset=utf-8" } });
@@ -19,6 +20,8 @@ const escapeXml = (text) => String(text).replace(/&/gu, "&amp;").replace(/</gu, 
 export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour: "#0B8043FF" }], books = [] } = {}) {
   const asked = [];
   const objects = new Map();
+  // The collections an object may be written in, as a server has them: a calendar or an address book, never the home.
+  const collections = new Set([...calendars, ...books].map((entry) => `/cal/pat/${entry.path}`));
   let version = 1;
   const state = { token: "tok-1", changes: [], refuseToken: "", failToken: "" };
 
@@ -85,6 +88,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
       return object ? new Response(object.data, { status: 200, headers: { etag: object.etag } }) : new Response("", { status: 404 });
     }
     if (method === "PUT") {
+      if (!collections.has(path.slice(0, path.lastIndexOf("/") + 1))) return new Response("", { status: 403 });
       const current = objects.get(href);
       const ifMatch = new Headers(init.headers).get("if-match");
       if (ifMatch && current && current.etag !== ifMatch) return new Response("", { status: 412 });

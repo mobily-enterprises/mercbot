@@ -6,6 +6,7 @@ import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { notificationsOutcome, useAppInstall } from "./appInstall.js";
+import { runsInNativeApp } from "./nativeApp.js";
 import { currentTimeZone } from "./shellPreferences.js";
 import { notificationsChanged, notifyNudge, setNoReminders } from "./notifyNudge.js";
 
@@ -23,13 +24,18 @@ const thisDeviceId = ref("");
 const busy = ref(false);
 // What went wrong last, in the person's words, under the card, until the next change is made.
 const problem = ref("");
+// This device's permission, as the browser or, inside a phone app, the phone says it (appInstall.js permission).
 const permission = ref(globalThis.Notification ? globalThis.Notification.permission : "unsupported");
+// Inside a phone app: notifications are the phone's own, allowed again in its Settings, and there is no test (a test
+// notification is shown by the browser's service worker, which the app doesn't have).
+const inPhoneApp = runsInNativeApp();
 
 async function load() {
   loadFailed.value = false;
   try {
     const read = await accountApi.push();
     thisDeviceId.value = await app.thisDeviceIn(read.devices);
+    permission.value = await app.permission();
     push.value = read;
     // The question and the bar at the top follow this device's notifications as they change here.
     notificationsChanged();
@@ -46,7 +52,11 @@ const blocker = computed(() => {
   if (!push.value.enabled) return "Notifications aren't set up on this copy of Mercbot.";
   if (app.needsInstallForPush.value) return "On an iPhone or iPad, notifications work once Mercbot is on your Home Screen.";
   if (!app.pushSupported.value) return "This browser doesn't show notifications.";
-  if (permission.value === "denied") return "Notifications are blocked for Mercbot in this browser. Only the browser can allow them again.";
+  if (permission.value === "denied") {
+    return inPhoneApp
+      ? "Notifications are blocked for Mercbot on this phone. Only the phone's Settings can allow them again."
+      : "Notifications are blocked for Mercbot in this browser. Only the browser can allow them again.";
+  }
   return "";
 });
 
@@ -67,8 +77,6 @@ async function allow() {
   problem.value = "";
   try {
     const outcome = await app.allowNotifications();
-    // A phone app's web view has no browser Notification: the phone asked its own question.
-    permission.value = globalThis.Notification ? globalThis.Notification.permission : permission.value;
     if (outcome === "allowed") emit("notify", "Notifications are on for this device");
     problem.value = notificationsOutcome(outcome);
     await load();
@@ -127,17 +135,29 @@ async function forget(device) {
   }
 }
 
-/** Saves a change to the settings, showing it at once and going back if the server refuses it. */
+/**
+ * Saves a change to the settings, showing it at once and going back to what the server kept if it refuses it. push-core
+ * keeps the settings whole, so one save goes at a time, with the settings as they stand when it goes: a change made
+ * while one is on its way is sent once it's answered, so an older save never lands after a newer one and undoes it.
+ */
+let saving = false;
 async function save(changes) {
-  const before = push.value.settings;
-  push.value = { ...push.value, settings: { ...before, ...changes } };
+  let kept = push.value.settings;
+  push.value = { ...push.value, settings: { ...push.value.settings, ...changes } };
   problem.value = "";
+  if (saving) return;
+  saving = true;
   try {
-    const saved = await accountApi.savePushSettings({ ...before, ...changes });
-    push.value = { ...push.value, settings: saved };
+    for (let sent = null; sent !== push.value.settings;) {
+      sent = push.value.settings;
+      kept = await accountApi.savePushSettings(sent);
+    }
+    push.value = { ...push.value, settings: kept };
   } catch (error) {
-    push.value = { ...push.value, settings: before };
+    push.value = { ...push.value, settings: kept };
     problem.value = saidByServer(error, "That setting couldn't be saved. Try again.");
+  } finally {
+    saving = false;
   }
 }
 const setting = (key) => computed({
@@ -196,7 +216,7 @@ const added = (device) => new Date(device.createdAt).toLocaleDateString(undefine
         </span>
         <MercbotSwitch v-model="noReminders" label="Do not remind me about notifications being off" />
       </div>
-      <div v-if="thisDevice" class="mb-set-row">
+      <div v-if="thisDevice && !inPhoneApp" class="mb-set-row">
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">Test</span>
           <span class="mb-set-row__description">Shows a notification here now.</span>

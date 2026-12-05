@@ -187,6 +187,7 @@ test("calendar_info's sync calls reach the named Google account, and say what a 
 });
 // The calendar layer (D-246): the same sync calls reach an Outlook account, through Graph, in the same shapes.
 test("calendar_info's sync calls reach a named Outlook account as they reach a Google one", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
   const calls = fakeApi(context, {
     "/calendarView/delta": [200, { value: [{ id: "o1", "@odata.etag": "W/\"1\"", subject: "Swim", start: { dateTime: "2030-03-05T07:00:00.0000000" }, end: { dateTime: "2030-03-05T08:00:00.0000000" } }], "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/delta-next" }],
     "/v1.0/subscriptions/sub-1": [200, {}],
@@ -206,7 +207,7 @@ test("calendar_info's sync calls reach a named Outlook account as they reach a G
     expired: false,
     events: [{ id: "o1", etag: "W/\"1\"", cancelled: false, title: "Swim", start: "2030-03-05T07:00:00Z", end: "2030-03-05T08:00:00Z", location: "", description: "" }],
     nextPageToken: "",
-    syncToken: "https://graph.microsoft.com/v1.0/me/delta-next"
+    syncToken: "m24323~https://graph.microsoft.com/v1.0/me/delta-next"
   });
   assert.deepEqual(await info({ action: "watch", address: "https://copy.test/api/hooks/1.x", channelId: "ch-1", channelToken: "secret" }), { account: "pat@work.example", channelId: "sub-1", resourceId: "/me/calendars/cal-9/events", ends: "2030-03-12T00:00:00.000Z" });
   assert.deepEqual(await info({ action: "stop", channelId: "sub-1", resourceId: "/me/calendars/cal-9/events" }), { account: "pat@work.example", stopped: true });
@@ -220,6 +221,47 @@ test("a bot's calendar tool has no watch or stop: those are an app's scripts' al
   const schema = tools.calendarInfo.inputSchema;
   for (const action of ["watch", "stop"]) assert.equal(schema.safeParse({ action, timezone: "UTC" }).success, false, action);
   assert.equal(schema.safeParse({ action: "changes", timezone: "UTC" }).success, true, "reading what changed is a read like the others");
+});
+
+// Outlook's sync and page tokens are Graph's whole addresses, often past 500 characters: a bot passes back what it was
+// given, up to 4,000 (2026-12-05).
+test("a bot's calendar changes take a sync or page token of up to 4,000 characters", () => {
+  const schema = calendarTools().calendarInfo.inputSchema;
+  const token = "https://graph.microsoft.com/v1.0/me/calendars/c/calendarView/delta?$deltatoken=".padEnd(4000, "a");
+  assert.equal(schema.safeParse({ action: "changes", timezone: "UTC", syncToken: token, pageToken: token }).success, true);
+  assert.equal(schema.safeParse({ action: "changes", timezone: "UTC", syncToken: `${token}a` }).success, false, "past 4,000: refused");
+});
+
+// A repeating event's dates come every page of them, in Google and in Outlook; a read that stops early says so.
+test("a repeating event's dates are read page after page, and a read that stops early says so", async (context) => {
+  const standup = (id, day) => ({ id, recurringEventId: "r1", seriesMasterId: "r1", summary: "Standup", subject: "Standup",
+    start: { dateTime: `2026-11-${day}T09:00:00+08:00` }, end: { dateTime: `2026-11-${day}T09:15:00+08:00` } });
+  const outlook = (id, day) => ({ id, seriesMasterId: "r1", subject: "Standup", start: { dateTime: `2026-11-${day}T01:00:00.0000000` }, end: { dateTime: `2026-11-${day}T01:15:00.0000000` } });
+  fakeApi(context, {
+    "/me/events/r1/instances-page-2": [200, { value: [outlook("o6", "06")] }],
+    "/me/events/r1/instances?startDateTime=2026-11-30": [200, { value: [outlook("ox", "30")], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/events/r1/instances?startDateTime=2026-11-30" }],
+    "/me/events/r1/instances?": [200, { value: [outlook("o5", "05")], "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/events/r1/instances-page-2" }],
+    "/calendarList": [200, { items: [{ id: "primary", primary: true, timeZone: "Australia/Perth" }] }],
+    "/events/r1/instances?timeMin=2026-12": [200, { items: [standup("r1_x", "30")], nextPageToken: "always" }],
+    "/events/r1/instances?timeMin=2026-11-01T00%3A00%3A00%2B08%3A00&timeMax=2026-11-08T00%3A00%3A00%2B08%3A00&maxResults=250&timeZone=Australia%2FPerth&pageToken=p2": [200, { items: [standup("r1_6", "06")] }],
+    "/events/r1/instances?": [200, { items: [standup("r1_5", "05")], nextPageToken: "p2" }]
+  });
+  const week = { eventId: "r1", from: "2026-11-01", to: "2026-11-08", timeZone: "Australia/Perth" };
+  const fromGoogle = await google.eventOccurrences(KEY, week);
+  assert.deepEqual([fromGoogle.events.map((event) => event.id), fromGoogle.incomplete], [["r1_5", "r1_6"], undefined]);
+  const fromOutlook = await microsoft.eventOccurrences(KEY, week);
+  assert.deepEqual([fromOutlook.events.map((event) => event.id), fromOutlook.incomplete], [["o5", "o6"], undefined]);
+  const always = { eventId: "r1", from: "2026-12-01", to: "2027-12-01", timeZone: "Australia/Perth" };
+  assert.deepEqual([(await google.eventOccurrences(KEY, always)).events.length, (await google.eventOccurrences(KEY, always)).incomplete], [10, true]);
+  assert.deepEqual([(await microsoft.eventOccurrences(KEY, always)).events.length, (await microsoft.eventOccurrences(KEY, always)).incomplete], [10, true]);
+  const tools = calendarTools();
+  const said = await tools.calendarInfo.execute({ action: "occurrences", eventId: "r1", from: "2026-12-01T00:00", to: "2027-12-01T00:00", timezone: "Australia/Perth" });
+  assert.match(said.howToAnswer, /the list ends early/u);
+});
+
+// contact_change works on every provider with contacts, CardDAV among them, and says so.
+test("contact_change names every provider it changes contacts in", () => {
+  assert.match(calendarTools().contactChange.description, /\(Google Contacts, Outlook or CardDAV\)/u);
 });
 
 // The contacts layer (D-249): contacts_info lists every connected account's address books, Google's and Outlook's

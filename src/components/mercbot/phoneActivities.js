@@ -29,20 +29,42 @@ const dynamicIslandLayout = Object.freeze({
 let activities = null;
 // readable-check: allow module-state - shared resource: each working chat's start and its activity, by chat id
 const following = new Map();
+// readable-check: allow module-state - shared resource: the look under way, which the next one waits for
+let looking = Promise.resolve();
 
-/** Takes the app's Live Activities (JSKIT's mobile.liveActivities), inside a phone app only. */
+/**
+ * Takes the app's Live Activities (JSKIT's mobile.liveActivities), inside a phone app only, and ends every activity a
+ * page before this one left running (the app restarted, or its web bundle was updated live): this page follows none of
+ * them, so nothing else would. The first look waits for them to end.
+ */
 export function configurePhoneActivities(liveActivities) {
   activities = liveActivities?.available ? liveActivities : null;
   following.clear();
+  if (activities) looking = endLeftOver(activities).catch(() => {});
+}
+
+async function endLeftOver(liveActivities) {
+  for (const left of await liveActivities.list()) {
+    await liveActivities.end(left.id, { title: left.data?.title || "A chat", step: "Done" });
+  }
 }
 
 /**
  * Follows the chats' work: `work` is each working chat's step by chat id, `titleOf(chatId)` its name and `now` the
  * time. A chat at work for LONG_WORK_MS gets its activity, which follows its step and ends with its work.
- * `textShown()` says whether the person shows message text, asked as an activity starts.
+ * `textShown()` says whether the person shows message text, asked as an activity starts. One look at a time, each after
+ * the one before has finished: the shell looks as a step changes and every 15 s, and two looks at once would start a
+ * chat's activity twice, or miss the end of work that ended while its activity was starting, leaving an activity on
+ * the Lock Screen that nothing ends.
  * @param {{ work: Record<string, string>, titleOf: (chatId: string) => string, now: number, textShown?: () => Promise<boolean> }} state
  */
-export async function followChatWork({ work, titleOf, now, textShown = async () => true }) {
+export function followChatWork(state) {
+  const look = looking.then(() => follow(state));
+  looking = look.catch(() => {});
+  return look;
+}
+
+async function follow({ work, titleOf, now, textShown = async () => true }) {
   if (!activities) return;
   for (const [chatId, followed] of following) {
     if (work[chatId]) continue;

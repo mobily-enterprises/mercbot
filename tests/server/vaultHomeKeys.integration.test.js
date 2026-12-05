@@ -10,6 +10,7 @@ import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { plansDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Each home's own Vault key (D-264): made once, the first time the home seals a value, and stored only locked by the key
@@ -455,4 +456,32 @@ test("a bot signing in gets only its own home's login for a site, never another 
   const logins = await account.openLogins("shop.example", owner);
   assert.deepEqual(logins.map((login) => login.password), ["Mine-1"]);
   assert.equal((await savedLogin(account, "shop.example", otherOwner)).password, "Theirs-1");
+});
+
+test("the values kept out of a bot's reply read its home's logins and secrets alone, at 20 cards and contacts as at 2,000", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const { account } = build();
+  await account.addVaultItem(LOGIN(1), owner);
+  await account.addVaultItem({ kind: "secret", data: { name: "Wi-Fi", value: "Purple-Llama-9" } }, owner);
+  const others = (from, count) => knex.raw(
+    "insert into vault_items (workspace_id, kind, label, data) select ?, case when g % 2 = 0 then 'contact' else 'card' end, 'Other ' || g, "
+      + "jsonb_build_object('fullName', 'Other ' || g) from generate_series(?::int, ?::int) g",
+    [homeId, from, from + count - 1]
+  );
+  const reads = async () => {
+    await knex.raw("analyze vault_items");
+    let values = null;
+    const plans = await plansDuring(knex, async () => {
+      values = await account.openSecrets(owner);
+    });
+    const vault = plans.filter((plan) => /from "vault_items"/u.test(plan.sql));
+    return { values: values.sort(), statements: vault.length, rows: vault.reduce((sum, plan) => sum + plan.rowsRead, 0) };
+  };
+  await others(1, 20);
+  const few = await reads();
+  await others(21, 1980);
+  const many = await reads();
+  assert.deepEqual([few.values, few.statements], [["Purple-Llama-9", "Secret-1"], 1]);
+  assert.deepEqual([many.values, many.statements], [few.values, 1]);
+  assert.ok(many.rows <= few.rows, `${many.rows} rows read at 2,000 others, ${few.rows} at 20`);
 });

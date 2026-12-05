@@ -318,14 +318,23 @@ export async function connectedKey(app, pluginIds, name, wanted = "") {
   return keys[0];
 }
 
-/** A local time such as "2026-10-28T13:00" in a time zone, with its offset, e.g. 2026-10-28T13:00:00+11:00. */
+/** A time zone's offset at a moment, "+11:00" (UTC's "+00:00"). */
+const offsetAt = (moment, timeZone) =>
+  new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(new Date(moment))
+    .find((part) => part.type === "timeZoneName").value.replace("GMT", "") || "+00:00";
+const offsetMs = (offset) => (offset.startsWith("-") ? -1 : 1) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))) * 60000;
+
+/**
+ * A local time such as "2026-10-28T13:00" in a time zone, with its offset, e.g. 2026-10-28T13:00:00+11:00: the offset in
+ * force at that local time, found from the moment its digits name in UTC and then from the moment that offset gives, so
+ * the hours beside a change of the clocks (the evening before Auckland's, the morning after New York's) keep their own.
+ */
 export function zoned(local, timeZone) {
   const plain = String(local).length === 10 ? `${local}T00:00:00` : String(local).length === 16 ? `${local}:00` : String(local);
   if (/(Z|[+-]\d\d:\d\d)$/u.test(plain)) return plain;
-  const offset = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
-    .formatToParts(new Date(`${plain}Z`))
-    .find((part) => part.type === "timeZoneName").value.replace("GMT", "");
-  return `${plain}${offset || "+00:00"}`;
+  const asUtc = Date.parse(`${plain}Z`);
+  return `${plain}${offsetAt(asUtc - offsetMs(offsetAt(asUtc, timeZone)), timeZone)}`;
 }
 
 /** A moment as local time in a time zone, with its offset, e.g. 2026-11-03T13:00+11:00. */

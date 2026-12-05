@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mailProblem } from "../../packages/account/src/server/mailServers.js";
+import { imapClient, mailProblem, smtpTransport } from "../../packages/account/src/server/mailServers.js";
+import { publicHost } from "../../packages/account/src/server/publicAddress.js";
 import { CREDENTIALS_REFUSED, testCredentials } from "../../packages/integrations/src/server/credentials.js";
-import { createEmailCredentials } from "../../packages/integrations/src/server/emailCredentials.js";
+import { EMAIL_PRESETS, createEmailCredentials } from "../../packages/integrations/src/server/emailCredentials.js";
+import emailPlugin from "../../plugins/email/plugin.json" with { type: "json" };
 
 // Email from any provider (plan item 14): an address and an app password, the servers filled in for the common
 // providers, Microsoft's addresses pointed to Outlook; saving signs in to both servers; the Test button signs in, sends
-// a test message to the address and looks for it in the inbox, step by step, at most five tests in ten minutes. The
+// a test message to the address and looks for it in the inbox, step by step (at most five an account in ten minutes, on the
+// test database: typedCredentials.integration.test.js). The
 // mail libraries and the name lookup are stand-ins answering as theirs do, each use kept; no test reaches the network.
 
 /** The servers as the libraries reach them: `imap` and `smtp` say how each answers. */
@@ -132,17 +135,17 @@ test("a test stops at the first step that fails, naming it in words", async () =
   assert.match(sent.steps[1].words, /^smtp\.gmail\.com didn't take that address and password/u);
 });
 
-test("an account makes at most five tests in ten minutes, and only an app with a test can be tested", async () => {
-  const { kind } = servers();
-  const parts = (kinds) => ({
-    accounts: { manageableAccount: async (id) => ({ id, pluginId: id === "9" ? "sedna" : "email" }) },
+// The limit of five tests an account in ten minutes is counted in PostgreSQL, for every server alike:
+// typedCredentials.integration.test.js.
+test("only an app with a test can be tested: another is refused before any test is counted", async () => {
+  const parts = {
+    accounts: { manageableAccount: async (id) => ({ id, pluginId: "sedna" }) },
     pluginOf: (id) => ({ id, name: id, credentials: { kind: id, fields: [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }] } }),
-    credentialKinds: kinds
-  });
-  const body = typed();
-  for (let made = 0; made < 5; made += 1) assert.equal((await testCredentials(parts({ email: kind }), "7", body, {})).ok, true);
-  await assert.rejects(testCredentials(parts({ email: kind }), "7", body, {}), { code: "integrations_credentials_tests_limit" });
-  await assert.rejects(testCredentials(parts({ sedna: { normalize: (values) => values } }), "9", body, {}), { code: "integrations_credentials_untestable" });
+    credentialKinds: { sedna: { normalize: (values) => values } },
+    // Never reached: the count is the database's, and a refused test makes none.
+    tests: null
+  };
+  await assert.rejects(testCredentials(parts, "9", typed(), {}), { code: "integrations_credentials_untestable" });
 });
 
 test("only someone who may change an account tests it: anyone else is refused before a server is reached", async () => {
@@ -174,4 +177,35 @@ test("a server of one's own signs in to SMTP with the username typed; only iClou
   const smtpUser = async (values) => JSON.parse((await kind.mint(kind.normalize(values))).access).smtp.username;
   assert.equal(await smtpUser({ address: "pat@shop.example", username: "pat", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "587" }), "pat");
   assert.equal(await smtpUser({ address: "pat@icloud.com", password: "x" }), "pat@icloud.com");
+});
+
+test("a mail server inside Mercbot's own network is never connected to, by address or by a name that leads there", async () => {
+  const made = [];
+  class Client {
+    constructor(options) {
+      made.push(options);
+    }
+
+    async connect() {}
+  }
+  const createTransport = (options) => made.push(options);
+  const settings = (host) => ({ imap: { host, port: 993 }, smtp: { host, port: 465 }, username: "pat", password: "x" });
+  for (const host of ["10.0.0.1", "169.254.169.254", "[::1]", "localhost"]) {
+    await assert.rejects(publicHost(host), { code: "PRIVATE_ADDRESS" }, host);
+    await assert.rejects(imapClient(settings(host), { Client }), { code: "PRIVATE_ADDRESS" }, host);
+    await assert.rejects(smtpTransport(settings(host), { createTransport }), { code: "PRIVATE_ADDRESS" }, host);
+  }
+  assert.deepEqual(made, [], "no connection was made");
+  assert.equal(await publicHost("8.8.8.8"), "8.8.8.8", "a public address is connected to as it is");
+  assert.equal(await publicHost("127.0.0.1", true), "127.0.0.1", "a test copy's stand-in on this machine, only when asked");
+});
+
+test("the setup guide opens on every address whose servers are filled in, by the same domains", () => {
+  const guides = emailPlugin.credentials.setup.filter((guide) => guide.filled);
+  assert.deepEqual(guides.length, EMAIL_PRESETS.length);
+  for (const preset of EMAIL_PRESETS) {
+    const guide = guides.find((entry) => entry.domains.includes(preset.domains[0]));
+    assert.ok(guide, `a guide for ${preset.provider}`);
+    assert.deepEqual([...guide.domains].sort(), [...preset.domains].sort(), preset.provider);
+  }
 });

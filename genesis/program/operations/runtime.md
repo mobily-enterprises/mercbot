@@ -11,6 +11,7 @@ the application.
 - Main: `server.js`
 - `server/lib/runtimeEnv.js`
 - `server/lib/health.js`
+- `server/lib/precompress.js`
 - `bin/server.js`
 - `bin/develop.js`
 - `server/lib/develop.js`
@@ -25,7 +26,10 @@ port 3001 by default, serves the browser application, and exposes a health
 response for readiness checks (`server/lib/health.js`), whose requests the log leaves out unless one fails: a host
 asks it every few seconds. The built files under `/assets/` carry their
 content's hash in their names and are sent as immutable for a year, so a browser
-asks for them once; the page itself is sent fresh on every load. A start that
+asks for them once; the page itself is sent fresh on every load. The build writes a Brotli and a gzip copy beside each
+built file worth it (text and WebAssembly of a kilobyte or more, each copy only where smaller; `vite.config.mjs` runs
+`server/lib/precompress.js` `precompressBuild`), and the server sends the copy a request accepts, else the file as it
+is, with the same type and cache headers and `Vary: accept-encoding`. A start that
 finds no built page (none yet, or a build emptying `dist` at that moment) serves
 the API without pages. Missing or invalid database configuration stops startup
 or preparation with an error instead of guessing credentials. A start that fails says "Mercbot couldn't start: <why>"

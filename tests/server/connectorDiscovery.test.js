@@ -50,7 +50,7 @@ function standIn(changes = {}, elsewhere = () => json({ error: "not_found" }, 40
     createMany: async (list) => rows.push(...list.map((row, index) => ({ id: index + 1, tools: [], ...row }))),
     patch: async () => {}
   };
-  const connector = createConnector({ connectorApps, env: ENV, sealed: (value) => value, opened: (value) => value, fetch });
+  const connector = createConnector({ connectorApps, env: ENV, sealed: (value) => value, opened: (value) => value, fetch, catalogue: [] });
   return { asked, connector, rows };
 }
 
@@ -162,7 +162,7 @@ test("the code exchange, renewals and withdrawals reach the app's sign-in server
 });
 
 test("an MCP call goes through the same guard: a connection point at a private address is never reached", async () => {
-  const connector = createConnector({ connectorApps: {}, env: ENV, sealed: (value) => value, opened: (value) => value });
+  const connector = createConnector({ connectorApps: {}, env: ENV, sealed: (value) => value, opened: (value) => value, catalogue: [] });
   const plugin = { ...PLUGIN, mcp: { url: "https://169.254.169.254/mcp" } };
   await assert.rejects(connector.tools(plugin, { token: "the-key" }), { code: "integrations_connector_unreachable" });
 });

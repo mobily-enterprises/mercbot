@@ -37,6 +37,13 @@ vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   }
 }));
 
+// A file's address (serverAddress.js), "" while `links.waiting`: inside a phone app, until its signed link comes.
+const links = vi.hoisted(() => ({ waiting: false }));
+vi.mock("../../src/components/mercbot/serverAddress.js", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, serverAddress: (path) => (links.waiting ? "" : real.serverAddress(path)) };
+});
+
 const {
   PLACE_SEARCH_PAUSE_MS, dropLabel, dropMode, orderPlaces, pickerAction, pickerLabel, pickerRefusal, startKey, useFilePlaces, useFolderListing, usePlaceSearch
 } = await import("../../src/components/files/filePlaces.js");
@@ -325,6 +332,24 @@ describe("the browser on a wide screen and on a phone", () => {
 
 // A copy or move to another place changes nothing on screen where the person is, so the browser says what went where,
 // with Open to go there; a refused one says why instead (UX pass).
+// Inside a phone app a file's download address is "" until its signed link comes (serverAddress.js): its menu offers no
+// Download meanwhile, never a link to "", which would download the page itself.
+describe("a file's Download while its link is asked for", () => {
+  it("isn't offered until the link has come, then links to the file", async () => {
+    const entry = { path: "/files/chat/budget.xlsx", size: 2048 };
+    const menus = [];
+    for (const waiting of [true, false]) {
+      links.waiting = waiting;
+      await inBrowser({ chat: KITCHEN }, { drive: (setup) => { menus.push(setup.menuFor(entry).map((item) => [item.title, item.href ?? null])); } });
+    }
+    links.waiting = false;
+    expect(menus.map((menu) => menu.slice(0, 2))).toEqual([
+      [["Open", null], ["Rename", null]],
+      [["Open", null], ["Download", expect.stringMatching(/\/files\/content\?path=%2Ffiles%2Fchat%2Fbudget\.xlsx&download=1&chat=9&bot=4$/u)]]
+    ]);
+  });
+});
+
 describe("what the browser says after Copy to… and Move to…", () => {
   /** What the browser reported while `work(setup)` ran, once its places and first folder came. */
   async function reportsOf(work) {

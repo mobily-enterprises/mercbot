@@ -279,3 +279,25 @@ test("a script's tokens come from the server's random source: long, and unrelate
   for (const token of [first, second]) assert.match(token, /^[\w-]{32}$/u, "24 random bytes, base64url");
   assert.notEqual(first, second, "made in the same moment, still unrelated");
 });
+
+// Microsoft Graph checks an Outlook calendar's address before it sends notices (D-246): only an open address of that
+// kind (an app's `calendar_outlook`) has the check's code back, as it came; any other address, a wrong seal, a closed
+// address, an empty code or one past 1,024 characters is refused, and a check is never a call.
+test("Microsoft's check has its code back only from an open Outlook calendar address, and is never recorded", async (context) => {
+  const { webhooks, press, pushes, calls, appId, options, gate } = await setup(context, "apps-webhooks-check");
+  const tableFor = async (key) => (await gate.tableFor(String(key), options)).table;
+  const outlookHook = webhooks.forRun({ options }, { appId }, tableFor);
+  const outlook = tokenOf(await outlookHook("address", ["calendar_outlook", { table: "pushes" }]));
+  const google = tokenOf(await press("open"));
+  assert.equal(await webhooks.echoCheck(outlook, "Validation: Token 1"), "Validation: Token 1");
+  assert.equal(await webhooks.echoCheck(outlook, "x".repeat(1024)), "x".repeat(1024));
+  await assert.rejects(webhooks.echoCheck(google, "Validation: Token 1"), NOT_FOUND, "an address of another kind");
+  const [id, seal] = outlook.split(".");
+  await assert.rejects(webhooks.echoCheck(`${id}.${seal.slice(0, -2)}AA`, "Validation: Token 1"), NOT_FOUND, "a wrong seal");
+  const notACode = refused(400, "That check's code isn't one a webhook answers.", "apps_webhook_check");
+  await assert.rejects(webhooks.echoCheck(outlook, ""), notACode);
+  await assert.rejects(webhooks.echoCheck(outlook, "x".repeat(1025)), notACode);
+  await outlookHook("close", ["calendar_outlook"]);
+  await assert.rejects(webhooks.echoCheck(outlook, "Validation: Token 1"), NOT_FOUND, "a closed address");
+  assert.deepEqual([(await pushes()).length, (await calls()).length], [0, 0]);
+});

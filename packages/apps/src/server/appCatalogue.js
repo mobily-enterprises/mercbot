@@ -179,7 +179,10 @@ export function createAppCatalogue({
   warn,
   now = Date.now
 }) {
-  const named = () => (env.APP_ENV === "test" ? null : repositoryOf(config));
+  // Read once, as the server starts: one that isn't a GitHub repository's address stops it, naming the address, rather
+  // than failing every home's list of apps (which asks whether there is one to check) and each read.
+  const configured = repositoryOf(config);
+  const named = () => (env.APP_ENV === "test" ? null : configured);
   // When each app was last read, and the list; the reads in progress, so one app is read once at a time; the apps whose
   // read has finished at least once, whatever came of it.
   const readAt = new Map();

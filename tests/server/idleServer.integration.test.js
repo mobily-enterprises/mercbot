@@ -36,7 +36,10 @@ const BACKGROUND = [
   "packages/apps/src/server/",
   "packages/files/src/server/",
   "packages/computer/src/server/",
-  "packages/account/src/server/"
+  "packages/account/src/server/",
+  // The apps' event streams (D-265): every web server sweeps for streams no server holds, and renews the leases of those
+  // it holds.
+  "packages/integrations/src/server/"
 ];
 
 let knex;
@@ -124,12 +127,14 @@ test("a web server left idle", async (context) => {
     await pass(clock, statements, 60_000);
     await pass(clock, statements, Math.ceil((loopsNow() + 1) / 60_000) * 60_000 + 1000 - loopsNow());
 
-    // The layers' schedule (D-254) looks for a calendar or address book due once a minute: a claim in its own transaction.
-    await context.test("sends its database 71 statements over a minute", async () => {
+    // The layers' schedule (D-254) looks once a minute for a home due a look and for a calendar or address book due, and
+    // the apps' event streams (D-265) sweep for a stream no server holds every 30 seconds: each a claim in its own
+    // transaction.
+    await context.test("sends its database 80 statements over a minute", async () => {
       const from = statements.sent.length;
       await pass(clock, statements, 60_000);
       const sent = statements.sent.slice(from);
-      assert.equal(sent.length, 71, `statements over an idle minute:\n${tally(sent).join("\n")}`);
+      assert.equal(sent.length, 80, `statements over an idle minute:\n${tally(sent).join("\n")}`);
     });
 
     await context.test("claims a task queued meanwhile as soon as the notice its writer sends arrives, the clock unmoved", async () => {

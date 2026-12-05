@@ -63,6 +63,8 @@ function choose(option) {
 }
 
 function onKeydown(event) {
+  // Enter and Space on a button inside the search field (its Clear) are the button's own.
+  if ((event.key === "Enter" || event.key === " ") && event.target?.tagName === "BUTTON") return;
   const last = shown.value.length - 1;
   const inField = props.searchable;
   if (event.key === "ArrowDown") active.value = Math.min(active.value + 1, last);

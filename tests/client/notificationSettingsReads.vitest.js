@@ -30,6 +30,7 @@ vi.mock("../../src/components/mercbot/appInstall.js", () => ({
       server.told.push(devices.map((device) => device.id));
       return devices.find((device) => device.tokenHash === "here")?.id || "";
     },
+    permission: async () => "default",
     needsInstallForPush: computed(() => false),
     pushSupported: computed(() => true)
   })

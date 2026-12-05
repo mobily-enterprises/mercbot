@@ -166,7 +166,12 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
       }
       for (const row of kept) {
         if (connection.live.has(row.id)) continue;
-        const answer = await request("tools/call", { name: watchAction, arguments: row.input }).catch((error) => ({ isError: true, refusal: error?.message }));
+        // Only the app saying no ends a watch: a failure on the way (out of reach, too slow, busy, its key refused) leaves
+        // it kept, and it's asked for again at the next change of the account's watches or when its stream next opens.
+        const answer = await request("tools/call", { name: watchAction, arguments: row.input }).catch((error) => {
+          if (error?.code !== "integrations_connector_refused") throw error;
+          return { isError: true, refusal: error.message };
+        });
         const appId = answer?.isError ? "" : watchIdOf(answer);
         if (!appId) {
           // The app won't watch it (a session gone, or no longer the person's): it goes, and the person is told why.

@@ -87,7 +87,10 @@
         "link": {
           "label": "Nextcloud's help on app passwords",
           "url": "https://docs.nextcloud.com/server/stable/user_manual/en/files/access_webdav.html"
-        }
+        },
+        "paths": [
+          "/remote.php/dav"
+        ]
       },
       {
         "id": "google",

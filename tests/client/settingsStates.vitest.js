@@ -132,6 +132,14 @@ describe("Settings → Vault", () => {
     vault.unmount();
   });
 
+  it("opens the New item form chosen before the Vault had shown", async () => {
+    // New item's menu is in Settings' head, which shows before the Vault's own code has arrived: a kind picked then
+    // is waiting for the Vault as it starts.
+    const asked = [];
+    const { setup } = await place(MercbotSettingsVault, { manages: true, create: "login", "onUpdate:create": (kind) => asked.push(kind) });
+    expect([setup.dialog, asked]).toEqual(["login", [""]]);
+  });
+
   it("keeps the item's name in Delete's question while it closes", async () => {
     api.vault = async () => VAULT;
     const { html } = await place(MercbotSettingsVault, {}, async (setup) => {

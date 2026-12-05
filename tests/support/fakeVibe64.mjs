@@ -16,6 +16,9 @@ import http from "node:http";
 // - Its events: a watch lives on the connection (MCP session) that made it, at most 32 a connection, once unless told
 //   otherwise; `report` sends what one saw as notifications/message (logger "vibe64.watch") on its connection's open
 //   stream, and `endWatch` the end of one. `ask` sends a URL elicitation outside any action.
+// - Failures on the way: with `settings.watchFails` (an HTTP status), a watch action is answered that status and nothing
+//   else, as a proxy in front of a workspace answers while it restarts; `failedWatches` resolves once that many were.
+// - Floods: `flood(bytes)` sends that many bytes on the first open stream with no end to its message, then closes it.
 // Each stand-in is one workspace: two of them are two sign-in servers.
 
 const object = (properties = {}, required = []) => ({ type: "object", properties, required });
@@ -55,7 +58,7 @@ const challenge = (verifier) => createHash("sha256").update(verifier).digest("ba
  * @param {{ after: (work: () => unknown) => void }} context the test's context
  */
 export async function startFakeVibe64(context) {
-  const settings = { linkOrigin: "", form: false, requiredError: false };
+  const settings = { linkOrigin: "", form: false, requiredError: false, watchFails: 0 };
   const clients = new Map();
   const codes = new Map();
   const access = new Map();
@@ -76,11 +79,13 @@ export async function startFakeVibe64(context) {
     secrets: [],
     elicitationAnswers: [],
     ended: 0,
-    initialized: []
+    initialized: [],
+    failedWatches: 0
   };
   let base = "";
   let asked = 0;
   let watchesMade = 0;
+  let codesMade = 0;
 
   /** Resolves the tests waiting for the watches they expect. */
   const settle = () => {
@@ -249,6 +254,12 @@ export async function startFakeVibe64(context) {
     }
     if (message.id === undefined) return response.writeHead(202).end();
     if (message.method === "tools/list") return json(response, 200, { jsonrpc: "2.0", id: message.id, result: { tools: TOOLS } }, { "mcp-session-id": session.id });
+    if (message.method === "tools/call" && message.params?.name === "watch" && settings.watchFails) {
+      state.failedWatches += 1;
+      response.writeHead(settings.watchFails, { "content-type": "text/html" }).end("<html>Bad gateway</html>");
+      setImmediate(settle);
+      return undefined;
+    }
     if (message.method === "tools/call") return call(response, message, session);
     return json(response, 200, { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "No such method" } });
   }
@@ -289,7 +300,8 @@ export async function startFakeVibe64(context) {
         if (!client || !client.redirectUris.includes(askedFor.get("redirect_uri")) || askedFor.get("code_challenge_method") !== "S256" || askedFor.get("resource") !== `${base}/mcp`) {
           return json(response, 400, { error: "invalid_request" });
         }
-        const code = `v64-code-${codes.size + state.issued + 1}`;
+        codesMade += 1;
+        const code = `v64-code-${codesMade}`;
         codes.set(code, { clientId: client.id, redirectUri: askedFor.get("redirect_uri"), challenge: askedFor.get("code_challenge") });
         const back = new URL(askedFor.get("redirect_uri"));
         back.searchParams.set("code", code);
@@ -339,6 +351,17 @@ export async function startFakeVibe64(context) {
     watching(count = 0) {
       const ready = () => streaming().length > 0 && live().length === count;
       return ready() ? Promise.resolve() : new Promise((resolve) => watchers.push({ ready, resolve }));
+    },
+    /** Resolves once `count` watch actions were answered with `settings.watchFails`. */
+    failedWatches(count) {
+      const ready = () => state.failedWatches >= count;
+      return ready() ? Promise.resolve() : new Promise((resolve) => watchers.push({ ready, resolve }));
+    },
+    /** `bytes` bytes on the first open stream, never ending their message, then the stream closed. */
+    flood(bytes) {
+      const [session] = streaming();
+      session.stream.write(`data: ${"x".repeat(bytes)}`);
+      session.stream.end();
     },
     /** The watches live on open streams, as the workspace keeps them. */
     liveWatches: () => live(),

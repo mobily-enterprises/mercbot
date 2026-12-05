@@ -288,6 +288,21 @@ test("public screens stay public, never wake a bot, and save exactly what their 
   assert.match(checkApp(both, tables).map((error) => error.message).join("\n"), /exactly one of record \(to edit\) or table/u);
 });
 
+// The Calendars and Address books parts (D-246, D-249) link the home's own calendars and books, as a member of the home:
+// a public screen's visitors can't use them, so one there is refused, as a list is.
+test("a public screen can't hold a Calendars or Address books part, which are for the home's people", () => {
+  for (const type of ["calendars", "address_books"]) {
+    const definition = { home: "join", public: { home: "join", tables: {} }, screens: { join: { public: true, content: [{ type, title: "Ours" }] } } };
+    assert.deepEqual(checkApp(definition, tables), [{
+      path: "screens.join.content[0]",
+      message: `a ${type === "calendars" ? "Calendars" : "Address books"} part is for the home's people: a public screen can't have one.`
+    }], type);
+    definition.screens.join.public = false;
+    definition.public = undefined;
+    assert.deepEqual(checkApp(definition, tables), [], `${type} on a member's screen`);
+  }
+});
+
 test("visitor access lists what visitors may reach, and every public screen must fit in it", () => {
   const access = () => ({
     home: "mine",

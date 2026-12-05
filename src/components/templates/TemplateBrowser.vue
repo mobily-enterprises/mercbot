@@ -90,8 +90,10 @@ function moveFocus(step) {
 
 function onKeydown(event) {
   if (!props.picking || event.altKey || event.ctrlKey || event.metaKey) return;
-  const inSearch = event.target === search.value;
-  const onEntry = event.target instanceof Element && Boolean(event.target.closest("[data-template-entry]"));
+  // The key comes from the search's input, inside the field Vuetify draws round it (the ref), which is marked.
+  const within = (selector) => event.target instanceof Element && Boolean(event.target.closest(selector));
+  const inSearch = within("[data-template-search]");
+  const onEntry = within("[data-template-entry]");
   const forward = event.key === "ArrowDown" || (onEntry && event.key === "ArrowRight");
   const back = event.key === "ArrowUp" || (onEntry && event.key === "ArrowLeft");
   if ((inSearch || onEntry) && (forward || back)) {
@@ -111,7 +113,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 
 <template>
   <div class="mb-tbrowse" :class="{ 'mb-tbrowse--picking': picking }" @keydown="onKeydown">
-    <v-text-field ref="search" v-model="query" class="mb-tbrowse__search" type="search" :placeholder="picking ? 'Search templates' : 'Search by bot, tag or creator'" aria-label="Search templates" prepend-inner-icon="$search" variant="outlined" :density="picking ? 'compact' : 'comfortable'" hide-details />
+    <v-text-field ref="search" v-model="query" class="mb-tbrowse__search" data-template-search type="search" :placeholder="picking ? 'Search templates' : 'Search by bot, tag or creator'" aria-label="Search templates" prepend-inner-icon="$search" variant="outlined" :density="picking ? 'compact' : 'comfortable'" hide-details />
     <!-- readable-check: allow selection-field - data: the gallery's job areas, read with the templates, by id -->
     <SelectField v-if="picking" class="mb-tbrowse__area" :model-value="chip" :items="chips" item-title="name" item-value="id" aria-label="Area" variant="outlined" density="compact" hide-details @update:model-value="choose" />
     <nav v-else class="mb-tbrowse__chips" aria-label="Job areas">

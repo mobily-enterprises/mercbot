@@ -83,7 +83,7 @@ test("Study's put_away_lessons puts away all 25 lessons put away at once, with e
 test("Study's put_away_lessons puts away the lessons its run's 200 record calls allow, and says how many are left", async () => {
   // 25 lessons with 10 people's progress each: a lesson costs 11 writes, so 17 fit beside the run's 4 reads (191 calls).
   const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 10) });
-  assert.deepEqual(result.value, { progress: 170, left: 8, note: "8 lessons put away keep their progress: a run puts away what its 200 record calls allow." });
+  assert.deepEqual(result.value, { progress: 170, left: 8, note: "8 lessons put away keep their progress for now: put_away_rest puts it away within 15 minutes." });
   assert.deepEqual(writesOf(result), { "markObsolete study_progress": 170, "markObsolete study_lessons": 17 });
   assert.equal(result.calls.length, 191);
 });
@@ -100,20 +100,34 @@ test("Study's read_book reads the same for 3 books added at once as for 30", asy
   assert.equal(many.reads, few.reads);
 });
 
-test("Study's build_course puts away every progress in a lesson the plan leaves out, past the first hundred of the course's", async () => {
-  // Water stays and Light is left out; 120 progress rows in Water come before Light's 5.
-  const records = {
-    study_courses: [{ goal: "How plants grow", status: "Planning", plan: "COURSE: Plants 101\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | " }],
-    study_units: [{ course: "1", title: "Seeds", position: 1 }],
-    study_lessons: [
-      { course: "1", unit: "1", title: "Water", position: 101, status: "New", material: "Done." },
-      { course: "1", unit: "1", title: "Light", position: 102, status: "New", material: "Done." }
-    ],
-    study_progress: [...range(120, () => ({ course: "1", lesson: "1", done: true })), ...range(5, () => ({ course: "1", lesson: "2", done: true }))]
-  };
-  const built = await run("study", "build_course", { input: { changes: changesOf(1) }, records });
+// Since the templates review (fab5522d), build_course puts a lesson the plan leaves out away by its status, a hundred a
+// call, and put_away_lessons puts away everyone's progress in it, so a course many people took is built in one run.
+const planAgain = () => ({
+  study_courses: [{ goal: "How plants grow", status: "Planning", plan: "COURSE: Plants 101\nUNIT: Seeds | How seeds start\nLESSON: Water | Why seeds need water | " }],
+  study_units: [{ course: "1", title: "Seeds", position: 1 }],
+  study_lessons: [
+    { course: "1", unit: "1", title: "Water", position: 101, status: "New", material: "Done." },
+    { course: "1", unit: "1", title: "Light", position: 102, status: "New", material: "Done." }
+  ],
+  // 120 progress rows in Water come before Light's 5.
+  study_progress: [...range(120, () => ({ course: "1", lesson: "1", done: true })), ...range(5, () => ({ course: "1", lesson: "2", done: true }))]
+});
+
+test("Study's build_course puts away a lesson the plan leaves out by its status in one call, leaving its progress to put_away_lessons", async () => {
+  const built = await run("study", "build_course", { input: { changes: changesOf(1) }, records: planAgain() });
   assert.deepEqual(built.value, { built: [{ course: "1", units: 1, writing: 0, kept: 1, putAway: 1, status: "Ready" }] });
-  assert.deepEqual(built.writes.filter((call) => call.table === "study_progress").map((call) => call.id), ["121", "122", "123", "124", "125"]);
+  assert.deepEqual(built.writes.map((call) => [call.operation, call.table, call.id]), [
+    ["updateMany", "study_lessons", [{ id: "2", values: { status: "Put away" } }]],
+    ["update", "study_courses", "1"]
+  ]);
+});
+
+test("Study's put_away_lessons puts away every progress in the lesson put away, past the first hundred of the course's", async () => {
+  const records = planAgain();
+  records.study_lessons[1].status = "Put away";
+  const result = await run("study", "put_away_lessons", { input: { changes: [{ action: "update", changed: ["status"], record: { id: "2" } }] }, records });
+  assert.deepEqual(result.value, { progress: 5 });
+  assert.deepEqual(result.writes.filter((call) => call.table === "study_progress").map((call) => call.id), ["121", "122", "123", "124", "125"]);
 });
 
 /** A learner's course of `lessons` lessons with 4 questions each, `done` of them done, and `courses` other courses. */

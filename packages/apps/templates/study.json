@@ -1186,7 +1186,7 @@
     {
       "key": "build_course",
       "kind": "job",
-      "summary": "Makes the bot's plan into units and lessons, keeping the lessons whose title stays the same with their progress.",
+      "summary": "Makes the bot's plan into units and lessons, keeping the lessons whose title stays the same with their progress, and putting away the ones it leaves out.",
       "settings": {
         "watch": {
           "table": "study_courses",
@@ -1194,7 +1194,7 @@
           "condition": "=\"plan\" in changed && row.plan != \"\""
         }
       },
-      "code": "// The bot's plan made into the course's units and lessons. The forgiving rule for a changed plan: a unit or lesson\n// whose title stays the same (emoji, case and punctuation aside) is kept, with its lessons' text, quiz and progress,\n// moved to its new place; a new one is made (a lesson to be written, so it shows as new); one the plan leaves out is\n// put away (marked obsolete).\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\", third = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) {\n      plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300), parts: third.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n    }\n  }\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 8);\n  return plan;\n}\n\n/** The first record of `left` (a Map of key to records) with this title's key, taken out of it. */\nfunction take(left, title) {\n  const found = left.get(keyOf(title));\n  if (!found || !found.length) return null;\n  return found.shift();\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const built = [];\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"study_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 }));\n    const lessons = byKey(await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let putAway = 0;\n    // Lessons it keeps whose text is in but not yet made into their quiz (make_quiz's): the course isn't ready.\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"study_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"study_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"study_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, parts: wanted.parts, status: \"Writing\" });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\" && !same.material) {\n          // Still waiting for its text: its writing may have failed (the course went to Problem), so it's sent to be\n          // written again, its status set afresh for write_lessons to hear (a script's own writes never set it off\n          // again, another's do), as Read it again does a book's.\n          await records.update(\"study_lessons\", same.id, { status: \"New\" });\n          await records.update(\"study_lessons\", same.id, { status: \"Writing\" });\n          writing += 1;\n        } else if (same.status === \"Writing\") {\n          stillWriting += 1;\n        }\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"study_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    for (const rows of units.values()) for (const row of rows) await records.markObsolete(\"study_units\", row.id);\n    const leftOut = [...lessons.values()].flat();\n    if (leftOut.length) {\n      // Everyone's progress in a lesson left out goes with it (each person's own: a job reaches them all): read by those\n      // lessons, a page (at most 100) at a time, so none is missed however much progress the course has.\n      const progress = [];\n      for (let page = 1; ; page += 1) {\n        const rows = await records.list(\"study_progress\", { where: \"=lesson in params.ids\", params: { ids: leftOut.map((row) => row.id) }, limit: 100, page });\n        progress.push(...rows);\n        if (rows.length < 100) break;\n      }\n      for (const row of progress) await records.markObsolete(\"study_progress\", row.id);\n    }\n    for (const row of leftOut) {\n      await records.markObsolete(\"study_lessons\", row.id);\n      putAway += 1;\n    }\n    // How many lessons this round writes, and when it started: the course page's count and rough time left.\n    const toWrite = writing + stillWriting;\n    const round = toWrite ? { to_write: toWrite, ...(writing ? { writing_started: new Date().toISOString() } : {}) } : {};\n    const status = toWrite ? \"Writing\" : \"Ready\";\n    await records.update(\"study_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\", ...round });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway, status });\n  }\n  return { built };\n}",
+      "code": "// The bot's plan made into the course's units and lessons. The forgiving rule for a changed plan: a unit or lesson\n// whose title stays the same (emoji, case and punctuation aside) is kept, with its lessons' text, quiz and progress,\n// moved to its new place; a new one is made (a lesson to be written, so it shows as new); one the plan leaves out is\n// put away (marked obsolete).\nconst keyOf = (title) => String(title || \"\").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, \" \").trim();\n\nfunction parsePlan(text) {\n  const plan = { title: \"\", units: [] };\n  for (const raw of String(text || \"\").split(\"\\n\")) {\n    const line = raw.replace(/^[\\s*#>-]+/, \"\").replace(/\\*\\*/g, \"\").trim();\n    const found = /^(COURSE|UNIT|LESSON)\\s*:\\s*(.+)$/i.exec(line);\n    if (!found) continue;\n    const [title = \"\", second = \"\", third = \"\"] = found[2].split(\"|\").map((part) => part.trim());\n    const kind = found[1].toUpperCase();\n    if (kind === \"COURSE\") plan.title = title.slice(0, 200);\n    else if (kind === \"UNIT\" && title) plan.units.push({ title: title.slice(0, 200), about: second.slice(0, 300), lessons: [] });\n    else if (kind === \"LESSON\" && title && plan.units.length) {\n      plan.units[plan.units.length - 1].lessons.push({ title: title.slice(0, 200), goal: second.slice(0, 300), parts: third.replace(/[^0-9,\\s]/g, \"\").replace(/\\s+/g, \" \").trim().slice(0, 60) });\n    }\n  }\n  plan.units = plan.units.filter((unit) => unit.lessons.length).slice(0, 8);\n  return plan;\n}\n\n/** The first record of `left` (a Map of key to records) with this title's key, taken out of it. */\nfunction take(left, title) {\n  const found = left.get(keyOf(title));\n  if (!found || !found.length) return null;\n  return found.shift();\n}\n\nconst byKey = (rows) => {\n  const map = new Map();\n  for (const row of rows) map.set(keyOf(row.title), [...(map.get(keyOf(row.title)) || []), row]);\n  return map;\n};\n\n// `work` on a list a hundred at a time (what one updateMany or markObsoleteMany takes), none when it's empty.\nasync function inHundreds(list, work) {\n  for (let at = 0; at < list.length; at += 100) await work(list.slice(at, at + 100));\n}\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  const built = [];\n  for (const id of ids) {\n    const course = await records.get(\"study_courses\", id);\n    if (!course || !course.plan) continue;\n    const plan = parsePlan(course.plan);\n    if (!plan.units.length) {\n      await records.update(\"study_courses\", id, { status: \"Problem\", note: \"The plan came back in a shape I can't use. Press Plan again.\" });\n      continue;\n    }\n    const units = byKey(await records.list(\"study_units\", { where: \"=course == params.course\", params: { course: id }, sort: \"position\", limit: 100 }));\n    const lessons = byKey(await records.list(\"study_lessons\", { where: \"=course == params.course && status != \\\"Put away\\\"\", params: { course: id }, sort: \"position\", limit: 100 }));\n    let writing = 0;\n    let kept = 0;\n    let putAway = 0;\n    // Lessons it keeps whose text is in but not yet made into their quiz (make_quiz's): the course isn't ready.\n    let stillWriting = 0;\n    for (let place = 0; place < plan.units.length; place += 1) {\n      const spec = plan.units[place];\n      const position = place + 1;\n      let unit = take(units, spec.title);\n      if (!unit) unit = await records.create(\"study_units\", { course: id, title: spec.title, about: spec.about, position });\n      else if (unit.position !== position) await records.update(\"study_units\", unit.id, { position });\n      for (let step = 0; step < spec.lessons.length; step += 1) {\n        const wanted = spec.lessons[step];\n        const at = position * 100 + step + 1;\n        const same = take(lessons, wanted.title);\n        if (!same) {\n          await records.create(\"study_lessons\", { course: id, unit: unit.id, position: at, title: wanted.title, goal: wanted.goal, parts: wanted.parts, status: \"Writing\" });\n          writing += 1;\n          continue;\n        }\n        kept += 1;\n        if (same.status === \"Writing\" && !same.material) {\n          // Still waiting for its text: its writing may have failed (the course went to Problem), so it's sent to be\n          // written again, its status set afresh for write_lessons to hear (a script's own writes never set it off\n          // again, another's do), as Read it again does a book's.\n          await records.update(\"study_lessons\", same.id, { status: \"New\" });\n          await records.update(\"study_lessons\", same.id, { status: \"Writing\" });\n          writing += 1;\n        } else if (same.status === \"Writing\") {\n          stillWriting += 1;\n        }\n        if (same.unit !== unit.id || same.position !== at) await records.update(\"study_lessons\", same.id, { unit: unit.id, position: at });\n      }\n    }\n    await inHundreds([...units.values()].flat().map((row) => row.id), (some) => records.markObsoleteMany(\"study_units\", some));\n    // A lesson the plan leaves out is put away by its status, a hundred a call: put_away_lessons then puts away everyone's\n    // progress in it (each person's own, which only a job reaches for everyone) with it, as much as its run's record calls\n    // allow, and put_away_rest the rest within 15 minutes, so a course many people took is built in one run.\n    const leftOut = [...lessons.values()].flat();\n    await inHundreds(leftOut.map((row) => ({ id: row.id, values: { status: \"Put away\" } })), (some) => records.updateMany(\"study_lessons\", some));\n    putAway += leftOut.length;\n    // How many lessons this round writes, and when it started: the course page's count and rough time left.\n    const toWrite = writing + stillWriting;\n    const round = toWrite ? { to_write: toWrite, ...(writing ? { writing_started: new Date().toISOString() } : {}) } : {};\n    const status = toWrite ? \"Writing\" : \"Ready\";\n    await records.update(\"study_courses\", id, { title: plan.title || course.title || course.goal.slice(0, 80), status, changes: \"\", note: \"\", ...round });\n    built.push({ course: id, units: plan.units.length, writing, kept, putAway, status });\n  }\n  return { built };\n}",
       "tests": [
         {
           "name": "a plan becomes units and lessons to write",
@@ -1696,7 +1696,7 @@
           "condition": "=row.status == \"Put away\" && \"status\" in changed"
         }
       },
-      "code": "// Lessons someone put away: everyone's progress in them is put away with them (each person's own, which only a job\n// reaches for everyone), then the lessons. Kept, never deleted. A run puts away as many of the lessons as its 200 record\n// calls allow, each with all its progress, and says how many are left.\nconst CALLS = 200;\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // The lessons in one read, how much progress each has in another, then that progress a page (100) at a time.\n  const wanted = ids.slice(0, 100);\n  const lessons = wanted.length ? await records.list(\"study_lessons\", { where: \"=id in params.ids && status == \\\"Put away\\\"\", params: { ids: wanted }, limit: 100 }) : [];\n  if (!lessons.length) return { progress: 0 };\n  const counts = await records.totals(\"study_progress\", { groupBy: \"lesson\", where: \"=lesson in params.ids\", params: { ids: lessons.map((lesson) => lesson.id) } });\n  const countOf = (id) => Number((counts.find((group) => String(group.key) === id) || {}).count || 0);\n  // Each lesson taken costs its progress and itself put away, and its progress read: 100 rows a read, and one more read\n  // that finds the last page short.\n  const gone = [];\n  let rows = 0;\n  for (const lesson of lessons) {\n    const more = countOf(lesson.id);\n    const calls = 2 + Math.floor((rows + more) / 100) + 1 + rows + more + gone.length + 1;\n    if (calls > CALLS) break;\n    gone.push(lesson.id);\n    rows += more;\n  }\n  const progress = [];\n  for (let page = 1; gone.length; page += 1) {\n    const found = await records.list(\"study_progress\", { where: \"=lesson in params.ids\", params: { ids: gone }, limit: 100, page });\n    progress.push(...found);\n    if (found.length < 100) break;\n  }\n  for (const row of progress) await records.markObsolete(\"study_progress\", row.id);\n  for (const id of gone) await records.markObsolete(\"study_lessons\", id);\n  const left = lessons.length - gone.length;\n  if (!left) return { progress: progress.length };\n  const note = left + (left === 1 ? \" lesson put away keeps its\" : \" lessons put away keep their\") + \" progress: a run puts away what its 200 record calls allow.\";\n  console.log(note);\n  return { progress: progress.length, left, note };\n}\n",
+      "code": "// Lessons someone put away: everyone's progress in them is put away with them (each person's own, which only a job\n// reaches for everyone), then the lessons. Kept, never deleted. A run puts away as many of the lessons as its 200 record\n// calls allow, each with all its progress, and says how many are left.\nconst CALLS = 200;\n\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // The lessons in one read, how much progress each has in another, then that progress a page (100) at a time.\n  const wanted = ids.slice(0, 100);\n  const lessons = wanted.length ? await records.list(\"study_lessons\", { where: \"=id in params.ids && status == \\\"Put away\\\"\", params: { ids: wanted }, limit: 100 }) : [];\n  if (!lessons.length) return { progress: 0 };\n  const counts = await records.totals(\"study_progress\", { groupBy: \"lesson\", where: \"=lesson in params.ids\", params: { ids: lessons.map((lesson) => lesson.id) } });\n  const countOf = (id) => Number((counts.find((group) => String(group.key) === id) || {}).count || 0);\n  // Each lesson taken costs its progress and itself put away, and its progress read: 100 rows a read, and one more read\n  // that finds the last page short.\n  const gone = [];\n  let rows = 0;\n  for (const lesson of lessons) {\n    const more = countOf(lesson.id);\n    const calls = 2 + Math.floor((rows + more) / 100) + 1 + rows + more + gone.length + 1;\n    if (calls > CALLS) break;\n    gone.push(lesson.id);\n    rows += more;\n  }\n  const progress = [];\n  for (let page = 1; gone.length; page += 1) {\n    const found = await records.list(\"study_progress\", { where: \"=lesson in params.ids\", params: { ids: gone }, limit: 100, page });\n    progress.push(...found);\n    if (found.length < 100) break;\n  }\n  for (const row of progress) await records.markObsolete(\"study_progress\", row.id);\n  for (const id of gone) await records.markObsolete(\"study_lessons\", id);\n  const left = lessons.length - gone.length;\n  if (!left) return { progress: progress.length };\n  const note = left + (left === 1 ? \" lesson put away keeps its\" : \" lessons put away keep their\") + \" progress for now: put_away_rest puts it away within 15 minutes.\";\n  console.log(note);\n  return { progress: progress.length, left, note };\n}\n",
       "tests": [
         {
           "name": "puts away everyone's progress in a lesson put away, then the lesson",
@@ -1778,6 +1778,89 @@
           },
           "expect": {
             "progress": 0
+          }
+        }
+      ]
+    },
+    {
+      "key": "put_away_rest",
+      "kind": "job",
+      "summary": "Every 15 minutes, puts away the progress and lessons a run of put_away_lessons had no room for.",
+      "settings": {
+        "every": "15min"
+      },
+      "code": "// Lessons put away whose progress a run of put_away_lessons had no room for (a course many people took, planned again):\n// every 15 minutes the next of them, their progress a hundred at a time while the run's 200 record calls allow, then the\n// lessons once none is left, so none stays half put away. Kept, never deleted.\nconst CALLS = 200;\nconst LESSONS = 20;\n\nasync function main() {\n  const lessons = await records.list(\"study_lessons\", { where: \"=status == \\\"Put away\\\"\", limit: LESSONS });\n  if (!lessons.length) return { progress: 0, lessons: 0 };\n  const ids = lessons.map((lesson) => lesson.id);\n  let calls = 1;\n  let progress = 0;\n  let more = true;\n  // Each read put away at once, so the next read finds what's left; room is kept for the read and the lessons.\n  while (more && calls + 1 + 100 + ids.length <= CALLS) {\n    const rows = await records.list(\"study_progress\", { where: \"=lesson in params.ids\", params: { ids }, limit: 100 });\n    calls += 1 + rows.length;\n    if (rows.length) await records.markObsoleteMany(\"study_progress\", rows.map((row) => row.id));\n    progress += rows.length;\n    more = rows.length === 100;\n  }\n  if (more) return { progress, lessons: 0 };\n  await records.markObsoleteMany(\"study_lessons\", ids);\n  return { progress, lessons: ids.length };\n}\n",
+      "tests": [
+        {
+          "name": "puts away the progress in lessons still put away, then the lessons",
+          "input": {},
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Water",
+                "status": "Put away"
+              },
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Soil",
+                "status": "Put away"
+              },
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Light",
+                "status": "New"
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true
+              },
+              {
+                "course": "1",
+                "lesson": "2",
+                "done": false
+              },
+              {
+                "course": "1",
+                "lesson": "3",
+                "done": true
+              }
+            ]
+          },
+          "expect": {
+            "progress": 2,
+            "lessons": 2
+          }
+        },
+        {
+          "name": "with nothing put away, does nothing",
+          "input": {},
+          "records": {
+            "study_lessons": [
+              {
+                "course": "1",
+                "unit": "1",
+                "title": "Light",
+                "status": "New"
+              }
+            ],
+            "study_progress": [
+              {
+                "course": "1",
+                "lesson": "1",
+                "done": true
+              }
+            ]
+          },
+          "expect": {
+            "progress": 0,
+            "lessons": 0
           }
         }
       ]
@@ -2522,7 +2605,7 @@
           "condition": "=row.contents_status == \"Put away\" && \"contents_status\" in changed"
         }
       },
-      "code": "// A book someone put away: its contents (its parts) are put away, then the book, all marked obsolete so nothing is\n// lost for good. Courses made from it stay as they are.\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  let parts = 0;\n  for (const id of ids.slice(0, 2)) {\n    const book = await records.get(\"books\", id);\n    if (!book || book.contents_status !== \"Put away\") continue;\n    for (const part of await records.list(\"book_parts\", { where: \"=book == params.book\", params: { book: id }, limit: 100 })) {\n      await records.markObsolete(\"book_parts\", part.id);\n      parts += 1;\n    }\n    await records.markObsolete(\"books\", id);\n  }\n  return { parts };\n}",
+      "code": "// A book someone put away: its contents (its parts) are put away, then the book, all marked obsolete so nothing is\n// lost for good. Courses made from it stay as they are. Every book of a batch is taken, however many: the books read in\n// one call for each 100, their parts a page (100) at a time, and each 100 put away in one call.\nasync function main(input) {\n  const ids = [];\n  for (const change of (input && input.changes) || []) {\n    const id = String((change.record && change.record.id) || \"\");\n    if (id && !ids.includes(id)) ids.push(id);\n  }\n  // Only a book still put away (one brought back before the job ran stays).\n  const gone = [];\n  for (let at = 0; at < ids.length; at += 100) {\n    const books = await records.list(\"books\", { where: \"=id in params.ids && contents_status == \\\"Put away\\\"\", params: { ids: ids.slice(at, at + 100) }, limit: 100 });\n    gone.push(...books.map((book) => book.id));\n  }\n  const parts = [];\n  for (let at = 0; at < gone.length; at += 100) {\n    const some = gone.slice(at, at + 100);\n    for (let page = 1; ; page += 1) {\n      const rows = await records.list(\"book_parts\", { where: \"=book in params.ids\", params: { ids: some }, limit: 100, page });\n      parts.push(...rows.map((row) => row.id));\n      if (rows.length < 100) break;\n    }\n  }\n  for (let at = 0; at < parts.length; at += 100) await records.markObsoleteMany(\"book_parts\", parts.slice(at, at + 100));\n  for (let at = 0; at < gone.length; at += 100) await records.markObsoleteMany(\"books\", gone.slice(at, at + 100));\n  return { parts: parts.length };\n}\n",
       "tests": [
         {
           "name": "puts away the book's parts, then the book",
@@ -2567,6 +2650,77 @@
           },
           "expect": {
             "parts": 2
+          }
+        },
+        {
+          "name": "every book of a batch is put away, each with its parts",
+          "input": {
+            "changes": [
+              {
+                "action": "update",
+                "changed": [
+                  "contents_status"
+                ],
+                "record": {
+                  "id": "1"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "contents_status"
+                ],
+                "record": {
+                  "id": "2"
+                }
+              },
+              {
+                "action": "update",
+                "changed": [
+                  "contents_status"
+                ],
+                "record": {
+                  "id": "3"
+                }
+              }
+            ]
+          },
+          "records": {
+            "books": [
+              {
+                "title": "Seeds",
+                "contents_status": "Put away"
+              },
+              {
+                "title": "Trees",
+                "contents_status": "Put away"
+              },
+              {
+                "title": "Soil",
+                "contents_status": "Put away"
+              }
+            ],
+            "book_parts": [
+              {
+                "book": "1",
+                "position": 1
+              },
+              {
+                "book": "2",
+                "position": 1
+              },
+              {
+                "book": "2",
+                "position": 2
+              },
+              {
+                "book": "3",
+                "position": 1
+              }
+            ]
+          },
+          "expect": {
+            "parts": 4
           }
         },
         {
@@ -4604,7 +4758,7 @@
                     "type": "button",
                     "label": "Add my picture",
                     "icon": "add",
-                    "disabled": "=!form.valid",
+                    "disabled": "=!form.valid || form.picture == \"\"",
                     "do": [
                       {
                         "create": {

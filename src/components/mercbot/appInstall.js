@@ -35,6 +35,8 @@ const state = reactive({
   browser: "",
   // A phone (PHONE), as the screen is now: it follows a turn or a resize.
   phone: false,
+  // Inside a phone app (Capacitor): its notifications are the phone's own, allowed again in the phone's Settings.
+  native: false,
   // The browser's install offer, kept from the moment it comes: it comes once, often before the shell is up.
   offer: null,
   // The guide that is open: "apple" (Share → Add to Home Screen), "browser" (the browser's own menu), "blocked" (allowing
@@ -60,6 +62,8 @@ export function startAppInstall() {
   // install, and no web service worker or web push, which would add a second device that never shows anything.
   if (runsInNativeApp()) {
     state.installed = true;
+    state.native = true;
+    state.apple = appleDevice();
     return;
   }
   state.installed = runsInstalled();
@@ -148,6 +152,19 @@ export function useAppInstall() {
     state.guide = state.apple ? "apple" : "browser";
   }
 
+  /**
+   * This device's permission for notifications, in the browser's words: "granted", "denied", "default" (not asked yet),
+   * or "unsupported". Inside a phone app it is the phone's own answer (push-web's), which the page's browser
+   * Notification, where a web view has one, knows nothing of; on the web, the browser's.
+   * @returns {Promise<"granted" | "denied" | "default" | "unsupported">}
+   */
+  async function permission() {
+    if (!runsInNativeApp()) return globalThis.Notification ? globalThis.Notification.permission : "unsupported";
+    if (!pushClient?.available) return "unsupported";
+    const answer = await pushClient.permission().catch(() => "prompt");
+    return answer === "granted" || answer === "denied" ? answer : "default";
+  }
+
   /** This device's push subscription, or null: not allowed yet, or no worker. */
   async function currentSubscription() {
     const registration = await worker;
@@ -167,7 +184,10 @@ export function useAppInstall() {
       if (error?.code === "push.device.endpointRefused") throw Object.assign(new Error(NOT_A_PUSH_SERVICE), { status: 400, code: error.code });
       throw error;
     });
-    return Promise.race([enabling, new Promise((resolve) => setTimeout(() => resolve("unavailable"), SUBSCRIBE_MS))]);
+    // The wait goes as soon as the device answers, so no timer outlives the question.
+    let timer = null;
+    const waited = new Promise((resolve) => { timer = setTimeout(() => resolve("unavailable"), SUBSCRIBE_MS); });
+    return Promise.race([enabling, waited]).finally(() => clearTimeout(timer));
   }
 
   /**
@@ -226,6 +246,7 @@ export function useAppInstall() {
       state.guide = "";
     },
     currentSubscription,
+    permission,
     allowNotifications,
     stopNotifications,
     thisDeviceIn,

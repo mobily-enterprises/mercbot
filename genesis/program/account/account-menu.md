@@ -35,6 +35,11 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/publicAddress.js`
 - `packages/account/package.json`
 - `migrations/20261113120000_baseline.cjs`
+- `migrations/20261231120000_vault_items_secret_kind.cjs`
+- `migrations/20261231120100_vault_items_secret_kind_validated.cjs`
+- `migrations/20261231130000_vault_home_keys.cjs`
+- `migrations/20261231140000_vault_items_sealed_before_index.cjs`
+- `migrations/20270106120100_vault_items_home_kind_index.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -56,6 +61,7 @@ D-76, docs/architecture.md §3.8).
 - `src/components/mercbot/MercbotSettingsPermissions.vue`
 - `src/components/mercbot/MercbotSettingsComputer.vue`
 - `src/components/mercbot/MercbotSettingsVault.vue`
+- `src/components/mercbot/vaultList.js`
 - `src/components/mercbot/MercbotSettingsTemplates.vue`
 - `src/components/mercbot/MercbotSettingsMainBot.vue`
 - `src/components/mercbot/MercbotSettingsCommonKnowledge.vue`
@@ -370,13 +376,19 @@ Try again. Its rules and
   page of 50, newest first (`?kind=` a tab, `?q=` words in an item's label or plain fields, never its sealed secret,
   `?after=` the page before's `next`), with each tab's count on the
   first page (one read grouped by kind); the page (`src/components/mercbot/vaultList.js`) sends the tab at once and the
-  search once typing pauses, and Show more reads the next page. The first page loads as rows' shapes, a failed read
+  search once typing pauses (a page closed while the person types searches nothing), and Show more reads the next page.
+  New item's kind, chosen in Settings' title row before the Vault section has loaded, opens once it has, and choosing
+  the same kind again opens it again. The first page loads as rows' shapes, a failed read
   says so in place with Try again, and an empty tab ("No <kind> saved yet.", with " Use New item to add one." for
   owners and admins) differs from a search that found nothing, which offers Clear search. Only the home's owners and
-  admins add, import, change, delete and read a photo for it (`mustManageVault`, checked before anything else: 403
+  admins add, import, change, delete and read a photo for it (`mustManageVault`, also `@local/account/manage-vault` for
+  a chat's Vault card, checked before anything else: 403
   `account_vault_manage_forbidden` "Only the home's owners and admins can change the Vault."). Changing an item
   (`updateVaultItem`, `MercbotVaultItemDialog.vue`, shared with New item and a chat's Vault card) keeps its kind, and a
-  hidden field left empty keeps its saved value; the merged item is checked and sealed as a new one is. Show (the row's
+  hidden field left empty keeps its saved value; the merged item is checked and sealed as a new one is. Once anything
+  is typed, a Save the dialog can't take says why, in `vaultProblem`'s words (a polite live note); the dialog lets go
+  of what was typed once it has finished closing (`MercbotDialogFrame.vue`'s `after-leave`), unless it opened again
+  meanwhile. Show (the row's
   eye, `vaultReveal.js`, `MercbotVaultShown.vue`) is for everyone in the home: `revealVaultItem` answers a login's
   password and notes, a secret's value and notes, or a card's number, code and billing address (contact info: 400
   `account_vault_nothing_hidden`), with `Cache-Control: no-store`; one item shows at a time, each value with Copy, and
@@ -394,7 +406,9 @@ Try again. Its rules and
   and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated
   (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, and leaving (and logging) a row it can't open; each search reads
   only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), the values to blank out of
-  replies (`openSecrets`, bots `vaultLogins.js`), and the secure form's login sealed by `saveLogin`.
+  replies (`openSecrets`, bots `vaultLogins.js`, which reads the home's logins and secrets alone through the
+  `(workspace_id, kind)` index `ix_vault_items_home_kind`, built concurrently), and the secure form's login sealed by
+  `saveLogin`.
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names
     are matched to the chosen kind's fields by the names password managers, browsers
@@ -406,7 +420,8 @@ Try again. Its rules and
     refusal names the file's row (`Row 3: …`, `params.row`). The client sends 100 at a
     time and stops at a refused batch, reporting how many were added and the server's words (else "The import didn't
     work. Try again."); Import again sends
-    only the rows not added yet.
+    only the rows not added yet. Closed, the import lets go of the file's rows once it has finished closing, unless it
+    opened again meanwhile.
   - **Contact info from a photo** (`MercbotVaultPhoto.vue`, `vaultPhoto.js` on both
     sides; its note says "The pictures AI reads it; Mercbot doesn't keep the photo.", never a provider by name): Scan with camera (getUserMedia, on only while its view shows, which it does
     at once, so Cancel works while the browser asks) or Upload a
@@ -463,6 +478,13 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/client/vaultImport.vitest.js`
 - `tests/client/vaultRights.vitest.js`
 - `tests/client/vaultPhotoNote.vitest.js`
+- `tests/client/vaultItemDialog.vitest.js`
+- `tests/client/vaultImportClosed.vitest.js`
+- `tests/client/vaultReveal.vitest.js`
+- `tests/client/vaultList.vitest.js`
+- `tests/client/vaultShownCopy.vitest.js`
+- `tests/client/vaultItemFieldNames.vitest.js`
+- `tests/client/settingsStates.vitest.js`
 - `tests/e2e/vault.spec.ts`
 - `tests/server/aiKinds.test.js`
 - `tests/server/testPreviewAi.integration.test.js`

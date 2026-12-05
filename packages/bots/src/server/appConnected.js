@@ -262,12 +262,15 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
 
   /**
    * An app's mail draft's files (D-140): `attach`, a list of up to ATTACH_MAX { table, id, field }, each a file of a
-   * record the person reads, for mail_drafts.create and update of Gmail or Outlook only.
+   * record the person reads, for mail_drafts.create and update of Gmail, Outlook or an Email account only.
    */
   function attachOf(appId, action, attach) {
     if (attach === undefined || attach === null) return {};
     if (!takesAttach(appId, action)) {
-      throw new AppConnectedError("attach goes with mail_drafts.create or mail_drafts.update of Gmail or Outlook.", "apps_connected_attach_invalid");
+      throw new AppConnectedError(
+        "attach goes with mail_drafts.create or mail_drafts.update of Gmail, Outlook or an Email account.",
+        "apps_connected_attach_invalid"
+      );
     }
     const ok = Array.isArray(attach) && attach.length <= ATTACH_MAX && attach.every((ref) => ref?.table && ref?.id && ref?.field);
     if (!ok) {

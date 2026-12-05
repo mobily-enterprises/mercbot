@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { eventMessage } from "./eventMessage.js";
-import { connectedKey, connectedKeys, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, connectedKey, connectedKeys, sendOrSimulate } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import * as imap from "./imapApps.js";
 import * as microsoft from "./microsoftApps.js";
@@ -40,6 +40,22 @@ async function recordAttachments({ apps, call, userId, chatReaders = null }, ref
 const withFiles = (args) => (args.attach?.length ? ` with ${args.attach.length === 1 ? "a file" : `${args.attach.length} files`}` : "");
 
 const mailbox = ({ integrations, reach, call }, account) => connectedKey({ integrations, reach, call }, Object.keys(MAIL), "email", account);
+
+/**
+ * Whether an email may be forwarded for the person asking (the Blueprint, D-111): from a mailbox someone else in the
+ * home connected, one holding a sign-in code or link never goes on, as no bot of theirs sees one there; their own does.
+ * @param {{ mine: boolean, key: object, pluginId: string }} entry the mailbox, as connectedKey answers it
+ * @param {string} id the email's
+ */
+async function forwardable(entry, id) {
+  if (entry.mine) return;
+  if (!hiddenInEmail(await MAIL[entry.pluginId].readEmail(entry.key, id)).signInHidden) return;
+  throw new ConnectedAppError(
+    "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it isn't forwarded: " +
+      "only their own bots pass those on. Say so plainly in one line; don't try to send it another way.",
+    { person: "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it wasn't forwarded." }
+  );
+}
 const emails = (count) => (count === 1 ? "an email" : `${count} emails`);
 
 const DRAFT_ACTIONS = {
@@ -187,6 +203,7 @@ export const MAIL_ACTIONS = {
     async run(context, args) {
       const entry = await mailbox(context, args.account);
       const app = MAIL[entry.pluginId];
+      await forwardable(entry, args.id);
       const sent = await sendOrSimulate(
         context,
         {
@@ -199,10 +216,12 @@ export const MAIL_ACTIONS = {
         async () => ({ subject: (await app.readEmail(entry.key, args.id)).subject })
       );
       const left = sent.attachmentsLeftOut ? " Its attachments weren't included." : "";
+      // The subject as a bot may read it from this mailbox: from one someone else connected, with any code hidden.
+      const subject = entry.mine ? sent.subject : hiddenInEmail({ subject: sent.subject }).subject;
       return eventMessage(
-        `Forwarded: ${sent.subject}`,
-        `Forwarded "${sent.subject}" from ${entry.account} to ${args.to.join(", ")}.${left}`,
-        sent
+        `Forwarded: ${subject}`,
+        `Forwarded "${subject}" from ${entry.account} to ${args.to.join(", ")}.${left}`,
+        { ...sent, subject }
       );
     }
   }
@@ -391,6 +410,7 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
   async function forwardEmail({ acknowledgement, account: wanted, ...input }) {
     try {
       const entry = await connectedKey(appFor("forward_email"), Object.keys(MAIL), "email", wanted);
+      await forwardable(entry, input.id);
       return await attempt("forward_email", { ...input, account: entry.account, personAsked: Boolean(input.personAsked) }, acknowledgement);
     } catch (error) {
       return failed(error);

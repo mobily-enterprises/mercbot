@@ -17,6 +17,7 @@
     "./like-literal": "./src/server/likeLiteral.js",
     "./list-in-words": "./src/server/listInWords.js",
     "./manages-home": "./src/server/managesHome.js",
+    "./manage-vault": "./src/server/accountService.js",
     "./media-check": "./src/server/mediaCheck.js",
     "./model": "./src/server/providers/index.js",
     "./public-address": "./src/server/publicAddress.js",
@@ -32,9 +33,9 @@
   },
   "description": "The account menu's services: what AI, computers and computation use and cost at their providers, each home's spending (D-73), and the Vault.",
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.48",
-    "@jskit-ai/resource-core": "0.1.239",
-    "@jskit-ai/resource-runtime": "0.2.75",
+    "@jskit-ai/kernel": "0.2.49",
+    "@jskit-ai/resource-core": "0.1.240",
+    "@jskit-ai/resource-runtime": "0.2.76",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.3"
   },

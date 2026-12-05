@@ -1,5 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { VTextField } from "vuetify/components/VTextField";
+import { VTextarea } from "vuetify/components/VTextarea";
 import { TEMPLATE_LIMITS } from "@local/bots/shared/templateBody";
 import { templatesApi } from "../templates/templatesApi.js";
 import { botsApi } from "./botsApi.js";
@@ -70,6 +72,8 @@ const skillParts = (index) => [
 const otherSkills = computed(() => (draft.value ? draft.value.skills.map((_, index) => index).filter((index) => index !== setupIndex.value) : []));
 const changeCount = computed(() => (changes.value.size === 1 ? "1 change" : `${changes.value.size} changes`));
 const idOf = (path) => `mb-tdraft-${path.replaceAll(".", "-")}`;
+// Each part is Vuetify's field (docs/ui-style.md, section 6): a text area for a long one, else a text field.
+const fieldOf = (part) => (part.rows ? VTextarea : VTextField);
 /**
  * What changed in a long part since the draft before, word by word, cut short around the changes. Each part's is worked
  * out again only when that part or the draft before changes: a word diff of long instructions takes tens of
@@ -156,15 +160,17 @@ defineExpose({ dirty: state.dirty });
         <div v-for="part in PARTS" :key="part.path" class="mb-tdraft__field" :class="{ 'mb-tdraft__field--changed': changes.has(part.path) }">
           <label :for="idOf(part.path)" class="mb-tdraft__label">{{ part.label }}</label>
           <component
-            :is="part.rows ? 'textarea' : 'input'"
+            :is="fieldOf(part)"
             :id="idOf(part.path)"
             class="mb-tdraft__input"
             :rows="part.rows"
-            :value="partOf(draft, part.path)"
+            :model-value="partOf(draft, part.path)"
+            :error="problemsAt.has(part.path)"
             :aria-invalid="problemsAt.has(part.path)"
             :aria-describedby="`${idOf(part.path)}-hint`"
             :readonly="asking"
-            @input="state.edit(part.path, $event.target.value)"
+            variant="outlined" density="comfortable" hide-details
+            @update:model-value="state.edit(part.path, $event)"
           />
           <p :id="`${idOf(part.path)}-hint`" class="mb-tdraft__hint">
             <span v-if="problemsAt.get(part.path)" class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span>
@@ -190,14 +196,16 @@ defineExpose({ dirty: state.dirty });
             >
               <label :for="idOf(part.path)" class="mb-tdraft__label">{{ part.rows ? "What it needs to know" : "What it's for" }}</label>
               <component
-                :is="part.rows ? 'textarea' : 'input'"
+                :is="fieldOf(part)"
                 :id="idOf(part.path)"
                 class="mb-tdraft__input"
                 :rows="part.rows"
-                :value="partOf(draft, part.path)"
+                :model-value="partOf(draft, part.path)"
+                :error="problemsAt.has(part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
                 :readonly="asking"
-                @input="state.edit(part.path, $event.target.value)"
+                variant="outlined" density="comfortable" hide-details
+                @update:model-value="state.edit(part.path, $event)"
               />
               <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
               <p v-if="part.rows && changes.has(part.path)" class="mb-tdraft__diff" aria-label="What changed in Getting started">
@@ -224,14 +232,16 @@ defineExpose({ dirty: state.dirty });
             >
               <label :for="idOf(part.path)" class="mb-tdraft__label">{{ part.label }}</label>
               <component
-                :is="part.rows ? 'textarea' : 'input'"
+                :is="fieldOf(part)"
                 :id="idOf(part.path)"
                 class="mb-tdraft__input"
                 :rows="part.rows"
-                :value="partOf(draft, part.path)"
+                :model-value="partOf(draft, part.path)"
+                :error="problemsAt.has(part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
                 :readonly="asking"
-                @input="state.edit(part.path, $event.target.value)"
+                variant="outlined" density="comfortable" hide-details
+                @update:model-value="state.edit(part.path, $event)"
               />
               <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
             </div>

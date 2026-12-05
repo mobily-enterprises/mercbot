@@ -77,7 +77,7 @@ test("one control starts a sign-in; its window closes by itself; the line says w
     await expect(head.getByRole("button", { name: "Remove from this home" })).toBeVisible();
     await expect(step).toContainText("A Google window opens so you can pick the account.");
     await expect(step).toContainText(everyone("the account you connect"));
-    await expect(step.getByRole("textbox", { name: "Label (optional)" })).toHaveValue("");
+    await expect(step.getByRole("textbox", { name: "Label for the new account (optional)" })).toHaveValue("");
     await expect(step.getByRole("radiogroup")).toHaveCount(0);
     await expect(step.getByRole("radio")).toHaveCount(0);
     await keepShot(page, info.outputPath("add-account-step.png"));

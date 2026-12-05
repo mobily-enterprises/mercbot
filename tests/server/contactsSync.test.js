@@ -2,8 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createContactsSync } from "../../packages/apps/src/server/contactsSync.js";
 
-/** The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept. */
-const SCHEDULE = Object.freeze({ noted: [], forgotten: [], note: async (record) => { SCHEDULE.noted.push(String(record.id)); }, forget: async (id) => { SCHEDULE.forgotten.push(String(id)); } });
+/**
+ * The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept; each sync's
+ * lease on its link given (`held` ids are another sync's), and each lease let go of, kept.
+ */
+const SCHEDULE = Object.freeze({
+  noted: [],
+  forgotten: [],
+  held: new Set(),
+  released: [],
+  note: async (record) => { SCHEDULE.noted.push(String(record.id)); },
+  forget: async (id) => { SCHEDULE.forgotten.push(String(id)); },
+  lease: async (id) => (SCHEDULE.held.has(String(id)) ? null : async () => { SCHEDULE.released.push(String(id)); })
+});
 
 // The contacts layer's sync (D-249) on an in-memory home (the shared address_books, contact_sources, contacts and
 // organisations tables, read and written as a script's records are) and a stand-in provider answering contacts_info as
@@ -29,13 +40,14 @@ function home() {
     if (operation === "update") return { ...change(table, args[0], args[1]) };
     if (operation === "updateMany") return args[0].map(({ id, values }) => ({ ...change(table, id, values) }));
     if (operation === "markObsoleteMany") return args[0].forEach((id) => change(table, id, { obsolete: true }));
-    // The where formulas the layer asks: "field == params.x" or "field in params.x", joined by && and ||.
+    // The where formulas the layer asks: "field == params.x", "field != params.x" or "field in params.x", joined by && and ||.
     // At most a hundred rows a read, a page at a time, as a script's records.list and the layer's reads answer.
     const { where, params, limit, sort, page = 1 } = args[0];
     const size = Math.min(limit || 100, 100);
     const holds = (row, condition) => {
-      const [, field, operator, name] = /(\w+) (==|in) params\.(\w+)/u.exec(condition);
-      return operator === "in" ? params[name].includes(row[field]) : String(row[field]) === String(params[name]);
+      const [, field, operator, name] = /(\w+) (==|!=|in) params\.(\w+)/u.exec(condition);
+      if (operator === "in") return params[name].includes(row[field]);
+      return operator === "==" ? String(row[field]) === String(params[name]) : String(row[field] ?? "") !== String(params[name]);
     };
     const matches = (row) => !row.obsolete && where.slice(1).split("||").some((either) => either.split("&&").every((condition) => holds(row, condition)));
     const found = [...rows.values()].filter(matches);
@@ -150,6 +162,17 @@ test("unlinked, nothing more is read and the contacts stay the home's", async ()
   assert.deepEqual([live("address_books")[0].provider, live("contacts").length], ["This app", 1]);
 });
 
+test("a book unlinked and linked again is taken up again: its contacts keep their sources, never a second copy of each", async () => {
+  const { rec, live } = home();
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: { contacts: [person("a", "1"), person("b", "1")], nextPageToken: "", syncToken: "s" } }).ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  await sync.unlink(book.id);
+  const again = await sync.link(GOOGLE);
+  assert.deepEqual([again.book.id, again.book.provider], [book.id, "Google"]);
+  assert.deepEqual(again.read, { changed: 2, done: true, total: 2 }, "each read again as it is there");
+  assert.deepEqual([live("address_books").length, live("contacts").length, live("contact_sources").length], [1, 2, 2]);
+});
+
 test("the picker lists each account's books with how a linked one's reading stands, and names a provider it can't reach", async () => {
   const { rec } = home();
   const { ask } = provider({
@@ -211,6 +234,73 @@ test("a linked contact changes in its book first, here once it took it; refused 
   assert.deepEqual(await sync.removeContact(ana.id), { notify: "Removed.", removed: true });
   assert.deepEqual([asked.at(-1)[1], live("contact_sources")[0].external_id], ["contact_change.remove", ""]);
   assert.deepEqual(await sync.changeContact(ana.id, { phone: "+34 900" }), { notify: "Changed.", changed: true }, "no longer linked: here alone");
+});
+
+test("a change the book took but the home refused keeps the source's version, so the next sync brings the book's change in", async () => {
+  const { rec, live } = home();
+  let changes = { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s" };
+  const ask = async (book, action, input) => (action.startsWith("contact_change.") ? { status: "done", result: { id: "a", etag: "2" } } : provider({ changes }).ask(book, action, input));
+  // An app's rule on contacts refuses the phone, after the book took it.
+  const refusing = async (operation, table, ...args) => {
+    if (operation === "update" && table === "contacts" && args[1].phone === "+34 000") throw new Error("A rule refused this save.");
+    return rec(operation, table, ...args);
+  };
+  const sync = createContactsSync({ schedule: SCHEDULE, rec: refusing, ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  const [ana] = live("contacts");
+  await assert.rejects(sync.changeContact(ana.id, { phone: "+34 000" }), /A rule refused this save/u);
+  assert.equal(live("contact_sources")[0].version, "1", "the version the contact here still has");
+  changes = { contacts: [person("a", "2", { phones: ["+34 111"] })], nextPageToken: "", syncToken: "s2" };
+  await sync.sync(book.id);
+  assert.equal(live("contacts")[0].phone, "+34 111", "the book's change comes in, never left out by a version it didn't bring");
+});
+
+// Contacts and CRM show a contact's source badge by the start of its "Comes from" (Google, Outlook or CardDAV), which an
+// account's own words start with an app's name only when several contacts apps are allowed for the call.
+test("where a contact comes from always starts with its provider, whatever its account's words start with", async () => {
+  const { rec, live } = home();
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s" } }).ask, now: NOW });
+  await sync.link({ ...GOOGLE, account: "pat@example.com" });
+  await sync.link({ ...OUTLOOK, account: "Work · pat@work.example" });
+  await sync.link({ provider: "CardDAV", account: "pat at dav.example", externalId: "https://dav.example/book/", name: "Family" });
+  await sync.link(GOOGLE);
+  assert.deepEqual(live("contacts").map((contact) => contact.comes_from), [
+    "Google Contacts: pat@example.com · My Contacts",
+    "Outlook: pat@work.example · Contacts",
+    "CardDAV: pat at dav.example · Family",
+    "Google Contacts: pat@example.com · My Contacts"
+  ]);
+});
+
+test("a sync of a book another sync holds reads nothing and changes nothing, and a sync lets go of its lease", async () => {
+  const { rec, live } = home();
+  const { ask, asked } = provider({ changes: { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s" } });
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  assert.ok(SCHEDULE.released.includes(book.id), "the link's own read let go of its lease");
+  const before = JSON.stringify(live("address_books"));
+  SCHEDULE.held.add(book.id);
+  try {
+    assert.deepEqual(await sync.sync(book.id), { changed: 0, done: false, total: 1, busy: true });
+  } finally {
+    SCHEDULE.held.delete(book.id);
+  }
+  assert.equal(asked.length, 1, "nothing asked of Google");
+  assert.equal(JSON.stringify(live("address_books")), before, "nothing written");
+});
+
+test("after the book forgot its place, the whole read again puts away the contacts it no longer has", async () => {
+  const { rec, live } = home();
+  let answer = { contacts: [person("a", "1"), person("b", "1")], nextPageToken: "", syncToken: "s1" };
+  const changes = (input) => (input.syncToken === "s1" ? { expired: true } : answer);
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes }).ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  answer = { contacts: [person("a", "1")], nextPageToken: "p2", syncToken: "" };
+  await sync.sync(book.id, { pages: 1 });
+  assert.equal(live("contacts").length, 2, "nothing put away before the whole read ends");
+  answer = { contacts: [], nextPageToken: "", syncToken: "s2" };
+  await sync.sync(book.id, { pages: 1 });
+  assert.deepEqual([live("contacts").map((contact) => contact.name), live("contact_sources").map((source) => source.external_id)], [["Person a"], ["a"]]);
 });
 
 // D-253: a new contact goes to the one address book chosen for new contacts, there first.

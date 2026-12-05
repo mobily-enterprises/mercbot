@@ -139,7 +139,10 @@ subsystems read chats, seats and bots.
 Owns the plugin catalogue (the app's `plugins/<id>/plugin.json` folders), which apps each home has added and their
 accounts (the home's, used by everyone and every bot in it in any chat, D-111), the home's Tools switches, each
 person's private skills and the apps they asked for (Request), connected accounts' tokens, a copy's side of the bridge
-between copies of Mercbot (D-31), and the general connector to apps that host their own connection point (D-34).
+between copies of Mercbot (D-31), and the general connector to apps that host their own connection point (D-34),
+with an address per account, held event streams and what a person asked to be told of through them (D-265), the
+typed credentials of Email, CalDAV, CardDAV and calendar-feed accounts (D-257 to D-260), and each account's Test
+button tries, counted for every server (`credential_tests`).
 
 ### Source
 
@@ -162,6 +165,8 @@ between copies of Mercbot (D-31), and the general connector to apps that host th
 - Table `database` `default` `oauth_states`
 - Table `database` `default` `bridge_link`
 - Table `database` `default` `connector_apps`
+- Table `database` `default` `connector_watches`
+- Table `database` `default` `credential_tests`
 
 ### Data used
 
@@ -323,7 +328,7 @@ what each recurring task (a routine's or a watch's runs) used and cost per day, 
 D-132), the meter around that work and the recorder that counts it, which a copy built on Mercbot may replace
 (`mercbot.usage-recorder`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and
 their providers (D-16, D-72), who runs this copy (whom `mercbot.copy-runners` names: Mercbot's one person, or a copy built on Mercbot's
-own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, or Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
+own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, or Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the phone app's live updates through JSKIT's mobile-live-updates-core (D-261), whose `mobile_bundles` and `mobile_bundle_channels` they are, the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
 guard and the sniffer of what a file is, D-90; the Vault's photos are checked here), the account menu, About and help
 pages that show them,
 and Settings' sections, the account menu, Settings → General and help, to which a copy built on Mercbot may add
@@ -466,6 +471,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `app_catalogues`
 - Table `database` `default` `app_catalogue_claims`
 - Table `database` `default` `layer_links`
+- Table `database` `default` `layer_homes`
 - Table `database` `default` `any_records`
 - Table `database` `default` `any_links`
 - Table `database` `default` `any_resource_configs`

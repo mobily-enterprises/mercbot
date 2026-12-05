@@ -1,5 +1,6 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
+import { mustManageVault } from "@local/account/manage-vault";
 import { ACTIONS, APPROVAL_OPTIONS, EMAIL_ADDRESS } from "./botActions.js";
 import { MAIL } from "./mailTools.js";
 import { saveLogin } from "./vaultLogins.js";
@@ -343,9 +344,15 @@ export function createBotCards({
         throw new BotsError(409, "The bot's page has no form to fill in right now.", { code: "bots_form_missing" });
       }
       // Only the home's owners and admins save to its Vault (D-263); the account refuses anyone else, and the login is
-      // still typed in.
+      // still typed in. A save that fails otherwise (no Vault on this server, its database down) is logged, without the
+      // login, and the login is typed in all the same.
       const saved = input.save && message.body.form === "login"
-        ? await saveLogin(account, message.body.site, values.username, values.password, options).catch(() => null)
+        ? await saveLogin(account, message.body.site, values.username, values.password, options).catch((error) => {
+          if (error?.code !== "account_vault_manage_forbidden") {
+            console.warn(`The login typed in on ${message.body.site} wasn't saved to the Vault: ${error?.message || error}`);
+          }
+          return null;
+        })
         : null;
       body = { ...message.body, status: "submitted", filled: result.filled, ...(saved ? { vaultItem: saved.label } : {}) };
       const line = signInLine(message.body.site);
@@ -358,13 +365,15 @@ export function createBotCards({
   }
 
   /**
-   * An item added from a Vault card that asked for it (D-263): by one of the home's owners or admins, whom the account
-   * checks, in a chat they can open. The card is claimed first, so two presses add it once; a refused or failed add
-   * leaves it asking. The card then shows the item; no bot turn starts.
+   * An item added from a Vault card that asked for it (D-263): by one of the home's owners or admins, in a chat they can
+   * open. Who may change the Vault is checked before the card is touched, so anyone else's press never holds it; then
+   * the card is claimed, so two presses add it once, and a failed add leaves it asking. The card then shows the item;
+   * no bot turn starts.
    */
   async function settleVaultCard(chatId, messageId, input = {}, options) {
     const closed = () => new BotsError(409, "That card has already been dealt with.", { code: "bots_vault_card_closed" });
     await chatOf(chatId, options);
+    mustManageVault(options?.context);
     const message = await messages.messageIn(String(chatId), String(messageId), options, { kind: "vault_item" });
     if (!message || message.body.status !== "asking") throw closed();
     if (!(await messages.claimBody(message.id, "asking", { ...message.body, status: "adding" }, options))) throw closed();

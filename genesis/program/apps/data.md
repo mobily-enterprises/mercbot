@@ -7,6 +7,7 @@ home, with every change audited and nothing ever deleted (D-35).
 
 - Main: `packages/apps/src/server/dataGate.js`
 - `packages/apps/src/server/changeRecords.js`
+- `packages/apps/src/server/manyRecords.js`
 - `packages/apps/src/shared/sheetColumns.js`
 - `packages/apps/src/server/registry.js`
 - `packages/apps/src/server/tables.js`
@@ -23,6 +24,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/auditReads.js`
 - `packages/apps/src/server/tableCatalog.js`
 - `packages/apps/src/server/starterApps.js`
+- `packages/apps/catalog/calendar_notices.json`
 - `packages/apps/catalog/contacts.json`
 - `packages/apps/catalog/crm_contacts.json`
 - `packages/apps/catalog/deals.json`
@@ -34,6 +36,12 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/catalog/organisations.json`
 - `packages/apps/catalog/place_categories.json`
 - `packages/apps/catalog/places.json`
+- `packages/apps/catalog/shopping_item_shops.json`
+- `packages/apps/catalog/shopping_items.json`
+- `packages/apps/catalog/shopping_purchases.json`
+- `packages/apps/catalog/shopping_shops.json`
+- `packages/apps/catalog/shopping_units.json`
+- `packages/apps/catalog/shopping_wants.json`
 - `packages/apps/catalog/todo_lists.json`
 - `packages/apps/catalog/todos.json`
 - `packages/files/src/server/recordFileStore.js`
@@ -71,7 +79,10 @@ home, with every change audited and nothing ever deleted (D-35).
 - Records live in json-rest-api's AnyAPI storage (taken from JSKIT's `@jskit-ai/resource-runtime/server/anyapi`, the
   copy JSKIT runs; no Mercbot package declares json-rest-api), one tenant per home (`ws:<id>`); tables and
   fields have permanent ids (`t_…`, `f_…`) that are AnyAPI's resource and field names, while keys
-  and labels live in `app_tables`/`app_fields`. Renaming changes only the registry. Each server keeps one AnyAPI
+  and labels live in `app_tables`/`app_fields`. Renaming changes only the registry. A field a calendar or contacts layer
+  keeps (D-252, layers.md) is never removed (`apps.js` `removeField`), renamed (`renameField`) or given checks of its own
+  (`changeChecks`: required, pattern, min/max, unique, which would refuse what its provider sends and stop the sync),
+  409 `apps_field_layer_kept` (`registry.js` `keepLayerField`); its label stays free. Each server keeps one AnyAPI
   instance per home (`anyapi.js`), declaring every table; a change to tables or fields is announced
   (`apps-registry`), and every server drops its instance to build it again, except the one that made a new table or
   field, whose instance has it already (`changed(…, { inPlace })`), so making one costs what it changes, not the
@@ -125,10 +136,14 @@ home, with every change audited and nothing ever deleted (D-35).
 - **Related records** (`gate.related`, `relatedRecords.js`): the records linking to one, grouped by
   table and link field, the first 10 of each with its count. That's one read per link field
   pointing at the table, whatever the counts.
-- **The catalog** (`tableCatalog.js`, `packages/apps/catalog/*.json`, D-130): twelve shared tables,
+- **The catalog** (`tableCatalog.js`, `packages/apps/catalog/*.json`, D-130): twenty-four shared tables (the layers'
+  `calendars`, `calendar_events`, `address_books` and `contact_sources` are layers.md's; Shopping's six `shopping_*` are
+  told in templates.md; `calendar_notices`, which Calendar lists, holds what Google and Outlook sent),
   checked at start (`catalogProblems`; a broken file stops the server, naming the problem).
   `ensureTable` makes one with the tables its links need first, once (a same-key table is reused
-  and only gains fields; seed rows go only into a table it made). `ensureExtension` and
+  and only gains fields, and a choice field the choices the catalog added since, such as a layer's new provider, through
+  `registry.addChoices`: added after its own, none taken away, audited; a tags field with no list of its own keeps
+  none; seed rows go only into a table it made). `ensureExtension` and
   `ensureOwnTable` make a one-to-one extension and a template's own table. `catalogMatch` finds a
   shared table by key, label or alias, singular or plural. On `mercbot.apps` as `catalog`.
 - **Starter apps** (`starterApps.js`): the home's list of apps (`GET /apps`, which its sidebar
@@ -141,8 +156,14 @@ home, with every change audited and nothing ever deleted (D-35).
   `audit_events` row (actor, via, field old → new) is written in the same transaction. A write
   whose audit fails doesn't happen. A save given a transaction (a script's run, a template update's tests, a button's
   grouped steps, an import's or bulk change's rows) reads, checks its links and runs its rules in it, so they see what
-  earlier steps wrote (D-200, `dataGate.js` `joined`). There is no delete. A draft's preview writes to its practice
+  earlier steps wrote (D-200, `dataGate.js` `joined`). On a record a calendar or contacts layer keeps, the layers' lock
+  (`layerLocks.js`, D-252, layers.md) checks the values written after the table's rules have run, in a single update as
+  in many and in a bulk change, so a rule can't fill in a kept field. There is no delete. A draft's preview writes to its practice
   copy instead, unaudited (practice.md).
+- Many at once (`createMany`, `updateMany`, `markObsoleteMany`, `manyRecords.js`, D-223; a script's
+  `records.createMany` and the like): up to 100 records of one table (`MANY_MAX`, else 400 `apps_many_too_many`), each
+  with the checks a single write gives it, all or none, in the caller's transaction when it has one; their links and the
+  table's rules read once, one insert or update, their audit entries written together, one notice. Not a visitor's.
 - Import (`importRecords`) adds a spreadsheet's rows, up to 500 per call, in one transaction:
   every row is checked, and one failing row (or a dry run) writes nothing; errors name the file's
   rows. Every row gets create()'s checks (`checkNew`: who may write, types, the rules, read once
@@ -236,6 +257,11 @@ home, with every change audited and nothing ever deleted (D-35).
   (2026-11-12), said up front: the Data tab's table names under its search box the calculated fields search and
   sorting leave out, and its Fields says why they can't be filtered, sorted or grouped by (`AppsTable.vue`).
   Removing a field lists the calculated fields worked out from it (`fieldImpact`'s `calculated`).
+- **Home first (D-130):** a transaction that locks or changes a home's apps or tables takes the rows in the order a
+  delete of the home does, so the two never deadlock: `registry.js` `holdHomeOf` holds the home's row shared first
+  (`changeFormula`, whose check locks its table's row; `apps.js` uses it for its own), and `addChoices`, `renameField`,
+  `changeChecks` and `chooseAccess` write their audit row, which names the home, before changing the field's or table's
+  row. The registry takes JSKIT's homes repository (`createRegistry({ …, homes })`).
 - Several servers stay in sync: AnyAPI's `onSchemaChanged` and the registry publish notices, and
   json-rest-api's version check catches missed ones.
 - Routes under `/api/w/:workspaceSlug/` (sign-in, CSRF, home membership): `app-data/tables`
@@ -331,6 +357,8 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/appsDates.test.js`
 - `tests/server/appsDates.integration.test.js`
 - `tests/server/appsFieldFilters.integration.test.js`
-- `tests/server/appsRegistry.integration.test.js`
-- `tests/server/tableCatalog.test.js`
 - `tests/server/appsEvery.integration.test.js`
+- `tests/server/appsRegistryHoldHome.integration.test.js`
+- `tests/server/appsManyRecords.integration.test.js`
+- `tests/server/appsLayerLockRules.integration.test.js`
+- `tests/server/appsContactsLayer.integration.test.js`

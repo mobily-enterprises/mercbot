@@ -37,12 +37,12 @@ function serverWith(count) {
   server.calls = [];
 }
 
-/** The list as the Vault page uses it, opened. */
+/** The list as the Vault page uses it, opened; `close()` leaves the page. */
 async function opened() {
   const scope = effectScope();
   const list = scope.run(() => useVaultList({ onFailure: (error) => { throw error; } }));
   await list.load();
-  return list;
+  return Object.assign(list, { close: () => scope.stop() });
 }
 
 describe("the Vault's list", () => {
@@ -123,5 +123,16 @@ describe("the Vault's list", () => {
     expect(list.items.value.map((item) => item.id)).toEqual(["4", "2", "1"]);
     expect(list.counts.value).toEqual({ all: 3, login: 2, card: 1, secret: 0, contact: 0 });
     expect(server.calls.length).toBe(1);
+  });
+
+  it("searches nothing once the page has closed while the person was typing", async () => {
+    vi.useFakeTimers();
+    serverWith(3);
+    const list = await opened();
+    list.query.value = "site";
+    await nextTick();
+    list.close();
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE);
+    expect(server.calls).toEqual([{}]);
   });
 });

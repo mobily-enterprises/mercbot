@@ -6,16 +6,29 @@ import { calendarIncomplete } from "./googleApps.js";
 // through the account's own fetch (`key`, an AppKey), in its Request pace (D-96).
 
 const GRAPH = "https://graph.microsoft.com/v1.0/me";
+const GRAPH_ORIGIN = "https://graph.microsoft.com";
 
 /**
- * An address in Graph, refused when a segment of its path is "." or ".." (hasDotSegment).
+ * An address in Graph, refused when a segment of its path is "." or ".." (hasDotSegment), or when it is a whole address
+ * of anywhere but Graph: a next page or a delta link comes back from an app's script or a bot as a page or sync token,
+ * and the account's key goes with every request.
  * @param {string} url a path under /me, or an address Graph gave (its next page)
  */
 function graphUrl(url) {
   if (hasDotSegment(url)) {
     throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
   }
-  return url.startsWith("http") ? url : `${GRAPH}${url}`;
+  if (!url.startsWith("/") && !url.startsWith("?")) {
+    let origin = "";
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      origin = "";
+    }
+    if (origin !== GRAPH_ORIGIN) throw new ConnectedAppError("That isn't an address Microsoft gave: start again with none.");
+    return url;
+  }
+  return `${GRAPH}${url}`;
 }
 
 async function call(key, url, options = {}) {
@@ -85,13 +98,30 @@ const AS_TEXT = { prefer: 'outlook.body-content-type="text"' };
 
 /** How many pages of a calendar's events one read follows (100 each): 1,000 events, beyond which it says so. */
 const EVENT_PAGES = 10;
+/** How many pages of a list of calendars or contact folders one read follows, beyond which it says so. */
+const LIST_PAGES = 10;
+
+/**
+ * Every page of a list Graph answers a page at a time (`@odata.nextLink`), up to LIST_PAGES: its entries, and `more`
+ * when pages were left.
+ */
+async function everyPage(key, url) {
+  const value = [];
+  let next = url;
+  for (let page = 0; next && page < LIST_PAGES; page += 1) {
+    const answer = await call(key, next);
+    value.push(...(answer.value || []));
+    next = answer["@odata.nextLink"] || "";
+  }
+  return { value, more: Boolean(next) };
+}
 
 /**
  * Events on every calendar the person has, between two local times, every page of each (Graph's `@odata.nextLink`);
  * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free.
  */
 export async function calendarEvents(key, { from, to, timeZone }) {
-  const { value: calendars = [] } = await call(key, "/calendars?$select=id,name");
+  const { value: calendars, more: moreCalendars } = await everyPage(key, "/calendars?$select=id,name");
   const query = new URLSearchParams({
     startDateTime: `${utc(from, timeZone)}Z`,
     endDateTime: `${utc(to, timeZone)}Z`,
@@ -113,12 +143,13 @@ export async function calendarEvents(key, { from, to, timeZone }) {
     return { events, more: Boolean(next), unread: unread ? calendar.name || calendar.id : null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => a.start.localeCompare(b.start));
-  return { timeZone, events, ...calendarIncomplete(lists) };
+  // A person with more calendars than a read lists: the ones left out are unseen, so the read isn't whole.
+  return { timeZone, events, ...calendarIncomplete([...lists, { more: moreCalendars, unread: null }]) };
 }
 
-/** The calendars the person has, with whose they are and whether they may change them (D-42). */
+/** The calendars the person has, with whose they are and whether they may change them (D-42), every page of them. */
 export async function listCalendars(key) {
-  const { value = [] } = await call(key, "/calendars?$select=id,name,isDefaultCalendar,canEdit,owner,hexColor");
+  const { value } = await everyPage(key, "/calendars?$select=id,name,isDefaultCalendar,canEdit,owner,hexColor");
   return value.map((calendar) => ({
     id: calendar.id,
     name: calendar.name,
@@ -152,32 +183,49 @@ const synced = (event) => (event["@removed"]
       description: event.bodyPreview || ""
     });
 
+/** The month a moment is in, counted from year 0 (UTC). */
+const monthOf = (now) => new Date(now).getUTCFullYear() * 12 + new Date(now).getUTCMonth();
+/**
+ * Graph's delta link from a place this month's read gave (`m<month>~<link>`), or null: a place from an earlier month, or
+ * one kept before places were marked, is read whole again, so the stretch it follows moves on with time.
+ */
+function deltaFrom(place, now) {
+  const [, month, link] = /^m(\d+)~(.*)$/su.exec(String(place)) || [];
+  return month !== undefined && Number(month) === monthOf(now) ? link : null;
+}
+
 /**
  * One page of what changed in an Outlook calendar (D-246), as Google's `calendarChanges` answers: with no token, its events
  * from a month back to two years ahead (Graph's calendarView delta); `pageToken` is the page Graph named next
- * (`@odata.nextLink`), `syncToken` the link to ask from next time (`@odata.deltaLink`). `expired` when Graph forgot it
- * (410): the app reads it all again.
+ * (`@odata.nextLink`), `syncToken` the link to ask from next time (`@odata.deltaLink`), marked with the month it was read
+ * in. Graph's delta keeps the stretch of its first read, so a place from an earlier month answers `expired` and the
+ * calendar comes again whole with this month's stretch, as a CalDAV calendar's week does (2026-12-05). `expired` too when
+ * Graph forgot it (410): the app reads it all again.
  */
 export async function calendarChanges(key, { calendarId, syncToken = "", pageToken = "", pageSize = 50 }) {
   const size = Math.min(Math.max(Number(pageSize) || 50, 1), 250);
   const now = Date.now();
+  const expired = { expired: true, events: [], nextPageToken: "", syncToken: "" };
+  const since = !pageToken && syncToken ? deltaFrom(syncToken, now) : "";
+  if (since === null) return expired;
   const window = new URLSearchParams({
     startDateTime: new Date(now - DELTA_BACK_DAYS * 86400000).toISOString(),
     endDateTime: new Date(now + DELTA_AHEAD_DAYS * 86400000).toISOString()
   });
-  const url = pageToken || syncToken || `/calendars/${encodeURIComponent(calendarId)}/calendarView/delta?${window}`;
+  const url = pageToken || since || `/calendars/${encodeURIComponent(calendarId)}/calendarView/delta?${window}`;
   let answer;
   try {
     answer = await call(key, url, { headers: { prefer: `odata.maxpagesize=${size}, ${IN_UTC.prefer}` } });
   } catch (error) {
-    if (error?.status === 410) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
+    if (error?.status === 410) return expired;
     throw error;
   }
+  const delta = answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || "";
   return {
     expired: false,
     events: (answer.value || []).map(synced),
     nextPageToken: answer["@odata.nextLink"] || "",
-    syncToken: answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || ""
+    syncToken: delta ? `m${monthOf(now)}~${delta}` : ""
   };
 }
 
@@ -211,11 +259,18 @@ export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   const query = new URLSearchParams({
     startDateTime: `${utc(from, timeZone)}Z`,
     endDateTime: `${utc(to, timeZone)}Z`,
-    $top: "50",
+    $top: "100",
     $select: FIELDS
   });
-  const { value = [] } = await call(key, `/events/${encodeURIComponent(eventId)}/instances?${query}`, { headers: IN_UTC });
-  return { timeZone, events: value.map((event) => toEvent(null, event, timeZone)) };
+  // Every page (`@odata.nextLink`), up to EVENT_PAGES: a stretch with more says so, as a calendar's read does.
+  const events = [];
+  let next = `/events/${encodeURIComponent(eventId)}/instances?${query}`;
+  for (let page = 0; next && page < EVENT_PAGES; page += 1) {
+    const answer = await call(key, next, { headers: IN_UTC });
+    events.push(...(answer.value || []).map((event) => toEvent(null, event, timeZone)));
+    next = answer["@odata.nextLink"] || "";
+  }
+  return { timeZone, events, ...(next ? { incomplete: true } : {}) };
 }
 
 export async function getCalendarEvent(key, { eventId, timeZone }) {
@@ -319,17 +374,20 @@ export async function searchEmail(key, query = "") {
   const folder = inFolder ? FOLDERS[inFolder.toLowerCase()] || await folderId(key, inFolder) : null;
   const rest = [from && `from:${from[1]}`, subject && `subject:${subject[1]}`, words.trim()].filter(Boolean).join(" ");
   const since = days ? new Date(Date.now() - Number(days[1]) * 86400000) : null;
+  // A search asks Outlook for the date too (its words' `received>=`), so its 25 are all recent; the moment, finer than a
+  // day, is kept below.
+  const searched = [rest, since && `received>=${since.toISOString().slice(0, 10)}`].filter(Boolean).join(" ");
   const select = "$select=id,from,subject,receivedDateTime,bodyPreview,isRead";
   const where = folder ? `/mailFolders/${encodeURIComponent(folder)}/messages` : "/messages";
   const filter = [since && `receivedDateTime ge ${since.toISOString()}`, unread && "isRead eq false"].filter(Boolean).join(" and ");
   const { value = [] } = rest
-    ? await call(key, `${where}?$search=${encodeURIComponent(`"${rest.replace(/"/gu, "")}"`)}&$top=25&${select}`)
+    ? await call(key, `${where}?$search=${encodeURIComponent(`"${searched.replace(/"/gu, "")}"`)}&$top=25&${select}`)
     : await call(
       key,
       `/mailFolders/${encodeURIComponent(folder || "inbox")}/messages?$top=10&$orderby=receivedDateTime desc&${select}` +
           (filter ? `&$filter=${encodeURIComponent(filter)}` : "")
     );
-  // Graph refuses $filter beside $search, so a search's 25 results are narrowed by date and unread here.
+  // Graph refuses $filter beside $search, so a search's 25 results are narrowed by the moment and unread here.
   return value
     .filter((message) => (!since || new Date(message.receivedDateTime) >= since) && (!unread || !message.isRead))
     .slice(0, 10)
@@ -515,15 +573,23 @@ export async function mailFilters() {
   throw new ConnectedAppError("Outlook's mail rules can't be read through Mercbot; this is for Gmail. Say so in a line.");
 }
 
+/** The most of a conversation one read gives: its newest, beyond which it says older ones were left out. */
+const THREAD_MOST = 50;
+
+/**
+ * The conversation a message belongs to, oldest first: its newest THREAD_MOST, asked newest first (Graph orders by a
+ * field only when its filter names it first, so the filter starts with every time), and `incomplete` when there were more.
+ */
 export async function readThread(key, id) {
   const { conversationId, subject } = await call(key, `/messages/${encodeURIComponent(id)}?$select=conversationId,subject`);
-  const { value = [] } = await call(
+  const filter = `receivedDateTime ge 1900-01-01T00:00:00Z and conversationId eq '${String(conversationId).replace(/'/gu, "''")}'`;
+  const answer = await call(
     key,
-    `/messages?$filter=${encodeURIComponent(`conversationId eq '${conversationId}'`)}` +
-      "&$top=50&$select=id,from,toRecipients,receivedDateTime,body",
+    `/messages?$filter=${encodeURIComponent(filter)}&$orderby=${encodeURIComponent("receivedDateTime desc")}` +
+      `&$top=${THREAD_MOST}&$select=id,from,toRecipients,receivedDateTime,body`,
     { headers: AS_TEXT }
   );
-  const messages = value
+  const messages = (answer.value || [])
     .sort((a, b) => String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)))
     .map((message) => ({
       id: message.id,
@@ -532,7 +598,7 @@ export async function readThread(key, id) {
       date: message.receivedDateTime,
       text: String(message.body?.content || "").slice(0, 8000)
     }));
-  return { subject: subject || "", messages };
+  return { subject: subject || "", messages, ...(answer["@odata.nextLink"] ? { incomplete: true } : {}) };
 }
 
 export async function listDrafts(key) {
@@ -699,7 +765,7 @@ function syncedContact(contact) {
 
 /** The person's address books (the contacts layer, D-249): their main Contacts, then the folders they made. */
 export async function addressBooks(key) {
-  const { value = [] } = await call(key, "/contactFolders?$top=100&$select=id,displayName");
+  const { value } = await everyPage(key, "/contactFolders?$top=100&$select=id,displayName");
   return [{ id: "contacts", name: "Contacts", count: null, primary: true }, ...value.map((folder) => ({ id: folder.id, name: folder.displayName || "", count: null, primary: false }))];
 }
 

@@ -36,6 +36,14 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/src/server/calendarTools.js`
 - `packages/bots/src/server/driveTools.js`
 - `packages/bots/src/server/connectorTools.js`
+- `packages/bots/src/server/caldavApps.js`
+- `packages/bots/src/server/carddavApps.js`
+- `packages/bots/src/server/davCommon.js`
+- `packages/bots/src/server/icsApps.js`
+- `packages/bots/src/server/imapApps.js`
+- `packages/bots/src/server/contactTools.js`
+- `packages/bots/src/server/layerTools.js`
+- `packages/bots/src/server/appEvents.js`
 - `packages/bots/src/server/sednaTools.js`
 - `packages/bots/src/server/sednaApi.js`
 - `packages/bots/src/server/sednaActions.js`
@@ -159,8 +167,11 @@ contact's label), with `next` and the first page's counts, never a sealed value.
 `vault_item` card for an item of the home (`account.vaultItem`; "not found" otherwise), and `vault_card {add: {kind:
 login | secret, label, site?}}` one asking the person to save it; a later card for the same item in a reply takes the
 earlier one's place. The model reads a card as "(Vault card shown for …)", or an asking card as added or not added
-yet, never a value. A login's or secret's value read on a page is blanked out of the reply (`vaultPasswords`, from
-`account.sealedSecrets`).
+yet, never a value. A login's or secret's value read on a page is blanked out of the reply, and out of the status
+lines and routine acknowledgements a bot writes (`botTurns.js` `withoutSecrets`, `vaultPasswords`, from
+`account.openSecrets`). When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
+sorry ("I can't show my reply just now: the home's Vault didn't answer, …") and one log line, and a status line or
+acknowledgement isn't posted; a server that keeps no Vault holds nothing back.
 
 **Sign-in codes** (`signInCodes.js`, D6, D-77): `fill_sign_in_code` first checks the computer's page is registered as
 the site the bot names (the Public Suffix List through `tldts`, with private suffixes, so two sites under ltd.uk or
@@ -181,19 +192,25 @@ ends the sign-in.
 a bot reads and changes their events and contacts as the home's records (`events`, `contacts`), whose layer sends each
 change to Google or Outlook first. `calendars_link` (`layerTools.js`) lists the person's calendars freely and links one
 on a card that always asks (everyone in the home sees it), as the person who said yes, through the apps' `layers`
-(`homeLayers.js`), which makes the home's calendar tables when it has none. The calendar tools stay for calendars not
+(`homeLayers.js`), which makes the home's calendar tables when it has none; the card names the calendar as its provider
+lists it, whatever name the bot gives. The calendar tools stay for calendars not
 linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 
 **CalDAV calendars** (D-258): `caldavApps.js` in `CALENDARS` answers every calendar tool's call for an iCloud,
-Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; invitations and one date of a repeating
-event are done in the person's calendar app, said in words.
+Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; an event added with no calendar named
+goes in the account's first calendar, and a read cut at its most dates says it is incomplete; invitations and one date
+of a repeating event are done in the person's calendar app, said in words.
 
 **Calendar feeds** (D-260): `icsApps.js` in `CALENDARS` reads a published calendar's ICS link for the calendar tools;
-it can't be changed, said in words.
+it can't be changed, said in words. It follows up to 3 https redirects, and a feed cut at its most events says it is
+incomplete.
 
 **CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
-iCloud, Fastmail, Nextcloud or other CardDAV account; with CalDAV it shares `davCommon.js` (the own-server check and the
-paged sync).
+iCloud, Fastmail, Nextcloud or other CardDAV account, a contact added with no address book named going in the first;
+with CalDAV it shares `davCommon.js` (the own-server check and the paged sync). `contact_change` (`contactTools.js`,
+D-253) changes, adds and removes contacts in Google Contacts, Outlook or CardDAV, each action its own switch and through
+approvals; `contacts_info`'s changes take sync and page tokens of up to 4,000 characters and stop waiting after two
+minutes.
 
 **Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
 IMAP and SMTP through `@local/account/mail-servers`: ids `<uid>@<folder>`, labels as folders (deleted only while
@@ -220,7 +237,9 @@ in Connect apps; a tool offers only the actions still on. Sorting mail, saved dr
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
 when the person asked for exactly that, otherwise they ask first. Reading a mailbox someone else in the home
 connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidden]", "[sign-in link hidden]", with
-`signInHidden` telling the bot why), erring towards hiding. Drive comments, the words they're on and their replies reach the bot marked as information,
+`signInHidden` telling the bot why), erring towards hiding; such an email is never forwarded (`mailTools.js`
+`forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the
+mailbox isn't the asker's. Drive comments, the words they're on and their replies reach the bot marked as information,
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
 nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
@@ -284,6 +303,13 @@ routine's run also gets `sedna_inbox`, new messages since its last good run (at 
 A change Sedna didn't answer is never tried again. Each Sedna refusal has the person's own words beside the bot's, for
 a draft's Send (`ConnectedAppError`'s `person`, `turns.md`): one Sedna may have sent all the same says to check Sent in
 Sedna before pressing Send again, and a draft Sedna saved without its attachments says to finish it in Sedna Drafts.
+
+**Events from connected apps** (D-265, `appEvents.js`): an event an app tells of on its held stream
+(`genesis/program/integrations/connect-apps.md`), and a link it asks to show outside any action, goes to the person who
+connected the account as an event line from the home's main bot in their direct chat with it (made the first time),
+with a button to the app's page; it is unread for them, reaches their devices as any bot's message does (D-133) and
+their open pages hear of it. Its detail, which a bot reading the chat later gets, is the event's fields marked as
+information only.
 
 **Test copies** (D-69, D-87): what a bot sends to other people from a connected account goes out only when this
 copy's `APP_ENV` is `production`; development, test and staging log it with JSKIT's line and answer with the live
@@ -353,6 +379,17 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/botsRouteGuard.test.js`
 - `tests/server/googleApps.test.js`
 - `tests/server/connectorTools.test.js`
+- `tests/server/replySecrets.test.js`
+- `tests/server/turnStateLayers.test.js`
+- `tests/server/resilience.integration.test.js`
+- `tests/server/imapApps.test.js`
+- `tests/server/icsFeed.test.js`
+- `tests/server/caldavApps.test.js`
+- `tests/server/carddavApps.test.js`
+- `tests/server/layerTools.test.js`
+- `tests/server/connectedAccountNames.test.js`
+- `tests/server/contactsInfoWait.test.js`
+- `tests/server/appEvents.integration.test.js`
 - `tests/server/sednaTools.test.js`
 - `tests/server/sednaWrites.test.js`
 - `tests/server/sednaWrites.integration.test.js`

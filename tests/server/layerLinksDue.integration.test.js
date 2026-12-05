@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 
 // The layers' schedule (D-254) claims the next link whose turn has come, across every home, once a minute or more: at a
 // realistic size (thousands of linked calendars and address books) it is found by ix_layer_links_due, never by reading
@@ -19,7 +20,62 @@ test("the schedule's next due link is found by its index at thousands of links",
   }));
   for (let start = 0; start < rows.length; start += 500) await knex("layer_links").insert(rows.slice(start, start + 500));
   await knex.raw("analyze layer_links");
-  const plan = (await knex.raw("explain select id from layer_links where next_sync_at <= now() order by next_sync_at limit 1 for update skip locked")).rows
-    .map((row) => row["QUERY PLAN"]).join("\n");
+  // The claim the schedule's loop really sends (layerSchedule.js `runDue`, the resource's `due` filter), as it sent it.
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const connected = () => ({ run: async () => assert.fail("a home with no calendar tables asks no provider") });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const claims = [];
+  const heard = (query) => {
+    if (/skip locked/iu.test(String(query.sql)) && /layer_links/u.test(String(query.sql))) claims.push(query);
+  };
+  knex.on("query", heard);
+  try {
+    await schedule.runDue();
+  } finally {
+    knex.removeListener("query", heard);
+  }
+  assert.ok(claims.length, "the loop claimed its links");
+  const [{ sql, bindings = [] }] = claims;
+  const plan = (await knex.raw(`explain ${String(sql).replace(/\$\d+/gu, "?")}`, bindings)).rows.map((row) => row["QUERY PLAN"]).join("\n");
   assert.match(plan, /ix_layer_links_due/u, plan);
+});
+
+// A sync's lease on its link (D-15): every sync of one calendar or book claims it first, so two never read it at once.
+test("a link's lease is held by one sync at a time, until it lets go or the lease ends", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "layer-links-lease" });
+  const { knex } = home;
+  cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const connected = () => ({ run: async () => assert.fail("no provider is asked") });
+  const books = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
+    .forHome(home.workspaceId, "address_books");
+  const first = await books.lease("51");
+  assert.equal(typeof first, "function", "a link not on the schedule yet is put on, and held");
+  assert.equal(await books.lease("51"), null, "held by the first");
+  assert.equal(typeof (await books.lease("52")), "function", "another link is free");
+  await first();
+  const second = await books.lease("51");
+  assert.equal(typeof second, "function", "let go, it's claimed again");
+  await knex("layer_links").where({ workspace_id: home.workspaceId, record_id: "51" }).update({ lease_until: knex.raw("now() - interval '1 second'") });
+  assert.equal(typeof (await books.lease("51")), "function", "an ended lease is free (its server stopped mid-sync)");
+  await second();
+  assert.equal(await books.lease("51"), null, "a sync whose lease ended lets go of nothing it no longer holds");
+});
+
+// A link reads its first share itself (calendarSync.js and contactsSync.js `link`), maybe in a run whose transaction
+// hasn't ended, so its calendar isn't there yet for anyone else: the schedule's first turn of it comes after that, never
+// at once, when another server's loop would find no calendar, take it off the schedule, and nothing would keep it current.
+test("a calendar just put on the schedule waits for its first turn, so a link still reading it in stays on the schedule", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "layer-links-first" });
+  const { knex } = home;
+  cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const connected = () => ({ run: async () => assert.fail("nothing is asked of a provider before its turn") });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  await schedule.forHome(home.workspaceId, "calendars").note({ id: "41", linked_by: home.userId });
+  assert.equal(await schedule.runDue(), false);
+  const [link] = await knex("layer_links").where({ workspace_id: home.workspaceId }).select("record_id", knex.raw("round(extract(epoch from next_sync_at - now()) / 60) as minutes"));
+  assert.deepEqual([link?.record_id, Number(link?.minutes)], ["41", 15], "still on the schedule, its first turn in 15 minutes");
 });

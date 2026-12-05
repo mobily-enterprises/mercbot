@@ -42,7 +42,20 @@ both. `expired: true` when the provider forgot the token: the layer reads everyt
 `{ id, etag, cancelled, title, start, end, location, description }`: `start` and `end` are ISO times, or dates
 (`2030-03-04`) for an all-day event, `end` the day after its last; `etag` changes whenever the event changes, since the
 layer skips an event whose `etag` it already holds (so its own change coming back changes nothing). A repeating event
-comes one occurrence at a time.
+comes one occurrence at a time. The bots' `calendar_info` and `contacts_info` take a `syncToken` or `pageToken` of up to
+4,000 characters (`calendarTools.js`, `accountTools.js`): Outlook's are Graph's whole addresses, often past 2,000.
+
+**Lists.** `calendars` and `books` read every page of the provider's list, up to 10 pages: Google's calendar list (250 a
+page) and contact groups (1,000 a page), Outlook's calendars and contact folders (`googleApps.js` `calendarList`,
+`microsoftApps.js` `everyPage`). A bots' read of events (`calendar_events`) whose calendar list had more pages than that
+says `incomplete`, as one whose calendar had more events than a read takes does, so no day after is called free.
+
+**Outlook** (`microsoftApps.js`). Its page and sync tokens are Graph's own addresses (`@odata.nextLink`,
+`@odata.deltaLink`), and they come back from a script or a bot, so one is followed only at `https://graph.microsoft.com`
+(`graphUrl`): any other address is refused, because the account's key goes with every request. Graph's calendar delta
+keeps the stretch of its first read (a month back to two years ahead), so its sync token is marked with the month it was
+read in (`m<month>~<link>`, `deltaFrom`): one from an earlier month, or one kept before tokens were marked, answers
+`expired`, and the calendar comes again whole with this month's stretch, as a CalDAV calendar's week does.
 
 **Notices.** `watch` asks the provider to POST to `address` (the platform's, `/api/hooks/layers/<home>.<calendar>.<seal>`,
 `layerSchedule.js`) when the calendar changes, carrying `channelToken` where the provider can. The address is the proof:
@@ -57,7 +70,12 @@ start>` (a series cut at its cap says its span ends at the last occurrence read,
 sync token carries the week the dates were worked out in, `w<week>~<token>`, and one from an earlier week answers
 `expired`, so the calendar comes again whole and the dates move on); the layer (`closeSeries`) cancels an occurrence kept for that series within the span that no longer comes,
 leaves older ones, and cancels them all for `{ id: <object>, cancelled: true, series: <object> }`. One occurrence is
-changed or removed only in the person's calendar app. A provider with no live notices answers `watch` with
+changed or removed only in the person's calendar app. A series repeating by the day, hour or minute (one rule, no
+`COUNT`, no added dates) is stepped from just before the asked span rather than from its first date (`steppedFrom`), so
+one begun years ago still shows within the 5,000 steps a series is walked; weekly and longer ones reach any span within
+them. A bots' read of a CalDAV calendar or a feed (`calendar_events`) cut at a series' or the feed's most before the
+span's end says `incomplete` (`cutShort`). An event added with no calendar named goes to the account's first calendar,
+as Google's main one would (the account's home holds no events); an account with none refuses it in words. A provider with no live notices answers `watch` with
 `{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
 Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
 
@@ -65,7 +83,10 @@ Google and Outlook is offered in an app's Calendars only once its owners allow i
 named by an id made from its link (`feed:<hash>`, `calendarSync.js` `feedIdOf`), never the link, which is the feed's
 secret (a feed linked by its link before keeps the link as its id, and the picker matches it by the id made from it); its events all come as
 one series (that id), so one gone from it is cancelled (a feed past 200 events says its span ends before the first left
-out); the feed's hash, marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
+out); its link may redirect up to 3 times (301, 302, 303, 307, 308), each to an https address and asked through the
+account's fetch, which reaches public addresses only, both when it is connected (`icsCredentials.js`) and each time it is
+read (`feedAnswer`): a fourth redirect, or one to an address that isn't https, is refused in words; the feed's hash,
+marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
 to its events in words before asking (`READ_ONLY`).
 
 ## Contacts
@@ -85,6 +106,8 @@ in the book, comes `removed: true`.
 
 CardDAV (`carddavApps.js`, D-259) answers the same: address books from the account's home, changes by WebDAV sync
 paged as CalDAV's are (`davCommon.js` `syncPage`), vCards read and written with ical.js, a change written with If-Match.
+A contact added with no address book named goes to the account's first one, as Google's My Contacts would (the
+account's home holds none); an account with none refuses it.
 
 **Writing.** `changes` holds only the fields being changed, by these names: `name`, `firstName`, `lastName`, `email`,
 `phone`, `organisation` (a name), `role`, `address`, `birthday` ("" clears one). A provider changes exactly those and

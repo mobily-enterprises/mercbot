@@ -12,7 +12,7 @@ Microsoft, GitHub, or the app's name). Sedna connects with API credentials inste
 1. Open **Connect apps** (Ctrl+Shift+M, or search for it). Select **Add** beside the app, or open the app and select
    **Add to this home**. The app is added to the home and the **Add account** step opens. For an app already added,
    select **+ Add account** on its page.
-2. **Label (optional)**, such as "Work". Without one, the account shows its address once signed in.
+2. **Label for the new account (optional)**, such as "Work". Without one, the account shows its address once signed in.
 3. The step says who will use it: "Everyone in *home*, and their bots, can read and send from the account you
    connect." (for Gmail and Outlook; "… can use the account you connect." for other apps). Anyone in the home may add
    one. A person who wants to keep an account to themselves connects it in a home only they are in.

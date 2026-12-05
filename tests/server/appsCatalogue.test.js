@@ -270,6 +270,19 @@ test("Check for updates reads the repository's list again only once it is a minu
   assert.deepEqual([early, listReads()], [1, 2]);
 });
 
+// Its cost: one read of each app's file and one of the repository's list, whether the home has 3 templates' apps or 60.
+test("Check for updates reads each app's file once and the repository's list once, at 3 apps or 60", async () => {
+  restore();
+  const reads = [];
+  for (const count of [3, 60]) {
+    const keys = Array.from({ length: count }, (_, n) => `app_${String(n).padStart(2, "0")}`);
+    const stand = catalogueOf({ list: [], files: {} });
+    await stand.catalogue.check([...keys, ...keys]);
+    reads.push([stand.reads.filter((url) => url.startsWith("https://raw.")).length, stand.reads.filter((url) => url.includes("/contents/")).length]);
+  }
+  assert.deepEqual(reads, [[3, 1], [60, 1]]);
+});
+
 test("with no repository, or on a test copy, there is nothing to check, and a check reads nothing", async () => {
   restore();
   const none = catalogueOf({ files: {} }, { config: {} });
@@ -277,6 +290,13 @@ test("with no repository, or on a test copy, there is nothing to check, and a ch
   const named = catalogueOf({ files: {} });
   for (const { catalogue } of [none, testCopy]) await catalogue.check(["todos"]);
   assert.deepEqual([none.catalogue.checks(), testCopy.catalogue.checks(), named.catalogue.checks(), none.reads, testCopy.reads], [false, false, true, [], []]);
+});
+
+// A configuration naming something other than a GitHub repository is the copy's mistake: the catalogue isn't made, so the
+// server doesn't start, naming it, rather than every home's list of apps failing (it asks whether there is one to check).
+test("a catalogue whose repository isn't a GitHub address isn't made, and says why", () => {
+  const config = { appsCatalogue: { repository: "https://evil.example/botapps" } };
+  assert.throws(() => createAppCatalogue({ config, warn: () => {} }), /a GitHub repository's address/u);
 });
 
 test("a repository is named by its GitHub address, and nothing else", () => {

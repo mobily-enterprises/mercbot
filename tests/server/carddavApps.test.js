@@ -111,3 +111,12 @@ test("a server's passing failure reading from a token is a failure, not a forgot
   server.state.failToken = "tok-9";
   await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), /answered 500/u);
 });
+
+// A contact added with no address book named goes in the account's main one (its first), as Google's My Contacts; the
+// home holds address books, not contacts, and a server refuses one written there.
+test("a contact added with no address book named goes in the main address book, never the home", async () => {
+  const { key, server } = account();
+  const made = await carddav.createContact(key, { changes: { name: "Bo Lee", email: "bo@example.com" } });
+  assert.match(made.id, new RegExp(`^${BOOK}[0-9a-f-]{36}\\.vcf$`, "u"));
+  assert.equal(server.objects.has(made.id), true);
+});

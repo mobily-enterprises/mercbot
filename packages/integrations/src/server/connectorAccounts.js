@@ -23,6 +23,8 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
   // Each account's list of its app's actions, as this server last asked for it: a bot asks for the
   // list before using an app, and each action it runs is checked against it.
   const toolLists = new Map();
+  // A registration at an address no account signs in at any more goes with its last account (D-265).
+  accounts.whenRemoved((removed, options) => connector.forgetUnused(removed, accounts.anyAt, options));
 
   /**
    * Right after a sign-in: the label (who signed in) and the app's actions, kept for its page's switches. `plugin` is the

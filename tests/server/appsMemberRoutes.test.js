@@ -94,6 +94,18 @@ test("a calendar's notice at the layers' address brings its turn forward, and Mi
   assert.deepEqual(nudged, ["4.9.seal"], "a check nudges nothing");
 });
 
+// A notice the server fails to take (its database unreachable) is answered as an app's webhook call is: 500 without its
+// cause, which the server's log keeps; the provider tries again later.
+test("a calendar's notice the server fails to take is answered without its cause, which is logged", async () => {
+  const lost = new Error("connection to the database lost at 10.0.0.4");
+  const layerSchedule = { addressed: () => ({ workspaceId: "4", calendarId: "9" }), notice: async () => { throw lost; } };
+  const hook = appsRoutes({ layerSchedule }).get("POST /api/hooks/layers/:token").handler;
+  const logged = [];
+  const answered = await callRoute(hook, { params: { token: "4.9.seal" }, query: {}, headers: {}, body: "", log: { error: (...args) => logged.push(args) } });
+  assert.deepEqual(answered, { status: 500, body: { error: "That notice didn't go through. Try again.", code: "apps_layer_hook_failed" } });
+  assert.deepEqual(logged, [[{ err: lost }, "A linked calendar's notice failed"]]);
+});
+
 test("Microsoft's check of a webhook address is answered with its code as plain text, and nothing else of its kind gets through", async () => {
   const handlers = new Map();
   const checked = [];
@@ -414,6 +426,19 @@ test("Check for updates answers after 20 seconds with what it knows, while the r
   assert.deepEqual(await answered, { status: 200, body: { checked: true, finished: false, updates: [{ slug: "study", name: "study" }] } });
 });
 
+// Its cost (D-248): the home's apps read once, and the repository asked once a template, so 120 apps made from 60
+// templates cost the one list and 60 reads, as 4 apps from 2 cost the one list and 2.
+test("Check for updates reads the home's apps once and asks the repository once a template, however many apps", async () => {
+  const costs = [];
+  for (const [apps, templates] of [[4, 2], [120, 60]]) {
+    const listed = Array.from({ length: apps }, (_, n) => APP(`app_${n}`, `template_${n % templates}`));
+    const { call, checked, listedWith } = updateAllRoutes(listed, () => ({ updated: true }));
+    const answered = await call(CHECK, []);
+    costs.push([answered.body.updates.length, listedWith.length, checked.length, new Set(checked).size]);
+  }
+  assert.deepEqual(costs, [[0, 1, 2, 2], [0, 1, 60, 60]]);
+});
+
 test("Check for updates takes one request each 30 seconds from an address", () => {
   const routes = appsRoutes();
   assert.deepEqual(routes.get(CHECK).meta, { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 1, timeWindow: "30 seconds" } });
@@ -436,6 +461,22 @@ test("the apps catalogue's timer routes are gone: each app is read when it is op
   for (const gone of ["GET /api/w/:workspaceSlug/apps-catalogue", "POST /api/w/:workspaceSlug/apps-catalogue/refresh"]) {
     assert.ok(!registered().includes(gone), gone);
   }
+});
+
+// A failure of the server's own carries no code of its own to the caller (a database's, a missing secret's): it answers
+// with the route's code and words, and the log keeps the cause.
+test("a webhook call that fails for the server's own reason answers with the route's own code, never the error's", async () => {
+  let thrown = null;
+  const webhooks = { receive: async () => { throw thrown; } };
+  const hook = appsRoutes({ webhooks }).get("POST /api/hooks/:token").handler;
+  const logged = [];
+  const call = () => callRoute(hook, { params: { token: "4.seal" }, headers: {}, body: {}, log: { error: (...args) => logged.push(args) } });
+  const failed = { status: 500, body: { error: "That webhook call didn't go through. Try again.", code: "apps_webhook_failed" } };
+  thrown = Object.assign(new Error("connect ECONNREFUSED 10.0.0.4:5432"), { code: "ECONNREFUSED" });
+  assert.deepEqual(await call(), failed);
+  thrown = new WebhookError(503, "Webhooks can't be reached on this server right now.", "apps_webhooks_unavailable");
+  assert.deepEqual(await call(), failed);
+  assert.equal(logged.length, 2, "each cause is logged");
 });
 
 test("a webhook call that fails for the server's own reason is logged with its cause, and a refusal isn't", async () => {

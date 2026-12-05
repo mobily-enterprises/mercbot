@@ -91,7 +91,7 @@ const PROVIDER_NAMES = { google: "Google", microsoft: "Microsoft", github: "GitH
 export const signInName = (plugin) => (plugin.credentials ? "" : PROVIDER_NAMES[plugin.oauth?.provider] || plugin.name);
 
 // The apps whose accounts are mailboxes, which bots read and send from.
-const MAILBOXES = new Set(["gmail", "outlook"]);
+const MAILBOXES = new Set(["gmail", "outlook", "email"]);
 
 /**
  * Who uses an app's accounts, in words (D-111): everyone in the home and their bots, from the account's address, or

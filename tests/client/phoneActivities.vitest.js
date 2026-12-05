@@ -9,6 +9,7 @@ function iphone() {
   configurePhoneActivities({
     available: true,
     supported: async () => true,
+    list: async () => [],
     start: async ({ data }) => { asked.push(["start", data]); return "act-1"; },
     update: async (id, data) => asked.push(["update", id, data]),
     end: async (id, data) => asked.push(["end", id, data])
@@ -20,6 +21,28 @@ const titleOf = () => "Trip plans";
 afterEach(() => configurePhoneActivities(null));
 
 describe("the phone app's Live Activity", () => {
+  it("ends the activities a page before this one left running (a restart, a live update) as it starts, before any new one", async () => {
+    const asked = [];
+    configurePhoneActivities({
+      available: true,
+      supported: async () => true,
+      list: async () => [
+        { id: "old-1", state: "active", startedAt: 1, data: { title: "Trip plans", step: "Booking the train" }, pushToken: "" },
+        { id: "old-2", state: "active", startedAt: 2, data: { title: "Invoices", step: "Working…" }, pushToken: "t" }
+      ],
+      start: async ({ data }) => { asked.push(["start", data]); return "act-1"; },
+      update: async (id, data) => asked.push(["update", id, data]),
+      end: async (id, data) => asked.push(["end", id, data])
+    });
+    await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: 0 });
+    await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: LONG_WORK_MS });
+    expect(asked).toEqual([
+      ["end", "old-1", { title: "Trip plans", step: "Done" }],
+      ["end", "old-2", { title: "Invoices", step: "Done" }],
+      ["start", { title: "Trip plans", step: "Reading the timetable" }]
+    ]);
+  });
+
   it("starts after a minute of work, follows each new step, and ends with the work", async () => {
     const asked = iphone();
     await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: 0 });
@@ -51,6 +74,32 @@ describe("the phone app's Live Activity", () => {
     await followChatWork({ work: { 7: "Thinking" }, titleOf, now: 0 });
     await followChatWork({ work: {}, titleOf, now: LONG_WORK_MS - 1 });
     expect(asked).toEqual([]);
+  });
+
+  // The shell looks when a step changes and every 15 s (MercbotShell.vue), so looks overlap while the phone answers: a
+  // second start would leave an activity on the Lock Screen that nothing ends, and work that ended while its activity
+  // was starting would leave that one there too.
+  it("starts one activity however many looks overlap, and ends it when the work ended while it was starting", async () => {
+    const asked = [];
+    let started = 0;
+    configurePhoneActivities({
+      available: true,
+      supported: async () => true,
+      start: async ({ data }) => { started += 1; asked.push(["start", `act-${started}`, data]); return `act-${started}`; },
+      update: async (id, data) => asked.push(["update", id, data]),
+      end: async (id, data) => asked.push(["end", id, data])
+    });
+    await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: 0 });
+    await Promise.all([
+      followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: LONG_WORK_MS }),
+      followChatWork({ work: { 7: "Booking the train" }, titleOf, now: LONG_WORK_MS + 1 }),
+      followChatWork({ work: {}, titleOf, now: LONG_WORK_MS + 2 })
+    ]);
+    expect(asked).toEqual([
+      ["start", "act-1", { title: "Trip plans", step: "Reading the timetable" }],
+      ["update", "act-1", { title: "Trip plans", step: "Booking the train" }],
+      ["end", "act-1", { title: "Trip plans", step: "Done" }]
+    ]);
   });
 
   it("does nothing on the web", async () => {

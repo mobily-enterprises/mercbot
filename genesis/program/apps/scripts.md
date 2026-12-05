@@ -37,17 +37,10 @@ everything they read or write goes through the data gate, audited as the script.
 - `packages/apps/src/shared/computerCheck.js`
 - `packages/apps/src/server/appWebhooks.js`
 - `migrations/20261221120000_app_webhooks.cjs`
+- `packages/apps/src/server/appsRuntime.js`
+- `packages/apps/src/server/registerRoutes.js`
 
 ## Public contract
-
-- **Webhooks (D-213):** a button's or job's script has `webhooks.address(name, { table })`, `renew(name)` and
-  `close(name)` (`appWebhooks.js`; a test answers them from its `webhooks`). The address is
-  `<APP_PUBLIC_URL>/api/hooks/<id>.<seal>`, the seal an HMAC of the id and generation from the session secret, stored
-  nowhere. `POST /api/hooks/:token` takes a call without a session: 404 for an unknown, wrong or closed address or one
-  of a removed app, 413 over 256 KB, 415 for a body that isn't JSON (a form), 429 past 60 a minute or 2,000 a day, 200 without a record for a repeat (`app_webhook_calls`, unique per
-  address and key); otherwise 202 and one record (`body`, kept `headers`, `received`) of the named table, written as
-  "Webhook <name>", which the app's watching job takes. Calls are kept 30 days.
-
 
 - A script (`app_scripts`, one per app and key, versioned and audited as action `script`) has a
   kind, a summary people read, code defining `main`, tests and settings. It is saved only when
@@ -71,7 +64,10 @@ everything they read or write goes through the data gate, audited as the script.
   the job's person, D-138, so it sees a private table's changes only when they may read it). A removed app's jobs and rules
   don't run (D-149): the timetable and watch claims and the rules a save runs read only `appLive` scripts
   (`platformTables.js`, through the apps' join source), and bringing the app back starts its jobs from then on
-  (`jobsRestarter`: each timetable's next slot from now, each watch from the change horizon).
+  (`jobsRestarter`: each timetable's next slot from now, each watch from the change horizon). On the server that claims
+  shared work, the watches loop's other turn is `appsRuntime.runDue`: the scripts' due jobs (`scripts.runDue`, 20 at most
+  a turn) and the layers' schedule (layers.md) as two parts, so a script job that keeps failing is logged and never
+  stops calendar and address-book syncing; either part stopping at its most says more may be due.
 - Sandbox: fresh QuickJS runtime per run in pooled worker threads (2 warm, 4 top-level runs per
   server; runs started while another script's call is answered skip the queue); 1 s of the
   script's own running time, 32 MB, 256 KB stack, worker heap 64 MB, wall watchdog 30 s (rules
@@ -188,7 +184,8 @@ everything they read or write goes through the data gate, audited as the script.
 
 - **Webhooks (D-213, `appWebhooks.js`):** a button's or job's script, live only (never practice), opens an address with
   `webhooks.address(name, { table })` (the open one again, or a new generation when it was closed or names another
-  table), `renew(name)` (a new generation: the old address answers no more) and `close(name)`. The table needs a `body`
+  table), `renew(name)` (a new generation: the old address answers no more) and `close(name)`; a script's test answers
+  them from its `webhooks`. The table needs a `body`
   field (text or long text) and must be one everyone may change, never private or each person's own: a call comes from no
   one in the home. The address is `<APP_PUBLIC_URL>/api/hooks/<id>.<seal>`, the seal an HMAC of the id and generation
   under the copy's session secret, never stored. `POST /api/hooks/:token` (public, no CSRF token, body up to 257 KB) is
@@ -202,8 +199,13 @@ everything they read or write goes through the data gate, audited as the script.
   call that says JSON with no body, as Google's notices do, is one with none. A taken call is kept and made one record (`body`, the text sent; `headers`, content-type, user-agent and `x-*`
   but cookies, authorizations and tokens, when the table has it; `received`, when it has it) in one transaction, through
   the data gate as `{ type: "system", name: "Webhook <name>" }` via `{ kind: "webhook", appId, webhook }`, so the
-  table's rules run, and a call they refuse (its 4xx and words) is kept nowhere and its retry is taken. A failure is
-  500 without its cause, which the server logs. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
+  table's rules run, and a call they refuse (its 4xx and words) is kept nowhere and its retry is taken. A failure of
+  the server's own (anything but a 4xx) is 500 with the route's own code and words (`apps_webhook_failed`, "That webhook
+  call didn't go through. Try again."), never its cause's code, which the server logs. Microsoft Graph's check of an
+  address (`?validationToken=`, D-246) is answered by `echoCheck` before anything else, and before the body-type hook:
+  only an open address named `calendar_outlook` (an Outlook calendar's, `ECHOES_CHECK`) has the code back as it came, as
+  plain text; any other address, a wrong seal or a closed one is 404, an empty code or one past 1,024 characters 400
+  `apps_webhook_check`, and a check is never recorded as a call. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
   kept 30 days (`prune`, with old runs). A person's own copy answers only its own computer (D-81), so a service elsewhere
   reaches its webhooks only on a copy that serves many people.
 
@@ -236,3 +238,4 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsWebhooks.integration.test.js` (webhooks, D-213)
 - `tests/server/appsMemberRoutes.test.js` and `tests/server/smoke.integration.test.js` (the webhook route)
+- `tests/server/appsBackgroundWork.integration.test.js` (the background loop's two parts)

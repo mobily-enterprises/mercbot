@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
-import { asOwner, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { appsHome, appsParts } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { asMember, asOwner, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { onDay } from "../../packages/apps/src/server/homeZone.js";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 
 // The Calendar app on the home's calendar layer (D-214, D-246): its Calendars screen lists the home's Google and Outlook
 // calendars and links one with a switch, its events coming in and its changes coming live; Today shows each event in
@@ -14,7 +17,10 @@ import { testServerEnv } from "../support/testEnv.mjs";
 
 const BEFORE = await templateBefore("calendarTemplateBefore.json");
 const FAR = "2099-01-01T00:00:00.000Z";
-const today = new Date().toISOString().slice(0, 10);
+/** The day Today is asked on (the home's day, on the clock an app's test sets, homeZone.js `onDay`), and a moment in it. */
+const today = "2030-03-04";
+const now = "2030-03-04T10:00:00.000Z";
+const later = (minutes) => new Date(Date.parse(now) + minutes * 60000).toISOString();
 
 /**
  * The home's connected Google Calendar and Outlook as apps' scripts reach them (mercbot.app-connected), answering as
@@ -72,7 +78,8 @@ const idOf = (value) => (value && typeof value === "object" ? String(value.id) :
 test("the Calendar app links the home's calendars and changes a linked event in its calendar first", async (context) => {
   const stand = providers();
   const env = testServerEnv({ APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar test secret" });
-  const home = await appsHome(context, { slug: "calendar-layer-app", env, extras: { inputs: { "mercbot.app-connected": stand } } });
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "calendar-layer-app", env, extras: { inputs: { "mercbot.app-connected": stand } } });
   const ctx = await asOwner(home);
   const { gate, apps, scripts } = home.apps;
   const { app, errors } = await home.apps.installTemplate(ctx, "calendar");
@@ -109,12 +116,13 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const { external_id: externalId, changed_here: changedHere } = await read("calendar_events", id);
     return { externalId, changedHere };
   };
-  const now = new Date().toISOString();
   stand.events["google-calendar"] = [
-    { id: "g-swim", etag: "1", title: "Swim", start: now, end: new Date(Date.now() + 3600000).toISOString(), cancelled: false, description: "" },
+    { id: "g-swim", etag: "1", title: "Swim", start: now, end: later(60), cancelled: false, description: "" },
     { id: "g-fair", etag: "1", title: "Fair", start: today, end: today, cancelled: false, description: "" }
   ];
-  stand.events.outlook = [{ id: "o-standup", etag: "1", title: "Standup", start: now, end: new Date(Date.now() + 900000).toISOString(), cancelled: false, description: "" }];
+  stand.events.outlook = [{ id: "o-standup", etag: "1", title: "Standup", start: now, end: later(15), cancelled: false, description: "" }];
+  /** A gate ctx as the layer itself (its writes pass the locks, D-252): what links a calendar, or an event to one, is its. */
+  const asLayer = { ...ctx, layer: true };
 
   await context.test("the Calendars screen lists the home's Google and Outlook calendars, each with its colour, none linked yet", async () => {
     const shown = await part("available");
@@ -145,7 +153,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
   });
 
   await context.test("Today lists today's events, each with its calendar's name and colour, an all-day one as such", async () => {
-    const rows = await query("day", "events_shown");
+    const rows = await onDay(today, () => query("day", "events_shown"));
     assert.deepEqual(rows.map((row) => [row.title, row.all_day, row.calendar, row.colour]).sort(), [
       ["Fair", true, "Family", "teal"],
       ["Standup", false, "Work", "red"],
@@ -163,7 +171,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
   async function anEvent({ linked = true, calendar = family } = {}) {
     const event = await gate.create(ctx, "events", DENTIST);
     const externalId = `g-${(made += 1)}`;
-    const link = linked ? await gate.create(ctx, "calendar_events", { event: event.id, calendar, external_id: externalId, changed_here: false }) : null;
+    const link = linked ? await gate.create(asLayer, "calendar_events", { event: event.id, calendar, external_id: externalId, changed_here: false }) : null;
     return { event, link, externalId };
   }
 
@@ -276,6 +284,120 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(await linkNow(link.id), { externalId, changedHere: true });
   });
 
+  await context.test("a whole record saved from the Data tab sends Google only what changed, and nothing when its calendar's fields are as they were", async () => {
+    const { event } = await anEvent();
+    stand.next = "done";
+    stand.calls.length = 0;
+    // The record dialog sends every field by its id, the status as it was among them.
+    const fields = tables.find((table) => table.key === "events").fields;
+    const whole = (values) => Object.fromEntries(fields.filter((field) => Object.hasOwn(values, field.key)).map((field) => [field.id, values[field.key]]));
+    await gate.update(ctx, "events", event.id, whole(DENTIST));
+    assert.deepEqual(stand.calls, [], "nothing Google keeps changed, so nothing is asked of it");
+    await gate.update(ctx, "events", event.id, whole({ ...DENTIST, title: "Dentist (moved)" }));
+    assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.title, input.start]), [["change_calendar_event", "Dentist (moved)", "2030-03-04T15:00:00Z"]]);
+    assert.deepEqual(await eventNow(event.id), { ...DENTIST, title: "Dentist (moved)" });
+  });
+
+  await context.test("a member who may only read the home's events can't change a linked one: refused before Google is asked", async () => {
+    const { event } = await anEvent();
+    await home.apps.registry.chooseAccess(ctx.actor, "events", { read: "everyone", change: "managers" }, home.options);
+    const kid = await asMember(home, cleanup, "Kid");
+    stand.next = "done";
+    stand.calls.length = 0;
+    try {
+      await assert.rejects(gate.update(kid, "events", event.id, { title: "Kid's dentist" }), { statusCode: 403, code: "apps_table_private" });
+      await assert.rejects(gate.markObsolete(kid, "events", event.id), { statusCode: 403, code: "apps_table_private" });
+      assert.deepEqual(stand.calls, [], "Google was never asked");
+      assert.deepEqual(await eventNow(event.id), DENTIST);
+    } finally {
+      await home.apps.registry.chooseAccess(ctx.actor, "events", { read: "everyone", change: "everyone" }, home.options);
+    }
+  });
+
+  await context.test("a member who may change events but not read the calendars' own tables is held to the lock, never refused for those tables", async () => {
+    const { event } = await anEvent();
+    const { event: own } = await anEvent({ linked: false });
+    const titleId = tables.find((table) => table.key === "events").fields.find((field) => field.key === "title").id;
+    const access = (read) => Promise.all(["calendar_events", "calendars"].map((key) => home.apps.registry.chooseAccess(ctx.actor, key, { read, change: read }, home.options)));
+    await access("managers");
+    const ana = await asMember(home, cleanup, "Ana");
+    try {
+      await assert.rejects(gate.changeRecords(ana, "events", [{ id: event.id, values: { [titleId]: "Ana's dentist" } }]), { statusCode: 409, code: "apps_layer_locked" });
+      await gate.changeRecords(ana, "events", [{ id: own.id, values: { [titleId]: "Ana's own" } }]);
+      assert.deepEqual([(await eventNow(event.id)).title, (await eventNow(own.id)).title], ["Dentist", "Ana's own"]);
+    } finally {
+      await access("everyone");
+    }
+  });
+
+  await context.test("a member who may change events but not read the calendars' own tables gets the lock's refusal from a form too, never a 403", async () => {
+    const { event } = await anEvent();
+    const access = (read) => Promise.all(["calendar_events", "calendars"].map((key) => home.apps.registry.chooseAccess(ctx.actor, key, { read, change: read }, home.options)));
+    await access("managers");
+    const bo = await asMember(home, cleanup, "Bo");
+    stand.calls.length = 0;
+    try {
+      await assert.rejects(gate.update(bo, "events", event.id, { title: "Bo's dentist" }), { statusCode: 409, code: "apps_layer_locked" });
+      assert.deepEqual([stand.calls, (await eventNow(event.id)).title], [[], "Dentist"]);
+    } finally {
+      await access("everyone");
+    }
+  });
+
+  // What links a calendar is the layer's (the review, 5 Dec 2026): who linked it is whose account the layer reads and
+  // writes as, so no one may set it, or its account, id or provider, by hand.
+  await context.test("a linked calendar's account, id, provider and linker change only through the layer; its name and colour freely", async () => {
+    const bo = await asMember(home, cleanup, "Cy");
+    for (const values of [{ linked_by: bo.actor.id }, { account: "boss@example.com" }, { external_id: "boss-private@group" }, { provider: "Outlook" }]) {
+      await assert.rejects(gate.update(bo, "calendars", family, values), {
+        statusCode: 409,
+        code: "apps_layer_locked",
+        message: "This calendar is linked to Google Calendar: it's linked, unlinked and kept by the calendar layer (a Calendars part, or ask Planner), " +
+          "so its account, its id there, who linked it and its events' links aren't changed by hand."
+      }, JSON.stringify(values));
+    }
+    await assert.rejects(gate.update(ctx, "calendars", family, { account: "pat+other@example.com" }), { statusCode: 409, code: "apps_layer_locked" }, "an owner neither");
+    await assert.rejects(gate.markObsolete(bo, "calendars", family), { statusCode: 409, code: "apps_layer_locked" });
+    await assert.rejects(gate.create(bo, "calendars", { name: "Boss", provider: "Google", account: "boss@example.com", external_id: "boss@group", linked_by: home.userId }), {
+      statusCode: 409, code: "apps_layer_locked"
+    }, "nor made linked");
+    const { event } = await anEvent({ linked: false });
+    await assert.rejects(gate.create(bo, "calendar_events", { event: event.id, calendar: family, external_id: "g-stolen" }), { statusCode: 409, code: "apps_layer_locked" }, "nor an event linked by hand");
+    await gate.update(bo, "calendars", family, { name: "Family (ours)", colour: "#9fe1e8" });
+    await gate.update(bo, "calendars", family, { name: "Family", colour: "#9fe1e7" });
+    const ours = await gate.create(bo, "calendars", { name: "Ours", provider: "This app" });
+    assert.equal((await read("calendars", ours.id)).provider, "This app", "a calendar kept in the app is anyone's to make");
+  });
+
+  await context.test("a new event is checked by the gate before it goes to Google: a moment that isn't one, or no title, is a 400, and Google never asked", async () => {
+    assert.deepEqual(await part("newEvents", { id: family }), { newEvents: family });
+    stand.next = "done";
+    stand.calls.length = 0;
+    try {
+      await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "next Tuesday-ish" }), { statusCode: 400 });
+      await assert.rejects(gate.create(ctx, "events", { starts: "2030-03-05T15:00:00.000Z" }), { statusCode: 400 });
+      assert.deepEqual(stand.calls, []);
+    } finally {
+      await part("newEvents", { id: "" });
+    }
+  });
+
+  await context.test("a new event waits for no sync: while one holds the chosen calendar, it's refused in words and Google never asked", async () => {
+    assert.deepEqual(await part("newEvents", { id: family }), { newEvents: family });
+    const held = () => home.knex("layer_links").where({ workspace_id: home.workspaceId, kind: "calendars", record_id: family });
+    await held().update({ lease_until: home.knex.raw("now() + interval '5 minutes'"), lease_token: "another sync" });
+    stand.calls.length = 0;
+    try {
+      await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "2030-03-05T15:00:00.000Z" }), {
+        statusCode: 409, code: "apps_layer_busy", message: "Google Calendar is being brought up to date: try again in a moment."
+      });
+      assert.deepEqual(stand.calls, []);
+    } finally {
+      await held().update({ lease_until: null, lease_token: null });
+      await part("newEvents", { id: "" });
+    }
+  });
+
   await context.test("when Google refuses a form's change, nothing changes here and the person reads why", async () => {
     const { event } = await anEvent();
     stand.next = "That event was deleted";
@@ -338,13 +460,13 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     });
     await assert.rejects(gate.changeRecords(ctx, "events", [{ id: event.id, obsolete: true }]), { statusCode: 409, code: "apps_layer_locked" });
     assert.deepEqual(await eventNow(event.id), DENTIST, "nothing changed here, so it never drifts from Google");
-    const club = await gate.create(ctx, "calendars", { name: "Club", provider: "CalDAV", account: "pat at dav.example", external_id: "https://dav.example/cal/club/" });
+    const club = await gate.create(asLayer, "calendars", { name: "Club", provider: "CalDAV", account: "pat at dav.example", external_id: "https://dav.example/cal/club/" });
     const { event: clubEvent } = await anEvent({ calendar: club.id });
     await assert.rejects(gate.changeRecords(ctx, "events", retitled(clubEvent)), {
       statusCode: 409,
       message: "This event is in the CalDAV calendar: change it with Change on its page in the Calendar app (or ask Planner), so the CalDAV calendar changes too."
     });
-    const feed = await gate.create(ctx, "calendars", { name: "Holidays", provider: "Calendar feed", account: "Holidays", external_id: "https://feeds.example/holidays.ics" });
+    const feed = await gate.create(asLayer, "calendars", { name: "Holidays", provider: "Calendar feed", account: "Holidays", external_id: "https://feeds.example/holidays.ics" });
     const { event: holiday } = await anEvent({ calendar: feed.id });
     await assert.rejects(gate.changeRecords(ctx, "events", retitled(holiday)), {
       statusCode: 409,
@@ -358,16 +480,23 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual(await eventNow(event.id), { ...DENTIST, title: "Dentist at 4" });
   });
 
-  await context.test("Google's notices with the calendar's own token bring it up to date once a batch", async () => {
-    const watch = stand.asked.find((entry) => entry.action === "watch" && entry.app === "google-calendar");
+  // The app keeps no calendar current itself (the templates review, 5 Dec; D-254): Google's notices come to the calendar's
+  // sealed address on the platform, and what no notice told comes at the platform's turn, every 15 minutes.
+  await context.test("the app has no job keeping its calendars current: the platform's turn brings a linked one up to date", async () => {
+    const { scripts: kept } = await scripts.list(app.slug, { runs: 0 }, home.options);
+    assert.deepEqual(kept.filter((script) => script.kind === "job").map((script) => script.key), [], "no job of the app's");
     stand.events["google-calendar"] = [{ id: "g-swim", etag: "2", title: "Swim at 4", start: now, end: now, cancelled: false, description: "" }];
     stand.syncToken = "t2";
-    const headers = JSON.stringify({ "x-goog-channel-id": watch.channelId, "x-goog-channel-token": watch.channelToken, "x-goog-resource-state": "exists" });
-    for (const n of [1, 2, 3]) await gate.create(ctx, "calendar_notices", { body: "", headers, received: `2030-03-05T07:0${n}:00.000Z` });
     stand.asked.length = 0;
+    const { resources, registry, gate: raw, systemContext } = appsParts(home, { trustMs: Infinity });
+    const homes = { findById: async (id) => ({ ownerUserId: String((await home.knex("workspaces").where({ id }).first()).owner_user_id) }) };
+    const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => stand, systemContext, homes, webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
+    await schedule.nudge(home.workspaceId, "calendars", family);
     await earlierTransactionsEnded(home.knex);
-    await scripts.runDue({ matchChanges: home.apps.watches.matchChanges });
-    assert.deepEqual(stand.asked, [{ app: "google-calendar", account: "pat@example.com", action: "changes", calendarId: "family@group", syncToken: "t1", pageToken: "", pageSize: 25 }]);
+    await schedule.runDue();
+    assert.deepEqual(stand.asked.filter((entry) => entry.action === "changes").map((entry) => [entry.app, entry.calendarId, entry.syncToken]), [
+      ["google-calendar", "family@group", "t1"]
+    ]);
     assert.equal((await read("calendars", family)).cursor, "t2");
     assert.deepEqual((await all("events")).filter((event) => event.title.startsWith("Swim")).map((event) => event.title), ["Swim at 4"]);
   });
@@ -386,7 +515,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
 // Existing homes (D-169): an app made from the Calendar as it was, before the calendar layer, takes the new version. Its
 // calendars move to the home's shared calendars and its events' links to calendar_events, so nothing is linked twice
 // and a linked event still changes in Google first; each calendar keeps its sync position, and its live changes are
-// asked for again at the next catch-up (no end kept), which first stops the old channel it keeps.
+// asked for again at the platform's next turn (no end kept), which first stops the old channel it keeps.
 test("an app on the old Calendar takes the new one: its calendars and its events' links move to the home's shared calendars", async (context) => {
   const { home, ctx, app, takeUpdate, records } = await oldTemplateApp(context, { key: "calendar", slug: "calendar-update", before: BEFORE });
   const { gate } = home.apps;
@@ -404,6 +533,14 @@ test("an app on the old Calendar takes the new one: its calendars and its events
   const before = await records(["events"]);
 
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  // Its scripts are the new version's alone (the templates review, 5 Dec): the old ones the template dropped go with the
+  // update (its own sync, channel renewals, Google's notices, the rule and the link buttons), so nothing syncs the old
+  // calendars beside the layer, and no job of the app's at all: the platform keeps the calendars moved over current (D-254).
+  const { scripts: kept } = await home.apps.scripts.list(app.slug, { runs: 0 }, home.options);
+  assert.deepEqual(kept.map((script) => [script.key, script.live, script.draft ?? null]), [
+    ["change_event", true, null], ["event_calendar", true, null], ["events_shown", true, null], ["remove_event", true, null]
+  ]);
+  assert.equal((await home.apps.apps.get(app.slug, {}, home.options)).app.forked, false, "dropping them doesn't fork it");
   const tables = await home.apps.registry.loadTables(home.options);
   const byKey = (key, record) => Object.fromEntries(tables.find((table) => table.key === key).fields.map((field) => [field.key, record[field.id] ?? null]));
   const after = await records(["events", "calendars", "calendar_events"]);
@@ -428,4 +565,41 @@ test("an app on the old Calendar takes the new one: its calendars and its events
   // A calendar is linked, so Month no longer asks to bring calendars in.
   const linked = await home.apps.runtime.query(ctx, { slug: app.slug, screen: "month", query: "linked" });
   assert.deepEqual(linked.totals.map((group) => [group.key, group.count]), [["Google", 1]]);
+});
+
+// A calendar the update moved from the old Calendar (upgrade calendar-layer) joins the platform's schedule by itself
+// (D-254): the schedule looks at each home it found with an old Calendar (layer_homes, as the release's migration finds
+// them), puts every linked calendar not on it yet on it, as whoever linked it, else as the home's owner (everything
+// linked is the home's; the old Calendar kept no one), and its turn brings it up to date from the place it kept, with no
+// app's job.
+test("a calendar an old Calendar's update moved over is kept current by the platform's turn, with no app's job", async (context) => {
+  const { home, ctx, takeUpdate, knex } = await oldTemplateApp(context, { key: "calendar", slug: "calendar-adopted", before: BEFORE });
+  const { gate } = home.apps;
+  await gate.create(ctx, "cal_calendars", { name: "Family", source: "Google", account: "pat@example.com", external_id: "family@group", sync_token: "t9", events_in: 0 });
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const asked = [];
+  const google = {
+    async run(call, request) {
+      asked.push({ app: request.app, account: request.account, ...request.input });
+      if (request.input.action === "watch") return { channelId: request.input.channelId, resourceId: "res-1", ends: FAR };
+      if (request.input.action === "changes") {
+        return { expired: false, events: [{ id: "g-9", etag: "1", title: "Swim", start: "2030-03-04T15:00:00Z", end: "2030-03-04T16:00:00Z", cancelled: false, description: "" }], nextPageToken: "", syncToken: "t10" };
+      }
+      return { stopped: true };
+    }
+  };
+  const { resources, registry, gate: raw, systemContext } = appsParts(home, { trustMs: Infinity });
+  const homes = { findById: async (id) => ({ ownerUserId: String((await knex("workspaces").where({ id }).first()).owner_user_id) }) };
+  const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => google, systemContext, homes, webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
+  // The home as the release's migration finds it: one with an old Calendar.
+  await knex("layer_homes").insert({ workspace_id: home.workspaceId }).onConflict("workspace_id").ignore();
+  await schedule.runDue();
+  const link = await knex("layer_links").where({ workspace_id: home.workspaceId }).first();
+  assert.deepEqual([link?.kind, String(link?.linked_by_user_id)], ["calendars", home.userId], "on the schedule, as the home's owner");
+  assert.deepEqual(asked.filter((entry) => entry.action === "changes").map((entry) => [entry.app, entry.account, entry.calendarId, entry.syncToken]), [
+    ["google-calendar", "pat@example.com", "family@group", "t9"]
+  ], "read from the place it kept");
+  const titleId = (await registry.loadTables(home.options)).find((table) => table.key === "events").fields.find((field) => field.key === "title").id;
+  const titles = (await gate.read(ctx, "events", { page: { size: 50, number: 1 } })).records.map((record) => record[titleId]);
+  assert.deepEqual(titles, ["Swim"], "its event came in, with no app's job run");
 });
