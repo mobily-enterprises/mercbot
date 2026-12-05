@@ -42,10 +42,14 @@ test("posts_follow_kind saves a kind's 60 posts not yet out adding only each pos
   // has trusted them for 5 seconds (registry.js), which a run on a busy machine can outlast; a kind's update reads them
   // as it needs, outside the counting, and the runs then find them as the update left them.
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  /** The statements of the run that follows a new limit of 300 on `kind`. */
+  /**
+   * The statements of the run that follows a new limit of 300 on `kind`: the run's alone. The wait before it reads the
+   * horizon again until earlier transactions end, as many times as they take, so counting it made the count move.
+   */
   const followRun = async ({ kind }) => {
     await gate.update(ctx, "publishing_kinds", kind.id, { max_characters: 300 });
-    return queriesDuring(home.knex, followed);
+    await earlierTransactionsEnded(home.knex);
+    return queriesDuring(home.knex, () => scripts.runDue({ matchChanges: watches.matchChanges }));
   };
   const statements = [await followRun(few), await followRun(many)];
   const limits = async (posts) => [...new Set(await Promise.all(posts.map(async (post) => (await gate.get(ctx, "publishing_posts", post.id))[limitField])))];
