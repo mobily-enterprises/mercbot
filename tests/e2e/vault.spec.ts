@@ -65,9 +65,10 @@ test("a password manager's CSV file is previewed with its secrets hidden, then i
   await expect(dialog.getByText("Row 4: A login needs a website and a password.")).toBeVisible();
   await keepShot(page, info.outputPath("vault-import.png"));
   // A column can be left out: the preview drops it.
-  const notes = dialog.locator("label", { hasText: /^\s*Notes/u }).locator("select");
-  await expect(notes).toHaveValue("4");
-  await notes.selectOption({ label: "Not used" });
+  const notes = dialog.getByRole("combobox", { name: "Notes" });
+  await expect(notes).toHaveValue("note");
+  await dialog.locator(".mb-import__column", { has: page.getByRole("combobox", { name: "Notes" }) }).locator(".v-field").click();
+  await page.getByRole("option", { name: "Not used" }).click();
   await expect(preview.locator("thead th")).toHaveText(["Row", "Website", "Username or email", "Password"]);
 
   const imported = page.waitForResponse((response) => response.url().endsWith(`${VAULT}/import`));
@@ -139,7 +140,7 @@ test("contact details read from a photo or the camera fill the form, to be check
   await expect(form.getByText("Filled in from the photo. Check each detail before saving.")).toBeVisible();
   await expect(form.getByLabel("Full name")).toHaveValue(`Ada Lovelace ${stamp}`);
   await expect(form.getByLabel("City")).toHaveValue("London");
-  await expect(form.getByLabel("Country")).toHaveValue("Uruguay");
+  await expect(form.getByRole("combobox", { name: "Country" })).toHaveValue("Uruguay");
   expect(photos).toEqual(["multipart/form-data jpeg"]);
 
   // The camera: on while its view shows, and off again once the photo is taken.
