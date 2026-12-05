@@ -32,7 +32,7 @@ export function useViewerFocus(root) {
     window.addEventListener("keydown", onKey, true);
   });
   onBeforeUnmount(() => {
-    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("keydown", onKey, { capture: true });
     if (before?.isConnected) before.focus();
   });
 }

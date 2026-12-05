@@ -16,5 +16,5 @@ export function useEscapeToClose(close) {
   }
 
   onMounted(() => window.addEventListener("keydown", onKey, true));
-  onBeforeUnmount(() => window.removeEventListener("keydown", onKey, true));
+  onBeforeUnmount(() => window.removeEventListener("keydown", onKey, { capture: true }));
 }

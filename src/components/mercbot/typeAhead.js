@@ -35,6 +35,9 @@ export function useTypeAhead({ open, inside, target = window }) {
   }
 
   onMounted(() => target.addEventListener("keydown", onKeydown, true));
-  onBeforeUnmount(() => target.removeEventListener("keydown", onKeydown, true));
+  // Removed with { capture: true }, not a bare true: Node's EventTarget (26.5) leaves a listener that a bare true added
+  // when a bare true removes it, so the tests' stand-in window kept hearing keys after the shell had gone. Browsers
+  // take either.
+  onBeforeUnmount(() => target.removeEventListener("keydown", onKeydown, { capture: true }));
   return typed;
 }

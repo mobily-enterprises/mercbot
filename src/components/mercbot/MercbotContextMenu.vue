@@ -41,8 +41,8 @@ function giveHeldArrow(event) {
 }
 
 function stopHolding() {
-  document.removeEventListener("keydown", holdArrow, true);
-  document.removeEventListener("focusin", giveHeldArrow, true);
+  document.removeEventListener("keydown", holdArrow, { capture: true });
+  document.removeEventListener("focusin", giveHeldArrow, { capture: true });
 }
 
 watch(open, (isOpen) => {

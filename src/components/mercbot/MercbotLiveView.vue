@@ -146,7 +146,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (teachState.value === "recording") dismissTeach();
   active.value = false;
-  window.removeEventListener("keydown", onKey, true);
+  window.removeEventListener("keydown", onKey, { capture: true });
   if (uprightQuery) uprightQuery.removeEventListener("change", readUpright);
   if (phone.value) leaveLandscapeFullScreen();
 });
