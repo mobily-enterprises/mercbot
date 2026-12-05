@@ -147,7 +147,15 @@ test("an event's title with a lone carriage return is written as one line: it ca
   assert.doesNotMatch(String(written), /\rATTENDEE/u);
 });
 
-test("a calendar's own time zone never replaces one already known: another's UTC stays UTC", async () => {
+test("a calendar's own time zone never replaces one already known: another's UTC stays UTC", async (context) => {
+  // On a server whose clock isn't on UTC, as a person's laptop or a test host may be: a UTC time read as floating
+  // shows there in the server's own zone, while on UTC it would look right.
+  const zone = process.env.TZ;
+  process.env.TZ = "Asia/Shanghai";
+  context.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
   const { key, server } = account();
   const fakeUtc = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTIMEZONE", "TZID:UTC", "BEGIN:STANDARD", "DTSTART:19700101T000000", "TZOFFSETFROM:+0500", "TZOFFSETTO:+0500", "END:STANDARD", "END:VTIMEZONE",
     "BEGIN:VEVENT", "UID:z", `DTSTART;TZID=UTC:${at(2, 9).replace("Z", "")}`, "SUMMARY:Elsewhere", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");

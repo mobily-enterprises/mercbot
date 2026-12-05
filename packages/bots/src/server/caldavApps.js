@@ -51,7 +51,10 @@ export function withZones(data, read) {
   const zones = calendar.getAllSubcomponents("vtimezone").filter((zone) => zone.getFirstPropertyValue("tzid"));
   const before = zones.map((zone) => {
     const name = String(zone.getFirstPropertyValue("tzid"));
-    return [name, ICAL.TimezoneService.has(name) ? ICAL.TimezoneService.get(name) : null];
+    // get(), not has(): ical.js fills in the zones it knows (UTC, Z and GMT) on first use, so until then has("UTC") is
+    // false, and a calendar naming a zone UTC would leave UTC unknown after its read: a later UTC time read as floating,
+    // in the server's own zone.
+    return [name, ICAL.TimezoneService.get(name) || null];
   });
   for (const zone of zones) ICAL.TimezoneService.register(zone);
   try {
