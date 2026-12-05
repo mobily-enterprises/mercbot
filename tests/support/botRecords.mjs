@@ -27,7 +27,8 @@ const accountInputs = (knex, env) => ({
 
 /** Starts the features, stopped when the test ends, and answers the capabilities `requires` names. */
 async function started(knex, context, { features, requires, inputs = {} }) {
-  const { capabilities, stop } = await startTestFeatures({ knex, features, requires, inputs });
+  // The test server's env (testFeatureEnv), its change horizon among it, unless the caller gives its own.
+  const { capabilities, stop } = await startTestFeatures({ knex, features, requires, inputs: { "runtime.env": testFeatureEnv, ...inputs } });
   context.after(stop);
   return capabilities;
 }
@@ -38,7 +39,8 @@ async function recordsKeepingHandles(knex, context) {
   const { capabilities, resources, stop } = await startTestFeatures({
     knex,
     features: [keepingHandles(BotRecordsFeature, kept), ...OWNERS.slice(1)],
-    requires: { records: "mercbot.bots.records" }
+    requires: { records: "mercbot.bots.records" },
+    inputs: { "runtime.env": testFeatureEnv }
   });
   context.after(stop);
   return { records: capabilities.records, handles: kept.handles, resources };

@@ -114,7 +114,9 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
       // Never listening ("onListen" never runs), so the watch loop doesn't run behind the test's back; "preClose" runs on
       // stop().
       "runtime.fastify": { addHook: (name, hook) => name === "preClose" && closing.push(hook) },
-      "runtime.env": env,
+      // As every server has it (server/lib/runtimeEnv.js): a change horizon that waits only on this database's
+      // transactions (D-210), which startTestFeatures reads from here, as the tests' wait does (earlierTransactionsEnded).
+      "runtime.env": { DB_CHANGE_HORIZON: "database", ...env },
       // Uploads aren't part of these tests' routes: a record's file is given to the gate directly.
       "runtime.uploads": { readSingleMultipartFile: async () => { throw new Error("These apps tests upload no files."); } },
       // Person fields read the home's members through the chats records; a stand-in without them gets the database's.

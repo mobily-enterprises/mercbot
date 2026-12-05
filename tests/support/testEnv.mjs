@@ -49,8 +49,8 @@ export function testServerEnv(settings = {}) {
 const keptFromProcess = (name) => typeof name === "string" && (name.startsWith("DB_") || KEPT.has(name));
 
 // What a test sets for the features it makes in its own process (setTestSettings): a test copy (D-87) unless it says
-// otherwise.
-const testSettings = { APP_ENV: "test" };
+// otherwise, and the change horizon every server has (testServerEnv).
+const testSettings = { APP_ENV: "test", DB_CHANGE_HORIZON: "database" };
 const testSetting = (name) => (Object.hasOwn(testSettings, name) ? testSettings[name] : keptFromProcess(name) ? process.env[name] : undefined);
 
 /**

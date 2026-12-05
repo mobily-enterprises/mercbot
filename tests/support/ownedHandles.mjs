@@ -1,4 +1,5 @@
 import { startTestFeatures } from "@jskit-ai/resource-runtime/test";
+import { testFeatureEnv } from "./testEnv.mjs";
 import { UsersExtensionsProvider } from "@jskit-ai/users-core/server/UsersExtensionsProvider";
 import { UsersIdentityProvider } from "@jskit-ai/users-core/server/UsersIdentityProvider";
 import { WorkspaceRecordsFeature } from "@jskit-ai/workspaces-core/test/WorkspaceRecordsFeature";
@@ -34,7 +35,8 @@ export async function ownedHandles(knex, context, ownsByFeature) {
   const { capabilities, resources: runtime, stop } = await startTestFeatures({
     knex,
     features: [UsersIdentityProvider, UsersExtensionsProvider, WorkspaceRecordsFeature, BotRecordsFeature],
-    requires: { profiles: "users.profiles", memberships: "workspaces.memberships", records: "mercbot.bots.records" }
+    requires: { profiles: "users.profiles", memberships: "workspaces.memberships", records: "mercbot.bots.records" },
+    inputs: { "runtime.env": testFeatureEnv }
   });
   context.after(stop);
   const requires = { records: capabilities.records };

@@ -8,7 +8,8 @@ import path from "node:path";
 import knexLib from "knex";
 import { claimTestDatabaseCopy } from "@jskit-ai/database-runtime/server/testDatabases";
 // The horizon the watches read through their handles (changeHorizon), which the package doesn't export on its own.
-import { readChangeHorizon } from "../../node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js";
+import { changeHorizonScopeOf, readChangeHorizon } from "../../node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js";
+import { testServerEnv } from "./testEnv.mjs";
 import {
   createKnexMigrationConfig,
   discoverPackageMigrationDirectories
@@ -88,7 +89,10 @@ export async function earlierTransactionsEnded(knex) {
   const boundMs = 60_000;
   const { xid } = (await knex.raw("select pg_current_xact_id()::text as xid")).rows[0];
   const deadline = Date.now() + boundMs;
-  while (BigInt(await readChangeHorizon("earlierTransactionsEnded", knex)) <= BigInt(xid)) {
+  // In the scope the servers and features a test starts read it (testServerEnv's DB_CHANGE_HORIZON, "database"): with
+  // none, readChangeHorizon takes "server", which waits on every database's open transactions.
+  const scope = changeHorizonScopeOf(testServerEnv());
+  while (BigInt(await readChangeHorizon("earlierTransactionsEnded", knex, scope)) <= BigInt(xid)) {
     if (Date.now() > deadline) throw new Error(`A transaction begun here before ${xid} is still open after ${boundMs / 1000} s.`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
