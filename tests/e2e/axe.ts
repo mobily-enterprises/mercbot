@@ -78,7 +78,10 @@ async function injectAxe(page: Page) {
       }
     };
     const notCounted = (element: Element | null, reasons: string[]) => {
-      if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.value === "" && !element.placeholder) return true;
+      // An empty field (emptyValue) has no value for axe to read, and axe never reads a placeholder: readable.ts decides
+      // a shown placeholder's contrast, in ::placeholder's colour and opacity, beside this check (screens-contrast.spec.ts).
+      if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.value === ""
+        && reasons.every((reason) => reason === "emptyValue")) return true;
       return reasons.every((reason) => reason === "bgOverlap") && Boolean(element?.closest(".v-field"));
     };
     const flat = (text: string, length: number) => text.replace(/\s+/gu, " ").trim().slice(0, length);
