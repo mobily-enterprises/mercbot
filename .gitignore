@@ -18,3 +18,5 @@ types/typed-router.d.ts
 .tools/
 .data-test/
 artifacts/
+/.agents/skills/genesis-*/
+/.agents/skills/.genesis-managed.json
