@@ -77,6 +77,11 @@ echo "Toolbox built"`;
 const calls = (place) => readFileSync(path.join(place, "calls"), "utf8").trim().split("\n");
 
 /** Whether process `pid` is gone within 2 s (a stopped one lasts until its parent collects it). */
+/**
+ * Whether the process has stopped: it is gone, or a zombie (stopped, its exit not yet collected). An orphan's exit is
+ * collected by the host's first process, which on some hosts (a managed command runner) never collects it, so a
+ * stopped process can stay a zombie there.
+ */
 async function gone(pid) {
   for (let tries = 0; tries < 40; tries += 1) {
     try {
@@ -84,9 +89,19 @@ async function gone(pid) {
     } catch {
       return true;
     }
+    if (stateOf(pid) === "Z") return true;
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return false;
+}
+
+/** A process's state letter from /proc (R running, S sleeping, Z zombie…), or "" once it's gone. */
+function stateOf(pid) {
+  try {
+    return readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /su, "").charAt(0);
+  } catch {
+    return "";
+  }
 }
 
 test("a sandbox that shuts down its output as it ends leaves the build's own output working", () => withPlace(async (place) => {

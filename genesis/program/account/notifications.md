@@ -60,7 +60,7 @@ its own copy when the network can't give them. The offline page tries again by i
 reloads it; its Try again tries at once, saying "Trying…" (and doing nothing more) while a try is out, and after one
 that failed its status line says "Mercbot still can't be reached. It keeps trying by itself.". The worker keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache
 named by its release, which the build writes into the worker (`server/lib/workerRelease.js`, `vite.config.mjs`) so
-each release's worker is installed anew and, activating, drops the last release's cache, and turns a share into `/?go=share&key=<key>`, where the shell asks **Send to a chat** (with no chats it says "No chats yet.", a search that finds none "No chat by
+each release's worker is installed anew and, activating, drops the last release's cache, and turns a share of at most 10 files and 100 MB in all (`SHARE_FILES`, `SHARE_BYTES`; D-133 amended 2026-12-06: any site's page can open the share target) into `/?go=share&key=<key>`; past either cap nothing of it is kept (a body far past it is refused before it's read) and the app opens at `/?go=share&refused=files|size`, the shell's message saying "Mercbot takes up to 10 files in one share. Share fewer from the other app." or "Mercbot takes up to 100 MB in one share. Share less from the other app." (`MercbotAppDevice.vue`; any other reason the existing "couldn't be read" words). Otherwise, at `/?go=share&key=<key>`, the shell asks **Send to a chat** (with no chats it says "No chats yet.", a search that finds none "No chat by
 that name."): the share, kept an hour under
 its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
 it's gone (`sharedIn.js`).
@@ -173,4 +173,5 @@ notifications, read and muted chats, direct chats named after the other person, 
 answers, homes read once and the batch in one call, 250 due in one sweep, a batch whose send fails put back and sent once later, the icon's count per home with muted chats
 left out, the queue's constraints, and fixed query counts at 5 and 41 people), `tests/server/pushCoreRows.integration.test.js`
 (every device and setting carried into push-core's tables exactly, and the order the migrations left run in on a database
-that ran Mercbot's), and `tests/server/serviceWorker.test.js` (the worker, with JSKIT's in it).
+that ran Mercbot's), `tests/server/serviceWorker.test.js` (the worker, with JSKIT's in it; a share of more than 10 files or 100 MB kept
+nowhere) and `tests/client/appDeviceShare.vitest.js` (what a refused share says).

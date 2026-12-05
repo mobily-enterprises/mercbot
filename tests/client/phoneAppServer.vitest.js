@@ -40,7 +40,7 @@ beforeEach(() => {
   setCurrentHome("rossi");
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
   setClientAppConfig({ mobile: { enabled: true, apiBaseUrl: SERVER } });
-  configureAppCredentials({ ...NO_APP_CREDENTIALS, active: true, authorization: async () => "Bearer app-token" });
+  configureAppCredentials({ ...NO_APP_CREDENTIALS, active: true, serverOrigin: SERVER, authorization: async () => "Bearer app-token" });
   vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
   vi.stubGlobal("fetch", async (url, init = {}) => {
     sent.push([url, init.headers?.authorization ?? null, init.credentials]);
@@ -91,14 +91,15 @@ describe("a screen's own request inside a phone app (D-251)", () => {
     ]);
   });
 
-  it("copies a server's picture from the app's server, signed in as the app, and a picture already whole as it is", async () => {
+  // A picture already in the page (data:) carries no sign-in: JSKIT 0.2.170 signs only the app's own server.
+  it("copies a server's picture from the app's server, signed in as the app, and a picture already whole as it is, signed in to nothing", async () => {
     const copied = [];
     vi.stubGlobal("ClipboardItem", class { constructor(items) { this.items = items; } });
     vi.stubGlobal("navigator", { clipboard: { write: async ([item]) => { copied.push((await item.items["image/png"]).type); } } });
     await copyPictureToClipboard("/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2Fcat.png&chat=5");
     await copyPictureToClipboard("data:image/png;base64,iVBORw0KGgo=");
     expect([sent, copied]).toEqual([
-      [toServer("/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2Fcat.png&chat=5"), ["data:image/png;base64,iVBORw0KGgo=", "Bearer app-token", "omit"]],
+      [toServer("/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2Fcat.png&chat=5"), ["data:image/png;base64,iVBORw0KGgo=", null, "omit"]],
       ["image/png", "image/png"]
     ]);
   });

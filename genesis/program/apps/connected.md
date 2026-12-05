@@ -30,7 +30,11 @@ admins allowed it, and never in a public app.
   `scripts.forgetPerson` when the bots see them leave); refused for a visitor, an app not allowed (saying the home's
   owners and admins allow it in the app's Logic tab), a job with no person,
   past 5 calls a run and an answer over 1 MB. A button (`"button"`) may change; everything else reads (`"read"`). A
-  draft's preview pretends a change (`{ simulated: true }`, listed with its pretended effects).
+  draft's preview pretends a change (`{ simulated: true }`, listed with its pretended effects). The input meets the
+  tool's own checks first, as a model's call does (`apps_connected_input_invalid`, "Gmail's mail_drafts.create doesn't
+  take that input: to.0: Invalid email address.", nothing asked of the app), and no mailbox is the person's own to a
+  script: its mail and Sedna reads hide sign-in codes and links, the presser's own mailbox included, and its forward of
+  an email holding one is refused (D-136 amended 2026-12-06; the bots' `appConnected.js`).
 - A button's change the person's approval rules ask about is kept for them (`app_connected_confirms`) and the button's
   result gets `{ confirmConnected: { id, question } }`; the app frame asks with the shared confirm dialog, and
   `POST …/apps/:app/connected-confirm/:id` makes it once, as them, within 15 minutes (409 `apps_connected_confirm_gone`
@@ -48,7 +52,9 @@ admins allowed it, and never in a public app.
   mailbox `mail.mailboxes()` gave) over `connected.run` (`mail_account.labels` / `sedna_lists.teams`, `mail_account.arrived` / `sedna_messages.since`,
   `read_email` / `sedna_messages.read`, `mail_drafts.create` / `sedna_mail.save_draft`), so the same allowance, person
   and approval rules apply, with 10 connected calls a run of its own; a job's mail calls only read, so its `draft` is
-  refused and the run fails (a button's draft goes through the approval rules). `mailboxes` answers `{ mailboxes: [{ provider,
+  refused and the run fails (a button's draft goes through the approval rules). A draft's `to` and `cc` are each one
+  plain address (no space, control character or header separator), else refused in words before any provider is asked:
+  `a draft's to and cc are email addresses, such as kim@example.com: "<it>" isn't one` (D-256 amended). `mailboxes` answers `{ mailboxes: [{ provider,
   account, id, name }], problems }` (a provider not allowed or not connected is a problem, `notAllowed` for the former);
   `arrived` answers `{ messages, position, more, expired? }`, the position the app keeps; nothing of the mail is kept by
   the platform. `docs/providers.md` says what each provider answers.
@@ -59,6 +65,7 @@ admins allowed it, and never in a public app.
 
 - `tests/server/appsConnected.integration.test.js`
 - `tests/server/appsScriptMail.integration.test.js`
+- `tests/server/scriptMailRecipients.test.js`
 - `tests/server/appMessages.test.js`
 - `tests/server/appsAi.integration.test.js`
 - `tests/server/appsCanary.integration.test.js`

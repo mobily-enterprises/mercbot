@@ -82,7 +82,10 @@ home, with every change audited and nothing ever deleted (D-35).
   and labels live in `app_tables`/`app_fields`. Renaming changes only the registry. A field a calendar or contacts layer
   keeps (D-252, layers.md) is never removed (`apps.js` `removeField`), renamed (`renameField`) or given checks of its own
   (`changeChecks`: required, pattern, min/max, unique, which would refuse what its provider sends and stop the sync),
-  409 `apps_field_layer_kept` (`registry.js` `keepLayerField`); its label stays free. Each server keeps one AnyAPI
+  409 `apps_field_layer_kept` (`registry.js` `keepLayerField`); its label stays free. The layer tables' link fields
+  (`tableCatalog.js` `LAYER_LINKS`: a calendar's or book's provider, account, id there, who linked it, reading place and
+  channel; an event's or contact's link rows) are kept the same way, by a member and an owner alike (D-252, amended
+  2026-12-06). Each server keeps one AnyAPI
   instance per home (`anyapi.js`), declaring every table; a change to tables or fields is announced
   (`apps-registry`), and every server drops its instance to build it again, except the one that made a new table or
   field, whose instance has it already (`changed(…, { inPlace })`), so making one costs what it changes, not the
@@ -125,7 +128,8 @@ home, with every change audited and nothing ever deleted (D-35).
   or clears it removes the old one after it's in. A picture is PNG, JPEG, GIF or WebP by its
   bytes. A draft's practice data and a visitor add none. Uploads come through
   `POST app-data/tables/:key/records/:id/files/:field` (the files' size limit and picture and
-  video check), sent by `uploadFile.js` through XMLHttpRequest (how much has gone up, and `signal` for Cancel). A chosen
+  video check), sent by `uploadFile.js` through XMLHttpRequest (how much has gone up, and `signal` for Cancel; inside a
+  phone app with the headers JSKIT gives that address, so the app's token goes only to its own server, D-251). A chosen
   file shows as a card (`UploadCard.vue`, used by `RecordFileField.vue` and the Files area): its name and size; while it
   goes up a bar with "Uploading… N%", "Uploaded; saving it…" once all of it has gone, and Cancel; failed, "Didn't
   upload: <why>" with Try again and Remove. A new record's file goes up once the record is made (the form's button and
@@ -362,3 +366,5 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/appsManyRecords.integration.test.js`
 - `tests/server/appsLayerLockRules.integration.test.js`
 - `tests/server/appsContactsLayer.integration.test.js`
+- `tests/server/layerLockSteering.test.js`
+- `tests/client/uploadFile.vitest.js`

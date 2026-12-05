@@ -36,7 +36,7 @@ async function send(address, file, { onProgress, signal, token }) {
   if (signal?.aborted) throw cancelled();
   const form = new FormData();
   form.append("file", file, file.name);
-  const appHeaders = await appRequestHeaders();
+  const appHeaders = await appRequestHeaders(serverUrl(address));
   const { status, text } = await new Promise((resolve, reject) => {
     // readable-check: allow no-raw-network - platform object: XMLHttpRequest tells how much of an upload has gone, which fetch can't (as uploads-image-web's uploads do), at the server address serverUrl() gives
     const sending = new XMLHttpRequest();

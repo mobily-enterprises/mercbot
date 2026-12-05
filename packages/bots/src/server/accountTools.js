@@ -3,9 +3,9 @@ import { dirname } from "node:path";
 import { createTool } from "@jskit-ai/agent/server";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { z } from "zod";
-import { appCard } from "./botActions.js";
+import { appCard, webLink } from "./botActions.js";
 import { buildCalendarTools } from "./calendarTools.js";
-import { ConnectedAppError, appBusy, busyAnswer, connectedKey, connectedKeys } from "./connectedApps.js";
+import { CONTACT_WORDS, ConnectedAppError, appBusy, busyAnswer, connectedKey, connectedKeys, markedForBot } from "./connectedApps.js";
 import * as github from "./githubApps.js";
 import * as carddav from "./carddavApps.js";
 import * as google from "./googleApps.js";
@@ -311,7 +311,8 @@ export function buildAccountTools({
   Object.assign(tools, buildMailTools({ appFor, attempt, removed, failed, account, statusLine, personAsked, untrustedMail }));
   async function findContact({ name, account: wanted }) {
     try {
-      const accounts = await connectedKeys(appFor("find_contact"), Object.keys(CONTACTS), "contacts", wanted);
+      const app = appFor("find_contact");
+      const accounts = await connectedKeys(app, Object.keys(CONTACTS), "contacts", wanted);
       const found = await inTime(
         Promise.all(
           accounts.map(async (entry) => ({
@@ -321,7 +322,8 @@ export function buildAccountTools({
         ),
         "Looking up contacts"
       );
-      return { contacts: found };
+      // People's words reach a bot as information only, as an event's do; a script takes them as they are.
+      return { contacts: markedForBot(found, CONTACT_WORDS, Boolean(app.script)) };
     } catch (error) {
       return failed(error);
     }
@@ -335,11 +337,11 @@ export function buildAccountTools({
         const accounts = await connectedKeys(app, Object.keys(CONTACTS), "contacts", wanted);
         const booksOf = async ({ account: name, pluginId, key }) => ({ account: name, books: await CONTACTS[pluginId].addressBooks(key) });
         const books = await inTime(Promise.all(accounts.map(booksOf)), "Reading the address books");
-        return { accounts: books };
+        return { accounts: markedForBot(books, ["name"], Boolean(app.script)) };
       }
       const entry = await connectedKey(app, Object.keys(CONTACTS), "contacts", wanted);
       const changed = await inTime(CONTACTS[entry.pluginId].contactChanges(entry.key, { bookId, syncToken, pageToken, pageSize }), "Reading the address book");
-      return { account: entry.account, ...changed };
+      return { account: entry.account, ...markedForBot(changed, CONTACT_WORDS, Boolean(app.script)) };
     } catch (error) {
       return failed(error);
     }
@@ -381,7 +383,12 @@ export function buildAccountTools({
     after.push({
       kind: "drive_files",
       role: "bot",
-      body: { app: appCard(integrations, entry.pluginId), account: entry.account, files: shown }
+      // A file's link is kept only when it's a web address (botActions.js webLink); its name shows either way.
+      body: {
+        app: appCard(integrations, entry.pluginId),
+        account: entry.account,
+        files: shown.map(({ link, ...file }) => (webLink(link) ? { ...file, link } : file))
+      }
     });
   async function listDriveFiles({ acknowledgement, account: wanted, limit }) {
     attempted.push("list_drive_files");

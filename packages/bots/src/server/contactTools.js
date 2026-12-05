@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { connectedKey } from "./connectedApps.js";
+import { CONTACT_WORDS, connectedKey, markedForBot } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
 import { inputOnce } from "./toolInputs.js";
 import * as carddav from "./carddavApps.js";
@@ -44,7 +44,8 @@ export const CONTACT_ACTIONS = Object.fromEntries(Object.entries(CHANGES).map(([
   question: (args) => `Shall I ${spec.say(args)} in your contacts?`,
   async run(context, args) {
     const entry = await connectedKey(context, Object.keys(CONTACT_APPS), NAME, args.account);
-    const result = await spec.run(CONTACT_APPS[entry.pluginId], entry.key, args);
+    // The contact as its app keeps it, its words partly set outside the home (their own card): information only to a bot.
+    const result = markedForBot(await spec.run(CONTACT_APPS[entry.pluginId], entry.key, args), CONTACT_WORDS, Boolean(context.script));
     const text = spec.done(args);
     return eventMessage(text, `${text} in ${entry.account}.`, result);
   }

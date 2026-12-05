@@ -173,7 +173,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     folder's open handle, since under a long TMPDIR its path passes the 107 bytes a socket's may have. The script runs
     after the forwarder (`START_FORWARDER`) listens at 127.0.0.1:3128 (at most 5 s), as a bash of its own
     (`WITH_GATEWAY`), and the gateway closes when the run ends. The gateway connects only to public addresses: never
-    loopback, private, link-local (cloud metadata), CGNAT, reserved or multicast ones, the server's own, or the mail
+    loopback, private, link-local (cloud metadata), CGNAT, reserved or multicast ones (IPv6's ::/96 and 6to4's
+    2002::/16 among them, the same list as the server's own requests', D-126 amended 2026-12-06), the server's own, or the mail
     ports 25, 465, 587 and 2525; through CONNECT, any other port of a public address (a target that isn't `host:port`
     with a port from 1 to 65535 is refused, 400 "Bad CONNECT target."). The environment adds
     `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lower-case spellings, `NO_PROXY`/`no_proxy`
@@ -314,6 +315,7 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `tests/server/githubCommands.integration.test.js`
 - `tests/server/commandInternetWords.test.js`
 - `tests/server/gateway.test.js`
+- `tests/server/addressRanges.test.js`
 - `tests/server/internetLimits.test.js`
 - `tests/server/internetLimits.integration.test.js`
 - `tests/e2e/spending.spec.ts`

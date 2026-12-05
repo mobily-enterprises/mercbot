@@ -487,7 +487,7 @@ test("a script reading the presser's own Sedna mail gets its sign-in codes hidde
   assert.doesNotMatch(JSON.stringify(answer), /482913/u);
 });
 
-test("a script's forward of an email with a sign-in code is refused, even from the presser's own mailbox", async (context) => {
+test("a script's forward of an email with a sign-in code is refused, even from the presser's own mailbox, in a script's own words", async (context) => {
   const calls = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -499,8 +499,7 @@ test("a script's forward of an email with a sign-in code is refused, even from t
   const forward = { app: "gmail", action: "forward_email", input: { id: "m1234", to: ["sam@example.com"] } };
   await assert.rejects(connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, forward, "button"), {
     code: "apps_connected_refused",
-    message: "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it isn't forwarded: " +
-      "only their own bots pass those on. Say so plainly in one line; don't try to send it another way."
+    message: "That email holds a sign-in code or link, and an app's script never forwards one, so it wasn't forwarded."
   });
   assert.deepEqual(calls.filter((line) => !line.startsWith("GET")), [], "nothing was sent");
 });

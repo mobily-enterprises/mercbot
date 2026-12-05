@@ -2,7 +2,7 @@
 // it to settle, see what covers it, tell whether a click did anything, click an element directly, and find a login's
 // fields and type into them.
 
-import { getDomain } from "tldts";
+import { getDomain, parse } from "tldts";
 
 /**
  * Enough of the page to tell whether a click did anything: its address, a hash of all its HTML (a cart's count going
@@ -225,6 +225,25 @@ export function isOnSite(page, wanted) {
   if (!host) return false;
   const site = registered(wanted);
   return host === wanted || hostAndPortOf(page.url()) === wanted || (Boolean(site) && site === registered(host));
+}
+
+/**
+ * Whether a page is a public site's plain http page, where a login typed in crosses the internet readable (2026-12-06):
+ * its host is a domain registered under a public suffix (the Public Suffix List's, private ones included). An address
+ * (192.168.1.1), a single name (router, localhost) or a name under no public suffix (nas.local, intranet.lan) is a
+ * router's, a NAS's or an intranet's, which has no https of its own, so its http page isn't one.
+ * @param {import("puppeteer-core").Page} page
+ */
+export function isPlainHttpOfPublicSite(page) {
+  let address;
+  try {
+    address = new URL(page.url());
+  } catch {
+    return false;
+  }
+  if (address.protocol !== "http:") return false;
+  const host = parse(address.hostname, { allowPrivateDomains: true });
+  return !host.isIp && Boolean(host.domain) && Boolean(host.isIcann || host.isPrivate);
 }
 
 /** A page address's host with its port, when it names one, without "www.". */

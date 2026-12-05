@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
+import { buildDraftTools } from "../../packages/bots/src/server/draftTools.js";
 import { HIDDEN_CODE, HIDDEN_LINK, SECRETS_HIDDEN } from "../../packages/bots/src/server/signInSecrets.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
@@ -77,4 +78,27 @@ test("mail_drafts' list and read from a mailbox someone else connected hide sign
   const own = await tools.mailDrafts.execute({ action: "read", id: "d1", account: "pat@example.org" });
   assert.equal(own.draft.subject, SUBJECT);
   assert.match(own.draft.text, /token=abc/u);
+});
+
+test("show_draft's reply to an email in a mailbox someone else connected hides a sign-in code in the card's subject; the person's own keeps it", async (context) => {
+  fakeGmail(context);
+  const accounts = [
+    { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
+    { id: "2", pluginId: "gmail", name: "", label: "kim@example.org", status: "connected", userId: "8" }
+  ];
+  const integrations = { reachableAccounts: async () => accounts, connections: { accessToken: async (id) => accessOf(`key-${id}`) } };
+  const app = { integrations, call: { context: { actor: { id: "7" } } }, skip: [] };
+  const draftFrom = async (account) => {
+    const after = [];
+    const tools = buildDraftTools({ turns: {}, call: {}, conversationId: "1", viaBot: false, settleDraft: async () => ({}), appFor: () => app, after });
+    await tools.showDraft.execute({ replyTo: { emailId: "m1", account }, text: "Hi,\n\nThanks.\n\nPat" });
+    return after[0].body;
+  };
+  const kims = await draftFrom("kim@example.org");
+  assert.equal(kims.subject, `Re: ${HIDDEN_CODE} is your Google verification code`);
+  assert.equal(kims.inReplyTo.subject, `${HIDDEN_CODE} is your Google verification code`);
+  assert.doesNotMatch(JSON.stringify(kims), /482913/u);
+  const pats = await draftFrom("pat@example.org");
+  assert.equal(pats.subject, `Re: ${SUBJECT}`);
+  assert.equal(pats.inReplyTo.subject, SUBJECT);
 });

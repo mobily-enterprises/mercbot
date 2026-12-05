@@ -21,7 +21,14 @@ for one person with no chat, and the runner that does the AI work scripts queue.
   switched-off actions, pacing, test copies logging changes). Chat-only actions and those that use a bot's files are not
   for apps (`apps_connected_no_action`). In `"button"` mode a change goes through the person's approval rules
   (`approvals.decide`): made, or kept in `outcome.waiting` with its question; `"read"` refuses any change
-  (`apps_connected_write_refused`). Answers are the tools' own data with words from outside (a mail's sender, subject,
+  (`apps_connected_write_refused`). A script's input is parsed by the tool's input schema before the tool runs (400-like
+  `apps_connected_input_invalid`, "<App>'s <action> doesn't take that input: <field>: <why>.", the app never asked), and
+  an MCP app's action gets `use <action>` as its words of what it does. Every call passes `script: true` to the
+  connected accounts, so no account is the person's own to a script: sign-in codes and links stay hidden in its mail and
+  Sedna reads, the presser's own included, and its forward of an email holding one is refused in a script's own words
+  ("…an app's script never forwards one, so it wasn't forwarded."). A script's calendar watch names only this copy's own
+  webhooks (`hooksAt`: `APP_PUBLIC_URL`'s origin, else the local server's, under `/api/hooks/`), and a script reads
+  calendars and contacts with their outside words as they are, where a bot's are marked (D-136, amended 2026-12-06). Answers are the tools' own data with words from outside (a mail's sender, subject,
   snippet and text) plain, as the app's records keep them; a bot's turn gets the same words marked as information only.
 - `runAppAiWork` (the app job runner's `run` for `apps.jobs.isAiWork`): an `ai_batch` is one session in the bot's own
   voice (its name, template and additions), the task once and each item a turn, the last 3 turns kept; item text is

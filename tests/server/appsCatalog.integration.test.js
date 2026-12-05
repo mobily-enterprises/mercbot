@@ -11,9 +11,9 @@ import { queriesDuring } from "../support/queryCount.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-async function setup(context, slug) {
+async function setup(context, slug, parts = {}) {
   const home = await appsHome(context, { slug });
-  const { registry, gate } = appsParts(home);
+  const { registry, gate } = appsParts(home, parts);
   const person = { type: "person", id: String(home.userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "data" });
   const keys = async () => (await registry.loadTables(home.options)).filter((table) => !table.obsolete).map((table) => table.key).sort();
@@ -129,7 +129,9 @@ test("a template's own table comes after the shared tables it links to, and a se
 });
 
 test("a record's related records come by table and link, a page of each, in a fixed number of queries", async (context) => {
-  const { home, gate, ctx, catalog } = await setup(context, "apps-catalog-related");
+  // The registry never refreshes its cached tables here (trustMs: Infinity), so the counts hold only the reads' own
+  // queries, however long adding the 37 takes (past TRUST_MS's 5 s on a busy machine, a refresh's two queries came in).
+  const { home, gate, ctx, catalog } = await setup(context, "apps-catalog-related", { trustMs: Infinity });
   await catalog.ensureTable(ctx, "todos");
   await catalog.ensureTable(ctx, "deals");
   await catalog.ensureTable(ctx, "crm_contacts");

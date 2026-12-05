@@ -193,7 +193,9 @@ everything they read or write goes through the data gate, audited as the script.
   `appLive` filter; brought back, the app's addresses answer again, as it was), 413 past 256 KB, 429 at 60 calls
   in the minute or 2,000 in the day before it (counted on `app_webhook_calls` by the server's clock, two counts a call
   however many came), 200 `{ received, repeat }` for a call already kept (by `x-goog-channel-id` and
-  `x-goog-message-number`, else `x-request-id`, `x-github-delivery` or `x-delivery-id`, else the body's SHA-256), else
+  `x-goog-message-number`, else `x-request-id`, `x-github-delivery` or `x-delivery-id`, kept as given up to 190
+  characters and a longer one by its SHA-256, `goog-sha256:`/`id-sha256:`, so the key fits its column; else the body's
+  SHA-256), else
   202. Before that, a call whose Content-Type is neither JSON nor absent (a form, as some services send by default) is
   answered 415 with words naming its type (`bodyTypeRefusal`, `refuseBodyType`'s hook, before its body is read); a
   call that says JSON with no body, as Google's notices do, is one with none. A taken call is kept and made one record (`body`, the text sent; `headers`, content-type, user-agent and `x-*`
@@ -237,5 +239,6 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/client/appsScripts.vitest.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/appsWebhooks.integration.test.js` (webhooks, D-213)
+- `tests/server/appsWebhookKeys.integration.test.js` (a sender's long id kept by its hash, D-213 amended)
 - `tests/server/appsMemberRoutes.test.js` and `tests/server/smoke.integration.test.js` (the webhook route)
 - `tests/server/appsBackgroundWork.integration.test.js` (the background loop's two parts)

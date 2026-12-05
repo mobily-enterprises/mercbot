@@ -78,10 +78,11 @@ const calendarEffect = (kind, summary, entry, details) => ({ kind, summary, deta
  * The chat's event row ("Added to your calendar", with a link to open the event), and what the
  * bot is told to report: times in the calendar's zone, the link, and each guest's answer.
  */
-const calendarEvent = (text, detail, event, app) => {
+const calendarEvent = (text, detail, { link: given, ...event }, app) => {
   const guests = event.guests?.length
     ? `guests: ${event.guests.map((guest) => `${guest.email} (${guest.answer || "no answer yet"})`).join(", ")}`
     : "nobody invited";
+  const link = webLink(given);
   return {
     kind: "event",
     role: "system",
@@ -89,12 +90,26 @@ const calendarEvent = (text, detail, event, app) => {
       text,
       detail:
         `${detail} ${event.start} to ${event.end}${event.timeZone ? ` (${event.timeZone})` : ""}; ` +
-        `${guests}.${event.link ? ` Link: ${event.link}` : ""}`,
-      ...(event.link ? { link: event.link, linkText: "Open the event", app } : {})
+        `${guests}.${link ? ` Link: ${link}` : ""}`,
+      ...(link ? { link, linkText: "Open the event", app } : {})
     },
-    result: { ...event, sayTimesAs: zoneName(event.timeZone) }
+    result: { ...event, ...(link ? { link } : {}), sayTimesAs: zoneName(event.timeZone) }
   };
 };
+
+/**
+ * A link from outside (a calendar event's page, a drive file's, an app's) as a chat's message keeps it: only a web
+ * address (http or https), else "", so one at any other (javascript:, data:) never reaches a page that would run it when
+ * pressed. The server's twin of the timeline's own check (MercbotTimeline.vue `webLink`; security pass, 2026-12-06).
+ * @param {unknown} link
+ */
+export function webLink(link) {
+  try {
+    return ["http:", "https:"].includes(new URL(String(link ?? "")).protocol) ? String(link) : "";
+  } catch {
+    return "";
+  }
+}
 
 // The bot's actions. Each write goes through approvals.decide() first: when the
 // answer is "ask", the action is parked on a proceed / don't-proceed card instead of running.

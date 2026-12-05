@@ -529,8 +529,9 @@ test("an Outlook calendar's changes come a page at a time from its delta link, a
 });
 
 // A sync or page token comes back from an app's script or a bot, and Outlook's are addresses: one naming anywhere but
-// Graph itself is refused before anything is sent, so the account's key never goes with it to another server.
-test("an Outlook sync or page token that isn't Graph's own address is refused before the key goes anywhere", async (context) => {
+// Graph itself answers `expired` before anything is sent, so the account's key never goes with it to another server and
+// the calendar or book is read afresh (security pass, 2026-12-06: refused before; outlookDeltaPlaces.test.js has the rest).
+test("an Outlook sync or page token that isn't Graph's own address reads afresh before the key goes anywhere", async (context) => {
   const calls = fakeApis(context, {});
   const elsewhere = [
     "https://evil.example/v1.0/me/calendars/cal-1/calendarView/delta?$deltatoken=t1",
@@ -539,10 +540,11 @@ test("an Outlook sync or page token that isn't Graph's own address is refused be
   ];
   context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
   const month = "m24323~";
+  const expired = { expired: true, events: [], nextPageToken: "", syncToken: "" };
   for (const token of elsewhere) {
-    await assert.rejects(microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${token}` }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
-    await assert.rejects(microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: token }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
-    await assert.rejects(microsoft.contactChanges(appKey("key-1"), { bookId: "contacts", syncToken: token }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
+    assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${token}` }), expired, token);
+    assert.deepEqual(await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: token }), expired, token);
+    assert.deepEqual(await microsoft.contactChanges(appKey("key-1"), { bookId: "contacts", syncToken: token }), { expired: true, contacts: [], nextPageToken: "", syncToken: "" }, token);
   }
   assert.deepEqual(calls, [], "nothing was sent, with the key or without");
 });

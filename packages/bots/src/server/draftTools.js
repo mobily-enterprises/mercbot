@@ -3,6 +3,7 @@ import { z } from "zod";
 import { EMAIL_ADDRESS } from "./botActions.js";
 import { ConnectedAppError, appBusy, busyAnswer, connectedKey } from "./connectedApps.js";
 import { MAIL } from "./mailTools.js";
+import { hiddenInEmail } from "./signInSecrets.js";
 
 const withoutPerson = () => ({ error: "This run works without the person, so it never sends their draft: they press Send on its card." });
 
@@ -60,6 +61,9 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
       if (replyTo) {
         const entry = await connectedKey(appFor("show_draft"), Object.keys(MAIL), "email", replyTo.account);
         const original = await MAIL[entry.pluginId].readEmail(entry.key, replyTo.emailId);
+        // The card is the chat's, which the bot reads back: from a mailbox someone else connected, its subject's
+        // sign-in code or link stays hidden, as the mail tools hide it (D-111).
+        const shown = entry.mine ? original : hiddenInEmail(original);
         const senderAddress = (original.from.match(EMAIL_ADDRESS) || [""])[0];
         const replyAddress = (String(original.replyTo || "").match(EMAIL_ADDRESS) || [senderAddress])[0];
         // An email with no address to answer (a sender shown as a name alone) makes no draft that goes to no one.
@@ -72,12 +76,12 @@ export function buildDraftTools({ turns, call, conversationId, viaBot, routineRu
         Object.assign(body, {
           from: entry.address,
           to: (to || replyAddress).trim(),
-          subject: (subject || (/^re:/iu.test(original.subject) ? original.subject : `Re: ${original.subject}`)).trim(),
+          subject: (subject || (/^re:/iu.test(shown.subject) ? shown.subject : `Re: ${shown.subject}`)).trim(),
           inReplyTo: {
             id: original.id,
             messageId: original.messageId,
             threadId: original.threadId,
-            subject: original.subject,
+            subject: shown.subject,
             from: original.from
           }
         });

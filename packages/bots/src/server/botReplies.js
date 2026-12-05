@@ -83,6 +83,18 @@ export async function jobEnded({ goals, work }, seat) {
 }
 
 /**
+ * Lines and cards a turn posts before its reply is done ("I'll draw it now"), with the Vault's values blanked out of
+ * their words (D-263, botTurns.js turnSecrets), and none when they can't be read; `posted` keeps their text.
+ */
+async function postNow({ secrets, say, tell, posted }, seat, messages, call) {
+  const shown = await secrets.messages(messages);
+  if (!shown.length) return;
+  posted.push(...shown.map((message) => message.body.text));
+  await say(seat, shown, call);
+  await tell(seat.chat_id, { type: "messages" }, call);
+}
+
+/**
  * The bots' replies in chats (D-48, R3): to a person's message, after a card they answered, a scheduled routine and a
  * task from Apps, each one bot's own run in its chat (keyed by its chat_bots id), with its steps saved, checked against
  * what its tools did, and carried on after a server stops. Every turn reads and writes through the model's reader for
@@ -204,6 +216,7 @@ export function createBotReplies({
     // discussion's turn reads none of it, so the card's cap covers what it reads (D-115). Only the person's own turn
     // may ask to tell everyone in the home.
     const remembers = !routineRun && !briefOnly && !discussion;
+    const secrets = turns.turnSecrets(call);
     const { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app } = await turns.turnTools(seat, {
       timeZone,
       language,
@@ -222,11 +235,8 @@ export function createBotReplies({
         ? goals.operationsFor(seat, { human, timeZone, language })
         : null,
       // A line the person should see before the reply is done, such as "I'll draw it now".
-      post: async (messages) => {
-        posted.push(...messages.map((message) => message.body.text));
-        await say(seat, messages, call);
-        await tell(seat.chat_id, { type: "messages" }, call);
-      }
+      post: (messages) => postNow({ secrets, say, tell, posted }, seat, messages, call),
+      secrets
     }, call);
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
     const shownTools = line.wrap(run.tools);
@@ -436,10 +446,11 @@ export function createBotReplies({
     }
     // A Stop that came after its last model call still stops it: nothing it would have said is posted.
     if (stops.stopped()) return workStops.ended(seat, run, { checkpoint, replyRun, checkpointed, call });
+    // No Vault value shows in its reply, cards or lines, whatever the bot read (D-263): read once for the turn (secrets).
+    replyText = await secrets.text(replyText);
+    const [before, after] = await Promise.all([secrets.messages(run.before), secrets.messages(run.after)]);
     // The card, the waiting state and the bot's open cards it replaces (D-187) are written together, so they agree (D-14).
-    const handover = run.after.find((message) => message.kind === "handover");
-    // A password kept in the home's vault never shows in the chat, whatever the bot read.
-    replyText = await turns.withoutSecrets(replyText, call);
+    const handover = after.find((message) => message.kind === "handover");
     const answers = Math.max(asked, Number.isFinite(heard.upTo) ? heard.upTo : 0);
     // "@Name" for a bot of the chat is written as its mention (R3's follow-up round reads them).
     const body = withMentions({
@@ -471,13 +482,13 @@ export function createBotReplies({
         if (seat.chat_bot_id) await records.chats.updateChatBot(seat.chat_bot_id, { waiting_task: handover.body.task }, txOptions);
       }
       return say(seat, [
-        ...run.before,
+        ...before,
         ...(replyText ? [{ kind: "text", role: "bot", body }] : []),
-        ...run.after.map(forAsker),
-        ...ending
+        ...after.map(forAsker),
+        ...await secrets.messages(ending)
       ], txOptions);
     });
-    if (waitsOnPage(run.after) && seat.chat_bot_id) {
+    if (waitsOnPage(after) && seat.chat_bot_id) {
       computer
         .hold(String(seat.chat_bot_id), true)
         .catch((error) => console.warn("Holding the bot's computer awake for its card failed.", error));

@@ -37,6 +37,8 @@ A linked calendar belongs to the home, not to you: everyone in the home sees its
 
 Switch it off. Nothing more comes from Google or Outlook, and its events stay in the home as the home's own, to change freely.
 
+Only the person who linked a calendar, or the home's owners and admins, can switch it off or choose it for new events. Anyone in the home can sync it.
+
 ## Related pages
 
 - [App templates](/help/apps-templates)

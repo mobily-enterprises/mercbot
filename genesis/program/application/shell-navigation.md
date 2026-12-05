@@ -104,7 +104,9 @@ render across compact, medium, and expanded layouts.
 `runsInNativeApp`):
 - Every request goes to the server's address with the app's token instead of the cookie, through the one HTTP client
   Mercbot's API clients share (`httpClient.js`, which also reads the CSRF token once for uploads); on the web each path
-  is the page's own.
+  is the page's own. Every address goes through `serverUrl`, which refuses another host's, or one starting `//`, before
+  anything is sent, so the app's token reaches only its own server (D-251, amended 2026-12-06; JSKIT 0.2.170 adds the
+  token only for that server too).
 - A picture, a sound, a download link or a screenshot of a server path, which sends no credentials there, takes a
   signed link to the path (`serverAddress.js`, http-web's `signedUrl`, lasting 5 minutes), asked for once however many
   screens show it: nothing until the first arrives (a picture isn't drawn, and Download isn't offered, until then),
@@ -119,6 +121,11 @@ render across compact, medium, and expanded layouts.
   "Working…" to a person who hides message text (`phoneActivities.js`, looked at as the work changes and every 15
   seconds, one look at a time, so overlapping looks start one activity and work that ended while it was starting ends
   it). On the web and on Android there is none.
+- Signing out leaves nothing of the person on the phone's home screen or Lock Screen (D-251, amended 2026-12-06): each
+  capability adds a sign-out step through JSKIT's `addSignOutStep` as it is configured (released when configured again,
+  none on the web), removing the widget's summary, setting the shortcuts to none and ending every running Live Activity
+  with "Mercbot · Signed out", naming no chat, dismissed at once (`{ dismissal: "immediate" }`); one that fails is logged
+  and doesn't stop the sign-out.
 
 - The initial document shows Mercbot's splash before JavaScript is available: the orange cloud (D-44), the name,
   an indeterminate bar (still under reduced motion) and "Loading Mercbot…" as a polite status, on the app's own
@@ -446,6 +453,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/phoneShortcuts.vitest.js`
 - `tests/client/phoneWidget.vitest.js`
 - `tests/client/phoneActivities.vitest.js`
+- `tests/client/phoneSignOut.vitest.js`
+- `tests/client/phoneAppServer.vitest.js`
+- `tests/client/requestsStayOnServer.vitest.js`
 - `tests/client/phoneAppShell.vitest.js`
 - `tests/client/chatDirectory.vitest.js`
 - `tests/client/chatHeader.vitest.js`

@@ -58,14 +58,35 @@ follow the calendars, not the events.
 (`graphUrl`): any other address is refused, because the account's key goes with every request. Graph's calendar delta
 keeps the stretch of its first read (a month back to two years ahead), so its sync token is marked with the month it was
 read in (`m<month>~<link>`, `deltaFrom`): one from an earlier month, or one kept before tokens were marked, answers
-`expired`, and the calendar comes again whole with this month's stretch, as a CalDAV calendar's week does.
+`expired`, and the calendar comes again whole with this month's stretch, as a CalDAV calendar's week does. A token is
+read only when it is that calendar's own delta address (`https://graph.microsoft.com/v1.0/me/calendars/<its
+id>/calendarView/delta…`, the id plain, percent-encoded or as `calendars('<id>')`, Graph's words in any case;
+`isDeltaOf`), and an address book's only when it is that book's (`…/v1.0/me/contacts/delta`, or
+`…/v1.0/me/contactFolders/<its id>/contacts/delta`): anything else under Graph (the person's `/messages`, another
+calendar or folder, another user) answers `expired` with nothing sent, so a token can't read something else as events or
+contacts (security pass, 2026-12-06). A watched calendar's id that could leave its calendar in the subscription's path (a
+dot segment, `?`, `#`, a space, a backslash) is refused before anything is sent.
+
+**Ids in addresses.** An id a provider answered goes into a request's address encoded, as one part of it (Gmail's
+message and draft ids, Google Calendar's event ids, Graph's `/events/<id>`); a Google contact's id is only
+`people/<id>`, encoded, and anything else is refused in words before anything is sent (`googleApps.js` `personAddress`).
+
+**Links.** An event's page (`htmlLink`, `webLink`) or a file's address is kept on a chat's line only when it is http or
+https (`botActions.js` `webLink`); the event and its words are kept either way.
 
 **Notices.** `watch` asks the provider to POST to `address` (the platform's, `/api/hooks/layers/<home>.<calendar>.<seal>`,
 `layerSchedule.js`) when the calendar changes, carrying `channelToken` where the provider can. The address is the proof:
 the route only brings that calendar's sync forward, so a provider's notice body is never read. A provider that checks the
 address first by sending `validationToken` gets it back as plain text (Microsoft's check). `ends` is when the channel
 stops by itself; the layer asks again a day before. A provider with no notices refuses `watch` with `{ error }`: the
-calendar then syncs every 15 minutes, and its row says so.
+calendar then syncs every 15 minutes, and its row says so. `watch` takes only an address on this copy's own origin
+under `/api/hooks/` (an app's webhook or the layers'), refused in words before the provider is asked otherwise
+(`calendarTools.js` `ownHook`, D-136 amended 2026-12-06).
+
+**Words from outside.** An event's title, place and notes, a calendar's or address book's name and a contact's name,
+organisation, role and address are whoever wrote them, so a bot reads them marked as information only
+(`connectedApps.js` `markedForBot`); the layer and apps' scripts get them as the provider answered (D-258, D-249
+amended 2026-12-06). A read's `from` and `to` are a local date or time (`2026-10-28`, `2026-10-28T09:00`).
 
 **A server keeping a repeating event as one object** (CalDAV, `caldavApps.js`): its changes come as the object's
 occurrences, 30 days back to a year ahead and at most 100, each `{ …, series, span }` with id `<object>#<its original
@@ -75,9 +96,14 @@ sync token carries the week the dates were worked out in, `w<week>~<token>`, and
 leaves older ones, and cancels them all for `{ id: <object>, cancelled: true, series: <object> }`. One occurrence is
 changed or removed only in the person's calendar app. A series repeating by the day, hour or minute (one rule, no
 `COUNT`, no added dates) is stepped from just before the asked span rather than from its first date (`steppedFrom`), so
-one begun years ago still shows within the 5,000 steps a series is walked; weekly and longer ones reach any span within
-them. A bots' read of a CalDAV calendar or a feed (`calendar_events`) cut at a series' or the feed's most before the
-span's end says `incomplete` (`cutShort`). An event added with no calendar named goes to the account's first calendar,
+one begun years ago still shows within the 5,000 dates a series is walked; weekly and longer ones reach any span within
+them. Working out the dates has a fixed number of steps besides (`SERIES_STEPS` 10,000 a series and `READ_STEPS` 50,000
+a read, each check of a date against its rule and each year a yearly rule looks through a step; `ruleBudget`), since
+ical.js looks for a rule's next date with no end, and a rule that never comes (`FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30`)
+would hold the server for good (D-258, amended 2026-12-06): a series past its steps, or any once the read's are spent,
+is cut where it got to, covering only to its last date found. A bots' read of a CalDAV calendar or a feed
+(`calendar_events`) cut at a series' or the feed's most, or at its steps, before the span's end says `incomplete`
+(`cutShort`, the budget's `cut`). An event added with no calendar named goes to the account's first calendar,
 as Google's main one would (the account's home holds no events); an account with none refuses it in words. A provider with no live notices answers `watch` with
 `{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
 Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
@@ -89,7 +115,7 @@ one series (that id), so one gone from it is cancelled (a feed past 200 events s
 out); its link may redirect up to 3 times (301, 302, 303, 307, 308), each to an https address and asked through the
 account's fetch, which reaches public addresses only, both when it is connected (`icsCredentials.js`) and each time it is
 read (`feedAnswer`): a fourth redirect, or one to an address that isn't https, is refused in words; the feed's hash,
-marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed. Its writes are refused, and the layer refuses changes
+marked with the week, is the sync token, so nothing comes when it hasn't changed that week; a feed with no events left comes as its series removed, but one whose events were cut at their steps before the span (D-260, amended 2026-12-06) never does. Its writes are refused, and the layer refuses changes
 to its events in words before asking (`READ_ONLY`).
 
 ## Contacts
@@ -132,6 +158,12 @@ Mail has no layer table (the owner, 4 Dec: too much for the database): apps' scr
 An Email account (any provider, `imapApps.js`) answers every Gmail function the mail tools call, over IMAP and SMTP
 (`@local/account/mail-servers`): its ids are `<uid>@<folder>`, its labels its folders, its drafts the Drafts folder,
 sending its own SMTP with a copy in Sent (not on Gmail, which keeps one), and its arrived position `<UIDVALIDITY>|<uid>`.
+
+**Header lines.** Gmail's raw email and the Email provider's message refuse a line break in a value that becomes a header
+line (to, cc, the message answered, a file's type: "An email's to can't have a line break in it.", `connectedApps.js`
+`oneLineHeaders`) before anything is sent; Outlook takes JSON, with no header lines built. `mail.draft`'s to and cc are
+plain addresses, refused in words otherwise (`scriptMail.js`, D-256 amended 2026-12-06), and a script's
+`connected.run` input meets the tool's own checks first (D-136 amended 2026-12-06).
 
 **Arrived.** Oldest first, at most `pageSize` a read, each message `{ id, threadId, from, to, subject, received, snippet,
 unread }`. The position is opaque to the caller and the provider's own: Gmail's history id (`users.history.list`, the

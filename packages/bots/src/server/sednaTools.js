@@ -89,9 +89,12 @@ const DESCRIPTIONS = {
 
 const SAVE_ALL_FILES = 10;
 const SAVE_ALL_BYTES = 60 * 1024 * 1024;
-/** A file or folder name from Sedna, safe among the bot's files. */
+/**
+ * A file or folder name from Sedna, safe among the bot's files. Its sender wrote it, so the dots and spaces it starts with
+ * go together: " .." or ". .." is never a "." or ".." the store would resolve out of the Sedna folder (2026-12-06).
+ */
 const safeName = (name, fallback) =>
-  String(name || "").replace(/[\p{Cc}/\\:*?"<>|]+/gu, " ").replace(/\s+/gu, " ").replace(/^\.+/u, "").trim().slice(0, 120) || fallback;
+  String(name || "").replace(/[\p{Cc}/\\:*?"<>|]+/gu, " ").replace(/\s+/gu, " ").replace(/^[\s.]+/u, "").trim().slice(0, 120) || fallback;
 
 // Each tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
 const SEDNA_DRAFT_INPUT = z.object({

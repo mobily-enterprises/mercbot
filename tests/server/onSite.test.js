@@ -135,3 +135,24 @@ test("a code for a page that has moved on since types nothing, and is refused as
     message: "The page has moved on since, so nothing was typed."
   });
 });
+
+// A login for a public site is typed only into its https page (2026-12-06): on plain http it would cross the internet
+// readable. A router's, a NAS's or an intranet name's own page has no https of its own, so it still takes one.
+test("a login for a public site isn't typed into its plain http page: refused as a 409 that says it goes only into its https page", async (context) => {
+  const manager = computerAt("http://www.bank.com/login");
+  context.after(() => manager.shutdown());
+  await assert.rejects(manager.fill("5", { site: "bank.com", username: "pat", password: "s3cret!" }), {
+    statusCode: 409,
+    code: "computer_page_not_secure",
+    message: "The page open on the computer is plain http, so nothing was typed: a login for a public site goes only into its https page."
+  });
+});
+
+test("a login for a private address or an intranet name is still typed into its http page", async (context) => {
+  for (const [url, site] of [["http://192.168.1.1/admin", "192.168.1.1"], ["http://nas.local:5000/", "nas.local:5000"], ["http://router/", "router"], ["http://localhost:8080/", "localhost:8080"]]) {
+    const manager = computerAt(url);
+    context.after(() => manager.shutdown());
+    // The stand-in tab has no fields to find: reaching for them is the fill going ahead.
+    await assert.rejects(manager.fill("5", { site, username: "admin", password: "s3cret!" }), { message: "page.evaluateHandle is not a function" }, url);
+  }
+});

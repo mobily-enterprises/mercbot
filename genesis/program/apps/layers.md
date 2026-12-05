@@ -45,10 +45,15 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   fence (D-138) but within the home, so a member who may change events but not read the layer's own tables gets the
   lock's refusal, never a 403 (`layerLocks.js`).
 - Link fields are the layer's alone (D-252, amended): a linked calendar's or address book's `provider`, `account`,
-  `external_id` and `linked_by`, its put-away, a row made already linked, and a `calendar_events` or `contact_sources`
+  `external_id`, `linked_by`, `cursor` and `page_cursor`, and a calendar's `channel_id` and `channel_resource` (each
+  handed to the provider as the linker; Outlook's are Graph addresses), its put-away, a row made already linked, and a `calendar_events` or `contact_sources`
   row tying a record to a linked one are made, changed and put away only by the layer (`ctx.layer`: a part, a script's
   `calendars`/`addressBooks`, a bot's link), else 409 `apps_layer_locked`; a name or colour, and an unlinked ("This
-  app") calendar, stay free, as do a practice copy's rows (`layerLocks.js` `checkLinking`, `created`).
+  app") calendar, stay free, as do a practice copy's rows (`layerLocks.js` `checkLinking`, `created`). The link fields
+  of `calendars`, `address_books`, `calendar_events` and `contact_sources` (`tableCatalog.js` `LAYER_LINKS`, the one
+  list the locks and reads share) can't be removed or renamed, by a member or an owner (409 `apps_field_layer_kept`,
+  data.md), and the lock judges only live fields, so a field of the same name added after one was removed is still the
+  lock's.
 - Write-through (D-253): a change, removal or new record from a form, the Data tab, a bot's record tools or a script
   goes to Google or Outlook first, as the person who linked the calendar or book, and is saved here only once taken;
   refused is 422 `apps_layer_refused`, waiting for the person's yes 409 `apps_layer_waiting`, nothing changed. The
@@ -72,12 +77,22 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   covers, kept inside its ends (`WHOLE_READ`: Google from 29 days back, Outlook 29 back to 700 ahead); CalDAV and feeds
   close by series.
 - Parts: `POST /api/w/:home/apps/:slug/calendars` and `…/address-books` `{ path, op, input }`, `op` one of available,
-  link, unlink, sync, newEvents (calendars) or newContacts (address books), as the member using the app. The parts read
+  link, unlink, sync, newEvents (calendars) or newContacts (address books), as the member using the app; an input that
+  isn't an object asks with none. A layer's refusal is 422 in its words; a fault in the code or a database error is
+  the server's (500, logged), never shown to the member (`layerParts.js`). The parts read
   on a calendar or book still being read (at most 50 pages a visit), keep only their latest read, say a failed read with
   Try again, and Connect opens Connect apps on the provider (the home's page with `?connect=<app>`). A public screen
   can't hold a Calendars or Address books part (the save check, `check.js`): their routes are for the home's people.
 - Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now; a public
   app's visitor is refused in words and the schedule is never asked (`scriptLayers.js`).
+- Who unlinks and chooses (D-246, D-249, amended 2026-12-06): a linked calendar or book is unlinked, or chosen for (or
+  taken off) the home's new events or contacts, only by the person who linked it or the home's owners and admins, by
+  the run's person whether a part, a button or a job asks (`layerLocks.js` `checkKeeper`, `keeperUnlinks`,
+  `keeperChooses`, from `scriptCalendars.js` and `scriptAddressBooks.js`); a run for no one is refused. 403
+  `apps_layer_not_yours`: "This calendar is linked to Google Calendar by someone else: only they, or the home's owners
+  and admins, unlink it or change whether the home's new events go to it." (a book's names its contacts). Taking the
+  home's new records from someone else's to one's own is refused alike; the target is checked before any other is
+  un-chosen. Anyone may sync and read on; one of the home's own is anyone's.
 - Schedule (D-254): `layer_links`, one row per linked calendar or book, synced every 15 minutes by the apps' background
   loop (its own part of `runDue`, beside the scripts' jobs) as the person who linked it, so a home's private events or
   contacts are theirs to keep; a new link's first turn is 15 minutes on, so another server's loop can't read it before
@@ -87,13 +102,18 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - Adopting (D-254, amended; `adopt`, `adoptDue`; `layer_homes`, filled once by its migration with the homes that had an
   old Calendar's `cal_calendars` or shared `calendars` or `address_books`): each look first claims up to five due homes (SKIP
   LOCKED, the next look an hour on) and puts every linked calendar and book with no `layer_links` row on the schedule,
-  due now, as whoever linked it, else as the home's owner (JSKIT's homes `findById`): a calendar the old Calendar's
-  update copied names no one, so it is kept as the owner. A home with no old Calendar left leaves the list.
+  due now, as whoever linked it, else as no one (D-254, amended 2026-12-06): a calendar the old Calendar's update copied
+  names no one, so its rows are read as the home's owner (JSKIT's homes `findById`) but no account is used and no
+  provider asked; its row says "Syncing with Google failed: no one is kept as the person who linked it: link it again.
+  It's tried again every 15 minutes." until someone switches it on again, which links it as them. A home with no old
+  Calendar left leaves the list.
 - The layers' own reads and writes (the schedule's and a calendar linked from a chat) go to the gate past the
   write-through, but in the home's time zone as every other call (`appsRuntime.js` `layerGate`), so a formula they work
   out reads the home's day.
 - Bots (D-255): AppsFeature's `layers`: `stateLine(options)` names the linked calendars and books in every bot's state
-  note; `calendarChoices` and `linkCalendar` back the bots' `calendars_link` tool.
+  note, each name and account on one line of at most 80 characters, line breaks and control or format characters as
+  spaces, given inside the home's data marking (`dataOnly`, information only), so no name adds a state line of its own; `calendarChoices` and `linkCalendar` back the bots' `calendars_link`
+  tool.
 - Providers answer the interface in `docs/providers.md`: Google, Outlook and CalDAV calendars and calendar feeds (D-258, D-260, a feed read only; a repeating
   CalDAV event as its occurrences, closed by series within the span read), Google, Outlook and CardDAV address books
   (D-259); a provider other than Google and Outlook is offered in an app only once its owners allow it.
@@ -101,7 +121,11 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   its own, and never for a fenced visitor.
 - A sync reads at most a few pages per turn, so a big calendar or book comes in over several turns; one link's failure
   is logged and retried at its next turn.
-- The notices' seal is derived from the copy's secret, never stored.
+- The notices' seal is derived from the copy's secret, never stored; a notice's token is compared in constant time
+  (`calendarSync.js` `takeNotices`).
+- An Outlook page or sync token is read only as that calendar's or book's own Graph delta address, else `expired` with
+  nothing sent (`docs/providers.md`, D-246 and D-249 amended 2026-12-06); a repeating rule's dates are worked out within a
+  fixed number of steps, a cut read saying so and closing nothing past it (D-258, D-260 amended).
 
 ## Proved by
 
@@ -113,3 +137,6 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/appsCalendarSync.integration.test.js`, `tests/server/layerLinksDue.integration.test.js`
 - `tests/server/scriptLayers.test.js`, `tests/server/appsLayerHomeZone.integration.test.js`
 - `tests/server/appsLayerLockRules.integration.test.js`, `tests/server/appsCheck.test.js`
+- `tests/server/layerKeepers.test.js`, `tests/server/layerLockSteering.test.js`, `tests/server/layerPartsFailures.test.js`
+- `tests/server/homeLayersStateLine.test.js`, `tests/server/outlookDeltaPlaces.test.js`, `tests/server/repeatingRuleSteps.test.js`
+- `tests/server/outsideWordsMarked.test.js`

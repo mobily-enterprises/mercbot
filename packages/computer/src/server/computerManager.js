@@ -14,8 +14,8 @@ import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.j
 import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
-  OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, loginFields, openOn, readPage, readable, settled, siteName,
-  typeInto, typeValues, attachFile
+  OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, isPlainHttpOfPublicSite, loginFields, openOn, readPage, readable,
+  settled, siteName, typeInto, typeValues, attachFile
 } from "./webPage.js";
 
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
@@ -121,6 +121,17 @@ async function stepResult(shown, result, screenshot) {
 
 /** A fill refused, typing nothing, in words for whoever filled the form in (its card shows them): 409, with its code. */
 const fillRefused = (message, code) => new AppError(409, message, { code });
+/**
+ * The page, for a fill: a login (the Vault's, or the person's secure form; `login`) goes into a public site's https page
+ * only, so its plain http page is refused (2026-12-06). A code alone goes as it did.
+ */
+function securedFor(page, login) {
+  if (!login || !isPlainHttpOfPublicSite(page)) return page;
+  throw fillRefused(
+    "The page open on the computer is plain http, so nothing was typed: a login for a public site goes only into its https page.",
+    "computer_page_not_secure"
+  );
+}
 
 /** The steps' values once all have ended; the first that failed fails it then, so nothing is left running behind it. */
 async function allEnded(steps) {
@@ -662,7 +673,7 @@ export function createComputerManager({
     }
     if (!onSite()) throw fillRefused(`The page open on the computer isn't on ${wanted}.`, "computer_page_off_site");
     if (onlyAt && page.url() !== onlyAt) throw fillRefused("The page has moved on since, so nothing was typed.", "computer_page_moved_on");
-    const fields = await loginFields(page);
+    const fields = await loginFields(securedFor(page, Boolean(username || password)));
     // Checked last, just before typing: the page may have moved on while the code was found.
     if (inChain && !computer.chain.holds(page)) {
       await fields.dispose();

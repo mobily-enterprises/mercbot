@@ -48,6 +48,39 @@ function computerLines(status, seat) {
   ];
 }
 
+/**
+ * The words of a posted message's body, wherever its kind keeps them (a reply's or line's text and detail, a question
+ * card's question, subline and answers, a hand-over's task, a draft's subject and text, a Vault card's label and site,
+ * a chart's or page's title, a picture's caption, a file's name, an approval's change of text), at any depth but under
+ * SKIPPED; everything under one of them is words too.
+ */
+const WORDS = new Set([
+  "text", "detail", "question", "subline", "options", "task", "subject", "label", "site", "title", "caption", "summary",
+  "note", "name", "footnote", "subtitle", "change"
+]);
+const SKIPPED = new Set(["action", "transcript"]);
+
+/** `body` with `change` made to each of its words (WORDS), the rest as it is. */
+function blankWords(body, change, words = false) {
+  if (typeof body === "string") return words ? change(body) : body;
+  if (Array.isArray(body)) return body.map((entry) => blankWords(entry, change, words));
+  if (!body || typeof body !== "object") return body;
+  return Object.fromEntries(Object.entries(body).map(([key, value]) => [
+    key,
+    SKIPPED.has(key) ? value : blankWords(value, change, words || WORDS.has(key))
+  ]));
+}
+
+/** Whether a posted message's body has any words (WORDS) in it. */
+function hasWords(body) {
+  let found = false;
+  blankWords(body, (words) => {
+    if (words.trim()) found = true;
+    return words;
+  });
+  return found;
+}
+
 /** What a reply says instead when the Vault's values couldn't be read to blank them out of it (withoutSecrets). */
 const HELD_BACK =
   "I can't show my reply just now: the home's Vault didn't answer, so I couldn't make sure no saved password is in it. Ask me again in a moment.";
@@ -112,18 +145,44 @@ export function createBotTurns({
    * opened (the key keeper down, D-264), the reply is held back with a sorry and one log line: never posted unblanked.
    * `heldBack` is what it says then: the sorry for a reply, "" for a status line, which then isn't posted.
    */
-  async function withoutSecrets(text, call, heldBack = HELD_BACK) {
-    if (!text) return text;
-    let secrets;
-    try {
-      secrets = await vaultPasswords(account, call);
-    } catch (error) {
-      console.warn(`A bot's reply was held back: the Vault's values couldn't be read to keep them out of it: ${error?.message || error}`);
-      return heldBack;
+  function withoutSecrets(text, call, heldBack = HELD_BACK) {
+    return turnSecrets(call).text(text, heldBack);
+  }
+
+  /**
+   * The Vault's values one turn blanks out of everything its bot posts (D-263), opened once for the turn, when first
+   * needed, and kept for it. `text` is a reply or status line as withoutSecrets gives it. `messages` is every card and
+   * line the turn posts (botReplies.js passes them all here: the reply's lines and cards, those posted at once, a run's
+   * ending), with the Vault's values blanked out of each one's words (WORDS); when they can't be read, a message with
+   * words isn't posted at all, as a status line isn't. What a card runs once the person says yes (an approval's
+   * `action`) and the model's own steps (`transcript`) aren't words shown, so they stay as they are.
+   * @param {object} call the turn's call options
+   */
+  function turnSecrets(call) {
+    let opened;
+    const values = () => (opened ??= vaultPasswords(account, call).then(
+      (secrets) => secrets.filter((secret) => secret.length >= 4),
+      (error) => {
+        console.warn(`A bot's reply was held back: the Vault's values couldn't be read to keep them out of it: ${error?.message || error}`);
+        return null;
+      }
+    ));
+    const blank = (text, secrets) => secrets.reduce((result, secret) => result.split(secret).join("•••"), text);
+    async function text(value, heldBack = HELD_BACK) {
+      if (!value) return value;
+      const secrets = await values();
+      return secrets ? blankPasswords(blank(value, secrets)) : heldBack;
     }
-    return blankPasswords(
-      secrets.filter((secret) => secret.length >= 4).reduce((result, secret) => result.split(secret).join("•••"), text)
-    );
+    async function messages(list) {
+      if (!list.length) return list;
+      const secrets = await values();
+      if (!secrets) return list.filter((message) => !hasWords(message.body));
+      return list.map((message) => ({ ...message, body: blankWords(message.body, (words) => blank(words, secrets)) }));
+    }
+    return Object.freeze({
+      text,
+      messages
+    });
   }
 
   /** The bot's folders in this chat (R6): the chat's, its own and the home's (D13 keeps a private chat's wider ones read-only). */
@@ -411,10 +470,13 @@ export function createBotTurns({
       remembers = false,
       tells = false,
       handsOver = true,
-      present = null
+      present = null,
+      secrets: given = null
     },
     call
   ) {
+    // The turn's Vault values (turnSecrets), opened once for everything it posts: its reply's, when botReplies.js runs it.
+    const secrets = given || turnSecrets(call);
     // Each read goes out at once, none waiting for another's answer (a round trip each to the database).
     const [toolSwitches, builder, template, known, app, leader, homeName] = await Promise.all([
       // Actions switched off for an app in Connect apps: the home's (plugin_actions_off).
@@ -467,12 +529,12 @@ export function createBotTurns({
       inbox,
       post,
       // The status lines it writes as it works are its reply too (D-263): blanked, and not posted when they can't be.
-      withoutSecrets: (text) => withoutSecrets(text, call, ""),
+      withoutSecrets: (text) => secrets.text(text, ""),
       knowledgeTools: knowledge.toolsFor(seat, known, call),
       roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
       commonKnowledgeTools: commonKnowledgeToolsFor({
         turn: { tells, home: homeName },
-        withoutSecrets: (text) => withoutSecrets(text, call)
+        withoutSecrets: (text) => secrets.text(text)
       })
     });
     return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app };
@@ -496,6 +558,7 @@ export function createBotTurns({
   return Object.freeze({
     remembered,
     withoutSecrets,
+    turnSecrets,
     currentState,
     withPictures,
     turnTools,

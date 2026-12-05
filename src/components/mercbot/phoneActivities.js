@@ -60,7 +60,7 @@ function endAtSignOut() {
   const ending = looking.then(async () => {
     following.clear();
     if (!activities) return;
-    for (const running of await activities.list()) await activities.end(running.id, SIGNED_OUT);
+    for (const running of await activities.list()) await activities.end(running.id, SIGNED_OUT, { dismissal: "immediate" });
   });
   looking = ending.catch((error) => console.warn("The phone's Live Activities couldn't be ended at sign-out.", error));
   return looking;

@@ -17,7 +17,9 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 async function setup(context) {
   const home = await appsHome(context, { slug: "apps-shared" });
   const { knex, userId, workspaceId, options } = home;
-  const { registry, gate } = appsParts(home);
+  // The registry never refreshes its cached tables here (trustMs: Infinity), so the counts below hold only the work's own
+  // queries, however busy the machine.
+  const { registry, gate } = appsParts(home, { trustMs: Infinity });
   const [other, leaver] = (await knex("users").whereNot({ id: userId }).orderBy("id").limit(2).select("id", "display_name", "username"));
   assert.ok(leaver, "the test database needs three users");
   await knex("workspace_memberships").insert([userId, other.id, leaver.id].map((id) => ({ workspace_id: workspaceId, user_id: id, role_sid: "member", status: "active" })));

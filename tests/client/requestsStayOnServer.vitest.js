@@ -15,7 +15,7 @@ const TOKEN = "Bearer stand-in-token";
 function inPhoneApp() {
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
   setClientAppConfig({ mobile: { enabled: true, apiBaseUrl: SERVER } });
-  configureAppCredentials({ active: true, authorization: async () => TOKEN, refresh: async () => false, save: async () => {}, signOut: async () => {} });
+  configureAppCredentials({ active: true, serverOrigin: SERVER, authorization: async () => TOKEN, refresh: async () => false, save: async () => {}, signOut: async () => {} });
 }
 
 function network() {

@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Inside a phone app the page's own requests carry the app's headers (http-runtime's appRequestHeaders, a stand-in
-// here: none on the web, the token inside an app) and renew the token once after a 401 (refreshAppCredentials).
-const app = vi.hoisted(() => ({ tokens: [], refreshed: 0 }));
+// here: none on the web, the token inside an app, and, as JSKIT's since 0.2.170, only for the address it's asked for,
+// which it needs) and renew the token once after a 401 (refreshAppCredentials).
+const app = vi.hoisted(() => ({ tokens: [], refreshed: 0, asked: [] }));
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({
   ...(await importOriginal()),
-  appRequestHeaders: async () => (app.tokens.length ? { "x-jskit-client": "app", authorization: `Bearer ${app.tokens[0]}` } : {}),
+  appRequestHeaders: async (url) => {
+    if (!url) throw new TypeError("appRequestHeaders requires the request's address.");
+    app.asked.push(url);
+    return app.tokens.length ? { "x-jskit-client": "app", authorization: `Bearer ${app.tokens[0]}` } : {};
+  },
   refreshAppCredentials: async () => {
     if (app.tokens.length < 2) return false;
     app.tokens.shift();

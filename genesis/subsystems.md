@@ -141,8 +141,10 @@ accounts (the home's, used by everyone and every bot in it in any chat, D-111), 
 person's private skills and the apps they asked for (Request), connected accounts' tokens, a copy's side of the bridge
 between copies of Mercbot (D-31), and the general connector to apps that host their own connection point (D-34),
 with an address per account, held event streams and what a person asked to be told of through them (D-265), the
-typed credentials of Email, CalDAV, CardDAV and calendar-feed accounts (D-257 to D-260), and each account's Test
-button tries, counted for every server (`credential_tests`).
+typed credentials of Email, CalDAV, CardDAV and calendar-feed accounts (D-257 to D-260), and the tries of a typed
+password, counted for every server (`credential_tests`, each row an account's and its person's, a Test or a save): each
+account's Tests, and each person's saves and Tests together across all their accounts and homes (D-257, amended
+2026-12-06).
 
 ### Source
 

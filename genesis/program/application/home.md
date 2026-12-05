@@ -87,7 +87,8 @@ user bubbles, timestamps after 20-minute gaps, a "new" divider above unread
 messages, routine event lines, a "Learn from the recording" chip on the
 taught-task message, skill links that open the skill in Connect apps, a link into a connected app as a chip with
 its logo (served by Mercbot) and any other link as its words alone (no site icon is fetched, so opening a chat
-contacts no linked site), and in
+contacts no linked site); an event line's or a Drive file's link from outside opens only when it is http or https,
+anything else showing its words with no link (`MercbotTimeline.vue` `webLink`, the server keeping the same check), and in
 a chat of several people or bots (`messageAuthors.js`) the person's own messages on the right and everyone else's on
 the left, each run of one author's bubbles with their name above the first and their face (a bot's) or initials (a
 person's) beside the last, the name they wrote under once they've left (R2), mention tokens, a status line showing
@@ -97,7 +98,8 @@ reply, more) beside the bubble at every width, so nothing but "Not sent." ever
 takes a line under a message (a message refused says the server's words, as do a reaction, a card's answer and
 the other chat actions, `accountApi.js` `saidByServer`; a card answered twice before the server has the first sends
 once, and a request's Cancel is asked once), right-click menus (on a message Reply and Copy, with Copy request ID only on a reply that failed (`offersRequestId`),
-under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG, and Save
+under a row of six reactions on a bot's or another person's; on a picture or chart Copy image, as PNG (a `data:` or `blob:` picture as it is, any other through `serverUrl`, so
+inside a phone app another site's picture is never fetched with the app's sign-in, D-251 amended), and Save
 image; a link or selected text keeps the browser's own menu; each menu takes the keyboard as it
 opens, holding an arrow typed before it shows for its first or last row, and gives focus back as it closes), a growing composer with attachments (each a file card whose remove cross shows on hover or focus, and always on a
 touch screen, `@media (hover: none)`) and quote tokens (its lines counted at the width the field has beside its buttons, again as its text or its laid-out width changes, and once more as it moves above its buttons or back, `useComposerLines.js`; its mention and skill tokens drawn by a layer behind the masked field with the field's own glyph widths), find in chat
@@ -180,5 +182,6 @@ service) and speech synthesis; there's no server speech service.
 - `tests/client/finalSweep.vitest.js`
 - `tests/e2e/final-sweep.spec.ts`
 - `tests/client/chatTimeline.vitest.js`
+- `tests/client/outsideMarkup.vitest.js`
 - `tests/client/chatComposer.vitest.js`
 - `tests/client/chatPhoneSources.vitest.js`

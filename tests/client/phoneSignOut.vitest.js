@@ -59,14 +59,14 @@ describe("signing out of the phone app", () => {
       list: async () => [...running].map(([id, data]) => ({ id, state: "active", startedAt: 1, data, pushToken: "" })),
       start: async ({ data }) => { running.set("act-1", data); asked.push(["start", data]); return "act-1"; },
       update: async (id, data) => { running.set(id, data); asked.push(["update", id, data]); },
-      end: async (id, data) => { running.delete(id); asked.push(["end", id, data]); }
+      end: async (id, data, options) => { running.delete(id); asked.push(["end", id, data, ...(options ? [options] : [])]); }
     });
     await followChatWork({ work: { 7: "Booking the train" }, titleOf: () => "Trip plans", now: 0 });
     await followChatWork({ work: { 7: "Booking the train" }, titleOf: () => "Trip plans", now: LONG_WORK_MS });
     await signOut();
     expect(asked).toEqual([
       ["start", { title: "Trip plans", step: "Booking the train" }],
-      ["end", "act-1", { title: "Mercbot", step: "Signed out" }]
+      ["end", "act-1", { title: "Mercbot", step: "Signed out" }, { dismissal: "immediate" }]
     ]);
     expect([...running.keys()]).toEqual([]);
   });

@@ -86,7 +86,8 @@ What Mercbot's own outside requests may reach: `@local/account/public-address` g
 `publicLookup`, a DNS lookup for node's requests that refuses a name leading to a private address, so the
 address actually connected to is the one checked, and `publicFetch`, a fetch through both that never follows a
 redirect itself. It refuses what the bots' commands' gateway refuses (files, D-126): the private, reserved and
-documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 100::/64, 2001:db8::/32 among them) and this
+documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24, 100::/64, 2001:db8::/32 among them; ::/96, the
+IPv4-compatible addresses, and 2002::/16, 6to4, since each carries an IPv4 address, D-126 amended 2026-12-06) and this
 machine's own addresses. A refusal's error has the code `PRIVATE_ADDRESS`. Scripts' web calls (apps), pages' copied files,
 the general connector's requests to apps (integrations, through `publicFetch`) and the storage and read-back of a
 website set up by someone who doesn't run the copy (websites) use them.
@@ -475,6 +476,7 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`
 - `tests/server/publicAddresses.test.js`
+- `tests/server/addressRanges.test.js`
 - `tests/client/vaultImport.vitest.js`
 - `tests/client/vaultRights.vitest.js`
 - `tests/client/vaultPhotoNote.vitest.js`

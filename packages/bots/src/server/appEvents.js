@@ -1,3 +1,5 @@
+import { webLink } from "./botActions.js";
+
 // Events from the apps that tell of them as they happen (D-265: a Vibe64 workspace's session asking the person
 // something, or a release published), as integrations' event streams hear them: each goes to the person who connected
 // the account, as a line from the home's main bot in their own chat with it, made the first time. It is unread for them
@@ -24,7 +26,9 @@ export function createAppEvents({ records, systemContext, notices }) {
     };
     const main = await records.directory.ensureMainBot(asPerson);
     const chat = await records.chats.direct(String(main.id), asPerson);
-    const button = link ? { link, linkText: kind === "request" ? `Answer on ${app.name}` : `Open ${app.name}`, app: app.id } : {};
+    // Only a web address becomes the button; any other (javascript:, data:) is left off, its words kept (botActions.js webLink).
+    const shown = webLink(link);
+    const button = shown ? { link: shown, linkText: kind === "request" ? `Answer on ${app.name}` : `Open ${app.name}`, app: app.id } : {};
     await records.messages.append(String(chat.id), [{ kind: "event", role: "bot", authorBotId: String(main.id), body: { text, detail, ...button } }], asPerson);
     await notices.publishEach("bots", [String(account.userId)], { type: "messages", chatId: String(chat.id) });
     return true;

@@ -48,6 +48,8 @@ On Android and on a computer, once Mercbot is installed, it's in the share menu 
 2. Mercbot opens with **Send to a chat**. Choose the chat, or type part of its name to find it.
 3. What you shared is in the message box: its words and links in the text, its photos and files attached. Add anything you like, then send it.
 
+One share takes up to 10 files and 100 MB.
+
 Sharing into Mercbot isn't available on an iPhone or iPad.
 
 ## Questions

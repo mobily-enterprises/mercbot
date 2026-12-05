@@ -97,7 +97,7 @@ describe("a picture copied inside a phone app", () => {
     const sent = [];
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
     setClientAppConfig({ mobile: { enabled: true, apiBaseUrl: SERVER } });
-    configureAppCredentials({ ...NO_APP_CREDENTIALS, active: true, authorization: async () => "Bearer app-token" });
+    configureAppCredentials({ ...NO_APP_CREDENTIALS, active: true, serverOrigin: SERVER, authorization: async () => "Bearer app-token" });
     vi.stubGlobal("fetch", async (url, init = {}) => {
       sent.push([url, init.headers?.authorization ?? null]);
       return { ok: true, status: 200, blob: async () => new Blob(["png"], { type: "image/png" }) };

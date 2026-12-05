@@ -2,7 +2,7 @@
 // own APIs with an hourly key from Connect apps. The key comes from this copy's own sign-in or
 // the hub's bridge; either way the calls go straight from this server to Google.
 
-import { ConnectedAppError, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, hasDotSegment, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
 import { call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
@@ -226,7 +226,7 @@ export async function searchEmail(key, query) {
   return Promise.all(messages.map(async ({ id }) => {
     const message = await call(
       key,
-      `${GMAIL}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`
+      `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`
     );
     return {
       id,
@@ -248,7 +248,7 @@ export async function recentEmails(key, since) {
   const after = Math.floor(since.getTime() / 1000);
   const { messages = [] } = await call(key, `${GMAIL}/messages?${new URLSearchParams({ q: `after:${after}`, maxResults: "10" })}`);
   const found = await Promise.all(messages.map(async ({ id }) => {
-    const message = await call(key, `${GMAIL}/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
+    const message = await call(key, `${GMAIL}/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`);
     return { id, from: header(message, "From"), subject: header(message, "Subject"), date: new Date(Number(message.internalDate)).toISOString() };
   }));
   return found.filter((message) => new Date(message.date) >= since).sort((a, b) => b.date.localeCompare(a.date));
@@ -452,7 +452,7 @@ const draftOf = (draft) => ({
 export async function listDrafts(key) {
   const { drafts = [] } = await call(key, `${GMAIL}/drafts?maxResults=20`);
   return Promise.all(drafts.map(async ({ id }) => {
-    const draft = await call(key, `${GMAIL}/drafts/${id}?format=metadata`);
+    const draft = await call(key, `${GMAIL}/drafts/${encodeURIComponent(id)}?format=metadata`);
     return { id, to: header(draft.message, "To"), subject: header(draft.message, "Subject"), snippet: draft.message?.snippet || "" };
   }));
 }
@@ -695,13 +695,26 @@ function changedPerson(person, changes) {
 }
 const UPDATE_FIELDS = { names: "names", emailAddresses: "emailAddresses", phoneNumbers: "phoneNumbers", organizations: "organizations", addresses: "addresses", birthdays: "birthdays" };
 
+/**
+ * A contact's address in Google People from its id, "people/<id>" as Google names it: the id one part of the path,
+ * encoded, so a "?", "#", ":" or "/" in it can't make the person's key reach another resource or ask another thing
+ * (2026-12-06). Anything but a person's id is refused before anything is sent; "." and ".." as `call` refuses them.
+ * @param {string} contactId
+ */
+function personAddress(contactId) {
+  const [, id] = /^people\/([^/]+)$/u.exec(String(contactId ?? "")) || [];
+  if (!id) throw new ConnectedAppError("That isn't a Google contact's id (people/…): read the address book again for it.");
+  if (hasDotSegment(`/${id}`)) throw new ConnectedAppError("An id, name or folder can't be \".\" or \"..\".");
+  return `${PEOPLE}/people/${encodeURIComponent(id)}`;
+}
+
 /** A contact changed in Google (the contacts layer's write-through, D-253): read, its fields changed, written back. */
 export async function updateContact(key, { contactId, bookId = MY_CONTACTS, changes = {} }) {
-  const person = await call(key, `${PEOPLE}/${contactId}?personFields=${PERSON_FIELDS}`);
+  const person = await call(key, `${personAddress(contactId)}?personFields=${PERSON_FIELDS}`);
   const next = changedPerson(person, changes);
   const fields = Object.keys(next).map((field) => UPDATE_FIELDS[field]).join(",");
   if (!fields) return syncedPerson(person, bookId);
-  const saved = await call(key, `${PEOPLE}/${contactId}:updateContact?updatePersonFields=${fields}&personFields=${PERSON_FIELDS}`, {
+  const saved = await call(key, `${personAddress(contactId)}:updateContact?updatePersonFields=${fields}&personFields=${PERSON_FIELDS}`, {
     method: "PATCH",
     body: JSON.stringify({ etag: person.etag, ...next })
   });
@@ -720,7 +733,7 @@ export async function createContact(key, { bookId = MY_CONTACTS, changes = {} })
 
 /** A contact deleted in Google. */
 export async function deleteContact(key, { contactId }) {
-  await call(key, `${PEOPLE}/${contactId}:deleteContact`, { method: "DELETE" });
+  await call(key, `${personAddress(contactId)}:deleteContact`, { method: "DELETE" });
   return { id: contactId, removed: true };
 }
 

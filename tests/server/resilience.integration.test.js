@@ -412,6 +412,24 @@ test("a secure form whose page isn't on its site says so, and is open again", as
   assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
 });
 
+// A login for a public site goes only into its https page (computerManager.js fillOnPage): the form says why it wasn't.
+test("a secure form whose page is a public site's plain http page says so, and is open again", async (context) => {
+  const { knex, as, userId, bot, start, botPosts } = await setup(context);
+  const notSecure = Object.assign(
+    new Error("The page open on the computer is plain http, so nothing was typed: a login for a public site goes only into its https page."),
+    { statusCode: 409, code: "computer_page_not_secure" }
+  );
+  const bots = start({ computer: { fill: async () => { throw notSecure; } } });
+  const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending" });
+  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "pat", password: "s3cret!" }, as(userId)), {
+    statusCode: 409,
+    code: "bots_form_fill_failed",
+    message: "It couldn't be filled in. The page open on the computer is plain http, so nothing was typed: a login for a public site goes " +
+      "only into its https page. Ask the bot to open its sign-in page again, then try again."
+  });
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
+});
+
 test("a draft card's Send and Discard pressed at once: only one settles it, the other is refused", async (context) => {
   const { knex, as, userId, bot, start, botPosts } = await setup(context);
   const bots = start();

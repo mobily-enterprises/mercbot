@@ -183,6 +183,38 @@ const synced = (event) => (event["@removed"]
       description: event.bodyPreview || ""
     });
 
+/**
+ * Whether `link` is Graph's own delta address for one collection under /me, as Graph gives it for a next page or the
+ * next read: `https://graph.microsoft.com/v1.0/me/<collection>/<id>/<tail>` (the id plain or percent-encoded, or in
+ * Graph's key form `<collection>('<id>')`), or with no id `…/me/<collection>/<tail>`; Graph's words in any case. A page or
+ * sync token comes back from an app's script or a bot, and the account's key goes with it: one naming anything else
+ * (the person's mail, another calendar, another user) would be read as this collection's changes (2026-12-06).
+ * @param {string} link
+ * @param {{ collection: string, id: string | null, tail: string }} place
+ */
+function isDeltaOf(link, { collection, id, tail }) {
+  let url;
+  try {
+    url = new URL(String(link));
+  } catch {
+    return false;
+  }
+  if (url.origin !== GRAPH_ORIGIN || url.username || url.password || url.hash) return false;
+  let parts;
+  try {
+    parts = url.pathname.split("/").map(decodeURIComponent);
+  } catch {
+    return false;
+  }
+  const [blank, version, me, ...rest] = parts;
+  const words = (list) => list.join("/").toLowerCase();
+  if (blank !== "" || version !== "v1.0" || String(me).toLowerCase() !== "me") return false;
+  if (id === null) return words(rest) === `${collection}/${tail}`.toLowerCase();
+  const keyed = /^([^(]+)\('(.*)'\)$/su.exec(rest[0] || "");
+  const [name, given, after] = keyed ? [keyed[1], keyed[2].replace(/''/gu, "'"), rest.slice(1)] : [rest[0], rest[1], rest.slice(2)];
+  return String(name).toLowerCase() === collection.toLowerCase() && given === id && words(after) === tail.toLowerCase();
+}
+
 /** The month a moment is in, counted from year 0 (UTC). */
 const monthOf = (now) => new Date(now).getUTCFullYear() * 12 + new Date(now).getUTCMonth();
 /**
@@ -200,14 +232,17 @@ function deltaFrom(place, now) {
  * (`@odata.nextLink`), `syncToken` the link to ask from next time (`@odata.deltaLink`), marked with the month it was read
  * in. Graph's delta keeps the stretch of its first read, so a place from an earlier month answers `expired` and the
  * calendar comes again whole with this month's stretch, as a CalDAV calendar's week does (2026-12-05). `expired` too when
- * Graph forgot it (410): the app reads it all again.
+ * Graph forgot it (410): the app reads it all again. A page or a place that isn't this calendar's own delta address
+ * (isDeltaOf) answers `expired` too, before anything is asked, so the calendar is read afresh (2026-12-06).
  */
 export async function calendarChanges(key, { calendarId, syncToken = "", pageToken = "", pageSize = 50 }) {
   const size = Math.min(Math.max(Number(pageSize) || 50, 1), 250);
   const now = Date.now();
   const expired = { expired: true, events: [], nextPageToken: "", syncToken: "" };
+  const own = (link) => isDeltaOf(link, { collection: "calendars", id: String(calendarId), tail: "calendarView/delta" });
+  if (pageToken && !own(pageToken)) return expired;
   const since = !pageToken && syncToken ? deltaFrom(syncToken, now) : "";
-  if (since === null) return expired;
+  if (since === null || (since && !own(since))) return expired;
   const window = new URLSearchParams({
     startDateTime: new Date(now - DELTA_BACK_DAYS * 86400000).toISOString(),
     endDateTime: new Date(now + DELTA_AHEAD_DAYS * 86400000).toISOString()
@@ -232,15 +267,21 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
 /**
  * Asks Graph to tell `address` when an Outlook calendar's events change (D-246): a subscription whose `clientState` is
  * the token each notice must carry, for up to SUBSCRIPTION_MINUTES. Graph first checks the address answers its
- * validation token. Answers as Google's `watchCalendar`: the subscription's id, what it watches and when it ends.
+ * validation token. Answers as Google's `watchCalendar`: the subscription's id, what it watches and when it ends. The
+ * calendar's id is written into the subscription's resource path as Graph gave it, so one that could reach out of that
+ * calendar (a "." or ".." part, a query, a fragment, a space or backslash) is refused before anything is sent (2026-12-06).
  */
 export async function watchCalendar(key, { calendarId, address, channelToken }) {
+  const resource = `/me/calendars/${calendarId}/events`;
+  if (!calendarId || hasDotSegment(resource) || /[?#\s\\]/u.test(String(calendarId))) {
+    throw new ConnectedAppError("That isn't one of this account's calendars.");
+  }
   const answer = await call(key, SUBSCRIPTIONS, {
     method: "POST",
     body: JSON.stringify({
       changeType: "created,updated,deleted",
       notificationUrl: address,
-      resource: `/me/calendars/${calendarId}/events`,
+      resource,
       expirationDateTime: new Date(Date.now() + SUBSCRIPTION_MINUTES * 60000).toISOString(),
       clientState: channelToken
     })
@@ -772,16 +813,23 @@ export async function addressBooks(key) {
 /**
  * One page of what changed in an address book (the contacts layer, D-249), as Google's `contactChanges` answers: Graph's
  * contacts delta for the main Contacts or a folder, `@odata.nextLink` the next page, `@odata.deltaLink` the position to
- * ask from next time, `@removed` a contact gone, 410 `expired`.
+ * ask from next time, `@removed` a contact gone, 410 `expired`. A page or sync token that isn't this book's own delta
+ * address (isDeltaOf) answers `expired` too, before anything is asked, so the book is read afresh (2026-12-06).
  */
 export async function contactChanges(key, { bookId = "contacts", syncToken = "", pageToken = "", pageSize = 100 }) {
   const size = Math.min(Math.max(Number(pageSize) || 100, 1), 999);
   const start = bookId === "contacts" ? "/contacts/delta" : `/contactFolders/${encodeURIComponent(bookId)}/contacts/delta`;
+  const expired = { expired: true, contacts: [], nextPageToken: "", syncToken: "" };
+  const place = bookId === "contacts"
+    ? { collection: "contacts", id: null, tail: "delta" }
+    : { collection: "contactFolders", id: String(bookId), tail: "contacts/delta" };
+  const token = pageToken || syncToken;
+  if (token && !isDeltaOf(token, place)) return expired;
   let answer;
   try {
-    answer = await call(key, pageToken || syncToken || start, { headers: { prefer: `odata.maxpagesize=${size}` } });
+    answer = await call(key, token || start, { headers: { prefer: `odata.maxpagesize=${size}` } });
   } catch (error) {
-    if (error?.status === 410) return { expired: true, contacts: [], nextPageToken: "", syncToken: "" };
+    if (error?.status === 410) return expired;
     throw error;
   }
   return { expired: false, contacts: (answer.value || []).map(syncedContact), nextPageToken: answer["@odata.nextLink"] || "", syncToken: answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || "" };

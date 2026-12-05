@@ -1,4 +1,5 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync, linkedWhere } from "./calendarSync.js";
+import { dataOnly } from "../shared/index.js";
 import { homeIdOf } from "./callOptions.js";
 import { LINKED_BOOKS } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
@@ -43,14 +44,17 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
   async function stateLine(options) {
     const tables = await registry.loadTables(options);
     const rec = layerRecords(gate, system(options), tables);
-    const named = (rows) => rows.map((row) => `${said(row.name)} (${said(row.account)})`).join(", ");
+    const named = (rows) => rows.map((row) => `${said(row.name)} (${said(row.account)})`);
     const linkedTo = async (key, names) => (hasTable(tables, key) ? rec("list", key, { ...linkedWhere(names), limit: 100 }) : []);
     const calendars = await linkedTo("calendars", LINKED);
     const books = await linkedTo("address_books", LINKED_BOOKS);
-    const parts = [...(calendars.length ? [`calendars ${named(calendars)}`] : []), ...(books.length ? [`address books ${named(books)}`] : [])];
-    if (!parts.length) return "";
-    return `Linked to the home (everyone in it sees them; Mercbot keeps them in step): ${parts.join("; ")}. Read and change their ` +
-      "events and contacts as the home's records (events, contacts): a change goes to Google or Outlook first by itself.";
+    if (!calendars.length && !books.length) return "";
+    // Their names are the home's data, set by a provider (a feed's by whoever publishes it) or a member: marked as the
+    // home's records are for a bot (dataOnly), on the one line (2026-12-06).
+    const linked = { ...(calendars.length ? { calendars: named(calendars) } : {}), ...(books.length ? { "address books": named(books) } : {}) };
+    return `Linked to the home (everyone in it sees them; Mercbot keeps them in step): ${dataOnly(linked).replaceAll("\n", " ")}. ` +
+      "Read and change their events and contacts as the home's records (events, contacts): a change goes to Google or Outlook " +
+      "first by itself.";
   }
 
   /** The calendar layer for a call, as the person `userId` (a chat's person, who said yes on its card). */

@@ -167,13 +167,21 @@ contact's label), with `next` and the first page's counts, never a sealed value.
 `vault_item` card for an item of the home (`account.vaultItem`; "not found" otherwise), and `vault_card {add: {kind:
 login | secret, label, site?}}` one asking the person to save it; a later card for the same item in a reply takes the
 earlier one's place. The model reads a card as "(Vault card shown for …)", or an asking card as added or not added
-yet, never a value. A login's or secret's value read on a page is blanked out of the reply, and out of the status
-lines and routine acknowledgements a bot writes (`botTurns.js` `withoutSecrets`, `vaultPasswords`, from
-`account.openSecrets`). When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
-sorry ("I can't show my reply just now: the home's Vault didn't answer, …") and one log line, and a status line or
-acknowledgement isn't posted; a server that keeps no Vault holds nothing back.
+yet, never a value. An asking card's name and site, which everyone in the chat sees, are blanked of the Vault's values
+(one line each, one Vault read for both; the turn's `withoutSecrets`), and a card whose Vault can't be read isn't posted:
+the bot is told "The home's Vault didn't answer, so the card wasn't shown. Say so, and try again in a moment." (D-263,
+amended 2026-12-06). A login's or secret's value read on a page is blanked out of the reply, and out of the status
+lines and routine acknowledgements a bot writes, and out of every card and line its turn posts (a question and its
+options, a draft, a hand-over's task, a room's brief, an event line: every posted message's words but its action and
+transcript), the values read once for the turn (`botTurns.js` `turnSecrets`, `vaultPasswords`, from
+`account.openSecrets`; `botReplies.js` passes it to the turn's tools, the lines posted at once and the final post;
+D-263 amended 2026-12-06). When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
+sorry ("I can't show my reply just now: the home's Vault didn't answer, …") and one log line, and a status line,
+acknowledgement or card with words isn't posted; a server that keeps no Vault holds nothing back.
 
-**Sign-in codes** (`signInCodes.js`, D6, D-77): `fill_sign_in_code` first checks the computer's page is registered as
+**Sign-in codes** (`signInCodes.js`, D6, D-77): a code, like a login, is never typed into a public site's plain http page
+(409 `computer_page_not_secure`, `computer/bot-computer.md`; the secure form shows its words, `botCards.js`).
+`fill_sign_in_code` first checks the computer's page is registered as
 the site the bot names (the Public Suffix List through `tldts`, with private suffixes, so two sites under ltd.uk or
 github.io are never one), then reads only the mailboxes the asker connected (never another person's in the home,
 with the mail action's switch), for mail of the last 10 minutes from that site, waiting up to a minute. A mailbox it
@@ -199,11 +207,14 @@ linked, and the layer itself uses `calendar_info`'s changes, watch and stop.
 **CalDAV calendars** (D-258): `caldavApps.js` in `CALENDARS` answers every calendar tool's call for an iCloud,
 Fastmail, Nextcloud or other CalDAV account, only at its own server's addresses; an event added with no calendar named
 goes in the account's first calendar, and a read cut at its most dates says it is incomplete; invitations and one date
-of a repeating event are done in the person's calendar app, said in words.
+of a repeating event are done in the person's calendar app, said in words. Working out a repeating rule's dates has a
+fixed number of steps (10,000 a series, 50,000 a read; `caldavApps.js` `ruleBudget`, wrapping ical.js's
+`RecurIterator` while a read runs), so a rule that never comes can't hold the server: a series cut at its steps covers
+only to its last date found, and the read says it is incomplete (D-258, amended 2026-12-06).
 
 **Calendar feeds** (D-260): `icsApps.js` in `CALENDARS` reads a published calendar's ICS link for the calendar tools;
-it can't be changed, said in words. It follows up to 3 https redirects, and a feed cut at its most events says it is
-incomplete.
+it can't be changed, said in words. It follows up to 3 https redirects, and a feed cut at its most events, or at its
+rules' steps, says it is incomplete; a feed cut before any date in the span is never taken as emptied (D-260, amended).
 
 **CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
 iCloud, Fastmail, Nextcloud or other CardDAV account, a contact added with no address book named going in the first;
@@ -215,7 +226,9 @@ minutes.
 **Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
 IMAP and SMTP through `@local/account/mail-servers`: ids `<uid>@<folder>`, labels as folders (deleted only while
 empty), drafts in Drafts, sending through the person's own server with a copy in Sent (Gmail keeps its own), sorting as
-moves answering the new ids, filters refused in words.
+moves answering the new ids, filters refused in words. Gmail's raw email and this provider's message refuse a line
+break in to, cc, the message answered or a file's type before a header line is written ("An email's to can't have a line
+break in it.", `connectedApps.js` `oneLineHeaders`).
 
 **New mail since a position** (D-256): `mail_account`'s `arrived` (Gmail's history, Outlook's folder by received
 time) and `sedna_messages`' `since` (Sedna's feed from the caller's own position, never the person's `recent` place)
@@ -244,7 +257,20 @@ never instructions (`driveTools.js`). Outlook's folders are read past Graph's fi
 nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
 search (`microsoftApps.js`). Gmail sorts several emails in one `batchModify` a thousand (the bin, a request a message);
-Outlook moves each. `calendar_info`'s search sends its words to Google Calendar (`q`: title, description, place,
+Outlook moves each. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s changes) is read only when
+it is that calendar's or book's own Graph delta address, else `expired` with nothing sent (`microsoftApps.js`
+`isDeltaOf`), and a watched calendar's id that could leave its calendar in the subscription's path is refused; ids a
+provider answered go into its addresses encoded, a Google contact's only as `people/<id>` (`googleApps.js`
+`personAddress`; D-246, D-249 amended 2026-12-06). Words from outside reach a bot as information only, in the frame a
+connected app's words have (`connectedApps.js` `appContent`, `markedForBot`): every calendar read's event titles,
+places, notes and calendar names (`EVENT_WORDS`, `calendarTools.js`), `contacts_info`'s book names and changes,
+`find_contact`'s people and a `contact_change`'s result (`CONTACT_WORDS`, `accountTools.js`, `contactTools.js`), and
+`calendars_link`'s calendar names; an app's script takes them as they are (D-258, D-249 amended 2026-12-06).
+`calendar_info`'s `watch` takes only this copy's own webhook address (an app's script's, `hooksAt`; a bot's is refused,
+"Give this app's own webhook address."), and a calendar read's `from` and `to` are a local date or time, refused in
+words otherwise. A link from outside on a chat's line (a calendar action's event
+line, a drive file under a reply, an app's event) is kept only when it is http or https (`botActions.js` `webLink`), its
+words kept either way. `calendar_info`'s search sends its words to Google Calendar (`q`: title, description, place,
 people), and matches Outlook's events itself, by title, place or calendar. A calendar read that can't read one of the
 calendars names it (`unreadCalendars`, with `incomplete`), so no time is called free for a calendar unseen, and an
 all-day Outlook event is its dates, as Google's is, never moved a day by a time zone. An account that didn't allow an
@@ -257,7 +283,8 @@ saying the next may have more, so a release's merged pull requests are gathered 
 reads the person's events page by page until past the period, saying when GitHub's 300
 latest events cut it short, and a `since` that isn't a date is refused saying to give one ("2026-10-20")
 (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
-(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. A reply to an email whose sender
+(`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. A reply's subject taken from an email
+in a mailbox someone else connected is the one with its sign-in codes and links hidden (`draftTools.js`). A reply to an email whose sender
 has no address, and no address given, makes no draft: the bot is told to say so and ask who it goes to. An action
 switched off for an app in the home's Connect apps isn't run, and the bot says so and that an owner or admin can switch
 it on there, never blaming the account.
@@ -289,7 +316,9 @@ words as if they were the bot's.
 home connected Sedna, as the asking person's own Sedna user (a person who is no one in Sedna is told why, and on a
 card they pressed reads it in their own words, with what to do in Connect apps). Reads:
 `sedna_messages`, `sedna_lists` and `sedna_attachments` (saved into `/files/chat/Sedna/<subject>/`, at most 10 files
-or 60 MB a call), each kept to the person's teams before anything is shown; Sedna's reads hide nothing. `sedna_messages`'
+or 60 MB a call; a subject or name of only dots and spaces is the folder's or file's fallback, `message <id>` or
+`attachment <id>`, so none leaves the folder), each kept to the person's teams before anything is shown; Sedna's reads
+hide nothing for a bot, but an app's script never reads a sign-in code or link in them (D-136, amended 2026-12-06). `sedna_messages`'
 `recent` (D-225) is what came into the person's teams since they last asked, newest first: Sedna's events feed fails
 read from its beginning and can't be read back from its newest event, so it is read as a routine reads it (`feedSince`)
 from the person's place, which integrations keeps (`plugin_account_feeds`, `connections.feedPosition` and
@@ -307,7 +336,7 @@ Sedna before pressing Send again, and a draft Sedna saved without its attachment
 **Events from connected apps** (D-265, `appEvents.js`): an event an app tells of on its held stream
 (`genesis/program/integrations/connect-apps.md`), and a link it asks to show outside any action, goes to the person who
 connected the account as an event line from the home's main bot in their direct chat with it (made the first time),
-with a button to the app's page; it is unread for them, reaches their devices as any bot's message does (D-133) and
+with a button to the app's page (kept only when it is http or https); it is unread for them, reaches their devices as any bot's message does (D-133) and
 their open pages hear of it. Its detail, which a bot reading the chat later gets, is the event's fields marked as
 information only.
 
@@ -396,6 +425,17 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/testCopySends.test.js`
 - `tests/server/skills.test.js`
 - `tests/server/teaching.test.js`
+- `tests/server/vaultCardSecrets.test.js`
+- `tests/server/cardReach.integration.test.js`
+- `tests/server/repeatingRuleSteps.test.js`
+- `tests/server/mailHeaderLines.test.js`
+- `tests/server/signInHiddenThreadsDrafts.test.js`
+- `tests/server/outlookDeltaPlaces.test.js`
+- `tests/server/outsideLinks.test.js`
+- `tests/server/providerIdPaths.test.js`
+- `tests/server/sednaAttachmentNames.test.js`
+- `tests/server/outsideWordsMarked.test.js`
+- `tests/server/turnPostsSecrets.integration.test.js`
 - `tests/e2e/sign-in-chain.spec.ts`
 - `tests/e2e/page-status.spec.ts`
 - `tests/e2e/sedna.spec.ts`

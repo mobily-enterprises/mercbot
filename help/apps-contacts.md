@@ -35,6 +35,8 @@ An account connected before contacts could be changed from here needs signing in
 
 Switch it off. Nothing more comes from it, and its contacts stay in the home as the home's own.
 
+Only the person who linked an address book, or the home's owners and admins, can switch it off or choose it for new contacts. Anyone in the home can sync it.
+
 ## Related pages
 
 - [Calendars in your apps](/help/apps-calendars)

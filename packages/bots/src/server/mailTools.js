@@ -42,15 +42,22 @@ const withFiles = (args) => (args.attach?.length ? ` with ${args.attach.length =
 const mailbox = ({ integrations, reach, call, script = false }, account) =>
   connectedKey({ integrations, reach, call, script }, Object.keys(MAIL), "email", account);
 
+/** Why an app's script's forward of an email with a sign-in code or link was refused, in its own words (2026-12-06). */
+const SCRIPT_NEVER_FORWARDS = "That email holds a sign-in code or link, and an app's script never forwards one, so it wasn't forwarded.";
+
 /**
  * Whether an email may be forwarded for the person asking (the Blueprint, D-111): from a mailbox someone else in the
  * home connected, one holding a sign-in code or link never goes on, as no bot of theirs sees one there; their own does.
+ * An app's script (`script`), to which no mailbox is the person's own (connectedApps.js), never forwards one, and is
+ * told so in its own words.
  * @param {{ mine: boolean, key: object, pluginId: string }} entry the mailbox, as connectedKey answers it
  * @param {string} id the email's
+ * @param {boolean} [script] an app's script's call
  */
-async function forwardable(entry, id) {
+async function forwardable(entry, id, script = false) {
   if (entry.mine) return;
   if (!hiddenInEmail(await MAIL[entry.pluginId].readEmail(entry.key, id)).signInHidden) return;
+  if (script) throw new ConnectedAppError(SCRIPT_NEVER_FORWARDS, { person: SCRIPT_NEVER_FORWARDS });
   throw new ConnectedAppError(
     "That email holds a sign-in code or link, and someone else in the home connected its mailbox, so it isn't forwarded: " +
       "only their own bots pass those on. Say so plainly in one line; don't try to send it another way.",
@@ -204,7 +211,7 @@ export const MAIL_ACTIONS = {
     async run(context, args) {
       const entry = await mailbox(context, args.account);
       const app = MAIL[entry.pluginId];
-      await forwardable(entry, args.id);
+      await forwardable(entry, args.id, Boolean(context.script));
       const sent = await sendOrSimulate(
         context,
         {
@@ -410,8 +417,9 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
 
   async function forwardEmail({ acknowledgement, account: wanted, ...input }) {
     try {
-      const entry = await connectedKey(appFor("forward_email"), Object.keys(MAIL), "email", wanted);
-      await forwardable(entry, input.id);
+      const access = appFor("forward_email");
+      const entry = await connectedKey(access, Object.keys(MAIL), "email", wanted);
+      await forwardable(entry, input.id, Boolean(access.script));
       return await attempt("forward_email", { ...input, account: entry.account, personAsked: Boolean(input.personAsked) }, acknowledgement);
     } catch (error) {
       return failed(error);

@@ -70,7 +70,9 @@ and the files routes call it.
 - **Ticks** (`tick`) are saved into the file as the item's `data-done`, written only while the file is as
   the tick read it: a save landing meanwhile gets the tick, and a page deleted meanwhile stays deleted. A tick refused
   on an older Markdown page (`MercbotMarkdownPage.vue`) unticks and says so in the server's words, else "That tick
-  didn't save. Try again."; its items are named by their plain words ("Done: Buy milk"), and lines in a document's
+  didn't save. Try again."; its items are named by their plain words ("Done: Buy milk"), its boxes are only the page's
+  own items (each read marks them with a random word, so a box's mark written in the page stays words, in a link's
+  title or its text), and lines in a document's
   shape show until its text comes, a page that can't be shown saying why in the server's words, else "This page can't
   be shown right now. Try again in a moment.".
 - **Opened on its own** (`serveOnItsOwn`, `keyOf`), for a feature that opens a page outside its viewer by
@@ -130,4 +132,5 @@ page-only address carries no session.
 - `tests/server/pages.test.js`
 - `tests/server/pages.integration.test.js`
 - `tests/client/pages.vitest.js`
+- `tests/client/outsideMarkup.vitest.js`
 - `tests/e2e/pages.spec.ts`

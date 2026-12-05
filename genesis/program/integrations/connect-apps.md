@@ -78,6 +78,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `plugins/ics-feed/plugin.json`
 - `migrations/20270105120000_connector_addresses_and_streams.cjs`
 - `migrations/20270106120000_credential_tests.cjs`
+- `migrations/20270109130000_credential_tries_person.cjs`
 
 ## Public contract
 
@@ -118,7 +119,7 @@ with the home's API credentials, such as Sedna, is used in any chat as the perso
   home may, except for an app whose API credentials are the home's (403 `integrations_home_app_forbidden`).
 - `GET …/plugin-accounts/:accountId`: one account as the list shows it, after finishing its
   sign-in through the hub when there is one; 404 for an account of another home.
-- `PATCH …/plugin-accounts/:accountId`: changes an account's label (the rename field "Account label"; an empty one is 400 "Give the account a label, such as work or family.", as adding one that needs it).
+- `PATCH …/plugin-accounts/:accountId`: changes an account's label (the rename field "Account label"; an empty one is 400 "Give the account a label, such as work or family.", as adding one that needs it). Who may change it is checked first: someone else's account is 403 `integrations_account_manage_forbidden`, another home's 404 `integrations_account_not_found`, before the label is read (`integrationsService.js` `renameAccount`).
 - `DELETE …/plugin-accounts/:accountId` (the line's bin): any account the person may change, connected or not, the
   first or only one included. It withdraws the sign-in first (`connections.withdraw`: the app's own revocation where it
   offers one, and the hub of a borrowed one), then deletes; a Sedna account's people matches go with it. The app stays on
@@ -296,8 +297,10 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   Notion and Todoist take each refresh key once (D-15). Removing an account withdraws the sign-in at the app too, where
   it offers revocation.
 - Connect apps' **Tools** read the stored actions in one statement however many registrations there are
-  (`connectorAppsRepository.js` `storedRegistrations`: every other app's one registration, and each address app's first
-  that listed its actions).
+  (`connectorAppsRepository.js` `storedRegistrations`: every other app's one registration, and for an address app the
+  first that listed its actions among the registrations at the addresses of the home's own accounts, none for a home with
+  none, so another home's registration never decides a home's actions or which an owner may switch off; `connector.js`
+  `storedTools`, `integrationsService.js` `connectorActionLists`, D-265 amended 2026-12-06).
 
 **Apps at each person's own address, and their event streams** (D-265; Vibe64, `plugins/vibe64/plugin.json`):
 - An app whose `mcp.address` names one has no connection point in the catalogue: the Add account step asks for it and
@@ -308,7 +311,14 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   `connector.forgetUnused`: the bin, removal from the home and departures alike).
 - Links, never values (`"elicitation": "url"`): a link the app asks to show during an action is posted in the chat with
   an **Open Vibe64** button only when it is on the app's own address (`shownLink`); an app marked `"secrets":
-  "own-pages"` is never sent an input named as a secret (400 `integrations_connector_secret_input`).
+  "own-pages"` is never sent an input named as a secret, at any depth (walked with its own list, no recursion or depth
+  cap; 400 `integrations_connector_secret_input`). One action shows at most 3 of the app's links: the rest are declined
+  unshown and the action's wait isn't started again.
+- Bounds on an app at an address a person gives (D-265, amended 2026-12-06; `connector.js`): an answer read whole
+  (descriptions, registration, the sign-in's token answer, an action's result) past 8 MB is refused, 502
+  `integrations_connector_too_big` ("Vibe64 sent more than 8 MB in one answer."); a held stream that sends more than 60
+  messages in a minute is ended, 502 `integrations_connector_flooding` ("Vibe64 sent more than 60 messages in a minute, so
+  Mercbot stopped listening to it for now."), the 61st reaching no one, and is opened again after its pause.
 - Watches (`connectorWatches.js`, `connector_watches`): a bot's watch, unwatch and list never reach the app directly;
   Mercbot keeps each watch, at most 30 an account, counted and added under the account's row lock (409
   `integrations_watches_full`), and tells the servers ("connector-watches" notices). A watch the app couldn't be asked
@@ -502,8 +512,14 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   …/plugin-accounts/:accountId/credentials/test {fields…}` runs the kind's `test` on what is typed, step by step, nothing
   saved, at most 5 an account in 10 minutes for every server alike: each test is a `credential_tests` row, counted
   under the account's row lock, the account's rows older than 10 minutes removed as the next is made (429
-  `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without one, before
-  anything is counted). The form drops a Test's answer when what's typed changed while it ran. `credentials.what` words
+  `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without one, and 403
+  `integrations_home_app_forbidden` for a home's own credentials tested by anyone but its owners and admins, before
+  anything is counted). A person's tries of a typed password, Tests and saves of the kinds marked `signsIn` (Email,
+  CalDAV, CardDAV) together, are at most 10 in 10 minutes across all their accounts and homes (`credentials.js`
+  `takeTry`; `credential_tests.user_id` and `what`, "test" or "save"; D-257 amended 2026-12-06): a save takes its try
+  after its values are checked and before anything is signed in to, under the account's row lock and a lock on the
+  person's tries; past it, 429 `integrations_credentials_tests_limit`, "That's 10 tries of a typed password in 10
+  minutes: try again in N minutes." A feed's save (no password) and a home's Sedna credentials are no try. The form drops a Test's answer when what's typed changed while it ran. `credentials.what` words
   the Add step and Availability; fields marked `advanced` (an Email account's name and servers) wait behind More
   options. An app with `servers: "mail"` reaches mail servers, not web requests: it has no Request pace.
 - `connections.accessToken` makes a key from the credentials when the saved one is about to run out or was refused,
@@ -564,5 +580,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/server/outsideCallLimits.integration.test.js`
 - `tests/client/addAccountAddress.vitest.js`
 - `tests/client/credentialsTest.vitest.js`
+- `tests/server/connectorLimits.test.js`
+- `tests/server/accountRefusals.integration.test.js`
 - `tests/client/connectFromCard.vitest.js`
 - `tests/client/connectAppsStyles.vitest.js`

@@ -1,5 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
+import { markedForBot } from "./connectedApps.js";
 import { tableCtx } from "./tableTools.js";
 
 // The home's calendars from a chat (D-255): a bot lists the calendars of the person's connected calendar accounts and
@@ -51,7 +52,9 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
     try {
       if (!userId) return { error: "Calendars are linked in a chat with a person: there's no one here to link one as." };
       const { calendars, problems } = await apps.layers.calendarChoices(tableCtx(call, await actor()), userId);
-      if (action === "list") return { calendars, problems };
+      // A calendar's name is its provider's (a feed's whoever publishes it): information only to the bot. Its account
+      // stays as listed, as link takes it back; the card names the calendar as listed, never as the bot read it.
+      if (action === "list") return { calendars: calendars.map((entry) => markedForBot(entry, ["name"])), problems };
       const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
       if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
       if (chosen.linked) return { status: "already linked", name: chosen.name };

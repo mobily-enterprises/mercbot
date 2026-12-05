@@ -57,7 +57,7 @@ function sendFailed(error) {
 }
 
 /** The computer's refusals of a fill (computerManager.js fillOnPage), whose words are for the person who filled it in. */
-const FILL_REFUSALS = new Set(["computer_page_off_site", "computer_page_moved_on"]);
+const FILL_REFUSALS = new Set(["computer_page_off_site", "computer_page_moved_on", "computer_page_not_secure"]);
 
 /**
  * A secure form's fill that failed, for the person who filled it in: the computer's refusal as it said it, with what to

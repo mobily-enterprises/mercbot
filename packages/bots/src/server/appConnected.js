@@ -118,6 +118,16 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     }
   });
 
+  // This copy's own origin, as appWebhooks.js addresses its hooks (APP_PUBLIC_URL, else this server's port): the only
+  // place a script points a calendar's notices at (calendarTools.js watch, 2026-12-06); "" when it isn't an address.
+  const hooksAt = (() => {
+    try {
+      return new URL(String(env?.APP_PUBLIC_URL || `http://localhost:${env?.PORT}`)).origin;
+    } catch {
+      return "";
+    }
+  })();
+
   /** A change's context, as an approval card's gives it: the person's call, one app's accounts, no chat or files. */
   const changeContext = (call, appId) => ({
     call,
@@ -146,7 +156,8 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     const oneApp = oneAppOf(appId);
     // `script`: no mailbox is the person's own to a script (connectedApps.js `connectedAccounts`), so its reads never
     // show a sign-in code or link: what it reads, the home's code can keep in a shared table or its run's log.
-    const appFor = (toolId) => ({ integrations: oneApp, call, skip: switches.skip[toolId] || [], script: true });
+    // `hooksAt`: this copy's own origin, the only one a script's calendar watch may name.
+    const appFor = (toolId) => ({ integrations: oneApp, call, skip: switches.skip[toolId] || [], script: true, hooksAt });
     // The tools' own record of what they tried (reads among them, as a bot's reply checks it), and the changes asked for.
     const attempted = [];
     const asked = [];

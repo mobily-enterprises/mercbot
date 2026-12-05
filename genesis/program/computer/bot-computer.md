@@ -545,7 +545,12 @@ login or code only while the page in front is on its site (`isOnSite`): the same
 site named with its port (a router's "192.168.1.1:8080", as the vault keeps it), or a host registered as the
 same domain by the Public Suffix List through `tldts` with private suffixes, never a page under a bare suffix, another
 owner's private suffix or with no host (about:blank); otherwise it is refused, typing nothing, with 409
-`computer_page_off_site` ("The page open on the computer isn't on <site>."). `fill` with
+`computer_page_off_site` ("The page open on the computer isn't on <site>."). A login goes only into a public
+site's https page: on a plain http page of a registered public domain it is refused, typing nothing, with 409
+`computer_page_not_secure` ("The page open on the computer is plain http, so nothing was typed: a login for a public
+site goes only into its https page.", `securedFor`, `webPage.js` `isPlainHttpOfPublicSite`); an IP address, a single name
+or a name under no public suffix (a router, a NAS) still takes http, and a sign-in code alone goes as D-77 says (D-263,
+amended 2026-12-06). `fill` with
 `inChain` types a code only while that holds, checked just before typing (otherwise
 `{outsideChain: true}` and nothing typed), and with `onlyAt` only while the page in front is still
 at that address (otherwise 409 `computer_page_moved_on`, "The page has moved on since, so nothing was typed."). The manager's `startBrowser`, `libraries` and `clock` let
