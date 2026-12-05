@@ -1,4 +1,5 @@
 <script setup>
+import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotTooltip from "./MercbotTooltip.vue";
@@ -209,17 +210,22 @@ defineExpose({ end });
           </MercbotTooltip>
         </template>
         <div class="mb-call__settings">
-          <label class="mb-call__field">Voice
-            <select v-model="shellPreferences.voiceName">
-              <option value="">Default</option>
-              <option v-for="voice in voices" :key="voice.name" :value="voice.name">{{ voice.name }}</option>
-            </select>
-          </label>
-          <label class="mb-call__field">Speed
-            <select v-model.number="shellPreferences.voiceRate">
-              <option v-for="rate in RATES" :key="rate" :value="rate">{{ rate === 1 ? "Normal" : `${rate}×` }}</option>
-            </select>
-          </label>
+          <!-- readable-check: allow selection-field - data: the browser's own voices, read here, chosen by name -->
+          <SelectField
+            v-model="shellPreferences.voiceName"
+            class="mb-call__field"
+            label="Voice"
+            :items="[{ title: 'Default', value: '' }, ...voices.map((voice) => ({ title: voice.name, value: voice.name }))]"
+            variant="outlined" density="comfortable" hide-details="auto"
+          />
+          <!-- readable-check: allow selection-field - data: RATES above, a fixed list -->
+          <SelectField
+            v-model="shellPreferences.voiceRate"
+            class="mb-call__field"
+            label="Speed"
+            :items="RATES.map((rate) => ({ title: rate === 1 ? 'Normal' : `${rate}×`, value: rate }))"
+            variant="outlined" density="comfortable" hide-details="auto"
+          />
         </div>
       </v-menu>
       <MercbotTooltip :text="captionsOn ? 'Hide captions' : 'Show captions'">
@@ -406,27 +412,7 @@ defineExpose({ end });
 }
 
 .mb-call__field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-call__field select {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-call__field select:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  min-width: 180px;
 }
 
 @media (prefers-reduced-motion: reduce) {

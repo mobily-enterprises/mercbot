@@ -162,9 +162,8 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
     <header class="mb-help__bar">
       <router-link :to="paths.page('/')" class="mb-help__brand"><img :src="iconUrl" alt="" width="28" height="28"> <span class="mb-help__brand-name">Mercbot help</span></router-link>
       <div class="mb-help__search">
-        <label class="mb-help__search-box">
-          <v-icon icon="$search" size="18" />
-          <input
+        <div class="mb-help__search-box">
+          <v-text-field
             v-model="query"
             type="search"
             role="combobox"
@@ -175,8 +174,9 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             :aria-expanded="Boolean(query.trim())"
             :aria-activedescendant="offered[active] ? resultId(offered[active]) : undefined"
             @keydown="searchKey"
-          >
-        </label>
+            prepend-inner-icon="$search" variant="outlined" density="comfortable" hide-details
+          />
+        </div>
         <ul v-if="query.trim()" id="mb-help-results" class="mb-help__results" role="listbox" aria-label="Help pages found">
           <li v-if="nothingFound" class="mb-help__no-results" role="status">{{ nothingFound }}</li>
           <li
@@ -288,31 +288,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
 }
 
 .mb-help__search-box {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 38px;
-  padding: 0 14px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 19px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-/* The field draws no ring of its own, so its box takes the focus ring (docs/ui-style.md, section 10). */
-.mb-help__search-box:focus-within {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-help__search-box input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 14px;
+  width: 100%;
 }
 
 .mb-help__results {

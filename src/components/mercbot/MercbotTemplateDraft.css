@@ -86,31 +86,7 @@
 }
 
 .mb-tdraft__input {
-  box-sizing: border-box;
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  resize: vertical;
-  outline: none;
-}
-
-.mb-tdraft__input:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-.mb-tdraft__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-tdraft__input[aria-invalid="true"] {
-  border-color: rgb(var(--v-theme-error));
 }
 
 .mb-tdraft__hint {

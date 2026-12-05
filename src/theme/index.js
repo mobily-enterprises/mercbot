@@ -22,3 +22,24 @@ export const theme = {
   typography: { brand: SYSTEM_FONT, plain: SYSTEM_FONT },
   icons
 };
+
+/**
+ * Vuetify's options with form fields' corners at the small radius, 8px (docs/ui-style.md, sections 4 and 6): JSKIT's
+ * material-web leaves fields at Vuetify's 4px. Every text field, text area and select takes it; an app's fields take
+ * their look's corner from its own theme (AppTheme.vue).
+ * @param {{ defaults: Record<string, object> }} options createMaterialVuetifyOptions' answer
+ */
+export function withFieldCorners(options) {
+  const corner = (name) => ({ ...options.defaults[name], rounded: "lg" });
+  return {
+    ...options,
+    defaults: {
+      ...options.defaults,
+      VTextField: corner("VTextField"),
+      VTextarea: corner("VTextarea"),
+      VSelect: corner("VSelect"),
+      VAutocomplete: corner("VAutocomplete"),
+      VCombobox: corner("VCombobox")
+    }
+  };
+}

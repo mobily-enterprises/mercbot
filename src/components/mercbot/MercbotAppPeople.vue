@@ -108,7 +108,7 @@ function state(person) {
           <template v-else>No {{ plugin.name }} user has your email address, so your bots read nothing there. Find yourself and pick; {{ managesHome ? "as an owner or admin, it's confirmed at once" : "an owner or admin confirms it" }}.</template>
         </p>
         <form v-if="!me.taken" class="mb-people__search" @submit.prevent="search">
-          <input v-model="words" :aria-label="`Find yourself in ${plugin.name}`" placeholder="Your name or email" maxlength="100">
+          <v-text-field v-model="words" class="mb-people__words" :aria-label="`Find yourself in ${plugin.name}`" placeholder="Your name or email" maxlength="100" variant="outlined" density="compact" hide-details />
           <MercbotPill v-pending="busy" type="submit" :disabled="words.trim().length < 2">Find</MercbotPill>
         </form>
         <ul v-if="found" class="mb-people__list">

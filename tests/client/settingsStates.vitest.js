@@ -266,7 +266,7 @@ describe("New home", () => {
     const { html } = await place(MercbotNewHomeDialog, { open: true });
     const [field] = elements(html, /id="mb-newhome-name"/u);
     expect(field["aria-label"]).toBe(undefined);
-    expect(html).toMatch(/<label class="mb-newhome__label" for="mb-newhome-name">Name your home<\/label>/u);
+    expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-newhome-name">(?:<!--[^>]*-->)*Name your home(?:<!--[^>]*-->)*<\/label>/u);
   });
 
   it("keeps Create home focusable, marked unavailable, while the home is made", async () => {

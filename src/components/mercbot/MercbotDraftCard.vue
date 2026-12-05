@@ -57,24 +57,24 @@ function discard() {
     <template v-if="pending || body.status === 'discarded'">
       <p class="mb-draft__head"><v-icon icon="$mail" size="16" />{{ kind }}<span v-if="body.status === 'discarded'" class="mb-draft__gone">· Discarded, not sent</span></p>
       <p v-if="pending && body.unsure" class="mb-draft__waiting">It isn't known whether the last try went: check Sent in Sedna before you press Send again.</p>
-      <input v-if="pending && body.subject !== undefined" v-model="subject" class="mb-draft__subject" aria-label="Subject">
+      <v-text-field v-if="pending && body.subject !== undefined" v-model="subject" class="mb-draft__subject-field" label="Subject" variant="outlined" density="comfortable" hide-details="auto" />
       <p v-else-if="body.subject" class="mb-draft__subject mb-draft__subject--read">{{ body.subject }}</p>
       <dl class="mb-draft__rows">
         <div v-if="body.from" class="mb-draft__row"><dt>From</dt><dd>{{ body.from }}</dd></div>
         <div v-if="body.inReplyTo" class="mb-draft__row"><dt>In reply to</dt><dd>“{{ body.inReplyTo.subject }}” · {{ body.inReplyTo.from }}</dd></div>
         <div class="mb-draft__row">
           <dt>To</dt>
-          <dd><input v-if="pending" v-model="to" class="mb-draft__field" aria-label="To"><template v-else>{{ body.to }}</template></dd>
+          <dd><v-text-field v-if="pending" v-model="to" class="mb-draft__field" aria-label="To" variant="outlined" density="compact" hide-details /><template v-else>{{ body.to }}</template></dd>
         </div>
         <div v-if="isMail" class="mb-draft__row">
           <dt>Cc</dt>
-          <dd><input v-if="pending" v-model="cc" class="mb-draft__field" placeholder="name@example.com" aria-label="Cc"><template v-else>{{ body.cc }}</template></dd>
+          <dd><v-text-field v-if="pending" v-model="cc" class="mb-draft__field" placeholder="name@example.com" aria-label="Cc" variant="outlined" density="compact" hide-details /><template v-else>{{ body.cc }}</template></dd>
         </div>
         <div v-if="!body.from" class="mb-draft__row"><dt>Via</dt><dd>{{ body.via }}</dd></div>
         <div v-if="attached" class="mb-draft__row"><dt>Attached</dt><dd>{{ attached }}</dd></div>
       </dl>
       <p v-if="sedna?.replyTo" class="mb-draft__note">Goes out as a new message with theirs quoted below: Sedna may show it outside that conversation's thread.</p>
-      <textarea v-if="pending" v-model="text" class="mb-draft__text" rows="7" aria-label="Message" />
+      <v-textarea v-if="pending" v-model="text" class="mb-draft__text" rows="7" auto-grow aria-label="Message" variant="outlined" density="comfortable" hide-details="auto" />
       <p v-else class="mb-draft__sent">{{ body.text }}</p>
       <div v-if="pending" class="mb-draft__actions">
         <v-menu content-class="mb-popover" location="top start">
@@ -203,24 +203,14 @@ function discard() {
 
 .mb-draft__field {
   width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .mb-draft__text {
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  color: rgb(var(--v-theme-on-surface));
-  resize: vertical;
+}
+
+.mb-draft__subject-field {
+  margin-bottom: 8px;
 }
 
 .mb-draft__waiting {
@@ -260,10 +250,7 @@ function discard() {
 
 .mb-draft__fold:focus-visible,
 .mb-draft__approval:focus-visible,
-.mb-draft__discard:focus-visible,
-.mb-draft__subject:focus-visible,
-.mb-draft__field:focus-visible,
-.mb-draft__text:focus-visible {
+.mb-draft__discard:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }

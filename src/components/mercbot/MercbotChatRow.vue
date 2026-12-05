@@ -76,16 +76,17 @@ const emit = defineEmits([
     <MercbotChatAvatar v-else-if="chat" :chat="chat" :me="me" :size="24" :state="mood" :still="still" />
     <span v-else class="mb-face" aria-hidden="true">{{ initialsOf(person) }}</span>
     <template v-if="renaming" #name>
-      <input
-        :value="renameValue"
+      <v-text-field
+        :model-value="renameValue"
         class="mb-inline-name"
         aria-label="Chat name"
         :placeholder="renamePlaceholder"
-        @input="emit('update:renameValue', $event.target.value)"
+        @update:model-value="emit('update:renameValue', $event)"
         @click.stop
         @keydown="emit('rename-keydown', $event)"
         @blur="emit('rename-commit')"
-      >
+        variant="outlined" density="compact" hide-details
+      />
     </template>
   </MercbotSidebarRow>
 </template>
@@ -105,19 +106,13 @@ const emit = defineEmits([
   font-weight: 600;
 }
 
+/* A row's name while it's renamed: Vuetify's field (docs/ui-style.md, section 6), its words the row's 15px. */
 .mb-inline-name {
   width: 100%;
-  padding: 0 4px;
-  border: 1px solid rgb(var(--v-theme-outline));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
+}
+
+.mb-inline-name :deep(input) {
   font-size: 15px;
 }
 
-.mb-inline-name:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: -2px;
-}
 </style>

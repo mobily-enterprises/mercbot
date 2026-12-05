@@ -31,9 +31,20 @@ export function createLocalKeeper(env) {
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
   }
 
+  // MERCBOT_VAULT_KEY has one version: changing it is changing keys, not rotating one, so every lock is current.
+  async function currentPrefix() {
+    return PREFIX;
+  }
+
+  async function relock(_homeId, locked) {
+    return locked;
+  }
+
   return Object.freeze({
     name: "local",
     lock,
-    unlock
+    unlock,
+    currentPrefix,
+    relock
   });
 }

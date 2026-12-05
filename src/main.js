@@ -8,7 +8,7 @@ import "@jskit-ai/material-web/client/material.css";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { provideShellUi } from "@jskit-ai/shell-web/client/ui";
-import { theme } from "./theme/index.js";
+import { theme, withFieldCorners } from "./theme/index.js";
 import "./styles/mercbot.css";
 import App from "./App.vue";
 import { shellUi } from "./shellUi.js";
@@ -51,7 +51,7 @@ const { router, fallbackRoute } = createShellRouter({
   }
 });
 
-const vuetify = createVuetify(createMaterialVuetifyOptions(theme));
+const vuetify = createVuetify(withFieldCorners(createMaterialVuetifyOptions(theme)));
 // Follow System / Light / Dark. JSKIT's account settings save the choice under
 // "jskit.themePreference" but only apply it on the account page, so apply it at startup and
 // follow live system changes here.

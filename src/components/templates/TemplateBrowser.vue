@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import TemplateAvatar from "./TemplateAvatar.vue";
 import TemplateTested from "./TemplateTested.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
@@ -110,13 +111,9 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 
 <template>
   <div class="mb-tbrowse" :class="{ 'mb-tbrowse--picking': picking }" @keydown="onKeydown">
-    <label class="mb-tbrowse__search">
-      <v-icon icon="$search" :size="picking ? 16 : 18" />
-      <input ref="search" v-model="query" type="search" :placeholder="picking ? 'Search templates' : 'Search by bot, tag or creator'" aria-label="Search templates">
-    </label>
-    <select v-if="picking" class="mb-tbrowse__area" :value="chip" aria-label="Area" @change="choose($event.target.value)">
-      <option v-for="entry in chips" :key="entry.id" :value="entry.id">{{ entry.name }}</option>
-    </select>
+    <v-text-field ref="search" v-model="query" class="mb-tbrowse__search" type="search" :placeholder="picking ? 'Search templates' : 'Search by bot, tag or creator'" aria-label="Search templates" prepend-inner-icon="$search" variant="outlined" :density="picking ? 'compact' : 'comfortable'" hide-details />
+    <!-- readable-check: allow selection-field - data: the gallery's job areas, read with the templates, by id -->
+    <SelectField v-if="picking" class="mb-tbrowse__area" :model-value="chip" :items="chips" item-title="name" item-value="id" aria-label="Area" variant="outlined" density="compact" hide-details @update:model-value="choose" />
     <nav v-else class="mb-tbrowse__chips" aria-label="Job areas">
       <button v-for="entry in chips" :key="entry.id" type="button" class="mb-filter-chip" :aria-pressed="chip === entry.id" @click="choose(entry.id)">
         {{ entry.name }}
@@ -265,33 +262,7 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 }
 
 .mb-tbrowse__search {
-  display: flex;
   flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 16px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 22px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-/* The field draws no ring of its own, so its box takes the focus ring (docs/ui-style.md, section 10). */
-.mb-tbrowse__search:focus-within {
-  border-color: rgb(var(--v-theme-outline));
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-tbrowse__search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 15px;
 }
 
 .mb-tbrowse__chips {
@@ -304,35 +275,15 @@ defineExpose({ focusSearch: () => search.value?.focus(), searchWords: () => quer
 
 /* In a picker, the search of the app's other gallery, Connect apps (MercbotAppsModal.css). */
 .mb-tbrowse--picking .mb-tbrowse__search {
-  height: 32px;
   margin: 0 var(--mb-tbrowse-gutter, 24px);
-  padding: 0 12px;
-  border-radius: 16px;
 }
 
-.mb-tbrowse--picking .mb-tbrowse__search input {
-  font-size: 13px;
-}
-
-/* A picker's area menu, under its search, as small as Connect apps' chips. */
+/* A picker's area menu, under its search. */
 .mb-tbrowse__area {
   flex: none;
   align-self: flex-start;
-  height: 28px;
+  min-width: 200px;
   margin: 12px var(--mb-tbrowse-gutter, 24px) 16px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 14px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mb-tbrowse__area:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-tbrowse__featured {

@@ -89,21 +89,22 @@ async function save() {
       <v-icon icon="$help" size="16" />
       How to set it up
     </MercbotPill>
-    <label v-for="field in shownFields" :key="field.id" class="mb-credentials__field">
-      <span class="mb-credentials__label">{{ field.label }}<template v-if="field.optional"> (optional)</template></span>
-      <span class="mb-credentials__input">
-        <span v-if="field.prefix" class="mb-credentials__affix">{{ field.prefix }}</span>
-        <input
-          v-model="values[field.id]"
-          :type="field.secret ? 'password' : 'text'"
-          :maxlength="field.maxLength || 500"
-          :autocomplete="field.secret ? 'new-password' : 'off'"
-          spellcheck="false"
-        >
-        <span v-if="field.suffix" class="mb-credentials__affix">{{ field.suffix }}</span>
-      </span>
-      <span v-if="field.hint" class="mb-credentials__hint">{{ field.hint }}</span>
-    </label>
+    <v-text-field
+      v-for="field in shownFields"
+      :key="field.id"
+      v-model="values[field.id]"
+      class="mb-credentials__field"
+      :label="field.optional ? `${field.label} (optional)` : field.label"
+      :type="field.secret ? 'password' : 'text'"
+      :maxlength="field.maxLength || 500"
+      :autocomplete="field.secret ? 'new-password' : 'off'"
+      spellcheck="false"
+      :prefix="field.prefix || undefined"
+      :suffix="field.suffix || undefined"
+      :hint="field.hint || undefined"
+      :persistent-hint="Boolean(field.hint)"
+      variant="outlined" density="comfortable" hide-details="auto"
+    />
     <MercbotPill
       v-if="hasAdvanced && !serversNeeded"
       class="mb-credentials__guide"

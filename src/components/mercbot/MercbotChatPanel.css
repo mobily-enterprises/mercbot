@@ -414,35 +414,16 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  width: 306px;
-  height: 32px;
-  padding: 0 4px 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
+  width: 340px;
+  padding: 4px;
   border-radius: 8px;
   background: rgb(var(--v-theme-surface));
   box-shadow: var(--mb-shadow-popover);
 }
 
-.mb-find__icon {
-  flex: none;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-find__input {
   flex: 1;
   min-width: 0;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-}
-
-.mb-find__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-find__count {
@@ -1005,7 +986,6 @@
 .mb-file-card--uploading {
   overflow: hidden;
 }
-
 
 .mb-composer__quotes {
   display: flex;

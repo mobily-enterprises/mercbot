@@ -108,7 +108,7 @@ defineExpose({ dirty: state.dirty });
     <div ref="top" class="mb-tdraft__scroll">
       <form v-if="purpose === 'new' && !draft" class="mb-tdraft__describe" @submit.prevent="draftIt">
         <label for="mb-tdraft-describe" class="mb-tdraft__question">What will bots with this template do?</label>
-        <textarea
+        <v-textarea
           id="mb-tdraft-describe"
           ref="describeInput"
           v-model="describe"
@@ -118,6 +118,7 @@ defineExpose({ dirty: state.dirty });
           placeholder="For example: plan our week's dinners around what's in season, and keep the shopping list"
           :readonly="asking"
           @keydown.enter.exact.prevent="draftIt"
+          auto-grow variant="outlined" density="comfortable" hide-details="auto"
         />
         <p class="mb-tdraft__hint">One sentence is enough. Mercbot writes the whole template, and you can change any of it before you save.</p>
         <MercbotPill
@@ -146,7 +147,7 @@ defineExpose({ dirty: state.dirty });
           <MercbotPill v-if="earlier.length" class="mb-tdraft__button" :aria-disabled="asking ? 'true' : undefined" @click="state.undo()">Undo</MercbotPill>
         </div>
         <div v-if="purpose === 'from-bot' && additions" class="mb-tdraft__fold">
-          <label><input v-model="fold" type="checkbox" :aria-disabled="asking ? 'true' : undefined" @click="asking && $event.preventDefault()" @change="foldChanged"> Fold in {{ bot.name }}'s additions</label>
+          <v-checkbox class="mb-checkbox" v-model="fold" :label="`Fold in ${bot.name}'s additions`" :aria-disabled="asking ? 'true' : undefined" color="link" density="compact" hide-details @click="asking && $event.preventDefault()" @update:model-value="foldChanged" />
           <p class="mb-tdraft__hint">
             {{ fold ? `They're written into the template, and ${bot.name}'s own additions are emptied when you save.` : `They stay ${bot.name}'s own, on top of the new template.` }}
           </p>
@@ -248,7 +249,7 @@ defineExpose({ dirty: state.dirty });
 
         <form class="mb-tdraft__ask" @submit.prevent="askForChanges">
           <label for="mb-tdraft-request" class="mb-tdraft__question">Ask for changes</label>
-          <textarea
+          <v-textarea
             id="mb-tdraft-request"
             v-model="request"
             class="mb-tdraft__input"
@@ -256,6 +257,7 @@ defineExpose({ dirty: state.dirty });
             maxlength="2000"
             placeholder="For example: also plan lunches, and keep the shopping list by aisle"
             :readonly="asking"
+            auto-grow variant="outlined" density="comfortable" hide-details="auto"
           />
           <MercbotPill type="submit" class="mb-tdraft__button" :disabled="!request.trim()" :aria-disabled="asking ? 'true' : undefined">
             {{ asking ? "Changing…" : "Ask for changes" }}

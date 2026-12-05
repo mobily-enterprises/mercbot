@@ -129,6 +129,7 @@ function chooseFiles(event) {
         <MercbotPill v-pending="Boolean(adding)" @click="fileInput?.click()">
           <v-icon icon="$upload" size="16" /> {{ adding ? "Adding…" : "Add file" }}
         </MercbotPill>
+        <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by Add file -->
         <input ref="fileInput" type="file" class="mb-knowledge__file" :accept="READABLE" multiple aria-label="Add file" @change="chooseFiles">
       </div>
       <p v-else class="mb-knowledge__note">Only the person who made {{ bot.name }} and the home's owners and admins change what it knows.</p>
@@ -147,7 +148,7 @@ function chooseFiles(event) {
         </div>
         <div class="mb-kedit__body">
           <label for="mb-kedit-name" class="mb-kedit__label">Name</label>
-          <input
+          <v-text-field
             id="mb-kedit-name"
             ref="titleField"
             v-model="editor.title"
@@ -155,10 +156,11 @@ function chooseFiles(event) {
             maxlength="80"
             :placeholder="editor.id ? '' : 'Such as Price list or Staff handbook'"
             :disabled="!canChange || editor.saving"
-          >
+            variant="outlined" density="comfortable" hide-details="auto"
+          />
           <label for="mb-kedit-text" class="mb-kedit__label mb-kedit__label--text">{{ editor.kind === "file" ? "Its text, read from the file" : "Text" }}</label>
           <v-skeleton-loader v-if="editor.loading" type="paragraph" class="mb-knowledge__skeleton mb-kedit__loading" aria-busy="true" aria-label="Loading the text" />
-          <textarea
+          <v-textarea
             v-else
             id="mb-kedit-text"
             ref="textField"
@@ -167,6 +169,7 @@ function chooseFiles(event) {
             :readonly="editor.kind === 'file' || !canChange"
             :disabled="editor.saving"
             placeholder="Paste or type what it should know: a price list, opening hours, a manual, a whole book."
+            rows="8" variant="outlined" density="comfortable" hide-details="auto"
           />
           <p class="mb-kedit__hint">
             <template v-if="editor.kind === 'file'">From {{ editor.filePath }}. To change it, add the changed file.</template>

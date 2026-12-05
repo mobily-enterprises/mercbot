@@ -16,7 +16,7 @@ const attribute = (tag, name) => new RegExp(` ${name}="([^"]*)"`, "u").exec(tag)
 describe("the search palette for a screen reader", () => {
   it("is a combobox controlling its list of results, at the first result", async () => {
     const { html } = await rendered(MercbotSearchPalette, { chats: [KITCHEN], modelValue: true });
-    const field = html.match(/<input[^>]*class="mb-palette__input"[^>]*>/u)[0];
+    const field = html.match(/<input[^>]*role="combobox"[^>]*>/u)[0];
     const list = html.match(/<ul[^>]*role="listbox"[^>]*>/u)[0];
     const firstOption = html.match(/<li[^>]*role="option"[^>]*>/u)[0];
     expect([attribute(field, "role"), attribute(field, "aria-expanded"), attribute(field, "aria-autocomplete")]).toEqual(["combobox", "true", "list"]);

@@ -71,7 +71,9 @@ export default [
     rules: { "max-lines": ["error", { max: 1200 }] }
   },
   // Every menu takes Mercbot's look, the popover (docs/ui-style.md, "Lists, chips, fields, tabs, menus"): a v-menu
-  // without content-class="mb-popover" draws Vuetify's default list, too big and unlike every other menu.
+  // without content-class="mb-popover" draws Vuetify's default list, too big and unlike every other menu. Every form field
+  // is Vuetify's (section 6): a plain <input>, <textarea> or <select> is refused, but for the chat's composer and file
+  // pickers, each excused where it stands with its reason.
   {
     files: ["src/**/*.vue", "packages/*/src/client/**/*.vue"],
     rules: {
@@ -80,6 +82,10 @@ export default [
         {
           selector: "VElement[name='v-menu']:not(:has(VStartTag > VAttribute[key.name='content-class'][value.value=/\\bmb-popover\\b/]))",
           message: 'A menu takes Mercbot\'s look: give the v-menu content-class="mb-popover" (docs/ui-style.md, menus).'
+        },
+        {
+          selector: "VElement[rawName=/^(input|textarea|select)$/]",
+          message: "A form field is Vuetify's: v-text-field, v-textarea or SelectField (outlined, comfortable), v-checkbox or v-radio-group (docs/ui-style.md, section 6). Only the chat composer and file pickers stay plain, excused with a reason."
         }
       ]
     }

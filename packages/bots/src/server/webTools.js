@@ -66,7 +66,7 @@ const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe(
  * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
  * @param {object} shared
  * @param {import("./types.js").TurnRepository} shared.turns records.turns
- * @param {{ openLogins: (options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
+ * @param {{ openLogins: (site: string, options: object) => Promise<object[]> }} shared.account the account capability (the home's vault)
  * @param {import("./types.js").CallOptions} shared.call the turn's call options
  * @param {import("./types.js").Approvals} shared.approvals
  * @param {import("@local/computer/server/types").Computer} shared.computer

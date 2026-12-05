@@ -9327,13 +9327,19 @@ its keys apart. So:
 - **Keepers.** Mercbot's own keeper locks home keys under `MERCBOT_VAULT_KEY`, the home's id bound in
   (`localKeeper.js`). A copy built on Mercbot may provide another (`mercbot.vault-keeper`: `name`, `lock`, `unlock`);
   each locked key names its keeper, so it keeps opening until it's moved. A keeper that fails is 503
-  `account_vault_keeper_missing` to people and one log line without any key.
+  `account_vault_keeper_missing` to people and one log line without any key; so is a keeper's answer to locking that
+  isn't a lock (empty), which is never stored, since the home's key exists only locked.
 - **Moving.** Values sealed before home keys (`v: 1`, under `MERCBOT_VAULT_KEY`) still open. Each web server's upkeep (the
   one that keeps the usage tables, at start and hourly) seals them again under their home's key and moves every home
-  key a keeper no longer in use locked to the one in use, in bounded batches, each row changed only while it's as read.
-  There is no command to run: a copy changes keeper by changing its settings.
+  key Mercbot's own keeper locked to a copy's keeper in use, in bounded batches walking forward by id (2,000 rows a run, the next run going on where the last stopped), each row changed only while it's as read; a value or key it can't open is
+  left as it is and logged, never stopping or hiding the rest. Each search reads only the rows it moves (a partial index holds the
+  `v: 1` values; the keeper index the keys to move), so an upkeep with nothing left costs nothing at any size.
+  After a keeper's own key is rotated (a key service keeps opening locks made under its older versions), the same
+  upkeep locks every home key again under the newest version, by the keeper (`currentPrefix`, `relock`), asking the
+  database only for the keys whose lock doesn't start with the newest prefix, and not again once a run leaves none
+  behind, until the prefix changes; Mercbot's own keeper has one version, so it never re-locks. There is no command to run: a copy changes keeper by changing its settings.
 - **Only the Vault.** Connected accounts' tokens, a home's storage details, scripts' secret headers, websites' keys and
   bots' saved browsers stay sealed under `MERCBOT_VAULT_KEY`.
-- **Bots** never open a sealed value: the account opens the home's logins (`openLogins`) and the values to keep out of
+- **Bots** never open a sealed value: the account opens the home's logins that mention the site's domain (`openLogins`) and the values to keep out of
   replies (`openSecrets`), and seals what the secure form saves.
 

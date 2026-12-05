@@ -119,6 +119,7 @@ async function chooseFile(event) {
         <v-icon icon="$photoCameraFilled" size="14" /> Scan with camera
       </MercbotPill>
       <MercbotPill :aria-disabled="reading ? 'true' : undefined" @click="pick"><v-icon icon="$image" size="14" /> Upload a photo</MercbotPill>
+      <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by Choose a photo -->
       <input ref="picker" type="file" accept="image/*" class="mb-photo__picker" aria-label="Photo to read" @change="chooseFile">
     </div>
     <p v-if="reading" class="mb-photo__note" role="status">Reading the photo…</p>

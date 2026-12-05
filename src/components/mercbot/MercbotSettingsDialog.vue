@@ -197,12 +197,15 @@ const helpLink = computed(() => {
   border-right: 1px solid rgb(var(--v-theme-outline-variant));
 }
 
+/* A section's row grows to hold a name that wraps onto two lines ("Main bot and Builder"). */
 .mb-settings__nav-row {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
-  height: 32px;
-  padding: 0 10px;
+  min-height: 32px;
+  padding: 4px 10px;
+  line-height: 16px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -241,8 +244,9 @@ const helpLink = computed(() => {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  max-width: 716px;
-  padding: 32px 40px 18px;
+  max-width: 740px;
+  /* Its right side keeps clear of Close (14px in, 40px wide), so the Vault's New item never sits under it. */
+  padding: 32px 64px 18px 40px;
 }
 
 .mb-settings__title {
@@ -304,7 +308,7 @@ const helpLink = computed(() => {
 }
 
 .mb-settings--phone .mb-settings__nav-row {
-  height: 44px;
+  min-height: 44px;
   font-size: 15px;
 }
 

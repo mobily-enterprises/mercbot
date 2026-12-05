@@ -446,7 +446,7 @@ function endDrag() {
           </template>
         </p>
         <template v-else>
-          <input v-model="filter" type="search" class="mb-files__filter" :placeholder="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`" :aria-label="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`">
+          <v-text-field v-model="filter" type="search" class="mb-files__filter" :placeholder="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`" :aria-label="`Find in ${crumbs.at(-1)?.label || pickerLabel(place)}`" prepend-inner-icon="$search" variant="outlined" density="compact" hide-details />
           <p v-if="filterEmpty" class="mb-files__empty" role="status">{{ filterEmpty }}</p>
           <ul class="mb-files__list">
             <li v-for="entry in shownEntries" :key="entry.path" class="mb-files__row" :draggable="!narrow" @dragstart="startDrag($event, entry)" @dragend="endDrag">
@@ -471,6 +471,7 @@ function endDrag() {
         <p v-else-if="current?.left" class="mb-files__empty">The newest 300 are shown; {{ current.left }} older ones aren't.</p>
       </section>
     </template>
+    <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by Upload files -->
     <input ref="uploadInput" type="file" multiple hidden @change="uploadChosen">
 
     <MercbotDialogFrame :open="dialog.open" :title="dialog.mode === 'folder' ? 'New folder' : 'Rename'" @close="dialog.open = false">

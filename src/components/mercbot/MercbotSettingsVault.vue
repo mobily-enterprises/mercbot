@@ -114,10 +114,7 @@ function saved(item) {
           {{ entry.title }}&nbsp;<span class="mb-vault__count">{{ counts[entry.value] }}</span>
         </v-tab>
       </v-tabs>
-      <label class="mb-vault__search">
-        <v-icon icon="$search" size="14" />
-        <input v-model="query" aria-label="Search the vault" placeholder="Search">
-      </label>
+      <v-text-field v-model="query" class="mb-vault__search" aria-label="Search the vault" placeholder="Search" prepend-inner-icon="$search" variant="outlined" density="compact" hide-details />
     </div>
 
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-vault__problem">
@@ -197,32 +194,7 @@ function saved(item) {
 }
 
 .mb-vault__search {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 180px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
-  background: rgb(var(--v-theme-surface-container-high));
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-vault__search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-}
-
-/* The search field's own outline is off: the ring goes round its whole pill. */
-.mb-vault__search:focus-within {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  flex: 0 1 220px;
 }
 
 .mb-vault__problem {

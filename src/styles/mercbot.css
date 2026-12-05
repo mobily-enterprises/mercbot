@@ -407,3 +407,11 @@ body {
     }
   }
 }
+
+/* A checkbox's words in Mercbot's own screens are ordinary UI text, 13px (docs/ui-style.md, section 2), not Vuetify's
+   16px label. */
+.mb-checkbox .v-label {
+  font-size: 13px;
+  line-height: 18px;
+  opacity: 1;
+}

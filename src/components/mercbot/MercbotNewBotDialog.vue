@@ -381,10 +381,15 @@ function onKeydown(event) {
                   adding it.
                 </p>
                 <TemplateContents :template="detail" all />
-                <label v-if="appChoice?.canManage" class="mb-newbot__app">
-                  <input v-model="withApp" type="checkbox">
-                  Also set up the {{ appChoice.name }} app it works with, as a draft for you to review
-                </label>
+                <v-checkbox
+                  v-if="appChoice?.canManage"
+                  v-model="withApp"
+                  class="mb-newbot__app mb-checkbox"
+                  :label="`Also set up the ${appChoice.name} app it works with, as a draft for you to review`"
+                  color="link"
+                  density="compact"
+                  hide-details
+                />
                 <p v-else-if="appChoice" class="mb-ctemp__note">It works with a {{ appChoice.name }} app, which an owner or admin of this home can add from BotApp Center → Get BotApps.</p>
               </template>
             </div>
@@ -414,7 +419,7 @@ function onKeydown(event) {
               </p>
               <div class="mb-newbot__preview"><MercbotAvatar :bot="preview" :size="100" /></div>
 
-              <input
+              <v-text-field
                 ref="nameInput"
                 v-model="name"
                 class="mb-newbot__name"
@@ -423,7 +428,8 @@ function onKeydown(event) {
                 maxlength="80"
                 :readonly="busy"
                 @keydown.enter.prevent="create"
-              >
+                variant="outlined" density="comfortable" hide-details="auto"
+              />
 
               <div class="mb-newbot__shapes" role="radiogroup" aria-label="Shape">
                 <div v-for="(row, rowIndex) in rows" :key="rowIndex" class="mb-newbot__row mb-newbot__row--shapes">

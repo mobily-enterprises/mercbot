@@ -195,8 +195,7 @@ function onKeydown(event) {
   <div v-if="open" class="mb-palette-scrim" @mousedown.self="open = false">
     <div class="mb-palette" role="dialog" aria-label="Search">
       <div class="mb-palette__field">
-        <v-icon icon="$search" size="14" />
-        <input
+        <v-text-field
           ref="input"
           v-model="query"
           class="mb-palette__input"
@@ -208,7 +207,8 @@ function onKeydown(event) {
           aria-label="Search"
           placeholder="Search"
           @keydown="onKeydown"
-        >
+          prepend-inner-icon="$search" variant="outlined" density="compact" hide-details
+        />
       </div>
       <p v-if="nothingFound" class="mb-palette__nothing" role="status">{{ emptyWords }}</p>
       <ul :id="listId" ref="list" class="mb-palette__list" role="listbox" aria-label="Results">
@@ -291,27 +291,12 @@ function onKeydown(event) {
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 48px;
-  padding: 0 16px;
+  padding: 8px 12px;
   border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
-  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 .mb-palette__input {
   flex: 1;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-}
-
-/* Where typing goes, ringed for the keyboard (docs/ui-style.md, section 10). */
-.mb-palette__input:focus-visible {
-  border-radius: 4px;
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-palette__list {

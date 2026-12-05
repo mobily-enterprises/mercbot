@@ -257,7 +257,10 @@ in a UI pass.
   `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs` (in Mercbot's own screens
   `density="compact"` with the `mb-tabs` class, 13px labels as wide as their words: chat details, a bot's card, the
   Vault), `v-menu` with the `mb-popover`
-  content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`).
+  content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`). Every form
+  field is one of these, corners 8px (`src/theme/index.js` `withFieldCorners`): lint refuses a plain `<input>`,
+  `<textarea>` or `<select>` in a component, but for the chat's composer and file pickers, each excused where it stands
+  with its reason.
 - **Icons:** `$`-named aliases (Material Symbols through JSKIT, plus `src/theme/icons.js`); 16 to 18px in buttons and
   rows, 11px for the Public or Private mark beside a name.
 - **Avatars:** bots are drawn faces in their colour (`MercbotAvatar.vue`), people are initials on

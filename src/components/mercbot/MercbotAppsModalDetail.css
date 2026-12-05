@@ -235,20 +235,6 @@
 
 .mb-detail__account-input {
   flex: 1;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid rgb(var(--v-theme-outline));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  outline: none;
-}
-
-.mb-detail__account-input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-detail__needs-auth {
@@ -270,11 +256,6 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-detail__paste-row input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
 .mb-detail__paste-problem {
   color: rgb(var(--v-theme-error));
 }
@@ -285,16 +266,9 @@
   align-items: center;
 }
 
-.mb-detail__paste-row input {
+.mb-detail__paste-row > .v-input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .mb-detail__add-account {
@@ -352,36 +326,7 @@
 }
 
 .mb-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   margin-top: 16px;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-field input,
-.mb-field textarea {
-  padding: 8px 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-  resize: vertical;
-}
-
-.mb-field input:focus,
-.mb-field textarea:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-.mb-field input:focus-visible,
-.mb-field textarea:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-skill-foot {

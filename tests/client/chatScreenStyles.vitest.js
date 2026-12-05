@@ -62,10 +62,7 @@ describe("shape: the radius of what it is (section 4)", () => {
     ["MercbotLiveView.vue", ".mb-live--mini", "12px"],
     ["MercbotChangeTemplateDialog.css", ".mb-ctemp__close", "8px"],
     ["MercbotKnowledgeSection.css", ".mb-kedit__close", "8px"],
-    ["MercbotKnowledgeSection.css", ".mb-kedit__input", "8px"],
     ["MercbotPlanReview.vue", ".mb-plan__bot", "12px"],
-    ["MercbotNewChat.vue", ".mb-new-chat__name", "8px"],
-    ["MercbotDescribeBox.vue", ".mb-describe__box", "8px"],
     ["MercbotTemplateTag.vue", ".mb-ttag", "8px"],
     ["MercbotHomeSwitcher.vue", ".mb-home", "8px"],
     ["MercbotSidebar.vue", ".mb-bot", "8px"],
@@ -140,6 +137,25 @@ describe("components: the shared pill, switch and icon button (section 6)", () =
   it("Settings marks its open section as the sidebar marks the open chat", () => {
     expect(rule(stylesOf("MercbotSettingsDialog.vue"), ".mb-settings__nav-row--selected").background).toBe("rgb(var(--v-theme-secondary-container))");
   });
+  it("Settings' sections grow to hold a name on two lines, never a fixed height it spills out of", () => {
+    const row = rule(stylesOf("MercbotSettingsDialog.vue"), ".mb-settings__nav-row");
+    expect([row.height, row["min-height"]]).toEqual([undefined, "32px"]);
+  });
+  it("Settings' title row keeps clear of Close, so New item never sits under it", () => {
+    const styles = stylesOf("MercbotSettingsDialog.vue");
+    const [, right] = rule(styles, ".mb-settings__head").padding.split(" ").map((size) => Number.parseFloat(size));
+    // Close: its offset from the edge, Vuetify's small icon button (40px) and 8px between them.
+    expect(right).toBeGreaterThanOrEqual(Number.parseFloat(rule(styles, ".mb-settings__close").right) + 40 + 8);
+  });
+  it("a chat's Vault card sits on surface, as its secure form card does", () => {
+    expect(rule(stylesOf("MercbotVaultCard.vue"), ".mb-vault-card").background).toBe("rgb(var(--v-theme-surface))");
+  });
+  it("the Vault's buttons draw 16px icons (section 6: 16 to 18px in buttons, 16px in a pill)", () => {
+    for (const file of ["MercbotVaultShown.vue", "MercbotVaultItemDialog.vue"]) {
+      const inButtons = [...template(file).matchAll(/<(?:button|MercbotPill)\b[^>]*>[\s\S]*?<\/(?:button|MercbotPill)>/gu)].map(([button]) => button);
+      expect([file, inButtons.flatMap((button) => [...button.matchAll(/<v-icon[^>]*size="(\d+)"/gu)].map(([, size]) => size)).filter((size) => size !== "16")]).toEqual([file, []]);
+    }
+  });
   it("the file viewer's spinner takes the theme's colour, not a named one", () => {
     expect(template("MercbotFileViewer.vue")).not.toMatch(/color="white"/u);
   });
@@ -197,11 +213,8 @@ describe("the working line keeps to one line (section 2, Overflow)", () => {
 describe("keyboard focus (section 10)", () => {
   const RINGED = [
     ["MercbotChatDetails.vue", ".mb-chat-details__edit:focus-visible"],
-    ["MercbotChatDetails.vue", ".mb-chat-details__rename:focus-visible"],
     ["MercbotSettingsDialog.vue", ".mb-settings__help:focus-visible"],
     ["MercbotNewChat.vue", ".mb-new-chat__kind:focus-within"],
-    ["MercbotNewChat.vue", ".mb-new-chat__name:focus-visible"],
-    ["MercbotHomeName.vue", ".mb-home-name__input:focus-visible"],
     ["MercbotLiveView.vue", ".mb-live__restore:focus-visible"],
     ["MercbotLiveView.vue", ".mb-live__icon:focus-visible"],
     ["MercbotCallBar.vue", ".mb-call__button:focus-visible"],
@@ -212,16 +225,9 @@ describe("keyboard focus (section 10)", () => {
     ["MercbotRoomsMemorySection.css", ".mb-memory__link:focus-visible"],
     ["MercbotRequestCard.vue", ".mb-request__more:focus-visible"],
     ["MercbotDraftCard.vue", ".mb-draft__fold:focus-visible"],
-    ["MercbotDraftCard.vue", ".mb-draft__field:focus-visible"],
     ["MercbotVoiceMemo.vue", ".mb-memo__play:focus-visible"],
     ["MercbotGithubRepoPick.vue", ".mb-github-pick__choice:focus-visible"],
-    ["MercbotGithubRepoPick.vue", ".mb-github-pick__input:focus-visible"],
-    ["MercbotSecureForm.vue", ".mb-secure__field input:focus-visible"],
-    ["MercbotSecureForm.vue", ".mb-secure__eye:focus-visible"],
     ["MercbotSettingsPermissions.vue", ".mb-perm__remove:focus-visible"],
-    ["MercbotSettingsLink.vue", ".mb-link-set__field input:focus-visible"],
-    ["MercbotAddAccount.vue", ".mb-add-account__input:focus-visible"],
-    ["MercbotPlanReview.vue", ".mb-plan__change input:focus-visible"],
     ["MercbotPlanReview.vue", ".mb-plan__link:focus-visible"]
   ];
   for (const [file, selector] of RINGED) {

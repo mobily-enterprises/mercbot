@@ -147,13 +147,15 @@ defineExpose({ back, add });
         <ul class="mb-team__bots" :aria-label="`${team.name}'s bots`">
           <li v-for="bot in team.bots" :key="bot.slug" class="mb-team__bot" :class="{ 'mb-team__bot--in': bot.inHome }">
             <label class="mb-team__pick">
-              <input
-                type="checkbox"
-                :checked="!bot.inHome && !unticked.has(bot.slug)"
+              <v-checkbox-btn
+                :model-value="!bot.inHome && !unticked.has(bot.slug)"
                 :disabled="bot.inHome || busy"
                 :aria-label="bot.inHome ? `${bot.name}, ${bot.archivedInHome ? 'archived' : 'already'} in this home` : `Add ${bot.name}`"
-                @change="tick(bot.slug)"
-              >
+                color="secondary"
+                density="compact"
+                class="mb-pick__box"
+                @update:model-value="tick(bot.slug)"
+              />
               <MercbotAvatar :bot="{ id: `team-${bot.slug}`, name: bot.name, color: bot.color, shape: bot.shape }" :size="40" still />
               <span class="mb-team__text">
                 <span class="mb-team__head">
@@ -166,7 +168,7 @@ defineExpose({ back, add });
               </span>
             </label>
             <label v-if="appOf(apps, bot) && !bot.inHome && !unticked.has(bot.slug)" class="mb-team__app">
-              <input type="checkbox" :checked="!withoutApp.has(bot.slug)" :disabled="busy" @change="tickApp(bot.slug)">
+              <v-checkbox-btn :model-value="!withoutApp.has(bot.slug)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.slug)" />
               <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
             </label>
           </li>
@@ -280,11 +282,8 @@ defineExpose({ back, add });
   cursor: pointer;
 }
 
-.mb-team__pick input,
-.mb-team__app input {
+.mb-pick__box {
   flex: none;
-  margin: 0;
-  accent-color: rgb(var(--v-theme-secondary));
 }
 
 .mb-team__bot--in .mb-team__pick {

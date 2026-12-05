@@ -124,11 +124,8 @@
 }
 
 .mb-newbot__app {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex: none;
   margin: 12px 0;
-  font-size: 13px;
 }
 
 .mb-newbot__look {
@@ -156,32 +153,14 @@
 }
 
 .mb-newbot__name {
+  flex: none;
   align-self: center;
   width: min(405px, 100%);
-  height: 36px;
   margin-top: 12px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
+}
+
+.mb-newbot__name :deep(input) {
   text-align: center;
-  outline: none;
-}
-
-.mb-newbot__name:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-.mb-newbot__name:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-newbot__name::placeholder {
-  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 .mb-newbot__shapes {

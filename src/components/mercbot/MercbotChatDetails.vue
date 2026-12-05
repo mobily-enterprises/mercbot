@@ -149,7 +149,7 @@ function confirmAsked() {
     <div class="mb-chat-details__head">
       <MercbotChatAvatar :chat="chat" :me="me" :size="40" still />
       <div class="mb-chat-details__names">
-        <input
+        <v-text-field
           v-if="renaming"
           v-model="titleDraft"
           class="mb-chat-details__rename"
@@ -159,7 +159,8 @@ function confirmAsked() {
           @keydown.enter.prevent="commitRename"
           @keydown.esc.stop.prevent="renaming = false"
           @blur="commitRename"
-        >
+          variant="outlined" density="comfortable" hide-details
+        />
         <h2 v-else class="mb-chat-details__title">
           {{ title }}
           <button v-if="may.rename" type="button" class="mb-chat-details__edit" :aria-label="`Rename ${chatWord(chat)}`" @click="startRename">
@@ -370,7 +371,6 @@ function confirmAsked() {
 }
 
 .mb-chat-details__edit:focus-visible,
-.mb-chat-details__rename:focus-visible,
 .mb-chat-details__remove:focus-visible,
 .mb-chat-details__lead:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
@@ -379,12 +379,6 @@ function confirmAsked() {
 
 .mb-chat-details__rename {
   width: 100%;
-  padding: 2px 6px;
-  border: 1px solid rgb(var(--v-theme-outline));
-  border-radius: 8px;
-  font: inherit;
-  font-size: 15px;
-  color: rgb(var(--v-theme-on-surface));
 }
 
 .mb-chat-details__kind {

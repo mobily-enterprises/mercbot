@@ -158,6 +158,18 @@ test("a Vault card's item is added once, by an owner or admin, and the card then
   assert.equal(await kit.knex("vault_items").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 1);
 });
 
+test("a Vault card in a private chat is answered only by its people: an owner outside it is refused and adds nothing (D-263)", async (context) => {
+  const kit = await startChatTurns(context);
+  const { homeId, people: [pat, kim] } = await homeOfPeople(kit, ["Pat", "Kim"]);
+  const [ada] = await botsOf(kit, homeId, kim, ["Ada"]);
+  const { id: room } = await seedChat(kit.knex, { homeId, kind: "private", people: [kim], bots: [ada] });
+  const card = await seedMessage(kit.knex, { homeId, chatId: room, kind: "vault_item", botId: ada, body: { kind: "secret", label: "Kim's key", status: "asking" } });
+  const outsider = memberOptions({ userId: pat, homeId, permissions: ["workspace.settings.update"] });
+  await assert.rejects(kit.turns.chat.settleVaultCard(room, card, { data: { name: "Kim's key", value: "Stolen-1" } }, outsider), { statusCode: 404 });
+  assert.equal((await kit.knex("messages").where({ id: card }).first("body")).body.status, "asking");
+  assert.equal(await kit.knex("vault_items").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 0);
+});
+
 test("a card that names nobody is answered only in a person's own chat with its bot, by them", async (context) => {
   const kit = await startChatTurns(context, { reply: async () => ({ text: "Noted.", transcript: [] }) });
   const made = await homeOfPeople(kit, ["Pat", "Kim"]);

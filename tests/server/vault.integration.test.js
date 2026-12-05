@@ -175,6 +175,8 @@ test("the Vault imports a file's items whole or not at all, sealed, and reads co
   // The home's owner deletes an item, and it's gone.
   assert.deepEqual((await request("DELETE", `${vault}/${first.id}`)).body, { deleted: first.id });
   assert.deepEqual((await items()).map((item) => item.label), ["Visa •••• 4242", "second.example"]);
+  const gone = await request("GET", `${vault}/${first.id}`);
+  assert.deepEqual([gone.status, gone.body], [404, { error: "That item isn't in the Vault any more.", code: "account_vault_item_missing", params: {} }]);
 
   // Someone else sees none of it: their own home's Vault is empty, and this home's isn't theirs to reach. Someone
   // signed out can't call any of its routes.
@@ -244,4 +246,8 @@ test("in a shared home a member's Vault routes refuse every change, a photo incl
   assert.deepEqual(sentOut, [], "the member's photo went nowhere");
   assert.equal((await member("GET", `${vault}/${itemId}`)).body.item.label, "Office Wi-Fi");
   assert.deepEqual((await member("POST", `${vault}/${itemId}/reveal`, { json: {} })).body.values, { value: "Purple-Llama-9", notes: "" });
+  // Show is a POST another site's page could aim at the member's session: without the session's CSRF token it's refused.
+  const forged = await member("POST", `${vault}/${itemId}/reveal`, { json: {}, csrf: false });
+  assert.equal(forged.status, 403);
+  assert.equal(JSON.stringify(forged.body).includes("Purple-Llama-9"), false);
 });

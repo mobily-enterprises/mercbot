@@ -3,7 +3,7 @@ import { AccountError } from "./accountError.js";
 import { mediaRefusal } from "./mediaCheck.js";
 import { readerOf } from "./spending.js";
 import { PHOTO_LIMIT } from "./vaultPhoto.js";
-import { mustManageVault } from "./accountService.js";
+import { mustManageVault, vaultItemMissing } from "./accountService.js";
 
 // The account menu's routes. A route's answer is the service's result, or the refusal it raised
 // with its status code, message and code; any other failure is the server's own (a hidden 500).
@@ -79,7 +79,7 @@ export function registerRoutes(http, { account, spending, uploads, track, media 
   // One item, as a chat's Vault card shows it (D-263); 404 once it's gone.
   async function vaultItem(request) {
     const item = await account.vaultItem(request.params.itemId, await request.callOptions());
-    if (!item) throw new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
+    if (!item) throw vaultItemMissing();
     return { item };
   }
 

@@ -71,15 +71,17 @@ async function createHome() {
         <div class="mb-ctemp__scroll">
           <p class="mb-newhome__intro">Your home starts with Mercbot, which helps you add the bots you need.</p>
           <div class="mb-newhome__fields">
-            <label class="mb-newhome__label" for="mb-newhome-name">Name your home</label>
-            <input
+            <v-text-field
               id="mb-newhome-name"
+              label="Name your home"
               ref="nameInput"
               v-model="name"
               class="mb-newhome__input"
               :maxlength="HOME_NAME_MAX"
               placeholder="For example, The Smiths"
-            >
+              persistent-placeholder
+              variant="outlined" density="comfortable" hide-details="auto"
+            />
           </div>
         </div>
         <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
@@ -120,26 +122,8 @@ async function createHome() {
   gap: 8px;
 }
 
-.mb-newhome__label {
-  padding: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .mb-newhome__input {
   width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 15px;
 }
 
-.mb-newhome__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
 </style>

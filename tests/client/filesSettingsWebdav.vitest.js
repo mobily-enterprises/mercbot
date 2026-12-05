@@ -28,7 +28,7 @@ describe("WebDAV storage in Settings → Files", () => {
 
   it("shows a home already on WebDAV, with it off, where its files are and that it's no longer offered, with nothing to change", async () => {
     const html = await page({ kind: "webdav", url: "https://nas.example.com/dav/", user: "pat", vendor: "other", driveAccounts: [], move: null, webdav: false });
-    expect(html).toContain('<input checked type="radio" value="webdav">');
+    expect(/\schecked(?=[\s>=]|$)/u.test(/<input[^>]*type="radio"[^>]*value="webdav"[^>]*>|<input[^>]*value="webdav"[^>]*type="radio"[^>]*>/u.exec(html)?.[0] ?? "")).toBe(true);
     expect(html).toContain("This copy of Mercbot no longer offers it. The files stay there until you choose another place.");
     expect(html).not.toContain("Address");
     // Its words end the button, whether or not Vue marks a slot's edges (<!--[-->, <!--]-->) around them.

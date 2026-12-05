@@ -75,7 +75,7 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
     <template v-if="open">
       <button v-if="!searching" type="button" class="mb-github-pick__link" @click="startSearch">Choose another repository</button>
       <div v-else class="mb-github-pick__search">
-        <input
+        <v-text-field
           v-model="words"
           class="mb-github-pick__input"
           type="search"
@@ -83,7 +83,8 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
           aria-label="Search your repositories"
           autocomplete="off"
           spellcheck="false"
-        >
+          prepend-inner-icon="$search" variant="outlined" density="compact" hide-details
+        />
         <p v-if="problem" class="mb-github-pick__note" role="alert">{{ problem }}</p>
         <ul v-if="found.length" class="mb-github-pick__list" aria-label="Your repositories">
           <li v-for="repository in found" :key="repository.id">
@@ -147,13 +148,6 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
 }
 .mb-github-pick__input {
   width: 100%;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
 }
 .mb-github-pick__list {
   max-height: 220px;
@@ -182,8 +176,7 @@ const access = (repository) => `${repository.private ? "Private" : "Public"} · 
   background: rgb(var(--v-theme-surface-container-high));
 }
 .mb-github-pick__link:focus-visible,
-.mb-github-pick__choice:focus-visible,
-.mb-github-pick__input:focus-visible {
+.mb-github-pick__choice:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }

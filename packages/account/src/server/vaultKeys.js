@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { AccountError } from "./accountError.js";
+import { likeLiteral } from "./likeLiteral.js";
 import { openVaultSecret, sealForHome, vaultKey } from "./vaultCrypto.js";
 import { vaultUnavailable } from "./vaultEntry.js";
 
@@ -8,7 +9,9 @@ import { vaultUnavailable } from "./vaultEntry.js";
 // by a key keeper: a copy's own (`mercbot.vault-keeper`) when it has one, else Mercbot's (localKeeper.js, under
 // MERCBOT_VAULT_KEY). An unlocked key is kept in this process for a few minutes, so a page of items or a bot's turn asks
 // the keeper once, never once per item. Each web server's upkeep moves the keys a keeper no longer in use locked to the
-// one in use, and seals again under its home's key every value sealed before home keys, a batch at a time.
+// one in use, locks them again under the newest version of its key after it's rotated, and seals again under its home's
+// key every value sealed before home keys, a batch at a time. Each search reads only the rows it moves (the keeper index,
+// ix_vault_items_sealed_before), so an upkeep with nothing to move costs nothing however many homes there are.
 
 /** How long an unlocked home key stays in this process, and how many homes' keys it keeps at most. */
 const KEPT_MS = 5 * 60 * 1000;
@@ -22,15 +25,27 @@ const keeperMissing = () => new AccountError(503, "The vault's key keeper isn't 
   code: "account_vault_keeper_missing"
 });
 
+/**
+ * A keeper's answer to locking, refused unless it's a lock: a home key is stored only locked, so storing anything else
+ * would lose the key, and every value sealed under it, for good.
+ */
+function lockOf(locked) {
+  if (typeof locked !== "string" || !locked) throw new Error("it answered without a locked key");
+  return locked;
+}
+
 /** Whether an insert lost to another for the same unique row. */
 const lostRace = (error) => error?.code === "23505" || error?.cause?.code === "23505";
 
 /** The search entries the home keys and the items' upkeep use beyond their tables' own fields. */
 export const VAULT_HOME_KEY_SEARCH = Object.freeze({
-  keeperNot: Object.freeze({
+  // The rows after an id: the upkeep walks forward, so a row it has to leave never stops the ones after it.
+  idAfter: Object.freeze({ type: "id", actualField: "id", filterOperator: ">" }),
+  // Keys whose lock doesn't start with the keeper's newest prefix: locked under an older version of its key.
+  lockedBefore: Object.freeze({
     type: "string",
     applyFilter(query, input, { column }) {
-      query.whereNot(column("keeper"), input);
+      query.whereNot(column("lockedKey"), "like", `${likeLiteral(input)}%`);
     }
   })
 });
@@ -50,6 +65,10 @@ export function createVaultKeys({ resources, keeper, localKeeper, env, systemCon
   const envKey = vaultKey(env);
   /** @type {Map<string, { key: Buffer, until: number }>} */
   const kept = new Map();
+  /** The newest version of the keeper's key every home key was found locked under, so the upkeep reads them again only after a rotation. */
+  let relockedUnder = null;
+  /** Where each upkeep walk stopped at its cap, so the next upkeep goes on from there. */
+  const resumeAfter = new Map();
 
   /** The keeper that locked a row, or the refusal when it isn't here. */
   function keeperOf(name) {
@@ -97,7 +116,7 @@ export function createVaultKeys({ resources, keeper, localKeeper, env, systemCon
     let row = await rowOf(options);
     if (!row) {
       const key = randomBytes(32);
-      const lockedKey = await asked(() => inUse.lock(homeId, key), "lock a home's key");
+      const lockedKey = await asked(async () => lockOf(await inUse.lock(homeId, key)), "lock a home's key");
       try {
         await vaultHomeKeys.create({ keeper: inUse.name, lockedKey }, { ...passedOn(options), returning: "id" });
         return remember(homeId, key);
@@ -130,38 +149,97 @@ export function createVaultKeys({ resources, keeper, localKeeper, env, systemCon
   const homeOptions = (reason, homeId) => ({ context: systemContext(reason).forWorkspace(String(homeId)) });
 
   /**
-   * Every home key a keeper no longer in use locked, locked again by the one in use; a key whose row changed meanwhile
-   * (another server's upkeep) is left to it. Answers how many moved.
+   * Each row an upkeep's search finds, a batch at a time walking forward by id, so a row it has to leave never stops the
+   * ones after it; at most BATCHES batches, the next upkeep going on from where this one stopped (`walk` names it), so
+   * rows left behind never hide the ones after them. Answers whether it read every row, from the first to the last.
+   * @param {string} walk
+   * @param {any} handle the table's handle
+   * @param {{ filters: object, fields: string[] }} search
+   * @param {object} options
+   * @param {(row: any) => Promise<void>} visit
+   */
+  async function eachRow(walk, handle, { filters, fields }, options, visit) {
+    const started = resumeAfter.get(walk) ?? null;
+    let after = started;
+    for (let batch = 0; batch < BATCHES; batch += 1) {
+      const query = { filters: { ...filters, ...(after ? { idAfter: after } : {}) }, fields, sort: ["id"], page: { size: BATCH } };
+      const { records } = await handle.query(query, options);
+      for (const row of records) await visit(row);
+      if (records.length < BATCH) {
+        resumeAfter.delete(walk);
+        return started === null;
+      }
+      after = String(records.at(-1).id);
+    }
+    resumeAfter.set(walk, after);
+    return false;
+  }
+
+  /**
+   * Every home key Mercbot's own keeper locked, locked again by a copy's keeper in use and stored once that lock opens
+   * back to the key, so a key the keeper can't lock (or locks wrongly) stays as it was and the keys after it still move;
+   * a key whose row changed meanwhile (another server's upkeep) is left to it. Keys any other keeper locked can't be
+   * opened here, so they're never read. Answers how many moved.
    */
   async function rewrap() {
-    if (!inUse) return 0;
+    if (!keeper || !localKeeper) return 0;
     const options = { context: systemContext("move each home's Vault key to the key keeper in use") };
     let moved = 0;
-    for (let batch = 0; batch < BATCHES; batch += 1) {
-      const { records } = await vaultHomeKeys.query(
-        { filters: { keeperNot: inUse.name }, fields: ["workspaceId", "keeper", "lockedKey"], sort: ["id"], page: { size: BATCH } },
-        options
-      );
-      let changed = 0;
-      for (const row of records) {
-        let from;
-        try {
-          from = keeperOf(row.keeper);
-        } catch {
-          continue;
-        }
-        const homeId = String(row.workspaceId);
-        const key = await asked(() => from.unlock(homeId, row.lockedKey), "unlock a home's key");
-        const lockedKey = await asked(() => inUse.lock(homeId, key), "lock a home's key");
-        const done = await vaultHomeKeys.patchWhere({ id: String(row.id), keeper: row.keeper }, { keeper: inUse.name, lockedKey }, { ...options, returning: "ids" });
-        if (done.length) {
-          moved += 1;
-          changed += 1;
-          kept.delete(homeId);
-        }
+    await eachRow("rewrap", vaultHomeKeys, { filters: { keeper: localKeeper.name }, fields: ["workspaceId", "keeper", "lockedKey"] }, options, async (row) => {
+      const homeId = String(row.workspaceId);
+      let key;
+      try {
+        key = await asked(() => localKeeper.unlock(homeId, row.lockedKey), "unlock a home's key");
+      } catch {
+        // A key no keeper here opens (one gone, or locked under another key) is left as it is; the log said why.
+        return;
       }
-      if (records.length < BATCH || !changed) break;
-    }
+      let lockedKey;
+      try {
+        // The new lock is stored only once it opens back to the key: the old one stays until then.
+        lockedKey = await asked(async () => {
+          const locked = lockOf(await inUse.lock(homeId, key));
+          if (!key.equals(await inUse.unlock(homeId, locked))) throw new Error("its lock didn't open back to the key");
+          return locked;
+        }, "lock a home's key");
+      } catch {
+        return;
+      }
+      const done = await vaultHomeKeys.patchWhere({ id: String(row.id), keeper: row.keeper }, { keeper: inUse.name, lockedKey }, { ...options, returning: "ids" });
+      if (done.length) {
+        moved += 1;
+        kept.delete(homeId);
+      }
+    });
+    return moved;
+  }
+
+  /**
+   * Every home key the keeper in use locked under an older version of its own key (one rotated since) locked again under
+   * the newest, by the keeper itself, which never hands the key out; a row changed meanwhile is left to whoever changed
+   * it. Once a run reads them all, first to last, and leaves none behind, the keys aren't read again until the newest
+   * version changes: every key locked from then on is locked under it. Answers how many were locked again.
+   */
+  async function relock() {
+    if (!inUse) return 0;
+    const options = { context: systemContext("lock each home's Vault key again under the newest version of its keeper's key") };
+    const current = await asked(() => inUse.currentPrefix(), "say its newest key version");
+    if (current === relockedUnder) return 0;
+    let moved = 0;
+    let left = false;
+    const search = { filters: { keeper: inUse.name, lockedBefore: current }, fields: ["workspaceId", "lockedKey"] };
+    const readAll = await eachRow("relock", vaultHomeKeys, search, options, async (row) => {
+      let lockedKey;
+      try {
+        lockedKey = await asked(async () => lockOf(await inUse.relock(String(row.workspaceId), row.lockedKey)), "lock a home's key again");
+      } catch {
+        left = true;
+        return;
+      }
+      const done = await vaultHomeKeys.patchWhere({ id: String(row.id), keeper: inUse.name }, { lockedKey }, { ...options, returning: "ids" });
+      moved += done.length;
+    });
+    if (readAll && !left) relockedUnder = current;
     return moved;
   }
 
@@ -173,25 +251,23 @@ export function createVaultKeys({ resources, keeper, localKeeper, env, systemCon
     if (!inUse || !envKey) return 0;
     const options = { context: systemContext("seal again under its home's key each Vault value sealed before home keys") };
     let moved = 0;
-    for (let batch = 0; batch < BATCHES; batch += 1) {
-      const { records } = await vaultItems.query(
-        { filters: { sealedBefore: true }, fields: ["workspaceId", "data"], sort: ["id"], page: { size: BATCH } },
-        options
-      );
-      let changed = 0;
-      for (const record of records) {
-        const home = homeOptions("seal a Vault value again under its home's key", record.workspaceId);
-        const secret = sealForHome(openVaultSecret(record.data.secret, { envKey }), await homeKey(home));
-        const done = await vaultItems.patchWhere(
-          { id: String(record.id), sealedBefore: true },
-          { data: { ...record.data, secret } },
-          { ...options, returning: "ids" }
-        );
-        moved += done.length;
-        changed += done.length;
+    await eachRow("reseal", vaultItems, { filters: { sealedBefore: true }, fields: ["workspaceId", "data"] }, options, async (record) => {
+      let opened;
+      try {
+        opened = openVaultSecret(record.data.secret, { envKey });
+      } catch {
+        console.warn(`A Vault value (item ${record.id}) sealed before home keys doesn't open with MERCBOT_VAULT_KEY; it's left as it is.`);
+        return;
       }
-      if (records.length < BATCH || !changed) break;
-    }
+      const home = homeOptions("seal a Vault value again under its home's key", record.workspaceId);
+      const secret = sealForHome(opened, await homeKey(home));
+      const done = await vaultItems.patchWhere(
+        { id: String(record.id), sealedBefore: true },
+        { data: { ...record.data, secret } },
+        { ...options, returning: "ids" }
+      );
+      moved += done.length;
+    });
     return moved;
   }
 
@@ -200,6 +276,7 @@ export function createVaultKeys({ resources, keeper, localKeeper, env, systemCon
     open,
     seal,
     rewrap,
+    relock,
     reseal,
     inUse: inUse?.name ?? null
   });

@@ -17,13 +17,8 @@ const RING_INSIDE = "outline: 2px solid rgb(var(--v-theme-secondary)); outline-o
 
 describe("keyboard focus in Connect apps and its neighbours", () => {
   const RINGED = [
-    ["MercbotAppsModal.css", ".mb-apps-modal__search input:focus-visible", RING],
-    ["MercbotAppsModalDetail.css", ".mb-detail__account-input:focus-visible", RING],
-    ["MercbotAppsModalDetail.css", ".mb-field input:focus-visible", RING],
-    ["MercbotAppsModalDetail.css", ".mb-field textarea:focus-visible", RING],
     ["MercbotAppsModalDetail.css", ".mb-detail__bin:focus-visible", RING],
     ["MercbotCredentials.css", ".mb-credentials__pill:focus-visible", RING],
-    ["MercbotSearchPalette.vue", ".mb-palette__input:focus-visible", RING],
     ["MercbotTeamScreen.vue", ".mb-team__choice:focus-visible", RING],
     ["MercbotPageCard.vue", ".mb-page-card__open:focus-visible", RING_INSIDE],
     ["MercbotDetailsPanel.vue", ".mb-details__resize:focus-visible", RING],

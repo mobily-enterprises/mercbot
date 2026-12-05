@@ -97,7 +97,7 @@ const renameValue = ref("");
 
 async function selectInput() {
   await nextTick();
-  const input = document.querySelector(".mb-inline-name");
+  const input = document.querySelector(".mb-inline-name input");
   input?.focus();
   input?.select();
 }
@@ -291,14 +291,15 @@ const SECTIONS = computed(() => [
         @drop.prevent="dropOnGroup(group)"
       >
         <div v-if="group.kind === 'section'" class="mb-header-wrap">
-          <input
+          <v-text-field
             v-if="renamingSectionId === group.section.id"
             v-model="renameValue"
             class="mb-inline-name mb-inline-name--header"
             aria-label="Section name"
             @keydown="onRenameKeydown"
             @blur="commitRename"
-          >
+            variant="outlined" density="compact" hide-details
+          />
           <button
             v-else
             type="button"

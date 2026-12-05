@@ -391,7 +391,9 @@ Try again. Its rules and
   table `vault_home_keys`), stored only locked by a key keeper: a copy's (`mercbot.vault-keeper`, contract `VaultKeeper`
   in `types.js`) or Mercbot's own under `MERCBOT_VAULT_KEY` (`localKeeper.js`); a keeper that fails is 503
   `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
-  and moves keys to the keeper in use. The bots get the home's logins opened (`openLogins`), the values to blank out of
+  and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated
+  (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, and leaving (and logging) a row it can't open; each search reads
+  only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), the values to blank out of
   replies (`openSecrets`, bots `vaultLogins.js`), and the secure form's login sealed by `saveLogin`.
   - **Import from a CSV file** (`MercbotVaultImport.vue`, `vaultImport.js`): the file
     (at most 10 MB and 5,000 rows) is parsed in the browser with csv-parse; its column names

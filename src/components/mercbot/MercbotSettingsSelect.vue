@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from "vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 
 // A settings dropdown: an outlined pill showing the value, opening a list with a tick
 // on the current one. Searchable lists (language, timezone) get a field on top. Options are
@@ -97,8 +98,7 @@ function onKeydown(event) {
     </template>
     <div class="mb-select__menu" :style="{ width: `${width}px` }">
       <div v-if="searchable" class="mb-select__search">
-        <v-icon icon="$search" size="14" />
-        <input
+        <v-text-field
           ref="field"
           v-model="query"
           role="combobox"
@@ -108,12 +108,17 @@ function onKeydown(event) {
           :aria-activedescendant="activeId"
           :aria-label="`Search ${label}`"
           placeholder="Search"
+          prepend-inner-icon="$search"
+          variant="outlined"
+          density="compact"
+          hide-details
           @input="searched"
           @keydown="onKeydown"
         >
-        <button v-if="query" type="button" aria-label="Clear the search" @click="query = ''; searched()">
-          <v-icon icon="$close" size="12" />
-        </button>
+          <template v-if="query" #append-inner>
+            <MercbotIconButton icon="$close" label="Clear the search" tone="bare" size="x-small" @click="query = ''; searched()" />
+          </template>
+        </v-text-field>
       </div>
       <ul
         :id="listId"
@@ -181,40 +186,12 @@ function onKeydown(event) {
 }
 
 .mb-select__search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 10px;
+  padding: 8px;
   border-bottom: 1px solid rgb(var(--v-theme-outline-variant));
-  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 /* The field draws no ring of its own, so its row takes the focus ring, inside the menu, whose edges would clip one set
    off (docs/ui-style.md, section 10). */
-.mb-select__search:focus-within {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: -2px;
-}
-
-.mb-select__search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-}
-
-.mb-select__search button {
-  display: inline-flex;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
 
 .mb-select__list {
   max-height: 300px;

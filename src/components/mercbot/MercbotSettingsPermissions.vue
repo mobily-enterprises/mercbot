@@ -102,14 +102,15 @@ async function remove(rule) {
           </button>
         </div>
         <form v-if="adding === list.behaviour" class="mb-set-row mb-perm__form" @submit.prevent="add" @keydown.esc.stop="adding = ''">
-          <input
+          <v-text-field
             :ref="(element) => (inputs[list.behaviour] = element)"
             v-model="draft"
             class="mb-perm__input"
             :placeholder="list.placeholder"
             :aria-label="`New rule: ${list.title}`"
             maxlength="200"
-          >
+            variant="outlined" density="comfortable" hide-details="auto"
+          />
           <MercbotPill @click="adding = ''">Cancel</MercbotPill>
           <MercbotPill v-pending="saving" type="submit" tone="dark" :disabled="!draft.trim()">Add</MercbotPill>
         </form>
@@ -193,24 +194,6 @@ async function remove(rule) {
 .mb-perm__input {
   flex: 1;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.mb-perm__input:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-.mb-perm__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-perm__empty {

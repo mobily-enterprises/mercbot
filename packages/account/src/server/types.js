@@ -133,11 +133,16 @@
  * A keeper of each home's own Vault key (D-264): it locks a home's 32-byte key into text the account stores, and unlocks
  * it again; the key never leaves this server otherwise. Mercbot's own keeper locks under MERCBOT_VAULT_KEY
  * (localKeeper.js); a copy built on Mercbot may provide another (`mercbot.vault-keeper`). `name` is stored with each
- * locked key, so a key keeps opening with the keeper that locked it until the upkeep moves it. A failure throws.
+ * locked key, so a key keeps opening with the keeper that locked it until the upkeep moves it. A keeper whose own key
+ * is rotated keeps opening locks made under its older versions; `currentPrefix` is how its newest locks start, and
+ * `relock` locks a key again under the newest version without handing it out (the upkeep does this to every lock that
+ * doesn't start with the prefix). A failure throws.
  * @typedef {{
  *   name: string,
  *   lock: (homeId: string, key: Buffer) => Promise<string>,
- *   unlock: (homeId: string, locked: string) => Promise<Buffer>
+ *   unlock: (homeId: string, locked: string) => Promise<Buffer>,
+ *   currentPrefix: () => Promise<string>,
+ *   relock: (homeId: string, locked: string) => Promise<string>
  * }} VaultKeeper
  */
 

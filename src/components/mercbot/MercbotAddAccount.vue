@@ -27,18 +27,18 @@ function submit() {
 
 <template>
   <form class="mb-add-account" @submit.prevent="submit">
-    <label class="mb-add-account__field">
-      <span class="mb-add-account__name">Label (optional)</span>
-      <input
-        v-model="label"
-        class="mb-add-account__input"
-        aria-label="Label for the new account (optional)"
-        placeholder="e.g. Work"
-        maxlength="80"
-        autofocus
-        @keydown.esc.stop.prevent="emit('cancel')"
-      >
-    </label>
+    <v-text-field
+      v-model="label"
+      label="Label (optional)"
+      class="mb-add-account__input"
+      aria-label="Label for the new account (optional)"
+      placeholder="e.g. Work"
+      maxlength="80"
+      autofocus
+      persistent-placeholder
+      variant="outlined" density="comfortable" hide-details="auto"
+      @keydown.esc.stop.prevent="emit('cancel')"
+    />
     <p class="mb-add-account__shared">{{ shared }}</p>
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
@@ -57,35 +57,8 @@ function submit() {
   text-align: left;
 }
 
-.mb-add-account__field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-
-.mb-add-account__name {
-  min-width: 110px;
-  font-size: 13px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
 .mb-add-account__input {
-  flex: 1;
-  min-width: 160px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 14px;
-}
-
-.mb-add-account__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  flex: none;
 }
 
 .mb-add-account__shared {

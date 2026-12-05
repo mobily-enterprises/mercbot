@@ -115,13 +115,15 @@ function add() {
         <ul class="mb-plan__bots">
           <li v-for="bot in group.bots" :key="bot.key" class="mb-plan__bot" :class="{ 'mb-plan__bot--in': bot.inHome }">
             <label class="mb-plan__pick">
-              <input
-                type="checkbox"
-                :checked="ticked(bot)"
+              <v-checkbox-btn
+                :model-value="ticked(bot)"
                 :disabled="bot.inHome || busy"
                 :aria-label="bot.inHome ? `${bot.name}, ${bot.archivedInHome ? 'archived' : 'already'} in this home` : `Add ${bot.name}`"
-                @change="tick(bot.key)"
-              >
+                color="secondary"
+                density="compact"
+                class="mb-pick__box"
+                @update:model-value="tick(bot.key)"
+              />
               <MercbotAvatar :bot="{ id: `plan-${bot.key}`, name: bot.name, color: bot.color, shape: bot.shape }" :size="40" still />
               <span class="mb-plan__text">
                 <span class="mb-plan__head">
@@ -146,7 +148,7 @@ function add() {
                 </div>
                 <TemplateContents v-else-if="viewing[bot.key]" :template="viewing[bot.key]" all />
                 <label v-if="appOf(apps, bot) && ticked(bot)" class="mb-plan__app">
-                  <input type="checkbox" :checked="!withoutApp.has(bot.key)" :disabled="busy" @change="tickApp(bot.key)">
+                  <v-checkbox-btn :model-value="!withoutApp.has(bot.key)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.key)" />
                   <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
                 </label>
               </template>
@@ -198,8 +200,7 @@ function add() {
       </p>
 
       <form class="mb-plan__change" @submit.prevent="change">
-        <label for="mb-plan-change">Not quite right?</label>
-        <input id="mb-plan-change" v-model="changeWords" maxlength="600" placeholder="Tell Mercbot what to change…" :disabled="asking || busy">
+        <v-text-field id="mb-plan-change" v-model="changeWords" label="Not quite right?" maxlength="600" placeholder="Tell Mercbot what to change…" persistent-placeholder :disabled="asking || busy" variant="outlined" density="comfortable" hide-details="auto" />
         <MercbotPill v-pending="asking" type="submit" :disabled="!changeWords.trim() || busy">{{ asking ? "Changing…" : "Change" }}</MercbotPill>
       </form>
     </div>
@@ -265,11 +266,8 @@ function add() {
   cursor: pointer;
 }
 
-.mb-plan__pick input,
-.mb-plan__app input {
+.mb-pick__box {
   flex: none;
-  margin: 0;
-  accent-color: rgb(var(--v-theme-secondary));
 }
 
 .mb-plan__bot--in .mb-plan__pick {
@@ -347,8 +345,7 @@ function add() {
   cursor: pointer;
 }
 
-.mb-plan__link:focus-visible,
-.mb-plan__change input:focus-visible {
+.mb-plan__link:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
@@ -372,15 +369,9 @@ function add() {
   font-size: 13px;
 }
 
-.mb-plan__change input {
+.mb-plan__change > .v-input {
   flex: 1 1 200px;
   min-width: 0;
-  padding: 6px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  color: inherit;
 }
 
 @media (max-width: 599px) {

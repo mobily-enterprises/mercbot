@@ -129,6 +129,7 @@ function openVault() {
   padding: 12px 16px;
   border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 12px;
+  background: rgb(var(--v-theme-surface));
 }
 
 .mb-vault-card__head {

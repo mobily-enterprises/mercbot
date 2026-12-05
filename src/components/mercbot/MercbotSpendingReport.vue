@@ -78,8 +78,8 @@ defineExpose({ load });
     <div class="mb-set-card mb-report" data-testid="spending" :aria-busy="loading">
       <div class="mb-set-row mb-report__range">
         <template v-if="period === 'custom'">
-          <label class="mb-report__day">From <input v-model="custom.from" type="date" :max="custom.to || undefined" aria-label="First day"></label>
-          <label class="mb-report__day">to <input v-model="custom.to" type="date" :min="custom.from || undefined" aria-label="Last day"></label>
+          <v-text-field v-model="custom.from" class="mb-report__day" label="From" type="date" :max="custom.to || undefined" aria-label="First day" variant="outlined" density="compact" hide-details />
+          <v-text-field v-model="custom.to" class="mb-report__day" label="To" type="date" :min="custom.from || undefined" aria-label="Last day" variant="outlined" density="compact" hide-details />
         </template>
         <template v-else>
           <button type="button" class="mb-report__step" aria-label="Earlier" :disabled="atEarliest" @click="step(-1)"><v-icon icon="$chevronLeft" size="18" /></button>
@@ -191,24 +191,9 @@ defineExpose({ load });
 }
 
 .mb-report__day {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  flex: 0 1 170px;
 }
 
-.mb-report__day input {
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  color-scheme: light dark;
-}
-
-.mb-report__day input:focus-visible,
 .mb-report__step:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;

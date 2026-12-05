@@ -22,10 +22,10 @@ const sameSite = (a, b) => {
   return a === b || (Boolean(site) && site === registered(b));
 };
 
-/** The home's logins opened by the account (D-264), or none while this server keeps no Vault. */
-async function openedLogins(account, options) {
+/** What the account opened (D-264), or nothing while this server keeps no Vault. */
+async function unlessNoVault(opening) {
   try {
-    return await account.openLogins(options);
+    return await opening;
   } catch (error) {
     if (error?.code === "account_vault_unavailable") return [];
     throw error;
@@ -33,15 +33,23 @@ async function openedLogins(account, options) {
 }
 
 /**
+ * The home's logins that mention a site's domain, opened by the account, or none while this server keeps no Vault. The
+ * database narrows them to the domain's text; which of them is the same site is the Public Suffix List's answer
+ * (sameSite), which it can't give.
+ */
+const openedLogins = (account, site, options) => unlessNoVault(account.openLogins(registered(site) || site, options));
+
+/**
  * The person's saved login for a site, with its password, or null. The person is the call's.
- * @param {{ openLogins: (options: object) => Promise<Array<{ id: string, label: string, website: string, username: string, password: string }>> }} account
+ * @param {{ openLogins: (site: string, options: object) => Promise<Array<{ id: string, label: string, website: string, username: string, password: string }>> }} account
  *   the account capability, which opens the home's logins
  * @param {string} site
  * @param {object} options the call's options
  */
 export async function savedLogin(account, site, options) {
   const wanted = siteOf(site);
-  const login = (await openedLogins(account, options)).find((entry) => sameSite(siteOf(entry.website), wanted));
+  if (!wanted) return null;
+  const login = (await openedLogins(account, wanted, options)).find((entry) => sameSite(siteOf(entry.website), wanted));
   if (!login) return null;
   return { id: login.id, label: login.label, username: login.username, password: login.password };
 }
@@ -70,10 +78,5 @@ export async function saveLogin(account, site, username, password, options) {
  * @param {object} options the call's options
  */
 export async function vaultPasswords(account, options) {
-  try {
-    return await account.openSecrets(options);
-  } catch (error) {
-    if (error?.code === "account_vault_unavailable") return [];
-    throw error;
-  }
+  return unlessNoVault(account.openSecrets(options));
 }

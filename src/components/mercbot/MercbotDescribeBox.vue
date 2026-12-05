@@ -33,7 +33,7 @@ defineExpose({ focus: () => box.value?.focus() });
   <form class="mb-describe" @submit.prevent="suggest">
     <label class="mb-describe__label" for="mb-describe-words">Describe what you need</label>
     <p v-if="question" class="mb-describe__question" role="status">{{ question }}</p>
-    <textarea
+    <v-textarea
       id="mb-describe-words"
       ref="box"
       v-model="words"
@@ -43,6 +43,7 @@ defineExpose({ focus: () => box.value?.focus() });
       :placeholder="placeholder"
       :disabled="busy"
       @keydown.enter.exact.prevent="suggest"
+      auto-grow variant="outlined" density="comfortable" hide-details="auto"
     />
     <div class="mb-describe__foot">
       <span class="mb-describe__hint">Mercbot picks bots from its library and writes new ones where nothing fits. You check them before any is added.</span>
@@ -75,21 +76,6 @@ defineExpose({ focus: () => box.value?.focus() });
 
 .mb-describe__box {
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  color: inherit;
-  resize: vertical;
-}
-
-.mb-describe__box:focus-visible {
-  border-color: rgb(var(--v-theme-outline));
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-describe__foot {

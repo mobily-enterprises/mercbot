@@ -8,7 +8,7 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 
-// What the Vault's and Connect apps' tables may hold (D-17, D-31), kept by the database as well as by the code that
+// What the Vault's and Connect apps' tables may hold (D-17, D-31, D-264), kept by the database as well as by the code that
 // writes them: a row the code would never write is refused there too.
 
 /** A home of its own with its owner, both gone when the test ends. */
@@ -47,6 +47,23 @@ test("the Vault keeps only logins, cards, secrets and contact info: another kind
   });
   assert.equal(await refusedBy(knex, "vault_items", { workspace_id: homeId, kind: "note", label: "x" }), "ck_vault_items_kind");
   assert.equal(await refusedBy(knex, "vault_items", { workspace_id: homeId, kind: "contact", label: "Kim" }), null, "contact info is kept");
+});
+
+test("a home keeps one Vault key, with the keeper that locked it and the locked key: another row is refused by the database", async (context) => {
+  // No person sends these: the Vault writes a home's key itself (vaultKeys.js), so a refusal here is a bug's.
+  const { knex, homeId } = await setup(context);
+  const key = { workspace_id: homeId, keeper: "local", locked_key: "local:v1:x" };
+  assert.equal(await refusedBy(knex, "vault_home_keys", key), null);
+  assert.equal(await refusedBy(knex, "vault_home_keys", { ...key, locked_key: "local:v1:y" }), "vault_home_keys_workspace_unique");
+  const missing = async (column) => (await knex("vault_home_keys").insert({ ...key, [column]: null }).then(() => null, (refusal) => refusal))?.column;
+  assert.deepEqual([await missing("keeper"), await missing("locked_key")], ["keeper", "locked_key"]);
+});
+
+test("a home's Vault key goes with its home", async (context) => {
+  const { knex, homeId } = await setup(context);
+  await knex("vault_home_keys").insert({ workspace_id: homeId, keeper: "local", locked_key: "local:v1:x" });
+  await knex("workspaces").where({ id: homeId }).del();
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("id"), []);
 });
 
 test("a connected account's status and sign-in state are ones Connect apps knows: any other is refused by the database", async (context) => {

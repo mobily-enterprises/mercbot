@@ -6,6 +6,7 @@ import { createAccountService } from "../../packages/account/src/server/accountS
 import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
 import { seal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
+import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
@@ -18,30 +19,53 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 const MANAGES = ["workspace.settings.update"];
 
-/** A keeper of its own, as a copy's would be: AES-GCM under its own key, the home bound in; it counts its calls. */
+/**
+ * A keeper of its own, as a copy's would be: AES-GCM under its own key, the home bound in, each locked key naming the
+ * version of the keeper's key that locked it (`<name>:v<n>:`). `rotate()` makes a new version and keeps the old ones,
+ * as a key service does. It counts its calls.
+ */
 function standInKeeper(name, { fail = false } = {}) {
-  const own = randomBytes(32);
-  const calls = { lock: 0, unlock: 0 };
+  const versions = [randomBytes(32)];
+  const calls = { lock: 0, unlock: 0, relock: 0 };
+  const prefix = (version) => `${name}:v${version}:`;
+  function seal(homeId, key) {
+    const version = versions.length;
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", versions[version - 1], iv);
+    cipher.setAAD(Buffer.from(homeId));
+    const data = Buffer.concat([cipher.update(key), cipher.final()]);
+    return prefix(version) + Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
+  }
+  function open(homeId, locked) {
+    const [, version, body] = /^[^:]+:v(\d+):(.*)$/u.exec(locked);
+    const bytes = Buffer.from(body, "base64");
+    const decipher = createDecipheriv("aes-256-gcm", versions[Number(version) - 1], bytes.subarray(0, 12));
+    decipher.setAAD(Buffer.from(homeId));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
+  }
   return {
     name,
     calls,
+    rotate() {
+      versions.push(randomBytes(32));
+    },
+    async currentPrefix() {
+      return prefix(versions.length);
+    },
     async lock(homeId, key) {
       calls.lock += 1;
       if (fail) throw new Error("connection refused");
-      const iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", own, iv);
-      cipher.setAAD(Buffer.from(homeId));
-      const data = Buffer.concat([cipher.update(key), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
+      return seal(homeId, key);
     },
     async unlock(homeId, locked) {
       calls.unlock += 1;
       if (fail) throw new Error("connection refused");
-      const bytes = Buffer.from(locked, "base64");
-      const decipher = createDecipheriv("aes-256-gcm", own, bytes.subarray(0, 12));
-      decipher.setAAD(Buffer.from(homeId));
-      decipher.setAuthTag(bytes.subarray(12, 28));
-      return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
+      return open(homeId, locked);
+    },
+    async relock(homeId, locked) {
+      calls.relock += 1;
+      return seal(homeId, open(homeId, locked));
     }
   };
 }
@@ -67,7 +91,18 @@ async function setup(context) {
     const vaultKeys = createVaultKeys({ resources, keeper, localKeeper: createLocalKeeper(env), env, systemContext });
     return { vaultKeys, account: createAccountService({ resources, env, copyRunners: null, vaultKeys }) };
   };
-  return { knex, env, homeId, build, owner: memberOptions({ userId: String(owner.id), homeId, role: "owner", permissions: MANAGES }) };
+  return { knex, cleanup, env, homeId, build, owner: memberOptions({ userId: String(owner.id), homeId, role: "owner", permissions: MANAGES }) };
+}
+
+/** What the code under test warns, kept off the run's output and answered, until the test ends. */
+function caughtWarnings(context) {
+  const logged = [];
+  const warn = console.warn;
+  console.warn = (...args) => logged.push(args.join(" "));
+  context.after(() => {
+    console.warn = warn;
+  });
+  return logged;
 }
 
 const LOGIN = (n) => ({ kind: "login", data: { website: `site-${n}.example`, username: "hana", password: `Secret-${n}` } });
@@ -83,6 +118,15 @@ test("a home's first sealed value makes its one key, locked by the keeper in use
   assert.deepEqual(keys.map((row) => row.keeper), ["local"]);
   assert.equal((await knex("vault_items").where({ id: item.id }).first("data")).data.secret.v, 2);
   assert.deepEqual((await account.revealVaultItem(item.id, owner)).values, { password: "Secret-1", notes: "" });
+});
+
+test("a deleted home's Vault key goes with it", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  await build().account.addVaultItem(LOGIN(1), owner);
+  const keysOf = () => knex("vault_home_keys").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n));
+  assert.equal(await keysOf(), 1);
+  await knex("workspaces").where({ id: homeId }).del();
+  assert.equal(await keysOf(), 0);
 });
 
 test("two first saves at once leave the home one key, and both values open with it", async (context) => {
@@ -125,12 +169,7 @@ test("the upkeep moves a home's key from Mercbot's keeper to a copy's, once, and
 
 test("a keeper that can't be reached answers the Vault's 503 and logs its failure without any key", async (context) => {
   const { build, owner } = await setup(context);
-  const logged = [];
-  const warn = console.warn;
-  console.warn = (...args) => logged.push(args.join(" "));
-  context.after(() => {
-    console.warn = warn;
-  });
+  const logged = caughtWarnings(context);
   const { account } = build(standInKeeper("copy", { fail: true }));
   await assert.rejects(account.addVaultItem(LOGIN(1), owner), {
     statusCode: 503,
@@ -157,4 +196,263 @@ test("opening a home's values asks its keeper once, for 5 items as for 500", asy
   };
   assert.deepEqual(await unlocks(5), [5, 1]);
   assert.deepEqual(await unlocks(500), [505, 1]);
+});
+
+test("an old value that won't open is left as it is, and the values after it are still sealed again", async (context) => {
+  const { knex, env, homeId, build, owner } = await setup(context);
+  const insert = async (label, key) => String((await knex("vault_items").insert({
+    workspace_id: homeId, kind: "login", label, data: { website: label, username: "hana", secret: seal({ password: label, notes: "" }, key) }
+  }).returning("id"))[0].id);
+  const broken = await insert("broken.example", randomBytes(32));
+  const good = await insert("good.example", Buffer.from(env.MERCBOT_VAULT_KEY, "base64"));
+  const logged = caughtWarnings(context);
+  const { vaultKeys, account } = build();
+  assert.equal(await vaultKeys.reseal(), 1);
+  assert.equal((await knex("vault_items").where({ id: good }).first("data")).data.secret.v, 2);
+  assert.equal((await knex("vault_items").where({ id: broken }).first("data")).data.secret.v, 1);
+  assert.deepEqual(logged, [`A Vault value (item ${broken}) sealed before home keys doesn't open with MERCBOT_VAULT_KEY; it's left as it is.`]);
+  assert.equal((await account.revealVaultItem(good, owner)).values.password, "good.example");
+});
+
+test("a key the keeper in use locks into one that doesn't open back to it stays with Mercbot's keeper, and values keep opening", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const { item } = await build().account.addVaultItem(LOGIN(1), owner);
+  const keeper = standInKeeper("copy");
+  const lock = keeper.lock;
+  // A lock in the right form that opens to another key: stored, it would lose the home's key and every value under it.
+  keeper.lock = (home) => lock(home, randomBytes(32));
+  const logged = caughtWarnings(context);
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.rewrap(), 0);
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("keeper"), ["local"]);
+  assert.deepEqual(logged, ["The vault's key keeper failed to lock a home's key: its lock didn't open back to the key"]);
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+});
+
+test("a home key its keeper can't unlock is left as it is, and the keys after it still move", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  const { item } = await build().account.addVaultItem(LOGIN(1), owner);
+  // Another home whose stored key the built-in keeper can't open (locked under another MERCBOT_VAULT_KEY), first in order.
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const ownerId = (await knex("workspaces").where({ id: homeId }).first("owner_user_id")).owner_user_id;
+  const [other] = await knex("workspaces").insert({ slug: `vhk-o-${stamp}`, name: `Other ${stamp}`, owner_user_id: ownerId, is_personal: false }).returning("id");
+  cleanup.after(() => knex("workspaces").where({ id: other.id }).del());
+  const foreign = await createLocalKeeper({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }).lock(String(other.id), randomBytes(32));
+  await knex("vault_home_keys").where({ workspace_id: homeId }).update({ id: knex.raw("id + 1000000") });
+  await knex("vault_home_keys").insert({ workspace_id: other.id, keeper: "local", locked_key: foreign });
+  caughtWarnings(context);
+  const keeper = standInKeeper("copy");
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.rewrap(), 1);
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("keeper"), ["copy"]);
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: other.id }).pluck("keeper"), ["local"]);
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+});
+
+test("after the keeper's own key is rotated, the upkeep locks each home key again under the newest version, once", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const keeper = standInKeeper("copy");
+  const { item } = await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  assert.match(await knex("vault_home_keys").where({ workspace_id: homeId }).first("locked_key").then((row) => row.locked_key), /^copy:v1:/u);
+  keeper.rotate();
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.relock(), 1);
+  assert.match(await knex("vault_home_keys").where({ workspace_id: homeId }).first("locked_key").then((row) => row.locked_key), /^copy:v2:/u);
+  assert.equal(await vaultKeys.relock(), 0, "a second upkeep finds nothing to lock again");
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+});
+
+/**
+ * How many of a table's rows the database read for the upkeep's searches of it while `work` ran: each select is run
+ * again under EXPLAIN ANALYZE once `work` is done (the rows it returned and those it read and left out), with the table
+ * analyzed first, as autovacuum would have.
+ */
+async function rowsRead(knex, table, work) {
+  await knex.raw("analyze ??", [table]);
+  const selects = [];
+  const seen = (query) => {
+    if (query.sql.startsWith("select") && query.sql.includes(`from "${table}"`)) selects.push(query);
+  };
+  knex.on("query", seen);
+  try {
+    await work();
+  } finally {
+    knex.off("query", seen);
+  }
+  let read = 0;
+  const walk = (node) => {
+    if (node["Relation Name"] === table) read += node["Actual Rows"] * node["Actual Loops"] + (node["Rows Removed by Filter"] || 0);
+    for (const child of node.Plans || []) walk(child);
+  };
+  for (const query of selects) {
+    const result = await knex.raw(`explain (analyze, format json) ${query.sql.replace(/\$\d+/gu, "?")}`, query.bindings || []);
+    walk(result.rows[0]["QUERY PLAN"][0].Plan);
+  }
+  return { selects: selects.length, read };
+}
+
+/** `count` more homes with a key `keeper` locked (under its first version); gone with the test. */
+async function homesWithKeys(knex, cleanup, homeId, count, keeper = "copy") {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const ownerId = (await knex("workspaces").where({ id: homeId }).first("owner_user_id")).owner_user_id;
+  await knex.raw(
+    "insert into workspaces (slug, name, owner_user_id, is_personal) select ? || g, ? || g, ?, false from generate_series(1, ?) g",
+    [`vhk-m-${stamp}-`, `More ${stamp} `, ownerId, count]
+  );
+  cleanup.after(() => knex("workspaces").where("slug", "like", `vhk-m-${stamp}-%`).del());
+  await knex.raw(
+    "insert into vault_home_keys (workspace_id, keeper, locked_key) select id, ?, ? || md5(id::text) from workspaces where slug like ?",
+    [keeper, `${keeper}:v1:`, `vhk-m-${stamp}-%`]
+  );
+}
+
+test("the upkeep's search for values sealed before home keys reads no more at 2,000 items than at 50", async (context) => {
+  const { knex, homeId, build } = await setup(context);
+  const { vaultKeys } = build();
+  const sealed = { v: 2, iv: "aXY=", tag: "dGFn", data: "ZGF0YQ==" };
+  const add = (count) => knex.raw(
+    "insert into vault_items (workspace_id, kind, label, data) select ?, 'secret', 'Key ' || g, jsonb_build_object('name', 'Key ' || g, 'secret', ?::jsonb) from generate_series(1, ?) g",
+    [homeId, JSON.stringify(sealed), count]
+  );
+  await add(50);
+  const few = await rowsRead(knex, "vault_items", () => vaultKeys.reseal());
+  await add(1950);
+  const many = await rowsRead(knex, "vault_items", () => vaultKeys.reseal());
+  assert.equal(many.selects, 1);
+  assert.ok(many.read <= few.read, `read ${many.read} items at 2,000, ${few.read} at 50`);
+});
+
+test("the upkeep's search for keys to move to the keeper in use reads no more at 2,000 homes than at 50", async (context) => {
+  const { knex, cleanup, homeId, build } = await setup(context);
+  const { vaultKeys } = build(standInKeeper("copy"));
+  await homesWithKeys(knex, cleanup, homeId, 50);
+  const few = await rowsRead(knex, "vault_home_keys", () => vaultKeys.rewrap());
+  await homesWithKeys(knex, cleanup, homeId, 1950);
+  const many = await rowsRead(knex, "vault_home_keys", () => vaultKeys.rewrap());
+  assert.equal(many.selects, 1);
+  assert.ok(many.read <= few.read, `read ${many.read} keys at 2,000 homes, ${few.read} at 50`);
+});
+
+test("with Mercbot's own keeper in use, the upkeep has no keys to move and reads none", async (context) => {
+  const { knex, cleanup, homeId, build } = await setup(context);
+  await homesWithKeys(knex, cleanup, homeId, 50);
+  const { vaultKeys } = build();
+  assert.deepEqual(await rowsRead(knex, "vault_home_keys", () => vaultKeys.rewrap()), { selects: 0, read: 0 });
+});
+
+test("once every key is locked under the keeper's newest version, the upkeep reads the keys again only after a rotation", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  const keeper = standInKeeper("copy");
+  await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  await homesWithKeys(knex, cleanup, homeId, 50);
+  const { vaultKeys } = build(keeper);
+  assert.equal((await rowsRead(knex, "vault_home_keys", () => vaultKeys.relock())).selects, 1);
+  assert.deepEqual(await rowsRead(knex, "vault_home_keys", () => vaultKeys.relock()), { selects: 0, read: 0 });
+  keeper.rotate();
+  assert.equal(await vaultKeys.relock(), 1, "the home's real key, locked again under the new version");
+});
+
+test("a key the keeper couldn't lock again is tried again at the next upkeep", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const keeper = standInKeeper("copy");
+  await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  keeper.rotate();
+  const relock = keeper.relock;
+  keeper.relock = async () => {
+    keeper.relock = relock;
+    throw new Error("connection refused");
+  };
+  caughtWarnings(context);
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.relock(), 0);
+  assert.equal(await vaultKeys.relock(), 1);
+  assert.match(await knex("vault_home_keys").where({ workspace_id: homeId }).first("locked_key").then((row) => row.locked_key), /^copy:v2:/u);
+});
+
+test("a bot signing in to a site gets back only the logins that mention it, at 5 other logins as at 500", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const { account, vaultKeys } = build();
+  await account.addVaultItem({ kind: "login", data: { website: "https://accounts.example.com/login", username: "hana", password: "Mine-1" } }, owner);
+  const others = async (from, count) => {
+    const rows = [];
+    for (let n = from; n < from + count; n += 1) {
+      rows.push({ workspace_id: homeId, kind: "login", label: `site-${n}.test`, data: { website: `site-${n}.test`, username: "hana", secret: await vaultKeys.seal({ password: `Other-${n}`, notes: "" }, owner) } });
+    }
+    await knex("vault_items").insert(rows);
+  };
+  const returned = async () => {
+    let rows = 0;
+    const seen = (response, query) => {
+      if (query.sql.startsWith("select") && query.sql.includes('from "vault_items"')) rows += response.rows?.length ?? response.length ?? 0;
+    };
+    knex.on("query-response", seen);
+    try {
+      const login = await savedLogin(account, "mail.example.com", owner);
+      return [login?.password, rows];
+    } finally {
+      knex.off("query-response", seen);
+    }
+  };
+  await others(0, 5);
+  assert.deepEqual(await returned(), ["Mine-1", 1]);
+  await others(5, 495);
+  assert.deepEqual(await returned(), ["Mine-1", 1]);
+});
+
+test("an upkeep stopped at its cap goes on from there next time, so 2,000 keys nobody opens never hide the ones after them", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  const { item } = await build().account.addVaultItem(LOGIN(1), owner);
+  // The home's own key last in order, after 2,000 keys Mercbot's keeper can't open (locked under another key).
+  await knex("vault_home_keys").where({ workspace_id: homeId }).update({ id: knex.raw("id + 10000000") });
+  await homesWithKeys(knex, cleanup, homeId, 2000, "local");
+  caughtWarnings(context);
+  const keeper = standInKeeper("copy");
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.rewrap(), 0, "the first upkeep reads its 2,000 rows and stops");
+  assert.equal(await vaultKeys.rewrap(), 1, "the next goes on after them");
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("keeper"), ["copy"]);
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+});
+
+test("a keeper's answer that isn't a lock is never stored: a first save is refused, and a re-lock leaves the key as it was", async (context) => {
+  const { knex, homeId, build, owner } = await setup(context);
+  const logged = caughtWarnings(context);
+  const keeper = standInKeeper("copy");
+  const lock = keeper.lock;
+  keeper.lock = async () => "";
+  await assert.rejects(build(keeper).account.addVaultItem(LOGIN(1), owner), { statusCode: 503, code: "account_vault_keeper_missing" });
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("id"), [], "no key stored that nothing can open");
+  keeper.lock = lock;
+  const { item } = await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  const before = await knex("vault_home_keys").where({ workspace_id: homeId }).first("locked_key").then((row) => row.locked_key);
+  keeper.rotate();
+  keeper.relock = async () => "";
+  assert.equal(await build(keeper).vaultKeys.relock(), 0);
+  assert.equal(await knex("vault_home_keys").where({ workspace_id: homeId }).first("locked_key").then((row) => row.locked_key), before);
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+  assert.deepEqual(logged, [
+    "The vault's key keeper failed to lock a home's key: it answered without a locked key",
+    "The vault's key keeper failed to lock a home's key again: it answered without a locked key"
+  ]);
+});
+
+test("a bot signing in gets only its own home's login for a site, never another home's for the same site", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  const { account, vaultKeys } = build();
+  // A login for one site in each of two homes (the same person owns both), stored straight in the table.
+  const store = async (home, options, password) => knex("vault_items").insert({
+    workspace_id: home, kind: "login", label: "shop.example",
+    data: { website: "shop.example", username: password, secret: await vaultKeys.seal({ password, notes: "" }, options) }
+  });
+  await store(homeId, owner, "Mine-1");
+  const ownerId = (await knex("workspaces").where({ id: homeId }).first("owner_user_id")).owner_user_id;
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const [other] = await knex("workspaces").insert({ slug: `vhk-x-${stamp}`, name: `Other ${stamp}`, owner_user_id: ownerId, is_personal: false }).returning("id");
+  cleanup.after(() => knex("workspaces").where({ id: other.id }).del());
+  await knex("workspace_memberships").insert({ workspace_id: other.id, user_id: ownerId, role_sid: "owner", status: "active" });
+  const otherOwner = memberOptions({ userId: String(ownerId), homeId: String(other.id), role: "owner", permissions: MANAGES });
+  await store(other.id, otherOwner, "Theirs-1");
+  const logins = await account.openLogins("shop.example", owner);
+  assert.deepEqual(logins.map((login) => login.password), ["Mine-1"]);
+  assert.equal((await savedLogin(account, "shop.example", otherOwner)).password, "Theirs-1");
 });

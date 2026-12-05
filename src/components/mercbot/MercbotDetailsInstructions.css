@@ -159,29 +159,7 @@
 }
 
 .mb-instructions__box {
-  display: block;
   width: 100%;
-  min-height: 160px;
-  padding: 8px 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface));
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-  resize: vertical;
-}
-
-.mb-instructions__box:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-/* Reached by keyboard: the shared focus ring (docs/ui-style.md, section 10). */
-.mb-instructions__box:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-instructions__problem {

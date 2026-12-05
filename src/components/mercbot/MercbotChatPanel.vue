@@ -565,8 +565,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
     </div>
 
     <div v-if="findOpen" class="mb-find" role="search">
-      <v-icon icon="$search" size="16" class="mb-find__icon" />
-      <input
+      <v-text-field
         ref="findInput"
         v-model="findQuery"
         class="mb-find__input"
@@ -574,7 +573,8 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         aria-label="Find in chat"
         placeholder="Find in chat"
         @keydown="onFindKeydown"
-      >
+        prepend-inner-icon="$search" variant="outlined" density="compact" hide-details
+      />
       <span class="mb-find__count" aria-live="polite">
         {{ findTotal ? `${findPosition + 1}/${findTotal}` : findQuery ? "0/0" : "" }}
       </span>
@@ -738,6 +738,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
               </v-list-item>
             </v-list>
           </v-menu>
+          <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by the composer's + button -->
           <input ref="fileInput" type="file" multiple hidden @change="filesChosen" @cancel="choosingDone">
           <MercbotCameraDialog v-model="photographing" @photo="addFileList([$event])" />
           <MercbotPlacePicker v-model="addingFromFiles" mode="add" :places="pickerPlaces" :more="morePlaces || Boolean(searchingPlaces)" :exclude="`chat:${chat.id}`" @choose="addPicked" @search="searchPlaces" />
@@ -762,6 +763,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
                 <template v-else>{{ part.text }}</template>
               </template>
             </div>
+            <!-- eslint-disable-next-line vue/no-restricted-syntax -- the chat's composer: its own grown box, drawn over a mirror that highlights mentions (docs/ui-style.md, Composer) -->
             <textarea
               ref="input"
               v-model="draft"
@@ -816,6 +818,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
               </li>
             </ul>
           </div>
+          <!-- eslint-disable-next-line vue/no-restricted-syntax -- the composer's hidden measuring copy, which sizes the composer -->
           <textarea ref="measure" class="mb-composer__measure" rows="1" tabindex="-1" aria-hidden="true" />
           <span class="mb-composer__spacer" />
           <!-- The globe or the lock (plan 8): what this chat's kind means, on hover or focus. -->

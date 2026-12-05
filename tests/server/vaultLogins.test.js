@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
+import { savedLogin, vaultPasswords } from "../../packages/bots/src/server/vaultLogins.js";
 
 // sign_in_with_saved_login's login from the home's Vault (D8, D-17): the one saved for the site the bot names, matched
 // as the site is registered (the Public Suffix List, as sign-in codes are, signInCodes.js), so a name that is only a
@@ -29,4 +29,15 @@ test("another site under a shared suffix finds no saved login", async () => {
   assert.equal(await found("mallory.github.io"), null);
   assert.equal(await found("evil-bank.com"), null);
   assert.equal(await found("192.168.1.2"), null);
+});
+
+test("a server that keeps no Vault gives bots no saved login and no secrets to blank out; any other failure is passed on", async () => {
+  const refusing = (code) => async () => {
+    throw Object.assign(new Error("refused"), { code });
+  };
+  const noVault = { openLogins: refusing("account_vault_unavailable"), openSecrets: refusing("account_vault_unavailable") };
+  assert.deepEqual([await savedLogin(noVault, "bank.com", {}), await vaultPasswords(noVault, {})], [null, []]);
+  const keeperDown = { openLogins: refusing("account_vault_keeper_missing"), openSecrets: refusing("account_vault_keeper_missing") };
+  await assert.rejects(savedLogin(keeperDown, "bank.com", {}), { code: "account_vault_keeper_missing" });
+  await assert.rejects(vaultPasswords(keeperDown, {}), { code: "account_vault_keeper_missing" });
 });

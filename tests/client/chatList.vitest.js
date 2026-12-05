@@ -152,11 +152,12 @@ describe("the chat list", () => {
 
   // ui-style.md section 10: every control the keyboard reaches shows the 2px secondary ring; section 8: rows that slide
   // when they reorder stay still when reduced motion is asked for.
-  it("rings a section heading and the rename box when the keyboard is on them, and slides no rows with reduced motion", () => {
+  // The rename box is Vuetify's field (docs/ui-style.md, section 6), which shows its own focused outline.
+  it("rings a section heading when the keyboard is on it, keeps the rename box's outline, and slides no rows with reduced motion", () => {
     const source = stylesOf("MercbotChatList.css");
     const ring = /([^{}]+)\{\s*outline: 2px solid rgb\(var\(--v-theme-secondary\)\);\s*outline-offset: -2px;\s*\}/gu;
     const ringed = [...source.matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
-    expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible", ".mb-inline-name:focus-visible"]));
+    expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible"]));
     expect(/\.mb-inline-name \{[^}]*outline: none/u.test(source)).toBe(false);
     expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mb-reorder-move \{\s*transition: none;\s*\}\s*\}/u);
   });

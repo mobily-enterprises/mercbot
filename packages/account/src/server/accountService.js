@@ -28,7 +28,7 @@ const REVEALED = Object.freeze({
 });
 
 /** The answer for an item that isn't in the home's Vault (any more). */
-const itemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
+export const vaultItemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
 /** The service's own home keys run no upkeep: AccountFeature's do, with its system context. */
 function upkeepElsewhere() {
@@ -43,6 +43,8 @@ const VAULT_PAGE = 50;
 /** The Vault's filters beyond its table's own search fields: the page after an id, and the words searched for. */
 export const VAULT_SEARCH = Object.freeze({
   before: Object.freeze({ type: "id", actualField: "id", filterOperator: "<" }),
+  // The items after an id, for the upkeep that walks forward through them (vaultKeys.js reseal).
+  idAfter: Object.freeze({ type: "id", actualField: "id", filterOperator: ">" }),
   // Items of any of these kinds (a bot's reply is kept clear of logins' and secrets' values, D-263).
   kinds: Object.freeze({ type: "array", actualField: "kind", filterOperator: "in" }),
   // Items whose hidden values were sealed before home keys (`v: 1`, D-264), which the upkeep seals again.
@@ -175,19 +177,22 @@ export function createAccountService({
     return { ...answer, counts };
   }
 
+  /** An item's record in the home, or null for an id that isn't one of the home's items. */
+  async function recordIn(itemId, options) {
+    const id = String(itemId ?? "");
+    return /^\d+$/u.test(id) ? vaultItems.get(id, {}, { ...inHome(options), missing: "skip" }) : null;
+  }
+
   /** One item of the home's Vault as the Vault shows it (a chat's Vault card, D-263), or null. */
   async function vaultItem(itemId, options) {
-    const id = String(itemId ?? "");
-    if (!/^\d+$/u.test(id)) return null;
-    const found = await vaultItems.get(id, {}, { ...inHome(options), missing: "skip" });
+    const found = await recordIn(itemId, options);
     return found ? toItem(found) : null;
   }
 
   /** An item's record in the home, or the 404 that says it's gone. */
   async function recordOf(itemId, options) {
-    const id = String(itemId ?? "");
-    const found = /^\d+$/u.test(id) ? await vaultItems.get(id, {}, { ...inHome(options), missing: "skip" }) : null;
-    if (!found) throw itemMissing();
+    const found = await recordIn(itemId, options);
+    if (!found) throw vaultItemMissing();
     return found;
   }
 
@@ -282,13 +287,18 @@ export function createAccountService({
   }
 
   /**
-   * The home's saved logins (D-17, D8), newest first, each with its password opened, for filling into a chat's computer
-   * (bots vaultLogins.js): the bot itself never sees them.
+   * The home's saved logins whose name or details hold `site` (a domain), newest first, each with its password opened,
+   * for filling into a chat's computer (bots vaultLogins.js, which picks the one for the site): the bot itself never sees
+   * them.
+   * @param {string} site
    * @param {object} options
    * @returns {Promise<Array<{ id: string, label: string, website: string, username: string, password: string }>>}
    */
-  async function openLogins(options) {
-    const records = await vaultItems.queryAll({ filters: { kind: "login" }, sort: ["-id"], fields: ["label", "data"] }, inHome(options));
+  async function openLogins(site, options) {
+    const words = String(site || "").trim().slice(0, 200);
+    if (!words) return [];
+    const filters = { kind: "login", matching: words };
+    const records = await vaultItems.queryAll({ filters, sort: ["-id"], fields: ["label", "data"] }, inHome(options));
     const logins = [];
     for (const record of records) {
       const open = await vaultKeys.open(record.data.secret, options);

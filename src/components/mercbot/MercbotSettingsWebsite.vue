@@ -117,60 +117,36 @@ async function remove() {
     <p class="mb-set-group">Where this home's pages are published</p>
     <fieldset class="mb-set-card mb-site-set__card" :disabled="!canManage || saving">
       <label v-if="canUseFolder || saved?.kind === 'folder'" class="mb-set-row mb-site-set__choice">
-        <input v-model="kind" type="radio" value="folder" :disabled="!canUseFolder">
+        <v-radio v-model="kind" color="link" value="folder" :disabled="!canUseFolder || !canManage || saving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">A folder on this computer</span>
           <span class="mb-set-row__description">A folder a web server already serves. Each page goes in a folder of its own there.</span>
         </span>
       </label>
       <div v-if="kind === 'folder'" class="mb-set-row mb-site-set__form">
-        <label class="mb-site-set__field">
-          <span>Folder</span>
-          <input v-model="folder" placeholder="/var/www/html/pages" autocomplete="off" spellcheck="false">
-        </label>
+        <v-text-field v-model="folder" placeholder="/var/www/html/pages" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Folder" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
       </div>
       <label class="mb-set-row mb-site-set__choice">
-        <input v-model="kind" type="radio" value="s3">
+        <v-radio v-model="kind" color="link" value="s3" :disabled="!canManage || saving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">S3-compatible storage</span>
           <span class="mb-set-row__description">Amazon S3, Cloudflare R2, Backblaze B2, MinIO and the like. Each page goes in a folder of its own in the bucket.</span>
         </span>
       </label>
       <div v-if="kind === 's3'" class="mb-set-row mb-site-set__form">
-        <label class="mb-site-set__field">
-          <span>Endpoint</span>
-          <input v-model="endpoint" placeholder="Empty for Amazon S3" autocomplete="off" spellcheck="false">
-        </label>
+        <v-text-field v-model="endpoint" placeholder="Empty for Amazon S3" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Endpoint" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-site-set__pair">
-          <label class="mb-site-set__field">
-            <span>Bucket</span>
-            <input v-model="bucket" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="mb-site-set__field">
-            <span>Region</span>
-            <input v-model="region" placeholder="us-east-1" autocomplete="off" spellcheck="false">
-          </label>
+          <v-text-field v-model="bucket" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Bucket" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="region" placeholder="us-east-1" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Region" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         </div>
-        <label class="mb-site-set__field">
-          <span>Folder in the bucket (optional)</span>
-          <input v-model="prefix" placeholder="pages" autocomplete="off" spellcheck="false">
-        </label>
+        <v-text-field v-model="prefix" placeholder="pages" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Folder in the bucket (optional)" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-site-set__pair">
-          <label class="mb-site-set__field">
-            <span>Access key</span>
-            <input v-model="accessKeyId" :placeholder="saved?.hasKeys ? 'Saved' : ''" autocomplete="off" spellcheck="false">
-          </label>
-          <label class="mb-site-set__field">
-            <span>Secret</span>
-            <input v-model="secretAccessKey" type="password" :placeholder="saved?.hasKeys ? 'Saved' : ''" autocomplete="new-password">
-          </label>
+          <v-text-field v-model="accessKeyId" :placeholder="saved?.hasKeys ? 'Saved' : ''" autocomplete="off" spellcheck="false" :disabled="!canManage || saving" label="Access key" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="secretAccessKey" type="password" :placeholder="saved?.hasKeys ? 'Saved' : ''" autocomplete="new-password" :disabled="!canManage || saving" label="Secret" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         </div>
       </div>
       <div class="mb-set-row mb-site-set__form">
-        <label class="mb-site-set__field">
-          <span>Its address on the web</span>
-          <input v-model="baseUrl" placeholder="https://example.com/pages/" autocomplete="url" spellcheck="false">
-        </label>
+        <v-text-field v-model="baseUrl" placeholder="https://example.com/pages/" autocomplete="url" spellcheck="false" :disabled="!canManage || saving" label="Its address on the web" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         <span class="mb-site-set__note">Where the web server serves that place. A page goes at this address followed by its name.</span>
       </div>
     </fieldset>
@@ -210,9 +186,9 @@ async function remove() {
   cursor: pointer;
 }
 
-.mb-site-set__choice input {
+/* Vuetify's radio keeps its own size, the choice's words beside it. */
+.mb-site-set__choice > .v-selection-control {
   flex: none;
-  accent-color: rgb(var(--v-theme-link));
 }
 
 .mb-site-set__form {
@@ -228,29 +204,9 @@ async function remove() {
   gap: 10px;
 }
 
-.mb-site-set__field {
-  display: flex;
+.mb-site-set__pair > * {
   flex: 1;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  font-size: 13px;
-}
-
-.mb-site-set__field input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-site-set__field input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-site-set__problem {

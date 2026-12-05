@@ -175,14 +175,14 @@ async function cancelMove() {
     </div>
     <fieldset class="mb-set-card mb-files-set__card" :disabled="!manager || moving">
       <label class="mb-set-row mb-files-set__choice">
-        <input v-model="kind" type="radio" value="mercbot">
+        <v-radio v-model="kind" color="link" value="mercbot" :disabled="!manager || moving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">On Mercbot</span>
           <span class="mb-set-row__description">Mercbot keeps the bots' files for you.</span>
         </span>
       </label>
       <label class="mb-set-row mb-files-set__choice">
-        <input v-model="kind" type="radio" value="drive">
+        <v-radio v-model="kind" color="link" value="drive" :disabled="!manager || moving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">In Google Drive</span>
           <span class="mb-set-row__description">A Google Drive account connected in Connect apps. Mercbot makes one folder there and keeps the bots' files in it.</span>
@@ -202,7 +202,7 @@ async function cancelMove() {
         </p>
       </div>
       <label v-if="webdavOffered || current.kind === 'webdav'" class="mb-set-row mb-files-set__choice">
-        <input v-model="kind" type="radio" value="webdav">
+        <v-radio v-model="kind" color="link" value="webdav" :disabled="!manager || moving" />
         <span class="mb-set-row__text">
           <span class="mb-set-row__label">In the home's own storage</span>
           <span v-if="webdavOffered" class="mb-set-row__description">Nextcloud or any storage with a WebDAV address. The bots' files live there, in a Mercbot folder.</span>
@@ -210,22 +210,13 @@ async function cancelMove() {
         </span>
       </label>
       <div v-if="kind === 'webdav' && webdavOffered" class="mb-set-row mb-files-set__form">
-        <label class="mb-files-set__field">
-          <span>Address</span>
-          <input v-model="url" placeholder="https://cloud.example.com/remote.php/dav/files/you/" autocomplete="url">
-        </label>
+        <v-text-field v-model="url" placeholder="https://cloud.example.com/remote.php/dav/files/you/" autocomplete="url" :disabled="!manager || moving" label="Address" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-files-set__pair">
-          <label class="mb-files-set__field">
-            <span>Username</span>
-            <input v-model="user" autocomplete="username">
-          </label>
-          <label class="mb-files-set__field">
-            <span>Password</span>
-            <input v-model="password" type="password" autocomplete="new-password" :placeholder="current.kind === 'webdav' ? 'Saved' : ''">
-          </label>
+          <v-text-field v-model="user" autocomplete="username" :disabled="!manager || moving" label="Username" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="password" type="password" autocomplete="new-password" :placeholder="current.kind === 'webdav' ? 'Saved' : ''" :disabled="!manager || moving" label="Password" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
         </div>
         <label class="mb-files-set__check">
-          <input v-model="vendor" type="checkbox" true-value="nextcloud" false-value="other"> It's Nextcloud
+          <v-checkbox-btn v-model="vendor" color="link" true-value="nextcloud" false-value="other" :disabled="!manager || moving" /> It's Nextcloud
         </label>
       </div>
     </fieldset>
@@ -283,9 +274,10 @@ async function cancelMove() {
   cursor: pointer;
 }
 
-.mb-files-set__choice input {
+/* Vuetify's radio keeps its own size, the choice's words beside it. */
+.mb-files-set__choice > .v-selection-control,
+.mb-files-set__check > .v-selection-control {
   flex: none;
-  accent-color: rgb(var(--v-theme-link));
 }
 
 .mb-files-set__form {
@@ -301,29 +293,9 @@ async function cancelMove() {
   gap: 10px;
 }
 
-.mb-files-set__field {
-  display: flex;
+.mb-files-set__pair > * {
   flex: 1;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  font-size: 13px;
-}
-
-.mb-files-set__field input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-files-set__field input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-files-set__drive {

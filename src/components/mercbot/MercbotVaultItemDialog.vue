@@ -2,7 +2,9 @@
 import { computed, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { vaultProblem } from "@local/account/shared/vault";
+import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotDialogFrame from "./MercbotDialogFrame.vue";
+import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotVaultPhoto from "./MercbotVaultPhoto.vue";
 import { saidByServer } from "./accountApi.js";
@@ -12,7 +14,8 @@ import { saveVaultItem } from "./vaultSave.js";
 // closes): a new login, card, secret or contact info, or one changed in place (`item`), by the home's owners and admins.
 // Settings → Vault and a chat's Vault card open it. It saves only when its required fields are filled in, by the rules
 // the server checks (shared/vault.js). Changing an item, its hidden fields start empty and are kept when left so: only
-// what's typed replaces them. `submit` saves another way (a Vault card adds through its chat, botCards.js).
+// what's typed replaces them. `submit` saves another way (a Vault card adds through its chat, botCards.js). Its fields are
+// Vuetify's (docs/ui-style.md, section 6); a hidden one's eye button sits inside it, named apart from the field's label.
 const kind = defineModel({ type: String, default: "" });
 
 const props = defineProps({
@@ -101,7 +104,7 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
   <MercbotDialogFrame
     :open="Boolean(kind)"
     :title="title"
-    :width="shownKind === 'contact' ? 520 : 420"
+    :width="shownKind === 'contact' || shownKind === 'card' ? 520 : 420"
     form="mb-item"
     scrim="scrim"
     :opacity="0.5"
@@ -110,45 +113,41 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
   >
     <div class="mb-item__fields">
       <template v-if="shownKind === 'login'">
-        <label class="mb-item__field"><span class="mb-item__name">Website</span>
-          <span class="mb-item__input"><v-icon icon="$key" size="14" /><input v-model="form.website" placeholder="example.com" required></span>
-        </label>
-        <label class="mb-item__field"><span class="mb-item__name">Username or email <span class="mb-item__optional">(optional)</span></span><input v-model="form.username" class="mb-item__plain"></label>
-        <label class="mb-item__field"><span class="mb-item__name">Password</span><input v-model="form.password" class="mb-item__plain" type="password" autocomplete="new-password" :placeholder="keptHint" :required="!editing"></label>
-        <label class="mb-item__field"><span class="mb-item__name">Notes <span class="mb-item__optional">(optional)</span></span><textarea v-model="form.notes" class="mb-item__plain" rows="2" :placeholder="keptHint" /></label>
+        <v-text-field v-model="form.website" label="Website" placeholder="example.com" persistent-placeholder prepend-inner-icon="$key" required variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field v-model="form.username" label="Username or email (optional)" variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field v-model="form.password" label="Password" type="password" autocomplete="new-password" :placeholder="keptHint" :persistent-placeholder="editing" :required="!editing" variant="outlined" density="comfortable" hide-details="auto" />
+        <v-textarea v-model="form.notes" label="Notes (optional)" rows="2" auto-grow :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
         <p class="mb-item__note">Your bots can use this login to sign in for you.</p>
       </template>
 
       <template v-else-if="shownKind === 'secret'">
-        <label class="mb-item__field"><span class="mb-item__name">Name</span><input v-model="form.name" class="mb-item__plain" placeholder="Office Wi-Fi" required></label>
-        <label class="mb-item__field"><span class="mb-item__name">Value</span>
-          <span class="mb-item__input">
-            <input v-model="form.value" :type="showHidden ? 'text' : 'password'" autocomplete="off" :placeholder="keptHint" :required="!editing">
-            <button type="button" class="mb-item__eye" :aria-label="showHidden ? 'Hide the value' : 'Show the value'" @click="showHidden = !showHidden"><v-icon :icon="showHidden ? '$visibilityOff' : '$visibility'" size="14" /></button>
-          </span>
-        </label>
-        <label class="mb-item__field"><span class="mb-item__name">Notes <span class="mb-item__optional">(optional)</span></span><textarea v-model="form.notes" class="mb-item__plain" rows="2" :placeholder="keptHint" /></label>
+        <v-text-field v-model="form.name" label="Name" placeholder="Office Wi-Fi" persistent-placeholder required variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field v-model="form.value" label="Value" :type="showHidden ? 'text' : 'password'" autocomplete="off" :placeholder="keptHint" :persistent-placeholder="editing" :required="!editing" variant="outlined" density="comfortable" hide-details="auto">
+          <template #append-inner>
+            <MercbotIconButton :icon="showHidden ? '$visibilityOff' : '$visibility'" :label="showHidden ? 'Hide the value' : 'Show the value'" tone="bare" size="small" @click="showHidden = !showHidden" />
+          </template>
+        </v-text-field>
+        <v-textarea v-model="form.notes" label="Notes (optional)" rows="2" auto-grow :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
         <p class="mb-item__note">Everyone in the home can see it. Your bots never do.</p>
       </template>
 
       <template v-else-if="shownKind === 'card'">
         <p class="mb-item__note">Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.</p>
-        <label class="mb-item__field"><span class="mb-item__name">Card number</span><input v-model="form.number" class="mb-item__plain" inputmode="numeric" autocomplete="cc-number" :placeholder="keptHint"></label>
+        <v-text-field v-model="form.number" label="Card number" inputmode="numeric" autocomplete="cc-number" :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">Expiry</span><input v-model="form.expiry" class="mb-item__plain" placeholder="MM/YY" autocomplete="cc-exp"></label>
-          <label class="mb-item__field"><span class="mb-item__name">Security code <span class="mb-item__optional">(optional)</span></span>
-            <span class="mb-item__input">
-              <input v-model="form.code" :type="showHidden ? 'text' : 'password'" inputmode="numeric" autocomplete="cc-csc" :placeholder="keptHint">
-              <button type="button" class="mb-item__eye" :aria-label="showHidden ? 'Hide the code' : 'Show the code'" @click="showHidden = !showHidden"><v-icon :icon="showHidden ? '$visibilityOff' : '$visibility'" size="14" /></button>
-            </span>
-          </label>
+          <v-text-field v-model="form.expiry" class="mb-item__short" label="Expiry" placeholder="MM/YY" persistent-placeholder autocomplete="cc-exp" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="form.code" label="Security code (optional)" :type="showHidden ? 'text' : 'password'" inputmode="numeric" autocomplete="cc-csc" :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto">
+            <template #append-inner>
+              <MercbotIconButton :icon="showHidden ? '$visibilityOff' : '$visibility'" :label="showHidden ? 'Hide the code' : 'Show the code'" tone="bare" size="small" @click="showHidden = !showHidden" />
+            </template>
+          </v-text-field>
         </div>
         <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">Name on card <span class="mb-item__optional">(optional)</span></span><input v-model="form.name" class="mb-item__plain" autocomplete="cc-name"></label>
-          <label class="mb-item__field"><span class="mb-item__name">Nickname <span class="mb-item__optional">(optional)</span></span><input v-model="form.nickname" class="mb-item__plain"></label>
+          <v-text-field v-model="form.name" label="Name on card (optional)" autocomplete="cc-name" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="form.nickname" label="Nickname (optional)" variant="outlined" density="comfortable" hide-details="auto" />
         </div>
         <button v-if="!billing && !editing" type="button" class="mb-item__link" @click="billing = true">+ Add a billing address <span class="mb-item__optional">(optional)</span></button>
-        <label v-else class="mb-item__field">Billing address <span class="mb-item__optional">(optional)</span><textarea v-model="form.billing" class="mb-item__plain" rows="2" :placeholder="keptHint" /></label>
+        <v-textarea v-else v-model="form.billing" label="Billing address (optional)" rows="2" auto-grow :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
         <p class="mb-item__note">Your bots never see the card number.</p>
       </template>
 
@@ -159,27 +158,23 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
           <p v-if="fromPhoto" class="mb-item__note" role="status">Filled in from the photo. Check each detail before saving.</p>
         </template>
         <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">Label <span class="mb-item__optional">(optional)</span></span><input v-model="form.label" class="mb-item__plain" placeholder="Home"></label>
-          <label class="mb-item__field"><span class="mb-item__name">Full name</span><input v-model="form.fullName" class="mb-item__plain" autocomplete="name"></label>
+          <v-text-field v-model="form.label" label="Label (optional)" placeholder="Home" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="form.fullName" label="Full name" autocomplete="name" variant="outlined" density="comfortable" hide-details="auto" />
         </div>
-        <label class="mb-item__field"><span class="mb-item__name">Address</span><input v-model="form.address" class="mb-item__plain" autocomplete="address-line1"></label>
-        <label class="mb-item__field"><span class="mb-item__name">Address line 2 <span class="mb-item__optional">(optional)</span></span><input v-model="form.address2" class="mb-item__plain" autocomplete="address-line2"></label>
+        <v-text-field v-model="form.address" label="Address" autocomplete="address-line1" variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field v-model="form.address2" label="Address line 2 (optional)" autocomplete="address-line2" variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">City</span><input v-model="form.city" class="mb-item__plain" autocomplete="address-level2"></label>
-          <label class="mb-item__field"><span class="mb-item__name">State or region <span class="mb-item__optional">(optional)</span></span><input v-model="form.region" class="mb-item__plain" autocomplete="address-level1"></label>
-        </div>
-        <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">Postal code</span><input v-model="form.postalCode" class="mb-item__plain" autocomplete="postal-code"></label>
-          <label class="mb-item__field"><span class="mb-item__name">Country</span>
-            <select v-model="form.country" class="mb-item__plain">
-              <option value="">Choose…</option>
-              <option v-for="country in countries" :key="country" :value="country">{{ country }}</option>
-            </select>
-          </label>
+          <v-text-field v-model="form.city" label="City" autocomplete="address-level2" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="form.region" label="State or region (optional)" autocomplete="address-level1" variant="outlined" density="comfortable" hide-details="auto" />
         </div>
         <div class="mb-item__pair">
-          <label class="mb-item__field"><span class="mb-item__name">Phone <span class="mb-item__optional">(optional)</span></span><input v-model="form.phone" class="mb-item__plain" type="tel" autocomplete="tel"></label>
-          <label class="mb-item__field"><span class="mb-item__name">Email <span class="mb-item__optional">(optional)</span></span><input v-model="form.email" class="mb-item__plain" type="email" autocomplete="email"></label>
+          <v-text-field v-model="form.postalCode" label="Postal code" autocomplete="postal-code" variant="outlined" density="comfortable" hide-details="auto" />
+          <!-- readable-check: allow selection-field - data: COUNTRIES above, a fixed list, with the country a photo read -->
+          <SelectField v-model="form.country" label="Country" :items="countries" variant="outlined" density="comfortable" hide-details="auto" />
+        </div>
+        <div class="mb-item__pair">
+          <v-text-field v-model="form.phone" label="Phone (optional)" type="tel" autocomplete="tel" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="form.email" label="Email (optional)" type="email" autocomplete="email" variant="outlined" density="comfortable" hide-details="auto" />
         </div>
       </template>
 
@@ -202,82 +197,23 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
   gap: 12px;
 }
 
-.mb-item__eye {
-  display: inline-flex;
-  border: 0;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface-variant));
-  cursor: pointer;
-}
-
-.mb-item__field {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  font-size: 13px;
-}
-
-.mb-item__name {
-  white-space: nowrap;
-}
-
 .mb-item__optional {
   color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-item__plain,
-.mb-item__input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: inherit;
-  outline: none;
-}
-
-.mb-item__plain:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-textarea.mb-item__plain {
-  height: auto;
-  padding: 8px 10px;
-  resize: vertical;
-}
-
-.mb-item__input {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-item__input input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: rgb(var(--v-theme-on-surface));
-  outline: none;
-}
-
-/* A field with an icon or a button in it: the ring goes round the whole box. */
-.mb-item__input:focus-within {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-item__pair {
   display: flex;
   gap: 10px;
+}
+
+.mb-item__pair > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A short value (a card's expiry) beside a longer one. */
+.mb-item__pair > .mb-item__short {
+  flex: 0 0 140px;
 }
 
 .mb-item__or {
@@ -308,6 +244,11 @@ textarea.mb-item__plain {
   cursor: pointer;
 }
 
+.mb-item__link:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 .mb-item__note {
   margin: 0;
   font-size: 12px;
@@ -326,15 +267,14 @@ textarea.mb-item__plain {
   gap: 8px;
 }
 
-.mb-item__eye:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
 /* Two fields side by side, one under the other on a phone. */
 @media (max-width: 599px) {
   .mb-item__pair {
     flex-direction: column;
+  }
+
+  .mb-item__pair > .mb-item__short {
+    flex-basis: auto;
   }
 }
 </style>

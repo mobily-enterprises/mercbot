@@ -96,16 +96,20 @@ describe("New room", () => {
 
   it("asks for a Name and nothing else: no To: line, no bots, no public chats to join, no first message", async () => {
     const html = await newRoom({ choice: choice() });
-    expect(html).toMatch(/<label class="mb-new-chat__label" for="mb-new-chat-name">Name<\/label>/u);
-    expect(html).toMatch(/<input id="mb-new-chat-name"[^>]*aria-required="true"/u);
+    // Vuetify's field, named by its own label (docs/ui-style.md, section 6).
+    expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-new-chat-name">(?:<!--[^>]*-->)*Name(?:<!--[^>]*-->)*<\/label>/u);
+    expect(/aria-required="true"/u.test(/<input[^>]*id="mb-new-chat-name"[^>]*>/u.exec(html)?.[0] ?? "")).toBe(true);
     for (const gone of ["To:", "Title (optional)", "Or join a public chat", "First message", "Start"]) expect(textOf(html)).not.toContain(gone);
     expect(buttons(html).map((entry) => entry.text).filter(Boolean)).toEqual(["Cancel", "Create room"]);
   });
 
   it("shows what the server said of the name under it, and Creating… while it's made", async () => {
     const refused = await newRoom({ choice: choice({ name: " ", problem: "Give the room a name." }) });
-    expect(refused).toMatch(/<input id="mb-new-chat-name"[^>]*aria-invalid="true"[^>]*aria-describedby="mb-new-chat-problem"/u);
-    expect(refused).toContain("<p id=\"mb-new-chat-problem\" class=\"mb-new-chat__problem\" role=\"alert\">Give the room a name.</p>");
+    // Under the field as its own error, which it's described by (Vuetify's field, docs/ui-style.md, section 6).
+    const field = /<input[^>]*id="mb-new-chat-name"[^>]*>/u.exec(refused)?.[0] ?? "";
+    expect(/aria-invalid="true"/u.test(field)).toBe(true);
+    const described = /aria-describedby="([^"]+)"/u.exec(field)?.[1];
+    expect(textOf(new RegExp(`<div[^>]*id="${described}"[^>]*>[\\s\\S]*?</div>`, "u").exec(refused)?.[0] ?? "")).toBe("Give the room a name.");
     const making = buttons(await newRoom({ choice: choice({ name: "Kitchen reno" }), starting: true }));
     // Pending while it's made (v-pending, a browser's directive: aria-disabled there), never disabled, so focus stays on it.
     expect(making.find((entry) => entry.text === "Creating…")?.disabled).toBe(false);

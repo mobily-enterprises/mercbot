@@ -321,9 +321,11 @@ function openTemplates() {
 
           <div class="mb-apps-modal__search-row">
             <div class="mb-apps-modal__search">
-              <v-icon icon="$search" size="16" class="mb-apps-modal__search-icon" />
-              <input v-model="query" aria-label="Search apps and skills" placeholder="Search apps and skills">
-              <button v-if="query" type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
+              <v-text-field v-model="query" class="mb-apps-modal__query" aria-label="Search apps and skills" placeholder="Search apps and skills" prepend-inner-icon="$search" variant="outlined" density="compact" hide-details>
+                <template v-if="query" #append-inner>
+                  <button type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
+                </template>
+              </v-text-field>
               <div v-if="query.trim()" class="mb-apps-modal__results" role="listbox">
                 <template v-if="results.length || categoryResults.length">
                   <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
@@ -483,7 +485,7 @@ function openTemplates() {
             <div class="mb-detail__box">
               <div v-for="account in current.accounts" :key="account.id" class="mb-detail__row mb-detail__row--account" data-testid="account-line">
                 <div class="mb-detail__account-main">
-                  <input
+                  <v-text-field
                     v-if="renamingAccountId === account.id"
                     v-model="accountName"
                     class="mb-detail__account-input"
@@ -493,7 +495,8 @@ function openTemplates() {
                     @keydown.enter.prevent="commitAccountRename(account)"
                     @keydown.esc.stop.prevent="renamingAccountId = ''"
                     @blur="commitAccountRename(account)"
-                  >
+                    variant="outlined" density="compact" hide-details
+                  />
                   <button
                     v-else
                     type="button"
@@ -573,7 +576,7 @@ function openTemplates() {
             <form v-if="pasteSignIn && !current.soon && !current.credentials && current.accounts.some((account) => account.status !== 'connected')" class="mb-detail__paste" @submit.prevent="finishSignIn">
               <label for="mb-paste-address">Signing in didn't come back here? Paste the whole address the sign-in tab ended on.</label>
               <div class="mb-detail__paste-row">
-                <input id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false">
+                <v-text-field id="mb-paste-address" v-model="pastedAddress" placeholder="http://…/api/connections/callback?…" autocomplete="off" spellcheck="false" variant="outlined" density="compact" hide-details />
                 <MercbotPill v-pending="finishing" type="submit" :disabled="!pastedAddress.trim()">{{ finishing ? "Finishing…" : "Finish" }}</MercbotPill>
               </div>
               <span v-if="pasteProblem" class="mb-detail__paste-problem" role="alert">{{ pasteProblem }}</span>
@@ -699,18 +702,9 @@ function openTemplates() {
               {{ confirmingDelete ? "Delete for good?" : "Delete skill" }}
             </MercbotPill>
           </div>
-          <label class="mb-field">
-            <span>Name</span>
-            <input v-model="skillDraft.name" maxlength="80">
-          </label>
-          <label class="mb-field">
-            <span>Description</span>
-            <input v-model="skillDraft.description" maxlength="240">
-          </label>
-          <label class="mb-field">
-            <span>Instructions</span>
-            <textarea v-model="skillDraft.instructions" rows="10" />
-          </label>
+          <v-text-field v-model="skillDraft.name" class="mb-field" label="Name" maxlength="80" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-text-field v-model="skillDraft.description" class="mb-field" label="Description" maxlength="240" variant="outlined" density="comfortable" hide-details="auto" />
+          <v-textarea v-model="skillDraft.instructions" class="mb-field" label="Instructions" rows="10" variant="outlined" density="comfortable" hide-details="auto" />
           <div class="mb-skill-foot">
             <MercbotPill tone="dark" class="mb-detail__pill" :disabled="!skillChanged" @click="saveSkill">Save</MercbotPill>
           </div>

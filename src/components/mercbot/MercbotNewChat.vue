@@ -47,13 +47,15 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
         <div class="mb-ctemp__scroll mb-new-chat__fields">
           <div class="mb-new-chat__kinds" role="radiogroup" aria-label="Who can open it">
             <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind !== 'private' }">
-              <input
-                type="radio"
+              <v-radio
                 name="mb-new-chat-kind"
                 value="public"
-                :checked="choice.kind !== 'private'"
-                @change="emit('change', { kind: 'public' })"
-              >
+                :model-value="choice.kind === 'private' ? 'private' : 'public'"
+                color="link"
+                density="compact"
+                class="mb-new-chat__radio"
+                @update:model-value="emit('change', { kind: 'public' })"
+              />
               <v-icon icon="$language" size="18" class="mb-new-chat__kind-icon" />
               <span class="mb-new-chat__kind-text">
                 <span class="mb-new-chat__kind-name">Public</span>
@@ -61,13 +63,15 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
               </span>
             </label>
             <label class="mb-new-chat__kind" :class="{ 'mb-new-chat__kind--chosen': choice.kind === 'private' }">
-              <input
-                type="radio"
+              <v-radio
                 name="mb-new-chat-kind"
                 value="private"
-                :checked="choice.kind === 'private'"
-                @change="emit('change', { kind: 'private' })"
-              >
+                :model-value="choice.kind === 'private' ? 'private' : 'public'"
+                color="link"
+                density="compact"
+                class="mb-new-chat__radio"
+                @update:model-value="emit('change', { kind: 'private' })"
+              />
               <v-icon icon="$lock" size="18" class="mb-new-chat__kind-icon" />
               <span class="mb-new-chat__kind-text">
                 <span class="mb-new-chat__kind-name">Private</span>
@@ -81,20 +85,21 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
             <span>{{ continuedBot?.name || "The bot" }} comes along, and its note for the others is ready to send.</span>
           </p>
 
-          <label class="mb-new-chat__label" for="mb-new-chat-name">Name</label>
-          <input
+          <v-text-field
             id="mb-new-chat-name"
+            label="Name"
             ref="nameInput"
             class="mb-new-chat__name"
-            :value="choice.name"
+            :model-value="choice.name"
             maxlength="80"
             aria-required="true"
             placeholder="For example, Kitchen renovation"
+            persistent-placeholder
+            :error-messages="choice.problem || undefined"
             :aria-invalid="Boolean(choice.problem)"
-            :aria-describedby="choice.problem ? 'mb-new-chat-problem' : undefined"
-            @input="emit('change', { name: $event.target.value })"
-          >
-          <p v-if="choice.problem" id="mb-new-chat-problem" class="mb-new-chat__problem" role="alert">{{ choice.problem }}</p>
+            variant="outlined" density="comfortable" hide-details="auto"
+            @update:model-value="emit('change', { name: $event })"
+          />
         </div>
         <div class="mb-ctemp__foot">
           <MercbotPill :disabled="starting" @click="emit('close')">Cancel</MercbotPill>
@@ -147,12 +152,6 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
   border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 12px;
   cursor: pointer;
-}
-
-.mb-new-chat__kind input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .mb-new-chat__kind:focus-within {
@@ -208,42 +207,14 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.mb-new-chat__label {
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .mb-new-chat__name {
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 15px;
-  outline: none;
+  flex: none;
+  margin-top: 4px;
 }
 
-.mb-new-chat__name:focus {
-  border-color: rgb(var(--v-theme-outline));
+.mb-new-chat__radio {
+  flex: none;
+  margin: -8px 0 0 -8px;
 }
 
-.mb-new-chat__name:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-new-chat__name[aria-invalid="true"] {
-  border-color: rgb(var(--v-theme-error));
-}
-
-.mb-new-chat__problem {
-  margin: 0;
-  font-size: 12px;
-  line-height: 17px;
-  color: rgb(var(--v-theme-error));
-}
 </style>

@@ -262,33 +262,12 @@
 }
 
 .mb-kedit__input {
-  box-sizing: border-box;
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  line-height: 18px;
-  outline: none;
-}
-
-.mb-kedit__input:focus {
-  border-color: rgb(var(--v-theme-outline));
-}
-
-.mb-kedit__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 /* The text fills what's left of the editor, scrolling inside itself however long it is. */
 .mb-kedit__text {
   flex: 1;
-  min-height: 120px;
-  resize: none;
 }
 
 .mb-kedit__loading {

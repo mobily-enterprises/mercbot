@@ -1,8 +1,10 @@
 <script setup>
 import { computed, onBeforeUnmount, ref } from "vue";
+import MercbotPill from "./MercbotPill.vue";
 
 // A Vault item's values as Show reveals them (D-263, vaultReveal.js), each with its own Copy: a login's password and
-// notes, a secret's value and notes, a card's number, expiry, name, security code and billing address.
+// notes, a secret's value and notes, a card's number, expiry, name, security code and billing address. A copy the browser
+// won't make says so, pointing at the value, which selects whole with one click.
 const props = defineProps({
   item: { type: Object, required: true },
   values: { type: Object, required: true }
@@ -27,15 +29,18 @@ const rows = computed(() => {
   return all.filter(([, shown]) => String(shown || "").trim()).map(([name, shown, copied]) => ({ name, shown, copied: copied ?? shown }));
 });
 
-// The row just copied says so for a moment.
+// The row just copied says so for a moment; a copy that failed says what to do instead.
 const copied = ref("");
+const copyProblem = ref("");
 let timer = null;
 async function copy(row) {
   try {
     await navigator.clipboard.writeText(row.copied);
     copied.value = row.name;
+    copyProblem.value = "";
   } catch {
     copied.value = "";
+    copyProblem.value = `Couldn't copy. Select the ${row.name.toLowerCase()} to copy it.`;
   }
   clearTimeout(timer);
   timer = setTimeout(() => {
@@ -46,18 +51,21 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-  <dl class="mb-shown">
-    <div v-for="row in rows" :key="row.name" class="mb-shown__row">
-      <dt class="mb-shown__name">{{ row.name }}</dt>
-      <dd class="mb-shown__value">{{ row.shown }}</dd>
-      <dd class="mb-shown__copy">
-        <button type="button" class="mb-shown__button" :aria-label="`Copy ${row.name.toLowerCase()}`" @click="copy(row)">
-          <v-icon :icon="copied === row.name ? '$check' : '$contentCopy'" size="14" />
-          <span>{{ copied === row.name ? "Copied" : "Copy" }}</span>
-        </button>
-      </dd>
-    </div>
-  </dl>
+  <div>
+    <dl class="mb-shown">
+      <div v-for="row in rows" :key="row.name" class="mb-shown__row">
+        <dt class="mb-shown__name">{{ row.name }}</dt>
+        <dd class="mb-shown__value">{{ row.shown }}</dd>
+        <dd class="mb-shown__copy">
+          <MercbotPill :aria-label="`Copy ${row.name.toLowerCase()}`" @click="copy(row)">
+            <v-icon :icon="copied === row.name ? '$check' : '$contentCopy'" size="16" />
+            {{ copied === row.name ? "Copied" : "Copy" }}
+          </MercbotPill>
+        </dd>
+      </div>
+    </dl>
+    <p v-if="copyProblem" class="mb-shown__problem" role="alert">{{ copyProblem }}</p>
+  </div>
 </template>
 
 <style scoped>
@@ -71,7 +79,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 .mb-shown__row {
   display: grid;
   grid-template-columns: minmax(96px, auto) 1fr auto;
-  align-items: start;
+  align-items: center;
   gap: 8px;
   font-size: 13px;
 }
@@ -92,23 +100,10 @@ onBeforeUnmount(() => clearTimeout(timer));
   margin: 0;
 }
 
-.mb-shown__button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface-container-high));
-  font: inherit;
+.mb-shown__problem {
+  margin: 6px 0 0;
   font-size: 12px;
-  color: rgb(var(--v-theme-on-surface));
-  cursor: pointer;
-}
-
-.mb-shown__button:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  color: rgb(var(--v-theme-error));
 }
 
 @media (max-width: 599px) {

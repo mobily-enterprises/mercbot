@@ -73,7 +73,8 @@ describe("the draft screen while a call runs", () => {
       setup.askForChanges();
     });
     expect(keepsFocus(buttonNamed(html, "Changing…"))).toEqual(["enabled", "true"]);
-    const fields = elements(html, /^<(input|textarea)\b(?![^>]*type="checkbox")/u);
+    // Each field, not a growing text area's hidden sizing copy (Vuetify's v-textarea__sizer).
+    const fields = elements(html, /^<(input|textarea)\b(?![^>]*type="checkbox")(?![^>]*v-textarea__sizer)/u);
     expect(fields.length).toBe(7);
     expect(fields.filter((field) => "disabled" in field || !("readonly" in field)).map((field) => field.id)).toEqual([]);
   });

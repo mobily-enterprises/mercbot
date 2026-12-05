@@ -133,7 +133,7 @@ async function copyAddress() {
     </p>
     <p v-else-if="state && !canPublish && !publication" class="mb-page-site__aside">Only the home's owners and admins can publish to it.</p>
     <div v-if="publication" class="mb-page-site__place">
-      <input class="mb-page-site__address" :value="publication.url" readonly aria-label="Address on your website" @focus="$event.target.select()">
+      <v-text-field class="mb-page-site__address" :model-value="publication.url" readonly aria-label="Address on your website" variant="outlined" density="comfortable" hide-details="auto" @focus="$event.target.select()" />
       <div class="mb-page-site__actions">
         <MercbotPill @click="copyAddress"><v-icon icon="$contentCopy" size="16" /> Copy</MercbotPill>
         <MercbotPill :href="publication.url" target="_blank" rel="noopener noreferrer"><v-icon icon="$openInNew" size="16" /> Open</MercbotPill>
@@ -214,8 +214,7 @@ async function copyAddress() {
   cursor: pointer;
 }
 
-.mb-page-site__link:focus-visible,
-.mb-page-site__address:focus-visible {
+.mb-page-site__link:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: 2px;
 }
@@ -226,12 +225,6 @@ async function copyAddress() {
 
 .mb-page-site__address {
   width: 100%;
-  padding: 6px 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface-container));
-  color: inherit;
-  font-size: 12px;
 }
 
 .mb-page-site__actions {

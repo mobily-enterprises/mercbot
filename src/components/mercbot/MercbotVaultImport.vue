@@ -1,4 +1,5 @@
 <script setup>
+import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { computed, ref, watch } from "vue";
 import { pageMatchesMedia } from "@/browser.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
@@ -133,13 +134,17 @@ async function run() {
 
           <p class="mb-import__label">Which column fills each detail:</p>
           <div class="mb-import__columns">
-            <label v-for="field in fields" :key="field" class="mb-import__column">
-              <span class="mb-import__field">{{ FIELD_TITLES[field] }}</span>
-              <select v-model="columns[field]" :disabled="busy">
-                <option :value="-1">Not used</option>
-                <option v-for="(name, index) in header" :key="index" :value="index">{{ name }}</option>
-              </select>
-            </label>
+            <!-- readable-check: allow selection-field - data: the chosen file's own column names, read in this browser, by position -->
+            <SelectField
+              v-for="field in fields"
+              :key="field"
+              v-model="columns[field]"
+              class="mb-import__column"
+              :label="FIELD_TITLES[field]"
+              :items="[{ title: 'Not used', value: -1 }, ...header.map((name, index) => ({ title: name, value: index }))]"
+              :disabled="busy"
+              variant="outlined" density="comfortable" hide-details="auto"
+            />
           </div>
 
           <p class="mb-import__count">
@@ -223,30 +228,7 @@ async function run() {
 }
 
 .mb-import__column {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.mb-import__field {
-  font-size: 12px;
-  line-height: 16px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-import__column select {
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-  font-size: 13px;
-}
-
-.mb-import__column select:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  min-width: 0;
 }
 
 .mb-import__preview {

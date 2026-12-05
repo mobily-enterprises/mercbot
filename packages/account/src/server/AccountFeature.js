@@ -112,11 +112,12 @@ const AccountFeature = defineFeature({
     // Every serving web server keeps the usage tables (D-15), every hour and once at start so their partitions are
     // there; a failure is logged and tried again next time. A computers server leaves them to the web servers (D-131).
     const timers = [];
-    // The same upkeep moves homes' Vault keys to the keeper in use and seals again under its home's key each Vault value
-    // sealed before home keys (D-264), a bounded batch each time.
+    // The same upkeep moves homes' Vault keys to the keeper in use, locks them again after its key is rotated, and seals
+    // again under its home's key each Vault value sealed before home keys (D-264), a bounded batch each time.
     const upkeep = () => Promise.all([
       retention.sweep().catch((error) => console.warn("Keeping the usage tables failed; the next sweep tries again.", error)),
       vaultKeys.rewrap()
+        .then(() => vaultKeys.relock())
         .then(() => vaultKeys.reseal())
         .catch((error) => console.warn(`Moving the Vault's keys failed; the next sweep tries again. ${error?.message || error}`))
     ]);

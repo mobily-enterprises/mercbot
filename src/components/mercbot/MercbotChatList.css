@@ -150,8 +150,7 @@
 .mb-more:focus-visible,
 .mb-foot:focus-visible,
 .mb-section__title:focus-visible,
-.mb-header--toggle:focus-visible,
-.mb-inline-name:focus-visible {
+.mb-header--toggle:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
   outline-offset: -2px;
 }
@@ -160,17 +159,13 @@
 
 .mb-inline-name {
   width: 100%;
-  padding: 0 4px;
-  border: 1px solid rgb(var(--v-theme-outline));
-  border-radius: 8px;
-  background: rgb(var(--v-theme-surface));
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
+}
+
+.mb-inline-name :deep(input) {
   font-size: 15px;
 }
 
-.mb-inline-name--header {
-  height: 24px;
+.mb-inline-name--header :deep(input) {
   font-size: 12px;
 }
 

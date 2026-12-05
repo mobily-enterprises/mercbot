@@ -116,6 +116,7 @@ const picked = (event) => {
     </div>
     <div v-if="errorMessages" class="record-file__problem mb-text-12 text-error" role="alert">{{ errorMessages }}</div>
     <div v-if="nativeProblem" class="record-file__problem mb-text-12 text-error" role="alert">{{ nativeProblem }}</div>
+    <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by the field's buttons -->
     <input
       ref="chooser"
       type="file"

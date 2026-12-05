@@ -13,22 +13,10 @@ const REDUCED = "(prefers-reduced-motion: reduce)";
 
 describe("keyboard focus on fields and card buttons", () => {
   const RINGED = [
-    ["MercbotMemberCard.css", ".mb-card__field:focus-visible"],
-    ["MercbotTemplateDraft.css", ".mb-tdraft__input:focus-visible"],
-    ["MercbotNewBotDialog.css", ".mb-newbot__name:focus-visible"],
     ["MercbotNewBotDialog.css", ".mb-newbot__way:focus-visible"],
     ["MercbotNewBotDialog.css", ".mb-newbot__lead:focus-visible"],
-    ["MercbotSettingsVault.vue", ".mb-vault__search:focus-within"],
-    ["MercbotVaultItemDialog.vue", ".mb-item__plain:focus-visible"],
-    ["MercbotVaultItemDialog.vue", ".mb-item__input:focus-within"],
-    ["MercbotNewHomeDialog.vue", ".mb-newhome__input:focus-visible"],
-    ["MercbotSettingsFiles.vue", ".mb-files-set__field input:focus-visible"],
-    ["MercbotSettingsWebsite.vue", ".mb-site-set__field input:focus-visible"],
-    ["MercbotSpendingReport.vue", ".mb-report__day input:focus-visible"],
-    ["MercbotCredentials.css", ".mb-credentials__input input:focus-visible"],
-    ["MercbotPageWebsite.vue", ".mb-page-site__address:focus-visible"],
     ["MercbotPageWebsite.vue", ".mb-page-site__link:focus-visible"],
-    ["MercbotAppsModalDetail.css", ".mb-detail__paste-row input:focus-visible"],
+    ["MercbotVaultItemDialog.vue", ".mb-item__link:focus-visible"],
     ["MercbotTeamScreen.vue", ".mb-team__describe:focus-visible"]
   ];
   for (const [file, selector] of RINGED) {

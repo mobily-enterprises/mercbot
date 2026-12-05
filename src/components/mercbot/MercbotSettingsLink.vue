@@ -173,10 +173,7 @@ onBeforeUnmount(() => clearInterval(poll));
           <span class="mb-set-row__description">Whoever runs this copy can link it.</span>
         </div>
         <div v-else class="mb-set-row mb-link-set__form">
-          <label class="mb-link-set__field">
-            <span>Name for this copy</span>
-            <input v-model="name" maxlength="80" placeholder="My Mercbot">
-          </label>
+          <v-text-field v-model="name" maxlength="80" placeholder="My Mercbot" label="Name for this copy" persistent-placeholder variant="outlined" density="comfortable" hide-details="auto" />
           <MercbotPill v-pending="busy" tone="dark" @click="link">
             {{ status.pending ? "Start again" : "Link" }}
           </MercbotPill>
@@ -197,35 +194,15 @@ onBeforeUnmount(() => clearInterval(poll));
 }
 
 .mb-link-set__form {
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
   padding-top: 12px;
   padding-bottom: 12px;
 }
 
-.mb-link-set__field {
-  display: flex;
+.mb-link-set__form > .v-input {
   flex: 1;
-  flex-direction: column;
-  gap: 4px;
   min-width: 0;
-  font-size: 13px;
-}
-
-.mb-link-set__field input {
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  font-size: 14px;
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.mb-link-set__field input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
 }
 
 .mb-link-set__waiting {

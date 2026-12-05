@@ -87,34 +87,7 @@
 
 .mb-apps-modal__search {
   position: relative;
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 16px;
-}
-
-.mb-apps-modal__search input {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  color: inherit;
-  outline: none;
-}
-
-/* The browser's own outline is off; keyboard focus takes the ring (docs/ui-style.md, section 10). */
-.mb-apps-modal__search input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
-}
-
-.mb-apps-modal__search-icon {
-  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 .mb-apps-modal__clear {
@@ -128,7 +101,7 @@
 
 .mb-apps-modal__results {
   position: absolute;
-  top: 38px;
+  top: 44px;
   right: 0;
   left: 0;
   z-index: 2;

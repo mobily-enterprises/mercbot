@@ -327,7 +327,7 @@ async function openInstructions() {
         <MercbotAvatar v-if="bot" :bot="bot" :size="58" :state="mood" />
         <span v-else class="mb-card__initials" aria-hidden="true">{{ initialsOf(person.name) }}</span>
       </div>
-      <input
+      <v-text-field
         v-if="editing"
         ref="editInput"
         v-model="editValue"
@@ -336,7 +336,8 @@ async function openInstructions() {
         maxlength="80"
         @keydown="onEditKeydown"
         @blur="commitEdit"
-      >
+        variant="outlined" density="compact" hide-details
+      />
       <button v-else-if="canRename" type="button" class="mb-card__name mb-card__name--edit" :aria-label="`Rename ${bot.name}`" @click="startEdit">
         {{ bot.name }}
       </button>
@@ -469,7 +470,7 @@ async function openInstructions() {
 
               <p class="mb-instructions__box-label">Template Additions · only this bot</p>
               <div v-if="editingAdditions" class="mb-instructions">
-                <textarea
+                <v-textarea
                   ref="additionsBox"
                   v-model="additionsDraft"
                   class="mb-instructions__box"
@@ -478,6 +479,7 @@ async function openInstructions() {
                   :placeholder="additionsHint"
                   :readonly="savingAdditions"
                   @keydown.esc.stop.prevent="escapeAdditions"
+                  variant="outlined" density="comfortable" hide-details="auto"
                 />
                 <p v-if="additionsProblem" class="mb-instructions__problem" role="alert">{{ additionsProblem }}</p>
                 <div v-if="askingDiscard" class="mb-instructions__actions" role="alert">

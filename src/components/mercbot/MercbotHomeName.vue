@@ -54,14 +54,15 @@ function putBack(event) {
       <span v-if="problem" class="mb-home-name__problem" role="alert">{{ problem }}</span>
     </span>
     <form v-if="manages" class="mb-home-name" @submit.prevent="save" @keydown.esc="putBack">
-      <input
+      <v-text-field
         v-model="draft"
         class="mb-home-name__input"
         :maxlength="HOME_NAME_MAX"
         :disabled="saving"
         aria-label="Home name"
         autocomplete="off"
-      >
+        variant="outlined" density="comfortable" hide-details="auto"
+      />
       <MercbotPill v-if="changed" v-pending="saving" type="submit" tone="dark" :disabled="Boolean(problem)">
         {{ saving ? "Saving…" : "Save" }}
       </MercbotPill>
@@ -80,24 +81,7 @@ function putBack(event) {
 
 .mb-home-name__input {
   width: 240px;
-  height: 34px;
-  padding: 0 10px;
-  border: 1px solid rgb(var(--v-theme-outline-variant));
-  border-radius: 8px;
-  background: transparent;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  font-size: 14px;
-}
-
-.mb-home-name__input:focus {
-  border-color: rgb(var(--v-theme-outline));
-  outline: none;
-}
-
-.mb-home-name__input:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  flex: none;
 }
 
 .mb-home-name__value {
