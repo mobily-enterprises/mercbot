@@ -243,7 +243,9 @@ work.chatFromServer(chats.value, { whole: true });
 // Inside a phone app, a bot's long work in a chat shows as a Live Activity (phoneActivities.js): followed as its steps
 // change, and every 15 s so work that stays on one step past a minute starts one. On the web there is none.
 const chatTitle = (chatId) => chats.value.find((chat) => String(chat.id) === String(chatId))?.title || "";
-const followWork = () => followChatWork({ work: workByChat.value, titleOf: chatTitle, now: Date.now() }).catch(() => {});
+// Whether the person shows message text (their notification settings): the Lock Screen's activity follows it.
+const textShown = async () => (await (await import("./accountApi.js")).accountApi.push()).settings.showText;
+const followWork = () => followChatWork({ work: workByChat.value, titleOf: chatTitle, now: Date.now(), textShown }).catch(() => {});
 let workTimer = null;
 if (runsInNativeApp()) {
   watch(workByChat, followWork, { deep: true });

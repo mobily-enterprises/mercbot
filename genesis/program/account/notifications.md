@@ -6,14 +6,13 @@ notifications on their devices when a bot has news (D-133), through JSKIT's push
 
 ## Sources
 
-- Main: `packages/bots/src/server/pushSweep.js`
-- `packages/account/src/server/pushKeys.js`
+- Main: `packages/account/src/server/pushKeys.js`
+- `packages/bots/src/server/pushSweep.js`
 - `packages/account/src/server/keys.js`
 - `server.js`
 - `config/public.js`
 - `packages/bots/src/server/records/pushQueueRepository.js`
 - `packages/bots/src/server/records/messageRepository.js`
-- `packages/bots/src/server/pushSweep.js`
 - `packages/bots/src/server/botLoops.js`
 - `migrations/20261129120000_push_notifications.cjs`
 - `migrations/20261204120000_push_tables_aside.cjs`

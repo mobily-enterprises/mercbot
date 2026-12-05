@@ -33,6 +33,19 @@ describe("the phone app's Live Activity", () => {
     ]);
   });
 
+  it("shows no step on the Lock Screen to a person who hides message text: only the chat and that it's working", async () => {
+    const asked = iphone();
+    const textShown = async () => false;
+    await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: 0, textShown });
+    await followChatWork({ work: { 7: "Reading the timetable" }, titleOf, now: LONG_WORK_MS, textShown });
+    await followChatWork({ work: { 7: "Booking the train" }, titleOf, now: LONG_WORK_MS + 5_000, textShown });
+    await followChatWork({ work: {}, titleOf, now: LONG_WORK_MS + 9_000, textShown });
+    expect(asked).toEqual([
+      ["start", { title: "Trip plans", step: "Working…" }],
+      ["end", "act-1", { title: "Trip plans", step: "Done" }]
+    ]);
+  });
+
   it("never starts for work shorter than a minute", async () => {
     const asked = iphone();
     await followChatWork({ work: { 7: "Thinking" }, titleOf, now: 0 });

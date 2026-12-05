@@ -3,6 +3,7 @@ import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
 import { httpClient as client } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
 import { runsInNativeApp } from "./nativeApp.js";
+import { config } from "../../../config/public.js";
 
 // Client for the account menu's services (packages/account).
 
@@ -58,7 +59,7 @@ export function nanoMoney(nano) {
 const ranged = (path, range) => `${homePath(path)}?${new URLSearchParams({ from: range.from, to: range.to })}`;
 
 /** The kinds of news a notification is for, each one a switch in Settings → Notifications (config.push.kinds). */
-const PUSH_KINDS = Object.freeze(["results", "waiting", "messages"]);
+const PUSH_KINDS = Object.freeze(config.push.kinds.map(({ id }) => id));
 
 /** A person's notification settings as push-core keeps them (the kinds turned off), as Mercbot's screens read them. */
 function asPushSettings(own = {}) {

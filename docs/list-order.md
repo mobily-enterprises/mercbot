@@ -114,8 +114,6 @@ From `packages/`, each call's line, function and reason.
 
 - `account/src/server/accountService.js`: 74 vault (sorted, newest first), 148 savedLogins (sorted), 155 savedLogin
   (unique).
-- `account/src/server/push.js`: 142 mine (sorted), 198 addDevice (unique), 208 addDevice (sorted, the oldest past the
-  limit), 238 settingsOf (lookup), 251 send (independent).
 - `apps/src/server/appRemoval.js`: 54 removed (sorted, the last removed first), 83 bringBack (set).
 - `apps/src/server/appSending.js`: 67 today (lookup).
 - `apps/src/server/apps.js`: 74 liveAndDraftVersions (sorted, by name), 76 liveAndDraftVersions (lookup), 108 setPins

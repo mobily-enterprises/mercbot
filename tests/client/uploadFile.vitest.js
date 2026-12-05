@@ -1,5 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { uploadFile } from "../../src/components/apps/uploadFile.js";
+
+// Inside a phone app the page's own requests carry the app's headers (http-runtime's appRequestHeaders, a stand-in
+// here: none on the web, the token inside an app) and renew the token once after a 401 (refreshAppCredentials).
+const app = vi.hoisted(() => ({ tokens: [], refreshed: 0 }));
+vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({
+  ...(await importOriginal()),
+  appRequestHeaders: async () => (app.tokens.length ? { "x-jskit-client": "app", authorization: `Bearer ${app.tokens[0]}` } : {}),
+  refreshAppCredentials: async () => {
+    if (app.tokens.length < 2) return false;
+    app.tokens.shift();
+    app.refreshed += 1;
+    return true;
+  }
+}));
+const { uploadFile } = await import("../../src/components/apps/uploadFile.js");
 import { nextTurn } from "./settle.js";
 
 // A file going up (a record's file field, a public form's): sent as a form with the session's CSRF token, through
@@ -41,10 +55,35 @@ function stubBrowser() {
 }
 afterEach(() => {
   vi.unstubAllGlobals();
+  app.tokens = [];
+  app.refreshed = 0;
   FakeUpload.answer = { status: 200, text: JSON.stringify({ record: { id: "7" } }) };
   FakeUpload.lost = false;
   FakeUpload.held = false;
   FakeUpload.last = null;
+});
+
+describe("a file going up from a phone app", () => {
+  it("carries the app's token instead of the cookie, renewed once when the server says it ran out", async () => {
+    stubBrowser();
+    app.tokens = ["old", "new"];
+    const sent = [];
+    const send = FakeUpload.prototype.send;
+    FakeUpload.prototype.send = function sendOnce(body) {
+      sent.push({ withCredentials: this.withCredentials, client: this.headers["x-jskit-client"], authorization: this.headers.authorization });
+      FakeUpload.answer = sent.length === 1 ? { status: 401, text: JSON.stringify({ error: "Sign in again." }) } : { status: 200, text: "{}" };
+      return send.call(this, body);
+    };
+    try {
+      await uploadFile("/api/w/home/app-data/files", file);
+    } finally {
+      FakeUpload.prototype.send = send;
+    }
+    expect([sent, app.refreshed]).toEqual([[
+      { withCredentials: false, client: "app", authorization: "Bearer old" },
+      { withCredentials: false, client: "app", authorization: "Bearer new" }
+    ], 1]);
+  });
 });
 
 describe("a file going up", () => {

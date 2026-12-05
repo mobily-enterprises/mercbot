@@ -1,10 +1,13 @@
 // The phone app's Live Activity for a long piece of a bot's work (iOS's Lock Screen and Dynamic Island): once a bot has
 // worked in a chat for a minute, the chat's name and the bot's step show there, follow each new step, and end with the
-// work. JSKIT's mobile.liveActivities does it, configured by the main client provider; on the web and on Android there
-// is none and these do nothing.
+// work. To a person who hides message text (Settings → Notifications, Show message text) the Lock Screen shows only the
+// chat's name and that it's working, as their notifications show only who they're from. JSKIT's mobile.liveActivities
+// does it, configured by the main client provider; on the web and on Android there is none and these do nothing.
 
 /** How long a bot works in a chat before its work shows as a Live Activity. */
 export const LONG_WORK_MS = 60_000;
+/** The step a person who hides message text sees. */
+const HIDDEN_STEP = "Working…";
 
 const layout = Object.freeze({
   type: "container",
@@ -36,9 +39,10 @@ export function configurePhoneActivities(liveActivities) {
 /**
  * Follows the chats' work: `work` is each working chat's step by chat id, `titleOf(chatId)` its name and `now` the
  * time. A chat at work for LONG_WORK_MS gets its activity, which follows its step and ends with its work.
- * @param {{ work: Record<string, string>, titleOf: (chatId: string) => string, now: number }} state
+ * `textShown()` says whether the person shows message text, asked as an activity starts.
+ * @param {{ work: Record<string, string>, titleOf: (chatId: string) => string, now: number, textShown?: () => Promise<boolean> }} state
  */
-export async function followChatWork({ work, titleOf, now }) {
+export async function followChatWork({ work, titleOf, now, textShown = async () => true }) {
   if (!activities) return;
   for (const [chatId, followed] of following) {
     if (work[chatId]) continue;
@@ -50,9 +54,11 @@ export async function followChatWork({ work, titleOf, now }) {
     const followed = following.get(chatId) ?? { since: now, id: "", title: titleOf(chatId) || "A chat", step: "" };
     following.set(chatId, followed);
     if (!followed.id && now - followed.since >= LONG_WORK_MS && (await activities.supported())) {
+      followed.hidden = !(await textShown().catch(() => false));
       followed.step = step;
-      followed.id = await activities.start({ layout, dynamicIslandLayout, data: { title: followed.title, step } });
-    } else if (followed.id && followed.step !== step) {
+      const shown = followed.hidden ? HIDDEN_STEP : step;
+      followed.id = await activities.start({ layout, dynamicIslandLayout, data: { title: followed.title, step: shown } });
+    } else if (followed.id && !followed.hidden && followed.step !== step) {
       followed.step = step;
       await activities.update(followed.id, { title: followed.title, step });
     }

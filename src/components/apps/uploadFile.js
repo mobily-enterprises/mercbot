@@ -1,9 +1,11 @@
+import { appRequestHeaders, refreshAppCredentials } from "@jskit-ai/http-runtime/client";
 import { serverUrl } from "@jskit-ai/http-web/client";
 import { csrfToken, tokenRefused } from "@/components/mercbot/httpClient.js";
 
 // A file going up as a form (a record's file or picture field, D-130; a public form's, D-140), with the page's CSRF
 // token (httpClient.js), read again and sent once more only if the server refused it. It goes through XMLHttpRequest,
-// which tells how much has gone (fetch can't), so the field shows a percentage.
+// which tells how much has gone (fetch can't), so the field shows a percentage. Inside a phone app it carries the app's
+// token instead of the cookie (http-runtime's appRequestHeaders), renewed once when the server answers 401.
 
 /** The failure of an upload the person stopped (`signal` aborted): `cancelled`, in words of its own. */
 const cancelled = () => Object.assign(new Error("Cancelled."), { cancelled: true });
@@ -21,6 +23,7 @@ export async function uploadFile(address, file, { onProgress = () => {}, tooBig 
   if (signal?.aborted) throw cancelled();
   let answer = await send(address, file, { onProgress, signal, token: await csrfToken().catch(() => "") });
   if (tokenRefused(answer.status, answer.body)) answer = await send(address, file, { onProgress, signal, token: await csrfToken(true).catch(() => "") });
+  if (answer.status === 401 && (await refreshAppCredentials())) answer = await send(address, file, { onProgress, signal, token: await csrfToken().catch(() => "") });
   const { status, body } = answer;
   if (status < 200 || status >= 300) {
     throw Object.assign(new Error(body.error || (status === 413 ? tooBig : "That file didn't upload.")), { status, data: body });
@@ -33,6 +36,7 @@ async function send(address, file, { onProgress, signal, token }) {
   if (signal?.aborted) throw cancelled();
   const form = new FormData();
   form.append("file", file, file.name);
+  const appHeaders = await appRequestHeaders();
   const { status, text } = await new Promise((resolve, reject) => {
     // readable-check: allow no-raw-network - platform object: XMLHttpRequest tells how much of an upload has gone, which fetch can't (as uploads-image-web's uploads do), at the server address serverUrl() gives
     const sending = new XMLHttpRequest();
@@ -40,8 +44,10 @@ async function send(address, file, { onProgress, signal, token }) {
     signal?.addEventListener("abort", stop, { once: true });
     const done = () => signal?.removeEventListener("abort", stop);
     sending.open("POST", serverUrl(address));
-    sending.withCredentials = true;
+    // On the web the cookie signs it in; inside an app, the app's headers do, and no cookie goes.
+    sending.withCredentials = Object.keys(appHeaders).length === 0;
     sending.setRequestHeader("csrf-token", token);
+    for (const [name, value] of Object.entries(appHeaders)) sending.setRequestHeader(name, value);
     sending.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total) onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
     };

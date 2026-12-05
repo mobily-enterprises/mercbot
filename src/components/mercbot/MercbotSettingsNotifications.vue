@@ -67,7 +67,8 @@ async function allow() {
   problem.value = "";
   try {
     const outcome = await app.allowNotifications();
-    permission.value = Notification.permission;
+    // A phone app's web view has no browser Notification: the phone asked its own question.
+    permission.value = globalThis.Notification ? globalThis.Notification.permission : permission.value;
     if (outcome === "allowed") emit("notify", "Notifications are on for this device");
     problem.value = notificationsOutcome(outcome);
     await load();
