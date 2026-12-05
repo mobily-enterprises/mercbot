@@ -2,6 +2,7 @@
 // memory (folders with their special use, messages with uids, flags, an envelope and their text), answering the calls an
 // Email account's provider makes (imapApps.js), each search's criteria and each message sent kept for the test to read.
 // `mailbox.Client` and `mailbox.createTransport` take the libraries' places; `mailbox.resolve` the name lookup's.
+// `commands` keeps the name of every call made of a client, in turn, so a test sees how often the server was asked.
 
 /** A message's headers from its raw source, as far as a test's own messages need. */
 function headersOf(source) {
@@ -27,6 +28,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
   const searched = [];
   const sent = [];
   const connected = [];
+  const commands = [];
   const box = (path) => {
     const found = boxes.get(path);
     if (!found) throw Object.assign(new Error(`Mailbox doesn't exist: ${path}`), { responseText: "NONEXISTENT" });
@@ -210,6 +212,14 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     }
   }
 
+  for (const name of Object.getOwnPropertyNames(Client.prototype).filter((entry) => entry !== "constructor")) {
+    const call = Client.prototype[name];
+    Client.prototype[name] = function counted(...args) {
+      commands.push(name);
+      return call.apply(this, args);
+    };
+  }
+
   const createTransport = (options) => ({
     verify: async () => true,
     sendMail: async (message) => {
@@ -226,6 +236,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     folder: (path) => box(path),
     searched,
     sent,
-    connected
+    connected,
+    commands
   };
 }

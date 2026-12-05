@@ -22,6 +22,7 @@ function servers({ imap = "ok", smtp = "ok", arrivesAfter = 1 } = {}) {
     }
 
     async connect() {
+      if (imap === "silent") throw Object.assign(new Error("connect ETIMEDOUT 203.0.113.9:993"), { code: "ETIMEDOUT" });
       if (imap === "refused") throw Object.assign(new Error("Command failed"), { authenticationFailed: true, responseText: "[AUTHENTICATIONFAILED] Invalid credentials" });
       if (imap === "app-password") throw Object.assign(new Error("Command failed"), { authenticationFailed: true, responseText: "Application-specific password required" });
     }
@@ -40,6 +41,7 @@ function servers({ imap = "ok", smtp = "ok", arrivesAfter = 1 } = {}) {
     return {
       verify: async () => {
         if (smtp === "refused") throw Object.assign(new Error("Invalid login"), { code: "EAUTH", response: "535-5.7.8 Username and Password not accepted" });
+        if (smtp === "silent") throw Object.assign(new Error("Connection timeout"), { code: "ETIMEDOUT" });
         return true;
       },
       sendMail: async (message) => used.sent.push(message)
@@ -66,12 +68,28 @@ test("the servers are filled in for the common providers and checked when typed;
   const own = kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "Mail.Shop.Example", smtpHost: "smtp.shop.example", smtpPort: "587" });
   assert.deepEqual([own.imapHost, own.imapPort, own.smtpPort], ["mail.shop.example", "993", "587"]);
 
-  assert.throws(() => kind.normalize({ address: "pat@outlook.com", password: "x" }), { code: "integrations_email_microsoft" });
-  assert.throws(() => kind.normalize({ address: "pat@hotmail.co.uk", password: "x" }), { code: "integrations_email_microsoft" });
-  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x" }), { code: "integrations_email_server_missing" });
-  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "https://mail.shop.example", smtpHost: "smtp.shop.example" }), { code: "integrations_email_server_invalid" });
-  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "25" }), { code: "integrations_email_port_invalid" });
-  assert.throws(() => kind.normalize({ address: "pat", password: "x" }), { code: "integrations_email_address_invalid" });
+  const microsoft = {
+    code: "integrations_email_microsoft",
+    message: "Microsoft's mailboxes don't take passwords from mail programs any more: connect Outlook instead, in Connect apps."
+  };
+  assert.throws(() => kind.normalize({ address: "pat@outlook.com", password: "x" }), microsoft);
+  assert.throws(() => kind.normalize({ address: "pat@hotmail.co.uk", password: "x" }), microsoft);
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x" }), {
+    code: "integrations_email_server_missing",
+    message: "Give the incoming (IMAP) server's name: your provider's help lists it (\"How to set it up\")."
+  });
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "https://mail.shop.example", smtpHost: "smtp.shop.example" }), {
+    code: "integrations_email_server_invalid",
+    message: "The incoming (IMAP) server is a name such as mail.example.com."
+  });
+  assert.throws(() => kind.normalize({ address: "pat@shop.example", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "25" }), {
+    code: "integrations_email_port_invalid",
+    message: "The outgoing (SMTP) server's port is 465 or 587: Mercbot uses encrypted connections only."
+  });
+  assert.throws(() => kind.normalize({ address: "pat", password: "x" }), {
+    code: "integrations_email_address_invalid",
+    message: "Give your whole email address, such as pat@example.com."
+  });
 });
 
 test("saving signs in to both servers at the checked address, by name for the certificate, encrypted only", async () => {
@@ -89,7 +107,10 @@ test("saving signs in to both servers at the checked address, by name for the ce
 
   // A password turned down is refused in words, as such.
   const refused = servers({ imap: "refused" });
-  await assert.rejects(refused.kind.check({ values: refused.kind.normalize(typed()) }), { code: CREDENTIALS_REFUSED, message: /didn't take that address and password/u });
+  await assert.rejects(refused.kind.check({ values: refused.kind.normalize(typed()) }), {
+    code: CREDENTIALS_REFUSED,
+    message: "imap.gmail.com didn't take that address and password. Use an app password, made for Mercbot (\"How to set it up\" says how)."
+  });
   // The key is the settings, made with no request.
   const before = used.imap.length;
   assert.deepEqual(JSON.parse((await kind.mint(values)).access).imap, { host: "imap.gmail.com", port: 993 });
@@ -114,25 +135,50 @@ test("the test says each step, sends one message to the address and finds it in 
   assert.deepEqual([used.sent.length, used.sent[0].to, used.sent[0].from], [1, "pat@gmail.com", "pat@gmail.com"]);
   assert.match(used.sent[0].subject, /^Mercbot test [0-9a-f]{8}$/u);
   assert.deepEqual(used.waits, [2000], "one pause before the second look, on the test's clock");
-  assert.match(answer.steps[3].words, /arrived in your inbox/u);
+  assert.deepEqual(answer.steps.map((step) => step.words), [
+    "Signed in to imap.gmail.com to read your mail.",
+    "Signed in to smtp.gmail.com to send.",
+    "Sent a test message to pat@gmail.com.",
+    "It arrived in your inbox: Mercbot can send and receive your email."
+  ]);
+});
 
+test("the test looks for its message for twelve seconds, every two, and then says to look for it later", async () => {
   const late = servers({ arrivesAfter: 99 });
   const waiting = await late.kind.test(late.kind.normalize(typed()));
   assert.deepEqual([waiting.ok, waiting.steps[3].ok], [true, false]);
-  assert.match(waiting.steps[3].words, /Spam: sending works either way/u);
+  assert.equal(waiting.steps[3].words, "It hasn't reached your inbox yet. Look for it there in a minute, and in Spam: sending works either way.");
+  // Looks at 0, 2, 4 … 12 seconds on the test's clock: seven looks, with a pause between each, none after the last.
+  assert.deepEqual([late.used.looks, late.used.waits], [7, Array(6).fill(2000)]);
 });
 
 test("a test stops at the first step that fails, naming it in words", async () => {
   const reading = servers({ imap: "app-password" });
   const read = await reading.kind.test(reading.kind.normalize(typed()));
   assert.deepEqual(read.steps.map((step) => [step.id, step.ok]), [["read", false]]);
-  assert.match(read.steps[0].words, /wants an app password/u);
+  assert.equal(read.steps[0].words, "imap.gmail.com wants an app password, not your account's own password. \"How to set it up\" says how to make one.");
   assert.equal(reading.used.sent.length, 0);
 
   const sending = servers({ smtp: "refused" });
   const sent = await sending.kind.test(sending.kind.normalize(typed()));
   assert.deepEqual(sent.steps.map((step) => [step.id, step.ok]), [["read", true], ["send", false]]);
-  assert.match(sent.steps[1].words, /^smtp\.gmail\.com didn't take that address and password/u);
+  assert.deepEqual(sent.steps.map((step) => step.words), [
+    "Signed in to imap.gmail.com to read your mail.",
+    "smtp.gmail.com didn't take that address and password. Use an app password, made for Mercbot (\"How to set it up\" says how)."
+  ]);
+});
+
+test("a server that doesn't answer is said to be out of reach, never a password turned down", async () => {
+  const reading = servers({ imap: "silent" });
+  await assert.rejects(reading.kind.check({ values: reading.kind.normalize(typed()) }), {
+    code: "integrations_email_imap_failed",
+    message: "imap.gmail.com didn't answer on that port: check the server's name and port."
+  });
+  const sending = servers({ smtp: "silent" });
+  await assert.rejects(sending.kind.check({ values: sending.kind.normalize(typed()) }), {
+    code: "integrations_email_smtp_failed",
+    message: "smtp.gmail.com didn't answer on that port: check the server's name and port."
+  });
 });
 
 // The limit of five tests an account in ten minutes is counted in PostgreSQL, for every server alike:
@@ -145,7 +191,11 @@ test("only an app with a test can be tested: another is refused before any test 
     // Never reached: the count is the database's, and a refused test makes none.
     tests: null
   };
-  await assert.rejects(testCredentials(parts, "9", typed(), {}), { code: "integrations_credentials_untestable" });
+  await assert.rejects(testCredentials(parts, "9", typed(), {}), {
+    statusCode: 409,
+    code: "integrations_credentials_untestable",
+    message: "sedna has no test: save the credentials to check them."
+  });
 });
 
 test("only someone who may change an account tests it: anyone else is refused before a server is reached", async () => {
@@ -165,11 +215,21 @@ test("only someone who may change an account tests it: anyone else is refused be
 });
 
 test("what went wrong reaching a mail server is said in words, never as a bare code", () => {
-  assert.match(mailProblem({ code: "PRIVATE_ADDRESS" }, "mail.internal"), /isn't an address on the internet/u);
-  assert.match(mailProblem({ code: "ENOTFOUND" }, "mail.nowhere.example"), /couldn't be found/u);
-  assert.match(mailProblem({ code: "EAUTH", response: "534-5.7.9 Application-specific password required" }, "smtp.gmail.com"), /wants an app password/u);
-  assert.match(mailProblem({ message: "unable to verify the first certificate" }, "mail.shop.example"), /valid certificate/u);
-  assert.match(mailProblem({ code: "ETIMEDOUT", message: "connect ETIMEDOUT" }, "mail.shop.example"), /didn't answer on that port/u);
+  assert.equal(mailProblem({ code: "PRIVATE_ADDRESS" }, "mail.internal"), "mail.internal isn't an address on the internet, so Mercbot doesn't connect to it.");
+  for (const code of ["ENOTFOUND", "HOST_NOT_FOUND"]) {
+    assert.equal(mailProblem({ code }, "mail.nowhere.example"), "mail.nowhere.example couldn't be found: check the server's name.", code);
+  }
+  assert.equal(mailProblem({ code: "EAUTH", response: "534-5.7.9 Application-specific password required" }, "smtp.gmail.com"),
+    "smtp.gmail.com wants an app password, not your account's own password. \"How to set it up\" says how to make one.");
+  assert.equal(mailProblem({ responseText: "IMAP access is disabled for your domain" }, "imap.shop.example"),
+    "imap.shop.example has IMAP switched off for this account: turn it on in its settings.");
+  assert.equal(mailProblem({ message: "unable to verify the first certificate" }, "mail.shop.example"),
+    "mail.shop.example didn't show a valid certificate for its name, so Mercbot didn't send the password.");
+  assert.equal(mailProblem({ code: "ETIMEDOUT", message: "connect ETIMEDOUT" }, "mail.shop.example"), "mail.shop.example didn't answer on that port: check the server's name and port.");
+  // Anything else is the server's own words, cut short.
+  assert.equal(mailProblem({ response: "554 5.7.1 Relay denied" }, "smtp.shop.example"), "smtp.shop.example refused: 554 5.7.1 Relay denied");
+  assert.equal(mailProblem({ message: "x".repeat(300) }, "smtp.shop.example"), `smtp.shop.example refused: ${"x".repeat(200)}`);
+  assert.equal(mailProblem(null, "smtp.shop.example"), "smtp.shop.example refused: no reason given");
 });
 
 test("a server of one's own signs in to SMTP with the username typed; only iCloud's takes the whole address there", async () => {

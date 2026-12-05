@@ -7,8 +7,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import knexLib from "knex";
 import { claimTestDatabaseCopy } from "@jskit-ai/database-runtime/server/testDatabases";
-// The horizon the watches read through their handles (changeHorizon), which the package doesn't export on its own.
-import { changeHorizonScopeOf, readChangeHorizon } from "../../node_modules/@jskit-ai/resource-runtime/src/server/changeHorizon.js";
+// The horizon the watches read through their handles (changeHorizon).
+import { changeHorizonScopeOf, readChangeHorizon } from "@jskit-ai/resource-runtime/test";
 import { testServerEnv } from "./testEnv.mjs";
 import {
   createKnexMigrationConfig,
@@ -78,7 +78,7 @@ export async function connectToAnotherDatabase(context) {
 
 /**
  * Waits until every transaction begun before this call has ended in this database. Watches read changes up to the
- * database's change horizon (JSKIT's changeHorizon, patched: patches/README.md, D-210), below which every transaction
+ * database's change horizon (JSKIT's changeHorizon, D-210), below which every transaction
  * that could write this database had finished; another database's transactions don't hold it back. While a test's own
  * transaction, or a server's, is still open here, it does: a test waits for this before it saves or resumes a watch,
  * whose cursor starts at the horizon, and before a drain that must see its changes. It reads the horizon as the watches

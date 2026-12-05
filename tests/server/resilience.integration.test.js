@@ -23,6 +23,12 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 // The Vault key of the features this file makes (testFeatureEnv): a login saved to the Vault, a bot's saved browser.
 setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 
+/** What a bot says when its reply failed (botReplies.js). */
+const SORRY = "Sorry, something went wrong on my side and I couldn't finish that. Ask me again and I'll pick it up from where things are.";
+/** The refusals of a card already answered (botCards.js). */
+const FORM_CLOSED = Object.freeze({ statusCode: 409, code: "bots_form_closed", message: "That form has already been dealt with." });
+const DRAFT_CLOSED = Object.freeze({ statusCode: 409, code: "bots_draft_closed", message: "That draft has already been dealt with." });
+
 /** The person's request as one of the home's owners and admins, who change its Vault (D-263). */
 const managing = (userId, homeId) => memberOptions({ userId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
 const { createBrowserState } = await import("../../packages/computer/src/server/browserState.js");
@@ -193,13 +199,13 @@ test("two requests at once make one reply, and a failed reply still posts a mess
   failure = new Error("the model went away");
   const second = await bots.chat.sendMessage(bot.conversation_id, { text: "Again", clientId: "pending-b" }, as(userId));
   const failed = await bots.chat.reply(bot.conversation_id, { afterMessageId: second.messages[0].id }, undefined, as(userId));
-  assert.match(failed.messages.at(-1).body.text, /something went wrong on my side/u);
+  assert.equal(failed.messages.at(-1).body.text, SORRY);
 
   // A model call's failure is logged as its status and message, never the error, which carries the person's message.
   failure = new APICallError({ message: "Invalid API key", url: "https://models.example/v1/chat/completions", requestBodyValues: { messages: [{ role: "user", content: "Once more" }] }, statusCode: 401, isRetryable: false });
   const third = await bots.chat.sendMessage(bot.conversation_id, { text: "Once more", clientId: "pending-c" }, as(userId));
   const refused = await bots.chat.reply(bot.conversation_id, { afterMessageId: third.messages[0].id }, undefined, as(userId));
-  assert.match(refused.messages.at(-1).body.text, /something went wrong on my side/u);
+  assert.equal(refused.messages.at(-1).body.text, SORRY);
   assert.deepEqual(logged.mock.calls.map((call) => call.arguments).filter(([line]) => String(line).includes("reply failed")), [
     [`Bot ${bot.id}'s reply failed: the model went away`],
     [`Bot ${bot.id}'s reply failed: its model call failed (status 401): Invalid API key`]
@@ -236,7 +242,7 @@ test("a bot that says it handed its screen over without doing it is sent back to
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Hand me the screen please", clientId: "pending-h" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
   assert.equal(calls.length, 2, "the reply was sent back once");
-  assert.ok(result.messages.some((message) => message.kind === "handover"), "the hand-over card exists");
+  assert.deepEqual(result.messages.filter((message) => message.kind === "handover").map((message) => message.body.task), ["Sign in to example.com"], "the hand-over card exists");
   assert.equal(result.messages.find((message) => message.kind === "text").body.text, "The sign-in page is open and the screen is yours now.");
 });
 
@@ -318,20 +324,23 @@ test("a message that arrives while a reply is running gets its own reply afterwa
 });
 
 test("a secure form fills the bot's page, can save to the vault, and closing it means no", async (context) => {
-  const { knex, as, userId, bot, start, botPosts } = await setup(context);
+  const { knex, parts, as, userId, bot, start, botPosts } = await setup(context);
   const filled = [];
   const computer = { fill: async (_botId, values) => { filled.push(values); return { filled: ["username", "password"], url: values.url || "", screenshot: "s" }; } };
   const bots = start({ computer });
   const card = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending", url: "https://practice.example/login" });
   const result = await bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "tester", password: "s3cret!", save: true }, managing(userId, bot.workspace_id));
-  assert.equal(result.messages[0].body.status, "submitted");
+  assert.deepEqual([result.messages[0].body.status, result.messages[0].body.vaultItem], ["submitted", "practice.example"]);
   assert.equal(filled[0].password, "s3cret!");
   assert.equal(filled[0].url, "https://practice.example/login");
   const saved = await knex("vault_items").where({ workspace_id: bot.workspace_id, made_by: userId, kind: "login", label: "practice.example" }).orderBy("id", "desc").first();
-  assert.ok(saved, "the login was saved to the vault");
   assert.ok(!JSON.stringify(saved.data).includes("s3cret!"), "the saved password is sealed");
   assert.ok(!JSON.stringify(result).includes("s3cret!"), "the password never comes back");
-  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "x", password: "y" }, as(userId)), /already been dealt/);
+  // Saved as typed: the next sign-in on the site opens this login.
+  assert.deepEqual(await parts.account.openLogins("practice.example", as(userId)), [
+    { id: String(saved.id), label: "practice.example", website: "practice.example", username: "tester", password: "s3cret!" }
+  ]);
+  await assert.rejects(bots.chat.settleSecureForm(bot.conversation_id, card.id, { action: "submit", username: "x", password: "y" }, as(userId)), FORM_CLOSED);
   await knex("vault_items").where({ id: saved.id }).del();
 
   const second = await botPosts("secure_form", { site: "practice.example", form: "login", status: "pending" });
@@ -365,7 +374,7 @@ test("a secure form pressed twice at once is filled once: the second press is re
   release();
   const typed = (await Promise.all(presses)).find((settled) => settled !== refused);
   assert.equal(typed.answer?.messages[0].body.status, "submitted");
-  assert.match(refused?.error?.message || "", /already been dealt/u);
+  assert.equal(refused?.error?.message, FORM_CLOSED.message);
   assert.equal(filled.length, 1, "typed into the page once");
 });
 
@@ -413,7 +422,7 @@ test("a draft card's Send and Discard pressed at once: only one settles it, the 
   ]);
   const won = presses.filter((press) => press.status === "fulfilled");
   assert.equal(won.length, 1, "one press settles the card");
-  assert.match(presses.find((press) => press.status === "rejected").reason.message, /already been dealt/u);
+  assert.equal(presses.find((press) => press.status === "rejected").reason.message, DRAFT_CLOSED.message);
   assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, won[0].value.messages[0].body.status);
 });
 
@@ -554,6 +563,25 @@ test("a member's Add on a Vault card is refused before the card is touched, and 
   await knex("vault_items").where({ id: byOwner.answer.item.id }).del();
 });
 
+// D-263: a press claims the card while it adds, so two presses add once; an add the Vault refuses (its key keeper down)
+// gives the card back, asking, for the next press.
+test("a Vault card whose add fails is left asking, and the next press adds the item", async (context) => {
+  const { knex, userId, bot, parts, start, botPosts } = await setup(context);
+  const keeperDown = Object.assign(new Error("The Vault's key keeper isn't answering."), { statusCode: 503, code: "account_vault_keeper_missing" });
+  let fails = true;
+  const account = { ...parts.account, addVaultItem: async (input, options) => { if (fails) throw keeperDown; return parts.account.addVaultItem(input, options); } };
+  const bots = start({ account });
+  const card = await botPosts("vault_item", { kind: "secret", label: "Office Wi-Fi", status: "asking" });
+  const data = { name: "Office Wi-Fi", value: "Purple-Llama-9" };
+  const owner = managing(userId, bot.workspace_id);
+  await assert.rejects(bots.chat.settleVaultCard(bot.conversation_id, card.id, { data }, owner), { statusCode: 503, code: "account_vault_keeper_missing" });
+  assert.deepEqual((await knex("messages").where({ id: card.id }).first()).body, { kind: "secret", label: "Office Wi-Fi", status: "asking" });
+  fails = false;
+  const added = await bots.chat.settleVaultCard(bot.conversation_id, card.id, { data }, owner);
+  assert.deepEqual(added.messages[0].body, { kind: "secret", label: "Office Wi-Fi", status: "added", itemId: added.item.id });
+  await knex("vault_items").where({ id: added.item.id }).del();
+});
+
 test("a vault password never shows in a bot's reply", async (context) => {
   const { knex, parts, as, userId, bot, start } = await setup(context);
   const saved = await saveLogin(parts.account, "secret-test.example", "tester", "Zebra-Quartz-77", managing(userId, bot.workspace_id));
@@ -582,7 +610,7 @@ test("a bot only types a password the person gave it, and sign-in clicks never w
   // The tools read the chat's messages in the person's call in the bot's home.
   const run = buildTools(turnDoubles({ records: parts.records, call: as(userId), approvals: { decide: async () => { asked += 1; return "ask"; } }, computer, seat }));
   const refused = await run.tools.useWebPage.execute({ instruction: "Type PagePassword123 into the Password field", final: false });
-  assert.match(refused.error, /Only type a password the person gave you/u);
+  assert.equal(refused.error, "Only type a password the person gave you in this chat. Use sign_in_with_saved_login, then ask_for_login, instead.");
   await knex("messages").insert({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_user_id: userId, kind: "text", role: "user", body: { text: "Use password GivenPass456 please" } });
   await run.tools.useWebPage.execute({ instruction: "Type GivenPass456 into the Password field", final: false });
   await run.tools.useWebPage.execute({ instruction: "Click the Login button", final: true });
@@ -617,7 +645,7 @@ test("a draft card sends only what the person approved, and Discard sends nothin
   const sent = await bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "Hi Ana, the boiler is broken again." }, as(userId));
   assert.equal(sent.messages[0].body.status, "send");
   assert.equal(sent.messages[0].body.text, "Hi Ana, the boiler is broken again.");
-  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "discard" }, as(userId)), /already been dealt/);
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "discard" }, as(userId)), DRAFT_CLOSED);
   const other = await botPosts("draft", { to: "Team", via: "Slack", text: "Hello", status: "pending" });
   const discarded = await bots.chat.settleDraft(bot.conversation_id, other.id, { action: "discard", text: "changed" }, as(userId));
   assert.equal(discarded.messages[0].body.status, "discarded");
@@ -714,7 +742,7 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
     const bots = start({ integrations, env: live() });
     const card = await botPosts("draft", { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
-    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId)), /It wasn't sent: Backend Error/u);
+    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId)), { statusCode: 502, message: "It wasn't sent: Backend Error" });
     assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
     fail = false;
     const sent = await bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId));
@@ -722,7 +750,7 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
     const raw = Buffer.from(sends.at(-1).raw, "base64url").toString("utf8");
     assert.match(raw, /^To: ana@example\.com\r\n/u);
     assert.equal(Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString("utf8"), "1pm Tuesday?");
-    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), /already been dealt/u);
+    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), DRAFT_CLOSED);
     assert.equal(sends.length, 2, "one failed try and one send");
   } finally {
     globalThis.fetch = original;
@@ -963,7 +991,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
     const shown = [...firstReply, ...run.after.filter((message) => message.kind === "pictures")];
     assert.deepEqual(shown.map((message) => message.body.images.length), [2, 1]);
     const refused = await fresh().tools.makePicture.execute({ acknowledgement: "One moment.", prompt: "A portrait of Taylor Swift", title: "Portrait", caption: "A portrait" });
-    assert.match(refused.error, /couldn't be made \(IMAGE_SAFETY\)/u);
+    assert.equal(refused.error, "The picture couldn't be made (IMAGE_SAFETY). Try describing it differently.");
     const bots = start();
     await knex("messages").insert(shown.map((message) => ({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot", ...message })));
     const library = await bots.library(bot.id, as(userId));
@@ -975,7 +1003,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
     posted.length = 0;
     const asked = requests.length;
     const off = await fresh().tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
-    assert.match(off.error, /^Pictures aren't set up on this copy of Mercbot\./u);
+    assert.equal(off.error, PICTURES_NOT_SET_UP);
     assert.deepEqual(posted, []);
     assert.equal(requests.length, asked);
   } finally {

@@ -37,7 +37,11 @@ describe("the phone app's widget", () => {
     expect(written).toEqual([[WIDGET_SUMMARY_KEY, 4], [WIDGET_SUMMARY_KEY, 1]]);
   });
 
+  // On the web JSKIT's sharedStore is there but not available.
   it("writes nothing on the web", async () => {
-    await expect(showWidgetSummary({ slug: "rossi", homeName: "The Rossis", chats })).resolves.toBeUndefined();
+    const written = [];
+    configurePhoneWidget({ available: false, set: async (key, value) => written.push([key, value]) });
+    await showWidgetSummary({ slug: "rossi", homeName: "The Rossis", chats });
+    expect(written).toEqual([]);
   });
 });

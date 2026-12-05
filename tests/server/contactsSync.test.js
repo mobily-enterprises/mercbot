@@ -248,7 +248,7 @@ test("a change the book took but the home refused keeps the source's version, so
   const sync = createContactsSync({ schedule: SCHEDULE, rec: refusing, ask, now: NOW });
   const { book } = await sync.link(GOOGLE);
   const [ana] = live("contacts");
-  await assert.rejects(sync.changeContact(ana.id, { phone: "+34 000" }), /A rule refused this save/u);
+  await assert.rejects(sync.changeContact(ana.id, { phone: "+34 000" }), { message: "A rule refused this save." });
   assert.equal(live("contact_sources")[0].version, "1", "the version the contact here still has");
   changes = { contacts: [person("a", "2", { phones: ["+34 111"] })], nextPageToken: "", syncToken: "s2" };
   await sync.sync(book.id);

@@ -5,7 +5,8 @@ import { accessOf } from "../support/appKey.mjs";
 
 // What apps send without a button press (D-137), as the bots make it: a notice is the home's main bot's message in each
 // person's own chat with it, as that person; an email goes from the chosen mailbox, logged instead in a test copy. Stand-ins
-// for the bots' records, the home's integrations and Gmail.
+// for the bots' records, the home's integrations and Gmail. Whom a notice reaches, from the home's memberships, is
+// appMessagesAudience.integration.test.js's.
 const system = (reason) => ({ forWorkspace: (home, { actorId } = {}) => ({ reason, home, actorId }) });
 const call = { context: { workspace: { id: "5" } } };
 
@@ -14,9 +15,7 @@ function parts({ connected = true } = {}) {
   const records = {
     directory: { homeBotFaces: async () => [{ id: "3", name: "Otto", main: true, archived: false }, { id: "4", name: "Ida", main: false }] },
     chats: {
-      directsWith: async (botId, userIds) => new Map(userIds.map((userId) => [userId, `chat-${botId}-${userId}`])),
-      everyoneIn: async () => ["7", "8"],
-      managersIn: async () => ["7"]
+      directsWith: async (botId, userIds) => new Map(userIds.map((userId) => [userId, `chat-${botId}-${userId}`]))
     },
     messages: { appendEach: async (posts, options) => posted.push(...posts.map((post) => ({ ...post, home: options.context.home }))) }
   };
@@ -37,10 +36,16 @@ test("a notice is the main bot's message in each person's own chat with it, in t
   ]);
 });
 
-test("a notice to owners reaches the home's owners and admins, one to everyone every member", async () => {
-  const { records, integrations } = parts();
+test("a notice is refused while the home has no main bot to send it through, and nothing is posted", async () => {
+  const { posted, records, integrations } = parts();
+  // The home's main bot was archived: its other bot isn't the main one.
+  records.directory.homeBotFaces = async () => [{ id: "3", name: "Otto", main: true, archived: true }, { id: "4", name: "Ida", main: false }];
   const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
-  assert.deepEqual([await messages.managers(call), await messages.members(call)], [["7"], ["7", "8"]]);
+  await assert.rejects(messages.notifyMembers(call, { userIds: ["7"], text: "From Leave: hello" }), {
+    code: "apps_notify_no_bot",
+    message: "This home has no main bot to send the notice through."
+  });
+  assert.deepEqual(posted, []);
 });
 
 test("an app may send from the home's connected Gmail, Outlook and Email mailboxes, each by its address", async () => {
@@ -123,7 +128,7 @@ test("an app's email is refused while its mailbox isn't connected, and nothing i
   const broken = parts({ connected: false });
   await assert.rejects(
     createAppMessages({ records: broken.records, integrations: broken.integrations, env: { APP_ENV: "production" }, systemContext: system }).sendEmail(call, mail),
-    { code: "apps_email_mailbox_gone" }
+    { code: "apps_email_mailbox_gone", message: "The mailbox chosen for this app isn't connected any more: an owner or admin chooses another in the app's Logic tab." }
   );
   assert.deepEqual(sent, []);
 });

@@ -91,9 +91,11 @@ export const CONNECTOR_ACTIONS = {
       if (!plugin?.mcp) throw new ConnectedAppError(`${args.app} can't be used this way any more.`);
       const entry = await account({ integrations, call }, plugin, args.account);
       const sends = plugin.mcp.sends?.includes(args.action);
-      // A link the app asks to show (D-265): in the chat at once in a reply, else on this action's line.
+      // A link the app asks to show (D-265): in the chat at once in a reply, else on this action's line; an app's script
+      // has neither (`showsLinks: false`), so the app is told no.
       const unposted = [];
       const onLink = async (link) => {
+        if (context.showsLinks === false) return false;
         if (context.post) await context.post([linkMessage(plugin, link)]);
         else unposted.push(link);
         return true;

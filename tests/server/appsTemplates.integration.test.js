@@ -51,7 +51,11 @@ test("installing ready-made apps", async (context) => {
   await context.test("installing a template again is refused unless a copy is asked for, which is named apart", async () => {
     // A template makes one app in a home unless another copy is asked for (the person, 28 Nov): installing it again is
     // refused, naming the app it made, and nothing is added; asked for, the copy is named apart, "CRM copy 2".
-    await assert.rejects(install("crm"), (error) => error.status === 409 && error.code === "apps_template_installed" && error.params?.slug === "crm");
+    await assert.rejects(install("crm"), {
+      message: "This home has CRM from this template already: open it in BotApp Center, or install another copy.",
+      code: "apps_template_installed",
+      params: { key: "crm", slug: "crm" }
+    });
     assert.equal((await knex("apps").where({ workspace_id: workspaceId, template_key: "crm" }).count({ n: "*" }))[0].n, "1");
     assert.equal((await gate.read(ctx, "deals")).records.length, 2, "no sample added again");
     const copy = await install("crm", { again: true });
@@ -61,11 +65,17 @@ test("installing ready-made apps", async (context) => {
   await context.test("a copy of a template that works on its own in the background can't share its things", async () => {
     // Canary works on its own in the background (an hourly check), so a copy of it can't share its things.
     await install("canary");
-    await assert.rejects(install("canary", { again: true }), { code: "apps_template_share_unavailable" });
+    await assert.rejects(install("canary", { again: true }), {
+      message: "A copy of Canary starts fresh: it does work on its own, which two apps on the same things would each do.",
+      code: "apps_template_share_unavailable"
+    });
   });
   await context.test("a copy of a template that keeps nothing of its own can't start fresh", async () => {
     // CRM keeps nothing of its own (everything is shared), so a copy of it can't start fresh.
-    await assert.rejects(install("crm", { again: true, fresh: true }), { code: "apps_template_fresh_unavailable" });
+    await assert.rejects(install("crm", { again: true, fresh: true }), {
+      message: "A copy of CRM can't start fresh: what it keeps is shared with your other apps. Add a copy that shares instead.",
+      code: "apps_template_fresh_unavailable"
+    });
   });
   await context.test("a copy that starts fresh has its own tables, and keeps them when brought up to its template", async () => {
     // One that starts fresh has its own tables, named after it, and keeps them when brought up to its template.
@@ -114,7 +124,7 @@ test("installing ready-made apps", async (context) => {
     ], "the draft didn't pass");
   });
   await context.test("an unknown template is refused", async () => {
-    await assert.rejects(install("nope"), /no template "nope"/u);
+    await assert.rejects(install("nope"), { message: 'There\'s no template "nope".', code: "apps_template_missing" });
   });
 });
 
@@ -200,7 +210,7 @@ test("the CRM keeps each contact's pipeline in its extension, one row per contac
   // "Add a lead" on Ana's page, twice: the second is refused.
   const add = { slug: installed.app.slug, screen: "contact", path: "content/11/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
   await runtime.action(ctx, add);
-  await assert.rejects(runtime.action(ctx, add), { code: "apps_link_unique_taken" });
+  await assert.rejects(runtime.action(ctx, add), { message: "Contact: that record already has one, and it can have only one.", code: "apps_link_unique_taken" });
   const leads = (await runtime.query(ctx, { slug: installed.app.slug, screen: "pipeline", query: "crm_contacts_shown" })).records;
   assert.deepEqual(leads.map((lead) => [lead.contact?.id ?? lead.contact, lead.stage]), [[String(ana.id), "Lead"]]);
   const mine = await runtime.query(ctx, { slug: installed.app.slug, screen: "contact", query: "crm_contacts_shown", params: { id: ana.id } });
@@ -281,7 +291,7 @@ test("an app from a template knows when the template has improved, and is brough
   // An app of the home's own has no template.
   await apps.createApp(ctx.actor, { name: "Garden log" }, options);
   assert.equal(await stateOf("garden-log"), undefined);
-  await assert.rejects(capability.updateFromTemplate(ctx, "garden-log"), { code: "apps_template_unknown" });
+  await assert.rejects(capability.updateFromTemplate(ctx, "garden-log"), { message: "Garden log wasn't made from a ready-made template.", code: "apps_template_unknown" });
 });
 
 // Installing a template costs what its own tables, app and sample cost, never what the home already has: the same
@@ -360,7 +370,10 @@ test("an app takes its template's update only when asked, and a fork is compared
   assert.equal((await state("budget")).forked, true);
   await improve("budget");
   assert.equal((await state("budget")).templateUpdate, true);
-  await assert.rejects(capability.takeTemplateUpdate("budget", ctx.actor, options), { code: "apps_template_forked" });
+  await assert.rejects(capability.takeTemplateUpdate("budget", ctx.actor, options), {
+    message: "Budget has its own changes: ask the Builder what its template's update would change, then to merge it.",
+    code: "apps_template_forked"
+  });
   assert.equal(await live("budget"), 2, "a fork isn't updated");
 
   // The Builder's first step for a fork: what the update would change, changing nothing.

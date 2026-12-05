@@ -33,8 +33,7 @@ test("bots and pictures for apps' scripts", async (context) => {
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
-    beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
+    rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => bots });
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps });

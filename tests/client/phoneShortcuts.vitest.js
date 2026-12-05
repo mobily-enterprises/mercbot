@@ -20,8 +20,11 @@ describe("the phone app's shortcuts", () => {
     expect(shown.map((list) => list.map((shortcut) => shortcut.path))).toEqual([["/w/rossi", "/w/rossi/files", "/w/rossi/apps"], []]);
   });
 
+  // On the web JSKIT's appShortcuts is there but not available.
   it("do nothing on the web", async () => {
-    configurePhoneShortcuts(null);
-    await expect(showHomeShortcuts("rossi")).resolves.toBeUndefined();
+    const shown = [];
+    configurePhoneShortcuts({ available: false, set: async (list) => shown.push(list), onShortcut: () => () => {} });
+    await showHomeShortcuts("rossi");
+    expect(shown).toEqual([]);
   });
 });

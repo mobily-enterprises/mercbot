@@ -173,6 +173,9 @@ export default defineConfig({
     setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js", "tests/client/streamTickets.js"],
     // As many test files at once as the machine's test budget allows.
     maxWorkers: testConcurrency(),
+    // Node's own localStorage stays off: the tests that need one set their own, and Node's warns in every worker that it
+    // has no file to keep it in.
+    execArgv: ["--no-experimental-webstorage"],
     // Vuetify's components import their CSS, and JSKIT shell-web's UI kit (`@jskit-ai/shell-web/client/ui`) its own
     // components, so a test that renders one or provides the kit takes them through Vite; and JSKIT http-web's client
     // (`serverUrl()` and the network helpers), whose index brings its own components.

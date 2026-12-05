@@ -60,7 +60,9 @@ describe("the Calendars part", () => {
     expect(state().statusOf(WORK)).toEqual({ text: "Synced 3 min ago · 12 events · Live", tone: "" });
     expect(state().statusOf(FAMILY)).toEqual({ text: "", tone: "" });
     expect(state().statusOf({ ...WORK, status: { ...WORK.status, problem: "Syncing with Outlook failed: signed out." } })).toEqual({ text: "Syncing with Outlook failed: signed out.", tone: "error" });
-    expect(state().statusOf({ ...WORK, status: { ...WORK.status, live: false, liveProblem: "Outlook won't send changes." } }).tone).toBe("warning");
+    expect(state().statusOf({ ...WORK, status: { ...WORK.status, live: false, liveProblem: "Outlook won't send changes." } })).toEqual({
+      text: "Synced 3 min ago · 12 events · Outlook won't send changes.", tone: "warning"
+    });
     unmount();
   });
 
@@ -211,7 +213,7 @@ describe("the Calendars part", () => {
   it("says why changes don't come live, and lets new events stop going to a calendar", async () => {
     const why = "Google won't send changes, so they come in every 15 minutes, and it's asked again within the hour: Not Found.";
     const { state, asked, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
-    expect(state().statusOf({ ...WORK, status: { ...WORK.status, live: false, liveProblem: why } }).text).toContain(why);
+    expect(state().statusOf({ ...WORK, status: { ...WORK.status, live: false, liveProblem: why } })).toEqual({ text: `Synced 3 min ago · 12 events · ${why}`, tone: "warning" });
     await state().newEventsTo({ ...WORK, status: { ...WORK.status, newEvents: true } }, false);
     expect(asked.at(-2)).toEqual(["content/1", "newEvents", { id: "" }]);
     unmount();
@@ -237,10 +239,34 @@ describe("the Calendars part's switches", () => {
 describe("a provider's logo in a part", () => {
   it("is the provider's own while it loads, and the part's icon once it can't be (some apps have none we may show)", async () => {
     const { state, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
-    expect(state().logos.src("outlook")).toMatch(/\/api\/plugins\/outlook\/logo\.svg\?tile=1$/u);
+    expect(state().logos.src("outlook")).toBe("/api/plugins/outlook/logo.svg?tile=1");
     state().logos.failed("outlook");
     expect(state().logos.src("outlook")).toBe(null);
-    expect(state().logos.src("google-calendar")).toMatch(/google-calendar/u);
+    expect(state().logos.src("google-calendar"), "another provider's logo still shows").toBe("/api/plugins/google-calendar/logo.svg?tile=1");
     unmount();
+  });
+});
+
+// The screen's runtime is what the parts ask through (appRuntime.js): each ask goes to the app's own route for its part,
+// with the screen and the part's path, and a refused one is the frame's to say, the part getting nothing.
+describe("a layer part's ask through its screen", async () => {
+  const { createScreenRuntime } = await import("../../src/components/apps/appRuntime.js");
+  it("names its screen and part, and a refusal is said by the frame while the part gets nothing", async () => {
+    const sent = [];
+    const said = [];
+    const refusal = Object.assign(new Error("A calendars part lists, links, unlinks or syncs calendars."), { status: 400 });
+    const api = {
+      calendars: async (slug, body) => (sent.push(["calendars", slug, body]), body.op === "delete" ? Promise.reject(refusal) : { calendars: [], problems: [] }),
+      addressBooks: async (slug, body) => (sent.push(["addressBooks", slug, body]), { newContacts: "4" })
+    };
+    const runtime = createScreenRuntime({ slug: "family", version: "live", tables: [], screen: { content: [] }, screenKey: "calendars", params: {}, onEffects: () => {}, onError: (error) => said.push(error.message), api });
+    expect(await runtime.calendars("content/1", "available")).toEqual({ calendars: [], problems: [] });
+    expect(await runtime.addressBooks("content/2", "newContacts", { id: "4" })).toEqual({ newContacts: "4" });
+    expect(await runtime.calendars("content/1", "delete")).toBe(null);
+    expect([sent, said]).toEqual([[
+      ["calendars", "family", { screen: "calendars", path: "content/1", op: "available", input: {} }],
+      ["addressBooks", "family", { screen: "calendars", path: "content/2", op: "newContacts", input: { id: "4" } }],
+      ["calendars", "family", { screen: "calendars", path: "content/1", op: "delete", input: {} }]
+    ], ["A calendars part lists, links, unlinks or syncs calendars."]]);
   });
 });

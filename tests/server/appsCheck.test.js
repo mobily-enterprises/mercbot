@@ -285,7 +285,7 @@ test("public screens stay public, never wake a bot, and save exactly what their 
   ]);
   const both = app();
   both.screens.edit.content[1].table = "users";
-  assert.match(checkApp(both, tables).map((error) => error.message).join("\n"), /exactly one of record \(to edit\) or table/u);
+  assert.deepEqual(checkApp(both, tables).map((error) => error.message), ["a form needs exactly one of record (to edit) or table (to add a new record)."]);
 });
 
 // The Calendars and Address books parts (D-246, D-249) link the home's own calendars and books, as a member of the home:
@@ -375,12 +375,12 @@ test("visitor access lists what visitors may reach, and every public screen must
 
   const linked = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
   const notes = { home: "add", public: { home: "add", tables: { notes: { can: ["create"], write: ["note", "deal"] } } }, screens: { add: { public: true, content: [{ type: "text", value: "Hi" }] } } };
-  assert.match(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`).join("\n"), /public\.tables\.notes\.write: deal links to deals: list deals in public\.tables too/u);
+  assert.deepEqual(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`), ["public.tables.notes.write: deal links to deals: list deals in public.tables too."]);
   notes.public.tables.deals = { can: [] };
   assert.deepEqual(checkApp(notes, linked), [], "a create-only table needs no rows, and a listed table no operations");
   // A table listed for its link labels alone says whose records: a link reaches only the rows.
   notes.public.tables.deals = { can: [], read: ["title"] };
-  assert.match(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`).join("\n"), /public\.tables\.deals\.rows: says which records visitors reach/u);
+  assert.deepEqual(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`), ['public.tables.deals.rows: says which records visitors reach: all, own, or a formula like "=listed == true".']);
   notes.public.tables.deals.rows = "all";
   assert.deepEqual(checkApp(notes, linked), []);
   notes.public.tables.deals = { can: ["create"], read: ["title"] };
@@ -406,8 +406,10 @@ test("an app on the earlier visitor rules can't be saved any more, and reaches w
   };
   assert.equal(isListed(legacy.public), false);
   const refused = checkApp(legacy, tables).map((error) => `${error.path}: ${error.message}`).join("\n");
-  assert.match(refused, /public\.tables\.users: uses the earlier visitor rules/u);
-  assert.match(refused, /public\.tables\.deals: uses the earlier visitor rules/u);
+  const earlier = (table) => `public.tables.${table}: uses the earlier visitor rules (read, owner, create, update). List what visitors may reach instead: ` +
+    'can (any of list, get, create, update, delete), rows (all, own or a formula), owner, and the fields they read and write, ' +
+    'e.g. { "can": ["list", "get", "update"], "rows": "own", "owner": "email", "read": ["name", "status"], "write": ["name"] }.';
+  assert.deepEqual(refused.split("\n").filter((line) => line.startsWith("public.")), [earlier("users"), earlier("deals")]);
   assert.deepEqual(listedAccess(legacy, tables), {
     users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["status", "name", "email"], write: ["name"] },
     deals: { can: ["list", "get"], rows: '=stage == "Won"', read: ["stage"], write: [] }
@@ -479,16 +481,21 @@ test("a public create form fills every required field, by showing it or with a f
   });
   const required = structuredClone(tables);
   required[1].fields.find((field) => field.key === "stage").options.required = true;
-  assert.match(checkApp(form(), required).map((error) => error.message).join("\n"), /stage is required: show it in the form, or give it a fixed value in preset, e\.g\. "preset": \{ "stage": "New" \}/u);
+  assert.deepEqual(checkApp(form(), required).map((error) => error.message), ['stage is required: show it in the form, or give it a fixed value in preset, e.g. "preset": { "stage": "New" }.']);
   assert.deepEqual(checkApp(form({ stage: "New" }), required), []);
   assert.deepEqual(toIds(form({ stage: "New" }), required).definition.screens.join.content[0].buttons[0].do[0].create.preset, { f_stage: "New" });
   assert.deepEqual(checkApp(form({ stage: "New", title: "=today()" }), required), [], "today() and now() work in a preset");
-  assert.match(checkApp(form({ stage: "=form.title" }), required).map((error) => error.message).join("\n"), /it can't read the form or the visitor/u);
+  assert.deepEqual(checkApp(form({ stage: "=form.title" }), required).map((error) => error.message), [
+    'a preset is a fixed value, "=today()" / "=now()", or one of the screen\'s params ("=params.event"); it can\'t read the form or the visitor.'
+  ]);
   // The owner of a visitor's own rows is theirs from signing in, set by the server: required, it needs no field or preset.
   const owned = required.map((table) => (table.key === "deals" ? { ...table, fields: [...table.fields, field("f_email", "email", "email", { required: true })] } : table));
   const signedIn = (signIn) => ({ ...form({ stage: "New" }), public: { home: "join", signIn, tables: { deals: { can: ["create"], rows: "own", owner: "email", write: ["title", "stage"] } } } });
   assert.deepEqual(checkApp(signedIn("required"), owned), []);
-  assert.match(checkApp(signedIn("none"), owned).map((error) => error.message).join("\n"), /email is required/u, "without sign-in, nobody's email is known");
+  assert.deepEqual(checkApp(signedIn("none"), owned).map((error) => error.message), [
+    '"own" records need visitors to sign in: set signIn to required.',
+    'email is required: show it in the form, or give it a fixed value in preset, e.g. "preset": { "email": "…" }.'
+  ], "without sign-in, nobody's email is known");
 });
 
 test("a list's search box: true or a label, and only on a list of a table's records", () => {
@@ -496,7 +503,7 @@ test("a list's search box: true or a label, and only on a list of a table's reco
   searched.screens.list.content[1].search = "Find a person";
   assert.deepEqual(checkApp(searched, tables), []);
   searched.screens.list.content[1].search = 3;
-  assert.match(JSON.stringify(checkApp(searched, tables)), /search.*is true, or the search box's label/u);
+  assert.deepEqual(checkApp(searched, tables), [{ path: "screens.list.content[1].search", message: 'is true, or the search box\'s label such as "Find a contact".' }]);
 });
 
 // A form's own name for a field (D-141) is plain words: a formula, a blank or an over-long name is refused.
@@ -504,7 +511,9 @@ test("a form names a field its own way in plain words only", () => {
   const notes = [{ id: "t_n", key: "notes", label: "Notes", obsolete: false, fields: [{ id: "f_t", key: "title", label: "Title", type: "text", options: {}, obsolete: false }] }];
   const errorsFor = (label) => checkApp({ home: "s", screens: { s: { content: [{ type: "form", table: "notes", fields: [{ field: "title", label }], buttons: [] }] } } }, notes);
   assert.deepEqual(errorsFor("Aisle"), []);
-  for (const label of ["=row.title", "", " padded", "x".repeat(61)]) assert.match(JSON.stringify(errorsFor(label)), /own name for the field/u, JSON.stringify(label));
+  for (const label of ["=row.title", "", " padded", "x".repeat(61)]) {
+    assert.deepEqual(errorsFor(label), [{ path: "screens.s.content[0].fields[0].label", message: "is the form's own name for the field: plain words, 1 to 60 characters." }], JSON.stringify(label));
+  }
 });
 
 // A progress bar (D-143) shows a number out of its most (100 unless it says): numbers or number formulas only.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { appsHome, botsOf } from "../support/appsHome.mjs";
 import { homeWithBot, recordFilesIn } from "../support/studyHomes.mjs";
@@ -198,14 +198,18 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
     const asked = await press("learn", "content/6/content/0/buttons/0/do", { values: { goal: "How plants grow", book: book.id, level: "Just starting" } });
     assert.deepEqual(asked, [{ closeDialog: "new_course" }, { celebrate: "Planning your course: it's ready in a minute or two!" }]);
     [course] = await rows("learn", "study_courses_shown");
+    // When writing started is the moment its round did, on the clock the runs read: between now (to the second) and its end.
+    const workFrom = Math.floor(Date.now() / 1000) * 1000;
     await work();
+    const workTo = Date.now();
     const planPrompt = prompts.find((entry) => entry.system.includes("Plan a complete, fun course"));
     assert.match(planPrompt.item, /What I want to learn: How plants grow\\nHow much I know already: Just starting\\nThe book \\"Plants for Beginners\\" by Mira Green, part by part:\\n1\. Seeds wake up - Part 1 explains it simply\./u);
     const planned = await record("course", "course", { id: course.id });
     assert.deepEqual([planned.title, planned.status, planned.units, planned.lessons, planned.written], ["🌱 Plants 101", "Ready", 2, 3, 3]);
     const ready = "Your course \"🌱 Plants 101\" is ready: every lesson is written. Open it whenever you like! 🎉";
     assert.deepEqual(told, [{ appId: app.id, title: "Study", botId: learner, userId: home.userId, text: ready }], "its learner hears it once, in their chat with Learner");
-    assert.deepEqual([planned.to_write, typeof planned.writing_started], [3, "string"], "the round's lessons to write, and when it started");
+    const started = Date.parse(planned.writing_started);
+    assert.deepEqual([planned.to_write, started >= workFrom && started <= workTo], [3, true], `the round's lessons to write, and when it started: ${planned.writing_started}`);
     assert.equal(planned.cover?.type, "image/png", "its cover is drawn");
     units = await rows("course", "units", { id: course.id });
     assert.deepEqual(units.map((unit) => [unit.position, unit.title, unit.about]), [[1, "🌰 Seeds", "How seeds start"], [2, "🍃 Leaves", "What leaves do"]]);
@@ -456,24 +460,36 @@ test("Study: two people on one course each see only their own answers and progre
   assert.deepEqual([await progressOf(P), await progressOf(S)], [[], []]);
 });
 
-// A unit's screen reads the person's progress in its own course (the data pass, 3 Dec): it read their 100 lessons
-// finished most lately across every course, so past those, a lesson done long ago in this unit showed New and the unit's
-// done count was short. The course's Units and a lesson's Put this lesson away open it with its course.
-test("Study: a unit's screen has the person's progress in its course, past 120 lessons finished lately in another", async (context) => {
+// Study installed and published once, in a home of its own whose person is a member, for the tests below that each make
+// their own course in it and read only that course's units, lessons, progress and pictures.
+const sharedCleanups = [];
+let study = null;
+before(async () => {
   const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
+  const cleanup = { after: (work) => sharedCleanups.push(work) };
   cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-unit");
-  const { userId, options } = home;
-  const { gate, apps, runtime, registry } = home.apps;
-  // The person is a member, so their progress is theirs.
-  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "member", status: "active" });
-  const actor = { type: "person", id: userId, name: "Pat" };
+  const home = await homeWithBot(cleanup, knex, "apps-study-courses");
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "member", status: "active" });
+  const actor = { type: "person", id: home.userId, name: "Pat" };
   const ctx = home.ctx(actor);
   const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
   assert.deepEqual(errors, []);
   await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
+  await home.apps.apps.publish(actor, app.slug, {}, home.options);
+  study = { home, ctx, app };
+});
+after(async () => {
+  while (sharedCleanups.length) await sharedCleanups.pop()();
+});
+
+// A unit's screen reads the person's progress in its own course (the data pass, 3 Dec): it read their 100 lessons
+// finished most lately across every course, so past those, a lesson done long ago in this unit showed New and the unit's
+// done count was short. The course's Units and a lesson's Put this lesson away open it with its course.
+test("Study: a unit's screen has the person's progress in its course, past 120 lessons finished lately in another", async () => {
+  // The person is a member of the shared home, so their progress is theirs.
+  const { home, ctx, app } = study;
+  const { options } = home;
+  const { gate, runtime, registry } = home.apps;
   const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   const plants = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
   const seeds = await gate.create(ctx, "study_units", { course: plants.id, title: "Seeds", position: 1 });
@@ -488,7 +504,7 @@ test("Study: a unit's screen has the person's progress in its course, past 120 l
     [ids["study_lessons.position"]]: String(101 + index), [ids["study_lessons.status"]]: "New"
   })));
   const knitted = [];
-  for (let number = 1; number <= 2; number += 1) {
+  for (let number = 1; number <= 3; number += 1) {
     const { records } = await gate.read(ctx, "study_lessons", { where: null, page: { size: 100, number } });
     knitted.push(...records.filter((record) => String(record[ids["study_lessons.title"]]).startsWith("Stitch ")).map((record) => String(record.id)));
   }
@@ -517,19 +533,9 @@ test("Study: a unit's screen has the person's progress in its course, past 120 l
 
 // A unit moved keeps its lessons' numbers (the data pass, 3 Dec: a course goes by its units' places, then their lessons'),
 // so a lesson added to a unit comes after the unit's last, whatever the unit's place now.
-test("Study: a lesson added to a unit moved first comes after the unit's last lesson", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-add-lesson");
-  const { userId, options } = home;
-  const { gate, apps, runtime } = home.apps;
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
-  assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
+test("Study: a lesson added to a unit moved first comes after the unit's last lesson", async () => {
+  const { home, ctx, app } = study;
+  const { gate, runtime } = home.apps;
   const plants = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
   await gate.create(ctx, "study_units", { course: plants.id, title: "Seeds", position: 2 });
   // Leaves was the second unit, its lessons numbered 201 and 202, and was moved first.
@@ -548,19 +554,10 @@ test("Study: a lesson added to a unit moved first comes after the unit's last le
 
 // A lesson's picture that can't be drawn (D-247: AI isn't switched on for the app) says why, and takes the picture it
 // had made for the drawing away again, so the lesson never shows a caption over no picture.
-test("Study: a lesson's picture that can't be drawn says why and leaves no empty picture behind", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-no-picture");
-  const { userId, options } = home;
-  const { gate, apps, runtime } = home.apps;
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
-  assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
+test("Study: a lesson's picture that can't be drawn says why and leaves no empty picture behind", async () => {
+  // AI isn't switched on for the shared home's Study.
+  const { home, ctx, app } = study;
+  const { gate, runtime } = home.apps;
   const course = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 101", status: "Ready" });
   const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
   const lesson = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Water", position: 101, status: "New", text: "Seeds drink." });

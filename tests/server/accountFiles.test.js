@@ -29,8 +29,13 @@ test("empties the deleted person's own homes kept on Mercbot's storage, and no o
   assert.deepEqual(removed, ["11", "14"]);
 });
 
-test("answers account.deleting only, and leaves everything where Mercbot has no storage", async () => {
+test("answers account.deleting only", () => {
+  const { listener } = cleanup();
+  assert.deepEqual([listener.matches({ type: "account.deleting" }), listener.matches({ type: "account.deletion-check" })], [true, false]);
+});
+
+test("leaves everything where Mercbot has no storage", async () => {
   const { listener, removed } = cleanup({ available: false });
   await listener.handle({ type: "account.deleting", userId: "7" });
-  assert.deepEqual([listener.matches({ type: "account.deleting" }), listener.matches({ type: "account.deletion-check" }), removed], [true, false, []]);
+  assert.deepEqual(removed, []);
 });

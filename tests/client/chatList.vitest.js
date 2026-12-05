@@ -87,7 +87,10 @@ function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded =
   return htmlOf(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("the chat list", () => {
   it("shows a pinned chat with a bot at the top, then Rooms: the everyone chat, which can't be dragged, the pinned rooms in pin order, the rest; then People and Bots", async () => {
@@ -357,7 +360,6 @@ describe("a section renamed in place", () => {
       if (typed !== null) setup.renameValue = typed;
       for (const name of keys) setup.onRenameKeydown(key(name));
     });
-    vi.unstubAllGlobals();
     return { html, commands };
   }
 

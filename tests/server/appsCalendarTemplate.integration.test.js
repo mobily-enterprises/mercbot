@@ -293,6 +293,9 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const whole = (values) => Object.fromEntries(fields.filter((field) => Object.hasOwn(values, field.key)).map((field) => [field.id, values[field.key]]));
     await gate.update(ctx, "events", event.id, whole(DENTIST));
     assert.deepEqual(stand.calls, [], "nothing Google keeps changed, so nothing is asked of it");
+    // The same moments written another way (a form's own, another time zone's) are the same moments.
+    await gate.update(ctx, "events", event.id, whole({ ...DENTIST, starts: "2030-03-04T15:00:00Z", ends: "2030-03-04T16:30:00+01:00" }));
+    assert.deepEqual(stand.calls, [], "the moments it has, written another way, change nothing Google keeps");
     await gate.update(ctx, "events", event.id, whole({ ...DENTIST, title: "Dentist (moved)" }));
     assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.title, input.start]), [["change_calendar_event", "Dentist (moved)", "2030-03-04T15:00:00Z"]]);
     assert.deepEqual(await eventNow(event.id), { ...DENTIST, title: "Dentist (moved)" });
@@ -374,8 +377,10 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     stand.next = "done";
     stand.calls.length = 0;
     try {
-      await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "next Tuesday-ish" }), { statusCode: 400 });
-      await assert.rejects(gate.create(ctx, "events", { starts: "2030-03-05T15:00:00.000Z" }), { statusCode: 400 });
+      await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "next Tuesday-ish" }), {
+        statusCode: 400, code: "apps_value_datetime_invalid", message: "Starts: must be a date and time like 2026-11-24T09:30:00Z."
+      });
+      await assert.rejects(gate.create(ctx, "events", { starts: "2030-03-05T15:00:00.000Z" }), { statusCode: 400, code: "apps_field_required", message: "Title is required." });
       assert.deepEqual(stand.calls, []);
     } finally {
       await part("newEvents", { id: "" });
@@ -412,7 +417,9 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     stand.next = "waiting";
     stand.calls.length = 0;
     const bot = home.ctx({ type: "bot", id: "77", name: "Planner" }, { kind: "bot" });
-    await assert.rejects(gate.update(bot, "events", event.id, { title: "Dentist (moved)" }), { statusCode: 409, code: "apps_layer_waiting" });
+    await assert.rejects(gate.update(bot, "events", event.id, { title: "Dentist (moved)" }), {
+      statusCode: 409, code: "apps_layer_waiting", message: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it."
+    });
     assert.equal(stand.calls[0].input.personAsked, undefined, "a bot's change is not the person's own");
     assert.deepEqual(await eventNow(event.id), DENTIST);
   });
@@ -427,6 +434,16 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.equal((await gate.get(ctx, "events", event.id)).obsolete, true);
   });
 
+  await context.test("putting linked events away many at once removes each in Google Calendar first", async () => {
+    const [first, second] = [await anEvent(), await anEvent()];
+    stand.next = "done";
+    stand.calls.length = 0;
+    await gate.markObsoleteMany(ctx, "events", [first.event.id, second.event.id]);
+    assert.deepEqual(stand.calls.map(({ action, input }) => [action, input.eventId]), [["delete_calendar_event", first.externalId], ["delete_calendar_event", second.externalId]]);
+    assert.deepEqual([await linkNow(first.link.id), await linkNow(second.link.id)], [{ externalId: null, changedHere: true }, { externalId: null, changedHere: true }]);
+    assert.deepEqual([(await gate.get(ctx, "events", first.event.id)).obsolete, (await gate.get(ctx, "events", second.event.id)).obsolete], [true, true]);
+  });
+
   await context.test("a new event made anywhere goes to the calendar chosen for new events first, and links to it", async () => {
     assert.deepEqual(await part("newEvents", { id: family }), { newEvents: family });
     assert.equal((await part("available")).calendars[0].status.newEvents, true, "the part shows where new events go");
@@ -438,7 +455,9 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     assert.deepEqual([idOf(link.calendar), link.external_id, link.version], [family, "g-new", "n1"]);
     stand.next = "Calendar is read-only";
     const before = (await all("events")).length;
-    await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "2030-03-05T15:00:00.000Z" }), { statusCode: 422, code: "apps_layer_refused" });
+    await assert.rejects(gate.create(ctx, "events", { title: "Gym", starts: "2030-03-05T15:00:00.000Z" }), {
+      statusCode: 422, code: "apps_layer_refused", message: "Google Calendar didn't take the new event, so nothing was added: Calendar is read-only."
+    });
     assert.equal((await all("events")).length, before, "refused there, nothing added here");
     stand.next = "done";
     assert.deepEqual(await part("newEvents", { id: "" }), { newEvents: null });
@@ -446,7 +465,9 @@ test("the Calendar app links the home's calendars and changes a linked event in 
 
   await context.test("a linked event's status changes only by cancelling it", async () => {
     const { event } = await anEvent();
-    await assert.rejects(gate.update(ctx, "events", event.id, { status: "Planned" }), { statusCode: 409, code: "apps_layer_locked" });
+    await assert.rejects(gate.update(ctx, "events", event.id, { status: "Planned" }), {
+      statusCode: 409, code: "apps_layer_locked", message: "This event is in its own calendar: cancel it there, or remove it here, and both change."
+    });
   });
 
   await context.test("a bulk change (a bot's sheet of changes) to a linked event's details is refused, of every provider", async () => {
@@ -458,7 +479,11 @@ test("the Calendar app links the home's calendars and changes a linked event in 
       code: "apps_layer_locked",
       message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too."
     });
-    await assert.rejects(gate.changeRecords(ctx, "events", [{ id: event.id, obsolete: true }]), { statusCode: 409, code: "apps_layer_locked" });
+    await assert.rejects(gate.changeRecords(ctx, "events", [{ id: event.id, obsolete: true }]), {
+      statusCode: 409,
+      code: "apps_layer_locked",
+      message: "This event is in Google Calendar: change it with Change on its page in the Calendar app (or ask Planner), so Google Calendar changes too."
+    });
     assert.deepEqual(await eventNow(event.id), DENTIST, "nothing changed here, so it never drifts from Google");
     const club = await gate.create(asLayer, "calendars", { name: "Club", provider: "CalDAV", account: "pat at dav.example", external_id: "https://dav.example/cal/club/" });
     const { event: clubEvent } = await anEvent({ calendar: club.id });
@@ -560,7 +585,11 @@ test("an app on the old Calendar takes the new one: its calendars and its events
     [String(fair.id), calendars[0].id, "g-2", "\"8\"", true, "2030-03-06", true]
   ]);
   // A linked event still changes in its calendar first (no Google is connected here); one of the home's own changes freely.
-  await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), { code: "apps_layer_refused" }, "no Google here, so Google can't take it");
+  await assert.rejects(gate.update(ctx, "events", swim.id, { title: "Swim at 9" }), {
+    statusCode: 422,
+    code: "apps_layer_refused",
+    message: "Google Calendar didn't take the change, so nothing changed: These apps tests have no connected apps."
+  }, "asked as the person changing it, the old Calendar having kept no one who linked it, and no Google here to take it");
   await gate.update(ctx, "events", lunch.id, { title: "Long lunch" });
   // A calendar is linked, so Month no longer asks to bring calendars in.
   const linked = await home.apps.runtime.query(ctx, { slug: app.slug, screen: "month", query: "linked" });

@@ -88,7 +88,7 @@ test("syncs of one calendar at the same moment make each Google event once", asy
   google = heldGoogle(RUNS, watcher);
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   // Two servers' script runners.
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: SECRET });
   const runner = () => createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google });

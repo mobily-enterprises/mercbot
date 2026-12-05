@@ -24,14 +24,17 @@ test("a CardDAV account's address books are its home's, by their addresses, the 
     { id: BOOK, name: "Contacts", count: null, primary: true },
     { id: `${DAV_HOME}work/`, name: "Work", count: null, primary: false }
   ]);
-  await assert.rejects(carddav.contactChanges(key, { bookId: "https://evil.example/book/" }), /isn't an address book or a contact of this CardDAV account/u);
+  await assert.rejects(carddav.contactChanges(key, { bookId: "https://evil.example/book/" }), {
+    message: "That isn't an address book or a contact of this CardDAV account: list them, and use the ids they give."
+  });
 });
 
 test("a contact's id is one contact's file: an address book's or the home's address is never removed or changed whole", async () => {
   const { key, server } = account();
   for (const contactId of [BOOK, DAV_HOME]) {
-    await assert.rejects(carddav.deleteContact(key, { contactId }), /is a whole address book, not one contact/u);
-    await assert.rejects(carddav.updateContact(key, { contactId, changes: { name: "Gone" } }), /is a whole address book, not one contact/u);
+    const whole = { message: `${contactId} is a whole address book, not one contact: list its contacts, and use the ids they give.` };
+    await assert.rejects(carddav.deleteContact(key, { contactId }), whole);
+    await assert.rejects(carddav.updateContact(key, { contactId, changes: { name: "Gone" } }), whole);
   }
   assert.equal(server.asked.length, 0, "nothing is sent");
 });
@@ -69,7 +72,9 @@ test("a contact changes only in the fields asked: the new email first, the other
 
   const fetch = key.fetch;
   const racing = { ...key, fetch: async (url, init = {}) => (init.method === "PUT" ? new Response("", { status: 412 }) : fetch(url, init)) };
-  await assert.rejects(carddav.updateContact(racing, { contactId: `${BOOK}kim.vcf`, changes: { role: "Boss" } }), /changed in the address book meanwhile/u);
+  await assert.rejects(carddav.updateContact(racing, { contactId: `${BOOK}kim.vcf`, changes: { role: "Boss" } }), {
+    message: "The contact changed in the address book meanwhile: read it again, then change it."
+  });
 });
 
 test("a contact is added to an address book, found by name, and removed", async () => {
@@ -109,7 +114,7 @@ test("a birthday written without leading zeros is kept, as the day it is", async
 test("a server's passing failure reading from a token is a failure, not a forgotten token: nothing is read again whole", async () => {
   const { key, server } = account();
   server.state.failToken = "tok-9";
-  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), /answered 500/u);
+  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), { message: "The CardDAV server answered 500 reading the changes." });
 });
 
 // A contact added with no address book named goes in the account's main one (its first), as Google's My Contacts; the
@@ -119,4 +124,17 @@ test("a contact added with no address book named goes in the main address book, 
   const made = await carddav.createContact(key, { changes: { name: "Bo Lee", email: "bo@example.com" } });
   assert.match(made.id, new RegExp(`^${BOOK}[0-9a-f-]{36}\\.vcf$`, "u"));
   assert.equal(server.objects.has(made.id), true);
+});
+
+// An address book's first read asks the server the same few times whatever it holds: its list of changes once and its
+// contacts in one multiget a page, never a request per contact.
+test("an address book's first page asks the server as often for 40 contacts as for 2", async () => {
+  const asked = async (count) => {
+    const { key, server } = account();
+    for (let index = 0; index < count; index += 1) server.put(`/cal/pat/contacts/p${index}.vcf`, vcard(`p${index}`, [`FN:Person ${index}`]));
+    const page = await carddav.contactChanges(key, { bookId: BOOK, pageSize: 50 });
+    return [page.contacts.length, server.asked.map((request) => request.method)];
+  };
+  assert.deepEqual(await asked(2), [2, ["REPORT", "REPORT"]]);
+  assert.deepEqual(await asked(40), [40, ["REPORT", "REPORT"]]);
 });

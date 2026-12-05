@@ -101,7 +101,7 @@ describe("news of a chat's messages (D-15)", () => {
 });
 
 describe("news that a chat changed (D-112)", () => {
-  it("reads that chat alone, and takes it off the list once the person can no longer open it", async () => {
+  it("reads that chat alone, takes it off the list once the person can no longer open it, and keeps it when the read failed otherwise", async () => {
     chatsApi.get.mockResolvedValue({ chat: { id: "4", title: "Renamed", place: null } });
     const { store, dropped, events } = await listening(["4", "5"]);
     events.send("chat", { chatId: 4, change: "renamed" });

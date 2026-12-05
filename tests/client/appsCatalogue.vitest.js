@@ -55,13 +55,6 @@ describe("an account's line", () => {
       .toBe("Everyone in Rivera, and their bots, can read and send from the account you connect.");
   });
 
-  it("says everyone may read and send from a mailbox of any mail app, and use any other app's account", () => {
-    for (const id of ["gmail", "outlook", "email"]) {
-      expect(sharedWith({ id }, "Rivera", "kim@rivera.example"), id).toBe("Everyone in Rivera, and their bots, can read and send from kim@rivera.example.");
-    }
-    expect(sharedWith({ id: "google-calendar" }, "Rivera", "kim@rivera.example")).toBe("Everyone in Rivera, and their bots, can use kim@rivera.example.");
-  });
-
   it("signs in again to the address it has", () => {
     expect(accountLine({ ...yours, status: "needs-auth" }, gmail, where)).toMatchObject({ status: "Needs sign-in", signIn: "Sign in again" });
     expect(accountLine({ ...yours, status: "needs-auth", label: null }, gmail, where).signIn).toBe("Sign in");
@@ -85,8 +78,10 @@ describe("an added app's row in Your apps", () => {
 });
 
 describe("who uses an app's accounts, in words", () => {
-  it("names reading and sending for a mailbox, using for any other app, with the address or the account you connect", () => {
-    expect(sharedWith({ id: "gmail" }, "Rivera", "kim@rivera.example")).toBe("Everyone in Rivera, and their bots, can read and send from kim@rivera.example.");
+  it("names reading and sending for a mailbox of any mail app, using for any other app, with the address or the account you connect", () => {
+    for (const id of ["gmail", "outlook", "email"]) {
+      expect(sharedWith({ id }, "Rivera", "kim@rivera.example"), id).toBe("Everyone in Rivera, and their bots, can read and send from kim@rivera.example.");
+    }
     expect(sharedWith({ id: "outlook" }, "Rivera")).toBe("Everyone in Rivera, and their bots, can read and send from the account you connect.");
     expect(sharedWith({ id: "google-calendar" }, "Rivera", "kim@rivera.example")).toBe("Everyone in Rivera, and their bots, can use kim@rivera.example.");
     expect(sharedWith({ id: "notion" }, "Rivera")).toBe("Everyone in Rivera, and their bots, can use the account you connect.");

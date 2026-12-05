@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
 import { nextTurn } from "./settle.js";
@@ -41,6 +41,7 @@ vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", async () => {
 });
 
 const { default: MercbotSettingsVault } = await import("../../src/components/mercbot/MercbotSettingsVault.vue");
+const { SEARCH_PAUSE } = await import("../../src/components/mercbot/vaultList.js");
 const { default: MercbotVaultPhoto } = await import("../../src/components/mercbot/MercbotVaultPhoto.vue");
 const { default: MercbotSettingsFiles } = await import("../../src/components/mercbot/MercbotSettingsFiles.vue");
 const { default: MercbotSettingsWebsite } = await import("../../src/components/mercbot/MercbotSettingsWebsite.vue");
@@ -68,6 +69,7 @@ async function failed(component, call, error, props = {}, start = "load") {
 beforeEach(() => {
   for (const name of Object.keys(api)) delete api[name];
 });
+afterEach(() => vi.useRealTimers());
 
 describe("Settings → Vault", () => {
   const VAULT = { items: [{ id: "1", kind: "login", label: "example.com", madeBy: "2", data: { username: "ada" } }], next: null, counts: { all: 2, login: 2, card: 0, contact: 0 } };
@@ -124,11 +126,19 @@ describe("Settings → Vault", () => {
   });
 
   it("shows the whole tab again on Clear search", async () => {
-    api.vault = async () => VAULT;
+    vi.useFakeTimers();
+    const asked = [];
+    api.vault = async (params = {}) => {
+      asked.push(params);
+      return params.q ? { items: [], next: null, counts: VAULT.counts } : VAULT;
+    };
     const vault = bareMount(MercbotSettingsVault, {});
     vault.setup.query = "bank";
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE);
+    expect([vault.setup.items, vault.setup.emptyWords]).toEqual([[], "Nothing matches “bank”."]);
     vault.setup.clearSearch();
-    expect(vault.setup.query).toBe("");
+    await vi.advanceTimersByTimeAsync(SEARCH_PAUSE);
+    expect([asked, vault.setup.query, vault.setup.items.map((item) => item.label)]).toEqual([[{}, { q: "bank" }, {}], "", ["example.com"]]);
     vault.unmount();
   });
 

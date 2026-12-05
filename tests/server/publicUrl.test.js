@@ -76,3 +76,24 @@ test("in staging and production, AUTH_LOCAL_EMAIL_CONFIRMATION is false unless i
     }
   }
 });
+
+// A watch's change horizon is this database's own unless the copy says otherwise (D-210): unset or blank, "database";
+// set, what it says.
+test("DB_CHANGE_HORIZON is \"database\" unless it's set, and what it says when it is", () => {
+  const names = ["APP_ENV", "NODE_ENV", "DB_CHANGE_HORIZON"];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const horizon = (value) => {
+    Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+    if (value === undefined) delete process.env.DB_CHANGE_HORIZON;
+    else process.env.DB_CHANGE_HORIZON = value;
+    return resolveRuntimeEnv().DB_CHANGE_HORIZON;
+  };
+  try {
+    assert.deepEqual([horizon(undefined), horizon(""), horizon("  "), horizon("server")], ["database", "database", "database", "server"]);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});

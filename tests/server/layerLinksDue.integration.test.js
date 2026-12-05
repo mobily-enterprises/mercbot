@@ -40,6 +40,25 @@ test("the schedule's next due link is found by its index at thousands of links",
   assert.match(plan, /ix_layer_links_due/u, plan);
 });
 
+// A calendar or book whose home no longer has its tables (an app removed with them) has nothing to keep current: its
+// turn takes it off the schedule, asking no provider, and a link whose turn hasn't come stays.
+test("a link whose home has no calendar or address book tables leaves the schedule at its turn", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "layer-links-gone" });
+  const { knex } = home;
+  cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
+  await knex("layer_links").insert([
+    { workspace_id: home.workspaceId, kind: "calendars", record_id: "61", next_sync_at: knex.raw("now() - interval '1 minute'") },
+    { workspace_id: home.workspaceId, kind: "address_books", record_id: "62", next_sync_at: knex.raw("now() - interval '1 minute'") },
+    { workspace_id: home.workspaceId, kind: "calendars", record_id: "63", next_sync_at: knex.raw("now() + interval '10 minutes'") }
+  ]);
+  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const connected = () => ({ run: async () => assert.fail("a home with no calendar tables asks no provider") });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  assert.equal(await schedule.runDue(), false);
+  assert.deepEqual((await knex("layer_links").where({ workspace_id: home.workspaceId }).select("record_id")).map((row) => row.record_id), ["63"]);
+});
+
 // A sync's lease on its link (D-15): every sync of one calendar or book claims it first, so two never read it at once.
 test("a link's lease is held by one sync at a time, until it lets go or the lease ends", async (context) => {
   const cleanup = cleanupStack(context);
@@ -61,6 +80,26 @@ test("a link's lease is held by one sync at a time, until it lets go or the leas
   assert.equal(typeof (await books.lease("51")), "function", "an ended lease is free (its server stopped mid-sync)");
   await second();
   assert.equal(await books.lease("51"), null, "a sync whose lease ended lets go of nothing it no longer holds");
+});
+
+// The schedule looks at each home that may hold a calendar the old Calendar's update moved over (D-254, layer_homes):
+// one with the old Calendar's table still there is looked at again in an hour, one without it leaves the looks.
+test("a home is looked at for linked calendars again in an hour while it has an old Calendar, and leaves the looks once it has none", async (context) => {
+  const cleanup = cleanupStack(context);
+  const old = await appsHome(cleanup, { slug: "layer-homes-old" });
+  const none = await appsHome(cleanup, { slug: "layer-homes-none" });
+  const { knex } = old;
+  const { resources, registry, gate, systemContext } = appsParts(old, { trustMs: Infinity });
+  await registry.createTable({ type: "person", id: String(old.userId), name: "Pat" }, { key: "cal_calendars", fields: [{ key: "name", type: "text" }] }, old.options);
+  await knex("layer_homes").insert([{ workspace_id: old.workspaceId }, { workspace_id: none.workspaceId }]);
+  cleanup.after(() => knex("layer_homes").whereIn("workspace_id", [old.workspaceId, none.workspaceId]).del());
+  const connected = () => ({ run: async () => assert.fail("a home with no linked calendar asks no provider") });
+  const homes = { findById: async () => ({ ownerUserId: old.userId }) };
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homes, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  await schedule.runDue();
+  const looks = await knex("layer_homes").whereIn("workspace_id", [old.workspaceId, none.workspaceId])
+    .select("workspace_id", knex.raw("round(extract(epoch from next_look_at - now()) / 60) as minutes"));
+  assert.deepEqual(looks.map((row) => [String(row.workspace_id), Number(row.minutes)]), [[String(old.workspaceId), 60]]);
 });
 
 // A link reads its first share itself (calendarSync.js and contactsSync.js `link`), maybe in a run whose transaction

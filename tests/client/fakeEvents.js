@@ -1,6 +1,7 @@
 // A stand-in for the browser's EventSource, for the client tests of a page's news: each stream opened is kept in
-// `FakeEvents.opened`, and `send(type, data)` delivers an event of `type` to its listener, as the server's would, with
-// what that listener answers. A test stubs it in (vi.stubGlobal("EventSource", FakeEvents)) and empties `opened` itself.
+// `FakeEvents.opened`, and `send(type, data)` delivers an event of `type` to every listener of it, as the browser does
+// (JSKIT's openEventStream listens for "open" and "error" itself, beside the page's own), answering when they all have.
+// A test stubs it in (vi.stubGlobal("EventSource", FakeEvents)) and empties `opened` itself.
 export class FakeEvents {
   static opened = [];
 
@@ -11,17 +12,18 @@ export class FakeEvents {
   }
 
   addEventListener(type, handler) {
-    this.handlers.set(type, handler);
+    this.handlers.set(type, [...(this.handlers.get(type) || []), handler]);
   }
 
   removeEventListener(type, handler) {
-    if (this.handlers.get(type) === handler) this.handlers.delete(type);
+    this.handlers.set(type, (this.handlers.get(type) || []).filter((kept) => kept !== handler));
   }
 
   close() {}
 
   send(type, data) {
-    return this.handlers.get(type)({ data: JSON.stringify(data) });
+    const event = { data: JSON.stringify(data) };
+    return Promise.all((this.handlers.get(type) || []).map((handler) => handler(event)));
   }
 }
 

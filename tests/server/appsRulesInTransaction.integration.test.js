@@ -16,8 +16,7 @@ test("a rule on a save given its transaction reads the records written earlier i
   const { userId, options, notices } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    beforeSave: (...args) => scripts.beforeSave(...args),
-    beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
+    rules: () => scripts
   });
   const web = createWebAccess({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") } });
   scripts = createScripts({ roleOf, resources, repository, systemContext, notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });

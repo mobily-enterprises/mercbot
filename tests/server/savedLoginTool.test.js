@@ -8,29 +8,53 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "9", chat: { id: "14", kind: "private" } });
 
-/** A turn whose vault has a login for example.com, and whose computer fills in the fields `filled`. */
+/**
+ * A turn whose vault has a login for example.com, and whose computer fills in the fields `filled`; what it's asked to
+ * type is kept in `typed`.
+ */
 function turnFilling(filled) {
   // The account opens the home's logins (D-264); the bot's tool only picks the site's.
   const login = { id: "3", label: "example.com", website: "example.com", username: "pat", password: "s3cret!" };
+  const typed = [];
   const computer = {
-    fill: async () => ({ filled, url: "https://example.com/login", screenshot: "9-1.jpg" }),
+    fill: async (computerId, values) => {
+      typed.push([computerId, values]);
+      return { filled, url: "https://example.com/login", screenshot: "9-1.jpg" };
+    },
     screenshot: async () => "9-2.jpg",
     status: async () => null
   };
   const account = { openLogins: async () => [login], openSecrets: async () => [], saveLogin: async () => null };
-  return buildTools(turnDoubles({ computer, account, seat: SEAT }));
+  return { run: buildTools(turnDoubles({ computer, account, seat: SEAT })), typed };
 }
 
 test("a saved login typed into the page's sign-in form is captioned as filled in, and the bot presses sign in", async () => {
-  const run = turnFilling(["username", "password"]);
-  const answer = await run.tools.signInWithSavedLogin.execute({ site: "example.com" });
-  assert.deepEqual([answer.status, answer.note], ["filled", "Now press the site's sign-in button yourself; don't ask the person first."]);
+  const { run, typed } = turnFilling(["username", "password"]);
+  const answer = await run.tools.signInWithSavedLogin.execute({ site: "login.example.com" });
+  // The chat's computer types the saved login for the site; the bot is told whose, never the password.
+  assert.deepEqual(typed, [["14", { site: "login.example.com", username: "pat", password: "s3cret!" }]]);
+  assert.deepEqual(answer, {
+    status: "filled",
+    filled: ["username", "password"],
+    username: "pat",
+    vaultItem: "example.com",
+    note: "Now press the site's sign-in button yourself; don't ask the person first."
+  });
   await run.finish();
   assert.deepEqual(run.after.find((message) => message.kind === "screenshots").body.images, [{ name: "9-1.jpg", caption: "Login filled in" }]);
 });
 
+test("a site with no saved login types nothing, and the bot is told to ask for the login", async () => {
+  const { run, typed } = turnFilling(["username", "password"]);
+  assert.deepEqual(await run.tools.signInWithSavedLogin.execute({ site: "other.example" }), {
+    status: "none saved",
+    note: "There's no saved login for this site. Use ask_for_login next."
+  });
+  assert.deepEqual(typed, []);
+});
+
 test("a page with no sign-in form types nothing, is captioned so, and the bot is told to open the sign-in page", async () => {
-  const run = turnFilling([]);
+  const { run } = turnFilling([]);
   const answer = await run.tools.signInWithSavedLogin.execute({ site: "example.com" });
   assert.deepEqual([answer.status, answer.note], [
     "no sign-in form found",

@@ -77,6 +77,8 @@ async function writeUse(page: Page, address: string, botName: string, uses: Use[
   }
   return {
     home: address,
+    // The day (UTC) its use was added to, as the CSV's lines name it.
+    day: today,
     bot: { id: bot.id, name: bot.name },
     async remove() {
       for (const step of undo.reverse()) await step();
@@ -263,10 +265,11 @@ test("the person reads what was spent by day, week and range, and downloads it a
     const bot = use.bot.name;
     // The premium and the economy AI are each "AI" (Q32): nobody's, then the person's, one line each.
     expect(lines.filter((line) => line.includes(",AI,"))).toEqual([
-      expect.stringMatching(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},Bots' own work,AI,40,0,0,4\\.45$`, "u")),
-      expect.stringMatching(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},(?!Bots' own work)[^,]+,AI,30,0,0,15$`, "u"))
+      `${use.day},${bot},Bots' own work,AI,40,0,0,4.45`,
+      expect.stringMatching(new RegExp(`^${use.day},${bot},(?!Bots' own work)[^,]+,AI,30,0,0,15$`, "u"))
     ]);
-    expect(lines.find((line) => line.includes(",Pictures,"))).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2},${bot},[^,]+,Pictures,10,10,0,1\\.55$`, "u"));
+    // The person's line, named as the report names them (their display name, else their email's first part).
+    expect(lines.find((line) => line.includes(",Pictures,"))).toMatch(new RegExp(`^${use.day},${bot},(?!Bots' own work)[^,]+,Pictures,10,10,0,1\\.55$`, "u"));
 
     // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
     for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();

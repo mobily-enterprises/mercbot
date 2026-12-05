@@ -282,10 +282,16 @@ test("the search palette lists chats then commands, and runs what is chosen", as
   ];
   await expect(options.filter({ hasText: "Theme: Dark" })).toBeVisible();
   // Each of the person's homes follows Skills ("Home: <name>"); other files' homes come and go meanwhile, so they're
-  // checked apart: at least the person's own one.
+  // checked apart: the person's own one, the fixtures', is listed once.
+  const knex = connectTestDb();
+  let homeName = "";
+  try {
+    homeName = String((await knex("workspaces").where({ slug: HOME.split("/").pop() }).first("name")).name);
+  } finally {
+    await knex.destroy();
+  }
+  await expect(options.filter({ hasText: `Home: ${homeName}` }), "the person's own home is listed").toHaveCount(1);
   const listed = await options.allTextContents();
-  const homes = listed.filter((entry) => entry.trim().startsWith("Home: "));
-  expect(homes.length, "the person's homes are listed").toBeGreaterThan(0);
   const all = listed.filter((entry) => !entry.trim().startsWith("Home: "));
   const texts = all.slice(-commands.length);
   expect(texts.map((entry, index) => entry.includes(commands[index]) ? commands[index] : entry)).toEqual(commands);

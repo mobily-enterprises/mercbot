@@ -140,7 +140,7 @@ describe("a file going up, cancelled", () => {
     stubBrowser();
     const stop = new AbortController();
     stop.abort();
-    await expect(uploadFile("/x", file, { signal: stop.signal })).rejects.toMatchObject({ cancelled: true });
+    await expect(uploadFile("/x", file, { signal: stop.signal })).rejects.toMatchObject({ message: "Cancelled.", cancelled: true });
     expect(FakeUpload.last).toBe(null);
   });
 });

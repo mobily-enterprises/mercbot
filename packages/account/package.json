@@ -33,9 +33,9 @@
   },
   "description": "The account menu's services: what AI, computers and computation use and cost at their providers, each home's spending (D-73), and the Vault.",
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.49",
-    "@jskit-ai/resource-core": "0.1.240",
-    "@jskit-ai/resource-runtime": "0.2.76",
+    "@jskit-ai/kernel": "0.2.50",
+    "@jskit-ai/resource-core": "0.1.241",
+    "@jskit-ai/resource-runtime": "0.2.77",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.3"
   },

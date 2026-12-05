@@ -53,7 +53,11 @@ describe("a server path's address", () => {
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     serverAddress(PATH);
     await settled();
-    vi.advanceTimersByTime(4 * 60 * 1000);
+    vi.advanceTimersByTime(4 * 60 * 1000 - 1);
+    expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
+    await settled();
+    expect(signing.asked, "not asked again before its 4 minutes").toEqual([PATH]);
+    vi.advanceTimersByTime(1);
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
     await settled();

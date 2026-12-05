@@ -49,6 +49,9 @@ comes one occurrence at a time. The bots' `calendar_info` and `contacts_info` ta
 page) and contact groups (1,000 a page), Outlook's calendars and contact folders (`googleApps.js` `calendarList`,
 `microsoftApps.js` `everyPage`). A bots' read of events (`calendar_events`) whose calendar list had more pages than that
 says `incomplete`, as one whose calendar had more events than a read takes does, so no day after is called free.
+A read of events across calendars (`calendar_events`) asks Google once per calendar it shows and Outlook once per calendar, in parallel
+(`googleApps.js`, `microsoftApps.js`): neither API reads several calendars' events in one request, so the requests
+follow the calendars, not the events.
 
 **Outlook** (`microsoftApps.js`). Its page and sync tokens are Graph's own addresses (`@odata.nextLink`,
 `@odata.deltaLink`), and they come back from a script or a bot, so one is followed only at `https://graph.microsoft.com`

@@ -35,9 +35,9 @@ describe("the vault's New item forms", () => {
 });
 
 describe("an app's API credentials", () => {
-  it("say Save credentials", async () => {
+  it("say Save credentials, beside Cancel", async () => {
     const plugin = { id: "sedna", name: "Sedna", credentials: { fields: [{ id: "key", label: "API key" }] } };
-    const { text } = await rendered(MercbotCredentialsForm, { plugin, account: { id: "4" } });
-    expect(text).toContain("Save credentials Cancel");
+    const { html } = await rendered(MercbotCredentialsForm, { plugin, account: { id: "4" } });
+    expect([...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, inside]) => inside.replace(/<[^>]*>/gu, "").trim())).toEqual(["Save credentials", "Cancel"]);
   });
 });

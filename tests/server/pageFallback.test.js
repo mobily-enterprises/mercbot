@@ -7,7 +7,7 @@ import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import Fastify from "fastify";
 import { withAppEnvironmentMeta } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { serveBuild } from "../../server.js";
-import { compressible, precompressFile } from "../../server/lib/precompress.js";
+import { compressible, precompressBuild, precompressFile } from "../../server/lib/precompress.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // The page as the build writes it: big enough to compress, as the real one (12 KB) is.
@@ -198,4 +198,26 @@ test("the build compresses its text files of a kilobyte or more, the root's too,
   await writeFile(path.join(folder, "random.js"), randomBytes(2048));
   assert.deepEqual(await precompressFile(path.join(folder, "random.js")), { raw: 2048, br: 0, gz: 0 });
   assert.deepEqual(await readdir(folder), ["random.js"]);
+});
+
+test("the build writes the copies beside every file worth compressing, in its folders and at its root, and beside no other", async (context) => {
+  const dist = await tempFolder(context, "mercbot-precompress-build-");
+  await mkdir(path.join(dist, "assets", "fonts"), { recursive: true });
+  await writeFile(path.join(dist, "sw.js"), CHUNK);
+  await writeFile(path.join(dist, "assets", "index-8c1eD4f0.js"), CHUNK);
+  await writeFile(path.join(dist, "assets", "fonts", "roboto-n-dP9qr2.woff2"), CHUNK);
+  await writeFile(path.join(dist, "assets", "app-3f9aB2c1.js"), "export {};\n");
+  await precompressBuild().writeBundle.handler({ dir: dist });
+  assert.deepEqual((await readdir(dist, { recursive: true })).map((name) => name.split(path.sep).join("/")).sort(), [
+    "assets",
+    "assets/app-3f9aB2c1.js",
+    "assets/fonts",
+    "assets/fonts/roboto-n-dP9qr2.woff2",
+    "assets/index-8c1eD4f0.js",
+    "assets/index-8c1eD4f0.js.br",
+    "assets/index-8c1eD4f0.js.gz",
+    "sw.js",
+    "sw.js.br",
+    "sw.js.gz"
+  ]);
 });

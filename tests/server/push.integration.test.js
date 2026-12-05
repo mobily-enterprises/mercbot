@@ -58,13 +58,15 @@ const queuedNote = (homeId, userId, chatId, messageId, { kind = "messages", due 
 
 /**
  * The bots' records with the sweep built over them, and push-core's stand-in: it keeps each notification it is handed
- * (`sent`) and answers as push-core does, here one device sent to for each, one skipped when `skipping` names the person.
+ * (`sent`) and answers as push-core does, here one device for each: skipped when `skipping` names the person, forgotten as
+ * gone when `goneFor` does, else sent to.
  */
 async function startSweep(context, homeSlug, slugs = new Map()) {
   const { records, systemContext } = await startChatRecords(knex, context);
   const sent = [];
   const homeReads = [];
   const skipping = new Set();
+  const goneFor = new Set();
   const handed = [];
   // How many of the next calls push-core fails, as when it can't read people's devices (its database unreachable).
   const failing = { next: 0 };
@@ -86,17 +88,28 @@ async function startSweep(context, homeSlug, slugs = new Map()) {
         handed.push(notifications.length);
         sent.push(...notifications);
         const skipped = notifications.filter((note) => skipping.has(note.userIds[0])).length;
-        return { devices: notifications.length, sent: notifications.length - skipped, gone: 0, failed: 0, skipped, logged: 0 };
+        const gone = notifications.filter((note) => goneFor.has(note.userIds[0])).length;
+        return { devices: notifications.length, sent: notifications.length - skipped - gone, gone, failed: 0, skipped, logged: 0 };
       }
     },
     systemContext
   });
   const due = () => knex("push_queue").update({ send_after: knex.raw("now() - interval '1 second'") });
-  return { records, sweep, sent, due, homeReads, skipping, handed, failing };
+  return { records, sweep, sent, due, homeReads, skipping, goneFor, handed, failing };
 }
 
-/** What the sweep answers when push-core sent `sent` and skipped `skipped`. */
-const swept = (sent, skipped = 0) => ({ sent, gone: 0, skipped });
+/** What the sweep answers when push-core sent `sent`, skipped `skipped` and found `gone` devices gone. */
+const swept = (sent, skipped = 0, gone = 0) => ({ sent, gone, skipped });
+
+/** Runs `work` with the server's clock held at `at` (the queue's times are taken from it), then lets it go again. */
+async function heldAt(context, at, work) {
+  context.mock.timers.enable({ apis: ["Date"], now: at });
+  try {
+    return await work();
+  } finally {
+    context.mock.timers.reset();
+  }
+}
 
 test("a chat's new message notifies the people it concerns after 15 seconds, if they haven't read it, through push-core", async (context) => {
   const { homeId, slug, anna, ben, botId } = await home(context);
@@ -126,14 +139,12 @@ test("a chat's new message notifies the people it concerns after 15 seconds, if 
   assert.deepEqual(sent.splice(0).map((note) => [note.userIds[0], note.title]).sort(), [[anna, "Ben"], [ben, "Anna"]].sort());
   await records.chats.markRead(pair.id, null, asBen);
   await records.chats.markRead(pair.id, null, asAnna);
-  // Its time is taken when the message is posted (the server's clock), 15 seconds on.
-  const postedFrom = Date.now();
-  const [first] = await say("Oak or pine, @Ben?");
-  const postedBy = Date.now();
+  // Its time is taken when the message is posted (the server's clock, held here), 15 seconds on.
+  const postedAt = Date.now();
+  const [first] = await heldAt(context, postedAt, () => say("Oak or pine, @Ben?"));
   const [waiting] = await queued();
-  assert.deepEqual([String(waiting.user_id), waiting.kind, String(waiting.message_id)], [ben, "messages", first.id]);
-  const sendAfter = new Date(waiting.send_after).getTime();
-  assert.ok(sendAfter >= postedFrom + 15_000 && sendAfter <= postedBy + 15_000, `it waits 15 seconds from the post (${sendAfter - postedBy} ms after the post's end)`);
+  assert.deepEqual([String(waiting.user_id), waiting.kind, String(waiting.message_id), new Date(waiting.send_after).getTime()],
+    [ben, "messages", first.id, postedAt + 15_000], "it waits 15 seconds from the post");
   const [second] = await say("Pine, @Ben?");
   assert.deepEqual((await queued()).map((row) => String(row.message_id)), [first.id, second.id], "queueing is one insert a message");
 
@@ -259,15 +270,18 @@ test("a sweep reads the homes it names once, and hands push-core the batch in on
   assert.equal(handed.length, 1, "three notifications, one call");
 });
 
-test("a sweep sends everything due, however much: 250 due notifications go in one sweep, in batches", async (context) => {
+test("a sweep sends everything due, however much: 250 due notifications go in one sweep, in batches, what push-core did added up", async (context) => {
   const { homeId, slug, anna, others, botId } = await home(context, 249);
-  const { sweep, sent } = await startSweep(context, slug);
+  const { sweep, sent, skipping, goneFor } = await startSweep(context, slug);
   const people = [anna, ...others];
+  // Among them, spread through the queue, people push-core skips and people whose devices are gone.
+  for (const index of [0, 120, 240]) skipping.add(people[index]);
+  for (const index of [1, 2, 130, 249]) goneFor.add(people[index]);
   const chat = await seedChat(knex, { homeId, kind: "private", title: "Everyone", people, bots: [botId] });
   const [message] = await seedMessages(knex, { homeId, chatId: chat.id, rows: [{ botId, body: { text: "Results" } }] });
   await knex("chat_people").where({ conversation_id: chat.id }).update({ unread: true });
   await knex("push_queue").insert(people.map((userId) => queuedNote(homeId, userId, chat.id, message, { kind: "results" })));
-  assert.deepEqual(await sweep.sweepOnce(), swept(250));
+  assert.deepEqual(await sweep.sweepOnce(), swept(243, 3, 4));
   assert.equal(new Set(sent.map((note) => note.userIds[0])).size, 250);
   assert.equal(Number((await knex("push_queue").where({ workspace_id: homeId }).count("* as n").first()).n), 0, "nothing due is left for later");
 });
@@ -313,10 +327,12 @@ test("a batch whose send fails is put back and goes at a later sweep, once", asy
   await knex("chat_people").where({ conversation_id: plans.id }).update({ unread: true });
   await knex("push_queue").insert([queuedNote(homeId, ben, plans.id, older), queuedNote(homeId, ben, plans.id, newer, { kind: "waiting", due: false })]);
   failing.next = 1;
-  await assert.rejects(sweep.sweepOnce(), { message: "push-core couldn't read people's devices" });
-  const kept = await knex("push_queue").where({ workspace_id: homeId }).select("user_id", "chat_id", "kind", "message_id", knex.raw("send_after > now() + interval '50 seconds' as later"));
-  assert.deepEqual(kept.map((row) => [String(row.user_id), String(row.chat_id), row.kind, String(row.message_id), row.later]), [[ben, String(plans.id), "waiting", String(newer), true]],
-    "put back once, as the sweep folded it, a minute on");
+  // The sweep's time is the server's clock, held here.
+  const sweptAt = Date.now();
+  await heldAt(context, sweptAt, () => assert.rejects(sweep.sweepOnce(), { message: "push-core couldn't read people's devices" }));
+  const kept = await knex("push_queue").where({ workspace_id: homeId }).select("user_id", "chat_id", "kind", "message_id", "send_after");
+  assert.deepEqual(kept.map((row) => [String(row.user_id), String(row.chat_id), row.kind, String(row.message_id), new Date(row.send_after).getTime()]),
+    [[ben, String(plans.id), "waiting", String(newer), sweptAt + 60_000]], "put back once, as the sweep folded it, a minute on");
   assert.deepEqual(await sweep.sweepOnce(), swept(0), "not again at once");
   await due();
   assert.deepEqual(await sweep.sweepOnce(), swept(1));

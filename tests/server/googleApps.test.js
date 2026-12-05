@@ -166,7 +166,9 @@ test("an email Gmail gives no snippet for is listed with an empty one", async (c
 
 test("a refused key says to sign in again", async (context) => {
   fakeApis(context, { "/calendarList": [401, { error: { message: "Invalid Credentials" } }] });
-  await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), /signing in again/u);
+  await assert.rejects(calendarEvents(appKey("old"), { from: "2026-10-28", to: "2026-10-29", timeZone: "UTC" }), {
+    message: "Google refused: the connection may need signing in again in Connect apps."
+  });
 });
 
 // An account signed in without the access a draft's Send needs: the person who pressed Send reads what to do, in their
@@ -196,8 +198,14 @@ test("tools use every connected account unless one is named", async () => {
   assert.deepEqual((await connectedKeys(app, "gmail", "Gmail")).map((entry) => `${entry.account}=${entry.key.token}`), ["pat@example.com=key-1", "work · pat@work.example=key-2"]);
   assert.equal((await connectedKeys(app, "gmail", "Gmail", "WORK"))[0].key.token, "key-2");
   assert.equal((await connectedKey(app, "gmail", "Gmail", "pat@example.com")).key.token, "key-1");
-  await assert.rejects(connectedKey(app, "gmail", "Gmail"), /Several Gmail accounts are connected \(pat@example.com; work · pat@work.example\)/u);
-  await assert.rejects(connectedKeys(app, "gmail", "Gmail", "home"), /no connected Gmail account called home/u);
+  await assert.rejects(connectedKey(app, "gmail", "Gmail"), {
+    message: "Several Gmail accounts are connected (pat@example.com; work · pat@work.example). Say which one by its address; " +
+      "if the person didn't say, ask them with ask_with_options."
+  });
+  await assert.rejects(connectedKeys(app, "gmail", "Gmail", "home"), {
+    message: "There's no connected Gmail account called home. Connected: pat@example.com; work · pat@work.example. Don't guess: ask " +
+      "which with ask_with_options (a card), listing these."
+  });
   assert.equal(accountTitle({ name: "", label: null }), "");
 });
 
@@ -252,7 +260,7 @@ test("GitHub: a pull request comes with its reviews and test results", async (co
   assert.equal(pull.kind, "pull request");
   assert.deepEqual(pull.checks, [{ name: "test", status: "completed", result: "failure" }]);
   assert.equal(pull.reviews[0].state, "APPROVED");
-  await assert.rejects(github.readIssue(appKey("key"), "not a repo", 1), /owner\/name/u);
+  await assert.rejects(github.readIssue(appKey("key"), "not a repo", 1), { message: "Give the repository as owner/name, e.g. octocat/hello-world." });
 });
 
 test("GitHub: the week's summary puts what waits on the person first, then commits by repository", async (context) => {
@@ -287,7 +295,10 @@ test("one address in two apps: named by app, listed with the app's name", async 
   assert.equal((await connectedKey(app, ["google-calendar", "outlook"], "calendar", "the Google one")).key.token, "key-3");
   assert.equal((await connectedKey(app, ["google-calendar", "outlook"], "calendar", "Outlook pat@example.com")).key.token, "key-9");
   assert.equal((await connectedKeys(app, ["google-calendar", "outlook"], "calendar", "pat@example.com")).length, 2);
-  await assert.rejects(connectedKey(app, ["google-calendar", "outlook"], "calendar", "work"), /ask_with_options/u);
+  await assert.rejects(connectedKey(app, ["google-calendar", "outlook"], "calendar", "work"), {
+    message: "There's no connected calendar account called work. Connected: Google Calendar: pat@example.com; Outlook: pat@example.com. " +
+      "Don't guess: ask which with ask_with_options (a card), listing these."
+  });
 });
 
 // An action switched off for one app says so, never that the account is unknown: switched off for this home, so it
@@ -306,7 +317,10 @@ test("an action switched off for the named account's app is reported as switched
   assert.equal((await connectedKey(app(["gmail"]), ["gmail", "outlook"], "email", "pat@outlook.com")).key.token, "key-13", "the other app still works");
   await assert.rejects(connectedKey(app(["gmail", "outlook"]), ["gmail", "outlook"], "email"), { message: SWITCHED_OFF("Gmail and Outlook") });
   await assert.rejects(connectedKey(app(["outlook"]), ["outlook"], "email"), { message: SWITCHED_OFF("Outlook") });
-  await assert.rejects(connectedKey(app([]), ["gmail", "outlook"], "email", "nope"), /no connected email account called nope/u);
+  await assert.rejects(connectedKey(app([]), ["gmail", "outlook"], "email", "nope"), {
+    message: "There's no connected email account called nope. Connected: Gmail: work · pat@gmail.com; Outlook: pat@outlook.com. " +
+      "Don't guess: ask which with ask_with_options (a card), listing these."
+  });
 });
 
 // "Outlook: pat@gmail.com" is the Outlook one: the address's own domain doesn't name Gmail (D-42).
@@ -372,7 +386,7 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
   await assert.rejects(microsoft.searchEmail(outlook, "in:inbox"), { code: "integrations_app_busy", message: "Outlook is busy: try again in 30 seconds. Nothing was done." });
   // A 503 to a change may have been made: it's never sent again, and the caller says what Microsoft answered.
   const sending = appKey("s", { app: "Outlook" });
-  await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), /Service unavailable/u);
+  await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), { message: "Service unavailable" });
   assert.equal(calls.filter((call) => call.url.includes("/me/sendMail")).length, 1);
 });
 
@@ -444,7 +458,9 @@ test("a Drive file that isn't there is said to be missing, never that Drive must
     message: "There's no file with that id in this Drive: it was deleted or moved to the bin, or the id is wrong. Find it again with drive_find or list_drive_files. Nothing was changed.",
     person: "That file isn't in your Google Drive any more, so nothing was changed."
   });
-  await assert.rejects(binFile(appKey("key"), "theirs"), /connected before Mercbot asked for full Drive access/u, "a change Drive refuses for permission still says to sign in again");
+  await assert.rejects(binFile(appKey("key"), "theirs"), {
+    message: "This Drive was connected before Mercbot asked for full Drive access, so it can only change files Mercbot made. Ask the person to sign Google Drive in again in Connect apps."
+  }, "a change Drive refuses for permission still says to sign in again");
 });
 
 // An answer Google or Microsoft gave no words for is said plainly, never as a bare status code.
@@ -529,6 +545,19 @@ test("an Outlook sync or page token that isn't Graph's own address is refused be
     await assert.rejects(microsoft.contactChanges(appKey("key-1"), { bookId: "contacts", syncToken: token }), { message: "That isn't an address Microsoft gave: start again with none." }, token);
   }
   assert.deepEqual(calls, [], "nothing was sent, with the key or without");
+});
+
+// An id the model gave goes into the address: "." or ".." there would be resolved away and reach another of the app's
+// endpoints with the account's key, so it's refused before anything is sent (connectedApps.js `hasDotSegment`).
+test("an id of \".\" or \"..\" is refused before the key goes anywhere, in Google and in Outlook", async (context) => {
+  const calls = fakeApis(context, {});
+  const refused = { message: "An id, name or folder can't be \".\" or \"..\"." };
+  for (const id of ["..", "."]) {
+    await assert.rejects(readEmail(appKey("key"), id), refused, `Gmail ${id}`);
+    await assert.rejects(microsoft.readEmail(appKey("key"), id), refused, `Outlook ${id}`);
+  }
+  await assert.rejects(google.changeCalendarEvent(appKey("key"), { calendarId: "..", eventId: "e1", title: "x", timeZone: "UTC" }), refused, "a calendar's id");
+  assert.deepEqual(calls, [], "nothing was sent");
 });
 
 // Graph answers a list a page at a time (`@odata.nextLink`): a person with more calendars than its first page holds has
@@ -805,6 +834,7 @@ test("Gmail's new mail since a position: none starts now, then its history oldes
 });
 
 test("Outlook's new mail since a position: oldest first by time, those already handed out at the same time left out", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 4, 9, 30) });
   const at = (id, time) => ({ id, conversationId: `c-${id}`, subject: id, receivedDateTime: time, bodyPreview: "", isRead: id === "a3", from: { emailAddress: { name: "Kim", address: "kim@example.com" } }, toRecipients: [{ emailAddress: { address: "pat@example.com" } }] });
   const calls = fakeApis(context, {
     "/mailFolders/inbox/messages": [200, { value: [at("a1", "2026-12-04T10:00:00Z"), at("a2", "2026-12-04T10:00:00Z"), at("a3", "2026-12-04T10:05:00Z"), at("a4", "2026-12-04T10:06:00Z")] }]
@@ -812,8 +842,7 @@ test("Outlook's new mail since a position: oldest first by time, those already h
   const key = appKey("key-1");
 
   const start = await microsoft.mailArrived(key, {});
-  assert.deepEqual([start.messages, start.more], [[], false]);
-  assert.match(start.position, /^\d{4}-\d\d-\d\dT[\d:.]+Z\|$/u);
+  assert.deepEqual(start, { messages: [], position: "2026-12-04T09:30:00.000Z|", more: false }, "none: starts now, with nothing");
 
   const read = await microsoft.mailArrived(key, { position: "2026-12-04T10:00:00.000Z|a1", pageSize: 2 });
   assert.deepEqual([read.messages.map((message) => message.id), read.more, read.position], [["a2", "a3"], true, "2026-12-04T10:05:00.000Z|a3"]);
@@ -827,5 +856,5 @@ test("Outlook's new mail since a position: oldest first by time, those already h
   // A page ending at the position's own time keeps every id handed out at it.
   const same = await microsoft.mailArrived(key, { position: "2026-12-04T10:00:00.000Z|a1", pageSize: 1 });
   assert.deepEqual([same.messages.map((message) => message.id), same.position], [["a2"], "2026-12-04T10:00:00.000Z|a1,a2"]);
-  await assert.rejects(microsoft.mailArrived(key, { position: "yesterday" }), /isn't a position a mail read answered/u);
+  await assert.rejects(microsoft.mailArrived(key, { position: "yesterday" }), { message: "That isn't a position a mail read answered: start again with none." });
 });

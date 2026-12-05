@@ -32,7 +32,7 @@ const RUNNING = [
   ["MercbotAppPeople.vue", '@click="forget(person.id)">Refuse', "busy"],
   ["MercbotAppPeople.vue", '@click="forget(person.id)">Undo', "busy"],
   ["MercbotDescribeBox.vue", 'type="submit"', "busy"],
-  ["MercbotDiscussionCard.vue", "@click=\"press(", "busy"],
+  ["MercbotDiscussionCard.vue", "@click=\"press(", "busy", 6],
   ["MercbotFileViewer.vue", '@click="edit"', "opening"],
   ["MercbotGithubRepoPick.vue", '@click="look({ more: true })"', "loading"],
   ["MercbotHomeName.vue", 'type="submit"', "saving"],
@@ -52,10 +52,11 @@ const RUNNING = [
 ];
 
 describe("a running button in Mercbot's own screens", () => {
-  for (const [file, marker, flag] of RUNNING) {
+  // Each entry's buttons: one, unless it says how many share the marker.
+  for (const [file, marker, flag, count = 1] of RUNNING) {
     it(`is pending while it runs, never disabled for it: ${file} ${marker}`, () => {
       const found = tags(file, marker);
-      expect(found.length).toBeGreaterThan(0);
+      expect(found.length).toBe(count);
       for (const tag of found) {
         expect([mentions(attribute(tag, "v-pending"), flag), mentions(attribute(tag, ":disabled"), flag)], tag).toEqual([true, false]);
       }

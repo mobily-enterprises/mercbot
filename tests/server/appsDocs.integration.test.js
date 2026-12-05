@@ -36,7 +36,7 @@ async function invoicesHome(context, slug) {
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
+    rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,
@@ -129,7 +129,7 @@ test("a button's script reads a record's file as text: plain text as it is, a PD
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
+    rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,

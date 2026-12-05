@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeVibe64 } from "../support/fakeVibe64.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -36,20 +38,34 @@ const NO_ONE = requestContextOptions({});
 // The stand-ins are on this machine, which only a test copy may reach (MERCBOT_TEST_LOCAL_SERVERS).
 const ENV = Object.freeze({ APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT, MERCBOT_TEST_LOCAL_SERVERS: "1" });
 const CALLBACK = "http://localhost:4000/api/connections/callback";
+/** What the stand-in's proxy answers while the workspace restarts, as Mercbot words it. */
+const WATCH_FAILED = "Vibe64 answered with an error (status 502: <html>Bad gateway</html>).";
+
+/** Waits, a turn of the event loop at a time, until `done()` holds; the cap only catches a hang. */
+async function until(done, what) {
+  const cap = Date.now() + 5000;
+  while (!done()) {
+    assert.ok(Date.now() < cap, `${what}, still not so after 5 s`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
 
 /** The test database's first person in a home of the test's own, a stand-in workspace, and the service as a server builds it. */
 async function setup(context) {
+  // The test's cleanups, newest first: the streams drain (handing each over) before the features stop and the
+  // connection closes, and all of it before the stand-in workspaces stop.
+  const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   const fake = await startFakeVibe64(context);
   const userId = String((await knex("users").first()).id);
   const homeId = await separateHome(knex, userId);
   const keys = new Set();
-  context.after(async () => {
+  cleanup.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
     await knex("connector_apps").whereIn("plugin_id", [...keys]).del();
     await knex.destroy();
   });
-  const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
+  const { profiles, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
   const accountService = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null });
   const { resources, systemContext } = features["mercbot.integrations"];
   const catalogue = [VIBE64];
@@ -108,7 +124,7 @@ async function setup(context) {
       for (const wake of waiting.splice(0)) wake();
       return true;
     });
-    context.after(() => streams.drain(5000));
+    cleanup.after(() => streams.drain(5000));
     /** Resolves once `count` events were heard. */
     const hearing = (count) => (heard.length >= count ? Promise.resolve() : new Promise((resolve) => waiting.push(resolve)).then(() => hearing(count)));
     return { streams, heard, hearing };
@@ -138,7 +154,6 @@ test("a Vibe64 account is added with its workspace's address, signed in there wi
   assert.deepEqual((await knex("connector_apps").where({ plugin_id: "vibe64" })), []);
   assert.equal((await knex("connector_apps").where({ plugin_id: registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: fake.url } }) })).length, 1);
 
-  // Its actions are the bots' as any app's are.
   // Its actions are the bots' as any app's are, but for wait_for_events, for a client that can't hear its stream.
   const { tools } = await integrations.connectors.actions(accountId, as);
   assert.deepEqual(tools.map((tool) => tool.name), [
@@ -160,7 +175,10 @@ test("a Vibe64 account needs its workspace's address, given as one", async (cont
   const { serve, as } = await setup(context);
   const integrations = serve();
   for (const address of ["", "ftp://vibe64.example", "vibe64"]) {
-    await assert.rejects(integrations.addAccount("vibe64", "", as, { address }), (error) => error.code === "integrations_connector_address_invalid", address);
+    await assert.rejects(integrations.addAccount("vibe64", "", as, { address }), {
+      code: "integrations_connector_address_invalid",
+      message: "That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://vibe64.example.com."
+    }, address);
   }
 });
 
@@ -182,7 +200,11 @@ test("an input named as a secret is refused before it reaches Vibe64, naming its
   const before = fake.state.calls.length;
   await assert.rejects(
     integrations.connectors.use(accountId, "request_secret", { projectSlug: "vault", name: "GOOGLE_CLIENT_SECRET", destination: "staging-env", client_secret: "abc" }, as),
-    (error) => error.code === "integrations_connector_secret_input" && /asks the person for it on its own page/u.test(error.message)
+    {
+      code: "integrations_connector_secret_input",
+      message: "Mercbot never sends Vibe64 a secret (client_secret): Vibe64 asks the person for it on its own page, where they type it. " +
+        "Use Vibe64's request for it instead."
+    }
   );
   assert.equal(fake.state.calls.length, before, "nothing reached Vibe64");
 });
@@ -276,8 +298,7 @@ test("a watch the workspace couldn't be asked for on the way stays kept, and is 
   await fake.watching(2);
   assert.deepEqual(fake.liveWatches().map((watch) => watch.condition).sort(), ["finished", "question"]);
   assert.deepEqual(one.heard, [], "the person is told of no refusal");
-  assert.equal(warned.length, 1);
-  assert.match(warned[0], /^Asking Vibe64 for account \d+'s watches failed; asked again when its stream next opens: Vibe64 answered with an error \(status 502/u);
+  assert.deepEqual(warned, [`Asking Vibe64 for account ${accountId}'s watches failed; asked again when its stream next opens: ${WATCH_FAILED}`]);
 });
 
 test("another server takes a handed-over stream, and asks the workspace again for the watches the person keeps", async (context) => {
@@ -367,7 +388,8 @@ test("an account keeps at most 30 watches, however many are asked for at once", 
   const asked = await Promise.allSettled(Array.from({ length: 10 }, (_, index) =>
     integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: `t-${index}`, condition: "question" }, as)));
   assert.deepEqual(asked.map((answer) => answer.status).sort(), [...Array(5).fill("fulfilled"), ...Array(5).fill("rejected")]);
-  assert.ok(asked.filter((answer) => answer.status === "rejected").every((answer) => answer.reason.code === "integrations_watches_full"));
+  assert.deepEqual(asked.filter((answer) => answer.status === "rejected").map((answer) => [answer.reason.code, answer.reason.message]),
+    Array(5).fill(["integrations_watches_full", "That account already keeps 30 watches: end one first."]));
   assert.equal((await kept(accountId)).length, 30);
 });
 
@@ -384,4 +406,91 @@ test("a watch the workspace ends goes, and the person is told why", async (conte
   await one.hearing(1);
   assert.deepEqual(one.heard.map((event) => event.text), ["Vibe64: stopped watching: The session closed."]);
   assert.deepEqual(await kept(accountId), [], "a watch kept for good goes once the workspace ends it");
+});
+
+test("a watch that says too much is refused, and nothing is kept", async (context) => {
+  const { fake, serve, as, connected, kept } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  await assert.rejects(integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "s".repeat(2000), condition: "question" }, as), {
+    statusCode: 400,
+    code: "integrations_watch_too_long",
+    message: "That watch says too much."
+  });
+  assert.deepEqual(await kept(accountId), []);
+});
+
+test("a watch is ended only through its own account: another account's id, or one that isn't an id, ends nothing", async (context) => {
+  const { fake, serve, as, connected, kept } = await setup(context);
+  const integrations = serve();
+  const mine = await connected(integrations, fake);
+  const other = await connected(integrations, fake);
+  const use = async (accountId, action, input) => JSON.parse((await integrations.connectors.use(accountId, action, input, as)).text);
+  const { watch } = await use(mine.accountId, "watch", { projectSlug: "vault", sessionId: "vault-1", condition: "question" });
+  assert.deepEqual(await use(other.accountId, "unwatch", { watchId: watch.watchId }), { ok: false });
+  assert.deepEqual(await use(mine.accountId, "unwatch", { watchId: `${watch.watchId} or 1=1` }), { ok: false });
+  assert.deepEqual((await kept(mine.accountId)).map((row) => row.input.sessionId), ["vault-1"]);
+  assert.deepEqual(await use(mine.accountId, "unwatch", { watchId: watch.watchId }), { ok: true });
+  assert.deepEqual(await kept(mine.accountId), []);
+});
+
+test("a stream whose server went without handing it over is taken by another once its lease lapses, and not before", async (context) => {
+  const { knex, fake, serve, connected, row, holding } = await setup(context);
+  const { accountId } = await connected(serve(), fake);
+  // A server held it and went without a word (its machine was taken away, D-19): its lease, on the database's clock, runs on.
+  await knex("plugin_accounts").where({ id: accountId }).update({ stream_holder: "a-server-that-went", stream_until: knex.raw("now() + interval '90 seconds'") });
+  const other = await holding(serve());
+  assert.deepEqual([other.streams.held(), await other.streams.sweep()], [[], 0]);
+  await knex("plugin_accounts").where({ id: accountId }).update({ stream_until: knex.raw("now() - interval '1 second'") });
+  assert.equal(await other.streams.sweep(), 1);
+  assert.deepEqual(other.streams.held(), [accountId]);
+  await fake.watching(0);
+  const taken = await row(accountId);
+  assert.notEqual(taken.stream_holder, "a-server-that-went");
+  assert.equal(taken.stream_until > new Date(), true, "under a lease of its own");
+});
+
+test("a server whose stream another took stops holding it at its next renewal, and leaves the other's lease as it is", async (context) => {
+  const { knex, fake, serve, connected, row, holding } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  const one = await holding(integrations);
+  await fake.watching(0);
+  assert.deepEqual(one.streams.held(), [accountId]);
+  await knex("plugin_accounts").where({ id: accountId }).update({ stream_holder: "another-server", stream_until: knex.raw("now() + interval '90 seconds'") });
+  const lease = (await row(accountId)).stream_until;
+  await one.streams.renew();
+  await until(() => one.streams.held().length === 0, "the stream is still held");
+  const after = await row(accountId);
+  assert.deepEqual([after.stream_holder, after.stream_until], ["another-server", lease]);
+});
+
+test("a stream that ends is opened again after five seconds, after thirty when it ends again at once, its watches asked for again", async (context) => {
+  const { fake, serve, as, connected, holding } = await setup(context);
+  const integrations = serve();
+  const { accountId } = await connected(integrations, fake);
+  // The streams' own pauses pass on a clock the test moves.
+  const clock = moduleClock(context, "integrations/src/server/connectorStreams.js");
+  await holding(integrations);
+  await integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "vault-1", condition: "finished", once: false }, as);
+  await fake.watching(1);
+  const opened = () => fake.state.initialized.length;
+  const first = opened();
+
+  // The workspace ends its stream.
+  fake.flood(10);
+  assert.equal((await clock.passTimeout(4999)).length, 1, "a pause begins");
+  assert.equal(opened(), first, "not opened again before five seconds");
+  await clock.advance(1);
+  await fake.watching(1);
+  assert.equal(opened(), first + 1);
+
+  // It ends again at once: the next pause is longer.
+  fake.flood(10);
+  assert.equal((await clock.passTimeout(29999)).length, 1, "a longer pause begins");
+  assert.equal(opened(), first + 1, "not opened again before thirty seconds");
+  await clock.advance(1);
+  await fake.watching(1);
+  assert.equal(opened(), first + 2);
+  assert.deepEqual(fake.liveWatches().map((watch) => [watch.sessionId, watch.condition]), [["vault-1", "finished"]]);
 });

@@ -33,7 +33,7 @@ async function setup(context, slug, { rule = false } = {}) {
   const home = await appsHome(cleanup, { slug });
   const { knex, userId, workspaceId, options } = home;
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   const clock = { at: START };
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV, now: () => new Date(clock.at) });

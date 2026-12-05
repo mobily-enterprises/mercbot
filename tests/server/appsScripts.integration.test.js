@@ -46,8 +46,7 @@ test("an app's scripts", async (context) => {
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
-    beforeSaveEach: (...args) => scripts.beforeSaveEach(...args)
+    rules: () => scripts
   });
   // The live copy's web calls (APP_ENV=production, D-69, D-87); a test copy's are checked further down.
   const vaultKey = randomBytes(32).toString("base64");

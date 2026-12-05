@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import knex from "knex";
 import { createKnexMigrationConfigFromApp } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
+import { VAULT_IMPORT_LIMIT } from "../../packages/account/src/shared/vault.js";
 import { createServer } from "../../server.js";
 import { PICTURE, browser } from "../support/browser.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // The Vault's routes on the real server (D-17), each the home's (D8), at its address: an import from a CSV file is
-// checked, sealed and saved whole or not at all, Show reveals one item's hidden values, an owner deletes an item, and a photo goes to Gemini (a
-// stand-in here) only when it's a picture. The server reads its database as it starts, so this
-// file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
+// checked, sealed and saved whole or not at all, Show reveals one item's hidden values, an owner deletes an item, and a
+// photo goes to Gemini (a stand-in here, answering as the test says) only when it's a picture. One server for the file,
+// booted in `before`; each test works in a home of its own or reads only what it made. The server reads its database as
+// it starts, so this file runs on its own copy of TEST_DB_NAME (npm test, `jskit test --databases`).
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const runtimeEnv = {
@@ -44,166 +46,205 @@ async function signedIn(app, email) {
   return request;
 }
 
-test("the Vault imports a file's items whole or not at all, sealed, and reads contact details from a photo", async (t) => {
-  const database = knex(await createKnexMigrationConfigFromApp({ client: "pg", environment: runtimeEnv }));
-  t.after(() => database.destroy());
-  const app = await createServer({ runtimeEnv });
-  t.after(() => app.close());
-  const email = `vault-${randomUUID()}@example.test`;
-  const request = await signedIn(app, email);
-  // The person's own home, whose Vault it is; a photo read there is the home's to pay for (D-73).
-  const home = await homeOf(database, email);
-  const vault = `/api/w/${home.slug}/vault`;
-  const readPhoto = `${vault}/read-photo`;
-  const items = async () => {
-    const answer = await request("GET", vault);
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return answer.body.items;
-  };
-  assert.equal((await request("GET", "/api/vault")).status, 404, "there's no Vault outside a home");
+/** The stand-in Gemini: what each call to it sent, and how it answers the next (`answer`: "read" or "fail"). */
+const gemini = { sent: [], answer: "read" };
+const realFetch = globalThis.fetch;
+let database;
+let app;
+/** The file's owner of a home of their own, signed in, and their home's Vault. */
+let owner;
+let vault;
+let home;
 
-  // A refused row refuses the batch, and says which row of the file it was.
-  const refused = await request("POST", `${vault}/import`, {
-    json: {
-      kind: "login",
-      items: [
-        { row: 2, data: { website: "first.example", username: "me", password: "First-secret-1" } },
-        { row: 3, data: { website: "second.example", username: "me" } }
-      ]
-    }
-  });
-  assert.equal(refused.status, 400, JSON.stringify(refused.body));
-  assert.deepEqual(refused.body, { error: "Row 3: A login needs a website and a password.", code: "account_vault_login_incomplete", params: { row: 3 } });
-  assert.deepEqual(await items(), [], "nothing was saved");
-
-  const tooMany = await request("POST", `${vault}/import`, {
-    json: { kind: "contact", items: Array.from({ length: 101 }, (_, index) => ({ row: index + 2, data: { fullName: `Person ${index}` } })) }
-  });
-  assert.equal(tooMany.status, 400);
-  assert.equal(tooMany.body.code, "account_vault_import_size");
-
-  const logins = await request("POST", `${vault}/import`, {
-    json: {
-      kind: "login",
-      items: [
-        { row: 2, data: { website: "first.example", username: "me", password: " First-secret-1 " } },
-        { row: 3, data: { website: "second.example", username: "you", password: "Second-secret-2", notes: "Private note" } }
-      ]
-    }
-  });
-  assert.equal(logins.status, 200, JSON.stringify(logins.body));
-  assert.deepEqual(logins.body.items.map((item) => [item.kind, item.label, item.data]), [
-    ["login", "first.example", { website: "first.example", username: "me" }],
-    ["login", "second.example", { website: "second.example", username: "you" }]
-  ]);
-  const cards = await request("POST", `${vault}/import`, {
-    json: { kind: "card", items: [{ row: 2, data: { number: "4242 4242 4242 4242", expiry: "07/28", code: "123", name: "A Person" } }] }
-  });
-  assert.equal(cards.status, 200, JSON.stringify(cards.body));
-  assert.equal(cards.body.items[0].label, "Visa •••• 4242");
-  assert.equal((await items()).length, 3);
-
-  // Passwords, notes and card numbers are sealed in the database, and never in an answer.
-  const answers = JSON.stringify([logins.body, cards.body, await items()]);
-  const stored = JSON.stringify(await database("vault_items").whereIn("id", (await items()).map((item) => item.id)).select("label", "data"));
-  for (const secret of ["First-secret-1", "Second-secret-2", "Private note", "4242424242424242", "4242 4242 4242 4242"]) {
-    assert.ok(!answers.includes(secret), `${secret} isn't in an answer`);
-    assert.ok(!stored.includes(secret), `${secret} is sealed in the database`);
-  }
-
-  // Reading a photo: the picture goes to Gemini once, and what it read comes back to fill the form.
-  const sent = [];
-  let failNext = false;
-  const realFetch = globalThis.fetch;
+before(async () => {
   globalThis.fetch = async (url, options) => {
     if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return realFetch(url, options);
-    sent.push(JSON.parse(options.body));
-    if (failNext) {
-      failNext = false;
-      return new Response(JSON.stringify({ error: { message: "Internal error" } }), { status: 500 });
-    }
+    gemini.sent.push(JSON.parse(options.body));
+    if (gemini.answer === "fail") return new Response(JSON.stringify({ error: { message: "Internal error" } }), { status: 500 });
     const text = JSON.stringify({ fullName: "Ada Lovelace", email: "ada@example.com" });
     const usageMetadata = { promptTokenCount: 300, candidatesTokenCount: 20 };
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata }), { status: 200 });
   };
-  t.after(() => {
-    globalThis.fetch = realFetch;
-  });
-  const notPicture = await request("POST", readPhoto, { upload: ["photo", "photo.jpg", "image/jpeg", Buffer.from("plain text, not a picture")] });
-  assert.equal(notPicture.status, 400, JSON.stringify(notPicture.body));
-  assert.equal(notPicture.body.code, "account_vault_photo_type");
-  assert.equal(sent.length, 0);
-  const read = await request("POST", readPhoto, { upload: ["photo", "photo.png", "image/png", PICTURE] });
-  assert.equal(read.status, 200, JSON.stringify(read.body));
-  assert.deepEqual(read.body, { fields: { fullName: "Ada Lovelace", email: "ada@example.com" } });
-  assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0].contents[0].parts[0].inlineData, { mimeType: "image/png", data: PICTURE.toString("base64") });
-  assert.equal((await items()).length, 3, "reading a photo saves nothing");
-  // It's recorded for the home with what it cost, like any AI call (D-73): Gemini's figures, 300 tokens in and 20 out,
-  // at its reading model's list prices ($0.75 and $3.75 a million): $0.0003.
-  const recorded = () => database("usage_daily").where({ workspace_id: home.id, kind: "images" }).first().sum({ images: "images", cost: "cost_nano", calls: "calls" });
-  assert.deepEqual(await recorded(), { images: "0", cost: "300000", calls: "1" });
+  database = knex(await createKnexMigrationConfigFromApp({ client: "pg", environment: runtimeEnv }));
+  app = await createServer({ runtimeEnv });
+  const email = `vault-${randomUUID()}@example.test`;
+  owner = await signedIn(app, email);
+  home = await homeOf(database, email);
+  vault = `/api/w/${home.slug}/vault`;
+});
 
-  // A failure of the images AI is the person's AI work. With no feature keeping the providers' failures
-  // (mercbot.provider-failures), it's a line in the server log, which the reader writes in the background.
-  const logged = [];
+after(async () => {
+  globalThis.fetch = realFetch;
+  await app?.close();
+  await database?.destroy();
+});
+
+/** The owner's home's items, as the Vault page reads them. */
+async function items() {
+  const answer = await owner("GET", vault);
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return answer.body.items;
+}
+
+/** Imports `rows` of `kind` into the owner's home: the answer's items. */
+async function imported(kind, rows) {
+  const answer = await owner("POST", `${vault}/import`, { json: { kind, items: rows.map((data, index) => ({ row: index + 2, data })) } });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return answer.body.items;
+}
+
+/** What the home's photo reads have cost so far: images, nano-dollars and calls, as numbers. */
+async function recorded() {
+  const row = await database("usage_daily").where({ workspace_id: home.id, kind: "images" }).first().sum({ images: "images", cost: "cost_nano", calls: "calls" });
+  return { images: Number(row.images ?? 0), cost: Number(row.cost ?? 0), calls: Number(row.calls ?? 0) };
+}
+
+/** console.warn's lines while the test runs, kept off the run's output; `heard(line)` resolves once that line is written. */
+function warnings(t) {
+  const lines = [];
+  const waiting = [];
   const warn = console.warn;
   console.warn = (...args) => {
-    logged.push(args.join(" "));
-    warn(...args);
+    lines.push(args.join(" "));
+    for (const wait of waiting.splice(0)) wait();
   };
   t.after(() => {
     console.warn = warn;
   });
-  failNext = true;
-  const failed = await request("POST", readPhoto, { upload: ["photo", "photo.png", "image/png", PICTURE] });
-  assert.equal(failed.status, 502, JSON.stringify(failed.body));
-  assert.equal(failed.body.code, "account_vault_photo_failed");
-  const line = "The images AI's provider gemini failed with 500: Internal error";
-  for (let tries = 0; !logged.includes(line) && tries < 50; tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.ok(logged.includes(line), "the failure is in the server log");
-  assert.deepEqual(await recorded(), { images: "0", cost: "300000", calls: "2" }, "a failed read is recorded, at no cost");
+  /** Resolves once `line` was written; the cap only catches a hang. */
+  async function heard(line) {
+    const cap = Date.now() + 5000;
+    while (!lines.includes(line)) {
+      assert.ok(Date.now() < cap, `"${line}" wasn't written within 5 s: ${JSON.stringify(lines)}`);
+      await new Promise((resolve) => {
+        waiting.push(resolve);
+        setTimeout(resolve, 100).unref();
+      });
+    }
+  }
+  return { lines, heard };
+}
 
-  // Show answers one item's hidden values, which no cache on the way keeps (D-263); the item itself is read alone.
-  const [first] = logins.body.items;
-  const shown = await request("POST", `${vault}/${logins.body.items[1].id}/reveal`, { json: {} });
-  assert.equal(shown.status, 200, JSON.stringify(shown.body));
-  assert.deepEqual(shown.body.values, { password: "Second-secret-2", notes: "Private note" });
-  assert.equal(shown.headers["cache-control"], "no-store");
-  assert.equal((await request("GET", `${vault}/${first.id}`)).body.item.label, "first.example");
+test("there's no Vault outside a home", async () => {
+  assert.equal((await owner("GET", "/api/vault")).status, 404);
+});
 
-  // The home's owner deletes an item, and it's gone.
-  assert.deepEqual((await request("DELETE", `${vault}/${first.id}`)).body, { deleted: first.id });
-  assert.deepEqual((await items()).map((item) => item.label), ["Visa •••• 4242", "second.example"]);
-  const gone = await request("GET", `${vault}/${first.id}`);
-  assert.deepEqual([gone.status, gone.body], [404, { error: "That item isn't in the Vault any more.", code: "account_vault_item_missing", params: {} }]);
+test("an import is saved whole or not at all: a refused row refuses the batch, naming its row of the file", async () => {
+  const before = await items();
+  const refused = await owner("POST", `${vault}/import`, {
+    json: {
+      kind: "login",
+      items: [
+        { row: 2, data: { website: "whole-first.example", username: "me", password: "First-secret-1" } },
+        { row: 3, data: { website: "whole-second.example", username: "me" } }
+      ]
+    }
+  });
+  assert.deepEqual([refused.status, refused.body], [400, { error: "Row 3: A login needs a website and a password.", code: "account_vault_login_incomplete", params: { row: 3 } }]);
+  const tooMany = await owner("POST", `${vault}/import`, {
+    json: { kind: "contact", items: Array.from({ length: VAULT_IMPORT_LIMIT + 1 }, (_, index) => ({ row: index + 2, data: { fullName: `Person ${index}` } })) }
+  });
+  assert.deepEqual([tooMany.status, tooMany.body.code, tooMany.body.error], [400, "account_vault_import_size", `Send from 1 to ${VAULT_IMPORT_LIMIT} items at a time.`]);
+  assert.deepEqual(await items(), before, "nothing was saved");
+});
 
-  // Someone else sees none of it: their own home's Vault is empty, and this home's isn't theirs to reach. Someone
-  // signed out can't call any of its routes.
+test("imported passwords, notes and card numbers are sealed in the database and never in an answer", async () => {
+  const logins = await imported("login", [
+    { website: "first.example", username: "me", password: " First-secret-1 " },
+    { website: "second.example", username: "you", password: "Second-secret-2", notes: "Private note" }
+  ]);
+  assert.deepEqual(logins.map((item) => [item.kind, item.label, item.data]), [
+    ["login", "first.example", { website: "first.example", username: "me" }],
+    ["login", "second.example", { website: "second.example", username: "you" }]
+  ]);
+  const cards = await imported("card", [{ number: "4242 4242 4242 4242", expiry: "07/28", code: "123", name: "A Person" }]);
+  assert.deepEqual(cards.map((item) => item.label), ["Visa •••• 4242"]);
+  const ids = [...logins, ...cards].map((item) => item.id);
+  const listed = (await items()).filter((item) => ids.includes(item.id));
+  assert.deepEqual(listed.map((item) => item.label), ["Visa •••• 4242", "second.example", "first.example"]);
+  const answers = JSON.stringify([logins, cards, listed]);
+  const stored = JSON.stringify(await database("vault_items").whereIn("id", ids).select("label", "data"));
+  for (const secret of ["First-secret-1", "Second-secret-2", "Private note", "4242424242424242", "4242 4242 4242 4242", "123"]) {
+    assert.equal(answers.includes(secret), false, `${secret} isn't in an answer`);
+    assert.equal(stored.includes(secret), false, `${secret} is sealed in the database`);
+  }
+});
+
+test("a photo goes to Gemini only when it's a picture, fills the form, saves nothing, and is recorded with what it cost", async () => {
+  gemini.answer = "read";
+  const [sentBefore, itemsBefore, costBefore] = [gemini.sent.length, await items(), await recorded()];
+  const notPicture = await owner("POST", `${vault}/read-photo`, { upload: ["photo", "photo.jpg", "image/jpeg", Buffer.from("plain text, not a picture")] });
+  assert.deepEqual([notPicture.status, notPicture.body.code, notPicture.body.error], [400, "account_vault_photo_type", "Send the photo as a JPEG, PNG or WebP picture."]);
+  assert.equal(gemini.sent.length, sentBefore, "nothing sent");
+  const read = await owner("POST", `${vault}/read-photo`, { upload: ["photo", "photo.png", "image/png", PICTURE] });
+  assert.deepEqual([read.status, read.body], [200, { fields: { fullName: "Ada Lovelace", email: "ada@example.com" } }]);
+  assert.deepEqual(gemini.sent.slice(sentBefore).map((sent) => sent.contents[0].parts[0].inlineData), [{ mimeType: "image/png", data: PICTURE.toString("base64") }]);
+  assert.deepEqual(await items(), itemsBefore, "reading a photo saves nothing");
+  // It's recorded for the home with what it cost, like any AI call (D-73): Gemini's figures, 300 tokens in and 20 out,
+  // at its reading model's list prices ($0.75 and $3.75 a million): $0.0003.
+  const cost = await recorded();
+  assert.deepEqual([cost.images - costBefore.images, cost.cost - costBefore.cost, cost.calls - costBefore.calls], [0, 300000, 1]);
+});
+
+test("a photo Gemini fails to read is said in the person's words, logged, and recorded at no cost", async (t) => {
+  // A failure of the images AI is the person's AI work. With no feature keeping the providers' failures
+  // (mercbot.provider-failures), it's a line in the server log, which the reader writes in the background.
+  const { lines, heard } = warnings(t);
+  const costBefore = await recorded();
+  gemini.answer = "fail";
+  t.after(() => {
+    gemini.answer = "read";
+  });
+  const failed = await owner("POST", `${vault}/read-photo`, { upload: ["photo", "photo.png", "image/png", PICTURE] });
+  assert.deepEqual([failed.status, failed.body.code, failed.body.error], [502, "account_vault_photo_failed", "That photo couldn't be read right now. Try again, or type the details in."]);
+  await heard("The images AI's provider gemini failed with 500: Internal error");
+  assert.deepEqual(lines.sort(), ["The Vault's photo reader failed: Gemini answered 500: Internal error", "The images AI's provider gemini failed with 500: Internal error"].sort());
+  const cost = await recorded();
+  assert.deepEqual([cost.images - costBefore.images, cost.cost - costBefore.cost, cost.calls - costBefore.calls], [0, 0, 1]);
+});
+
+test("Show answers one item's hidden values, which no cache on the way keeps, and an item reads alone", async () => {
+  const [login] = await imported("login", [{ website: "shown.example", username: "you", password: "Shown-secret-3", notes: "Shown note" }]);
+  const shown = await owner("POST", `${vault}/${login.id}/reveal`, { json: {} });
+  assert.deepEqual([shown.status, shown.body, shown.headers["cache-control"]], [200, { id: login.id, kind: "login", values: { password: "Shown-secret-3", notes: "Shown note" } }, "no-store"]);
+  const one = await owner("GET", `${vault}/${login.id}`);
+  assert.deepEqual([one.status, one.body.item.label, one.body.item.data], [200, "shown.example", { website: "shown.example", username: "you" }]);
+});
+
+test("the home's owner deletes an item, and it's gone", async () => {
+  const [kept, gone] = await imported("contact", [{ fullName: "Kept Person" }, { fullName: "Gone Person" }]);
+  assert.deepEqual((await owner("DELETE", `${vault}/${gone.id}`)).body, { deleted: gone.id });
+  const ids = (await items()).map((item) => item.id);
+  assert.deepEqual([ids.includes(kept.id), ids.includes(gone.id)], [true, false]);
+  const read = await owner("GET", `${vault}/${gone.id}`);
+  assert.deepEqual([read.status, read.body], [404, { error: "That item isn't in the Vault any more.", code: "account_vault_item_missing", params: {} }]);
+});
+
+test("someone of another home reaches none of this home's Vault, and someone signed out none of its routes", async () => {
+  const [item] = await imported("contact", [{ fullName: "Front desk" }]);
+  const before = await items();
   const otherEmail = `vault-${randomUUID()}@example.test`;
   const other = await signedIn(app, otherEmail);
   assert.deepEqual((await other("GET", `/api/w/${(await homeOf(database, otherEmail)).slug}/vault`)).body.items, []);
-  for (const [method, path] of [["GET", vault], ["POST", `${vault}/import`], ["DELETE", `${vault}/${cards.body.items[0].id}`]]) {
+  for (const [method, path] of [["GET", vault], ["GET", `${vault}/${item.id}`], ["POST", `${vault}/import`], ["POST", `${vault}/${item.id}/reveal`], ["DELETE", `${vault}/${item.id}`]]) {
     const answer = await other(method, path, method === "POST" ? { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } } : {});
     assert.equal(answer.status, 404, `${method} ${path} by someone of another home: ${JSON.stringify(answer.body)}`);
   }
-  assert.equal((await items()).length, 2, "nothing of this home's changed");
+  const sentBefore = gemini.sent.length;
   const stranger = browser(app);
   await stranger("GET", "/api/session");
   assert.equal((await stranger("POST", `${vault}/import`, { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } })).status, 401);
-  assert.equal((await stranger("POST", readPhoto, { upload: ["photo", "photo.png", "image/png", PICTURE] })).status, 401);
+  assert.equal((await stranger("POST", `${vault}/read-photo`, { upload: ["photo", "photo.png", "image/png", PICTURE] })).status, 401);
+  assert.equal(gemini.sent.length, sentBefore, "no photo of theirs was sent");
+  assert.deepEqual(await items(), before, "nothing of this home's changed");
 });
 
 test("in a shared home a member's Vault routes refuse every change, a photo included, and still show an item (D-263)", async (t) => {
-  const database = knex(await createKnexMigrationConfigFromApp({ client: "pg", environment: runtimeEnv }));
-  // The test's home goes before the connection closes.
+  // The test's home goes when it ends.
   let homeId = null;
   t.after(async () => {
     if (homeId) await database("workspaces").where({ id: homeId }).del();
-    await database.destroy();
   });
-  const app = await createServer({ runtimeEnv });
-  t.after(() => app.close());
   const ownerEmail = `vault-${randomUUID()}@example.test`;
   const memberEmail = `vault-${randomUUID()}@example.test`;
   const owner = await signedIn(app, ownerEmail);
@@ -221,17 +262,8 @@ test("in a shared home a member's Vault routes refuse every change, a photo incl
   assert.equal(added.status, 200, JSON.stringify(added.body));
   const itemId = added.body.item.id;
 
-  // A member's photo never reaches the images AI: any call to it is recorded and answered here, never sent.
-  const sentOut = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, options) => {
-    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return realFetch(url, options);
-    sentOut.push(String(url));
-    return new Response(JSON.stringify({ error: { message: "not in this test" } }), { status: 500 });
-  };
-  t.after(() => {
-    globalThis.fetch = realFetch;
-  });
+  // A member's photo never reaches the images AI: any call to it is recorded by the stand-in, never sent.
+  const sentBefore = gemini.sent.length;
   const refused = { error: "Only the home's owners and admins can change the Vault.", code: "account_vault_manage_forbidden", params: {} };
   for (const [method, path, options] of [
     ["POST", vault, { json: { kind: "secret", data: { name: "Mine", value: "x" } } }],
@@ -243,7 +275,7 @@ test("in a shared home a member's Vault routes refuse every change, a photo incl
     const answer = await member(method, path, options);
     assert.deepEqual([answer.status, answer.body], [403, refused], `${method} ${path}`);
   }
-  assert.deepEqual(sentOut, [], "the member's photo went nowhere");
+  assert.equal(gemini.sent.length, sentBefore, "the member's photo went nowhere");
   assert.equal((await member("GET", `${vault}/${itemId}`)).body.item.label, "Office Wi-Fi");
   assert.deepEqual((await member("POST", `${vault}/${itemId}/reveal`, { json: {} })).body.values, { value: "Purple-Llama-9", notes: "" });
   // Show is a POST another site's page could aim at the member's session: without the session's CSRF token it's refused.

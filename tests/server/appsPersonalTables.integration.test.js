@@ -26,7 +26,7 @@ async function twoPeople(context, slug, knex = null) {
     { workspace_id: home.workspaceId, user_id: ben, role_sid: "member", status: "active" }
   ]);
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const person = (id, name) => ({ type: "person", id, name });

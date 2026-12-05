@@ -208,6 +208,11 @@ tests that need it skip, and the run says so plainly before and after its files,
 where it looked (`tests/support/toolbox.mjs`); where it is, every one of them runs. A test machine installs the
 toolbox once, outside the copy of the tree it tests, and gives the run `MERCBOT_TOOLS_DIR`.
 
+The node files named `*Chrome.test.js` drive a bot's real Chrome on a display of its own (`tests/support/chromeComputers.mjs`):
+they need `Xvfb`, `x11vnc` and Playwright's Chromium, which a machine set up as above has. Where one is missing, each
+of their tests skips, its skip naming what is missing (`missing` there), so a run without them says so rather than
+passing them.
+
 ### Database integration check
 
 `npm test` runs the database tests, each file on its own copy of `TEST_DB_NAME`

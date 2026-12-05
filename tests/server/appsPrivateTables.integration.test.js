@@ -50,7 +50,7 @@ test("a private table's records reach only whom its owners chose, every way in",
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args)
+    rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
@@ -198,7 +198,7 @@ test("a job watching a private table hears its changes as its person, who may re
   const { knex, userId, options } = home;
   await ownerIn(home);
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());

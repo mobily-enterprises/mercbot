@@ -14,16 +14,25 @@ const CARD = "4242 4242 4242 4242";
 const PHOTO = { data: Buffer.from("a photo of a business card"), type: "image/jpeg" };
 // The images kind of AI (D-72), which reads the photos.
 const IMAGES = Object.freeze({ AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" });
+const VAULT_UNAVAILABLE = "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs " +
+  "this copy sets MERCBOT_VAULT_KEY.";
 
 test("an item is refused for the same reasons wherever it's checked", () => {
-  assert.equal(vaultProblem("contact", { label: "Home" })?.code, "account_vault_contact_empty");
+  const contactEmpty = { message: "Add at least a name, an address, an email or a phone number.", code: "account_vault_contact_empty" };
+  const loginIncomplete = { message: "A login needs a website and a password.", code: "account_vault_login_incomplete" };
+  const secretIncomplete = { message: "A secret needs a name and a value.", code: "account_vault_secret_incomplete" };
+  const expiry = { message: "Give the expiry as MM/YY.", code: "account_vault_card_expiry_invalid" };
+  assert.deepEqual(vaultProblem("contact", { label: "Home" }), contactEmpty);
   assert.equal(vaultProblem("contact", { phone: " +44 20 7946 0000 " }), null);
-  assert.equal(vaultProblem("login", { website: "example.com" })?.code, "account_vault_login_incomplete");
-  assert.equal(vaultProblem("login", { website: "  ", password: "pw" })?.code, "account_vault_login_incomplete");
+  assert.deepEqual(vaultProblem("login", { website: "example.com" }), loginIncomplete);
+  assert.deepEqual(vaultProblem("login", { website: "  ", password: "pw" }), loginIncomplete);
   assert.equal(vaultProblem("login", { website: "example.com", password: " pw " }), null);
-  assert.equal(vaultProblem("card", { number: "4242 4242 4242 4241", expiry: "07/28" })?.code, "account_vault_card_number_invalid");
-  assert.equal(vaultProblem("card", { number: CARD, expiry: "7/28" })?.code, "account_vault_card_expiry_invalid");
-  assert.equal(vaultProblem("card", { number: CARD, expiry: "13/28" })?.code, "account_vault_card_expiry_invalid");
+  assert.deepEqual(vaultProblem("secret", { name: "Office Wi-Fi", value: "  " }), secretIncomplete);
+  assert.deepEqual(vaultProblem("secret", { name: " ", value: "Purple-Llama-9" }), secretIncomplete);
+  assert.equal(vaultProblem("secret", { name: "Office Wi-Fi", value: "Purple-Llama-9" }), null);
+  assert.deepEqual(vaultProblem("card", { number: "4242 4242 4242 4241", expiry: "07/28" }), { message: "That card number isn't valid.", code: "account_vault_card_number_invalid" });
+  assert.deepEqual(vaultProblem("card", { number: CARD, expiry: "7/28" }), expiry);
+  assert.deepEqual(vaultProblem("card", { number: CARD, expiry: "13/28" }), expiry);
   assert.equal(vaultProblem("card", { number: CARD, expiry: "07/28" }), null);
   assert.deepEqual(vaultProblem("note", {}), { message: "Choose a login, a card, a secret or contact info.", code: "account_vault_kind_unknown" });
 });
@@ -46,7 +55,11 @@ test("saving an item seals its secrets exactly as given, and keeps contact info 
   assert.deepEqual(Object.keys(contact.data), VAULT_FIELDS.contact);
 
   for (const kind of ["login", "card"]) {
-    assert.throws(() => vaultEntry({ kind, data: {} }, null), { statusCode: 503, code: "account_vault_unavailable" });
+    assert.throws(() => vaultEntry({ kind, data: {} }, null), {
+      statusCode: 503,
+      code: "account_vault_unavailable",
+      message: VAULT_UNAVAILABLE
+    }, kind);
   }
   assert.throws(() => vaultEntry({ kind: "card", data: { number: CARD, expiry: "0728" } }, KEY), {
     statusCode: 400,
@@ -106,29 +119,41 @@ test("a photo's contact details are read by Gemini, and only contact details are
 });
 
 test("a photo that can't be read says why in the person's words, and the log names no photo or key", async () => {
+  const unavailable = {
+    statusCode: 503,
+    code: "account_vault_photo_unavailable",
+    message: "Reading photos isn't set up on this copy of Mercbot. Type the details in instead."
+  };
+  const unread = {
+    statusCode: 422,
+    code: "account_vault_photo_unread",
+    message: "No contact details could be read in that photo. Try a sharper photo, or type them in."
+  };
+  const busy = { statusCode: 503, code: "account_vault_photo_busy", message: "The photo reader is busy right now. Try again in a minute, or type the details in." };
+  const failed = { statusCode: 502, code: "account_vault_photo_failed", message: "That photo couldn't be read right now. Try again, or type the details in." };
   const unset = gemini(reply("{}"));
-  await assert.rejects(readContactPhoto({}, PHOTO, unset.send), { statusCode: 503, code: "account_vault_photo_unavailable" });
-  await assert.rejects(readContactPhoto({ AI_IMAGES_PROVIDER: "gemini" }, PHOTO, unset.send), { statusCode: 503, code: "account_vault_photo_unavailable" });
-  await assert.rejects(readContactPhoto({ AI_IMAGES_API_KEY: "test-key" }, PHOTO, unset.send), { statusCode: 503, code: "account_vault_photo_unavailable" });
+  await assert.rejects(readContactPhoto({}, PHOTO, unset.send), unavailable);
+  await assert.rejects(readContactPhoto({ AI_IMAGES_PROVIDER: "gemini" }, PHOTO, unset.send), unavailable);
+  await assert.rejects(readContactPhoto({ AI_IMAGES_API_KEY: "test-key" }, PHOTO, unset.send), unavailable);
   assert.equal(unset.calls.length, 0, "with no key nothing is sent");
 
   for (const [answer, expected] of [
-    [reply("{}"), { statusCode: 422, code: "account_vault_photo_unread" }],
-    [reply("not JSON at all"), { statusCode: 422, code: "account_vault_photo_unread" }]
+    [reply("{}"), unread],
+    [reply("not JSON at all"), unread]
   ]) {
     await assert.rejects(readContactPhoto(IMAGES, PHOTO, gemini(answer).send), expected);
   }
 
   const failures = [
-    [{ status: 429, body: { error: { message: "Resource exhausted" } } }, { statusCode: 503, code: "account_vault_photo_busy" }, "Gemini answered 429: Resource exhausted"],
+    [{ status: 429, body: { error: { message: "Resource exhausted" } } }, busy, "Gemini answered 429: Resource exhausted"],
     // A key whose project has no billing: as if reading photos wasn't set up, since trying again never helps.
     [
       { status: 429, body: { error: { message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 0" } } },
-      { statusCode: 503, code: "account_vault_photo_unavailable" },
+      unavailable,
       "Gemini answered 429: Quota exceeded for metric: generate_content_free_tier_requests, limit: 0"
     ],
-    [{ status: 500, body: {} }, { statusCode: 502, code: "account_vault_photo_failed" }, "Gemini answered 500"],
-    [new Error("connect ECONNREFUSED"), { statusCode: 502, code: "account_vault_photo_failed" }, "Gemini couldn't be reached: connect ECONNREFUSED"]
+    [{ status: 500, body: {} }, failed, "Gemini answered 500"],
+    [new Error("connect ECONNREFUSED"), failed, "Gemini couldn't be reached: connect ECONNREFUSED"]
   ];
   for (const [answer, expected, why] of failures) {
     const lines = await warnings(() => assert.rejects(readContactPhoto(IMAGES, PHOTO, gemini(answer).send), expected));
@@ -136,6 +161,10 @@ test("a photo that can't be read says why in the person's words, and the log nam
   }
 
   // Work its copy refuses (D-73): the photo isn't sent, and the refusal says so.
-  const lines = await warnings(() => assert.rejects(readContactPhoto(IMAGES, PHOTO, gemini(refuseWork("Paused.", { code: "work_paused" })).send), { statusCode: 402, code: "work_paused" }));
+  const lines = await warnings(() => assert.rejects(readContactPhoto(IMAGES, PHOTO, gemini(refuseWork("Paused.", { code: "work_paused" })).send), {
+    statusCode: 402,
+    code: "work_paused",
+    message: "Paused."
+  }));
   assert.deepEqual(lines, [], "not logged as the reader failing");
 });

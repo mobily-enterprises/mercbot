@@ -26,7 +26,7 @@ async function setup(context) {
   const [otto, coach] = [await bot("Otto"), await bot("Coach")];
   const faces = [{ id: otto, name: "Otto", main: true, archived: false }, { id: coach, name: "Coach", main: false, archived: false }];
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => faces, connected: () => bots });
   cleanup.after(() => scripts.close());
   const app = await apps.createApp(owner, { name: "Learn" }, home.options);

@@ -80,7 +80,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const home = await appsHome(cleanup, { slug: "apps-calendar-layer", extras: { inputs: { "mercbot.app-connected": google } } });
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "calendar layer test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const schedule = createLayerSchedule({ resources, gate, registry, connected: () => google, systemContext, webhooks });
@@ -127,7 +127,7 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   assert.deepEqual(await knex("layer_links").where({ workspace_id: home.workspaceId }).select("kind", "record_id", "linked_by_user_id").then((rows) => rows.map((row) => [row.kind, row.record_id, String(row.linked_by_user_id)])), [
     ["calendars", calendar.id, String(userId)]
   ]);
-  assert.ok(watch.input.channelToken.length > 20, "a sealed token, which no record keeps");
+  assert.equal(watch.input.channelToken, webhooks.seal(`calendar ${calendar.id}`), "the token the server sealed for the calendar, which no record keeps");
   assert.ok(!JSON.stringify(await read("calendars")).includes(watch.input.channelToken));
   assert.equal((await press("pick")).calendars[0].linked, calendar.id, "the picker shows it linked");
 
@@ -138,13 +138,14 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   await earlierTransactionsEnded(knex);
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
   await scripts.runDue({ matchChanges: watches.matchChanges, max: 1 });
-  assert.ok((await read("events")).some((record) => byKey("events", record).title === "Swim"), "a guessed token syncs nothing");
+  const titles = async () => (await read("events")).map((record) => byKey("events", record).title).sort();
+  assert.deepEqual(await titles(), ["Fair", "Swim"], "a guessed token syncs nothing");
   await gate.create(ctx, "calendar_notices", notice(watch.input.channelToken));
   await earlierTransactionsEnded(knex);
   await scripts.runDue({ matchChanges: watches.matchChanges, max: 1 });
   const runs = await knex("app_script_runs").whereIn("script_id", knex("app_scripts").select("id").where({ app_id: app.id, key: "take_notices" })).select("ok", "error");
   assert.deepEqual(runs.map((run) => [run.ok, run.error ?? null]), [[true, null], [true, null]]);
-  assert.ok((await read("events")).some((record) => byKey("events", record).title === "Swim at 4"), "the sealed token's notice synced it");
+  assert.deepEqual(await titles(), ["Fair", "Swim at 4"], "the sealed token's notice synced it");
 
   // An Outlook calendar's notices come to its own sealed address on the platform; a forged one, or another home's, is no address.
   await press("link_one", { provider: "Outlook", account: "pat@work.example", id: "cal-1", name: "Work" });
@@ -164,14 +165,14 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   const part = createLayerParts({ apps, scripts });
   const ask = (op, extra = {}) => part.ask(options, "calendars", { slug: "calendar", screen: first, path, op, ...extra });
   const shown = await ask("available");
-  assert.deepEqual(shown.calendars.map((entry) => [entry.provider, entry.id, Boolean(entry.linked), entry.status?.live ?? null]), [
-    ["Google", "family@group", true, true],
-    ["Outlook", "cal-1", true, true]
+  const work = (await read("calendars")).map((record) => ({ id: String(record.id), ...byKey("calendars", record) })).find((entry) => entry.name === "Work").id;
+  assert.deepEqual(shown.calendars.map((entry) => [entry.provider, entry.id, entry.linked, entry.status?.live ?? null]), [
+    ["Google", "family@group", calendar.id, true],
+    ["Outlook", "cal-1", work, true]
   ]);
-  const work = shown.calendars[1].linked;
   assert.deepEqual(await ask("unlink", { input: { id: work } }), true);
   assert.equal((await ask("available")).calendars[1].linked, null, "unlinked, the picker offers it to link again");
   assert.equal(byKey("calendars", (await read("calendars")).find((record) => String(record.id) === work)).provider, "This app");
-  await assert.rejects(ask("available", { path: "content/0" }), { statusCode: 404, code: "apps_calendars_not_found" }, "only where the screen has the part");
-  await assert.rejects(ask("delete"), { statusCode: 400, code: "apps_calendars_ask" });
+  await assert.rejects(ask("available", { path: "content/0" }), { statusCode: 404, message: "That isn't a calendars part.", code: "apps_calendars_not_found" }, "only where the screen has the part");
+  await assert.rejects(ask("delete"), { statusCode: 400, message: "A calendars part lists, links, unlinks or syncs calendars.", code: "apps_calendars_ask" });
 });

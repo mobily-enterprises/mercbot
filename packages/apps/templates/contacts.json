@@ -921,6 +921,20 @@
             "values": {
               "name": "Bo Lind"
             }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Cy Moss",
+              "comes_from": "Outlook Contacts: pat@work.example · Work"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Di Park",
+              "comes_from": "CardDAV: pat@fastmail.example · Family"
+            }
           }
         ],
         "steps": [
@@ -930,7 +944,11 @@
               "shows": [
                 "Ana Ruiz",
                 "Google",
-                "Bo Lind"
+                "Bo Lind",
+                "Cy Moss",
+                "Outlook",
+                "Di Park",
+                "CardDAV"
               ]
             }
           },

@@ -107,7 +107,7 @@ async function mailHome(context, provider, slug) {
   const home = await appsHome(cleanup, { slug, extras: { inputs: { "mercbot.app-connected": provider } } });
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "script mail test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const layerSchedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, webhooks });
@@ -167,7 +167,7 @@ test("an app's scripts read the home's Gmail and Sedna in one shape, draft throu
   assert.deepEqual(provider.asked, [], "nothing asked of any provider");
 
   // A run's mail has its own allowance of connected calls.
-  await assert.rejects(press("too_many"), /at most 10 connected-app calls per run/u);
+  await assert.rejects(press("too_many"), { message: "Something went wrong in “Asks for new mail more often than a run may.”: at most 10 connected-app calls per run", code: "apps_script_failed" });
   // A job only reads (D-256): its mail is asked for as reading, so its draft is refused and nothing is saved.
   provider.asked.length = 0;
   await knex("app_scripts").where({ app_id: app.id, key: "nightly", draft: false }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });

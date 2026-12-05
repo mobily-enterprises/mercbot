@@ -22,7 +22,7 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args)
+    rules: () => scripts
   });
   const [made] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Otto", color: "#7E57C2" }).returning("id");
   const bot = { id: String(made.id), name: "Otto", archived: false, main: true };

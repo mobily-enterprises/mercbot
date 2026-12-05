@@ -24,8 +24,7 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
-    beforeSaveEach: (...args) => scripts.beforeSaveEach(...args),
+    rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,

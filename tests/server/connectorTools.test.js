@@ -220,6 +220,18 @@ test("an approved change an app keeps waiting on the person shows its link in th
   assert.deepEqual(done.body, { text: "Tasks: waiting for you on its page (set the secret)", detail: "Tasks (pat@example.com) is waiting for the person on its own page: set the secret." });
   assert.equal(done.result.waiting, WAITING);
 
+  // An app that shows its link and then finishes at once: the action's line carries the button too.
+  const finishing = askingApp();
+  finishing.connectors.use = async (_accountId, _name, _input, _call, { onLink }) => {
+    await onLink({ url: LINK.url, message: "" });
+    return { text: "Saved.", isError: false };
+  };
+  const quick = await CONNECTOR_ACTIONS.connected_app_change.run({ ...context, post: undefined, integrations: finishing }, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "save it" });
+  assert.deepEqual(quick.body, { text: "Tasks: save it", detail: "Done in Tasks (pat@example.com): save it.", link: LINK.url, linkText: "Open Tasks", app: "tasks" });
+  const quiet = [];
+  await CONNECTOR_ACTIONS.connected_app_change.run({ ...context, post: async (messages) => quiet.push(...messages), integrations: finishing }, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "save it" });
+  assert.equal(quiet[0].body.text, "Tasks: needs you on its own page.", "a link with no words of its own says the app needs them");
+
   // Confirmed later from its card, with no reply to post in: the button is on the action's own line.
   const later = await CONNECTOR_ACTIONS.connected_app_change.run({ ...context, post: undefined }, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "set the secret" });
   assert.deepEqual([later.body.link, later.body.linkText, later.body.app], [LINK.url, "Open Tasks", "tasks"]);

@@ -58,7 +58,9 @@ describe("the Address books part", () => {
     expect(state().statusOf(ALL)).toEqual({ text: "1,204 contacts", tone: "" });
     expect(state().statusOf(OUTLOOK)).toEqual({ text: "Synced 2 min ago · 310 contacts", tone: "" });
     expect(state().statusOf({ ...ALL, linked: "3", status: { synced: null, problem: "", contactsIn: 150, reading: true } })).toEqual({ text: "Reading contacts… 150 of 1,204", tone: "", busy: true });
-    expect(state().statusOf({ ...OUTLOOK, status: { ...OUTLOOK.status, problem: "Reading Outlook contacts failed: signed out." } }).tone).toBe("error");
+    expect(state().statusOf({ ...OUTLOOK, status: { ...OUTLOOK.status, problem: "Reading Outlook contacts failed: signed out." } })).toEqual({
+      text: "Reading Outlook contacts failed: signed out.", tone: "error"
+    });
     unmount();
   });
 
@@ -167,7 +169,7 @@ describe("the Address books part", () => {
     closed.unmount();
     const before = closed.asked.filter(([, op]) => op === "sync").length;
     for (let tick = 0; tick < 20; tick += 1) await settle();
-    expect(closed.asked.filter(([, op]) => op === "sync").length).toBeLessThanOrEqual(before + 1);
+    expect(closed.asked.filter(([, op]) => op === "sync").length).toBe(before);
   });
 });
 

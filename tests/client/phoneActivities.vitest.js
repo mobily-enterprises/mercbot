@@ -72,7 +72,8 @@ describe("the phone app's Live Activity", () => {
   it("never starts for work shorter than a minute", async () => {
     const asked = iphone();
     await followChatWork({ work: { 7: "Thinking" }, titleOf, now: 0 });
-    await followChatWork({ work: {}, titleOf, now: LONG_WORK_MS - 1 });
+    await followChatWork({ work: { 7: "Thinking" }, titleOf, now: LONG_WORK_MS - 1 });
+    await followChatWork({ work: {}, titleOf, now: LONG_WORK_MS });
     expect(asked).toEqual([]);
   });
 
@@ -102,7 +103,14 @@ describe("the phone app's Live Activity", () => {
     ]);
   });
 
+  // On the web JSKIT's liveActivities is there but not available: nothing is asked of it, not even the left-over list.
   it("does nothing on the web", async () => {
-    await expect(followChatWork({ work: { 7: "Thinking" }, titleOf, now: LONG_WORK_MS * 2 })).resolves.toBeUndefined();
+    const asked = [];
+    const record = (name) => async (...args) => { asked.push(name, ...args); return []; };
+    configurePhoneActivities({ available: false, supported: record("supported"), list: record("list"), start: record("start"), update: record("update"), end: record("end") });
+    await followChatWork({ work: { 7: "Thinking" }, titleOf, now: 0 });
+    await followChatWork({ work: { 7: "Thinking" }, titleOf, now: LONG_WORK_MS * 2 });
+    await followChatWork({ work: {}, titleOf, now: LONG_WORK_MS * 3 });
+    expect(asked).toEqual([]);
   });
 });

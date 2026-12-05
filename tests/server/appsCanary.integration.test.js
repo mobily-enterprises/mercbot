@@ -110,8 +110,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   const parts = appsParts(home, {
     trustMs: Infinity,
     records,
-    beforeSave: (...args) => scripts.beforeSave(...args),
-    beforeSaveEach: (...args) => scripts.beforeSaveEach(...args),
+    rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,

@@ -72,7 +72,6 @@ export async function startFakeVibe64(context) {
   const state = {
     registrations: 0,
     issued: 0,
-    refreshes: 0,
     revoked: [],
     calls: [],
     sent: [],
@@ -123,7 +122,6 @@ export async function startFakeVibe64(context) {
       const grant = refresh.get(form.get("refresh_token"));
       refresh.delete(form.get("refresh_token"));
       if (!grant?.live || grant.clientId !== client.id) return json(response, 400, { error: "invalid_grant" });
-      state.refreshes += 1;
       return json(response, 200, issue(grant));
     }
     return json(response, 400, { error: "unsupported_grant_type" });
@@ -394,12 +392,6 @@ export async function startFakeVibe64(context) {
     /** The person answers a request on the workspace's page: a value, or null to decline. */
     answerRequest(id, value) {
       requests.get(id)?.answer(value);
-    },
-    /** Every key of every grant stops working (the person revoked Mercbot in the workspace). */
-    withdrawAll() {
-      for (const grant of [...access.values(), ...refresh.values()]) grant.live = false;
-    },
-    /** How many sessions are open now. */
-    openSessions: () => sessions.size
+    }
   };
 }

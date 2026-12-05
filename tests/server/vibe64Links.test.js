@@ -18,6 +18,11 @@ import { secretInput } from "../../packages/integrations/src/server/integrations
 const VIBE64 = JSON.parse(readFileSync(new URL("../../plugins/vibe64/plugin.json", import.meta.url), "utf8"));
 const ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000" });
 const SECRET = { projectSlug: "vault", name: "GOOGLE_CLIENT_SECRET", purpose: "Google sign-in", destination: "staging-env" };
+/** The refusal of what isn't a workspace's address, with the example plugin.json gives. */
+const NOT_AN_ADDRESS = Object.freeze({
+  code: "integrations_connector_address_invalid",
+  message: "That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://vibe64.example.com."
+});
 /** An action's answer as Vibe64 gives it: its value as JSON text and structured content. */
 const answered = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }], structuredContent: value });
 
@@ -193,12 +198,14 @@ test("a workspace's address is kept as https with Vibe64's path, and nothing els
   assert.equal(connectionPoint(VIBE64, "https://acme.vibe64.example/mcp?x=1#y"), "https://acme.vibe64.example/mcp");
   assert.equal(connectionPoint(VIBE64, "http://127.0.0.1:4100", { local: true }), "http://127.0.0.1:4100/mcp");
   for (const refused of ["", "http://acme.vibe64.example", "ftp://acme.vibe64.example", "https://pat:pw@acme.vibe64.example"]) {
-    assert.throws(() => connectionPoint(VIBE64, refused), (error) => error.code === "integrations_connector_address_invalid", refused);
+    assert.throws(() => connectionPoint(VIBE64, refused), NOT_AN_ADDRESS, refused);
   }
+  const long = `https://acme.vibe64.example/${"a".repeat(280)}`;
+  assert.throws(() => connectionPoint(VIBE64, long), { code: "integrations_connector_address_invalid", message: "That Vibe64 address is too long." });
 });
 
 test("a bare workspace name is an address only on a copy whose configuration makes one of it", () => {
-  assert.throws(() => connectionPoint(VIBE64, "acme"), (error) => error.code === "integrations_connector_address_invalid");
+  assert.throws(() => connectionPoint(VIBE64, "acme"), NOT_AN_ADDRESS);
   const [named] = withAddresses([VIBE64], { vibe64: { fromName: "https://{name}.vibe64.example/mcp", example: "your workspace's name, such as acme" } });
   assert.equal(connectionPoint(named, "Acme"), "https://acme.vibe64.example/mcp");
   assert.equal(connectionPoint(named, "https://other.example"), "https://other.example/mcp");

@@ -203,7 +203,7 @@ test("a change the provider took but the home refused keeps the link's version, 
   const layer = createCalendarSync({ schedule: SCHEDULE, rec: refusing, ask, notices, now: NOW });
   const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const [id] = tables.events.keys();
-  await assert.rejects(layer.changeEvent(id, { title: "Refused here" }), /A rule refused this save/u);
+  await assert.rejects(layer.changeEvent(id, { title: "Refused here" }), { message: "A rule refused this save." });
   assert.equal([...tables.calendar_events.values()][0].version, "v1", "the version the event here still has");
   page = { expired: false, events: [event("e1", "v2", { title: "Taken there" })], nextPageToken: "", syncToken: "s2" };
   await layer.sync(calendar.id);
@@ -459,7 +459,7 @@ test("a calendar feed's events are only read here: a change, a removal or new ev
   const words = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
   assert.deepEqual(await layer.changeEvent(kept.id, { title: "Final (moved)" }), { notify: words });
   assert.deepEqual(await layer.removeEvent(kept.id), { notify: words });
-  await assert.rejects(layer.chooseNewEvents(calendar.id), /can't go to a calendar feed/u);
+  await assert.rejects(layer.chooseNewEvents(calendar.id), { message: "new events can't go to a calendar feed, which is read-only here" });
   assert.deepEqual([asked.length, tables.events.get(kept.id).title], [before, "Event https://club.example/f.ics#final"], "nothing asked of the feed, nothing changed here");
 });
 

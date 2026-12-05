@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { nextTurn } from "./settle.js";
 
@@ -44,11 +44,10 @@ function connecting(currentChat = { id: "8", title: "Kitchen" }) {
 
 const card = (status) => ({ id: "41", body: { app: "Google Drive", ...(status ? { status } : {}) } });
 
+beforeEach(() => Object.assign(server, { calls: [], failToTell: false, phone: false }));
+
 describe("signing in from a connect card", () => {
   it("adds the account the Add account step describes, signs it in, and tells the card's chat, whose bot carries on once it's connected", async () => {
-    server.calls = [];
-    server.failToTell = false;
-    server.phone = false;
     const { apps, failures } = connecting();
     await apps.explainConnect(card("waiting"));
     expect(apps.explainerOpen.value).toBe(true);
@@ -64,17 +63,14 @@ describe("signing in from a connect card", () => {
   });
 
   it("on a phone, tells the chat before the sign-in takes the tab", async () => {
-    server.calls = [];
     server.phone = true;
     const { apps } = connecting();
     await apps.explainConnect(card("waiting"));
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "" });
     expect(server.calls).toEqual(['add google-drive ""', "tell chat 8 card 41", "chat told", "sign in google-drive account 77"]);
-    server.phone = false;
   });
 
-  it("an old card, or one with no chat open, tells nobody, and a bot that can't be told is explained", async () => {
-    server.calls = [];
+  it("tells nobody from an old card, or with no chat open", async () => {
     const { apps } = connecting();
     await apps.explainConnect(card(""));
     await apps.continueConnect({ plugin: apps.explainerPlugin.value, label: "" });
@@ -85,8 +81,9 @@ describe("signing in from a connect card", () => {
     await nowhere.apps.explainConnect(card("waiting"));
     await nowhere.apps.continueConnect({ plugin: nowhere.apps.explainerPlugin.value, label: "" });
     expect(server.calls).toEqual(['add google-drive ""', "sign in google-drive account 77"]);
+  });
 
-    server.calls = [];
+  it("explains that a bot it couldn't tell won't carry on by itself", async () => {
     server.failToTell = true;
     const failing = connecting();
     await failing.apps.explainConnect(card("connecting"));
@@ -96,8 +93,6 @@ describe("signing in from a connect card", () => {
   });
 
   it("an app each person reaches at their own address sends the address the Add account step was given (D-265)", async () => {
-    server.calls = [];
-    server.failToTell = false;
     const { apps } = connecting(null);
     const vibe64 = { id: "vibe64", name: "Vibe64", mcp: { address: { label: "Your Vibe64 workspace's address" } }, accounts: [] };
     await apps.continueConnect({ plugin: vibe64, label: "", address: "https://vibe64.example.com" });

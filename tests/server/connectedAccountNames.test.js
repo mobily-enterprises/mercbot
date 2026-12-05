@@ -16,5 +16,8 @@ test("an account renamed since a calendar was linked is found by the name kept, 
   assert.deepEqual((await find("Work · pat@example.com")).map((account) => account.id), ["1"]);
   assert.deepEqual((await find("Google Calendar: Work · pat@example.com")).map((account) => account.id), ["1"]);
   assert.deepEqual((await find("Personal · pat@example.com")).map((account) => account.id), ["1"], "its name now still finds it");
-  await assert.rejects(find("Work · kim@example.com"), /no connected Google Calendar account called/u, "another address is no account of these");
+  await assert.rejects(find("Work · kim@example.com"), {
+    message: "There's no connected Google Calendar account called Work · kim@example.com. Connected: Personal · pat@example.com; " +
+      "Work · sam@example.com. Don't guess: ask which with ask_with_options (a card), listing these."
+  }, "another address is no account of these");
 });

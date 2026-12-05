@@ -75,7 +75,10 @@ export async function appsHome(context, { slug = "apps-it", knex: given = null, 
  * @param {Awaited<ReturnType<typeof appsHome>>} home
  * @param {object} [parts]
  * @param {number} [parts.trustMs]
- * @param {Function} [parts.beforeSave] the gate's rules (default: none, the values as given)
+ * @param {() => { beforeSave: Function, beforeSaveEach: Function }} [parts.rules] the scripts whose rules the gate runs,
+ *   wired as the server wires them (appsRuntime.js: both hooks); answered when the gate first saves, so the test may
+ *   make them after these parts
+ * @param {Function} [parts.beforeSave] a stand-in for the gate's rules instead (default: none, the values as given)
  * @param {Function} [parts.beforeSaveEach]
  * @param {number} [parts.calculatedTotalsMax] the gate's bound on a calculated field's sum (default: the server's)
  * @param {object} [parts.notices] the apps' (default: quiet)
@@ -83,7 +86,7 @@ export async function appsHome(context, { slug = "apps-it", knex: given = null, 
  * @param {{ write: Function, remove: Function, real: Function } | null} [parts.recordFiles] Database files' writer and
  *   reader (default: none, files can't be added)
  */
-export function appsParts(home, { trustMs, beforeSave = async (_ctx, _table, _action, values) => values, beforeSaveEach, calculatedTotalsMax, notices = QUIET, records = NO_BOTS, recordFiles = null } = {}) {
+export function appsParts(home, { trustMs, rules, beforeSave = rules ? (...args) => rules().beforeSave(...args) : async (_ctx, _table, _action, values) => values, beforeSaveEach = rules ? (...args) => rules().beforeSaveEach(...args) : undefined, calculatedTotalsMax, notices = QUIET, records = NO_BOTS, recordFiles = null } = {}) {
   const resources = home.handles;
   const anyapi = home.apps.anyapi;
   const repository = createAppsRepository(resources);

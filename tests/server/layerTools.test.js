@@ -55,10 +55,14 @@ test("a link's card names the calendar as listed, whatever name the bot gives", 
 
 test("a calendar that isn't the person's, or is linked already, never reaches a card", async () => {
   const { link, asked } = tools();
-  assert.match((await link({ action: "link", provider: "Google", account: "pat@example.com", id: "other@group" })).error, /isn't one of the person's calendars/u);
+  assert.deepEqual(await link({ action: "link", provider: "Google", account: "pat@example.com", id: "other@group" }), {
+    error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers."
+  });
   assert.deepEqual(await link({ action: "link", provider: "Outlook", account: "pat@work.example", id: "AAMk" }), { status: "already linked", name: "Work" });
   assert.deepEqual(asked, []);
-  assert.match((await tools({ userId: null }).link({ action: "list" })).error, /no one here to link one as/u);
+  assert.deepEqual(await tools({ userId: null }).link({ action: "list" }), {
+    error: "Calendars are linked in a chat with a person: there's no one here to link one as."
+  });
 });
 
 test("the card always asks, says the whole home sees it, and links it as the person who said yes", async () => {

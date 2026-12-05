@@ -178,10 +178,10 @@ export function createEmailCredentials({ connecting, wait }) {
     if (!client) return false;
     try {
       for (let waited = 0; waited <= ARRIVAL.waitMs; waited += ARRIVAL.everyMs) {
+        if (waited) await wait(ARRIVAL.everyMs);
         await client.mailboxOpen("INBOX", { readOnly: true });
         const found = await client.search({ subject }, { uid: true });
         if (found?.length) return true;
-        await wait(ARRIVAL.everyMs);
       }
       return false;
     } catch {

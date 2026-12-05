@@ -91,6 +91,10 @@ test("a calendar's notice at the layers' address brings its turn forward, and Mi
     status: 200, headers: { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" }, body: "Validation: 1"
   });
   assert.deepEqual(await call("4.9.forged", { validationToken: "Validation: 1" }), missing);
+  // A code is something to send back, up to 1,024 characters: none, or a longer one, is no check of this address.
+  assert.deepEqual((await call("4.9.seal", { validationToken: "x".repeat(1024) })).body, "x".repeat(1024));
+  assert.deepEqual(await call("4.9.seal", { validationToken: "" }), missing);
+  assert.deepEqual(await call("4.9.seal", { validationToken: "x".repeat(1025) }), missing);
   assert.deepEqual(nudged, ["4.9.seal"], "a check nudges nothing");
 });
 
@@ -141,7 +145,7 @@ test("Microsoft's check of a webhook address is answered with its code as plain 
   await guard({ ...plain, query: { validationToken: "x" } }, guardReply);
   assert.deepEqual(sent, {}, "the check goes on to the route");
   await guard({ ...plain, query: {} }, guardReply);
-  assert.equal(sent.status, 415);
+  assert.deepEqual(sent, { status: 415, body: { error: "A webhook takes a JSON body (application/json), or none: this call's is text/plain.", code: "apps_webhook_json_only" } });
 });
 
 test("a webhook call is answered with its status, a refusal with its words, and a failure without its cause", async () => {
@@ -472,11 +476,13 @@ test("a webhook call that fails for the server's own reason answers with the rou
   const logged = [];
   const call = () => callRoute(hook, { params: { token: "4.seal" }, headers: {}, body: {}, log: { error: (...args) => logged.push(args) } });
   const failed = { status: 500, body: { error: "That webhook call didn't go through. Try again.", code: "apps_webhook_failed" } };
-  thrown = Object.assign(new Error("connect ECONNREFUSED 10.0.0.4:5432"), { code: "ECONNREFUSED" });
+  const refusedConnection = Object.assign(new Error("connect ECONNREFUSED 10.0.0.4:5432"), { code: "ECONNREFUSED" });
+  thrown = refusedConnection;
   assert.deepEqual(await call(), failed);
-  thrown = new WebhookError(503, "Webhooks can't be reached on this server right now.", "apps_webhooks_unavailable");
+  const unavailable = new WebhookError(503, "Webhooks can't be reached on this server right now.", "apps_webhooks_unavailable");
+  thrown = unavailable;
   assert.deepEqual(await call(), failed);
-  assert.equal(logged.length, 2, "each cause is logged");
+  assert.deepEqual(logged, [[{ err: refusedConnection }, "An app's webhook call failed"], [{ err: unavailable }, "An app's webhook call failed"]], "each cause is logged");
 });
 
 test("a webhook call that fails for the server's own reason is logged with its cause, and a refusal isn't", async () => {

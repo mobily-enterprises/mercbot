@@ -191,7 +191,7 @@ test("the gallery reads the repository's list: an app new there joins the ready-
   const fresh = { ...bundled("todos"), key: "packing", name: "Packing lists" };
   const { catalogue, reads } = catalogueOf({ list: ["packing", "todos"], files: { packing: fresh, todos: bundled("todos") } });
   await catalogue.freshenGallery();
-  assert.ok(templateSummaries().some((template) => template.key === "packing" && template.name === "Packing lists"));
+  assert.deepEqual(templateSummaries().filter((template) => template.key === "packing").map((template) => template.name), ["Packing lists"]);
   await catalogue.freshenGallery();
   assert.equal(reads.filter((url) => url.includes("/contents/")).length, 1, "the list is kept a few minutes too");
 });
@@ -296,13 +296,16 @@ test("with no repository, or on a test copy, there is nothing to check, and a ch
 // server doesn't start, naming it, rather than every home's list of apps failing (it asks whether there is one to check).
 test("a catalogue whose repository isn't a GitHub address isn't made, and says why", () => {
   const config = { appsCatalogue: { repository: "https://evil.example/botapps" } };
-  assert.throws(() => createAppCatalogue({ config, warn: () => {} }), /a GitHub repository's address/u);
+  assert.throws(() => createAppCatalogue({ config, warn: () => {} }), {
+    message: 'appsCatalogue.repository is a GitHub repository\'s address, such as https://github.com/<owner>/<repo>: "https://evil.example/botapps" isn\'t.'
+  });
 });
 
 test("a repository is named by its GitHub address, and nothing else", () => {
   assert.equal(repositoryOf({}), null);
   assert.deepEqual(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps.git" } }), { owner: "example", name: "botapps", address: REPOSITORY, ref: "main" });
   assert.equal(repositoryOf({ appsCatalogue: { repository: "https://github.com/example/botapps/", ref: "v2" } }).ref, "v2");
-  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), /a GitHub repository's address/u);
-  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://github.com/../../x" } }), /a GitHub repository's address/u);
+  const notGitHub = (given) => ({ message: `appsCatalogue.repository is a GitHub repository's address, such as https://github.com/<owner>/<repo>: "${given}" isn't.` });
+  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://evil.example/botapps" } }), notGitHub("https://evil.example/botapps"));
+  assert.throws(() => repositoryOf({ appsCatalogue: { repository: "https://github.com/../../x" } }), notGitHub("https://github.com/../../x"));
 });

@@ -23,7 +23,7 @@ const FIELDS = [
 describe("Mercbot's form fields", () => {
   for (const [file, selector] of FIELDS) {
     it(`show the secondary focus ring: ${selector}`, () => {
-      expect(ruleFor(stylesOf(file), selector)).toContain("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
+      expect(ruleFor(stylesOf(file), selector)).toBe("outline: 2px solid rgb(var(--v-theme-secondary)); outline-offset: 2px;");
     });
   }
 

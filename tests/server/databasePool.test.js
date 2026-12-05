@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createKnexMigrationConfig } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
-// The runtime's own database (DatabaseProvider's), which the package doesn't export on its own.
-import { createDatabase } from "../../node_modules/@jskit-ai/database-runtime/src/server/database.js";
+// The runtime's own database (DatabaseProvider's).
+import { createDatabase } from "@jskit-ai/database-runtime/server/database";
 
 // Each server keeps its own pool of PostgreSQL connections (D-15: several servers behind a proxy), so how many it keeps
 // is a setting: DB_POOL_MIN (default 2, kept open while idle, so reads a request starts together after a quiet spell
@@ -23,10 +23,15 @@ const SETTINGS = Object.freeze({
 });
 const poolOf = (environment) => createKnexMigrationConfig({ client: "pg", environment: { ...SETTINGS, ...environment } }).pool;
 
-test("a server keeps 2 connections open while idle and at most 10 when DB_POOL_MIN and DB_POOL_MAX aren't set", () => {
+test("a server keeps 2 connections open while idle and at most 10 when DB_POOL_MIN and DB_POOL_MAX aren't set", async () => {
   const pool = poolOf({});
   assert.deepEqual([pool.min, pool.max], [2, 10]);
-  assert.equal(typeof pool.afterCreate, "function", "each connection still starts in UTC");
+  // Each new connection is set to UTC before the pool hands it out: what it sends a stand-in connection.
+  const sent = [];
+  const connection = { query: (sql, done) => (sent.push(sql), done(null)) };
+  const handed = await new Promise((resolve, reject) => pool.afterCreate(connection, (error, made) => (error ? reject(error) : resolve(made))));
+  assert.deepEqual(sent, ["SET TIME ZONE 'UTC'"], "each connection still starts in UTC");
+  assert.equal(handed, connection);
 });
 
 test("a DB_POOL_MAX of 1 alone keeps its one connection open while idle", () => {

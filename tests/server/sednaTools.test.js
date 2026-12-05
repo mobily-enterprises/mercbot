@@ -180,7 +180,8 @@ test("recent starts at the newest event, then reads on from the person's place, 
 
   const first = await sednaMessages.execute({ action: "recent" });
   assert.deepEqual(first.result.messages.map((entry) => entry.id), ["1001"], "the newest event's message");
-  assert.match(first.result.note, /^This is the first time this person asks, so watching Sedna's new mail starts now/u);
+  assert.equal(first.result.note, "This is the first time this person asks, so watching Sedna's new mail starts now: only mail from about now on shows here, and asking again later gives what " +
+    "came in meanwhile. Say so plainly. For older mail, use by_tag or by_job.");
   assert.deepEqual(places.get("9").position, { cursor: "c1", seen: ["e1"] });
 
   const next = await sednaMessages.execute({ action: "recent" });
@@ -190,7 +191,8 @@ test("recent starts at the newest event, then reads on from the person's place, 
 
   places.set("9", { position: { cursor: "c1", seen: [] }, readAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString() });
   const stale = await sednaMessages.execute({ action: "recent" });
-  assert.match(stale.result.note, /^It's over a week since this person last asked, so watching Sedna's new mail starts now/u);
+  assert.equal(stale.result.note, "It's over a week since this person last asked, so watching Sedna's new mail starts now: only mail from about now on shows here, and asking again later gives what " +
+    "came in meanwhile. Say so plainly. For older mail, use by_tag or by_job.");
   assert.equal(calls.at(-2).url.pathname.endsWith("/event/latest"), true, "a week-old place starts again at the newest event");
 });
 
@@ -219,8 +221,9 @@ test("since reads on from the caller's own position, oldest first, and never mov
   assert.equal(places.size, 0, "the person's place for recent stays as it was");
 
   // A position it never answered, and a team that isn't the person's, are refused in words.
-  assert.match((await sednaMessages.execute({ action: "since", position: "not a position" })).error, /isn't a position a mail read answered/u);
-  assert.match((await sednaMessages.execute({ action: "since", position: first.result.position, team: "99" })).error, /isn't one of the person's Sedna teams/u);
+  assert.equal((await sednaMessages.execute({ action: "since", position: "not a position" })).error, "That isn't a position a mail read answered: start again with none.");
+  assert.equal((await sednaMessages.execute({ action: "since", position: "{}" })).error, "That isn't a position a mail read answered: start again with none.", "one with no cursor");
+  assert.equal((await sednaMessages.execute({ action: "since", position: first.result.position, team: "99" })).error, "\"99\" isn't one of the person's Sedna teams: sedna_lists teams lists them.");
 });
 
 test("a read Sedna fails is reported in Sedna's own words", async (context) => {

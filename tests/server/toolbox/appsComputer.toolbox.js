@@ -36,7 +36,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   const store = fileStoreIn(await tempFolder(cleanup, "mercbot-computer-"));
   const parts = appsParts(home, {
     trustMs: Infinity,
-    beforeSave: (...args) => scripts.beforeSave(...args),
+    rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
       remove: store.removeRecordFile,

@@ -39,7 +39,7 @@ function google() {
   return stand;
 }
 
-test("a calendar linked from a chat makes the home's calendar tables, reads its events in and names it to the bots", async (context) => {
+test("the home's calendars as bots reach them: linked from a chat, named to the bots, kept current as the person who linked them", async (context) => {
   const cleanup = cleanupStack(context);
   const provider = google();
   const home = await appsHome(cleanup, { slug: "apps-home-layers", extras: { inputs: { "mercbot.app-connected": provider } } });
@@ -54,41 +54,52 @@ test("a calendar linked from a chat makes the home's calendar tables, reads its 
   const ctx = home.ctx({ type: "bot", id: "7", name: "Planner" });
   const keys = async () => (await registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => table.key).sort();
 
-  // Nothing linked, and no calendar tables: no line, and the person's calendars all unlinked.
-  assert.equal(await layers.stateLine(options), "");
-  const before = await layers.calendarChoices(ctx, userId);
-  assert.deepEqual(before.calendars.map((entry) => [entry.provider, entry.account, entry.id, entry.linked]), [["Google", "pat@example.com", "family@group", null]]);
-  // Not connected is said for every provider, CalDAV's too: the person may connect one.
-  assert.deepEqual(before.problems.map((entry) => [entry.provider, entry.problem]), [["Outlook", "Outlook isn't connected"], ["CalDAV", "CalDAV isn't connected"], ["Calendar feed", "Calendar feed isn't connected"]]);
+  await context.test("with nothing linked and no calendar tables, the bots hear nothing and the person's calendars are all unlinked, each provider not connected named", async () => {
+    assert.equal(await layers.stateLine(options), "");
+    const before = await layers.calendarChoices(ctx, userId);
+    assert.deepEqual(before.calendars.map((entry) => [entry.provider, entry.account, entry.id, entry.linked]), [["Google", "pat@example.com", "family@group", null]]);
+    // Not connected is said for every provider, CalDAV's too: the person may connect one.
+    assert.deepEqual(before.problems.map((entry) => [entry.provider, entry.problem]), [["Outlook", "Outlook isn't connected"], ["CalDAV", "CalDAV isn't connected"], ["Calendar feed", "Calendar feed isn't connected"]]);
+  });
 
   // Linked as the person: the tables made, its events read in, on the schedule as them.
-  const linked = await layers.linkCalendar(ctx, userId, { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family" });
-  assert.deepEqual((await keys()).filter((key) => ["calendar_events", "calendars", "events"].includes(key)), ["calendar_events", "calendars", "events"]);
-  assert.equal(linked.total, 1);
-  const titleField = (await registry.loadTables(options)).find((table) => table.key === "events").fields.find((field) => field.key === "title");
-  const { records } = await gate.read(home.ctx({ type: "person", id: String(userId), name: "Pat" }), "events", { page: { size: 10, number: 1 } });
-  assert.deepEqual(records.map((record) => record[titleField.id]), ["Swim"]);
-  const link = await knex("layer_links").where({ workspace_id: home.workspaceId }).first();
-  assert.deepEqual([link.kind, String(link.record_id), String(link.linked_by_user_id)], ["calendars", String(linked.id), String(userId)]);
+  let linked = null;
+  let titleField = null;
+  await context.test("linked as the person, the calendar tables are made, its events read in, and it's on the schedule as them", async () => {
+    linked = await layers.linkCalendar(ctx, userId, { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family" });
+    assert.deepEqual((await keys()).filter((key) => ["calendar_events", "calendars", "events"].includes(key)), ["calendar_events", "calendars", "events"]);
+    assert.equal(linked.total, 1);
+    titleField = (await registry.loadTables(options)).find((table) => table.key === "events").fields.find((field) => field.key === "title");
+    const { records } = await gate.read(home.ctx({ type: "person", id: String(userId), name: "Pat" }), "events", { page: { size: 10, number: 1 } });
+    assert.deepEqual(records.map((record) => record[titleField.id]), ["Swim"]);
+    const link = await knex("layer_links").where({ workspace_id: home.workspaceId }).first();
+    assert.deepEqual([link.kind, String(link.record_id), String(link.linked_by_user_id)], ["calendars", String(linked.id), String(userId)]);
+  });
 
-  // The bots' line names it; the person's calendars show it linked.
-  assert.equal(
-    await layers.stateLine(options),
-    "Linked to the home (everyone in it sees them; Mercbot keeps them in step): calendars Family (pat@example.com). Read and change " +
-      "their events and contacts as the home's records (events, contacts): a change goes to Google or Outlook first by itself."
-  );
-  assert.equal((await layers.calendarChoices(ctx, userId)).calendars[0].linked, linked.id);
+  await context.test("the bots' line names the linked calendar, and the person's calendars show it linked", async () => {
+    assert.equal(
+      await layers.stateLine(options),
+      "Linked to the home (everyone in it sees them; Mercbot keeps them in step): calendars Family (pat@example.com). Read and change " +
+        "their events and contacts as the home's records (events, contacts): a change goes to Google or Outlook first by itself."
+    );
+    assert.equal((await layers.calendarChoices(ctx, userId)).calendars[0].linked, linked.id);
+  });
 
   // The schedule keeps it current as the person who linked it (D-254): a home whose events only its owners and admins
   // read and change (D-138) still gets Google's change, the linker being its owner.
-  const owner = { type: "person", id: String(userId), name: "Pat" };
-  await registry.chooseAccess(owner, "events", { read: "managers", change: "managers" }, options);
-  provider.swim = { etag: "2", title: "Swim at 4" };
-  await schedule.nudge(home.workspaceId, "calendars");
-  await schedule.runDue();
-  const after = await gate.read(home.ctx(owner), "events", { page: { size: 10, number: 1 } });
-  assert.deepEqual(after.records.map((record) => record[titleField.id]), ["Swim at 4"]);
+  await context.test("the schedule brings Google's change in as the person who linked it, into events only owners and admins may read", async () => {
+    const owner = { type: "person", id: String(userId), name: "Pat" };
+    await registry.chooseAccess(owner, "events", { read: "managers", change: "managers" }, options);
+    provider.swim = { etag: "2", title: "Swim at 4" };
+    await schedule.nudge(home.workspaceId, "calendars");
+    await schedule.runDue();
+    const after = await gate.read(home.ctx(owner), "events", { page: { size: 10, number: 1 } });
+    assert.deepEqual(after.records.map((record) => record[titleField.id]), ["Swim at 4"]);
+  });
 
-  // Only Google and Outlook calendars are linked.
-  await assert.rejects(layers.linkCalendar(ctx, userId, { provider: "This app", account: "", id: "x", name: "X" }), /Google or Outlook/u);
+  await context.test("a calendar is linked only from a provider the calendar layer knows", async () => {
+    await assert.rejects(layers.linkCalendar(ctx, userId, { provider: "This app", account: "", id: "x", name: "X" }), {
+      message: "a calendar is linked from Google or Outlook or CalDAV or Calendar feed"
+    });
+  });
 });

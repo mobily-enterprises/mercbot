@@ -31,7 +31,8 @@ function account({ host = "mail.shop.example", folders = FOLDERS, uidPlus = true
   return { key, mailbox };
 }
 
-test("a search in Gmail's words becomes IMAP's criteria, in the folder named, newest first", async () => {
+test("a search in Gmail's words becomes IMAP's criteria, in the folder named, newest first", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
   const { key, mailbox } = account();
   mailbox.put("INBOX", { subject: "Quote for 12 boxes", from: "Kim <kim@brokers.example>", text: "Forty each.", date: "2026-12-03T09:00:00Z" });
   mailbox.put("INBOX", { subject: "Invoice", from: "Accounts <ar@supplier.example>", text: "Attached.", date: "2026-12-04T09:00:00Z", flags: ["\\Seen"] });
@@ -40,7 +41,7 @@ test("a search in Gmail's words becomes IMAP's criteria, in the folder named, ne
   const found = await email.searchEmail(key, "from:kim is:unread newer_than:7d boxes");
   assert.deepEqual(found.map((message) => [message.id, message.subject, message.unread]), [["1@INBOX", "Quote for 12 boxes", true]]);
   const { criteria } = mailbox.searched.at(-1);
-  assert.deepEqual([criteria.from, criteria.seen, criteria.text, criteria.since instanceof Date], ["kim", false, "boxes", true]);
+  assert.deepEqual(criteria, { from: "kim", seen: false, text: "boxes", since: new Date("2026-11-28T09:00:00.000Z") }, "a week back from now");
 
   const inQuotes = await email.searchEmail(key, "in:quotes");
   assert.deepEqual(inQuotes.map((message) => message.id), ["1@Quotes"]);
@@ -59,8 +60,8 @@ test("a message is read whole: its plain text, else its HTML's words; an id that
   const plain = await email.readEmail(key, "1@INBOX");
   assert.deepEqual([plain.id, plain.from, plain.to, plain.subject, plain.text, plain.messageId], ["1@INBOX", "Kim <kim@brokers.example>", "pat@shop.example", "Plain", "Forty each.", "<q1@brokers.example>"]);
   assert.equal((await email.readEmail(key, "2@INBOX")).text, "Sale today");
-  await assert.rejects(email.readEmail(key, "Plain"), /isn't an email's id here: an email account's ids look like 4211@INBOX/u);
-  await assert.rejects(email.readEmail(key, "9@INBOX"), /There's no email 9@INBOX/u);
+  await assert.rejects(email.readEmail(key, "Plain"), { message: "\"Plain\" isn't an email's id here: an email account's ids look like 4211@INBOX, from a search or a list." });
+  await assert.rejects(email.readEmail(key, "9@INBOX"), { message: "There's no email 9@INBOX in this mailbox any more." });
 });
 
 test("an email is sent through the person's own server and kept in Sent; Gmail keeps its own copy", async () => {
@@ -75,7 +76,7 @@ test("an email is sent through the person's own server and kept in Sent; Gmail k
   const gmail = account({ host: "imap.gmail.com" });
   await email.sendEmail(gmail.key, { to: ["kim@brokers.example"], subject: "Hello", text: "Hi" });
   assert.deepEqual([gmail.mailbox.sent.length, gmail.mailbox.folder("Sent").messages.length], [1, 0]);
-  await assert.rejects(email.sendEmail(key, { to: [], subject: "Nobody", text: "" }), /needs someone to go to/u);
+  await assert.rejects(email.sendEmail(key, { to: [], subject: "Nobody", text: "" }), { message: "An email needs someone to go to." });
 });
 
 test("drafts live in Drafts: made, listed, changed whole, and sent as they are, then kept in Sent", async () => {
@@ -95,7 +96,7 @@ test("drafts live in Drafts: made, listed, changed whole, and sent as they are, 
   // A draft's calls take only a draft: an inbox message's id is refused, and the message stays, unsent.
   mailbox.put("INBOX", { subject: "From a stranger", from: "x@elsewhere.example", to: "pat@example.com" });
   for (const call of [() => email.deleteDraft(key, "1@INBOX"), () => email.sendDraft(key, "1@INBOX"), () => email.updateDraft(key, "1@INBOX", { text: "Hi" })]) {
-    await assert.rejects(call(), /isn't a draft: drafts are in Drafts/u);
+    await assert.rejects(call(), { message: "\"1@INBOX\" isn't a draft: drafts are in Drafts, and their ids end in @Drafts." });
   }
   assert.deepEqual([mailbox.folder("INBOX").messages.length, mailbox.sent.length], [1, 1], "nothing deleted, nothing more sent");
 });
@@ -118,7 +119,7 @@ test("sorting moves to the mailbox's own folders, answering the new ids; flags c
   assert.equal(mailbox.folder("Quotes").messages.length, 5);
   await email.organiseEmail(key, "4@INBOX", { action: "label", label: "Quotes", undo: true });
   assert.deepEqual(mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]);
-  await assert.rejects(email.organiseEmail(key, "4@INBOX", { action: "move", label: "Receipts" }), /no folder called Receipts/u);
+  await assert.rejects(email.organiseEmail(key, "4@INBOX", { action: "move", label: "Receipts" }), { message: "There's no folder called Receipts in this mailbox; its labels list shows them." });
 });
 
 test("folders are its labels; one still holding email isn't deleted with it; it has no filters to read", async () => {
@@ -128,10 +129,10 @@ test("folders are its labels; one still holding email isn't deleted with it; it 
   assert.deepEqual(labels.find((label) => label.id === "Quotes"), { id: "Quotes", name: "Quotes" });
   assert.deepEqual(await email.createLabel(key, "Receipts"), { id: "Receipts", name: "Receipts" });
   mailbox.put("Quotes", { subject: "Keep me" });
-  await assert.rejects(email.deleteLabel(key, "Quotes"), /still has 1 email, which deleting it would delete too/u);
+  await assert.rejects(email.deleteLabel(key, "Quotes"), { message: "Quotes still has 1 email, which deleting it would delete too: move them out first." });
   await email.deleteLabel(key, "Receipts");
   assert.equal((await email.mailLabels(key)).some((label) => label.id === "Receipts"), false);
-  await assert.rejects(email.mailFilters(key), /filters live in its provider's own settings/u);
+  await assert.rejects(email.mailFilters(key), { message: "An email account's filters live in its provider's own settings: IMAP doesn't show them to other programs." });
   assert.deepEqual(await email.mailAccount(key), { address: "pat@shop.example", sendAs: [{ address: "pat@shop.example", default: true }] });
 });
 
@@ -149,7 +150,7 @@ test("new mail since a position: none starts now, then what came after it, oldes
   // Nothing new: nothing, though IMAP's 5:* takes in the newest message.
   assert.deepEqual(await email.mailArrived(key, { position: rest.position }), { messages: [], position: "7|4", more: false });
   assert.deepEqual(await email.mailArrived(key, { position: "6|4" }), { messages: [], position: "7|4", more: false, expired: true });
-  await assert.rejects(email.mailArrived(key, { position: "nonsense" }), /isn't a position a mail read answered/u);
+  await assert.rejects(email.mailArrived(key, { position: "nonsense" }), { message: "That isn't a position a mail read answered: start again with none." });
 });
 
 test("a conversation is its subject's messages in the folder and in Sent, oldest first", async () => {
@@ -224,7 +225,9 @@ test("a draft changed keeps whom it goes to, names with commas whole, and is nev
   assert.deepEqual(now.envelope.to.map((entry) => entry.address), ["j@x.example"]);
   mailbox.put("Drafts", { subject: "With a file", to: "kim@brokers.example", text: "See attached", attachment: true, flags: ["\\Draft"] });
   const withFile = mailbox.folder("Drafts").messages.at(-1);
-  await assert.rejects(email.updateDraft(key, `${withFile.uid}@Drafts`, { text: "Changed" }), /has files/u);
+  await assert.rejects(email.updateDraft(key, `${withFile.uid}@Drafts`, { text: "Changed" }), {
+    message: "This draft has files, which a change here would lose: change it in the mail app, or give its files again."
+  });
   assert.ok(mailbox.folder("Drafts").messages.includes(withFile), "the draft and its file stay as they were");
 });
 
@@ -232,7 +235,7 @@ test("a message with no subject of its own is its own conversation, never every 
   const { key, mailbox } = account();
   for (const subject of ["Re:", "Lunch", "Invoice"]) mailbox.put("INBOX", { subject, from: "kim@brokers.example", text: subject });
   const thread = await email.readThread(key, "1@INBOX");
-  assert.deepEqual((thread.messages || thread).map((message) => message.id), ["1@INBOX"]);
+  assert.deepEqual(thread.messages.map((message) => message.id), ["1@INBOX"]);
 });
 
 test("new mail from a server that gives no next uid starts after the newest message there", async () => {
@@ -251,4 +254,22 @@ test("a move on a server that doesn't say where messages went answers each one's
   const { id } = await email.organiseEmail(key, "2@INBOX", { action: "archive" });
   assert.equal(id, "4@Archive", "its own new id, never the old number in the new folder (another message)");
   assert.equal(mailbox.folder("Archive").messages.find((message) => `${message.uid}@Archive` === id).envelope.subject, "Archive me");
+});
+
+// A page of new mail and a search ask the server the same few times whatever they hold: the messages' details come in
+// one fetch, never one request per message.
+test("a page of new mail and a search ask the server as often for 40 messages as for 2", async () => {
+  const asked = async (count) => {
+    const { key, mailbox } = account();
+    for (let index = 0; index < count; index += 1) mailbox.put("INBOX", { subject: `Order ${index}`, from: "Kim <kim@brokers.example>", text: "Boxes" });
+    const before = mailbox.commands.length;
+    const page = await email.mailArrived(key, { position: "7|0", pageSize: 50 });
+    const between = mailbox.commands.length;
+    const found = await email.searchEmail(key, "from:kim boxes");
+    return [page.messages.length, found.length, mailbox.commands.slice(before, between), mailbox.commands.slice(between)];
+  };
+  const arrived = ["connect", "mailboxOpen", "search", "fetch", "logout"];
+  const searched = ["connect", "mailboxOpen", "search", "fetch", "logout"];
+  assert.deepEqual(await asked(2), [2, 2, arrived, searched]);
+  assert.deepEqual(await asked(40), [40, 10, arrived, searched]);
 });

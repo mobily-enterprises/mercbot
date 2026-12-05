@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { savedLogin, vaultPasswords } from "../../packages/bots/src/server/vaultLogins.js";
+import { saveLogin, savedLogin, vaultPasswords } from "../../packages/bots/src/server/vaultLogins.js";
 
 // sign_in_with_saved_login's login from the home's Vault (D8, D-17): the one saved for the site the bot names, matched
 // as the site is registered (the Public Suffix List, as sign-in codes are, signInCodes.js), so a name that is only a
 // suffix ("com", "github.io") or another site under a shared suffix never picks someone's password for a page elsewhere.
-// The account opens the home's logins (D-264, account.openLogins); here they're given opened.
+// The account opens the home's logins (D-264, account.openLogins); here they're given opened, narrowed as the account
+// narrows them: those whose label, website or username holds the words it's given, in any case.
 const login = (id, website, password) => ({ id, label: website, website, username: `me@${website}`, password });
 const VAULT = [login("1", "bank.com", "bank-secret"), login("2", "alice.github.io", "alice-secret"), login("3", "192.168.1.1", "router-secret")];
-const account = { openLogins: async () => VAULT };
+const holds = (entry, words) => [entry.label, entry.website, entry.username].some((value) => value.toLowerCase().includes(words.toLowerCase()));
+const account = { openLogins: async (words) => VAULT.filter((entry) => holds(entry, words)) };
 const found = async (site) => (await savedLogin(account, site, {}))?.password ?? null;
 
 test("a saved login is found for its own site, a subdomain of it, or its address", async () => {
@@ -40,4 +42,15 @@ test("a server that keeps no Vault gives bots no saved login and no secrets to b
   const keeperDown = { openLogins: refusing("account_vault_keeper_missing"), openSecrets: refusing("account_vault_keeper_missing") };
   await assert.rejects(savedLogin(keeperDown, "bank.com", {}), { code: "account_vault_keeper_missing" });
   await assert.rejects(vaultPasswords(keeperDown, {}), { code: "account_vault_keeper_missing" });
+});
+
+// The secure form's "save for next time" (D-263): the account seals and keeps what it's given, so the login is kept under
+// the host the form was for, whatever address it was given as, with what the person typed.
+test("a login saved from the secure form is kept under its site's host, as typed, and answers its id and label", async () => {
+  const given = [];
+  const keeping = { saveLogin: async (entry, options) => { given.push([entry, options]); return { id: 41, label: "shop.example" }; } };
+  const options = { context: {} };
+  const saved = await saveLogin(keeping, "https://www.Shop.example/sign-in?next=/", "pat", "Pat-secret-9", options);
+  assert.deepEqual(saved, { id: "41", label: "shop.example" });
+  assert.deepEqual(given, [[{ website: "shop.example", username: "pat", password: "Pat-secret-9" }, options]]);
 });

@@ -26,6 +26,17 @@ function baseOf(key, calendarId) {
   if (given === String(key.api) || given === feedIdOf(key.api)) return given;
   throw new ConnectedAppError("That isn't this calendar feed: list its calendars, and use the id they give.");
 }
+/**
+ * A feed's event as the bots' calendar tools show it (caldavApps.js `toEvent`): its id is `<feed>#<uid>`, an occurrence's
+ * `<feed>#<uid>#<start>`, so `repeats`, the id its dates are read by, is its series' `<feed>#<uid>`, and only an
+ * occurrence has one: never the whole feed's id, whose dates would be every event in it.
+ */
+function shownEvent(calendar, event, timeZone) {
+  const { repeats: _first, ...shown } = toEvent(calendar, event, timeZone);
+  const parts = String(event.id).split("#");
+  return parts.length > 2 ? { ...shown, repeats: parts.slice(0, 2).join("#") } : shown;
+}
+
 /** An event id's feed base: the link for a feed linked by its link before, else the id made from it. */
 const baseOfEvent = (key, eventId) => (String(eventId).startsWith(`${key.api}#`) ? key.api : feedIdOf(key.api));
 
@@ -132,7 +143,7 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const found = read.filter((event) => !event.cancelled && (!words || `${event.title} ${event.description} ${event.location}`.toLowerCase().includes(words)));
   // A feed, or a series in it, cut at its most before the end of the span: the days after weren't read.
   const incomplete = cutShort(read, span) ? { incomplete: true } : {};
-  const events = found.map((event) => toEvent(calendar, event, timeZone));
+  const events = found.map((event) => shownEvent(calendar, event, timeZone));
   return { timeZone, events, ...(words ? { searched: true } : {}), ...incomplete };
 }
 
@@ -142,7 +153,7 @@ export async function getCalendarEvent(key, { eventId, timeZone = "UTC" }) {
   const base = baseOfEvent(key, eventId);
   const event = feedEvents(base, text, spanFrom()).find((entry) => entry.id === eventId || entry.id.startsWith(`${eventId}#`));
   if (!event) throw new ConnectedAppError("That event isn't in the calendar feed any more.");
-  return toEvent({ id: base, name }, event, timeZone);
+  return shownEvent({ id: base, name }, event, timeZone);
 }
 
 /** A repeating event's occurrences between two local times. */
@@ -152,7 +163,7 @@ export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const base = baseOfEvent(key, eventId);
   const events = feedEvents(base, text, span).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
-  return { timeZone, events: events.map((event) => toEvent({ id: base, name }, event, timeZone)) };
+  return { timeZone, events: events.map((event) => shownEvent({ id: base, name }, event, timeZone)) };
 }
 
 export async function addCalendarEvent() {

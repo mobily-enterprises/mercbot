@@ -165,13 +165,17 @@ describe("the archived chats' read", () => {
 
   it("tells the page once when it fails, even when nobody waits on it, and reads again on the next open", async () => {
     const failures = [];
-    api.archived = async () => { throw OFFLINE; };
-    const archived = useArchivedChats({ store, count: 3, onFailure: (error) => failures.push(error) });
+    const reads = [];
+    const taken = [];
+    api.archived = async () => { reads.push("failed"); throw OFFLINE; };
+    const archived = useArchivedChats({ store: { takeChats: (chats) => taken.push(chats) }, count: 3, onFailure: (error) => failures.push(error) });
     await expect(archived.load()).resolves.toBeUndefined();
     expect(failures).toEqual([OFFLINE]);
-    api.archived = async () => ({ chats: [], next: null, archivedCount: 3 });
+    const OLD_FLAT = { id: "9", title: "Old flat" };
+    api.archived = async () => { reads.push("read"); return { chats: [OLD_FLAT], next: null, archivedCount: 4 }; };
     await archived.load();
-    expect(failures.length).toBe(1);
+    await archived.load();
+    expect([failures.length, reads, taken, archived.archivedCount.value]).toEqual([1, ["failed", "read"], [[OLD_FLAT]], 4]);
   });
 
   it("tells the page when reading them again after a change fails", async () => {

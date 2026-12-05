@@ -43,6 +43,10 @@ const NOT_FOR_APPS = new Set([
   "sedna_mail.attach"
 ]);
 
+// What a job or a screen is told when what it ran asked a connected app for a change: the tool's own throw, or, where a
+// tool turns it into an answer, the check after it.
+const READS_ONLY = "Only a button someone presses can change anything in a connected app; a job or a screen only reads.";
+
 /** The action ids an app of the catalogue offers, each `tool` or `tool.action`. */
 const actionIds = (entry) => (entry.actions || []).map((action) => action.id);
 
@@ -124,7 +128,9 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     bots: records.bots,
     userId: turnPerson(call),
     files: null,
-    place: null
+    place: null,
+    // A script has no chat and no action line to show an app's link on (D-265).
+    showsLinks: false
   });
 
   /**
@@ -145,7 +151,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     async function attempt(actionId, input) {
       attempted.push(actionId);
       asked.push(actionId);
-      if (mode !== "button") throw new AppConnectedError("Refused: this call only reads.", "apps_connected_write_refused");
+      if (mode !== "button") throw new AppConnectedError(READS_ONLY, "apps_connected_write_refused");
       const action = ACTIONS[actionId];
       const args = { ...input, ...(extra[actionId] || {}), personAsked: true };
       const decision = action.alwaysAsks ? "ask" : await approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call);
@@ -250,7 +256,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     const answer = await tool.execute(args, {});
     if (asked.length && mode !== "button") {
       throw new AppConnectedError(
-        "Only a button someone presses can change anything in a connected app; a job or a screen only reads.",
+        READS_ONLY,
         "apps_connected_write_refused"
       );
     }

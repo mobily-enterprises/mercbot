@@ -32,7 +32,11 @@ test("a server is an https address, from a bare domain or a whole address; plain
   assert.equal(davServer(" https://caldav.icloud.com "), "https://caldav.icloud.com/");
   assert.equal(davServer("https://cloud.example/remote.php/dav"), "https://cloud.example/remote.php/dav/");
   for (const typed of ["http://dav.example", "https://pat:secret@dav.example", "", "ftp://dav.example"]) {
-    assert.throws(() => davServer(typed), { code: "integrations_dav_server_invalid" }, typed);
+    assert.throws(() => davServer(typed), {
+      statusCode: 400,
+      code: "integrations_dav_server_invalid",
+      message: "Give the server's address: a domain such as fastmail.com, or an address starting with https://."
+    }, typed);
   }
 });
 
@@ -48,29 +52,44 @@ test("the check finds the person's calendar home and keeps it; the key is the cr
   assert.equal(checked.label, "pat@dav.example at dav.example");
   assert.equal(checked.values.home, "https://dav.example/dav/calendars/pat/");
   assert.equal(kind.api(checked.values), "https://dav.example/dav/calendars/pat/");
-  assert.ok(asked.every((request) => request.auth === minted.access));
+  // Found from the well-known address, then the principal, then its home: each request with the credentials.
+  assert.deepEqual(asked, [
+    { method: "PROPFIND", url: "https://dav.example/.well-known/caldav", auth: minted.access },
+    { method: "PROPFIND", url: "https://dav.example/dav/", auth: minted.access },
+    { method: "PROPFIND", url: "https://dav.example/dav/principals/pat/", auth: minted.access }
+  ]);
 });
 
 test("credentials the server turns down are refused in words; a server that isn't one, or isn't on the internet, says so", async () => {
   const refused = server({ ...FASTMAIL, "PROPFIND https://dav.example/dav/": [401, ""] });
   const kind = createDavCredentials({ service: "caldav", fetch: refused.fetch });
   const values = kind.normalize({ server: "dav.example", username: "pat", password: "wrong" });
-  await assert.rejects(kind.check({ values, access: { token: (await kind.mint(values)).access, fetch: refused.fetch } }), { code: CREDENTIALS_REFUSED });
+  await assert.rejects(kind.check({ values, access: { token: (await kind.mint(values)).access, fetch: refused.fetch } }), {
+    code: CREDENTIALS_REFUSED,
+    message: "dav.example didn't take that username and password. Use an app password if the service makes them (iCloud and Fastmail do)."
+  });
 
   const nothing = server({});
-  await assert.rejects(createDavCredentials({ service: "carddav", fetch: nothing.fetch }).check({ values, access: { token: "Basic x", fetch: nothing.fetch } }), { code: "integrations_dav_not_found" });
+  await assert.rejects(createDavCredentials({ service: "carddav", fetch: nothing.fetch }).check({ values, access: { token: "Basic x", fetch: nothing.fetch } }), {
+    code: "integrations_dav_not_found",
+    message: "dav.example didn't answer as a CardDAV server for address books. Check the server's address (your provider's help names it)."
+  });
 
   // The real way out: a private address is never connected to.
   const inside = createDavCredentials({ service: "caldav" });
   const local = inside.normalize({ server: "https://10.0.0.1/", username: "pat", password: "x" });
-  await assert.rejects(inside.check({ values: local, access: { token: "Basic x" } }), { code: "integrations_dav_not_public" });
+  await assert.rejects(inside.check({ values: local, access: { token: "Basic x" } }), {
+    code: "integrations_dav_not_public",
+    message: "10.0.0.1 isn't an address on the internet, so Mercbot doesn't connect to it."
+  });
 });
 
-test("an answer past the size limit fails when read, rather than being held whole", async () => {
-  const big = cappedFetch(async () => new Response("x".repeat(2048)), 1024);
-  await assert.rejects((await big("https://dav.example/")).text(), /sent more than/u);
-  const small = cappedFetch(async () => new Response("ok"), 1024);
-  assert.equal(await (await small("https://dav.example/")).text(), "ok");
+test("an answer past 8 MB fails when read, saying so, rather than being held whole", async () => {
+  const MB = 1024 * 1024;
+  const big = cappedFetch(async () => new Response("x".repeat(8 * MB + 1)));
+  await assert.rejects((await big("https://dav.example/")).text(), { message: "dav.example sent more than 8 MB in one answer" });
+  const whole = cappedFetch(async () => new Response("x".repeat(8 * MB)));
+  assert.equal((await (await whole("https://dav.example/")).text()).length, 8 * MB, "8 MB itself is read whole");
 });
 
 test("a person's server is reached over https only, each request within a time limit: a redirect to http never gets the password", async () => {
@@ -79,7 +98,10 @@ test("a person's server is reached over https only, each request within a time l
     sent.push({ url: String(url), signal: init?.signal });
     return new Response("ok");
   });
-  await assert.rejects(via("http://dav.example/.well-known/caldav", { headers: { authorization: "Basic x" } }), { code: "integrations_dav_not_https" });
+  await assert.rejects(via("http://dav.example/.well-known/caldav", { headers: { authorization: "Basic x" } }), {
+    code: "integrations_dav_not_https",
+    message: "dav.example named a plain http address, so Mercbot sends it nothing: the server must use https."
+  });
   assert.deepEqual(sent, [], "nothing was sent");
   await via("https://dav.example/");
   assert.ok(sent[0].signal instanceof AbortSignal, "a request no one gave a limit gets one, so a server that never answers ends it");

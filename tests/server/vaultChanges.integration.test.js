@@ -113,7 +113,7 @@ test("a member shows a secret's and a card's hidden values, and contact info has
   const contact = (await account.addVaultItem({ kind: "contact", data: { fullName: "Front desk" } }, admin)).item;
   assert.deepEqual(await account.revealVaultItem(secret.id, member), { id: secret.id, kind: "secret", values: { value: "Purple-Llama-9", notes: "Guest network" } });
   assert.deepEqual((await account.revealVaultItem(card.id, member)).values, { number: "5555555555554444", code: "987", billing: "1 High St" });
-  await assert.rejects(account.revealVaultItem(contact.id, member), { statusCode: 400, code: "account_vault_nothing_hidden" });
+  await assert.rejects(account.revealVaultItem(contact.id, member), { statusCode: 400, code: "account_vault_nothing_hidden", message: "Nothing in this item is hidden." });
 });
 
 test("a secret is sealed, counted in its tab and found by its name, never by its value", async (context) => {
@@ -125,7 +125,11 @@ test("a secret is sealed, counted in its tab and found by its name, never by its
   assert.deepEqual([first.items.map((entry) => entry.id), first.counts.secret, first.counts.all], [[item.id], 1, 1]);
   assert.deepEqual((await account.vault({ q: "wi-fi" }, member)).items.map((entry) => entry.id), [item.id]);
   assert.deepEqual((await account.vault({ q: "Llama" }, member)).items, []);
-  await assert.rejects(account.addVaultItem({ kind: "secret", data: { name: "Empty" } }, admin), { statusCode: 400, code: "account_vault_secret_incomplete" });
+  await assert.rejects(account.addVaultItem({ kind: "secret", data: { name: "Empty" } }, admin), {
+    statusCode: 400,
+    code: "account_vault_secret_incomplete",
+    message: "A secret needs a name and a value."
+  });
 });
 
 test("the values kept out of bots' replies are the logins' passwords and the secrets' values, never cards'", async (context) => {

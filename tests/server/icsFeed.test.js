@@ -9,6 +9,11 @@ import { createIcsCredentials, feedLink } from "../../packages/integrations/src/
 // nothing ever written to it. A stand-in serves the feed, every request kept.
 
 const LINK = "https://club.example/fixtures.ics";
+// Today, which the test holds (`hold`): a feed's repeating dates are worked out from it (a month back to a year ahead),
+// and its place is marked with its week, 2970 counted from 1970.
+const NOW = Date.UTC(2026, 11, 5, 9);
+const SPAN = { from: "2026-11-05T09:00:00.000Z", to: "2027-12-05T09:00:00.000Z" };
+const hold = (context) => context.mock.timers.enable({ apis: ["Date"], now: NOW });
 const at = (offsetDays, hour) => {
   const day = new Date(Date.now() + offsetDays * 86400000);
   day.setUTCHours(hour, 0, 0, 0);
@@ -41,7 +46,8 @@ test("a feed's link is https, webcal taken as such; it's kept only once it reads
   await assert.rejects(kind.check({ values: { link: "https://club.example/gone.ics" }, access: { token: "feed", fetch } }), { code: "integrations_feed_unreadable" });
 });
 
-test("a feed's events come whole as one series, nothing when unchanged, one gone cancelled by the layer, an empty feed as removed", async () => {
+test("a feed's events come whole as one series, nothing when unchanged, one gone cancelled by the layer, an empty feed as removed", async (context) => {
+  hold(context);
   const { key, state } = served(feed([
     ["home", [`DTSTART:${at(3, 15)}`, `DTEND:${at(3, 17)}`, "SUMMARY:Home match"]],
     ["training", [`DTSTART:${at(-1, 18)}`, `DTEND:${at(-1, 19)}`, "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Training"]]
@@ -49,9 +55,12 @@ test("a feed's events come whole as one series, nothing when unchanged, one gone
   // Listed by the id made from its link, never the link (its secret); the link itself still reads a feed linked by it before.
   assert.deepEqual(await ics.listCalendars(key), [{ id: feedIdOf(LINK), name: "Club fixtures", access: "reader" }]);
   const first = await ics.calendarChanges(key, { calendarId: LINK });
-  assert.deepEqual(first.events.map((event) => event.title), ["Training", "Home match", "Training", "Training"]);
-  assert.ok(first.events.every((event) => event.series === LINK && event.id.startsWith(`${LINK}#`) && event.span));
-  assert.equal(new Set(first.events.map((event) => event.id)).size, 4);
+  assert.deepEqual(first.events.map((event) => [event.id, event.title, event.start, event.series, event.span]), [
+    [`${LINK}#training#2026-12-04T18:00:00Z`, "Training", "2026-12-04T18:00:00.000Z", LINK, SPAN],
+    [`${LINK}#home`, "Home match", "2026-12-08T15:00:00.000Z", LINK, SPAN],
+    [`${LINK}#training#2026-12-11T18:00:00Z`, "Training", "2026-12-11T18:00:00.000Z", LINK, SPAN],
+    [`${LINK}#training#2026-12-18T18:00:00Z`, "Training", "2026-12-18T18:00:00.000Z", LINK, SPAN]
+  ]);
 
   // Unchanged: nothing read in. Changed: every event again, the unchanged ones with the same version.
   assert.deepEqual((await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken })).events, []);
@@ -68,9 +77,13 @@ test("a feed's events come whole as one series, nothing when unchanged, one gone
 test("nothing is ever written to a feed, and an address that isn't the feed's is refused", async () => {
   const { key, asked } = served(feed([]));
   for (const write of [ics.addCalendarEvent, ics.changeCalendarEvent, ics.deleteCalendarEvent, ics.answerInvitation]) {
-    await assert.rejects(write(key, { calendarId: LINK, eventId: `${LINK}#home`, title: "x", start: "2030-01-01T00:00:00Z" }), /read-only here/u);
+    await assert.rejects(write(key, { calendarId: LINK, eventId: `${LINK}#home`, title: "x", start: "2030-01-01T00:00:00Z" }), {
+      message: "A calendar feed is read-only here: it changes where it's published."
+    }, write.name);
   }
-  await assert.rejects(ics.calendarChanges(key, { calendarId: "https://evil.example/x.ics" }), /isn't this calendar feed/u);
+  await assert.rejects(ics.calendarChanges(key, { calendarId: "https://evil.example/x.ics" }), {
+    message: "That isn't this calendar feed: list its calendars, and use the id they give."
+  });
   assert.deepEqual(asked, []);
   assert.deepEqual(await ics.watchCalendar(), { none: true });
 });
@@ -78,41 +91,51 @@ test("nothing is ever written to a feed, and an address that isn't the feed's is
 test("the bots read a feed's events between two times, in the person's zone", async () => {
   const { key } = served(feed([["final", ["DTSTART:20300706T140000Z", "DTEND:20300706T160000Z", "SUMMARY:Final", "LOCATION:Main pitch"]]]));
   const { events } = await ics.calendarEvents(key, { from: "2030-07-01T00:00", to: "2030-07-31T00:00", timeZone: "Europe/London" });
-  assert.deepEqual(events.map((event) => [event.title, event.start, event.calendar, event.location]), [["Final", "2030-07-06T15:00+01:00", "Club fixtures", "Main pitch"]]);
+  assert.deepEqual(events.map((event) => [event.title, event.start, event.calendar, event.location, event.repeats]), [["Final", "2030-07-06T15:00+01:00", "Club fixtures", "Main pitch", undefined]],
+    "an event that doesn't repeat doesn't say it does");
 });
 
 // A read cut at its cap says how far it really covers: the layer cancels only what's gone within the span an event
 // came with (calendarSync.js `closeSeries`), so an event the cap left out must never look gone.
-test("a feed of more events than a read takes says the span it covers ends before the first left out", async () => {
+test("a feed of more events than a read takes says the span it covers ends before the first left out", async (context) => {
+  hold(context);
   const events = Array.from({ length: 250 }, (_, index) => [`e${index}`, [`DTSTART:${at(1 + index, 9)}`, `SUMMARY:Match ${index}`]]);
   const { key } = served(feed(events));
   const { events: read } = await ics.calendarChanges(key, { calendarId: LINK });
-  assert.equal(read.length, 200);
-  const firstLeftOut = Date.parse(`${at(201, 9).replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u, "$1-$2-$3T$4:$5:$6Z")}`);
-  assert.ok(read.every((event) => Date.parse(event.span.to) < firstLeftOut), "the span ends before the 201st event");
-  assert.ok(read.every((event) => Date.parse(event.span.to) >= Date.parse(read.at(-1).start)), "and takes in the last one read");
+  assert.deepEqual([read.length, read[0].start, read.at(-1).start], [200, "2026-12-06T09:00:00.000Z", "2027-06-23T09:00:00.000Z"]);
+  // The 201st, left out, starts 2027-06-24 at 09:00: the span every event read says it covers ends just before it.
+  assert.deepEqual([...new Set(read.map((event) => JSON.stringify(event.span)))], [JSON.stringify({ from: SPAN.from, to: "2027-06-24T08:59:59.999Z" })]);
 });
 
-test("a repeating event cut at a read's most occurrences says the span it covers ends at the last one read", async () => {
+test("a repeating event cut at a read's most occurrences says the span it covers ends at the last one read", async (context) => {
+  hold(context);
   const { key } = served(feed([["daily", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY", "SUMMARY:Standup"]]]));
   const { events: read } = await ics.calendarChanges(key, { calendarId: LINK });
-  assert.equal(read.length, 100, "a series' most occurrences");
-  const last = Math.max(...read.map((event) => Date.parse(event.start)));
-  assert.ok(read.every((event) => Date.parse(event.span.to) <= last + 1), "no day past the last one read is claimed");
+  assert.deepEqual([read.length, read.at(-1).start], [100, "2027-03-15T09:00:00.000Z"], "a series' most occurrences");
+  assert.deepEqual([...new Set(read.map((event) => JSON.stringify(event.span)))], [JSON.stringify({ from: SPAN.from, to: "2027-03-15T09:00:00.000Z" })],
+    "no day past the last one read is claimed");
 });
 
-test("a feed read in an earlier week comes again, unchanged or not, so its repeating events' dates move on", async () => {
-  const { key } = served(feed([["daily", [`DTSTART:${at(1, 9)}`, "RRULE:FREQ=DAILY", "SUMMARY:Standup"]]]));
+test("a feed read in an earlier week comes again, unchanged or not, so its repeating events' dates move on", async (context) => {
+  hold(context);
+  const { key } = served(feed([["daily", ["DTSTART:20260101T090000Z", "RRULE:FREQ=DAILY", "SUMMARY:Standup"]]]));
   const first = await ics.calendarChanges(key, { calendarId: LINK });
-  assert.equal((await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken })).events.length, 0, "this week, nothing new");
-  const lastWeek = first.syncToken.replace(/^w(\d+)~/u, (_all, week) => `w${Number(week) - 1}~`);
+  assert.equal(first.events[0].start, "2026-11-05T09:00:00.000Z", "from a month back");
+  assert.match(first.syncToken, /^w2970~[\w-]{22}$/u, "this week's, with the feed's version");
+  assert.deepEqual(await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken }), { expired: false, events: [], nextPageToken: "", syncToken: first.syncToken }, "this week, nothing new");
+  const lastWeek = first.syncToken.replace("w2970~", "w2969~");
   assert.equal((await ics.calendarChanges(key, { calendarId: LINK, syncToken: lastWeek })).events.length, 100, "the whole series again");
+  // A week on, the same feed comes again whole, its dates from the new day on.
+  context.mock.timers.setTime(NOW + 7 * 86400000);
+  const later = await ics.calendarChanges(key, { calendarId: LINK, syncToken: first.syncToken });
+  assert.deepEqual([later.events.length, later.events[0].start, later.syncToken], [100, "2026-11-12T09:00:00.000Z", first.syncToken.replace("w2970~", "w2971~")]);
 });
 
 // A feed's link is its secret (anyone holding it reads the feed): it never reaches the home's people, in the picker or in
 // its events' ids (which the Data tab shows). The calendar's id is made from it instead; a feed linked by its link before
 // keeps its ids, so nothing is brought in twice.
-test("a feed's calendar and events are named by an id made from its link, never by the link itself", async () => {
+test("a feed's calendar and events are named by an id made from its link, never by the link itself", async (context) => {
+  hold(context);
   const { key } = served(feed([["a", [`DTSTART:${at(2, 9)}`, "SUMMARY:Match"]]]));
   const [calendar] = await ics.listCalendars(key);
   assert.match(calendar.id, /^feed:[\w-]{22}$/u);
@@ -122,7 +145,9 @@ test("a feed's calendar and events are named by an id made from its link, never 
   assert.equal(changes.events[0].id, `${calendar.id}#a`);
   const before = await ics.calendarChanges(key, { calendarId: LINK });
   assert.equal(before.events[0].id, `${LINK}#a`, "a feed linked by its link before keeps its events' ids");
-  await assert.rejects(ics.calendarChanges(key, { calendarId: "feed:somebodyElsesFeedxx" }), /isn't this calendar feed/u);
+  await assert.rejects(ics.calendarChanges(key, { calendarId: "feed:somebodyElsesFeedxx" }), {
+    message: "That isn't this calendar feed: list its calendars, and use the id they give."
+  });
 });
 
 // The bots' read of a feed cut at its most events, or a series in it at its most dates, says the list ends early, so the
@@ -170,4 +195,29 @@ test("a feed's link that redirects is followed up to three times, https only", a
   const plain = redirecting({ [LINK]: [302, "http://cdn.example/club.ics"] }, text);
   await assert.rejects(ics.listCalendars(plain.key), { message: "The calendar feed's link sends Mercbot to an address that isn't https, so it isn't followed: check the link where it's published." });
   assert.deepEqual(plain.asked, [LINK]);
+});
+
+test("the bots read one of a feed's events, and a repeating one's dates between two times, by the ids the feed's read gave", async (context) => {
+  hold(context);
+  const { key } = served(feed([["training", ["DTSTART:20261207T180000Z", "DTEND:20261207T190000Z", "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Training"]]]));
+  const [calendar] = await ics.listCalendars(key);
+  const series = `${calendar.id}#training`;
+  const { events } = await ics.eventOccurrences(key, { eventId: series, from: "2026-12-10T00:00", to: "2026-12-31T00:00", timeZone: "Europe/London" });
+  assert.deepEqual(events.map((event) => [event.id, event.start, event.repeats]), [
+    [`${series}#2026-12-14T18:00:00Z`, "2026-12-14T18:00+00:00", series],
+    [`${series}#2026-12-21T18:00:00Z`, "2026-12-21T18:00+00:00", series]
+  ]);
+  const one = await ics.getCalendarEvent(key, { eventId: `${series}#2026-12-14T18:00:00Z`, timeZone: "Europe/London" });
+  assert.deepEqual([one.title, one.start, one.end, one.calendar], ["Training", "2026-12-14T18:00+00:00", "2026-12-14T19:00+00:00", "Club fixtures"]);
+  await assert.rejects(ics.getCalendarEvent(key, { eventId: `${calendar.id}#gone` }), { message: "That event isn't in the calendar feed any more." });
+});
+
+test("a feed whose link fails, or no longer gives a calendar, says so in words", async () => {
+  const { key, state } = served("<html>Moved</html>");
+  await assert.rejects(ics.listCalendars(key), { message: "The calendar feed's link no longer gives a calendar." });
+  await assert.rejects(ics.listCalendars({ ...key, api: "https://club.example/gone.ics" }), {
+    message: "The calendar feed didn't answer (it gave 404): its link may have changed."
+  });
+  state.text = feed([]);
+  assert.deepEqual(await ics.listCalendars(key), [{ id: feedIdOf(LINK), name: "Club fixtures", access: "reader" }]);
 });

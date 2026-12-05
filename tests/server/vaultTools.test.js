@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildVaultTools } from "../../packages/bots/src/server/vaultTools.js";
+import { turnDoubles } from "../support/botDoubles.mjs";
 
 // The home's Vault as a bot has it (D-263): vault_list names what's saved, never a hidden value, searched by the server;
 // vault_card posts one card per item, or asks for one the Vault hasn't got.
@@ -45,19 +47,58 @@ test("vault_list's first page says where the next starts and how many items of e
   assert.deepEqual(await built.vaultList.execute({}), { items: LISTED, next: "1", counts: COUNTS });
 });
 
+const SHOWN = Object.freeze({
+  status: "card shown",
+  note: "The person sees the item's card below; you never see its value. Say in one line what it's for."
+});
+
 test("vault_card shows an item once a reply, and says when there's no such item", async () => {
   const { after, built } = tools();
-  await built.vaultCard.execute({ item: "3" });
-  await built.vaultCard.execute({ item: "3" });
+  assert.deepEqual(await built.vaultCard.execute({ item: "3" }), SHOWN);
+  assert.deepEqual(await built.vaultCard.execute({ item: "3" }), SHOWN);
   assert.deepEqual(after, [{ kind: "vault_item", role: "bot", body: { itemId: "3", kind: "secret", label: "Office Wi-Fi", status: "shown" } }]);
-  assert.equal((await built.vaultCard.execute({ item: "99" })).status, "not found");
+  assert.deepEqual(await built.vaultCard.execute({ item: "99" }), {
+    status: "not found",
+    note: "There's no such item in the vault. Use vault_list to find it."
+  });
   assert.equal(after.length, 1);
 });
 
 test("vault_card with add asks the person to save a login or secret", async () => {
   const { after, built } = tools();
-  await built.vaultCard.execute({ add: { kind: "login", label: "Shop", site: " shop.example " } });
+  assert.deepEqual(await built.vaultCard.execute({ add: { kind: "login", label: "Shop", site: " shop.example " } }), {
+    status: "card shown",
+    note: "A card below lets the home's owners and admins add it; you never see what they type. Say in one line what to save, then carry on without it."
+  });
   assert.deepEqual(after, [{ kind: "vault_item", role: "bot", body: { kind: "login", label: "Shop", site: "shop.example", status: "asking" } }]);
+});
+
+test("vault_card with neither an item nor an add says what to give, and posts no card", async () => {
+  const { after, built } = tools();
+  assert.deepEqual(await built.vaultCard.execute({}), { error: "Give an item from vault_list, or add with the item the person should save." });
+  assert.deepEqual(after, []);
+});
+
+test("a Vault that refuses a bot's read answers the bot its refusal, and no card is posted", async () => {
+  const after = [];
+  const refusing = async () => {
+    throw Object.assign(new Error("The vault isn't set up to keep passwords and cards on this server."), { code: "account_vault_unavailable" });
+  };
+  const built = buildVaultTools({ account: { vault: refusing, vaultItem: refusing }, call: {}, after });
+  const refusal = { error: "The vault isn't set up to keep passwords and cards on this server." };
+  assert.deepEqual([await built.vaultList.execute({}), await built.vaultCard.execute({ item: "3" })], [refusal, refusal]);
+  assert.deepEqual(after, []);
+});
+
+// A reply that says "the card below" about a Vault card has its card: the reply's checks (replyChecks.js, botReplies.js)
+// don't send it back for a card it didn't show.
+test("a Vault card a reply shows is the card below it", async () => {
+  const seat = { id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "15", chat: { id: "14", kind: "public" } };
+  const account = { openLogins: async () => [], openSecrets: async () => [], vaultItem: async (id) => ITEMS.find((item) => item.id === id) ?? null };
+  const run = buildTools(turnDoubles({ computer: null, account, seat }));
+  assert.equal(run.showsCard(), false);
+  await run.tools.vaultCard.execute({ item: "3" });
+  assert.equal(run.showsCard(), true);
 });
 
 test("a Vault card reads to the bot that posted it as the item it shows, or whether the one it asked for was added", async () => {

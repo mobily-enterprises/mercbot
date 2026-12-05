@@ -71,7 +71,7 @@ test("a page of the Vault takes the same statements for 20 items as for 3,000", 
   assert.equal(atMany.opening, atFew.opening, "the first page and its counts");
   assert.equal(atMany.searching, atFew.searching, "a tab's search");
   assert.equal(atFew.more, null, "20 items are one page");
-  assert.ok(Number.isInteger(atMany.more));
+  assert.equal(atMany.more, 1, "a next page is one statement, its counts not read again");
 });
 
 test("the Vault answers its newest 50 items with each tab's count, and the next page after the last", async (context) => {
@@ -91,8 +91,7 @@ test("the Vault answers its newest 50 items with each tab's count, and the next 
   assert.equal(third.next, null, "nothing after the last page");
   // A tab: only its kind.
   const cards = await account.vault({ kind: "card" }, inHome(homeId));
-  assert.equal(cards.items.length, 40);
-  assert.ok(cards.items.every((item) => item.kind === "card"));
+  assert.deepEqual(cards.items.map((item) => item.kind), Array(40).fill("card"));
   assert.equal(cards.next, null);
 });
 

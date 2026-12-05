@@ -60,7 +60,7 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   const home = await appsHome(cleanup, { slug: "apps-layer-schedule", extras: { inputs: { "mercbot.app-connected": provider } } });
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, beforeSave: (...args) => scripts.beforeSave(...args) });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer schedule test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
   const schedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, webhooks });
@@ -82,7 +82,15 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   const titles = async () => (await gate.read(ctx, "events", { page: { size: 50, number: 1 } })).records.map((record) => record[titleField.id]);
   const link = () => knex("layer_links").where({ workspace_id: home.workspaceId }).first();
   const later = () => knex("layer_links").where({ workspace_id: home.workspaceId }).update({ next_sync_at: knex.raw("now() + interval '1 hour'") });
-  const turnIn = async () => Math.round((Date.parse((await link()).next_sync_at) - Date.now()) / 60000);
+  // The schedule's turns are on the database's clock: what a step set is between that clock's time before it and after it.
+  const databaseNow = async () => new Date((await knex.raw("select clock_timestamp() as at")).rows[0].at).getTime();
+  const turnSet = async (step) => {
+    const from = await databaseNow();
+    await step();
+    const to = await databaseNow();
+    return { from, to, at: new Date((await link()).next_sync_at).getTime() };
+  };
+  const MINUTES_15 = 15 * 60_000;
 
   // Linked by the app's button: the calendar joins the schedule, as the person who linked it.
   const linked = await press("link_one", { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family" });
@@ -100,14 +108,14 @@ test("the platform keeps a linked calendar current at its turn, brought forward 
   const watch = provider.asked.find((request) => request.input.action === "watch").input;
   assert.equal(await schedule.notice(watch.address.split("/api/hooks/layers/")[1]), true);
   assert.equal(await schedule.notice("1.2.forged-seal-forged-seal-forged"), false);
-  assert.equal(await schedule.runDue(), false);
+  const brought = await turnSet(async () => assert.equal(await schedule.runDue(), false));
   assert.deepEqual(await titles(), ["Swim at 4"]);
-  assert.ok((await turnIn()) >= 14 && (await turnIn()) <= 15, "its next turn in 15 minutes");
+  assert.ok(brought.at >= brought.from + MINUTES_15 && brought.at <= brought.to + MINUTES_15, `its next turn 15 minutes after it was brought up to date: ${JSON.stringify(brought)}`);
 
   // An app's nudge does the same; and with the app gone, the platform still keeps the calendar current.
   await later();
-  assert.deepEqual(await press("refresh"), { refreshing: true });
-  assert.ok((await turnIn()) <= 0, "the nudge brought its turn to now");
+  const nudged = await turnSet(async () => assert.deepEqual(await press("refresh"), { refreshing: true }));
+  assert.ok(nudged.at >= nudged.from && nudged.at <= nudged.to, `the nudge brought its turn to now: ${JSON.stringify(nudged)}`);
   await knex("apps").where({ id: app.id }).del();
   provider.events = [swim("3", "Swim at 5")];
   await schedule.runDue();

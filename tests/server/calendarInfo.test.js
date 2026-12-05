@@ -21,6 +21,12 @@ function calendarTools(accessToken = async () => accessOf("k")) {
   return buildTools(turnDoubles({ approvals: {}, computer: null, integrations, seat: SEAT })).tools;
 }
 
+// What a bot is told to say with a read (calendarTools.js): times in the person's zone, and a read that ends early.
+const ONE_ZONE =
+  "Times are in the person's own zone, named in sayTimesAs; never ask which time zone they mean, even when their browser or an account says UTC.";
+const INCOMPLETE =
+  "Some calendar had more events in that stretch than could be read, so the list ends early: say so plainly, never call a time free or say an event isn't there because of it, and offer to look at a shorter stretch.";
+
 // The rest of reading calendars (D-42), against stand-ins for Google's and Graph's APIs.
 function fakeApi(context, routes) {
   const calls = [];
@@ -79,7 +85,7 @@ test("availability merges busy times across calendars and gives the free gaps be
   // A browser on UTC still gets the calendars' own zone, named, and is never asked which.
   const fromUtc = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-04T08:00", to: "2026-11-04T14:00", timezone: "UTC" });
   assert.deepEqual([fromUtc.sayTimesAs, fromUtc.free[0].from], ["Perth time", "2026-11-04T08:00+08:00"]);
-  assert.match(fromUtc.howToAnswer, /never ask which time zone/u);
+  assert.equal(fromUtc.howToAnswer, ONE_ZONE);
 
   const asked = calls.length;
   const found = await tools.calendarInfo.execute({ action: "search", words: "lunch", from: "2026-11-04T00:00", to: "2026-11-05T00:00", timezone: "Australia/Perth" });
@@ -109,11 +115,11 @@ test("availability and search over a calendar read incomplete say so", async (co
   });
   const tools = calendarTools();
   const free = await tools.calendarInfo.execute({ action: "availability", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
-  assert.match(free.howToAnswer, /more events in that stretch than could be read.*never call a time free/u);
+  assert.equal(free.howToAnswer, `${ONE_ZONE} ${INCOMPLETE}`);
   const found = await tools.calendarInfo.execute({ action: "search", words: "dentist", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
-  assert.match(found.howToAnswer, /the list ends early/u);
+  assert.equal(found.howToAnswer, INCOMPLETE);
   const listed = await tools.calendarEvents.execute({ acknowledgement: "", from: "2026-11-01T00:00", to: "2027-11-01T00:00", timezone: "Australia/Perth" });
-  assert.match(listed.howToAnswer, /the list ends early/u);
+  assert.equal(listed.howToAnswer, `${ONE_ZONE} ${INCOMPLETE}`);
 });
 
 // A calendar that can't be read is never left out quietly: the read says which, and that it's incomplete, so the bot
@@ -256,12 +262,13 @@ test("a repeating event's dates are read page after page, and a read that stops 
   assert.deepEqual([(await microsoft.eventOccurrences(KEY, always)).events.length, (await microsoft.eventOccurrences(KEY, always)).incomplete], [10, true]);
   const tools = calendarTools();
   const said = await tools.calendarInfo.execute({ action: "occurrences", eventId: "r1", from: "2026-12-01T00:00", to: "2027-12-01T00:00", timezone: "Australia/Perth" });
-  assert.match(said.howToAnswer, /the list ends early/u);
+  assert.equal(said.howToAnswer, INCOMPLETE);
 });
 
 // contact_change works on every provider with contacts, CardDAV among them, and says so.
 test("contact_change names every provider it changes contacts in", () => {
-  assert.match(calendarTools().contactChange.description, /\(Google Contacts, Outlook or CardDAV\)/u);
+  assert.equal(calendarTools().contactChange.description, "Change the person's connected contacts (Google Contacts, Outlook or CardDAV): change a contact's details " +
+    "(only the fields given), add a contact to an address book, or remove one. Prefer changing the home's contacts records, which change here and there together.");
 });
 
 // The contacts layer (D-249): contacts_info lists every connected account's address books, Google's and Outlook's

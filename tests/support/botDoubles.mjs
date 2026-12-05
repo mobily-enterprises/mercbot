@@ -162,7 +162,14 @@ const turnNeutral = {
     directory: { findBot: async () => null, listHomeBots: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
   }),
   profiles: () => ({ findById: async () => null }),
-  account: () => ({ openLogins: async () => [], openSecrets: async () => [], saveLogin: missing("Vault") }),
+  // A Vault with nothing saved in it (D-263): no logins or secrets, and nothing to list or show.
+  account: () => ({
+    openLogins: async () => [],
+    openSecrets: async () => [],
+    vault: async () => ({ items: [], next: null, counts: { all: 0, login: 0, card: 0, secret: 0, contact: 0 } }),
+    vaultItem: async () => null,
+    saveLogin: missing("Vault")
+  }),
   // A call with no one in it: the neutral members read nothing with it, and a test that reads the database passes its own.
   call: () => ({ context: {} })
 };
