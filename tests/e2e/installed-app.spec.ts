@@ -286,18 +286,23 @@ test("a pushed notification shows with Mercbot's icon, and opening it goes to it
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
   const url = `${HOME}?chat=${chat.id}`;
   // A push as push-core sends it, at the worker as the push service delivers it: JSKIT's worker shows it.
-  const shown = await worker.evaluate(async (message) => {
+  // The device's notification and app badge are stand-ins too: headless Chromium's worker dies setting an app badge
+  // (navigator.setAppBadge), and Playwright then reports "Service worker restarted".
+  const { shown, badges } = await worker.evaluate(async (message) => {
     const kept: unknown[] = [];
+    const counts: number[] = [];
     self.registration.showNotification = async (title: string, options?: NotificationOptions) => {
       kept.push({ title, body: options?.body, tag: options?.tag, icon: options?.icon, badge: options?.badge });
     };
+    Object.defineProperty(self.navigator, "setAppBadge", { configurable: true, value: async (count: number) => { counts.push(count); } });
     const work: Promise<unknown>[] = [];
     const event = Object.assign(new Event("push"), { data: { json: () => message }, waitUntil: (done: Promise<unknown>) => work.push(done) });
     self.dispatchEvent(event);
     await Promise.all(work);
-    return kept;
+    return { shown: kept, badges: counts };
   }, { kind: "messages", title: "Chef", body: "Dinner at 7?", url, group: `chat-${chat.id}`, badge: 1 });
   expect(shown).toEqual([{ title: "Chef", body: "Dinner at 7?", tag: `chat-${chat.id}`, icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" }]);
+  expect(badges, "the app's badge counts what is unread").toEqual([1]);
   // The worker's notificationclick, as the device calls it when the person opens the notification.
   await worker.evaluate((page) => {
     const notification = { data: { url: page, data: {} }, close: () => {} };
