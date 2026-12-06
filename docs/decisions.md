@@ -1058,6 +1058,8 @@ logs a line saying so (`packages/account/src/server/keys.js`). A value that isn'
 above) still refuses, and links still never come from a Host header. Since 2026-11-15 (D-87), staging and production
 (`APP_ENV`) refuse, not `NODE_ENV=production`.
 
+*Amended 2026-12-06 (D-268): an http `APP_PUBLIC_URL` on this computer is also allowed while the server listens on a Unix socket (`MERCBOT_LISTEN_SOCKET`), which only this computer reaches.*
+
 ## D-66 — Nothing is private inside a home; public apps are the only boundary (2026-11-07)
 
 *Amended by D-112 (2026-11-22): a chat can be Private, opened only by its people; apps, tables, views, connections
@@ -1906,6 +1908,8 @@ many people; only the screens and routes for accounts, members, invitations and 
 
 Amends D-65 (an http loopback `APP_PUBLIC_URL` in production while `HOST` is loopback) and D-68 (the hosting script
 for a person's computer, `scripts/hosting/local.sh`).
+
+*Amended 2026-12-06 (D-268): a person's own copy may also listen on a Unix socket (`MERCBOT_LISTEN_SOCKET`); behind the gate a request's Host is still this computer's address, on `PORT`.*
 
 ## D-82 — The sidebar's account button shows the person's own picture (2026-11-12)
 
@@ -9991,3 +9995,33 @@ taken), `websites.integration.test.js` ("a home the copy's publish check refuses
 made or changed, the website's copy unchanged, the other home publishes, unpublishing still works) and
 `publishCheck.test.js` (no check allows everything; what the check is given; an answer that isn't a yes refuses), each
 seen failing first.
+
+## D-268 — A server can listen on a Unix socket, and then binds no TCP port (2026-12-06)
+*Asked by Mercbot Online, with the owner's yes (6 Dec 2026): some hosts let a service bind only its own port, and a
+fixed 3001 also collides on shared machines. With such a host, whatever is in front keeps `PORT` and forwards to a
+socket. It amends D-65 and D-81, which say so.*
+
+- **`MERCBOT_LISTEN_SOCKET`**, an absolute path in a folder that exists (`runtimeEnv.js` `listenSocketOf`): the server
+  listens there (`app.listen({ path })`) and on no TCP port; Fastify's start line names the path. A relative path, or
+  a folder that doesn't exist, stops the start with one sentence naming the setting. Unset or empty, nothing changes:
+  it listens on `HOST` and `PORT`.
+- **A socket is local** wherever loopback is: only this computer reaches it. An http `APP_PUBLIC_URL` on `localhost`,
+  `127.0.0.1` or `[::1]` is allowed in staging and production while the server listens on one (D-65), and a person's
+  own copy may listen on one (D-81). Everything else is refused as before. Behind the single-user gate a request's
+  Host must still be this computer's address on `PORT`, the port in front, since a socket has none.
+- **The files gateway binds no TCP port either.** Where private addresses are off (D-208, amended), rclone reaches a
+  home's WebDAV storage only through a gateway; on a socket-listening server that gateway is a socket in the process's
+  private folder, which rclone dials in place of the storage (its WebDAV `unix_socket`), and every connection goes,
+  byte for byte, to the storage's own host and port once its address is checked public (mail ports refused). A
+  redirect to another host reaches nothing. Unset, rclone keeps the loopback proxy with its key.
+- Nothing else on the host binds a TCP port: bots' computers already listen on none but their own (D-68), and the
+  forwarder inside a sandbox binds in gVisor's own network, not the host's.
+- Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
+  returns); such a server sets `APP_PUBLIC_URL`, as a staging or production one does.
+
+Proved by `listenSocket.test.js` (the setting's refusals, the public address and single-user checks with and without a
+socket, the gate on a socket answering only this computer's address on `PORT`), `listenSocket.integration.test.js`
+(the real server answering its health on the socket with no TCP address; unset, on `HOST` and `PORT`; a relative path
+refused), `gateway.test.js` ("a storage's gateway on a socket …": one socket bind, no TCP, the storage reached as it
+was asked, a private one never) and `toolbox/webdavStorage.toolbox.js` (the real rclone checking a storage through the
+gateway's socket, binding no TCP port), each seen failing first.

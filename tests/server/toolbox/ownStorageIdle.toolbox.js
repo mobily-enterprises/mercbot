@@ -163,3 +163,12 @@ test("a change sent is use, and a mount with a change it can't send stays runnin
   await settle();
   assert.equal(await fs.readFile(path.join(dav.served, "unsent.txt"), "utf8"), "waiting");
 });
+
+test("closing the mounts ends once each mount's rclone has exited, so nothing of them outlives the close", { skip: toolboxSkip(["rclone"]) }, async (context) => {
+  const { mounts, open, rclones } = await mounted(context);
+  await open();
+  assert.equal(rclones(), 1);
+  // Read as the close ends, with no turn of the event loop between: an rclone still exiting is still counted.
+  await mounts.closeAll();
+  assert.equal(rclones(), 0);
+});

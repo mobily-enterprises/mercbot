@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { assertAppEnvironment } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment, isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
 import { isLoopbackHost } from "@local/account/this-copy";
@@ -49,10 +51,28 @@ function resolveRuntimeEnv() {
 }
 
 /**
+ * The Unix socket the server listens on instead of HOST and PORT (MERCBOT_LISTEN_SOCKET, D-268), for a host that lets a
+ * service bind no TCP port but its own: whatever is in front forwards to it. "" when unset. It must be an absolute path
+ * in a folder that exists, else the start stops naming the setting.
+ * @param {{ MERCBOT_LISTEN_SOCKET?: string }} env
+ */
+function listenSocketOf(env) {
+  const socket = String(env.MERCBOT_LISTEN_SOCKET || "").trim();
+  if (!socket) return "";
+  if (!path.isAbsolute(socket)) {
+    throw new Error(`MERCBOT_LISTEN_SOCKET must be an absolute path, such as /run/mercbot/mercbot.sock; it is ${socket}.`);
+  }
+  if (!existsSync(path.dirname(socket))) {
+    throw new Error(`MERCBOT_LISTEN_SOCKET must be in a folder that exists: ${path.dirname(socket)} doesn't.`);
+  }
+  return socket;
+}
+
+/**
  * Every link Mercbot sends people is built from APP_PUBLIC_URL, so a staging or production server (APP_ENV, D-87)
  * refuses to start with one that isn't https (D-65). The one exception is a copy only this computer reaches:
  * `http://localhost`, `http://127.0.0.1` or `http://[::1]`, on any port, while the server listens at a loopback HOST
- * too. Without one it starts, as anywhere else: links then point at http://localhost, and the start log says so
+ * too, or on a Unix socket (D-268), which only this computer reaches. Without one it starts, as anywhere else: links then point at http://localhost, and the start log says so
  * (keys.js). A missing or unknown APP_ENV throws, naming the fix.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
@@ -63,7 +83,7 @@ function checkPublicUrl(env) {
   const url = URL.canParse(value) ? new URL(value) : null;
   if (url?.protocol === "https:") return;
   const loopbackUrl = url?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if (loopbackUrl && isLoopbackHost(env.HOST)) return;
+  if (loopbackUrl && (isLoopbackHost(env.HOST) || String(env.MERCBOT_LISTEN_SOCKET || "").trim())) return;
   const where = appEnvironment(env);
   throw new Error(
     loopbackUrl
@@ -72,4 +92,4 @@ function checkPublicUrl(env) {
   );
 }
 
-export { DEFAULT_PORT, checkPublicUrl, resolveRuntimeEnv };
+export { DEFAULT_PORT, checkPublicUrl, listenSocketOf, resolveRuntimeEnv };

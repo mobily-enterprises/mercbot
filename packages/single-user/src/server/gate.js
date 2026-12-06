@@ -128,19 +128,21 @@ const HEADERS = Object.freeze({
  * keeps an idle connection longer than the server says it will, as Playwright's request context does, can send a
  * request on it just as the server closes it, and gets ECONNRESET.
  * @param {string} key
+ * @param {{ port?: number }} [listening] on a Unix socket, the port of what forwards to it, which a request's Host names
  * @returns {(handler: import("node:http").RequestListener, options?: { keepAliveTimeout?: number }) => import("node:http").Server}
  */
-export function singleUserServer(key) {
+export function singleUserServer(key, { port } = {}) {
   return (handler, options = {}) => {
     const server = http.createServer(handler);
     if (options.keepAliveTimeout) server.keepAliveTimeout = options.keepAliveTimeout;
     const emit = server.emit.bind(server);
     // What every check compares with, kept from when the server starts listening: the key, its digest made once
-    // (keyMatcher), and the port.
+    // (keyMatcher), and the port: on a Unix socket (D-268), which has none, the port of what forwards to it (`port`).
     const matches = keyMatcher(key);
     let listening = Object.freeze({ key, port: undefined, matches });
     server.on("listening", () => {
-      listening = Object.freeze({ key, port: server.address()?.port, matches });
+      const address = server.address();
+      listening = Object.freeze({ key, port: typeof address === "string" ? port : address?.port, matches });
     });
     server.emit = (event, ...args) => {
       if (event === "request") {
@@ -169,10 +171,12 @@ export function singleUserServer(key) {
 }
 
 /**
- * A person's own copy listens on this computer only: it refuses to start at any HOST but 127.0.0.1 or ::1.
- * @param {{ HOST?: string }} env
+ * A person's own copy listens on this computer only: it refuses to start at any HOST but 127.0.0.1 or ::1, unless it
+ * listens on a Unix socket (MERCBOT_LISTEN_SOCKET, D-268), which only this computer reaches.
+ * @param {{ HOST?: string, MERCBOT_LISTEN_SOCKET?: string }} env
  */
 export function checkSingleUserHost(env) {
+  if (String(env.MERCBOT_LISTEN_SOCKET || "").trim()) return;
   if (!isLoopbackHost(env.HOST)) {
     throw new Error(`Mercbot listens on this computer only: set HOST to 127.0.0.1 or ::1, not ${env.HOST || "unset"}.`);
   }

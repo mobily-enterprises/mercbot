@@ -365,3 +365,39 @@ test("a gateway on loopback with a key serves only requests carrying the key, an
   assert.equal(gateway.stats.notPublic, 2);
   assert.equal(heads.length, 1);
 });
+
+// On a server that listens on a Unix socket (D-268), whose host lets it bind no TCP port, rclone reaches a home's
+// WebDAV storage through a gateway's socket of its own (rclone's `unix_socket`): every connection goes to that storage's
+// host and port, once its address is checked public, byte for byte, and the gateway binds no TCP port.
+test("a storage's gateway on a socket takes every connection to the storage alone, once its address is public, and binds no TCP port", async (context) => {
+  const heads = [];
+  const standIn = await webStandIn(context, heads);
+  const binds = [];
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function listenNoted(...args) {
+    binds.push(typeof args[0] === "string" ? "socket" : "tcp");
+    return listen.apply(this, args);
+  };
+  let opened;
+  try {
+    opened = await gatewayWith(context, [["dav.example.test:80", { address: "127.0.0.1", port: standIn.address().port }]], {
+      storage: { host: "dav.example.test", port: 80 }
+    });
+  } finally {
+    net.Server.prototype.listen = listen;
+  }
+  const { gateway, socketPath } = opened;
+  assert.deepEqual(binds, ["socket"]);
+  assert.equal(gateway.port, null);
+  // rclone speaks to it as to the storage itself: its request goes there as it is.
+  const request = "PROPFIND /Mercbot HTTP/1.1\r\nHost: dav.example.test\r\nDepth: 1\r\n\r\n";
+  assert.match(await askAt(socketPath, request), /^HTTP\/1\.1 200 OK[^]*ok$/u);
+  assert.deepEqual(heads, [request]);
+  assert.deepEqual([gateway.stats.connections, gateway.stats.notPublic], [1, 0]);
+
+  // A storage whose name leads to a private address is reached by none of its connections.
+  const { gateway: toPrivate, socketPath: privateSocket } = await gatewayWith(context, [], { storage: { host: "localhost", port: standIn.address().port } });
+  assert.equal(await askAt(privateSocket, request), "");
+  assert.deepEqual([toPrivate.stats.connections, toPrivate.stats.notPublic], [0, 1]);
+  assert.equal(heads.length, 1);
+});

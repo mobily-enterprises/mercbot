@@ -157,6 +157,10 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   connected accounts build their links from it, never from a request's Host header. In staging and production
   (`APP_ENV`) the server refuses to start with one that isn't an `https://` address (D-65), or `http://localhost`, `http://127.0.0.1`
   or `http://[::1]` while `HOST` is `127.0.0.1` or `::1`. Without one it starts, and links point at `http://localhost`.
+- `MERCBOT_LISTEN_SOCKET` (D-268): an absolute path in a folder that exists. The server listens on that Unix socket
+  and binds no TCP port, for a host that lets a service bind only its own port: what is in front keeps `PORT` and
+  forwards to the socket. A socket counts as this computer for `APP_PUBLIC_URL` and the single-user `HOST` rule, and
+  the files gateway (WebDAV storage where private addresses are off) is then a socket too. Unset, nothing changes.
 - `TRUSTED_PROXIES`: the addresses (or ranges) of a proxy or load balancer in front of the server, whose
   `X-Forwarded-For` it believes, so each visitor keeps their own address for the sign-in limits. Unset, only a proxy on
   this computer is believed. A value that would believe anyone's header (`true`, a hop count) stops the start.

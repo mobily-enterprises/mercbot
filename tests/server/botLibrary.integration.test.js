@@ -307,14 +307,14 @@ test("rewriting a card reads its bot's cards with that slug alone, through ix_me
   await made(kitchenChat, Array.from({ length: 300 }, (_, index) => card(`kitchen-${index}`)));
   await made(bens, Array.from({ length: 300 }, (_, index) => card(`bens-${index}`)));
   await made(kitchenChat, Array.from({ length: 300 }, () => card("weekly-plan")), await bot("Baker"));
+  // The planner reads the table as it is now, as a live database's statistics would say, never as autovacuum last saw it.
+  await knex.raw("analyze messages");
   const many = await slugReads();
   assert.equal(many.length, 1, "one read chooses the cards");
-  // The same rows read beside 900 other template cards as beside none: the 3 matching cards, through the index.
-  const read = (plan) => ({ indexes: [...plan.indexes], rowsRead: plan.rowsRead });
-  assert.deepEqual([read(few[0]), read(many[0])], [
-    { indexes: ["ix_messages_bot_card_slug"], rowsRead: 3 },
-    { indexes: ["ix_messages_bot_card_slug"], rowsRead: 3 }
-  ]);
+  // The same rows read beside 900 other template cards as beside none: the 3 matching cards, through the index there.
+  // (Beside none, any index of the home reads the same 3, so which the planner takes there proves nothing.)
+  assert.equal(few[0].rowsRead, 3);
+  assert.deepEqual({ indexes: [...many[0].indexes], rowsRead: many[0].rowsRead }, { indexes: ["ix_messages_bot_card_slug"], rowsRead: 3 });
 });
 
 test("in an archived chat, a Library entry is neither pinned nor deleted, and nothing changes", async (context) => {

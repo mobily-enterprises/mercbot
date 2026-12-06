@@ -271,12 +271,27 @@ export function createRemoteMounts({
    * pointed at a private address after it was saved, or a redirect, reaches nothing there. Only this remote goes through
    * it (rclone's `override.http_proxy`): a Drive in the same run still asks this server for its keys. `refusedPrivate()`
    * says whether the gateway refused an address that isn't public. On a person's own copy rclone connects itself.
+   * A server that listens on a Unix socket (MERCBOT_LISTEN_SOCKET, D-268) binds no TCP port, so its gateway is a socket
+   * in this process's private folder, which rclone dials in place of the storage (`unix_socket`): every connection goes
+   * to the storage's own host and port once its address is public, so a redirect to another host reaches nothing.
    * @param {object} settings
    * @param {string} [remote]
    */
   async function reach(settings, remote = "PERSON") {
     const variables = await environment(env, settings, remote);
     if (privateAddresses) return { variables, refusedPrivate: () => false, close: async () => {} };
+    if (String(env.MERCBOT_LISTEN_SOCKET || "").trim()) {
+      const url = new URL(settings.url);
+      const socketPath = path.join(sockets, `gw-${randomBytes(6).toString("hex")}.sock`);
+      const storage = { host: url.hostname, port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) };
+      const gateway = await openGateway({ socketPath, storage });
+      let closed = null;
+      return {
+        variables: { ...variables, [`RCLONE_CONFIG_${remote}_UNIX_SOCKET`]: socketPath },
+        refusedPrivate: () => gateway.stats.notPublic > 0,
+        close: () => (closed ??= gateway.close().then(() => fs.rm(socketPath, { force: true })))
+      };
+    }
     const key = randomBytes(32).toString("hex");
     const gateway = await openGateway({ loopback: true, key });
     let closed = null;
@@ -680,6 +695,8 @@ export function createRemoteMounts({
       await settle(userId);
       entry.child.kill("SIGTERM");
     }
+    // Stopped means its rclone has exited (one put to sleep may still be exiting): nothing of it outlives the stop.
+    if (entry.child.exitCode === null && entry.child.signalCode === null) await once(entry.child, "exit");
     if (entry.driveKey) driveMounts.delete(entry.driveKey);
     mounts.delete(String(userId));
   }

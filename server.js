@@ -23,7 +23,7 @@ import { withPushKeys } from "@local/account/push-keys";
 import { SERVER_ROLE, checkServerRole } from "@local/account/server-role";
 import { checkSingleUserHost, singleUserServer } from "@local/single-user/gate";
 import { loadKey } from "@local/single-user/key";
-import { checkPublicUrl, resolveRuntimeEnv } from "./server/lib/runtimeEnv.js";
+import { checkPublicUrl, listenSocketOf, resolveRuntimeEnv } from "./server/lib/runtimeEnv.js";
 import { surfaceRuntime } from "./server/lib/surfaceRuntime.js";
 
 /** @typedef {import("@jskit-ai/kernel/server/types").RuntimeEnv} RuntimeEnv */
@@ -278,7 +278,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
   // anything else sees it.
   if (gate) checkSingleUserHost(runtimeEnv);
   const app = Fastify({
-    ...(gate ? { serverFactory: singleUserServer(loadKey(runtimeEnv)) } : {}),
+    ...(gate ? { serverFactory: singleUserServer(loadKey(runtimeEnv), { port: Number(runtimeEnv.PORT) }) } : {}),
     trustProxy: trustedProxies(runtimeEnv),
     logger: buildLoggerOptions(runtimeEnv),
     schemaController: {
@@ -357,17 +357,19 @@ function createServer({ runtimeEnv, gate, role }) {
 }
 
 /**
- * Starts the server on the host and port given, else on the environment's HOST and PORT. It refuses to start, saying
+ * Starts the server on the host and port given, else on the environment's HOST and PORT, or, with MERCBOT_LISTEN_SOCKET,
+ * on that Unix socket and no TCP port (D-268): an absolute path in a folder that exists. It refuses to start, saying
  * which setting to fix, with a public address in staging or production that isn't https (D-65; http on loopback only
- * while it listens on loopback), with a kind of AI naming a provider it doesn't accept (D-72), or, behind the
- * single-user gate, listening anywhere but loopback (D-81), or without `options.role`, the server's role (D-131): `web`,
- * or `computers` for a server that runs only bots' computers for the others. A key its role uses and it isn't given
- * leaves that feature off: the log says so, one line a key (keys.js). The gate is on unless `options.gate` is false
- * (seam S1): a copy built on Mercbot that serves many people passes `gate: false`.
+ * while it listens on loopback or a socket), with a kind of AI naming a provider it doesn't accept (D-72), or, behind
+ * the single-user gate, listening anywhere but loopback or a socket (D-81), or without `options.role`, the server's role
+ * (D-131): `web`, or `computers` for a server that runs only bots' computers for the others. A key its role uses and it
+ * isn't given leaves that feature off: the log says so, one line a key (keys.js). The gate is on unless `options.gate`
+ * is false (seam S1): a copy built on Mercbot that serves many people passes `gate: false`.
  * @param {{ host?: string, port?: number, gate?: boolean, role?: string }} [options]
  */
 async function startServer({ host, port, gate, role } = {}) {
   const runtimeEnv = resolveRuntimeEnv();
+  const socketPath = listenSocketOf(runtimeEnv);
   const listenHost = host || runtimeEnv.HOST;
   checkPublicUrl({ ...runtimeEnv, HOST: listenHost });
   checkAiSettings(runtimeEnv);
@@ -376,7 +378,7 @@ async function startServer({ host, port, gate, role } = {}) {
   const serverEnv = { ...runtimeEnv, HOST: listenHost, PORT: String(listenPort), [SERVER_ROLE]: serverRole };
   const app = await createServer({ runtimeEnv: serverEnv, gate, role: serverRole });
   for (const line of missingKeyLines(serverEnv)) app.log.warn(line);
-  await app.listen({ port: listenPort, host: listenHost });
+  await app.listen(socketPath ? { path: socketPath } : { port: listenPort, host: listenHost });
   return app;
 }
 

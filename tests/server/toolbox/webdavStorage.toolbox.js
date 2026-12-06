@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import { createServer } from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -130,11 +131,11 @@ async function privateAndRedirecting(context) {
 }
 
 /** A copy's mounts with private addresses off, whose gateways answer for `standIns`; `gateways` keeps each started. */
-async function publicOnlyMounts(context, standIns) {
+async function publicOnlyMounts(context, standIns, env = ENV) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-webdav-public-"));
   const gateways = [];
   const mounts = createRemoteMounts({
-    env: ENV,
+    env,
     dataDir,
     privateAddresses: false,
     gateway: async (options) => {
@@ -191,6 +192,29 @@ test("where private addresses are off, a WebDAV storage on the internet is check
 
   assert.deepEqual(dav.asked, ["PROPFIND /Mercbot", "MKCOL /Mercbot/"]);
   assert.deepEqual([gateways[0].stats.connections, gateways[0].stats.refused], [2, 0]);
+});
+
+test("where the server listens on a socket, a WebDAV storage on the internet is checked through its gateway's own socket, binding no TCP port", { skip: toolboxSkip(["rclone"]) }, async (context) => {
+  const dav = await standInWebdav(context);
+  const env = { ...ENV, MERCBOT_LISTEN_SOCKET: "/run/mercbot/mercbot.sock" };
+  const { mounts, gateways } = await publicOnlyMounts(context, new Map([["dav.example.test:80", { address: "127.0.0.1", port: Number(new URL(dav.url).port) }]]), env);
+  const binds = [];
+  const listen = net.Server.prototype.listen;
+  net.Server.prototype.listen = function listenNoted(...args) {
+    binds.push(typeof args[0] === "string" ? "socket" : "tcp");
+    return listen.apply(this, args);
+  };
+  try {
+    await mounts.check({ kind: "webdav", url: "http://dav.example.test/", user: "pat", password: "pw" });
+  } finally {
+    net.Server.prototype.listen = listen;
+  }
+
+  assert.deepEqual(binds, ["socket"]);
+  assert.deepEqual(dav.asked, ["PROPFIND /Mercbot", "MKCOL /Mercbot/"]);
+  // rclone may keep one connection for both requests, since its bytes pass as they are: each went to the storage.
+  assert.deepEqual([...new Set(gateways[0].stats.recent.map(({ host, port, ok }) => `${host}:${port} ${ok}`))], ["dav.example.test:80 true"]);
+  assert.equal(gateways[0].stats.refused, 0);
 });
 
 test("on a person's own copy, a WebDAV storage at a private address is reached directly, as before", { skip: toolboxSkip(["rclone"]) }, async (context) => {

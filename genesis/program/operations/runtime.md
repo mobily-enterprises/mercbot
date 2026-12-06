@@ -49,7 +49,11 @@ would otherwise stop the start. Bots' files are in the files bucket only with al
 the server listens it sends what changed in its working copy every 5 seconds, and it sends the rest as it stops.
 The server believes `X-Forwarded-For` only from the proxies `TRUSTED_PROXIES` names (`trustedProxies`, JSKIT's
 `resolveTrustedProxies`; a proxy on this computer without it), so behind a load balancer each visitor keeps their own
-address for the sign-in limits, and a value that would believe anyone stops the start. `npm run develop` (`bin/develop.js`, `server/lib/develop.js`), the Preview, runs with
+address for the sign-in limits, and a value that would believe anyone stops the start. With `MERCBOT_LISTEN_SOCKET`
+(D-268, `runtimeEnv.js` `listenSocketOf`, `server.js` `startServer`) it listens on that Unix socket and binds no TCP
+port: an absolute path in a folder that exists, else the start stops naming the setting. A socket is local, as
+loopback is, for the http `APP_PUBLIC_URL` rule and a person's own copy (`checkSingleUserHost`), whose gate then
+checks a request's Host against `PORT`, the port in front (`singleUserServer`). Unset, nothing changes. `npm run develop` (`bin/develop.js`, `server/lib/develop.js`), the Preview, runs with
 `APP_ENV=development` whatever `.env` says (a `PORT` that isn't a port stops it: "PORT must be a port number from 1 to
 65535; it is <value>.", exit 1), empties every credential-shaped setting, and every live payment key whatever its name, but a payment provider's test-mode
 key (`sk_test_…`, `rk_test_…`, which can't move money, D-116) and the AI keys (`aiKeysOf`, D-118), so its bots use

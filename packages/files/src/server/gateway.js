@@ -153,9 +153,12 @@ const PASSED = Object.freeze({
  * `socketPath`: where the sandbox's forwarder connects. Or `loopback`: it listens on a port of this machine's loopback
  * (its `port`), for this server's own rclone, which takes a proxy only by address (remoteMounts.js, D-208); `key` then
  * makes it serve only requests that carry it, as a proxy's password (`Proxy-Authorization: Basic`, any user name), so
- * nothing else on this machine uses it. `standIns` (tests only) maps a public "host:port" to the local
- * `{ address, port }` that stands in for it, so a test reaches "the internet" without leaving its machine; the mail
- * ports are refused before it is read.
+ * nothing else on this machine uses it. Or, on a server that binds no TCP port (D-268), a `socketPath` with `storage`,
+ * a home's WebDAV storage's `{ host, port }`, for the same rclone dialling that socket in place of the storage
+ * (`unix_socket`): each connection goes, byte for byte, to that host and port once its address is checked as any is,
+ * and nowhere else; only this server's own folder reaches the socket, so it takes no key. `standIns` (tests only) maps
+ * a public "host:port" to the local `{ address, port }` that stands in for it, so a test reaches "the internet" without
+ * leaving its machine; the mail ports are refused before it is read.
  *
  * A command's gateway (D-127) has `limits`, the bytes one command may receive (`commandIn`) and send (`commandOut`),
  * and a `meter` (internetUsage.js `forGateway`): `connection()` before each connection, which answers a refusal or
@@ -169,12 +172,15 @@ const PASSED = Object.freeze({
  *   socketPath?: string,
  *   loopback?: boolean,
  *   key?: string,
+ *   storage?: { host: string, port: number } | null,
  *   standIns?: Map<string, { address: string, port: number }>,
  *   limits?: { commandIn: number, commandOut: number } | null,
  *   meter?: GatewayMeter | null
  * }} options
  */
-export async function startGateway({ socketPath, loopback = false, key = "", standIns = new Map(), limits = null, meter = null }) {
+export async function startGateway({
+  socketPath, loopback = false, key = "", storage = null, standIns = new Map(), limits = null, meter = null
+}) {
   const stats = { connections: 0, refused: 0, notPublic: 0, bytes: 0, recent: [] };
   const note = (host, port, ok) => {
     stats.recent.unshift({ host, port, ok, at: new Date().toISOString() });
@@ -247,11 +253,47 @@ export async function startGateway({ socketPath, loopback = false, key = "", sta
     else if (stop) endAll("day", stop);
   };
 
+  /** A storage gateway's connection: to the storage's host and port alone, once its address is public. */
+  async function toStorage(client) {
+    client.pause();
+    const { host, port } = storage;
+    // A refused connection ends with nothing answered: what it sent is read and dropped first, so it ends cleanly
+    // rather than reset.
+    const refused = () => {
+      note(host, port, false);
+      client.resume();
+      client.end();
+    };
+    if (BLOCKED_PORTS.has(port)) return refused();
+    const standIn = standIns.get(`${host}:${port}`);
+    let address = null;
+    try {
+      const family = standIn && (net.isIPv6(standIn.address) ? 6 : 4);
+      address = standIn ? { address: standIn.address, family } : await publicAddress(host);
+    } catch (error) {
+      if (error.notPublic) stats.notPublic += 1;
+      return refused();
+    }
+    if (client.destroyed) return;
+    const upstream = net.connect({ host: address.address, port: standIn?.port ?? port, family: address.family });
+    upstream.on("error", () => client.destroy());
+    client.on("close", () => upstream.destroy());
+    upstream.on("connect", () => {
+      note(host, port, true);
+      upstream.on("data", counted("received"));
+      client.on("data", counted("sent"));
+      upstream.pipe(client);
+      client.pipe(upstream);
+      client.resume();
+    });
+  }
+
   const server = net.createServer((client) => {
     let head = Buffer.alloc(0);
     clients.add(client);
     client.on("close", () => clients.delete(client));
     client.on("error", () => {});
+    if (storage) return void toStorage(client);
     const onData = async (chunk) => {
       head = Buffer.concat([head, chunk]);
       const end = head.indexOf("\r\n\r\n");
