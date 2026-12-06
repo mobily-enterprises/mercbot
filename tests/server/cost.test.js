@@ -11,7 +11,7 @@ test("what a provider charged comes from its own figure, else its tokens at its 
   assert.equal(providerCostNano({ reportedCost: 0.00042, cacheMiss: 1e6 }, "deepinfra"), 420000, "DeepInfra's own figure wins");
   assert.equal(providerCostNano({ cacheHit: 1e6, cacheMiss: 1e6, output: 1e6 }, "together"), toNano(0.006 + 0.3 + 1.2));
   assert.equal(providerCostNano({ cacheHit: 1e6, cacheMiss: 1e6, output: 1e6 }, "deepinfra"), toNano(0.006 + 0.2 + 0.6));
-  assert.equal(providerCostNano({ cacheMiss: 1000, output: 1290 }, "gemini", 1), 1000 * 300 + 1290 * 30000, "pictures at Gemini's picture model's list prices");
+  assert.equal(providerCostNano({ cacheMiss: 1000, output: 1290 }, "gemini", 1), 1000 * 500 + 1290 * 60000, "pictures at Gemini's picture model's list prices");
   assert.equal(providerCostNano({ cacheMiss: 1500, output: 120 }, "gemini"), 1500 * 750 + 120 * 3750, "a call that asks for none, at its reading model's");
   assert.equal(providerCostNano({ cacheHit: 1 }, "together"), 6, "the cheapest token is a whole number of nanodollars");
 });

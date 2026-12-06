@@ -74,7 +74,7 @@ test("each call is written down before it goes out and recorded before its answe
   assert.deepEqual(order, ["sent after 1 written down"]);
   assert.deepEqual(recorder.calls[0].call, {
     userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", kind: undefined, provider: "deepinfra", requestChars: 400,
-    mostOutput: undefined, pictures: 0
+    mostOutput: undefined, capsOutput: false, pictures: 0
   });
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 100, output: 10 });
 });
@@ -155,6 +155,36 @@ test("a call is opened with the most it may cost, from the reply length and pict
     recorder.calls.map(({ call }) => [call.mostOutput, call.pictures]),
     [[900, 0], [300, 0], [undefined, 2], [undefined, 1]],
     "pictures only when a call asks for them: text candidates aren't pictures"
+  );
+});
+
+// A recorder may answer a shorter reply than the call asked for: the call that goes out asks for that many tokens, so
+// it never writes more than the recorder opened it for. A body that names no limit can't be capped.
+test("a call asks the provider for no longer a reply than its recorder opened it for", async () => {
+  const sent = [];
+  globalThis.fetch = async (_input, init) => {
+    sent.push(JSON.parse(init.body));
+    return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  };
+  const opened = [];
+  const answering = (mostOutput) => ({
+    open: async (call) => {
+      opened.push(call);
+      return { id: String(opened.length), mostOutput };
+    },
+    finish: async () => {}
+  });
+  const fetch = createMeteredFetch({}, "deepinfra");
+  const call = (recorder, body) => createMeter({ recorder }).track({ userId: "1" }, () => fetch("https://provider", { method: "POST", body: JSON.stringify(body) }));
+  await call(answering(499), { model: "m", max_tokens: 32000, messages: [] });
+  await call(answering(40000), { model: "m", max_tokens: 32000, messages: [] });
+  await call(answering(undefined), { model: "m", max_completion_tokens: 900, messages: [] });
+  await call(answering(499), { model: "m", messages: [] });
+  assert.deepEqual(opened.map((one) => [one.mostOutput, one.capsOutput]), [[32000, true], [32000, true], [900, true], [undefined, false]]);
+  assert.deepEqual(
+    sent.map((body) => body.max_tokens ?? body.max_completion_tokens ?? null),
+    [499, 32000, 900, null],
+    "only a shorter reply rewrites the limit, and a body without one is sent as it was"
   );
 });
 

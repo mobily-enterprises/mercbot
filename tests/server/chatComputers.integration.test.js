@@ -33,8 +33,11 @@ const DEMO = Object.freeze([
   { at: 7, type: "page", url: "https://www.example.com/s?q=kittens", title: "Results for kittens" }
 ]);
 
-/** Computers that wake, sleep, browse and record in memory, logging what the bot did on each. */
-function fakeDesktops(log) {
+/**
+ * Computers that wake, sleep, browse and record in memory, logging what the bot did on each; `whoNow`, when given, is
+ * asked for whom the work is as each step runs, into `heard`.
+ */
+function fakeDesktops(log, { whoNow = null, heard = [] } = {}) {
   return ({ changed, store }) => {
     const states = new Map();
     const recording = new Set();
@@ -62,7 +65,10 @@ function fakeDesktops(log) {
         recording.add(String(computerId));
       },
       stopRecording: async (computerId) => (recording.delete(String(computerId)) ? { events: DEMO } : null),
-      act: did("acted"),
+      act: (computerId) => {
+        if (whoNow) heard.push(whoNow());
+        return did("acted")(computerId);
+      },
       startSignIn: did("started a sign-in"),
       screenshot: (computerId) => store(computerId, Buffer.from("jpeg")),
       fill: async (computerId) => {
@@ -102,9 +108,10 @@ async function rossiHome(context) {
 
 /**
  * One server's computers and the computer routes, on the test's records, with what they told people kept. `paused`: the
- * home's paused message, as the meter answers it (D-73).
+ * home's paused message, as the meter answers it (D-73). `meter`: the server's, and `heard`, whom it says each of the
+ * bot's steps is for; `secret`: the one other servers sign their requests with.
  */
-async function startComputers(context, { paused = null } = {}) {
+async function startComputers(context, { paused = null, meter = createMeter({ recorder: FREE_RECORDER }), heard, secret = null } = {}) {
   const { records, computer: resources, systemContext } = await startChatRecords(knex, context);
   const log = [];
   const told = [];
@@ -123,9 +130,9 @@ async function startComputers(context, { paused = null } = {}) {
     env: { ...testServerEnv(), MERCBOT_SERVER_ID: `chat-computers-${randomBytes(4).toString("hex")}` },
     notices,
     files,
-    meter: createMeter({ recorder: FREE_RECORDER }),
-    placement: PLACE_HERE,
-    createManager: fakeDesktops(log)
+    meter,
+    placement: { ...PLACE_HERE, secret },
+    createManager: fakeDesktops(log, { whoNow: heard && meter.currentMeter, heard })
   });
   await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
@@ -213,6 +220,25 @@ test("anyone who can open a chat takes over its computer and hands it back, and 
   // jskit-test: fixed-wait - not a wait: puts the chat's computer to sleep, the behaviour this test checks
   await computers.sleep(computer);
   assert.equal((await computers.status(computer)).control, null, "sleep ends a take-over");
+});
+
+// D-269: a server running a computer for another runs each operation for the whole of whom the work that asked for it
+// was for (its home, person, bot, recurring task and kind of work), so a browser step's model call there is held for
+// them; an operation asked outside anyone's work is no one's there either, as on the server that asked, never tracked
+// for no one, which would record its calls with no home.
+test("an operation another server forwards runs for all of whom its work was for, and one from no one's work is tracked for no one", async (context) => {
+  const heard = [];
+  const { computers } = await startComputers(context, { heard, secret: "between-servers" });
+  const { homeId, anna, bots, family } = await rossiHome(context);
+  const who = { userId: anna, botId: bots.Tripbot, workspaceId: homeId, task: { kind: "routine", id: "7" }, work: "background" };
+  const forwarded = (meter) => computers.answer({ "x-mercbot-internal": "between-servers" }, {
+    operation: "act", computerId: family.id, args: ["Scroll down"], meter
+  });
+
+  await forwarded(who);
+  await forwarded(null);
+
+  assert.deepEqual(heard, [who, null]);
 });
 
 // Every way in to a chat's computer (D-197): its status, wake, screen ticket, take-over, hand-back, reset, a file opened

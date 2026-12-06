@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
@@ -78,6 +79,33 @@ const x11vncArgs = (display, socketPath) => [
   "-display", `:${display}`, "-unixsock", socketPath, "-rfbport", "0",
   "-forever", "-shared", "-nopw", "-quiet", "-noxdamage", "-noipv6", "-rfbportv6", "-1", "-noshm"
 ];
+
+/**
+ * Runs `work` as the computer's step under way (`computer.step`): the async context of the work that asked for it, the
+ * meter's who included, which Stagehand's model calls run in (inStep).
+ */
+async function asStep(computer, work) {
+  const step = AsyncLocalStorage.snapshot();
+  computer.step = step;
+  try {
+    return await work();
+  } finally {
+    if (computer.step === step) computer.step = null;
+  }
+}
+
+/**
+ * A call of Stagehand's model, run as part of the computer's step under way, for whom that step is (D-269): Stagehand's
+ * extension asks for it over the browser's connection, which the wake opened, so as it arrives it is the wake's work,
+ * whoever woke the computer. With no step under way it is no one's work, and is refused before it goes out.
+ */
+function inStep(computer, call) {
+  if (!computer.step) {
+    throw new Error("The browser asked its model with no step under way on the computer, so nothing was sent.");
+  }
+  return computer.step(call);
+}
+
 /**
  * Chrome's command line on a computer's display, with Stagehand's flags and its remote control inside the sandbox. It
  * reopens the windows and tabs its profile had open (`--restore-last-session`, D-19): the bot's computer comes back as
@@ -290,7 +318,7 @@ export function createComputerManager({
     }
     computer.stagehand = await within(Stagehand.create({
       browser: computer.browser,
-      model: createStagehandModel(env),
+      model: createStagehandModel(env, (call) => inStep(computer, call)),
       selfHeal: false,
       logging: { level: "off" }
     }), left(STEP_MS.stagehand), "Stagehand");
@@ -544,11 +572,11 @@ export function createComputerManager({
     return store(computer.computerId, await page.screenshot({ type: "jpeg", quality: 70 }));
   }
 
-  /** One web action at a time per computer, so parallel tool calls don't fight over the page. */
+  /** One web action at a time per computer, so parallel tool calls don't fight over the page: each a step (asStep). */
   function queued(computerId, work) {
     const computer = entry(computerId);
     computer.working = (computer.working || 0) + 1;
-    const counted = () => Promise.resolve().then(work).finally(() => {
+    const counted = () => Promise.resolve().then(() => asStep(computer, work)).finally(() => {
       computer.working -= 1;
     });
     const run = (computer.queue || Promise.resolve()).then(counted, counted);

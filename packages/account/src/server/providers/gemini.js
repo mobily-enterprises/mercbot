@@ -85,11 +85,14 @@ export const gemini = Object.freeze({
   baseURL: BASE_URL,
   model: MODEL,
   // The picture model's list prices in dollars per million tokens (D-73): what goes in (the prompt and any pictures to
-  // start from) and what comes out (a picture is about 1,290 tokens).
-  prices: Object.freeze({ input: 0.3, output: 30 }),
+  // start from, $0.50) and what comes out ($60 a million picture tokens; a picture is about 1,290 tokens). Gemini 3.1
+  // Flash Image's Standard paid tier on Google's price list (ai.google.dev/gemini-api/docs/pricing, now
+  // aistudio.google.com/docs/pricing, read 2026-12-06), which prices its text and thinking out at $3; a call's output
+  // is all counted at the picture rate. What a picture costs at Google, never what a home pays.
+  prices: Object.freeze({ input: 0.5, output: 60 }),
   // The reading model's, for its calls that make no picture: Gemini 3.8 Flash, the newest Flash model on Google's
-  // price list (2026-11-12, aistudio.google.com/docs/pricing), output including its thinking. They double on
-  // 2027-01-01 (docs/next.md).
+  // price list (2026-11-12, aistudio.google.com/docs/pricing; the same on 2026-12-06), output including its thinking.
+  // They double on 2027-01-01 (docs/next.md).
   readingPrices: Object.freeze({ input: 0.75, output: 3.75 }),
   makePicture,
   readPicture

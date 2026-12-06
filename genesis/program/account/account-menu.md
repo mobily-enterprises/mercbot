@@ -148,8 +148,8 @@ answers, a command's or a computer's renewal always says yes, and `pausedMessage
 computer's renewal and its finish each count the seconds they're given (none: no row), each part on the UTC day it
 fell, so a block across midnight is two. An AI call's cost
 (`cost_nano`, whole nanodollars in bigint) is what its provider reported (DeepInfra's `estimated_cost`), else its tokens
-at the provider's list prices (`providerCostNano` in `cost.js`: Gemini's picture model's for pictures, its reading
-model's, `readingPrices`, for the rest); a computer's and a command's seconds are counted as use with no cost. Each
+at the provider's list prices (`providerCostNano` in `cost.js`: Gemini's picture model's for pictures, Gemini 3.1 Flash
+Image's $0.50 a million tokens in and $60 out since 2026-12-06, its reading model's, `readingPrices`, for the rest); a computer's and a command's seconds are counted as use with no cost. Each
 finished piece of work adds to `usage_daily` (by home, day, bot, person and kind, kept 13 months) and `usage_monthly`
 (by month, kept for good), and an AI call and each block of a computer's time awake keep their own row in `usage_events` (kept 14 days in
 daily partitions), in one transaction, again if a first use of a row raced another server's. `computer_days` kept the
@@ -168,7 +168,8 @@ thousand at a time, and `spending.tasks(homeId, reader)` adds up the last 30 day
 (`genesis/program/bots/routines.md`).
 
 A copy built on Mercbot may record work its own way (`mercbot.usage-recorder`, an optional capability, `UsageRecorder`
-in `types.js`). The meter then calls its `open`, `finish`, `release`, `startComputerTime`, `renewComputerTime`,
+in `types.js`). Its `open` is told the reply length a call asks for (`mostOutput`) and whether the request names one
+(`capsOutput`); answering a shorter `mostOutput` on the ticket makes the call ask the provider for no more (`meter.js`). The meter then calls its `open`, `finish`, `release`, `startComputerTime`, `renewComputerTime`,
 `finishComputerTime`, `startComputation`, `renewComputation` and `finishComputation` in place of Mercbot's own, and the
 meter's `spentSince` and `pausedMessage` are its (D-206: `startComputerDay`, `countComputerDay` and `computerDay` are
 gone, and a copy's recorder with only those fails every wake). Its `open`, `startComputerTime` and `startComputation`

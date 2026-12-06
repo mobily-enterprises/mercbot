@@ -3734,6 +3734,9 @@ that failure):
 [ Current state note: the chat's state · home notes · digest · since then ]   last, uncached once per turn
 ```
 
+*Amended by D-270: the tool definitions come right after the first part, the same in every chat of the bot too; a
+chat kind's own part (an app's chat's, D-147) starts the chat's part.*
+
 - With the digest before the chat instead, each refresh would reprice every chat: a 200,000-token chat pays about
   $0.06 a refresh, and a bot in 10 such chats with hourly refreshes about $14 a day.
 - **Every turn** reads the home's newest 30 notes. **A person's turn** (not a routine's, a watch's or a request's
@@ -5388,7 +5391,8 @@ person there.
   Builder's), so its bot reads the live version's guide.
 - **The prompt** (`botAgent.js` `instructionsFor`): the bot's own instructions as in every chat (D-112, D-113), then, at
   their end, what this chat is, the app's guide and its brief: the system part, the same bytes every turn of that chat,
-  changing only with a new version or brief. Nothing per turn goes there: the time and the rest stay in the state note,
+  changing only with a new version or brief. *Changed by D-270: they are the chat's first message (`chatKindNote`),
+  after the instructions and the tools, since in the system part they came before every tool definition.* Nothing per turn goes there: the time and the rest stay in the state note,
   and what's on screen is in the person's message.
 - **What's on screen** comes with every message sent from the app's chat (`src/components/apps/appSnapshot.js`): the app
   and screen, the tab, what the screen was opened with, the record open, every form's fields with what's typed in them,
@@ -10045,3 +10049,73 @@ socket …": a Drive mount used with its handed key and no key request; swapped 
 key renewed and handed over at once; signed out and in again at a check), `gateway.test.js` ("a storage's gateway on a socket …": one socket bind, no TCP, the storage reached as it
 was asked, a private one never) and `toolbox/webdavStorage.toolbox.js` (the real rclone checking a storage through the
 gateway's socket, binding no TCP port), each seen failing first.
+
+## D-269 — A browser step's model call is the step's work, held for whom the step is for (2026-12-06)
+*A defect found in a deployment's records: three browser steps (purpose `browser`, the premium AI) on 28 Nov and 1 Dec
+were recorded with no home, person or bot, so they were neither held nor charged, while 58 others that week were
+recorded for theirs. It amends D-73's "every AI call is recorded for the home, person and bot it was for".*
+
+- **The cause.** Stagehand v4 runs a step inside the browser, where its extension asks Stagehand's model for each
+  decision over the browser's connection (`llm.generate`); Stagehand answers each such request as it arrives, so the
+  call ran in the async context the connection was opened in: the computer's wake, whoever woke it, never the step
+  that asked. A computer woken for no one's work (a person opening its screen, which wakes it from a route) and then
+  driven by its bot sent its steps' calls out as that wake's work. On a server that holds the computer itself, that is
+  no tracked work, so the calls went out unrecorded (the log's `ai_call_untracked`, `caller: unnamed`); on a server
+  running it for another (`POST /api/internal/computer`), the internal route tracked a forwarded operation with no meter
+  for no one (`meter.track({})`), so they were recorded with no home. A computer woken by one person's turn charged
+  later steps to that turn's person and recurring task.
+- **A step is the context its calls run in.** Each of the computer's queued operations is its step under way while it
+  runs (`computerManager.js` `queued`, `asStep`: an `AsyncLocalStorage.snapshot()` of the work that asked), and every
+  call of Stagehand's model runs in it (`inStep`, `createStagehandModel(env, inStep)`), so the meter holds it for the
+  home, person, bot and recurring task of the bot's step before it goes out, and refuses it as it refuses any other
+  work there. A call Stagehand asks for with no step under way (a step its own time limit ended, whose request comes
+  late) is no one's work: it is refused before it goes out ("The browser asked its model with no step under way on the
+  computer, so nothing was sent.") and records nothing.
+- **A forwarded operation carries all of whom its work is for**: the person, bot, home, recurring task and kind of work
+  (`computers.js` `forwardedWho`; before, only the person and bot, so a routine's steps on another server weren't
+  counted for the routine, D-132). One asked outside anyone's work is run outside tracked work there too, as on the
+  server that asked, never tracked for no one.
+
+Proved by `browserStepsMeteredChrome.test.js` (with a real Chromium and a stand-in Stagehand that asks its model over
+the wake's connection, as Stagehand does: a computer woken for no one, its bot's step held for the step's home, person
+and bot; a model call with no step under way refused, nothing sent or recorded) and `chatComputers.integration.test.js`
+(a forwarded operation runs for all of whom its work was for; one from no one's work for no one).
+
+## D-270 — Every kind of chat of a bot sends the same start: instructions, then shared tools (2026-12-06)
+
+*Amends D-147 (where the app's part goes) and D-113's layout (R5).*
+
+A home's main bot, its Builder, sent about 61,000 tokens a call. In its own chat the provider's prompt cache matched
+56,960 to 61,184 of them, even in a new home, as the start is the same across homes; but its first call in a person's
+chat with it inside an app (D-147) matched 8,064 of 60,597 (DeepInfra, DeepSeek V4.1 Flash), and the 52,533 uncached
+tokens were 89% of that exchange's cost. The cause: a prompt cache matches a prompt from its start, and an
+OpenAI-style provider renders the tool definitions right after the system text. The app's part was the last of the
+instructions, so it came before every tool: rendered as sent, the Builder's instructions (35,445 characters, about
+8,000 tokens) matched to their last character, and the 121 tools (about 170,000 characters) after the app's part were
+all new. Other kinds of chat broke the start earlier still: a routine's run, a room another bot leads, a request or a
+follow-up differed from the bot's own chat within the first four tools, as the tools only some turns have (routines,
+goals, the rooms memory, planning, the computer, the command line, whose words differ in a private chat) were mixed in
+among the rest.
+
+- **The instructions are the same in every chat of a bot** (`instructionsFor`), as R5 said. What a kind of chat adds
+  (an app's chat's part: what the chat is, the app's guide and its brief) is the chat's first message, after the tools
+  and before the chat (`chatKindNote`), the same every turn of that chat, so it is cached with the chat. It says it is
+  Mercbot's note, part of the bot's instructions, winning over its template and additions as its rules did there.
+- **The tools every kind of chat has come first, in one order; each kind's own after them** (`botTools.js`), most
+  shared first: a person's turn's (the rooms memory, planning, change_additions, start_room, goals and a request's
+  answers), the leader's (routines, the computer, sign-ins and coding), the command line, then a routine's
+  `nothing_new` and, for a bot other than the Builder, `app_call` in its app's chat. Nothing is added or taken away.
+- **A long chat's summary (D-41) is a message too**, after an app's note and before the chat (`generateReply` passes
+  it as the chat's first message, `summaryNote`, never to `runLoop`, which put it in the system text, before every tool).
+- Rendered after the change, the Builder's request in its app's chat equals its own chat's to the last tool, and every
+  other kind starts with its own chat's instructions and the 104 tools all kinds have (about 150,000 characters), where
+  before it shared the instructions only.
+
+Still not shared: a turn with no tools at all (the report after an approval card is answered, and a discussion's turn,
+D-115) shares only the instructions; with Anthropic's format, which renders tools before the system text, a kind's own
+tools still come before the instructions.
+
+Proved by `promptPrefix.test.js` (each kind of chat of the Builder and of another bot, rendered as `generateReply` sends
+it: the same instructions, the shared tools first in the same order, the app's part only in the chat's first message),
+seen failing first; `appsRules.test.js` and `appBotChats.integration.test.js` follow the app's part to its new place.
+

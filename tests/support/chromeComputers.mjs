@@ -17,7 +17,8 @@ import { testServerEnv } from "./testEnv.mjs";
 
 // A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
 // a computer manager waking it as on a server (a real Xvfb, x11vnc and Chromium drawing on its display, in place of the
-// gVisor sandbox; Stagehand, which needs AI, is a stand-in that finds an element by its label), and they share one volume and one record of the saved
+// gVisor sandbox; Stagehand, which needs AI, is a stand-in that finds an element by its label, and whose act asks its model
+// as Stagehand's extension does, over the connection the wake opened), and they share one volume and one record of the saved
 // browser (browserState.js, as the computers' records keep it). The person opens tabs through a connection of their
 // own to Chrome, as the live view's keyboard and mouse would. x11vnc is MERCBOT_X11VNC's, else the one on PATH or in
 // the tools.
@@ -61,12 +62,66 @@ export async function standInSite(context) {
 }
 
 /**
+ * Stagehand's connection to its extension in the browser, opened as the computer wakes (`localBrowser.connect`): the
+ * extension's requests reach Stagehand on it, its model's calls among them (Stagehand's `llm.generate`), so each is
+ * answered where a real connection's data arrives, in the async context the wake opened it in. A loopback connection
+ * that sends back what it's sent stands in for the extension.
+ */
+async function extensionConnection() {
+  const extension = net.createServer((socket) => socket.pipe(socket));
+  await new Promise((resolve) => extension.listen(0, "127.0.0.1", resolve));
+  const socket = net.connect(extension.address().port, "127.0.0.1");
+  await new Promise((resolve, reject) => socket.once("connect", resolve).once("error", reject));
+  return {
+    socket,
+    close: async () => {
+      socket.destroy();
+      await new Promise((resolve) => extension.close(resolve));
+    }
+  };
+}
+
+/**
+ * Stagehand, standing in: `observe` finds the element whose label is the instruction, and `act` has the extension ask
+ * Stagehand's model for the step, over the browser's connection (extensionConnection), as Stagehand v4 does; the step
+ * says what the model answered.
+ */
+function standInStagehand({ browser, model }) {
+  const waiting = new Map();
+  let asked = 0;
+  let unread = "";
+  browser.socket?.on("data", (chunk) => {
+    const lines = `${unread}${chunk}`.split("\n");
+    unread = lines.pop();
+    for (const line of lines) {
+      const { id, instruction } = JSON.parse(line);
+      const settle = waiting.get(id);
+      waiting.delete(id);
+      Promise.resolve()
+        .then(() => model.generate({ messages: [{ role: "user", content: [{ type: "text", text: instruction }] }] }))
+        .then((answer) => settle.resolve({ success: true, message: answer.content.map((block) => block.text || "").join("") }), settle.reject);
+    }
+  });
+  const ask = (instruction) => new Promise((resolve, reject) => {
+    asked += 1;
+    waiting.set(asked, { resolve, reject });
+    browser.socket.write(`${JSON.stringify({ id: asked, instruction })}\n`);
+  });
+  return {
+    close: async () => {},
+    observe: async (instruction) => ({ data: [{ selector: `xpath=//*[@aria-label=${JSON.stringify(instruction)}]` }] }),
+    act: (instruction) => ask(instruction)
+  };
+}
+
+/**
  * Servers that wake the bot's computer, sharing a volume and a saved browser's record; and the person's connection.
  * `onSocket`: as on a server listening on a Unix socket (D-268), Chrome's remote control is a Unix socket (as the
  * sandbox's /io/cdp.sock is), reached through Mercbot's own bridge, and Stagehand's connection is Node's own WebSocket to
- * the address the bridge gives, which asks the browser its version (`stagehandSaw`).
+ * the address the bridge gives, which asks the browser its version (`stagehandSaw`). `env`: settings each server has
+ * besides its machine's (the stand-in model's address, for Stagehand's). `stagehands` gets each Stagehand made.
  */
-export async function servers(context, { onSocket = false } = {}) {
+export async function servers(context, { onSocket = false, env = {} } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tabs-"));
   const volume = path.join(dir, "volume");
   await mkdir(volume);
@@ -108,6 +163,7 @@ export async function servers(context, { onSocket = false } = {}) {
   const people = [];
   const forwards = [];
   const stagehandSaw = [];
+  const stagehands = [];
   context.after(async () => {
     for (const person of people) await person.disconnect().catch(() => {});
     await Promise.all(managers.map((manager) => manager.shutdown()));
@@ -143,7 +199,7 @@ export async function servers(context, { onSocket = false } = {}) {
     /** A server of its own, with its own folder for the computers it runs. */
     server(name) {
       const manager = createComputerManager({
-        env: { ...testServerEnv(), MERCBOT_XVFB: XVFB, MERCBOT_X11VNC: X11VNC, MERCBOT_TOOLS_DIR: path.join(dir, "tools") },
+        env: { ...testServerEnv(), MERCBOT_XVFB: XVFB, MERCBOT_X11VNC: X11VNC, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), ...env },
         dataDir: path.join(dir, name),
         changed: () => {},
         store: async () => "shot",
@@ -166,14 +222,14 @@ export async function servers(context, { onSocket = false } = {}) {
         // The computer's files, which its sandbox shows its browser at /files, are in the test's folder.
         fileForBrowser: (_computerId, file) => path.join(dir, "files", file.slice("/files/".length)),
         libraries: async () => ({
-          // Stagehand's AI finds the element whose label is the instruction.
           Stagehand: {
-            create: async () => ({
-              close: async () => {},
-              observe: async (instruction) => ({ data: [{ selector: `xpath=//*[@aria-label=${JSON.stringify(instruction)}]` }] })
-            })
+            create: async (options) => {
+              const made = standInStagehand(options);
+              stagehands.push(made);
+              return made;
+            }
           },
-          localBrowser: { connect: onSocket ? connectAsStagehand : async () => ({ close: async () => {} }) },
+          localBrowser: { connect: onSocket ? connectAsStagehand : extensionConnection },
           puppeteer
         })
       });
@@ -195,7 +251,8 @@ export async function servers(context, { onSocket = false } = {}) {
       });
     }),
     folderOf: (name) => path.join(dir, name),
-    stagehandSaw
+    stagehandSaw,
+    stagehands
   };
 }
 

@@ -222,8 +222,14 @@ chat. Every model-facing read passes the model's reader for that bot in that cha
 Private chat, the Private rooms whose people include all of its people; never a direct chat, a person's with a bot or
 one between two people, from any chat but itself, D-117) and the home's own things, never more because of who
 asked. Every path that builds a model's input is one row of `modelInputs.js` (R12), whose reach is
-`reader`, `public` (as a Public chat reads, for a template draft) or `none`. The bot's instructions start the same in
-every chat, so the cached prefix is shared (R5); the chat's own framing is in the state note the server writes before
+`reader`, `public` (as a Public chat reads, for a template draft) or `none`. Every kind of chat of a bot (its own chat,
+a room, a person's chat with it inside an app, a routine's run, a follow-up, a request, an app's task) starts its
+request the same, so the cached prefix is shared (R5, D-270): the bot's instructions, identical in every chat
+(`instructionsFor`), then its tools, those every kind of chat has first in one order and each kind's own after them
+(`botTools.js`: a person's turn's, the leader's, the command line, whose words differ in a private chat, then a
+routine's and an app's), since a provider renders the tool definitions right after the instructions; what a kind of
+chat adds to the instructions (an app's chat's part, D-147) is the chat's first message, after the tools
+(`chatKindNote`). The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
 only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for
 any other bot, who leads and to @mention it, D-197), approvals and
@@ -409,7 +415,8 @@ follow-ups in progress over without waiting for them (their chat freed and their
 `connect-follow-ups`, on which every other server sweeps at once.
 
 **Long chats** (D-41): one summary per chat (`agent_summaries`, keyed by the chat), made in the background past the
-agent loop's thresholds and read by every bot of the chat. It is made through the chat's own reader
+agent loop's thresholds and read by every bot of the chat, as the chat's first message after the shared prompt start
+(`generateReply`, D-270), never in the system text. It is made through the chat's own reader
 (`records.readers.forChat`, acting for no one), so no read can reach past the chat; a chat's only bot reads a summary
 that keeps what it did with its tools, while with several bots the summary holds each one's words and records only.
 Nothing before the earliest point any of the chat's bots reads from is measured or summarised (`botHistory.js`), so a

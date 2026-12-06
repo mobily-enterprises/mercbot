@@ -132,7 +132,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   bot needs it. The definition's `brief` (at most 1,000 characters) and `suggestions` (`{ "<screen>": [...] }`, at most
   4 a screen of 80 characters) are checked on save (`shared/botBrief.js`); an app without a brief gets one from its name
   and template's description. `appBots.forTurn` answers the bot's turn the app's name, live guide and brief, which go in
-  the cached system part (bots/turns, D-147); `POST …/apps/:slug/bot-chat` makes the person's chat with it (bots/chats.md)
+  the chat's first message, after the bot's instructions and tools, cached with them (bots/turns, D-147, D-270); `POST …/apps/:slug/bot-chat` makes the person's chat with it (bots/chats.md)
   and the app's own bot introduces itself as it joins (D-148); `GET …/apps/:slug` answers `bot` and `botChat`
   (`{ chatId, unread }`).
 - **Removing an app (D-149, `appRemoval.js`):** owners and admins only (403 `apps_remove_forbidden`), `POST

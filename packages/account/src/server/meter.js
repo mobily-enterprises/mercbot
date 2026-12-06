@@ -455,6 +455,7 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   }
   const { recorder, calls, ...who } = store;
   const body = typeof init?.body === "string" ? init.body : "";
+  const asked = MOST_OUTPUT.exec(body);
   // Opened first: if the recorder refuses it, or can't open it, the call doesn't go out.
   const opened = await recorder.open({
     userId: who.userId,
@@ -465,9 +466,15 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     kind: recorded.kind,
     provider,
     requestChars: body.length,
-    mostOutput: Number(MOST_OUTPUT.exec(body)?.[1]) || undefined,
+    mostOutput: Number(asked?.[1]) || undefined,
+    // A body that names its longest reply can be sent asking for a shorter one, as the recorder answers.
+    capsOutput: Boolean(asked),
     pictures: ASKS_FOR_PICTURES.test(body) ? Number(PICTURES.exec(body)?.[1]) || 1 : 0
   });
+  // A recorder may open the call for a shorter reply than it asks for, answering that length: the call asks for no more.
+  const capped = asked && Number.isSafeInteger(opened?.mostOutput) && opened.mostOutput < Number(asked[1])
+    ? { ...init, body: body.replace(asked[0], asked[0].replace(/\d+$/u, String(opened.mostOutput))) }
+    : init;
   store.onWork();
   // Work that counts its own calls (counting) hears how this one ended, as the recorder does.
   let heard = () => {};
@@ -479,12 +486,12 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   const ticket = { opened, heard };
   let response;
   try {
-    response = await send(input, init);
+    response = await send(input, capped);
   } catch (error) {
     await settle(recorder, ticket, { state: "cut" });
     throw error;
   }
-  await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
+  await trace(traceDir, capped, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
   if (!response.ok) {
     await settle(recorder, ticket, { state: "failed" });
     return response;

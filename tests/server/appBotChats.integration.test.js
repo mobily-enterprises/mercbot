@@ -65,8 +65,15 @@ async function setup(context) {
   return { kit, prompts, brief, homeId, pat, kim, coach, otto, as, ask };
 }
 
-/** The part of a prompt the provider caches from turn to turn: the tools and the system part. */
-const cachedStart = ({ prompt, tools }) => JSON.stringify({ tools, system: prompt.filter((message) => message.role === "system") });
+/**
+ * The part of a prompt the provider caches from turn to turn: the system part, the tools, and the chat's note on what
+ * it is (its first message, chatKindNote).
+ */
+const cachedStart = ({ prompt, tools }) => JSON.stringify({
+  system: prompt.filter((message) => message.role === "system"),
+  tools,
+  note: prompt.find((message) => message.role !== "system")
+});
 const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text || "").join(""));
 
 test("a person's chat with an app's bot is theirs alone, made once, with the app's bot; another person gets their own", async (context) => {
@@ -127,19 +134,25 @@ test("an app's chats are put away with it, everyone's, and come back with it, bu
   assert.deepEqual(await archived(), { [pats.id]: null, [kims.id]: kimsBefore, [others.id]: null, [builders.id]: null });
 });
 
-test("an app chat's turns send the app's guide and brief in the same system part every turn, and what's on screen in the person's message", async (context) => {
+test("an app chat's turns send the app's guide and brief in the same note every turn, after the bot's instructions and tools, and what's on screen in the person's message", async (context) => {
   const { kit, pat, coach, as, ask, brief } = await setup(context);
   const chat = await kit.records.chats.appBotChat({ appId: "a_learn", botId: coach, title: "Learn to program" }, as(pat));
   const first = await ask(chat.id, "What's wrong with my code?", onScreen(CODE));
   const second = await ask(chat.id, "And now?", onScreen(`${CODE} * 2`));
   assert.equal(brief.asked, 2, "the app's side is asked once a turn");
 
-  // The cached start: byte for byte the same in both turns, with the bot's own instructions, then the guide, then the brief.
+  // The cached start: byte for byte the same in both turns, with the bot's own instructions as in its every chat, its
+  // tools, then the chat's note: what it is, the guide, then the brief (R5).
   assert.equal(cachedStart(second), cachedStart(first));
   const system = first.prompt.filter((message) => message.role === "system").map(textOf).join("\n");
-  const [own, guide, briefAt] = ["You are Coach,", GUIDE, "Give hints before answers."].map((text) => system.indexOf(text));
-  assert.ok(own === 0 && own < guide && guide < briefAt, `the bot's instructions, then the guide, then the brief: ${[own, guide, briefAt]}`);
-  for (const perTurn of ["def double", "On their screen", "It's now", "FAILED"]) assert.ok(!system.includes(perTurn), `nothing per turn in it: ${perTurn}`);
+  assert.ok(system.startsWith("You are Coach,"), "the bot's own instructions");
+  for (const app of [GUIDE, "Give hints before answers.", "Learn to program"]) assert.ok(!system.includes(app), `none of the app in them: ${app}`);
+  const note = textOf(first.prompt.find((message) => message.role !== "system"));
+  const [what, guide, briefAt] = ["inside the app \"Learn to program\"", GUIDE, "Give hints before answers."].map((text) => note.indexOf(text));
+  assert.ok(what > 0 && what < guide && guide < briefAt, `the chat's note: what it is, then the guide, then the brief: ${[what, guide, briefAt]}`);
+  for (const perTurn of ["def double", "On their screen", "It's now", "FAILED"]) {
+    assert.ok(!system.includes(perTurn) && !note.includes(perTurn), `nothing per turn in them: ${perTurn}`);
+  }
   // The rest of the first turn is the start of the second, all but its state note: the chat stays cached too.
   const before = JSON.stringify(first.prompt.slice(0, -1)).slice(0, -1);
   assert.ok(JSON.stringify(second.prompt).startsWith(before), "the second turn starts with all of the first but its note");

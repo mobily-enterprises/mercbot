@@ -67,7 +67,8 @@ async function courseChat(context, key, answer) {
     const prompt = prompts.at(-1);
     const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text || "").join(""));
     return {
-      system: prompt.filter((message) => message.role === "system").map(textOf).join("\n"),
+      // The app's part: the chat's first message, after the bot's instructions and tools (chatKindNote, D-270).
+      note: textOf(prompt.find((message) => message.role !== "system")),
       asked: textOf(prompt.at(-2)),
       said: replied.messages.at(-1).body.text
     };
@@ -90,9 +91,9 @@ test("Learn to program: asked what's wrong with the code on screen, Coach is tol
   assert.equal(bot.name, "Coach", "the app's own bot");
   const code = "def double(n):\n    # give back n times 2\n    return n";
   const turn = await ask("What's wrong with my code?", onScreen(app, { key: "lesson", title: "Lesson" }, { label: "Your code", key: "code", value: code, unsaved: true }, ["FAILED test_doubles_three: double(3) should be 6"]));
-  assert.ok(turn.system.includes(brief), "the course's brief");
-  assert.ok(turn.system.includes("  - button Check my answer: runs the script check"), "the app guide, from the published app");
-  assert.ok(turn.system.indexOf("# The app guide of \"Learn to program\"") < turn.system.indexOf(brief), "the guide, then the brief");
+  assert.ok(turn.note.includes(brief), "the course's brief");
+  assert.ok(turn.note.includes("  - button Check my answer: runs the script check"), "the app guide, from the published app");
+  assert.ok(turn.note.indexOf("# The app guide of \"Learn to program\"") < turn.note.indexOf(brief), "the guide, then the brief");
   assert.ok(turn.asked.includes(`  - Your code (code), typed and not saved yet:\n    \`\`\`\n${code}\n    \`\`\``), "the code on screen, as typed");
   assert.ok(turn.asked.endsWith("- What the screen shows:\n  - FAILED test_doubles_three: double(3) should be 6\n)"), "and the tests' last word");
   assert.equal(turn.said, answer);
@@ -106,8 +107,8 @@ test("Study: asked about the lesson open, Learner is told its brief and the app,
     ...onScreen(app, { key: "lesson", title: "Lesson" }, { label: "Notes", key: "notes", value: "" }),
     record: { table: "Lessons", id: "12", title: "💧 Water", values: [{ label: "Lesson", key: "text", value: "Seeds drink water to wake up." }] }
   });
-  assert.ok(turn.system.includes(brief), "the course's brief");
-  assert.ok(turn.system.includes("### lesson (screen lesson)"), "the app guide");
+  assert.ok(turn.note.includes(brief), "the course's brief");
+  assert.ok(turn.note.includes("### lesson (screen lesson)"), "the app guide");
   assert.ok(turn.asked.includes("- The record open: Lessons #12 \"💧 Water\"\n  - Lesson (text): Seeds drink water to wake up."), "the lesson on screen");
   assert.equal(turn.said, answer);
 });

@@ -459,7 +459,9 @@ sleep and a sign-in's start, page check and end (`startSignIn`, `signInPage`,
 `endSignIn`; the last two run only where the computer is awake already, and never
 wake or claim one) to the owner through `POST /api/internal/computer`, signed with a secret
 kept in `mercbot_settings`; a refusal made there comes back with its status, code and params, so the server that asked
-refuses the same way. When Xvfb or x11vnc fails before it is ready, what it said is logged,
+refuses the same way. Each carries whom its work is for (the meter's person, bot, home, recurring task and kind of
+work), and runs there for all of them; one asked outside anyone's work runs outside tracked work there too, never
+tracked for no one (D-269). When Xvfb or x11vnc fails before it is ready, what it said is logged,
 and the computer's screen says only "The computer's desktop didn't start." A computer wakes again on its last server while that
 server is alive; otherwise the server that needs it claims it in one statement
 and restores its saved browser. Tickets live in
@@ -526,7 +528,10 @@ one-time ticket valid for 30 seconds; the page opens
 bot's x11vnc socket. A page that gives up while its ticket is checked, or once it was refused, ends its own socket only, never the server, and leaves no socket to another server open behind it. Watching is view-only; Take over sends mouse and keys through
 the same connection. `GET …/computer/stream` sends state and address as server-sent events, ending with its page. The bot's own browsing uses Stagehand
 (the premium kind of AI, D-72, through our client-model adapter) and the page; a screenshot-and-click
-mode can be added beside it later.
+mode can be added beside it later. Stagehand's extension asks its model over the browser's connection, opened as the
+computer woke, so each of those calls runs in the computer's step under way (each queued operation is one, `asStep`,
+`inStep`): held and charged for the home, person, bot and recurring task of the step, whoever woke the computer, and,
+with no step under way, refused before it goes out (D-269).
 
 **The page in front and sign-in chains (D-77, `signInChain.js`).** A popup a page opens ("Sign in
 with Google") comes to the front until it closes, as it does for Stagehand's act: the bot's next
@@ -571,6 +576,8 @@ for Stagehand's AI.
 
 ## Proved by
 
+- `tests/server/browserStepsMeteredChrome.test.js`, `tests/server/chatComputers.integration.test.js` (D-269: a browser
+  step's model call is the step's, and a forwarded operation carries whom its work is for)
 - `tests/server/cdpBridge.test.js`, `tests/server/cdpSocketChrome.test.js` (D-268: a browser on a socket-listening server)
 - `tests/server/signInChain.test.js`
 - `tests/server/onSite.test.js`

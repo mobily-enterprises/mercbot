@@ -303,12 +303,18 @@ export function buildTools({
   const feedPositions = new Map();
   const routineFeed = routineRun && routine?.runId ? { routine, positions: feedPositions } : null;
 
+  // The tools every kind of chat of the bot has, word for word, first; then the ones this kind of chat has (R5): a
+  // provider renders the tool definitions right after the instructions, and its prompt cache matches a prompt from its
+  // start, so one kind's tool among the shared ones would reprice every tool after it. Each group only some kinds have
+  // is kept apart, and put after the shared ones at the end.
   const tools = {};
   // Routines are the chat's leader's alone (D-197); a request's bot not in the chat has none.
-  if (seated && leadsChat) {
-    Object.assign(tools, buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge }));
-  }
-  Object.assign(tools, buildBotRequestTools({ requestTools, goalOperations }));
+  const routineTools = seated && leadsChat
+    ? buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge })
+    : {};
+  // Asking another bot, in any chat; goals, and answering a request, only in the turns that have them.
+  const { messageBot, askBot, ...requestWork } = buildBotRequestTools({ requestTools, goalOperations });
+  Object.assign(tools, { messageBot, askBot });
   const drafts = buildDraftTools({
     turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
   });
@@ -319,15 +325,15 @@ export function buildTools({
   Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets }));
   // Searching what the bot knows that's too long to keep in mind (D-107).
   Object.assign(tools, knowledgeTools);
-  // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113).
-  Object.assign(tools, roomsMemoryTools(attempt));
-  Object.assign(tools, commonKnowledgeTools(attempt));
+  // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113): a turn that remembers.
+  const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt) };
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime
   // planning), both in front of the bot at every turn.
-  if (!routineRun && seated) Object.assign(tools, planningTools({ planning: records.turns.planning(call), conversationId: seated, post }));
+  const planning = !routineRun && seated ? planningTools({ planning: records.turns.planning(call), conversationId: seated, post }) : {};
   // The skills read in this reply (D-190): the Builder makes and saves apps only with its guide read in it, in full.
   const skillsRead = new Set();
-  Object.assign(tools, buildSkillTools({
+  // change_additions only in a person's own turn.
+  const { changeAdditions, ...skillTools } = buildSkillTools({
     skillsRead,
     bots: records.bots,
     integrations,
@@ -338,15 +344,17 @@ export function buildTools({
     attempt,
     postLead,
     call
-  }));
+  });
+  Object.assign(tools, skillTools);
 
+  const routineRunTools = {};
   if (routineRun) {
     /** A routine that only reports changes can finish without posting anything. */
     async function nothingNew() {
       nothingPosted = true;
       return { status: "nothing posted" };
     }
-    tools.nothingNew = createTool(
+    routineRunTools.nothingNew = createTool(
       Object.freeze({
         id: "nothing_new",
         description:
@@ -358,8 +366,8 @@ export function buildTools({
   }
 
   // The chat's computer: its leader's alone (D-197).
-  if (computerId) {
-    Object.assign(tools, buildWebTools({
+  const webTools = computerId
+    ? buildWebTools({
       turns: records.turns,
       account,
       call,
@@ -376,8 +384,8 @@ export function buildTools({
       inTime,
       signedIn,
       browser
-    }));
-  }
+    })
+    : {};
   Object.assign(
     tools,
     buildAccountTools({
@@ -435,9 +443,11 @@ export function buildTools({
       signedIn
     })
     : null;
-  if (signIns) Object.assign(tools, signIns.tools, buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }));
+  const signInTools = signIns
+    ? { ...signIns.tools, ...buildCodingTools({ computer, computerId, before, inTime, untrusted, signedIn, userId }) }
+    : {};
   // A room with others the bot proposes on a card (D-122): only in the person's own turn, who answers it.
-  if (theirOwnTurn) Object.assign(tools, buildRoomTools({ records, seat, call, attempt, builderId }));
+  const roomTools = theirOwnTurn ? buildRoomTools({ records, seat, call, attempt, builderId }) : {};
   Object.assign(
     tools,
     buildFileTools({
@@ -462,37 +472,35 @@ export function buildTools({
       withoutSecrets
     })
   );
-  // The command line (D-47), where this server has it, for a bot seated in this chat: its runs are its seat's.
-  if (seated && files.shell.available()) {
-    Object.assign(
-      tools,
-      buildCommandTools({
-        call,
-        files,
-        place,
-        homeId,
-        botId,
-        chatBotId: seated,
-        userId,
-        privateChat,
-        viaBot,
-        before,
-        attempted,
-        saved,
-        // GitHub in its commands (D-128): the turn's person's own, and the repositories they let this bot use.
-        integrations,
-        githubRepos: records.githubRepos,
-        botName: seat.name,
-        after,
-        bulkData: createBulkData({
-          apps,
-          // Everyone who can open this chat reads what the bot writes in it (D-112).
-          ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia, chatReaders: readersOfChat }).ctx,
-          call
-        })
+  // The command line (D-47), where this server has it, for a bot seated in this chat: its runs are its seat's. What its
+  // folders allow depends on the chat (private, or work another bot asked for), so it's the chat's own.
+  const commandTools = seated && files.shell.available()
+    ? buildCommandTools({
+      call,
+      files,
+      place,
+      homeId,
+      botId,
+      chatBotId: seated,
+      userId,
+      privateChat,
+      viaBot,
+      before,
+      attempted,
+      saved,
+      // GitHub in its commands (D-128): the turn's person's own, and the repositories they let this bot use.
+      integrations,
+      githubRepos: records.githubRepos,
+      botName: seat.name,
+      after,
+      bulkData: createBulkData({
+        apps,
+        // Everyone who can open this chat reads what the bot writes in it (D-112).
+        ctx: botGateCtx({ directory: records.directory, call, botId, via: appsVia, chatReaders: readersOfChat }).ctx,
+        call
       })
-    );
-  }
+    })
+    : {};
 
   // A page the bot changed with a command is saved again as a page (D-74), with its own card; its
   // folder of files gets no cards.
@@ -588,8 +596,9 @@ export function buildTools({
     return nothingPosted;
   }
 
-  // Apps (D-35): records for every bot, apps and tables for the home's Builder.
-  Object.assign(tools, buildAppTools({
+  // Apps (D-35): records for every bot, apps and tables for the home's Builder. app_call is the Builder's in every chat,
+  // another bot's only in a person's chat with it inside its app (D-164).
+  const { appCall, ...appTools } = buildAppTools({
     apps,
     skillsRead,
     directory: records.directory,
@@ -619,7 +628,25 @@ export function buildTools({
     scriptModel: (prompt) => writeScriptRound(model, prompt),
     // Everyone who can open this chat reads what the bot writes in it, so it uses only the private tables they all may (D-112).
     chatReaders: readersOfChat
-  }));
+  });
+  Object.assign(tools, appTools, isBuilder && appCall ? { appCall } : {});
+  // Then this kind of chat's own, in one fixed order, those most kinds have first: a person's turn's (memory, planning,
+  // change_additions, start_room, goals), the leader's (routines, the computer, sign-ins and coding), the command line
+  // (its words differ in a private chat), then a routine's and an app's own.
+  Object.assign(
+    tools,
+    memoryTools,
+    planning,
+    changeAdditions ? { changeAdditions } : {},
+    roomTools,
+    requestWork,
+    routineTools,
+    webTools,
+    signInTools,
+    commandTools,
+    routineRunTools,
+    !isBuilder && appCall ? { appCall } : {}
+  );
   // Actions switched off for every connected app that offers them aren't offered at all.
   for (const [key, tool] of Object.entries(tools)) if (toolSwitches.removed.includes(tool.id)) delete tools[key];
   for (const tool of Object.values(tools)) {

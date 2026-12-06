@@ -42,6 +42,16 @@ const DRIVER = /^control-(\d+)-[0-9a-f]+$/u;
 // A screenshot's name as storeScreenshot gives it: a number, then 16 hex digits.
 const SCREENSHOT_NAME = /^\d+-[0-9a-f]{16}\.jpg$/u;
 
+// What a forwarded operation carries of whom its work is for (meter.currentMeter): all of it, the recurring task and kind
+// of work included (D-269).
+const WHO_FIELDS = Object.freeze(["userId", "botId", "workspaceId", "task", "work"]);
+
+/** Whom a forwarded operation's work is for, as the asking server's meter said, or null for no one's work. */
+function forwardedWho(sent) {
+  if (!sent || typeof sent !== "object") return null;
+  return Object.fromEntries(WHO_FIELDS.filter((field) => sent[field] != null).map((field) => [field, sent[field]]));
+}
+
 // No live server can take a computer that runs nowhere (D-85).
 const noneFree = () => new AppError(503, "No computer can start right now. Try again in a minute.", { code: "computer_none_free" });
 // What a computer that isn't awake anywhere has in front: no page, so no sign-in chain (D-77).
@@ -604,8 +614,11 @@ export function createComputers({
       throw new AppError(403, "Not allowed.", { code: "computer_internal_forbidden" });
     }
     if (!OPERATIONS.has(body?.operation)) throw new AppError(400, "Unknown operation.", { code: "computer_internal_operation_unknown" });
-    const who = body.meter && typeof body.meter === "object" ? { userId: body.meter.userId, botId: body.meter.botId } : {};
-    return meter.track(who, () => runHere(body.operation, String(body.computerId), Array.isArray(body.args) ? body.args : []));
+    const work = () => runHere(body.operation, String(body.computerId), Array.isArray(body.args) ? body.args : []);
+    // For all of whom the asking server's work was for (D-269); work it asked outside anyone's is no one's here either,
+    // never tracked for no one, which would record its AI calls (a browser step's) with no home.
+    const who = forwardedWho(body.meter);
+    return who ? meter.track(who, work) : work();
   }
 
   /**

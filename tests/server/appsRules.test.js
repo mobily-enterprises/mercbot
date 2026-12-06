@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { chatKindNote, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { seatOf } from "../../packages/bots/src/server/chatSeats.js";
 
 // Every bot knows what Mercbot's apps and their tables are, that only the home's Builder makes apps and the home's own
@@ -58,17 +58,22 @@ test("the apps rules name no Builder, so one bot's instructions stay the same in
 
 // The owner (D-204): "the questions should come from the straight bot, NOT from the in-app one". In a person's own chat
 // with an app's bot (D-147), and only there, the bot asks nothing to set itself or the app up, and says it can do that in
-// its own chat; the rule comes after its template, which it wins over.
+// its own chat; the rule comes after its template, which it wins over, in the app chat's note (chatKindNote).
 const IN_APP_ONLY = "Here you only help with the app and what's on their screen. Never ask them setup questions or put a question card to set yourself or the app up, never run your Getting started skill and never offer a routine.";
 const SET_UP_THERE = "say in one line that you can set it up for them in their own chat with you, where they'll find you under Bots.";
 
 test("an app's bot asks no setup questions in the app's chat, and says it can set things up in its own chat (D-204)", () => {
   const setup = { tag: "Desk", instructions: "Offer once, in a yes/no card, to set up the desk.", skills: [{ name: "Getting started", description: "What to know." }] };
-  const inApp = instructionsFor(bot({ template: setup, app: { name: "Publishing desk", guide: "", brief: "Help with posts." } }));
-  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(inApp.includes(rule), rule);
+  const appBot = bot({ template: setup, app: { name: "Publishing desk", guide: "", brief: "Help with posts." } });
+  const inApp = `${instructionsFor(appBot)}\n${chatKindNote(appBot)}`;
+  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(chatKindNote(appBot).includes(rule), rule);
   assert.ok(inApp.indexOf(IN_APP_ONLY) > inApp.indexOf(setup.instructions), "after the template, which it wins over");
-  const ownChat = instructionsFor(bot({ template: setup }));
-  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(!ownChat.includes(rule), `not in the bot's own chat: ${rule}`);
+  assert.match(chatKindNote(appBot), /^Mercbot's note on this chat \(not the person's words\): it's part of your instructions, and where it differs from your template or additions, it wins\./u);
+  const ownChat = bot({ template: setup });
+  for (const rule of [IN_APP_ONLY, SET_UP_THERE]) {
+    assert.ok(!instructionsFor(ownChat).includes(rule) && !instructionsFor(appBot).includes(rule), `not in the instructions every chat has: ${rule}`);
+  }
+  assert.equal(chatKindNote(ownChat), "", "and no note in the bot's own chat");
 });
 
 // Every home has a Builder (D-169: its main bot, made with the home's first need of it), so no bot is told what to say

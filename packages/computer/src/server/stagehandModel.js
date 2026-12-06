@@ -46,12 +46,17 @@ const STOP_REASONS = { tool_calls: "toolUse", stop: "endTurn", length: "maxToken
  * Stagehand v4 has no option for our provider, so the model goes in through its client model
  * (docs/architecture.md §3.4, D-45): messages become OpenAI-style chat at the provider, tools pass
  * through, and responseFormat asks for a JSON object matching the schema.
+ *
+ * Stagehand calls it when its extension asks, over the browser's connection, not inside the bot's step, so each call
+ * runs through `inStep`, as part of the computer's step under way and for whom that step is (D-269).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ * @param {<T>(call: () => Promise<T>) => Promise<T>} inStep runs a call in the step under way, or refuses it
  */
-export function createStagehandModel(env) {
+export function createStagehandModel(env, inStep) {
   const settings = modelSettings(env, "browser");
   const { apiKey, model, fetch: send } = settings;
-  async function generate(params) {
+  const generate = async (params) => inStep(() => generateNow(params));
+  async function generateNow(params) {
     const body = {
       model,
       messages: toChatMessages(params),

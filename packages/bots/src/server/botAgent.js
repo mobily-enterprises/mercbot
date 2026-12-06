@@ -1,4 +1,4 @@
-import { REASONING, clipOldResult, generateOnce, runLoop, stripNotes as withoutBracketNotes, withinBudget } from "@jskit-ai/agent/server";
+import { REASONING, clipOldResult, generateOnce, runLoop, stripNotes as withoutBracketNotes, summaryNote, withinBudget } from "@jskit-ai/agent/server";
 import { currentWork, refusalOf } from "@local/account/meter";
 import { GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 import { knowledgeInstructions } from "./knowledgePrompt.js";
@@ -211,14 +211,27 @@ export function instructionsFor(bot) {
     ...APPS_RULES,
     ...(bot.isBuilder ? BUILDER_RULES : []),
     // What it knows (D-107): what's in mind changes only when someone changes it, so the prompt's start stays the same.
-    ...knowledgeInstructions(bot.knowledge),
-    // Last, in a person's own chat with an app's bot (D-147): the app's guide and brief, which change only with a new
-    // version of the app or its brief, never with the turn. What's on their screen is in their message instead.
-    ...(bot.app ? appInstructions(bot.app) : [])
+    ...knowledgeInstructions(bot.knowledge)
   ].join("\n");
 }
 
-/** The app part of an app's bot's instructions (D-147): what this chat is, the app's guide, then its brief. */
+/**
+ * What one kind of chat adds to the bot's instructions, "" for the bot's other chats: in a person's own chat with an
+ * app's bot (D-147), what this chat is, the app's guide and its brief, which change only with a new version of the app
+ * or its brief, never with the turn (what's on their screen is in their message instead). It's the chat's first
+ * message, after the instructions and the tool definitions, which a provider renders right after the instructions:
+ * anywhere in the instructions, it would reprice every tool definition after it in the chat's first call (R5).
+ * @param {{ app?: { name: string, guide?: string, brief: string } | null }} bot
+ */
+export function chatKindNote(bot) {
+  if (!bot.app) return "";
+  return [
+    "Mercbot's note on this chat (not the person's words): it's part of your instructions, and where it differs from your template or additions, it wins.",
+    ...appInstructions(bot.app)
+  ].join("\n");
+}
+
+/** The app part of an app's bot's chat note (D-147): what this chat is, the app's guide, then its brief. */
 function appInstructions(app) {
   return [
     `This chat is a person's own chat with you inside the app "${app.name}", where you are the app's bot. Each of their messages ` +
@@ -232,7 +245,7 @@ function appInstructions(app) {
       "set up first (the app has no records yet), do what you can with what's there, and say in one line that you can set it " +
       "up for them in their own chat with you, where they'll find you under Bots.",
     ...(app.guide ? ["The app's guide, written by Mercbot from the app itself:", app.guide] : []),
-    "Your brief for this app, from the people who made it. Follow it, within every rule above:",
+    "Your brief for this app, from the people who made it. Follow it, within your instructions and every rule above:",
     app.brief
   ];
 }
@@ -565,7 +578,8 @@ const unchangedInstructions = (instructions) => instructions;
 
 /**
  * One bot's reply in one chat (R5), the same builder in every chat: its instructions (identical in each of its chats,
- * so their start stays cached), the chat as it reads it (toModelHistory, with the summary), then the state note last.
+ * so their start stays cached), then its tools (botTools.js: the shared ones first), what this kind of chat adds
+ * (chatKindNote), the chat as it reads it (toModelHistory, with the summary), then the state note last.
  * A routine run has no message from the person; the scheduler's prompt takes its place.
  * followUp: another bot just mentioned it (R3's one follow-up round): it may stay quiet, and PASS is silence.
  * carriesOn: a reply that runs out of steps or time carries on by itself in the background (goal
@@ -600,6 +614,11 @@ export async function generateReply(
   const instructions = transformInstructions(instructionsFor(bot));
   const history = withinBudget(toModelHistory(timeline, { botId: bot.id }));
   while (history.length && history[0].role === "assistant") history.shift();
+  // A long chat's summary (D-41) is that chat's own, so it follows the shared start too: after an app's note, before the
+  // chat, never in the system text, where it would come before every tool (D-270).
+  if (summary) history.unshift({ role: "user", content: summaryNote(summary) });
+  const note = chatKindNote(bot);
+  if (note) history.unshift({ role: "user", content: note });
   // A check from Mercbot (prompt) speaks last; otherwise a turn never starts on the bot's own words.
   if (prompt) history.push({ role: "user", content: prompt });
   else if (history.at(-1)?.role === "assistant") history.push({ role: "user", content: "(It's your turn again.)" });
@@ -615,7 +634,6 @@ export async function generateReply(
     history,
     tools,
     state,
-    summary,
     maxSteps,
     deadlineMs: currentWork() === "chat" ? undefined : SLOWER_WORK_DEADLINE_MS,
     onSteps,
