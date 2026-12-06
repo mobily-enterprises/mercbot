@@ -405,7 +405,7 @@ test("a wrong passphrase, or a files folder holding anything else, keeps the buc
   await writeFile(path.join(folder, "kept.txt"), "a person's own file");
   const foreign = await server(context, s3, { folder });
   assert.equal(await foreign.volume.available(), false);
-  assert.match(foreign.logs[0], /holds files that aren't a copy of the files bucket; empty it, or set MERCBOT_FILES_DIR to an empty folder$/u);
+  assert.match(foreign.logs[0], /holds files that aren't a copy of the files bucket; bring them into the bucket \(npm run files:import\), then empty it, or set MERCBOT_FILES_DIR to an empty folder$/u);
   assert.equal(await readFile(path.join(folder, "kept.txt"), "utf8"), "a person's own file");
 
   // A server's own copy from before it restarted is emptied: the bucket holds what it sent.

@@ -14,6 +14,7 @@
     "./chat-archived": "./src/server/chatArchived.js",
     "./server/pageHeaders": "./src/server/pageHeaders.js",
     "./server/storeToolbox": "./src/server/storeToolbox.js",
+    "./server/filesImport": "./src/server/filesImport.js",
     "./server/types": "./src/server/types.js"
   },
   "dependencies": {

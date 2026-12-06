@@ -218,6 +218,11 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   between servers, which must hold an empty `.mercbot-files` file to show it's there. While the bucket can't be used
   (a passphrase that doesn't open its key, a store that doesn't answer) or that shared folder isn't there, Mercbot says
   files are unavailable rather than writing them to its own disk.
+  Moving a copy from a files folder to a bucket: set the bucket's settings, then, with the server's environment and
+  from the app's folder, run `npm run files:import -- <files folder>` (a dry run that says what it would upload and
+  lists any clash), then again with `--write`, for each server's files folder; once each ends with no clash or
+  failure, empty that folder or move it aside, and restart the server, which refuses to use a folder holding files
+  that aren't a copy of the bucket.
 - `AUTH_LOCAL_EMAIL_CONFIRMATION`: whether new accounts confirm their email address, which needs a sender for the
   links that Mercbot doesn't have. In staging and production it is `false` unless set, as nobody registers on a person's own copy;
   a copy built on Mercbot that confirms new accounts' addresses sets it and adds its own sender.

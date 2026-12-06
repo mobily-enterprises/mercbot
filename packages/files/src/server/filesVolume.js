@@ -27,7 +27,7 @@ import { createSyncedTree } from "./syncedTree.js";
 // starts using it, since what's there was either pushed before it stopped or is from a server that stopped without
 // it. One that holds files Mercbot didn't put there is never emptied: the bucket stays off and says why.
 export const MARKER = ".mercbot-files";
-const WORKING = ".mercbot-files-working";
+export const WORKING = ".mercbot-files-working";
 const PUSH_EVERY_MS = 5000;
 const SWEEP_EVERY_MS = 5 * 60 * 1000;
 const RETRY_MS = 30000;
@@ -36,7 +36,7 @@ const RETRY_MS = 30000;
  * The bucket as a synced tree's remote: each file sealed on its way up and opened on its way down, a folder an empty
  * object named with a trailing "/", as S3's own console keeps folders.
  */
-function bucketRemote(bucket, filesKey, temporary) {
+export function bucketRemote(bucket, filesKey, temporary) {
   return {
     // `shallow`: what's straight in the folder, and its sub-folders by name, in requests that follow them alone.
     async list(prefix, { shallow = false } = {}) {
@@ -74,7 +74,7 @@ function bucketRemote(bucket, filesKey, temporary) {
 /**
  * Which files key each bucket keeps, in the database (files_keys): `keep(bucket, record)` answers the record kept for
  * the bucket, `record` when it's the first offered. Of offers made at once, one is kept and every other answers it
- * (findOrCreate, outside a transaction).
+ * (findOrCreate, outside a transaction). `kept(bucket)` answers the record kept, or null, offering none.
  * @param {{ filesKeys: object, systemContext: (reason: string) => object }} dependencies
  */
 export function databaseFilesKeys({ filesKeys, systemContext }) {
@@ -82,6 +82,10 @@ export function databaseFilesKeys({ filesKeys, systemContext }) {
     async keep(bucket, record) {
       const kept = await filesKeys.findOrCreate({ id: bucket, record }, { context: systemContext("keep which files key a new files bucket uses") });
       return kept.record;
+    },
+    async kept(bucket) {
+      const found = await filesKeys.get(bucket, {}, { context: systemContext("read which files key a files bucket uses"), missing: "skip" });
+      return found?.record ?? null;
     }
   });
 }
@@ -89,6 +93,28 @@ export function databaseFilesKeys({ filesKeys, systemContext }) {
 /** A bucket's name in files_keys: a digest of its endpoint, name and prefix, the same on every server. */
 export function bucketId({ endpoint, bucket, prefix = "" }) {
   return createHash("sha256").update(`${endpoint}\n${bucket}\n${prefix}`).digest("hex");
+}
+
+/**
+ * The files key: the bucket's (its key record opened with the passphrase), or, the first time it has none, the one the
+ * database keeps for it, written to the bucket. With `make` false nothing is offered or written (a dry run's look): the
+ * database's record, or null when neither has one.
+ * @param {{ bucket: ReturnType<typeof createS3Bucket>, settings: object, passphrase: string,
+ *   keys: { keep: (bucket: string, record: string) => Promise<string>, kept?: (bucket: string) => Promise<string | null> },
+ *   make?: boolean }} options
+ */
+export async function bucketFilesKey({ bucket, settings, passphrase, keys, make = true }) {
+  const found = await bucket.read(MARKER);
+  if (found) return openSealedKey(passphrase, found);
+  if (!make) {
+    const kept = await keys.kept(bucketId(settings));
+    return kept === null ? null : openSealedKey(passphrase, kept);
+  }
+  const made = await newSealedKey(passphrase);
+  const kept = await keys.keep(bucketId(settings), made.record);
+  // Every server writes the record kept, the same bytes: a plain write, which every S3 store takes.
+  await bucket.write(MARKER, Buffer.from(kept));
+  return openSealedKey(passphrase, kept);
 }
 
 /**
@@ -134,26 +160,15 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
     const stamped = await fs.access(path.join(root, WORKING)).then(() => true, () => false);
     const names = (await fs.readdir(root)).filter((name) => name !== WORKING && name !== MARKER);
     if (!stamped && names.length) {
-      throw new Error(`the files folder ${root} holds files that aren't a copy of the files bucket; empty it, or set MERCBOT_FILES_DIR to an empty folder`);
+      throw new Error(`the files folder ${root} holds files that aren't a copy of the files bucket; bring them into the bucket (npm run files:import), then empty it, or set MERCBOT_FILES_DIR to an empty folder`);
     }
     for (const name of names) await fs.rm(path.join(root, name), { recursive: true, force: true });
     await fs.writeFile(path.join(root, WORKING), "a working copy of the files bucket\n");
   }
 
-  /** The files key: the bucket's, or, the first time it has none, the one the database keeps for it. */
-  async function filesKey() {
-    const found = await bucket.read(MARKER);
-    if (found) return openSealedKey(passphrase, found);
-    const made = await newSealedKey(passphrase);
-    const kept = await keys.keep(bucketId(settings), made.record);
-    // Every server writes the record kept, the same bytes: a plain write, which every S3 store takes.
-    await bucket.write(MARKER, Buffer.from(kept));
-    return openSealedKey(passphrase, kept);
-  }
-
   async function start() {
     await claimFolder();
-    const key = await filesKey();
+    const key = await bucketFilesKey({ bucket, settings, passphrase, keys });
     tree = createSyncedTree({ root, remote: bucketRemote(bucket, key, path.join(root, ".mbsync")), now });
     // What reads the files folder itself (the usage archive) sees it's in use.
     await fs.writeFile(path.join(root, MARKER), "bucket\n");

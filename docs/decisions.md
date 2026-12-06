@@ -2278,8 +2278,17 @@ people's storage through rclone's remote control: nothing mounts, and nothing ne
   nothing, and `scripts/mount-files.sh` and `npm run files:mount` are gone.
 - **Limits:** a server's working copy is not trimmed yet: what it pulled stays until it restarts. A home's folders are
   pulled whole the first time they're used on a server. Saves a home's Drive is waiting for (signed out) are lost if
-  that server restarts before it's signed in again. A JuiceFS volume's files aren't moved to the bucket by Mercbot:
-  they must be copied by hand.
+  that server restarts before it's signed in again. A JuiceFS volume's files aren't moved to the bucket by Mercbot
+  itself; mounted, the volume is a files folder, brought in as below.
+- **A files folder into the bucket** (6 Dec 2026): a copy that kept its files in a folder and is then given a bucket
+  can't copy them over by hand, since every object in the bucket is sealed with the bucket's files key. `npm run
+  files:import -- <folder> [--write]`, run with the server's own environment, brings them in
+  (`packages/files/src/server/filesImport.js`): each file is sealed with the key a server would use (the bucket's
+  record, else the database's, `bucketFilesKey`) and sent to the same path, one already there with the same opened
+  contents is skipped, and a different one is a clash, never overwritten, listed, with exit 1. The bucket's bookkeeping
+  at the folder's top and links are left out; a folder with nothing in it is made as a folder. It is a dry run unless
+  `--write` is given, and it never changes the folder: once every file is there, empty the folder or move it aside so
+  the server can claim it.
 
 ## D-92 — A store host's release brings its downloads, never a toolbox (2026-11-19)
 

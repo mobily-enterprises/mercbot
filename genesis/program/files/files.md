@@ -16,6 +16,7 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `packages/files/src/server/fileTransfer.js`
 - `packages/files/src/server/fileCopies.js`
 - `packages/files/src/server/filesVolume.js`
+- `packages/files/src/server/filesImport.js`
 - `packages/files/src/server/s3Bucket.js`
 - `packages/files/src/server/filesCipher.js`
 - `packages/files/src/server/syncedTree.js`
@@ -85,7 +86,10 @@ files are kept.
   (scrypt): a server that finds none makes one and offers it to the database (`files_keys`, one row a bucket), which
   keeps the first offer; every server writes and uses the kept one, so servers starting together use one key on any S3
   store, with no conditional write (some stores refuse If-None-Match, 501). The files folder is the server's own: it's
-  emptied when the server starts using it, and one holding files Mercbot didn't put there keeps the bucket off. The
+  emptied when the server starts using it, and one holding files Mercbot didn't put there keeps the bucket off; such a
+  folder is brought into the bucket with `npm run files:import -- <folder> [--write]` (`filesImport.js`: a dry run
+  unless `--write`, each missing file sealed with the bucket's key, `bucketFilesKey`, one with the same opened contents
+  skipped, a different one a clash, never overwritten, exit 1), then emptied or moved aside by hand. The
   bucket is unavailable (503 `files_unavailable`) until its key opens; a failure is logged and tried again after
   30 seconds. With any setting missing, files are in the files folder itself: `MERCBOT_FILES_DIR`, a folder the host
   shares between servers, which must hold a `.mercbot-files` marker, or `.data/files` when it isn't set.
