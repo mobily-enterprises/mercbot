@@ -211,7 +211,8 @@ const IntegrationsFeature = defineFeature({
   async setup(capabilities) {
     const { http, env, events, profiles, memberships, apps, notices, bridgedSignIns, resources, systemContext } = capabilities;
     const { copyRunners = null } = capabilities;
-    const { config = {} } = capabilities;
+    // An optional capability no feature provides comes as null.
+    const config = capabilities.config ?? {};
     const catalogue = withAddresses(await loadCatalogue(), config.connectorAddresses);
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
     const kinds = credentialKinds(env);

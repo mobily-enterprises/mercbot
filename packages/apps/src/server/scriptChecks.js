@@ -197,10 +197,13 @@ export function whereFor(table, where, params) {
     return { plan: planToIds(plan, keyToId), variables, values: { params: clean } };
   } catch (error) {
     if (error instanceof ScriptError) throw error;
-    if (error.message !== "needs attention") throw new ScriptError(`where: ${error.message}`);
-    const calculated = fieldsIn(where, { bareTable: table.key }).map(([, name]) => name)
-      .find((name) => isCalculated(table.fields.find((field) => !field.obsolete && field.key === name)));
-    throw new ScriptError(`where: ${calculated ? `"${calculated}" is calculated, so it can't be filtered on: filter on the fields it's worked out from` : "names a field this table doesn't have"}`);
+    // A calculated number or money field made of arithmetic is worked out in the database (D-140); any other calculated
+    // field the where names is why it can't run there, said alone, as a screen's filter says it (check.js).
+    const calculated = fieldsIn(where, { bareTable: table.key })
+      .map(([, name]) => table.fields.find((field) => !field.obsolete && field.key === name))
+      .find((field) => isCalculated(field) && !["number", "money"].includes(field.type));
+    if (calculated) throw new ScriptError(`where: "${calculated.key}" is calculated, so it can't be filtered on: filter on the fields it's worked out from`);
+    throw new ScriptError(`where: ${error.message === "needs attention" ? "names a field this table doesn't have" : error.message}`);
   }
 }
 

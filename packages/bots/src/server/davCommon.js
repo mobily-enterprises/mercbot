@@ -74,10 +74,12 @@ export function davTrouble(error, service, { change = false, host = "" } = {}) {
   console.warn(`The ${service} server ${host} failed: ${code} ${message}`.replace(/\s+/gu, " "));
   const said = unanswered(error, server, { change });
   if (said !== error) return /** @type {ConnectedAppError} */ (said).unsure ? unsure(`${server} didn't answer in time`, service) : said;
+  // An answer past the cap (davCredentials.js cappedFetch, coded integrations_answer_too_big) names the host in its own
+  // words, so it's said in Mercbot's before any other integrations_ refusal is passed on as it is (2026-12-06).
+  if (/sent more than \d+ MB in one answer/u.test(message)) return new ConnectedAppError(`${server} sent more in one answer than Mercbot reads, so it was left unread.`);
   // A redirect to plain http (davCredentials.js cappedFetch) already says so in words.
   if (String(code).startsWith("integrations_")) return new ConnectedAppError(message);
   if (code === "PRIVATE_ADDRESS") return new ConnectedAppError(`${server}'s address now leads into a private network, so Mercbot doesn't reach it.`);
-  if (/sent more than \d+ MB in one answer/u.test(message)) return new ConnectedAppError(`${server} sent more in one answer than Mercbot reads, so it was left unread.`);
   if (LIBRARY_FAILED.test(message)) return new ConnectedAppError(`${server} gave an answer Mercbot couldn't read just now. Try again in a few minutes.`);
   return error;
 }

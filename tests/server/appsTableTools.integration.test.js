@@ -89,7 +89,10 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   await apps.gate.create(asTess, "vip_details", { contact: ann.id, tier: "Gold" });
   await assert.rejects(apps.gate.create(asTess, "vip_details", { contact: ann.id }), { code: "apps_link_unique_taken" });
 
-  assert.match((await run(tess.tools.tableExtend, { base: "contacts", key: "clients" })).error, /shared Contacts table/u);
+  assert.equal(
+    (await run(tess.tools.tableExtend, { base: "contacts", key: "clients" })).error,
+    "\"clients\" is what the shared Contacts table (\"contacts\") is for: add it with table_ensure, then add any fields it lacks with table_field_add, or a one-to-one extension with table_extend. Never make a second table for it."
+  );
   assert.equal(tess.asked.length, 1, "a shared table's name is refused before any card");
 
   await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "shoe_size", type: "number" } });
@@ -103,7 +106,7 @@ test("fields and one-to-one extensions wait for the person's yes, then are made 
   );
   const added = await TABLE_ACTIONS.table_field_add.run({ apps, call }, fieldInput);
   assert.deepEqual([added.result.field, added.body.detail], ["shoe_size", "Added the field \"Shoe size\" to Contacts."]);
-  assert.match((await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "email", type: "email" } })).error, /already has a field "email"/u);
+  assert.equal((await run(tess.tools.tableFieldAdd, { table: "contacts", field: { key: "email", type: "email" } })).error, 'Contacts already has a field "email".');
   const history = await apps.gate.tableFor("contacts", call);
   assert.ok(history.table.fields.some((field) => field.key === "shoe_size"));
 });

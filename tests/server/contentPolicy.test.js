@@ -93,7 +93,11 @@ test("a source that isn't an https origin stops the start, saying how to write o
     "'unsafe-inline'",
     "'unsafe-eval'",
     "https:",
-    "https://challenges.cloudflare.com/turnstile/"
+    "https://challenges.cloudflare.com/turnstile/",
+    "https://user:secret@challenges.cloudflare.com",
+    // A host with a policy's separators in it would split the header: a directive (";") or a policy (",") of its own.
+    "https://challenges.cloudflare.com;sandbox",
+    "https://challenges.cloudflare.com,script-src"
   ]) {
     const root = await copyWith(context, { contentPolicy: { scriptAndFrameSources: [source] } });
     await assert.rejects(loadAppConfigFromAppRoot({ appRoot: root }), {

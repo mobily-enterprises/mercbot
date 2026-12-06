@@ -144,6 +144,8 @@ const USE_APP_INPUT = z.object({
  * @param {string[]} shared.refusedPictures what make_picture said instead of a picture a check didn't allow (D-90)
  * @param {{ workspaceId: string, userId: string | null, botId: string, conversationId: string | null, chatBotId: string | null }} shared.whose
  *   whose turn it is, for those checks: the home, the person it works for, the bot, its chat and its seat in it
+ * @param {(text: string) => Promise<string>} shared.withoutSecrets words with the Vault's values blanked (D-263), "" when
+ *   they can't be read (botTurns.js withoutSecrets)
  */
 export function buildFileTools({
   env,
@@ -162,7 +164,8 @@ export function buildFileTools({
   pictures,
   memos,
   refusedPictures,
-  whose
+  whose,
+  withoutSecrets
 }) {
   const tools = {};
   const failed = (error) => ({ error: error.message });
@@ -284,12 +287,17 @@ export function buildFileTools({
     inputSchema: USE_APP_INPUT,
     execute: (input, options) => useApp(input, options)
   }));
-  /** Voice memos: one spoken message, made on the server. */
+  /**
+   * Voice memos: one spoken message, made on the server. What it says, and the transcript shown with it, have the
+   * Vault's values blanked (D-263); when they can't be read, no memo is made.
+   */
   async function sendVoiceMemo({ text }) {
     if (memos.length) return { status: "already sent" };
+    const words = await withoutSecrets(text.trim());
+    if (!words) return { error: "The home's Vault didn't answer, so the voice memo wasn't made. Say so, and try again in a moment." };
     try {
-      const memo = await files.apps.voiceMemo(place, text.trim(), `/files/chat/Voice/memo-${Date.now().toString(36)}.wav`);
-      memos.push({ ...memo, words: text.trim() });
+      const memo = await files.apps.voiceMemo(place, words, `/files/chat/Voice/memo-${Date.now().toString(36)}.wav`);
+      memos.push({ ...memo, words });
       return { status: "sent", seconds: memo.seconds, note: "The voice memo is below; add at most a short line, then carry on in text." };
     } catch (error) {
       return failed(error);

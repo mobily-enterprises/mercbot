@@ -51,6 +51,17 @@ describe("the Add account step's address", () => {
   });
 });
 
+describe("the Add account step of an app that asks no address", () => {
+  it("adds the account with its label alone, and no address", async () => {
+    const added = [];
+    await rendered(MercbotAddAccount, { plugin: { id: "google-drive", name: "Google Drive", accounts: [] }, homeName: "Rossi family", onAdd: (event) => added.push(event) }, (setup) => {
+      setup.label = " Work ";
+      setup.submit();
+    });
+    expect(added).toStrictEqual([{ label: "Work" }]);
+  });
+});
+
 /**
  * The accessible name of the input whose opening tag matches `pattern`, as a browser computes it: the words of the
  * elements its aria-labelledby names, else its aria-label, else its <label for>.

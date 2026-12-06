@@ -140,7 +140,9 @@ queued for that copy's check when the reply closes; one that can't be queued isn
 with the slides app into `/files/chat/Charts` (a single series of columns shows its highest in a second colour) as a
 `chart` message. `send_voice_memo` speaks one message with Piper in gVisor into `/files/chat/Voice/memo-*.wav`, posted
 as a `voice` message shown as an audio bubble with the waveform, length and transcript (`MercbotVoiceMemo.vue`; one
-that can't play says "This memo couldn't play. Try again."). Inside a phone app the audio takes its signed address
+that can't play says "This memo couldn't play. Try again."). What it speaks, and so its transcript, has the Vault's
+values blanked (the turn's `withoutSecrets`); when they can't be read no memo is made, and the bot is told "The home's
+Vault didn't answer, so the voice memo wasn't made. Say so, and try again in a moment." (D-263, amended 2026-12-06). Inside a phone app the audio takes its signed address
 when it comes (`serverAddress`), a newer one only while paused, keeping its place; Play before it has come says "This
 memo is still on its way. Try again in a moment." and plays nothing.
 
@@ -179,8 +181,8 @@ yet, never a value. An asking card's name and site, which everyone in the chat s
 the bot is told "The home's Vault didn't answer, so the card wasn't shown. Say so, and try again in a moment." (D-263,
 amended 2026-12-06). A login's or secret's value read on a page is blanked out of the reply, and out of the status
 lines and routine acknowledgements a bot writes, and out of every card and line its turn posts (a question and its
-options, a draft, a hand-over's task, a room's brief, an event line: every posted message's words but its action and
-transcript), the values read once for the turn (`botTurns.js` `turnSecrets`, `vaultPasswords`, from
+options, a draft, a hand-over's task, a room's brief, an event line, a voice memo's transcript: every posted message's
+words but its action and transcript), the values read once for the turn (`botTurns.js` `turnSecrets`, `vaultPasswords`, from
 `account.openSecrets`; `botReplies.js` passes it to the turn's tools, the lines posted at once and the final post;
 D-263 amended 2026-12-06). When the Vault's values can't be read (the key keeper down, D-264), a reply is held back with a
 sorry ("I can't show my reply just now: the home's Vault didn't answer, …") and one log line, and a status line,
@@ -225,7 +227,9 @@ rules' steps, says it is incomplete; a feed cut before any date in the span is n
 
 **CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
 iCloud, Fastmail, Nextcloud or other CardDAV account, a contact added with no address book named going in the first;
-with CalDAV it shares `davCommon.js` (the own-server check and the paged sync). `contact_change` (`contactTools.js`,
+with CalDAV it shares `davCommon.js` (the own-server check, the paged sync, and a server's refusals and trouble said
+in Mercbot's words: an answer past the 8 MB cap is "sent more in one answer than Mercbot reads", never the host's own
+words, 2026-12-06). `contact_change` (`contactTools.js`,
 D-253) changes, adds and removes contacts in Google Contacts, Outlook or CardDAV, each action its own switch and through
 approvals; `contacts_info`'s changes take sync and page tokens of up to 4,000 characters and stop waiting after two
 minutes.
@@ -236,7 +240,9 @@ empty), drafts in Drafts, sending through the person's own server with a copy in
 moves answering the new ids, filters refused in words. A conversation is read in one fetch of its messages'
 envelopes and structures, then one of their text parts for each part number among them (`readMany`), and a move on a
 server without UIDPLUS, or a label's undo, finds the messages by one search of their Message-IDs OR'd together, 50 a
-search (`uidsByMessageId`): never a request per message. Gmail's raw email and this provider's message refuse a line
+search (`uidsByMessageId`): never a request per message. A message's text, read alone or in its conversation, is its
+text part's bytes decoded alike (`partWords`: transfer encoding, charset, and format=flowed soft line breaks joined,
+2026-12-06). Gmail's raw email and this provider's message refuse a line
 break in to, cc, the message answered or a file's type before a header line is written ("An email's to can't have a line
 break in it.", `connectedApps.js` `oneLineHeaders`).
 
@@ -434,6 +440,10 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/icsFeed.test.js`
 - `tests/server/caldavApps.test.js`
 - `tests/server/carddavApps.test.js`
+- `tests/server/davCommonWords.test.js`
+- `tests/server/calendarToolChecks.test.js`
+- `tests/server/googleApiBatch.test.js`
+- `tests/server/googleAppsEdges.test.js`
 - `tests/server/layerTools.test.js`
 - `tests/server/connectedAccountNames.test.js`
 - `tests/server/contactsInfoWait.test.js`
@@ -447,6 +457,8 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/skills.test.js`
 - `tests/server/teaching.test.js`
 - `tests/server/vaultCardSecrets.test.js`
+- `tests/server/turnSecretsWords.test.js`
+- `tests/server/appLinksShown.test.js`
 - `tests/server/cardReach.integration.test.js`
 - `tests/server/repeatingRuleSteps.test.js`
 - `tests/server/mailHeaderLines.test.js`

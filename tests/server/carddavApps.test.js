@@ -172,3 +172,24 @@ test("a CardDAV server that turns the password down or has a problem says so; a 
     unsure: true
   });
 });
+
+test("a contact added to a CardDAV account with no address book is refused, and nothing is written", async () => {
+  const server = fakeDav({ calendars: [], books: [] });
+  const key = { token: "Basic cGF0OmFwcA==", fetch: server.fetch, api: DAV_HOME };
+  await assert.rejects(carddav.createContact(key, { changes: { name: "Bo Lee" } }), { message: "This CardDAV account has no address book to add the contact to." });
+  assert.deepEqual(server.asked.map((request) => request.method), ["PROPFIND"]);
+});
+
+// A vCard must have a name (FN): one given none is named by its email, else "(no name)".
+test("a contact added with no name is named by its email, else \"(no name)\"", async () => {
+  const { key } = account();
+  const byEmail = await carddav.createContact(key, { bookId: BOOK, changes: { email: "bo@example.com" } });
+  const unnamed = await carddav.createContact(key, { bookId: BOOK, changes: { phone: "+44 20 7946 0001" } });
+  assert.deepEqual([byEmail.name, unnamed.name], ["bo@example.com", "(no name)"]);
+});
+
+test("removing a contact the CardDAV server no longer has answers removed", async () => {
+  const { key, server } = account();
+  server.state.fail = { method: "DELETE", status: 404 };
+  assert.deepEqual(await carddav.deleteContact(key, { contactId: `${BOOK}gone.vcf` }), { id: `${BOOK}gone.vcf`, removed: true });
+});

@@ -51,12 +51,12 @@ function computerLines(status, seat) {
 /**
  * The words of a posted message's body, wherever its kind keeps them (a reply's or line's text and detail, a question
  * card's question, subline and answers, a hand-over's task, a draft's subject and text, a Vault card's label and site,
- * a chart's or page's title, a picture's caption, a file's name, an approval's change of text), at any depth but under
- * SKIPPED; everything under one of them is words too.
+ * a chart's or page's title, a picture's caption, a file's name, an approval's change of text, a voice memo's
+ * transcript), at any depth but under SKIPPED; everything under one of them is words too.
  */
 const WORDS = new Set([
   "text", "detail", "question", "subline", "options", "task", "subject", "label", "site", "title", "caption", "summary",
-  "note", "name", "footnote", "subtitle", "change"
+  "note", "name", "footnote", "subtitle", "change", "words"
 ]);
 const SKIPPED = new Set(["action", "transcript"]);
 

@@ -516,10 +516,10 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return appRows.withTransaction(options, async (txOptions) => {
       await holdHome(txOptions);
       const app = await find(slugOrId, txOptions);
-      const { records: [old] } = await appVersions.query(
-        { filters: { id: String(versionId ?? ""), appId: app.id, published: true }, page: { size: 1 } },
-        txOptions
-      );
+      const id = String(versionId ?? ""); // a number: anything else names no version, and never reaches the database
+      const { records: [old] } = /^\d{1,18}$/u.test(id)
+        ? await appVersions.query({ filters: { id, appId: app.id, published: true }, page: { size: 1 } }, txOptions)
+        : { records: [] };
       if (!old) throw new RegistryError(404, "No such published version.", { code: "apps_version_not_found" });
       const definition = listedStored(old.definition, await registry.loadTables(txOptions));
       await visitorAccessOf.checkWidening(app, definition, canManage, txOptions);

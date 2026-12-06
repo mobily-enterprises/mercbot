@@ -286,8 +286,9 @@ test("a watch the workspace refuses on the stream's connection is told to the pe
 
 /**
  * One account's held stream on a server of its own, its stream and its records stand-ins: `stream(handlers)` is the
- * connection, `status` what the account is when the stream stops (null once removed), `kept` its watches. Answers what the
- * person heard, how often the stream was opened, and `stopped`, once the stream is handed over.
+ * connection, `status` what the account is when the stream stops (null once removed), `kept` its watches, `renews`
+ * whether its lease is kept ("fails": the database can't be reached to keep it). Answers what the person heard, how often
+ * the stream was opened, and `stopped`, once the stream is handed over.
  */
 function heldStream({ stream, status = "needs-auth", kept = 2, renews = true }) {
   const heard = [];
@@ -297,7 +298,10 @@ function heldStream({ stream, status = "needs-auth", kept = 2, renews = true }) 
   const streams = createConnectorStreams({
     accounts: {
       claimStreams: async () => [{ id: "7", pluginId: "vibe64", userId: "1", workspaceId: "2", address: "https://acme.example.com/mcp" }],
-      renewStreams: async (ids) => new Set(renews ? ids : []),
+      renewStreams: async (ids) => {
+        if (renews === "fails") throw new Error("the database can't be reached");
+        return new Set(renews ? ids : []);
+      },
       handOverStream: async () => handed(),
       anyAccount: async (id) => (status ? { id: String(id), status } : null)
     },
@@ -353,6 +357,31 @@ test("a stream stopped at its renewal because the account is signed out tells th
     assert.deepEqual(held.heard.map(({ kind, text, link }) => ({ kind, text, link })), told, why);
     await held.streams.drain(1000);
   }
+});
+
+// A server that can't reach its database can't keep its leases: it stops holding a stream a beat (two renewals) before the
+// lease it last kept could lapse, 50 s after it, so another server taking it at the lapse never holds it at once with it.
+test("a stream whose lease no renewal reached for 50 seconds is handed over, and nobody is told", async (context) => {
+  const clock = moduleClock(context, "integrations/src/server/connectorStreams.js");
+  const warned = context.mock.method(console, "warn", () => {});
+  let signal;
+  const held = heldStream({ stream: (handlers) => ((signal = handlers.signal), untilAborted(handlers)), status: "connected", renews: "fails" });
+  await held.streams.start(held.listen);
+  await clock.advance(50000);
+  await held.streams.renew();
+  assert.deepEqual([held.streams.held(), signal.aborted], [["7"], false], "held at 50 s");
+  await clock.advance(1);
+  await held.streams.renew();
+  assert.equal(signal.aborted, true, "stopped past 50 s");
+  await held.stopped;
+  assert.deepEqual(held.streams.held(), [], "handed over past 50 s");
+  assert.deepEqual(held.heard, []);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments[0]), [
+    "Renewing 1 event streams' leases failed; the next beat tries again: the database can't be reached",
+    "Renewing 1 event streams' leases failed; the next beat tries again: the database can't be reached",
+    "Renewing 1 event streams' leases failed; the next beat tries again: the database can't be reached"
+  ], "the renewals at 20 s, 40 s and 50 s failed");
+  await held.streams.drain(1000);
 });
 
 test("a server that stops hands its streams over without telling anyone", async () => {

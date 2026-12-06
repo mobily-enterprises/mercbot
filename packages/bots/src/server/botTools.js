@@ -457,7 +457,9 @@ export function buildTools({
       pictures,
       memos,
       refusedPictures,
-      whose: { workspaceId: homeId, userId, botId, conversationId: chatId, chatBotId: seated }
+      whose: { workspaceId: homeId, userId, botId, conversationId: chatId, chatBotId: seated },
+      // A voice memo's words, spoken and shown, are its reply too (D-263).
+      withoutSecrets
     })
   );
   // The command line (D-47), where this server has it, for a bot seated in this chat: its runs are its seat's.

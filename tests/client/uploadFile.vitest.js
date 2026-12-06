@@ -62,6 +62,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   app.tokens = [];
   app.refreshed = 0;
+  app.asked = [];
   FakeUpload.answer = { status: 200, text: JSON.stringify({ record: { id: "7" } }) };
   FakeUpload.lost = false;
   FakeUpload.held = false;
@@ -88,6 +89,14 @@ describe("a file going up from a phone app", () => {
       { withCredentials: false, client: "app", authorization: "Bearer old" },
       { withCredentials: false, client: "app", authorization: "Bearer new" }
     ], 1]);
+  });
+
+  it("asks the app's headers for the upload's own address, each time it sends", async () => {
+    stubBrowser();
+    app.tokens = ["old", "new"];
+    FakeUpload.answer = { status: 401, text: JSON.stringify({ error: "Sign in again." }) };
+    await expect(uploadFile("/api/w/home/app-data/files", file)).rejects.toMatchObject({ message: "Sign in again.", status: 401 });
+    expect(app.asked).toEqual(["/api/w/home/app-data/files", "/api/w/home/app-data/files"]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { VIcon } from "vuetify/components/VIcon";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { stylesOf } from "./componentStyles.js";
 import { rendered } from "./ssrRendered.js";
 import { ICON_PATHS, appGlyph } from "../../src/components/apps/appRuntime.js";
@@ -7,6 +7,10 @@ import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import AppEmpty from "../../src/components/apps/AppEmpty.vue";
 import { fileUrl } from "../../src/components/mercbot/filesApi.js";
+
+// The layer parts' Connect goes through the router to the home's page (layerPart.js), which the drawing never uses.
+vi.mock("vue-router", async (importOriginal) => ({ ...(await importOriginal()), useRouter: () => ({ push: () => {} }) }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 
 // The parts a screen is finished with by default: a field's icon by its type, a chip's icon by its tone, an empty
 // state's circle, and the notice, header and focus parts. Colours are the theme's Material 3 roles, sizes are on the 4px
@@ -293,6 +297,20 @@ describe("a focus part", () => {
     for (const [tone, name] of Object.entries(containers)) expect(rule(css, `.app-focus--${tone}`), tone).toEqual({ background: role(name), color: role(on[tone]) });
     expect(rule(css, ".app-focus__value")).toMatchObject({ "font-size": "36px", "line-height": "44px" });
     expect(rule(css, ".app-focus__label")).toMatchObject({ "font-size": "14px", "line-height": "20px", "font-weight": "600" });
+  });
+});
+
+// The calendar and contacts layers' ready-made parts (D-246, D-249): a screen's part of type `calendars` or
+// `address_books` is drawn as that part, under its own title, reading through the screen's runtime.
+describe("a layer part on a screen", () => {
+  it("draws a calendars part as the Calendars part and an address_books part as the Address books part", async () => {
+    const runtime = { ...runtimeFor(), version: "live", loadAll: async () => {}, calendars: async () => null, addressBooks: async () => null };
+    const drawn = (node) => draw(AppNode, { node, path: "content/0" }, runtime);
+    const heads = (html) => [/<section class="app-layer" aria-label="([^"]*)"/u.exec(html)?.[1], /<h3 class="app-layer__title">([^<]*)</u.exec(html)?.[1]];
+    expect(heads(await drawn({ type: "calendars", title: "Family calendars" }))).toEqual(["Family calendars", "Family calendars"]);
+    expect(heads(await drawn({ type: "address_books", title: "Family contacts" }))).toEqual(["Family contacts", "Family contacts"]);
+    expect(heads(await drawn({ type: "calendars" }))).toEqual(["Your calendars", "Your calendars"]);
+    expect(heads(await drawn({ type: "address_books" }))).toEqual(["Your address books", "Your address books"]);
   });
 });
 

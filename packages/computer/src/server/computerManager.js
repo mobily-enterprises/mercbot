@@ -34,11 +34,12 @@ function loadBrowserLibraries() {
 }
 
 // The flags Stagehand gives a Chrome it launches itself; Mercbot starts Chrome in gVisor and
-// connects, so it passes them (from @browserbasehq/stagehand 4.4.0, the same as 4.3.0).
+// connects, so it passes them (from @browserbasehq/stagehand 4.4.0, the same as 4.3.0). Mercbot adds
+// NetworkTimeServiceQuerying: Chrome's clock check with Google, which nobody using the browser asked for (2026-12-06).
 const CHROME_FLAGS = [
   "--disable-features=Translate,OptimizationHints,MediaRouter,DialMediaRouteProvider,CalculateNativeWinOcclusion," +
     "InterestFeedContentSuggestions,CertificateTransparencyComponentUpdater,AutofillServerCommunication," +
-    "PrivacySandboxSettings4,RenderDocument",
+    "PrivacySandboxSettings4,RenderDocument,NetworkTimeServiceQuerying",
   "--disable-component-extensions-with-background-pages", "--disable-background-networking", "--disable-component-update",
   "--disable-client-side-phishing-detection", "--disable-sync", "--metrics-recording-only", "--disable-default-apps", "--mute-audio",
   "--no-default-browser-check", "--no-first-run", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import puppeteer from "puppeteer-core";
-import { xvfbArgs } from "../../../packages/computer/src/server/computerManager.js";
+import { __testables, xvfbArgs } from "../../../packages/computer/src/server/computerManager.js";
 import { program } from "../../../packages/computer/src/server/desktop.js";
 import { startDesktopSandbox } from "../../../packages/computer/src/server/desktopSandbox.js";
 import { toolboxSkip } from "../../support/toolbox.mjs";
@@ -44,7 +44,12 @@ async function display(context) {
   return number;
 }
 
-/** Chrome in `box` on `screen`, connected over the sandbox's remote-control socket through a port of the test's own. */
+/**
+ * Chrome in `box` on `screen`, connected over the sandbox's remote-control socket through a port of the test's own. It
+ * starts as a computer's does (computerManager.js), but on a blank page and with no proxy, so it has no way out of the
+ * sandbox: its New Tab page, Google sign-in check, spelling dictionary and on-demand updates, which a person's browser
+ * keeps (genesis/program/computer/bot-computer.md), would otherwise go through the sandbox's gateway to Google, and tests never reach outside.
+ */
 async function chromeIn(context, box, screen) {
   const bridge = net.createServer((client) => {
     const upstream = net.connect(box.cdpSocket);
@@ -54,8 +59,8 @@ async function chromeIn(context, box, screen) {
   });
   await new Promise((resolve) => bridge.listen(0, "127.0.0.1", resolve));
   context.after(() => bridge.close());
-  const chrome = spawn(box.chrome, [`--remote-debugging-port=${box.debugPort}`, "--remote-debugging-address=127.0.0.1",
-    "--user-data-dir=/profile", `--display=:${screen}`, "--no-first-run", "--window-size=1280,800", "about:blank"], { stdio: "ignore" });
+  const args = [...__testables.chromeArgs({ debugPort: box.debugPort, profile: "/profile", display: screen }), "--no-proxy-server", "about:blank"];
+  const chrome = spawn(box.chrome, args, { stdio: "ignore" });
   context.after(() => chrome.kill("SIGTERM"));
   for (const deadline = Date.now() + 60000; ;) {
     const browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${bridge.address().port}`, defaultViewport: null }).catch(() => null);

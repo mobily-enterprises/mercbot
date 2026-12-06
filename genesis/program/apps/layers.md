@@ -152,6 +152,7 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/appsCalendarTemplate.integration.test.js`, `tests/server/appsLayerSchedule.integration.test.js`
 - `tests/server/appsHomeLayers.integration.test.js`, `tests/server/layerTools.test.js`, `tests/server/caldavApps.test.js`, `tests/server/carddavApps.test.js`
 - `tests/client/appAddressBooks.vitest.js`, `tests/client/appCalendars.vitest.js`
+- `tests/client/appScreenParts.vitest.js` ("a layer part on a screen": a `calendars` and an `address_books` part drawn by their type)
 - `tests/server/appsCalendarSync.integration.test.js`, `tests/server/layerLinksDue.integration.test.js`
 - `tests/server/scriptLayers.test.js`, `tests/server/appsLayerHomeZone.integration.test.js`
 - `tests/server/appsLayerLockRules.integration.test.js`, `tests/server/appsCheck.test.js`

@@ -3,6 +3,7 @@
 
 const WHERE = "config/extensions.js contentPolicy.scriptAndFrameSources";
 const EXAMPLE = "https://challenges.cloudflare.com";
+const HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/u;
 
 /**
  * `source` when it is an https origin and nothing more (no path, wildcard, credentials or keyword), else a refusal
@@ -16,7 +17,9 @@ function httpsOrigin(source) {
   );
   if (typeof source !== "string" || source.includes("*") || !URL.canParse(source)) throw refused;
   const url = new URL(source);
-  if (url.protocol !== "https:" || url.origin !== source) throw refused;
+  // A host is letters, digits, dashes and dots, as a content policy's host source is: a ";" or "," a URL allows there
+  // would end the directive or the policy and start one of its own.
+  if (url.protocol !== "https:" || url.origin !== source || !HOST.test(url.hostname)) throw refused;
   return source;
 }
 

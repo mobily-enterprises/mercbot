@@ -287,7 +287,8 @@ test("a conversation asks the server as often for 40 messages as for 2", async (
     const thread = await email.readThread(key, `${count}@INBOX`);
     return [thread.messages.length, thread.messages.at(-2).text, thread.messages.at(-1).text, mailbox.commands.slice(before)];
   };
-  const commands = ["connect", "mailboxOpen", "fetchOne", "download", "list", "mailboxOpen", "search", "fetch", "fetch", "mailboxOpen", "search", "fetch", "fetch", "logout"];
+  // The first message's text is a fetch of its text part, as a conversation's are (2026-12-06), never a download.
+  const commands = ["connect", "mailboxOpen", "fetchOne", "fetchOne", "list", "mailboxOpen", "search", "fetch", "fetch", "mailboxOpen", "search", "fetch", "fetch", "logout"];
   assert.deepEqual(await asked(2), [3, "Message 2", "Deal.", commands]);
   assert.deepEqual(await asked(40), [20, "Message 40", "Deal.", commands]);
 });
@@ -424,4 +425,89 @@ test("a send the mail server didn't take says why; one it may have taken says no
   });
   await assert.rejects(email.sendEmail(key, message), { message: "smtp.shop.example refused: 550 5.1.1 <kim@brokers.example>: Recipient address rejected" });
   assert.equal(mailbox.folder("Sent").messages.length, 0, "nothing kept as sent");
+});
+
+/**
+ * The stand-in's client, but each text part's structure says it's format=flowed (RFC 3676), as a mail app sending
+ * flowed text marks it; with delsp=yes for the uids in `delSp`.
+ */
+const flowedClient = (mailbox, delSp = []) => {
+  const marked = (message) => (message?.bodyStructure
+    ? { ...message, bodyStructure: { ...message.bodyStructure, parameters: { ...message.bodyStructure.parameters, format: "flowed", ...(delSp.includes(message.uid) ? { delsp: "yes" } : {}) } } }
+    : message);
+  return class Flowed extends mailbox.Client {
+    async *fetch(range, query, options) {
+      for await (const message of super.fetch(range, query, options)) yield marked(message);
+    }
+
+    async fetchOne(uid, query, options) {
+      return marked(await super.fetchOne(uid, query, options));
+    }
+  };
+};
+
+test("a conversation's flowed text is joined where its lines were broken softly, its signature line and stuffed spaces undone", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Plans", from: "kim@brokers.example", text: "Shall we meet \r\non Friday, at \r\nnoon?\r\n-- \r\nKim", date: "2026-12-01T09:00:00Z" });
+  mailbox.put("INBOX", { subject: "Re: Plans", from: "kim@brokers.example", text: "Yes.\r\n From the office, see you \r\nthen.", date: "2026-12-01T10:00:00Z" });
+  const flowed = { ...key, connecting: { ...key.connecting, Client: flowedClient(mailbox) } };
+  const thread = await email.readThread(flowed, "1@INBOX");
+  assert.deepEqual(thread.messages.map((message) => message.text), ["Shall we meet on Friday, at noon?\n-- \nKim", "Yes.\nFrom the office, see you then."]);
+});
+
+test("a conversation's flowed text with delsp=yes is joined without the space each soft break ends in", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Plans", from: "kim@brokers.example", text: "Wonder \r\nful, see \r\nyou.", date: "2026-12-01T09:00:00Z" });
+  const flowed = { ...key, connecting: { ...key.connecting, Client: flowedClient(mailbox, [1]) } };
+  const thread = await email.readThread(flowed, "1@INBOX");
+  assert.deepEqual(thread.messages.map((message) => message.text), ["Wonderful, seeyou."]);
+});
+
+// An email read on its own is joined as its conversation's are (2026-12-06, the person's standing rule): its text is
+// read from its text part's bytes, as a conversation's, never as the server's download leaves it.
+test("an email read on its own has its flowed text joined, as in its conversation", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Plans", from: "kim@brokers.example", text: "Shall we meet \r\non Friday?\r\n-- \r\nKim", date: "2026-12-01T09:00:00Z" });
+  const flowed = { ...key, connecting: { ...key.connecting, Client: flowedClient(mailbox) } };
+  assert.equal((await email.readEmail(flowed, "1@INBOX")).text, "Shall we meet on Friday?\n-- \nKim");
+});
+
+test("an email account whose settings can't be read says to enter them again", async () => {
+  const broken = { token: "not json" };
+  const refused = { message: "This email account's settings can't be read: enter its details again in Connect apps." };
+  await assert.rejects(email.readEmail(broken, "1@INBOX"), refused);
+  await assert.rejects(email.mailAccount(broken), refused);
+});
+
+test("a mailbox with no drafts folder says so, and keeps no draft", async () => {
+  const { key, mailbox } = account({ folders: [{ path: "Sent", specialUse: "\\Sent" }] });
+  const refused = { message: "This mailbox has no drafts folder Mercbot can find." };
+  await assert.rejects(email.createDraft(key, { to: ["kim@brokers.example"], subject: "Quote", text: "Forty each?" }), refused);
+  await assert.rejects(email.listDrafts(key), refused);
+  assert.deepEqual([mailbox.folder("INBOX").messages.length, mailbox.folder("Sent").messages.length], [0, 0]);
+});
+
+test("a label's undo for an email with no Message-ID is refused, and no copy is taken out", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "No id", from: "kim@brokers.example", text: "Hi." });
+  mailbox.put("Quotes", { subject: "No id", from: "kim@brokers.example", text: "Hi." });
+  await assert.rejects(email.organiseEmails(key, ["1@INBOX"], { action: "label", undo: true, label: "Quotes" }), {
+    message: "Email 1@INBOX has no Message-ID, so its copy can't be told apart: take it out of the folder in the mail app."
+  });
+  assert.equal(mailbox.folder("Quotes").messages.length, 1);
+});
+
+test("a draft the server kept without saying where says to look in its Drafts folder", async () => {
+  const { key, mailbox } = account();
+  const silent = class Silent extends mailbox.Client {
+    async append(path, source, flags) {
+      await super.append(path, source, flags);
+      return { destination: path };
+    }
+  };
+  const quiet = { ...key, connecting: { ...key.connecting, Client: silent } };
+  await assert.rejects(email.createDraft(quiet, { to: ["kim@brokers.example"], subject: "Quote", text: "Forty each?" }), {
+    message: "The draft was saved, but the server didn't say where: look in its Drafts folder."
+  });
+  assert.equal(mailbox.folder("Drafts").messages.length, 1);
 });

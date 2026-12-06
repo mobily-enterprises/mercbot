@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, h, inject, reactive, ref } from "vue";
+import { computed, defineAsyncComponent, h, inject, onBeforeUnmount, reactive, ref } from "vue";
 import { VSkeletonLoader } from "vuetify/components/VSkeletonLoader";
 import AppForm from "./AppForm.vue";
 import AppSwipeRow from "./AppSwipeRow.vue";
@@ -139,6 +139,8 @@ function searchFor(text) {
   clearTimeout(searching);
   searching = setTimeout(() => runtime.browse(queryName.value, { search: String(text || "") }), 300);
 }
+// A part closed in the pause after a key (the person left the screen) browses nothing more.
+onBeforeUnmount(() => clearTimeout(searching));
 const rowScope = (record) => runtime.rowScope(props.node.rows, record);
 const maxTotal = computed(() => Math.max(1, ...rows.value.map((item) => Math.abs(item.total ?? item.count ?? 0))));
 const groupField = computed(() => runtime.queryTable(queryName.value)?.fields.find((entry) => entry.key === screenQuery.value?.groupBy) || null);

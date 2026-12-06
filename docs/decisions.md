@@ -1983,7 +1983,7 @@ and unpublish. The design is `docs/pages-design.md`, "Publishing to your own web
 - **Who (D-66):** a page there reaches outside the home as its link does (D-74), so only the home's owners and admins set
   the Website up and publish (403 `websites_manage_forbidden`, refused before anything else is looked at); anyone in the
   home unpublishes, since narrowing is instant. A person's own copy has one person, who owns it (D-81).
-- **A folder on this computer is for the people who run the copy (D-59):** Mercbot writes there with the server's own
+- **A folder on this computer is for the people who run the copy (D-61):** Mercbot writes there with the server's own
   rights, so only they (`mercbot.copy-runners`; on a person's own copy, its one person, D-81) choose a folder, refused
   to anyone else before anything about the website is looked at (403 `websites_folder_forbidden`); anyone else's
   website is S3-compatible storage. Settings offers the folder only to them; a home's admins publish to a folder one
@@ -8077,7 +8077,7 @@ reply to webhooks, not a bot or flooding would lead to loss of credit."*
 - `POST /api/hooks/:token` takes a call with no session: an unknown, wrong or closed address is 404, a body over 256 KB
   413, more than 60 calls a minute or 2,000 a day 429; a repeat (its service's delivery key, else its body's hash) is
   answered 200 and recorded once. Otherwise the call becomes one record (`body`, its headers without cookies or
-  authorizations, `received`) of the table the script named, and the app's watching job (D-131) takes the calls in
+  authorizations, `received`) of the table the script named, and the app's watching job (D-35) takes the calls in
   batches. No call starts a bot or the AI.
 - `app_webhooks` and `app_webhook_calls` (migration `20261221120000`, expand only); calls are kept 30 days.
 - *Review, 2 Dec 2026:* a call is written as no one in the home, so an address opens only on a table everyone may
@@ -8957,6 +8957,10 @@ Proved by `layerKeepers.test.js` and `appsCalendarTemplate.integration.test.js` 
 … an admin's can"), `outlookDeltaPlaces.test.js`, `providerIdPaths.test.js`, `googleApps.test.js` (a token that isn't
 Graph's own address answers `expired`, nothing sent) and `layerPartsFailures.test.js`, each seen failing first.
 
+*Amended 2026-12-06 (D-267): Microsoft's check of an open `calendar_outlook` address is refused 403
+`apps_webhook_refused`, "This webhook isn't taking calls.", for a home a copy built on Mercbot refuses
+(`mercbot.publish-check`), with no code given back and nothing recorded.*
+
 ## D-247 — A Study lesson holds several pictures, each about one idea, shown after its text with its caption (2026-12-03)
 *Amends D-245 and D-163. The owner, 3 Dec 2026: "you can have MULTIPLE images in the lessons, and they can be part of the
 lesson to show things and learn." A lesson held one picture, a 56px circle beside its title.*
@@ -9011,6 +9015,11 @@ minutes: the home showed no update, and the person had no way to ask again.*
   press ignored), then reads the list again without its skeletons, so each app's Has updates shows at once, and the
   snackbar says what came of it: "2 apps have updates: Study, Shop.", "Everything is up to date.", that some apps are
   still being checked, or why the check couldn't run.
+
+*Amended 2026-12-06 (written down from the code): the apps whose template the repository didn't answer for are named in
+the answer (`unreached: [{ slug, name }]`, only when there are some), and the page says so as an error, "Study couldn't
+be checked: the BotApps repository didn't answer. Try again in a few minutes." (or "N apps …"), instead of "Everything is
+up to date."*
 
 Proved by `appsCatalogue.test.js` (the bypass, the list's minute, no repository), `appsMemberRoutes.test.js` (any
 member checks and is answered which apps have updates; the 20 seconds on a clock the test moves; the rate limit; no
@@ -9773,6 +9782,16 @@ id)`, `20270110140100_vault_items_home_id_index.cjs`). Proved by `vaultList.inte
 `vault.integration.test.js`, `tests/client/vaultCard.vitest.js` and `timelineRequests.vitest.js`, each seen failing
 first.*
 
+*Amended 2026-12-06 (the test pass's fixes, the person's standing rule, recommended answer): **a voice memo's words are
+blanked too.** A voice memo's transcript (`words`, shown by `MercbotVoiceMemo.vue`) was not among the words a turn's
+posted messages are blanked of (`botTurns.js` `WORDS`), so a Vault value in it showed, and the memo posted when the
+Vault couldn't be read; and the memo was spoken from the text before any blanking. Now `send_voice_memo` speaks the
+text with the Vault's values blanked (the turn's `withoutSecrets`, `fileTools.js`) and keeps that as its transcript,
+which is blanked again with the turn's other cards; when the values can't be read no memo is made, and the bot is told
+"The home's Vault didn't answer, so the voice memo wasn't made. Say so, and try again in a moment." Proved by
+`turnSecretsWords.test.js`, seen failing first, which also proves that an approval's action and a reply's transcript
+stay as they are and that a message with no words still posts when the Vault can't be read.*
+
 ## D-264 — Each home's Vault has a key of its own, kept by a key keeper (2026-12-05)
 *Builds on D-17 and D-263.*
 
@@ -9944,7 +9963,8 @@ Proved by `tests/server/contentPolicy.test.js`, seen failing first.
 
 ## D-267 — A copy built on Mercbot may refuse what a home publishes beyond itself (2026-12-06)
 *Asked by Mercbot Online (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
-pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why.*
+pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why. It
+amends D-84, D-213, D-246 and D-254, which say so.*
 
 - **The seam:** an optional capability, `mercbot.publish-check` (`PublishCheck` in
   `packages/account/src/server/publishCheck.js`, `@local/account/publish-check`), which the apps and websites features

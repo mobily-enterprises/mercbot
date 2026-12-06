@@ -154,7 +154,8 @@ export function createViews({ resources, records, systemContext, registry, apps,
   async function restore(actor, key, versionId, options) {
     const row = await find(key, options);
     const uses = await usesOf(row.id, options);
-    if (uses.shared.length) {
+    // A version id that isn't a number names none: apps.restore refuses it, never the database.
+    if (uses.shared.length && /^\d{1,18}$/u.test(String(versionId ?? ""))) {
       const { records: [old] } = await appVersions.query(
         { filters: { id: String(versionId ?? ""), appId: row.id }, page: { size: 1 } },
         passedOn(options)

@@ -179,7 +179,13 @@ apps:
   headers (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`; `@local/files/own-machine`, which a
   Google Drive mount's key route shares), so nothing that comes through the public proxy reaches a
   browser. Stagehand's extension, which dials CDP from inside the sandbox
-  where the server's port can't be reached, gets Chrome's own address there (`extensionCdpUrl`).
+  where the server's port can't be reached, gets Chrome's own address there (`extensionCdpUrl`). Its command line
+  (`chromeArgs`) carries Stagehand's flags, which turn off most of Chrome's calls nobody asked for (background
+  networking, component updates, sync, Translate), and Mercbot's own `NetworkTimeServiceQuerying` off, Chrome's clock
+  check with Google (2026-12-06). The calls behind what a person sees stay: the New Tab page, Google's sign-in check
+  (`ListAccounts`), AI Mode's eligibility, the spelling dictionary and an on-demand component update.
+  `tests/server/toolbox/desktopFreeze.toolbox.js` starts Chrome with that command line, on a blank page and with no
+  proxy, so a test's Chrome has no way out of its sandbox.
 - **No shared memory on the display:** shared memory ids belong to an IPC namespace, and the apps
   in gVisor would send ids from gVisor's own that Xvfb looks up in Mercbot's, where the same id can
   name x11vnc's segment; Chrome then drew into memory Xvfb never read and produced no frames
@@ -586,3 +592,4 @@ for Stagehand's AI.
 - `tests/server/restoredApps.test.js`
 - `tests/server/restoredBeforeSandbox.test.js`
 - `tests/server/toolbox/desktopApps.toolbox.js`
+- `tests/server/toolbox/desktopFreeze.toolbox.js`

@@ -134,7 +134,8 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   along the trail or with none (the frame's route guard, `toList`), closes the detail; from detail to list the pane's
   runtime is shown as it is and the list's runtime is reused on the way in, so neither reads again (D-161). A screen's
   `{ "type": "supporting", "label"?, "content" }` part is a 360 px pane on its right on an expanded window without a
-  list pane, else under its content. Compact and medium windows show one screen with Up. A pane's margin is 16 px in a
+  list pane, else under its content. A `{ "type": "calendars" }` or `{ "type": "address_books" }` part draws the home's
+  Calendars or Address books part (`AppNode.vue`; what they show is in `layers.md`). Compact and medium windows show one screen with Up. A pane's margin is 16 px in a
   compact window and 24 px wider, the screen fills its pane (a text-only screen stops at 720 px), and a list in the
   pane's own content reaches 16 px past the margin, so its items' words start on the keyline. A screen's
   `{ "type": "actions", "content": [buttons] }` part is drawn in its top app bar (`AppBarActions.vue`): the first two
@@ -359,6 +360,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 ## Proved by
 
+- `tests/client/appTableSearchLeave.vitest.js` (a table search browses 300 ms after the last key, and nothing once its part has closed)
 - `tests/client/appEmbed.vitest.js`
 - `tests/client/practiceChanges.vitest.js`
 - `tests/client/appLayouts.vitest.js`

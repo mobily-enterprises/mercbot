@@ -211,7 +211,7 @@ everything they read or write goes through the data gate, audited as the script.
   only an open address named `calendar_outlook` (an Outlook calendar's, `ECHOES_CHECK`) has the code back as it came, as
   plain text; any other address, a wrong seal or a closed one is 404, a home the publish check refuses 403
   `apps_webhook_refused`, an empty code or one past 1,024 characters 400
-  `apps_webhook_check`, and a check is never recorded as a call. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
+  `apps_webhook_check`, and a check is never recorded as a call. Nothing starts a bot or the AI: the app's watching job (D-35) takes the records. Calls are
   kept 30 days (`prune`, with old runs). A person's own copy answers only its own computer (D-81), so a service elsewhere
   reaches its webhooks only on a copy that serves many people.
 

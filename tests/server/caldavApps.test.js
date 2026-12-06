@@ -414,3 +414,42 @@ test("an event with no start, or a start written wrongly, is left out of the lay
   await assert.rejects(caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}w.ics`, ...WEEK }), unreadable);
   assert.deepEqual(await caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}n.ics`, ...WEEK }), { timeZone: "UTC", events: [] });
 });
+
+// A search (calendar_info's) reads only the events whose title, notes or place hold the words, in any case, and says so
+// (`searched`), so calendarTools.js doesn't match them again by title alone.
+test("the bots' search of a CalDAV calendar keeps the events whose title, notes or place hold the words, and says it searched", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", ["DTSTART:20300304T090000Z", "DTEND:20300304T100000Z", "SUMMARY:Dentist"]));
+  server.put("/cal/pat/family/b.ics", ics("b", ["DTSTART:20300305T120000Z", "DTEND:20300305T130000Z", "SUMMARY:Lunch", "DESCRIPTION:Bring the dentist's form"]));
+  server.put("/cal/pat/family/c.ics", ics("c", ["DTSTART:20300306T080000Z", "DTEND:20300306T090000Z", "SUMMARY:Walk", "LOCATION:Dentist Lane park"]));
+  server.put("/cal/pat/family/d.ics", ics("d", ["DTSTART:20300307T080000Z", "DTEND:20300307T090000Z", "SUMMARY:Swim"]));
+  const span = { from: "2030-03-01T00:00", to: "2030-03-15T00:00", timeZone: "UTC" };
+  const found = await caldav.calendarEvents(key, { ...span, q: "DENTIST" });
+  assert.deepEqual([found.events.map((event) => event.title), found.searched], [["Dentist", "Lunch", "Walk"], true]);
+});
+
+test("a CalDAV calendar's invitations are answered in the calendar app", async () => {
+  await assert.rejects(caldav.answerInvitation(), { message: "Invitations in a CalDAV calendar are answered in the calendar app." });
+});
+
+// The bots' read shows a calendar's first 250 events in a stretch, and says the list ends early past them.
+test("the bots' read of a CalDAV calendar shows 250 events at most, then says the list ends early", async () => {
+  const shown = async (count) => {
+    const { key, server } = account();
+    for (let index = 0; index < count; index += 1) {
+      const minute = String(index % 60).padStart(2, "0");
+      const hour = String(Math.floor(index / 60)).padStart(2, "0");
+      server.put(`/cal/pat/family/e${index}.ics`, ics(`e${index}`, [`DTSTART:20300304T${hour}${minute}00Z`, `SUMMARY:Event ${index}`]));
+    }
+    const read = await caldav.calendarEvents(key, { from: "2030-03-04T00:00", to: "2030-03-05T00:00", timeZone: "UTC" });
+    return [read.events.length, read.incomplete ?? false];
+  };
+  assert.deepEqual(await shown(250), [250, false]);
+  assert.deepEqual(await shown(251), [250, true]);
+});
+
+test("removing a CalDAV event the server no longer has answers removed", async () => {
+  const { key, server } = account();
+  server.state.fail = { method: "DELETE", status: 404 };
+  assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: `${FAMILY}gone.ics` }), { removed: true });
+});

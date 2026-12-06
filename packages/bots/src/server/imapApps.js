@@ -220,19 +220,6 @@ async function specialFolder(client, kind, { required = true } = {}) {
   return found?.path || "";
 }
 
-/** A message part's text, read up to PART_BYTES. */
-async function partText(client, uid, part) {
-  const { content } = await client.download(String(uid), part, { uid: true, maxBytes: PART_BYTES });
-  const chunks = [];
-  let read = 0;
-  for await (const chunk of content) {
-    chunks.push(chunk);
-    read += chunk.length;
-    if (read >= PART_BYTES) break;
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 /** A message's text part, from its structure: its plain text, else its first HTML part (never an attachment), or null. */
 function textPart(structure) {
   const parts = [];
@@ -244,12 +231,17 @@ function textPart(structure) {
   return parts.find((part) => part.type === "text/plain") || parts[0] || null;
 }
 
-/** The text of a message: its plain text part, else its HTML part's words. */
+/**
+ * The text of a message: its plain text part, else its HTML part's words, read up to PART_BYTES and decoded as a
+ * conversation's are (partWords), so a flowed one is joined whether it's read alone or in its conversation (2026-12-06).
+ */
 async function messageText(client, uid, structure) {
   const chosen = textPart(structure);
   if (!chosen) return "";
-  const text = await partText(client, uid, chosen.part || "1");
-  return chosen.type === "text/plain" ? text : htmlWords(text);
+  const number = chosen.part || "1";
+  const query = { uid: true, bodyParts: [{ key: number, start: 0, maxLength: PART_BYTES }] };
+  const message = await client.fetchOne(String(uid), query, { uid: true });
+  return partWords(message?.bodyParts?.get(number), chosen);
 }
 
 /** Quoted-printable bytes as they were: soft line breaks out, each =XX the byte it names. */
@@ -288,7 +280,7 @@ function unflowed(text, delSp) {
 }
 
 /**
- * A text part's words from its bytes as the server keeps them, as imapflow's download gives them: its transfer encoding
+ * A text part's words from its bytes as the server keeps them (a fetch of the part, not imapflow's download): its transfer encoding
  * undone, format=flowed lines joined, in UTF-8 from its charset; an HTML part's words only.
  * @param {Buffer | undefined} raw
  * @param {{ type: string, encoding?: string, parameters?: Record<string, string> }} node

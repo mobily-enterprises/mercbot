@@ -344,3 +344,11 @@ test("save_all that finds Sedna busy partway answers what it saved, and what it 
   assert.deepEqual(kept, ["/files/chat/Sedna/Fixture recap/recap.pdf"]);
   assert.equal(calls.filter((call) => call.url.pathname.endsWith("/download/document/703")).length, 0, "nothing more is asked while Sedna is busy");
 });
+
+// Who a message is from is written by its sender, as its subject and text are: a bot reads it as information only.
+test("a message's sender, as Sedna names it, reaches the bot as information only", async (context) => {
+  fakeSedna(context, MESSAGES);
+  const { sednaMessages } = tools();
+  const read = await sednaMessages.execute({ action: "read", id: "1001" });
+  assert.equal(read.result.from, "<<Kim Broker <kim@brokers.example>>>");
+});

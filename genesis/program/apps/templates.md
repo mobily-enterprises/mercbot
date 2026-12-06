@@ -98,7 +98,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - **Check for updates (D-248):** `POST /api/w/:home/apps/template-check`, any member, one request each 30 seconds from an
   address: each of the home's apps made from a template is read from the repository again now (`catalogue.check`,
   past the 5-minute keep; the gallery's list too once it is a minute old), waited for up to 20 seconds; the answer is
-  `{ checked, finished, updates }`. With no repository it is `{ checked: false }`, and the apps list's `checksUpdates`
+  `{ checked, finished, updates }`, plus `unreached` naming the apps the repository didn't answer for, which the page
+  shows as an error instead of "Everything is up to date". With no repository it is `{ checked: false }`, and the apps list's `checksUpdates`
   is false, so BotApp Center hides the button.
 - **Calendar (D-214, D-250):** events on the shared `events`, its calendars on the home's calendar layer (`calendars`,
   `calendar_events`, `calendar_notices`, D-246), with `cal_event_details` of its own. `change_event` and `remove_event`

@@ -494,6 +494,8 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 
 ## Proved by
 
+- `tests/server/accountTables.test.js`, `tests/server/vaultEntryLabels.test.js`, `tests/server/mailSource.test.js`, `tests/server/publicFetch.test.js`
+- `tests/server/spendingRoutes.integration.test.js`, `tests/server/accountFeature.integration.test.js`, `tests/server/accountDeletionFiles.integration.test.js`
 - `tests/server/vault.test.js`
 - `tests/server/vault.integration.test.js`
 - `tests/server/vaultChanges.integration.test.js`

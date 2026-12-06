@@ -666,3 +666,102 @@ test("two web servers' upkeeps in one hour: one locks the keys again, the other 
   assert.deepEqual(await upkeeps(), ["relocked 10", "skipped"]);
   assert.equal(keeper.calls.relock, 20);
 });
+
+test("an unlocked home key is kept on the server five minutes, then its keeper is asked again", async (context) => {
+  const { build, owner } = await setup(context);
+  const keeper = standInKeeper("copy");
+  await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  let at = Date.parse("2026-12-06T13:00:00Z");
+  const { vaultKeys } = build(keeper, { now: () => at });
+  const before = keeper.calls.unlock;
+  const unlocks = [];
+  for (const step of [0, 5 * 60 * 1000 - 1, 1]) {
+    at += step;
+    await vaultKeys.homeKey(owner);
+    unlocks.push(keeper.calls.unlock - before);
+  }
+  assert.deepEqual(unlocks, [1, 1, 2], "asked at first, not again until its five minutes are over, then asked again");
+});
+
+test("a server keeps 1,000 homes' unlocked keys at most: the home asked longest ago is asked of its keeper again", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  const keeper = standInKeeper("copy");
+  await build(keeper).account.addVaultItem(LOGIN(1), owner);
+  const others = [...(await homesLockedBy(knex, cleanup, homeId, 1000, keeper)).keys()];
+  const ownerId = owner.context.actor.id;
+  const inHome = (id) => memberOptions({ userId: String(ownerId), homeId: id, role: "owner", permissions: MANAGES });
+  const { vaultKeys } = build(keeper);
+  await vaultKeys.homeKey(owner);
+  for (const id of others) await vaultKeys.homeKey(inHome(id));
+  assert.equal(keeper.calls.unlock, 1001);
+  await vaultKeys.homeKey(owner);
+  assert.equal(keeper.calls.unlock, 1002, "the first home's key, kept longest, was let go for the 1,001st");
+  await vaultKeys.homeKey(inHome(others.at(-1)));
+  assert.equal(keeper.calls.unlock, 1002, "the last home's key is still kept");
+});
+
+test("a home key locked by a keeper this server doesn't have answers the Vault's 503, and no keeper here is asked", async (context) => {
+  const { build, owner } = await setup(context);
+  const { item } = await build(standInKeeper("copy")).account.addVaultItem(LOGIN(1), owner);
+  const logged = caughtWarnings(context);
+  const other = standInKeeper("other");
+  const refusal = {
+    statusCode: 503,
+    code: "account_vault_keeper_missing",
+    message: "The vault's key keeper isn't reachable right now. Try again in a moment."
+  };
+  await assert.rejects(build().account.revealVaultItem(item.id, owner), refusal, "Mercbot's own keeper in use");
+  await assert.rejects(build(other).account.revealVaultItem(item.id, owner), refusal, "another copy's keeper in use");
+  assert.deepEqual([other.calls.unlock, logged], [0, []], "neither keeper here was asked to open a key it didn't lock");
+});
+
+test("the upkeep deletes its claims older than a day as it starts, and keeps the day's", async (context) => {
+  const { knex, cleanup, build } = await setup(context);
+  cleanup.after(() => knex("usage_jobs").where({ job: "vault-keys" }).del());
+  const at = Date.parse("2026-12-07T09:30:00Z");
+  await knex("usage_jobs").insert([
+    { job: "vault-keys", period: "2026120608", state: "running", server: "web-2", claimed_at: "2026-12-06T08:00:00Z" },
+    { job: "vault-keys", period: "2026120610", state: "running", server: "web-2", claimed_at: "2026-12-06T10:00:00Z" }
+  ]);
+  const { vaultKeys } = build(null, { now: () => at, server: "web-1" });
+  assert.notEqual(await vaultKeys.upkeep(), null, "the upkeep claimed its hour");
+  assert.deepEqual(
+    await knex("usage_jobs").where({ job: "vault-keys" }).orderBy("period").select("period", "server"),
+    [{ period: "2026120610", server: "web-2" }, { period: "2026120709", server: "web-1" }]
+  );
+});
+
+test("an upkeep whose move to the keeper in use fails stops there: no key is locked again and no old value sealed again", async (context) => {
+  const { knex, cleanup, env, homeId, build } = await setup(context);
+  cleanup.after(() => knex("usage_jobs").where({ job: "vault-keys" }).del());
+  const keeper = standInKeeper("copy", { batches: true });
+  await homesLockedBy(knex, cleanup, homeId, 10, createLocalKeeper(env));
+  await homesLockedBy(knex, cleanup, homeId, 10, keeper);
+  keeper.rotate();
+  const [old] = await knex("vault_items").insert({
+    workspace_id: homeId, kind: "login", label: "old.example",
+    data: { website: "old.example", username: "hana", secret: seal({ password: "Old-1", notes: "" }, Buffer.from(env.MERCBOT_VAULT_KEY, "base64")) }
+  }).returning("id");
+  keeper.lockMany = async () => {
+    throw new Error("connection refused");
+  };
+  const logged = caughtWarnings(context);
+  const { vaultKeys } = build(keeper, { now: () => Date.parse("2026-12-07T15:10:00Z"), server: "web-1" });
+  assert.deepEqual(await vaultKeys.upkeep(), { moved: 0, relocked: 0, resealed: 0 });
+  assert.deepEqual([keeper.calls.relock, keeper.calls.relockMany], [0, 0]);
+  assert.equal((await knex("vault_items").where({ id: old.id }).first("data")).data.secret.v, 1);
+  assert.deepEqual(logged, ["The vault's key keeper isn't reachable (connection refused); the upkeep stops here and tries again next time."]);
+});
+
+test("a keeper's batch call answering another number of keys than it was asked stops the upkeep, and no key moves", async (context) => {
+  const { knex, cleanup, env, homeId, build } = await setup(context);
+  const keeper = standInKeeper("copy", { batches: true });
+  await homesLockedBy(knex, cleanup, homeId, 10, createLocalKeeper(env));
+  const lockMany = keeper.lockMany;
+  keeper.lockMany = async (entries) => (await lockMany(entries)).slice(1);
+  const logged = caughtWarnings(context);
+  const { vaultKeys } = build(keeper);
+  assert.equal(await vaultKeys.rewrap(), 0);
+  assert.equal(await knex("vault_home_keys").where({ keeper: "copy" }).count("* as n").first().then((row) => Number(row.n)), 0);
+  assert.deepEqual(logged, ["The vault's key keeper isn't reachable (its lockMany answered 9 answers for 10 keys); the upkeep stops here and tries again next time."]);
+});

@@ -66,3 +66,11 @@ test("a look-alike site, one that only starts or ends like a saved one, or a hos
   }
   assert.equal(await picked("https://login.example.com/"), "example-secret");
 });
+
+// What the secure form gives is kept within the Vault's sizes: a username of 200 characters, a password of 500.
+test("a login saved from the secure form keeps the first 200 characters of its username and 500 of its password", async () => {
+  const given = [];
+  const keeping = { saveLogin: async (entry) => { given.push(entry); return { id: 42, label: "shop.example" }; } };
+  await saveLogin(keeping, "shop.example", `${"u".repeat(200)}EXTRA`, `${"p".repeat(500)}EXTRA`, {});
+  assert.deepEqual(given, [{ website: "shop.example", username: "u".repeat(200), password: "p".repeat(500) }]);
+});

@@ -295,3 +295,36 @@ test("a feed event with no start, or a start written wrongly, is left out, never
     message: "The calendar feed is written in a way Mercbot can't read: its publisher would fix it where it's published."
   });
 });
+
+test("the bots' search of a feed keeps the events whose title, notes or place hold the words, and says it searched", async () => {
+  const { key } = served(feed([
+    ["final", ["DTSTART:20300706T140000Z", "DTEND:20300706T160000Z", "SUMMARY:Cup final"]],
+    ["social", ["DTSTART:20300707T180000Z", "DTEND:20300707T200000Z", "SUMMARY:Social", "DESCRIPTION:After the CUP presentation"]],
+    ["away", ["DTSTART:20300708T140000Z", "DTEND:20300708T160000Z", "SUMMARY:Away match", "LOCATION:Cupar Road"]],
+    ["training", ["DTSTART:20300709T180000Z", "DTEND:20300709T190000Z", "SUMMARY:Training"]]
+  ]));
+  const found = await ics.calendarEvents(key, { from: "2030-07-01T00:00", to: "2030-07-31T00:00", timeZone: "UTC", q: "cup" });
+  assert.deepEqual([found.events.map((event) => event.title), found.searched], [["Cup final", "Social", "Away match"], true]);
+});
+
+const answering = (answer) => ({ token: "feed", api: LINK, fetch: async () => (answer instanceof Error ? Promise.reject(answer) : answer()) });
+
+test("a feed that answers with another refusal names the status it answered", async () => {
+  await assert.rejects(ics.listCalendars(answering(() => new Response("", { status: 400 }))), {
+    message: "The calendar feed didn't give its calendar (it answered 400): check the link where it's published.", status: 400
+  });
+});
+
+test("a feed whose link now leads into a private network says so in words", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  await assert.rejects(ics.listCalendars(answering(Object.assign(new Error("club.example is a private network address"), { code: "PRIVATE_ADDRESS" }))), {
+    message: "The calendar feed's link now leads into a private network, so Mercbot doesn't reach it."
+  });
+});
+
+test("a feed refused in Mercbot's own words (a plain http address) passes those words on", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const words = "club.example named a plain http address, so Mercbot sends it nothing: the server must use https.";
+  const refused = await ics.listCalendars(answering(Object.assign(new Error(words), { code: "integrations_dav_not_https" }))).catch((error) => error);
+  assert.deepEqual([refused.constructor.name, refused.message], ["ConnectedAppError", words]);
+});

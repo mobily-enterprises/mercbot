@@ -22,7 +22,7 @@ const accountInputs = (knex, env) => ({
   "runtime.uploads": {},
   "runtime.env": env,
   "runtime.database": { knex },
-  "runtime.fastify": { addHook() {}, register() {} }
+  "runtime.fastify": { addHook() {}, register() {}, log: { warn() {} } }
 });
 
 /** Starts the features, stopped when the test ends, and answers the capabilities `requires` names. */

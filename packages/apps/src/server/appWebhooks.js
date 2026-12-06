@@ -7,7 +7,7 @@ import { accessOf, isPersonal } from "../shared/tableAccess.js";
 // Webhooks for apps (D-213, the owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own
 // … a script should be able to reply to webhooks, not a bot, or flooding would lead to loss of credit"). A script opens
 // an address with webhooks.address(name, { table }) and hands it to another service; each call to it becomes one record
-// in that table of the home, which the app's watching job (D-131) takes in a batch. No call ever starts a bot or the
+// in that table of the home, which the app's watching job (D-35) takes in a batch. No call ever starts a bot or the
 // AI by itself, and calls past an address's limits, too large, repeated or to a closed address are answered without a
 // record. A copy built on Mercbot may refuse every call to a home (`mercbot.publish-check`, D-267), as its host does for
 // a home it took down: 403 in Mercbot's own words, asked before anything of the call is read or kept.

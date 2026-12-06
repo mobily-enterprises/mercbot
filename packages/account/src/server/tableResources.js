@@ -171,6 +171,7 @@ export const usageJobResource = defineTableResource({
 /** Every table resource this feature owns, in table order. */
 export const TABLE_RESOURCES = Object.freeze([
   vaultItemResource,
+  vaultHomeKeyResource,
   usageEventResource,
   usageDailyResource,
   usageMonthlyResource,
