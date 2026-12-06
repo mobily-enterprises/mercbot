@@ -7,7 +7,8 @@ import { AccountError } from "./accountError.js";
 // before it goes out and finishes it, with the provider's own figures, before handing back the response; a call that
 // fails, is cut or never answers is still recorded, as an estimate. Mercbot's own recorder (usage.js) counts what each
 // piece of work used and what it cost at its provider; a copy built on Mercbot may provide its own
-// (`mercbot.usage-recorder`), which may refuse work before it starts (refuseWork).
+// (`mercbot.usage-recorder`), which may refuse work before it starts (refuseWork), and may open a call for a shorter
+// reply than it asks for: a reply that shorter limit cuts ends with the recorder's refusal (whenCapReached).
 
 /** Commands' computation, and a computer's time, is opened a block at a time, ten minutes of it, renewed while they run. */
 export const COMPUTATION_BLOCK_SECONDS = 600;
@@ -416,6 +417,47 @@ function settle(recorder, { opened, heard }, outcome) {
     .catch((error) => console.warn("Recording an AI call failed; the call carries on.", error));
 }
 
+/**
+ * Whether a provider's answer says its reply stopped at its length limit: the OpenAI form's finish_reason, the
+ * Anthropic form's stop_reason (its stream's message_delta too), Gemini's finishReason or the Responses form's
+ * incomplete_details.
+ * @param {any} body
+ */
+function stoppedAtLimit(body) {
+  if (!body || typeof body !== "object") return false;
+  if (body.stop_reason === "max_tokens" || body.delta?.stop_reason === "max_tokens") return true;
+  if ((body.incomplete_details ?? body.response?.incomplete_details)?.reason === "max_output_tokens") return true;
+  return [...(body.choices || []), ...(body.candidates || [])].some((one) => one?.finish_reason === "length" || one?.finishReason === "MAX_TOKENS");
+}
+
+/**
+ * Whether a whole answer, a body or a stream of `data:` events, says its reply stopped at its length limit.
+ * @param {string} text
+ */
+function endedAtLimit(text) {
+  const parsed = (json) => {
+    try {
+      return JSON.parse(json);
+    } catch {
+      return null;
+    }
+  };
+  const body = parsed(text);
+  if (body) return stoppedAtLimit(body);
+  return text.split("\n").some((line) => line.startsWith("data:") && stoppedAtLimit(parsed(line.slice(5).trim())));
+}
+
+/**
+ * The refusal a capped call ends with when its limit cut its reply: what its recorder's ticket names
+ * (`whenCapReached`, refuseWork's message, code and notice), or null when it names none.
+ * @param {any} opened the recorder's ticket
+ */
+function capRefusal(opened) {
+  const when = opened?.whenCapReached;
+  if (!when?.message || !when.code) return null;
+  return refuseWork(String(when.message), { code: String(when.code), notice: String(when.notice || when.message) });
+}
+
 /** The figures in a body, or for a body with none, what it says for an estimate. */
 function outcomeOf(text) {
   let body = null;
@@ -472,9 +514,11 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     pictures: ASKS_FOR_PICTURES.test(body) ? Number(PICTURES.exec(body)?.[1]) || 1 : 0
   });
   // A recorder may open the call for a shorter reply than it asks for, answering that length: the call asks for no more.
-  const capped = asked && Number.isSafeInteger(opened?.mostOutput) && opened.mostOutput < Number(asked[1])
-    ? { ...init, body: body.replace(asked[0], asked[0].replace(/\d+$/u, String(opened.mostOutput))) }
-    : init;
+  const shortened = Boolean(asked) && Number.isSafeInteger(opened?.mostOutput) && opened.mostOutput < Number(asked[1]);
+  const capped = shortened ? { ...init, body: body.replace(asked[0], asked[0].replace(/\d+$/u, String(opened.mostOutput))) } : init;
+  // A reply that shorter limit cut is recorded as reaching its cap (`capReached`), and then ends with the refusal its
+  // ticket names, whatever it wrote: thinking that never reached an answer, or half of one, isn't the reply.
+  const reached = (text, outcome) => (shortened && endedAtLimit(text) ? { ...outcome, capReached: true } : outcome);
   store.onWork();
   // Work that counts its own calls (counting) hears how this one ended, as the recorder does.
   let heard = () => {};
@@ -496,16 +540,29 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     await settle(recorder, ticket, { state: "failed" });
     return response;
   }
+  const refusal = shortened ? capRefusal(opened) : null;
   // A streamed reply is recorded when its stream ends, from its last figures; a stream cut short is an estimate.
   if (/event-stream/iu.test(response.headers.get("content-type") || "")) {
-    response.clone().text().then(
-      (text) => settle(recorder, ticket, streamedUsageOf(text) || { state: "no_usage", outputChars: text.length }),
-      () => settle(recorder, ticket, { state: "cut" })
+    const ended = response.clone().text().then(
+      async (text) => {
+        const outcome = reached(text, streamedUsageOf(text) || { state: "no_usage", outputChars: text.length });
+        await settle(recorder, ticket, outcome);
+        return outcome.capReached === true;
+      },
+      () => settle(recorder, ticket, { state: "cut" }).then(() => false)
     );
-    return response;
+    if (!refusal) return response;
+    // The caller's stream ends with the refusal, once the call is recorded, when its limit cut it.
+    const body = response.body.pipeThrough(new TransformStream({
+      async flush() {
+        if (await ended) throw refusal;
+      }
+    }));
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
   }
   const text = await response.clone().text().catch(() => null);
-  const outcome = text === null ? { state: "cut" } : outcomeOf(text);
+  const outcome = text === null ? { state: "cut" } : reached(text, outcomeOf(text));
   await settle(recorder, ticket, outcome);
+  if (refusal && outcome.capReached) throw refusal;
   return response;
 }

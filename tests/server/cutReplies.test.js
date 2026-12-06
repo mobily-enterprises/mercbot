@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { chatModel } from "@jskit-ai/agent/server";
 import { MockLanguageModelV4 } from "ai/test";
+import { createMeter, createMeteredFetch, refusalOf } from "../../packages/account/src/server/meter.js";
 import { generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 
 // A reply the provider stops part-way (its length limit, or an answer that broke off) is marked `cut`, so the turn
@@ -27,6 +29,58 @@ test("a reply the provider stopped part-way is cut; one that ended isn't", async
   for (const reason of ["stop", "content-filter"]) {
     assert.equal((await replyOn(answering("All done.", reason))).cut, undefined, reason);
   }
+});
+
+// A reply whose call its recorder opened for a shorter reply than it asked for (a copy's recorder may, meter.js) and
+// that limit cut ends the way refused work ends, with the recorder's notice (botReplies' pausedTurn says it): whether
+// the model wrote nothing visible, thinking first, or part of an answer. Through the meter and the provider's client,
+// as a bot's model calls it, on a stand-in provider.
+const CAP_REACHED = Object.freeze({ message: "This home's work is paused.", code: "work_paused", notice: "(Paused: the reply was cut.)" });
+const capping = (mostOutput) => ({
+  open: async () => ({ id: "1", mostOutput, whenCapReached: CAP_REACHED }),
+  finish: async () => {}
+});
+/** A bot's reply on a provider that answers `message` and `reason`, its calls opened by `recorder`; the tokens each asked for. */
+async function replyThrough(recorder, message, reason) {
+  const asked = [];
+  const send = async (_input, init) => {
+    asked.push(JSON.parse(init.body).max_tokens);
+    const answer = {
+      id: "r", object: "chat.completion", created: 1, model: "m",
+      choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: reason }],
+      usage: { prompt_tokens: 9, completion_tokens: 256 }
+    };
+    return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const model = chatModel({ apiKey: "k", model: "m", baseURL: "https://provider.test/v1", fetch: createMeteredFetch({}, "together", {}, send) });
+  const reply = await createMeter({ recorder }).track({ userId: "1", botId: BOT.id }, () => replyOn(model)).catch((error) => error);
+  return { reply, asked };
+}
+const THINKING_ONLY = Object.freeze({ content: null, reasoning_content: "The person wants a summary, so first I" });
+const HALF = Object.freeze({ content: "What I do have on record is the state of the por" });
+
+test("a reply its recorder's shorter limit cut before any visible text ends with the recorder's notice", async () => {
+  const { reply, asked } = await replyThrough(capping(256), THINKING_ONLY, "length");
+  assert.deepEqual(refusalOf(reply), { message: CAP_REACHED.message, notice: CAP_REACHED.notice });
+  assert.deepEqual(asked, [256], "asked for no more than its recorder opened it for, once");
+});
+
+test("a reply its recorder's shorter limit cut part-way through an answer ends with the recorder's notice, not the half reply", async () => {
+  const { reply } = await replyThrough(capping(256), HALF, "length");
+  assert.deepEqual(refusalOf(reply), { message: CAP_REACHED.message, notice: CAP_REACHED.notice });
+});
+
+test("a reply its recorder shortened that finished keeps its words", async () => {
+  const { reply } = await replyThrough(capping(256), { content: "All done." }, "stop");
+  assert.equal(refusalOf(reply), null);
+  assert.deepEqual([reply.text, reply.cut], ["All done.", undefined]);
+});
+
+test("a reply cut at a limit its recorder didn't shorten is cut, as ever", async () => {
+  const { reply, asked } = await replyThrough(capping(undefined), HALF, "length");
+  assert.equal(refusalOf(reply), null);
+  assert.deepEqual([reply.text, reply.cut], [HALF.content, true]);
+  assert.deepEqual(asked, [32000], "asked for the loop's own limit");
 });
 
 // What the bot says is the model's; the instructions are Mercbot's, so they are what this checks.

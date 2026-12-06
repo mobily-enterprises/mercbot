@@ -169,7 +169,14 @@ thousand at a time, and `spending.tasks(homeId, reader)` adds up the last 30 day
 
 A copy built on Mercbot may record work its own way (`mercbot.usage-recorder`, an optional capability, `UsageRecorder`
 in `types.js`). Its `open` is told the reply length a call asks for (`mostOutput`) and whether the request names one
-(`capsOutput`); answering a shorter `mostOutput` on the ticket makes the call ask the provider for no more (`meter.js`). The meter then calls its `open`, `finish`, `release`, `startComputerTime`, `renewComputerTime`,
+(`capsOutput`); answering a shorter `mostOutput` on the ticket makes the call ask the provider for no more (`meter.js`).
+When the provider's answer says that shorter limit stopped the reply (the OpenAI form's `finish_reason` `length`, the
+Anthropic form's `max_tokens`, Gemini's `MAX_TOKENS`, in a body or a stream), its `finish` is told so (`capReached:
+true`, with the call's own figures, so what it wrote is recorded as ever), and the call then ends with the refusal the
+ticket names (`whenCapReached`: `refuseWork`'s message, code and notice), as work refused before it starts does: a bot
+says the notice in place of a reply its limit cut, with no visible words yet (a model that thinks first) or only part of
+an answer. A body's call throws it once recorded; a stream ends with it. A ticket without `whenCapReached`, a call its
+own limit cut, and Mercbot's own recorder, which never shortens a call, hand the reply back as ever. The meter then calls its `open`, `finish`, `release`, `startComputerTime`, `renewComputerTime`,
 `finishComputerTime`, `startComputation`, `renewComputation` and `finishComputation` in place of Mercbot's own, and the
 meter's `spentSince` and `pausedMessage` are its (D-206: `startComputerDay`, `countComputerDay` and `computerDay` are
 gone, and a copy's recorder with only those fails every wake). Its `open`, `startComputerTime` and `startComputation`

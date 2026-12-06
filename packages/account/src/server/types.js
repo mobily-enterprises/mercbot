@@ -50,7 +50,11 @@
  * an AI call would cost a home before any call is made, as the recorder would count them (a bot's Knowledge shows it,
  * D-107). `open` is given the reply length the call asks for (`mostOutput`) and whether it names one (`capsOutput`); a
  * recorder may answer a shorter one as the ticket's `mostOutput`, and the call then asks
- * the provider for no more. A copy's own also answers what a home has spent (`spending`) and names the columns it adds to the daily
+ * the provider for no more. When the provider says that shorter limit stopped the reply, `finish` is told so
+ * (`capReached: true` with the call's figures: what it wrote is recorded as ever), and the call then ends with the
+ * refusal the ticket names in `whenCapReached` (refuseWork's `{ message, code, notice }`), as refused work does, so a
+ * bot says the notice in place of a reply with nothing in it or only part of one; a ticket without it hands the cut
+ * reply back as any other. A copy's own also answers what a home has spent (`spending`) and names the columns it adds to the daily
  * totals, archived with Mercbot's (`archivedColumns`).
  * @typedef {ReturnType<typeof import("./usage.js").createUsageRecorder> & {
  *   spending?: Spending,

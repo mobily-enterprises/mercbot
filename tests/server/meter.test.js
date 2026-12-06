@@ -233,6 +233,79 @@ test("a streamed reply is recorded once its stream ends", async () => {
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 7, output: 2 });
 });
 
+// A recorder that opened a call for a shorter reply than it asked for may say what the call ends with when that limit
+// cuts its reply (the ticket's whenCapReached): the call is recorded as it ended, told that its limit cut it, and then
+// refused, as work the recorder refuses is, whatever the reply wrote.
+const CAP_REACHED = Object.freeze({ message: "This home's work is paused.", code: "work_paused", notice: "(Paused: the reply was cut.)" });
+
+/** A recorder that keeps each call and how it ended, opening each for `mostOutput` tokens and naming CAP_REACHED. */
+function cappingCalls(mostOutput) {
+  const recorder = keptCalls();
+  return { ...recorder, open: async (call) => ({ ...(await recorder.open(call)), mostOutput, whenCapReached: CAP_REACHED }) };
+}
+
+const sendAsking = (meter, maxTokens) => meter.track({ userId: "1" }, () => createMeteredFetch({}, "together")("https://provider", {
+  method: "POST", body: JSON.stringify({ model: "m", max_tokens: maxTokens, messages: [] })
+}));
+const refusedAtCap = (error) => error.status === 402 && error.code === "work_paused" &&
+  refusalOf(error)?.notice === CAP_REACHED.notice && error.message === CAP_REACHED.message;
+const USED = Object.freeze({ prompt_tokens: 9, completion_tokens: 256 });
+
+test("a capped call its limit cut is recorded as reaching its cap, then ends with its recorder's refusal, in each form a provider says so", async () => {
+  const stops = [
+    { choices: [{ message: { content: null, reasoning_content: "Let me think" }, finish_reason: "length" }], usage: USED },
+    { content: [{ type: "thinking", thinking: "Let me" }], stop_reason: "max_tokens", usage: { input_tokens: 9, output_tokens: 256 } },
+    { candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 256 } }
+  ];
+  const recorded = { state: "done", cacheHit: 0, cacheMiss: 9, output: 256, capReached: true };
+  for (const [stop, outcome] of [[stops[0], recorded], [stops[1], recorded], [stops[2], { ...recorded, images: 0 }]]) {
+    const recorder = cappingCalls(256);
+    globalThis.fetch = async () => json(stop);
+    await assert.rejects(sendAsking(createMeter({ recorder }), 32000), refusedAtCap, JSON.stringify(stop));
+    assert.deepEqual(recorder.calls[0].outcome, outcome, "recorded before it was refused");
+  }
+});
+
+test("a capped call its limit cut with part of an answer written ends with its recorder's refusal too", async () => {
+  const recorder = cappingCalls(256);
+  globalThis.fetch = async () => json({ choices: [{ message: { content: "Here is the first half of the a" }, finish_reason: "length" }], usage: USED });
+  await assert.rejects(sendAsking(createMeter({ recorder }), 32000), refusedAtCap);
+  assert.equal(recorder.calls[0].outcome.capReached, true);
+});
+
+test("a capped call's stream its limit cut ends with its recorder's refusal once the call is recorded", async () => {
+  const recorder = cappingCalls(256);
+  const stream = [
+    "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me\"}}]}",
+    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":256}}",
+    "data: [DONE]",
+    ""
+  ].join("\n\n");
+  globalThis.fetch = async () => new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+  const response = await sendAsking(createMeter({ recorder }), 32000);
+  await assert.rejects(response.text(), refusedAtCap);
+  assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 9, output: 256, capReached: true });
+});
+
+test("a capped call that finished keeps its answer, and is recorded as it ended", async () => {
+  const recorder = cappingCalls(256);
+  const answer = { choices: [{ message: { content: "Done." }, finish_reason: "stop" }], usage: { prompt_tokens: 9, completion_tokens: 40 } };
+  globalThis.fetch = async () => json(answer);
+  const response = await sendAsking(createMeter({ recorder }), 32000);
+  assert.deepEqual(await response.json(), answer);
+  assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 9, output: 40 });
+});
+
+test("a call its own limit cut, not shortened by its recorder, keeps its answer as ever", async () => {
+  const cut = { choices: [{ message: { content: "Here is the first half of the a" }, finish_reason: "length" }], usage: USED };
+  globalThis.fetch = async () => json(cut);
+  for (const recorder of [cappingCalls(32000), cappingCalls(undefined), keptCalls()]) {
+    const response = await sendAsking(createMeter({ recorder }), 256);
+    assert.deepEqual(await response.json(), cut);
+    assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 9, output: 256 });
+  }
+});
+
 test("a computer's time and a command's computation are recorded for whom they name, else the work in progress", async () => {
   const recorded = [];
   const meter = createMeter({
