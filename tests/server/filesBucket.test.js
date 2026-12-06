@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import fs, { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -321,6 +321,19 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
   console.log(`MEASURE five minutes looked at ${JSON.stringify(looked)}`);
   assert.deepEqual(Object.keys(looked).sort(), ["3", "4", "5"], "the backstop walked every home");
   assert.ok(looked["3"] >= 40 && looked["3"] < 2 * 60, "once in those five minutes");
+});
+
+// A new server's files folder may not exist yet when it starts pushing (a fresh data folder, one moved aside): it's made
+// then, and watched, so the push sends only what changed, never all of it every tick for want of a watch.
+test("a files folder that doesn't exist yet is made and watched when the push starts, never left to a whole push every tick", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const parent = await mkdtemp(path.join(os.tmpdir(), "mercbot-bucket-new-"));
+  context.after(() => rm(parent, { recursive: true, force: true }));
+  const folder = path.join(parent, "data", "files");
+  const one = await server(context, s3, { folder });
+  one.volume.startSyncing();
+  assert.deepEqual(one.logs.filter((line) => /watch/u.test(line)), [], "no fallback for want of a watch");
+  assert.ok((await stat(folder)).isDirectory(), "the folder was made");
 });
 
 test("a file another server settled a moment ago is found at once, without waiting for the next pull", async (context) => {

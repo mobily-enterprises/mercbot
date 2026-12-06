@@ -1,4 +1,4 @@
-import { createReadStream, createWriteStream, watch } from "node:fs";
+import { createReadStream, createWriteStream, mkdirSync, watch } from "node:fs";
 import fs from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
@@ -232,6 +232,9 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   /** Watches the working copy for changes; one the system refuses, or that fails, leaves a push of all of it each tick. */
   function watchChanges() {
     try {
+      // A new server's folder may not exist yet (claimFolder makes it when the bucket is first used): made here, so the
+      // watch starts with it rather than failing and leaving a whole push every tick.
+      mkdirSync(root, { recursive: true });
       watcher = watch(root, { recursive: true, persistent: false }, (_event, name) => noted(name));
       watcher.on("error", (error) => {
         log(`Watching the files folder for changes stopped, so all of it is sent to the files bucket every ${PUSH_EVERY_MS / 1000} s: ${error?.message}`);
