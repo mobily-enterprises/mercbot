@@ -65,7 +65,9 @@ test("a linked calendar whose provider no longer answers is still listed under i
       entry(PATS, { linkedBy: "7", byYou: false, yours: false }),
       entry(BOS, { linkedBy: "9", byYou: true, yours: true })
     ] },
-    { provider: "Outlook", problem: "Outlook isn't connected", notAllowed: false }
+    { provider: "Outlook", problem: "Outlook isn't connected", notAllowed: false },
+    { provider: "CalDAV", problem: "this app may not use it", notAllowed: true },
+    { provider: "Calendar feed", problem: "this app may not use it", notAllowed: true }
   ]]);
   const onlyBo = googleLists({ account: "bo@example.com", calendars: [{ id: "bo@group", name: "Bo's", access: "owner" }] });
   const listed = await partAs(MEMBER, [["calendars", BOS], ["calendars", OLD]], onlyBo)("calendars", "available", []);
@@ -79,6 +81,7 @@ test("a linked address book says who linked it, and is still listed under its pr
   const { books, problems } = await partAs(MEMBER, [["address_books", book]], signedOut)("addressBooks", "available", []);
   assert.deepEqual([books, problems.map((problem) => [problem.provider, (problem.books || []).map((each) => [each.name, each.account, each.linked, each.count, each.status])])], [[], [
     ["Google", []],
-    ["Outlook", [["Work", "pat@work.example", "b1", null, { synced: book.synced, problem: "", contactsIn: 40, reading: false, newContacts: false, linkedBy: "7", byYou: false, yours: false }]]]
+    ["Outlook", [["Work", "pat@work.example", "b1", null, { synced: book.synced, problem: "", contactsIn: 40, reading: false, newContacts: false, linkedBy: "7", byYou: false, yours: false }]]],
+    ["CardDAV", []]
   ]]);
 });

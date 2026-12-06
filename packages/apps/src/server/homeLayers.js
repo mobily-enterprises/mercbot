@@ -1,6 +1,7 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync, linkedWhere } from "./calendarSync.js";
 import { dataOnly } from "../shared/index.js";
 import { homeIdOf } from "./callOptions.js";
+import { NO_ZONE } from "./homeZone.js";
 import { LINKED_BOOKS } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 
@@ -34,8 +35,10 @@ const said = (text) => {
  * @param {Function} dependencies.systemContext
  * @param {{ forHome: Function, address: Function }} dependencies.schedule the layers' schedule (layerSchedule.js)
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js, which seals a calendar's token
+ * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
  */
-export function createHomeLayers({ gate, registry, catalog, connected, systemContext, schedule, webhooks }) {
+export function createHomeLayers({ gate, registry, catalog, connected, systemContext, schedule, webhooks, homeZone = NO_ZONE }) {
   const system = (options) => ({ options, actor: { type: "system", id: null, name: "Layers" }, via: { kind: "layer" } });
 
   /**
@@ -76,7 +79,7 @@ export function createHomeLayers({ gate, registry, catalog, connected, systemCon
       missing: "no one is named to link it as"
     });
     const notices = { address: (_provider, calendarId) => schedule.address(homeId, calendarId), token: (calendarId) => webhooks.seal(`calendar ${calendarId}`) };
-    return createCalendarSync({ rec, ask, notices, schedule: schedule.forHome(homeId, "calendars") });
+    return createCalendarSync({ rec, ask, notices, schedule: schedule.forHome(homeId, "calendars"), zone: () => homeZone.zoneOf(ctx.options) });
   }
 
   /** The calendars of the person's connected Google and Outlook accounts, each with whether it's linked to the home. */

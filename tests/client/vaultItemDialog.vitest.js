@@ -7,12 +7,13 @@ import { rendered } from "./ssrRendered.js";
 // it, is let go once the dialog has finished closing, unless it opened again meanwhile. The dialog's frame shows its
 // body in place and lets the test end its closing animation (`after-leave`).
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
-const frame = vi.hoisted(() => ({ afterLeave: null }));
+const frame = vi.hoisted(() => ({ afterLeave: null, afterEnter: null }));
 vi.mock("../../src/components/mercbot/MercbotDialogFrame.vue", () => ({
   default: {
-    emits: ["after-leave"],
+    emits: ["after-leave", "after-enter"],
     setup: (_props, { slots, emit }) => {
       frame.afterLeave = () => emit("after-leave");
+      frame.afterEnter = () => emit("after-enter");
       return () => h("div", [slots.default?.(), slots.actions?.()]);
     }
   }
@@ -22,6 +23,8 @@ const { default: MercbotVaultItemDialog } = await import("../../src/components/m
 
 afterEach(() => {
   frame.afterLeave = null;
+  frame.afterEnter = null;
+  vi.unstubAllGlobals();
 });
 
 describe("a Vault item's dialog, Save it can't take yet", () => {
@@ -71,5 +74,41 @@ describe("a Vault item's dialog as it closes", () => {
     });
     frame.afterLeave();
     expect(setup.form.value).toBe("Purple-Llama-9");
+  });
+});
+
+// A new item's dialog starts in its first field once it has come in, so a person adding one from the keyboard types
+// straight away; one who went to another field first keeps it (Vuetify's autofocus took it later, whatever had it, so
+// what was being typed went into the first field). There's no DOM here: the page's focus is a stand-in document's, and
+// the fields are stand-ins that take it.
+describe("a Vault item's dialog as it comes in", () => {
+  const page = { activeElement: null };
+  /** A stand-in field; `inForm` if it's one of the dialog's fields. */
+  const field = (name, { inForm = true } = {}) => ({
+    name,
+    focus() { page.activeElement = this; },
+    closest: (selector) => (inForm && selector === ".mb-item__fields" ? { name: "fields" } : null)
+  });
+  /** The dialog for `kind` (changing `item` if given), come in with the focus on `focused`; where the focus is then. */
+  async function comeIn(kind, focused, item = null) {
+    const { setup } = await rendered(MercbotVaultItemDialog, { modelValue: kind, item });
+    setup.firstField = field("first field");
+    vi.stubGlobal("document", page);
+    page.activeElement = focused;
+    frame.afterEnter();
+    return page.activeElement?.name;
+  }
+
+  it("puts the focus in a new login's, secret's or card's first field", async () => {
+    for (const kind of ["login", "secret", "card"]) expect(await comeIn(kind, field("dialog's frame", { inForm: false }))).toBe("first field");
+  });
+
+  it("leaves the focus in the field the person went to before it came in", async () => {
+    expect(await comeIn("login", field("Username"))).toBe("Username");
+  });
+
+  it("leaves the focus where it is when an item is changed", async () => {
+    const item = { id: "1", kind: "login", label: "bank.example", data: { website: "bank.example", username: "ada" } };
+    expect(await comeIn("login", field("dialog's frame", { inForm: false }), item)).toBe("dialog's frame");
   });
 });

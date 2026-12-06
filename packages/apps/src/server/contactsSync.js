@@ -1,4 +1,4 @@
-import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, appliedOr, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
+import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 import { cleanValueOf } from "./validate.js";
 
@@ -285,9 +285,9 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
   }
 
   /**
-   * The address books of the home's connected Google and Outlook accounts the app may use (each account's whole contacts
-   * and each contact group in it), and, when one is linked here, how its reading stands; a provider the app can't reach is
-   * named with why, never left out quietly.
+   * The address books of the home's connected Google, Outlook and CardDAV accounts the app may use (each account's whole
+   * contacts and each contact group in it), and, when one is linked here, how its reading stands; every provider the app
+   * can't reach is named with why, one it may not use yet as such, never left out quietly.
    */
   async function available({ keeperOf = () => ({}) } = {}) {
     const linked = await everyRow(rec, "address_books", LINKED_WHERE);
@@ -305,9 +305,8 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
     for (const provider of LINKED_BOOKS) {
       const answer = await ask({ provider, account: "" }, "contacts_info", { action: "books" });
       if (!answer || answer.error) {
-        // Google and Outlook are always offered; CardDAV once a home's owner or admin allows it for the app (as CalDAV).
-        const unasked = answer?.code === NOT_ALLOWED && !ALWAYS_OFFERED.includes(provider);
-        if (!unasked) problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        // Every kind is offered, one the app may not use yet named as such (D-259, amended 2026-12-06).
+        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, books: found = [] } of answer.accounts || []) {

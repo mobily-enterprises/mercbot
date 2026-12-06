@@ -259,11 +259,11 @@ export function createScripts({
   computer,
   homeZone = createHomeZone({ resources }),
   webhooks = createAppWebhooks({ resources, systemContext, gate, env }),
-  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes: NO_OWNERS })
+  layerSchedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes: NO_OWNERS, homeZone })
 }) {
   const { apps: appRows, appScripts, appScriptRuns, appScriptRounds, auditEvents } = resources;
   const connectedApps = createScriptConnected({ resources, systemContext, connected });
-  const layers = createScriptLayers({ connectedApps, webhooks, schedule: layerSchedule });
+  const layers = createScriptLayers({ connectedApps, webhooks, schedule: layerSchedule, homeZone });
   const { whoActed, personOfRun } = createScriptPeople({ roleOf });
   const aiWork = createScriptAi({ resources, systemContext, registry, homeBots });
   const documents = createScriptDocs({ gate, homeZone });

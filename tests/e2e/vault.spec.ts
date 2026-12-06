@@ -1,4 +1,4 @@
-import { HOME, MADE_UP, expect, openShell, settingsFromPalette, test, type Page, type Route, keepShot } from "./harness";
+import { HOME, MADE_UP, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, settingsFromPalette, shell, test, type Page, type Route, keepShot } from "./harness";
 
 // Settings → Vault's Import from a CSV file and its contact form's Scan with camera and Upload a
 // photo (D-17), on the Test Preview target. The photo reader's answer is made up here (the target's stand-in
@@ -218,4 +218,260 @@ test("a card is never read from a photo, and its form says so instead of offerin
   await expect(form.getByRole("button", { name: "Scan with camera" })).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Upload a photo" })).toHaveCount(0);
   await expect(form.locator(".mb-item__note").first()).toHaveText("Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.");
+});
+
+/** The Vault's row for the item labelled `label`, in Settings → Vault. */
+const vaultRow = (page: Page, label: string) => page.locator(".mb-vault__row:not(.mb-vault__placeholder)").filter({ hasText: label });
+
+// Show (D-263): the server opens the sealed password; Copy puts it on the clipboard; a minute on, the values hide by
+// themselves (vaultReveal.js SHOWN_FOR, on the page's clock, held here and moved on past it), and a keyboard's focus on
+// a Copy that goes with them moves to the item's Show, never to the page.
+test("Show reveals a saved password from the keyboard, Copy puts it on the clipboard, and a minute later it hides with the focus on Show", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium lets a test grant a page the clipboard.");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const stamp = `e2e${Date.now()}`;
+  const site = `show-${stamp}.example`;
+  try {
+    await (await homeApi(page)).post("/vault", { kind: "login", data: { website: site, username: "pat", password: "Shown-secret-1" } });
+    await page.clock.install();
+    await openVault(page);
+    const row = vaultRow(page, site);
+    const show = row.getByRole("button", { name: `Show ${site}` });
+    const revealed = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/reveal"));
+    await show.focus();
+    await page.keyboard.press("Enter");
+    expect((await revealed).status()).toBe(200);
+    await expect(row.locator(".mb-shown__name")).toHaveText(["Password"]);
+    await expect(row.locator(".mb-shown__value")).toHaveText(["Shown-secret-1"]);
+    const hide = row.getByRole("button", { name: `Hide ${site}` });
+    await expect(hide).toBeFocused();
+    // Hide, then Change and Delete, then the shown password's Copy.
+    for (const name of [`Change ${site}`, `Delete ${site}`, "Copy password"]) {
+      await page.keyboard.press("Tab");
+      await expect(row.getByRole("button", { name })).toBeFocused();
+    }
+    await page.keyboard.press("Enter");
+    await expect(row.getByRole("button", { name: "Copy password" })).toHaveText("Copied");
+    await expect(row.getByRole("status")).toHaveText("Password copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Shown-secret-1");
+
+    await page.clock.runFor(60_000);
+    await expect(row.locator(".mb-shown")).toHaveCount(0);
+    await expect(page.getByText("Shown-secret-1")).toHaveCount(0);
+    await expect(show).toBeFocused();
+  } finally {
+    await deleteItems(page, stamp);
+  }
+});
+
+// The list's loading rows are a real row's size where the rows arrive (the first page held on its way), so nothing
+// moves when they do.
+test("Settings → Vault's loading rows are where its rows arrive, each a row's height", async ({ page }) => {
+  const stamp = `e2e${Date.now()}`;
+  let release = () => {};
+  try {
+    const api = await homeApi(page);
+    for (const n of [1, 2, 3]) await api.post("/vault", { kind: "login", data: { website: `row${n}-${stamp}.example`, username: "pat", password: `Row-secret-${n}` } });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route((url) => url.pathname === VAULT, async (route: Route) => {
+      if (route.request().method() === "GET") await held;
+      return route.fallback();
+    });
+    await openShell(page);
+    await settingsFromPalette(page, "Vault");
+    const boxes = (rows: Element[]) => rows.slice(0, 3).map((row) => {
+      const box = row.getBoundingClientRect();
+      return { top: Math.round(box.top), height: Math.round(box.height) };
+    });
+    const loading = page.getByRole("list", { name: "Loading the vault" });
+    await expect(loading).toBeVisible();
+    // Measured once Settings has finished opening (while it scales in, every box is a little smaller): two reads alike.
+    let last = "";
+    await expect.poll(async () => {
+      const now = JSON.stringify(await loading.locator(":scope > li").evaluateAll(boxes));
+      const settled = now === last;
+      last = now;
+      return settled;
+    }).toBe(true);
+    const shapes = await loading.locator(":scope > li").evaluateAll(boxes);
+    expect(shapes).toHaveLength(3);
+    release();
+    await expect(loading).toHaveCount(0);
+    const rows = page.locator(".mb-vault__row:not(.mb-vault__placeholder)");
+    await expect(rows.nth(2)).toBeVisible();
+    expect(await rows.evaluateAll(boxes), "each row where its loading row was, as tall").toEqual(shapes);
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await deleteItems(page, stamp);
+  }
+});
+
+test.describe("with the connection gone", () => {
+  // The page's calls fail with no answer here on purpose, which the API guard would count.
+  test.use({ apiGuard: false });
+
+  test("a Vault read that can't reach Mercbot says so in place with Try again, and no error dialog", async ({ page, context }) => {
+    const stamp = `e2e${Date.now()}`;
+    const site = `offline-${stamp}.example`;
+    try {
+      await (await homeApi(page)).post("/vault", { kind: "login", data: { website: site, username: "pat", password: "Offline-secret-1" } });
+      await openVault(page);
+      await expect(vaultRow(page, site)).toBeVisible();
+      await context.setOffline(true);
+      const logins = page.getByRole("tab", { name: /^Logins/u });
+      await logins.click();
+      const problem = page.getByRole("alert").filter({ hasText: "The vault didn't load." });
+      await expect(problem).toBeVisible();
+      await expect(logins).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("dialog").filter({ hasText: "Attention required" })).toHaveCount(0);
+
+      await context.setOffline(false);
+      const read = page.waitForResponse((response) => new URL(response.url()).pathname === VAULT && new URL(response.url()).searchParams.get("kind") === "login");
+      await problem.getByRole("button", { name: "Try again" }).click();
+      expect((await read).status()).toBe(200);
+      await expect(problem).toHaveCount(0);
+      await expect(vaultRow(page, site)).toBeVisible();
+    } finally {
+      await context.setOffline(false);
+      await deleteItems(page, stamp);
+    }
+  });
+});
+
+// New item → Login, filled and saved without the pointer; the focus comes back to New item as the dialog closes.
+test("a login is added from the keyboard alone, and the focus comes back to New item", async ({ page }) => {
+  const stamp = `e2e${Date.now()}`;
+  const site = `keys-${stamp}.example`;
+  try {
+    await openVault(page);
+    const newItemButton = page.getByRole("button", { name: "New item" });
+    await newItemButton.focus();
+    await page.keyboard.press("ArrowDown");
+    const login = page.locator(".v-overlay--active .v-list-item").filter({ hasText: /^Login$/u });
+    await expect(login).toBeFocused();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "New login" });
+    await expect(dialog).toBeVisible();
+    // A new login's dialog opens with the focus in its first field.
+    await expect(dialog.getByRole("textbox", { name: "Website" })).toBeFocused();
+    await page.keyboard.type(site);
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("textbox", { name: "Username or email (optional)" })).toBeFocused();
+    await page.keyboard.type("pat");
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByLabel("Password", { exact: true })).toBeFocused();
+    await page.keyboard.type("Typed-secret-1");
+    const saved = page.waitForResponse((response) => new URL(response.url()).pathname === VAULT && response.request().method() === "POST");
+    await page.keyboard.press("Enter");
+    expect((await saved).status()).toBe(200);
+    await expect(dialog).toBeHidden();
+    await expect(vaultRow(page, site)).toContainText("pat");
+    await expect(newItemButton).toBeFocused();
+  } finally {
+    await deleteItems(page, stamp);
+  }
+});
+
+/**
+ * A bot of the test's own with a Vault card in its direct chat asking for a login to `site` (vault_item, D-263), as a
+ * bot's vault_card add leaves it. The test deletes the bot (deleteBot), which takes the chat and the card with it.
+ */
+async function askingCard(page: Page, knex: ReturnType<typeof connectTestDb>, stamp: string, site: string) {
+  const bot = await makeBot(page, `Keeper ${stamp}`);
+  const { workspace_id: homeId } = await knex("conversations").where({ id: bot.chatId }).first("workspace_id");
+  const messageId = await seedMessage(knex, { homeId, chatId: bot.chatId, kind: "vault_item", botId: bot.id, body: { kind: "login", label: "Shop login", site, status: "asking" } });
+  return { bot, messageId };
+}
+
+// A bot's card asking for a login: Add opens the form on its website; a double press of Save adds it once, through the
+// chat; the card then shows the item, with no Add.
+test("a Vault card asking for a login is added once from its Add, however fast Save is pressed twice, and then shows the item", async ({ page }) => {
+  const stamp = `e2e${Date.now()}`;
+  const site = `card-${stamp}.example`;
+  const knex = connectTestDb();
+  let botId = "";
+  try {
+    const { bot, messageId } = await askingCard(page, knex, stamp, site);
+    botId = bot.id;
+    const adds: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/vault-cards/${messageId}`)) adds.push(request.url());
+    });
+    await openShell(page, `?chat=${bot.chatId}`);
+    const asking = shell.chat(page).getByRole("region", { name: "Vault: Shop login" });
+    await expect(asking.locator(".mb-vault-card__detail")).toHaveText(`Login to add to the vault · ${site}`);
+    await asking.getByRole("button", { name: "Add", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New login" });
+    await expect(dialog.getByRole("textbox", { name: "Website" })).toHaveValue(site);
+    await dialog.getByRole("textbox", { name: "Username or email (optional)" }).fill("pat");
+    await dialog.getByLabel("Password", { exact: true }).fill("Card-secret-1");
+    await dialog.getByRole("button", { name: "Save login" }).dblclick();
+    await expect(dialog).toBeHidden();
+
+    const shown = shell.chat(page).getByRole("region", { name: `Vault: ${site}` });
+    await expect(shown.locator(".mb-vault-card__detail")).toHaveText(`${site} · pat`);
+    await expect(shown.getByRole("button", { name: "Show", exact: true })).toBeVisible();
+    await expect(shown.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
+    expect(adds).toHaveLength(1);
+    const card = await knex("messages").where({ id: messageId }).first("body");
+    expect([card.body.status, card.body.label]).toEqual(["added", site]);
+    const { items } = await (await homeApi(page)).get(`/vault?q=${stamp}`);
+    expect(items.map((item: { label: string }) => item.label)).toEqual([site]);
+  } finally {
+    if (botId) await deleteBot(page, botId);
+    await deleteItems(page, stamp);
+    await knex.destroy();
+  }
+});
+
+// Two tabs: the card's Add dialog is open here while another tab adds the item. The dialog stays an Add (it never turns
+// into a Change of the other's item), its Save is refused in the server's words, and what was typed stays.
+test("a Vault card's Add dialog stays an Add while another tab adds the item, and its Save is refused keeping what was typed", async ({ page }) => {
+  const stamp = `e2e${Date.now()}`;
+  const site = `twotabs-${stamp}.example`;
+  const knex = connectTestDb();
+  let botId = "";
+  try {
+    const { bot, messageId } = await askingCard(page, knex, stamp, site);
+    botId = bot.id;
+    const api = await homeApi(page);
+    await openShell(page, `?chat=${bot.chatId}`);
+    // The card by its frame, not its name: its name changes to the item's once the other tab has added it.
+    const card = shell.chat(page).locator(".mb-vault-card");
+    await card.getByRole("button", { name: "Add", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "New login" });
+    const username = dialog.getByRole("textbox", { name: "Username or email (optional)" });
+    const password = dialog.getByLabel("Password", { exact: true });
+    await username.fill("pat");
+    await password.fill("Card-secret-1");
+
+    // The other tab adds it: the chat's news reaches this page, whose card now names the item.
+    await api.post(`/chats/${bot.chatId}/vault-cards/${messageId}`, { data: { website: site, username: "sam", password: "Other-tab-1" } });
+    await expect(card).toHaveAttribute("aria-label", `Vault: ${site}`);
+    await expect(dialog).toBeVisible();
+
+    const path = `/api${HOME}/chats/${bot.chatId}/vault-cards/${messageId}`;
+    expectRefusal(`409 POST ${path}`);
+    const refused = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === path);
+    await dialog.getByRole("button", { name: "Save login" }).click();
+    expect((await refused).status()).toBe(409);
+    await expect(dialog.getByRole("alert")).toHaveText("That card has already been dealt with.");
+    await expect(dialog).toBeVisible();
+    await expect(username).toHaveValue("pat");
+    await expect(password).toHaveValue("Card-secret-1");
+
+    // The other tab's item is as it added it.
+    const { items } = await api.get(`/vault?q=${stamp}`);
+    expect(items.map((item: { label: string, data: { username: string } }) => [item.label, item.data.username])).toEqual([[site, "sam"]]);
+    expect((await api.post(`/vault/${items[0].id}/reveal`)).values.password).toBe("Other-tab-1");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  } finally {
+    if (botId) await deleteBot(page, botId);
+    await deleteItems(page, stamp);
+    await knex.destroy();
+  }
 });

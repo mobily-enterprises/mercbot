@@ -3,7 +3,7 @@ import test, { after } from "node:test";
 import { createBotLibrary } from "../../packages/bots/src/server/botLibrary.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
-import { queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
@@ -290,6 +290,31 @@ test("a card rewritten in every chat of its bot answers each card the person rea
   // Every card changed; Ben reads the Kitchen's and his direct chat's, not Anna's private one's.
   assert.deepEqual((await knex("messages").whereIn("id", [inKitchen, inSecret, inBens]).orderBy("id")).map((row) => row.body.published), [false, false, false]);
   assert.deepEqual(answered.map((message) => [message.id, message.chatId]), [[inKitchen, String(kitchenChat.id)], [inBens, String(bens.id)]]);
+});
+
+test("rewriting a card reads its bot's cards with that slug alone, through ix_messages_bot_card_slug, beside 900 other template cards", async (context) => {
+  const { kit, homeId, as, bot, chef, kitchenChat, secret, bens, made } = await kitchen(context);
+  const card = (slug) => ["template", { slug, title: slug }];
+  await made(kitchenChat, [card("weekly-plan")]);
+  await made(secret, [card("weekly-plan")]);
+  await made(bens, [card("weekly-plan")]);
+  /** The reads rewriteCards sends that choose its cards by slug, with their plans. */
+  const slugReads = async () => (await plansDuring(knex, () => kit.records.messages.rewriteCards(
+    { botId: chef, kind: "template", slug: "weekly-plan", homeId }, { merge: { published: false } }, as("ben")
+  ))).filter((plan) => /->> 'slug'/u.test(plan.sql));
+  const few = await slugReads();
+  // Chef's other templates in every chat, and another bot's with the same slug.
+  await made(kitchenChat, Array.from({ length: 300 }, (_, index) => card(`kitchen-${index}`)));
+  await made(bens, Array.from({ length: 300 }, (_, index) => card(`bens-${index}`)));
+  await made(kitchenChat, Array.from({ length: 300 }, () => card("weekly-plan")), await bot("Baker"));
+  const many = await slugReads();
+  assert.equal(many.length, 1, "one read chooses the cards");
+  // The same rows read beside 900 other template cards as beside none: the 3 matching cards, through the index.
+  const read = (plan) => ({ indexes: [...plan.indexes], rowsRead: plan.rowsRead });
+  assert.deepEqual([read(few[0]), read(many[0])], [
+    { indexes: ["ix_messages_bot_card_slug"], rowsRead: 3 },
+    { indexes: ["ix_messages_bot_card_slug"], rowsRead: 3 }
+  ]);
 });
 
 test("in an archived chat, a Library entry is neither pinned nor deleted, and nothing changes", async (context) => {

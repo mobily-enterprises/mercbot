@@ -1,6 +1,7 @@
 import { CALENDAR_PROVIDERS, LINKED, calendarWords, capitalised, createCalendarSync } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, LINKED_BOOKS, bookWords, createContactsSync, sourceWords } from "./contactsSync.js";
 import { homeIdOf } from "./callOptions.js";
+import { NO_ZONE } from "./homeZone.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 import { layerTableOf } from "./tableCatalog.js";
 import { GateError, cleanRecord } from "./validate.js";
@@ -55,8 +56,10 @@ const takesNewEvents = (tables) => takesNew(tables, "calendars", "new_events");
  * @param {(reason: string) => { forWorkspace: Function }} dependencies.systemContext
  * @param {() => { forHome: Function }} dependencies.schedule the layers' schedule (layerSchedule.js), read at call time:
  *   it is made after the gate it keeps
+ * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
  */
-export function withLayerWrites(gate, { registry, connected, systemContext, schedule }) {
+export function withLayerWrites(gate, { registry, connected, systemContext, schedule, homeZone = NO_ZONE }) {
   /** The home's table by id or key, and the home's tables. */
   async function tableOf(ctx, idOrKey) {
     const tables = await registry.loadTables(ctx.options);
@@ -109,7 +112,8 @@ export function withLayerWrites(gate, { registry, connected, systemContext, sche
     rec: recordsOf(ctx, tables),
     ask: askFor(ctx, CALENDAR_PROVIDERS, "calendar"),
     notices: null,
-    schedule: schedule().forHome(homeIdOf(ctx.options), "calendars")
+    schedule: schedule().forHome(homeIdOf(ctx.options), "calendars"),
+    zone: () => homeZone.zoneOf(ctx.options)
   });
   /** The contacts layer for a call: changing and removing contacts. */
   const contactsLayer = (ctx, tables) => createContactsSync({

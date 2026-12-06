@@ -136,13 +136,20 @@
  * locked key, so a key keeps opening with the keeper that locked it until the upkeep moves it. A keeper whose own key
  * is rotated keeps opening locks made under its older versions; `currentPrefix` is how its newest locks start, and
  * `relock` locks a key again under the newest version without handing it out (the upkeep does this to every lock that
- * doesn't start with the prefix). A failure throws.
+ * doesn't start with the prefix). A failure throws; a failure of the keeper itself rather than of one key (unreachable,
+ * timed out) is marked `error.unreachable = true`, and stops the upkeep until its next hour instead of being tried for
+ * every key. A keeper may also take many keys in one call (`lockMany`, `unlockMany`, `relockMany`, optional): the
+ * upkeep then asks once per batch of keys instead of once per key. Each answers in the order it was given, an Error in
+ * the place of a key it couldn't do; a call that throws is the keeper's own failure.
  * @typedef {{
  *   name: string,
  *   lock: (homeId: string, key: Buffer) => Promise<string>,
  *   unlock: (homeId: string, locked: string) => Promise<Buffer>,
  *   currentPrefix: () => Promise<string>,
- *   relock: (homeId: string, locked: string) => Promise<string>
+ *   relock: (homeId: string, locked: string) => Promise<string>,
+ *   lockMany?: (entries: Array<{ homeId: string, key: Buffer }>) => Promise<Array<string | Error>>,
+ *   unlockMany?: (entries: Array<{ homeId: string, locked: string }>) => Promise<Array<Buffer | Error>>,
+ *   relockMany?: (entries: Array<{ homeId: string, locked: string }>) => Promise<Array<string | Error>>
  * }} VaultKeeper
  */
 

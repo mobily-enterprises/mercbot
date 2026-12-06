@@ -218,6 +218,51 @@ test("on a phone the sign-in takes the tab and comes back to the app, connected"
   }
 });
 
+// The person closes the sign-in window once it has gone to Google, before Google answers: the account stays the
+// home's, waiting, as the server left it when the sign-in started (sign_in_state "started"), and its line's one control
+// starts it again (Reconnect). Google's page is cut off here, so the stand-in's sign-in, which answers at once, never
+// ends it.
+test("a sign-in window closed before it's done leaves the account needing sign-in, with its one control to start again", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const knex = connectTestDb();
+  const aside = await asideDrive(knex);
+  try {
+    await openShell(page);
+    const mercbot = new URL(page.url()).origin;
+    let reachedGoogle = () => {};
+    const atGoogle = new Promise<void>((resolve) => {
+      reachedGoogle = resolve;
+    });
+    await page.context().route((url) => url.origin !== mercbot && url.pathname === "/authorize", (route) => {
+      reachedGoogle();
+      return route.abort();
+    });
+    const modal = await openDrive(page);
+    await modal.locator(".mb-detail__head").getByRole("button", { name: "Add to this home", exact: true }).click();
+    const opened = page.context().waitForEvent("page");
+    await modal.locator(".mb-add-account").getByRole("button", { name: "Sign in with Google" }).click();
+    const signIn = await opened;
+    await atGoogle;
+    await signIn.close();
+
+    // Back in Connect apps, read again as the person finds it.
+    await page.keyboard.press("Escape");
+    await openDrive(page);
+    const line = modal.getByTestId("account-line");
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("Needs sign-in");
+    await expect.poll(() => signInControls(modal)).toEqual([1, 0]);
+    await expect(line.getByRole("button", { name: "Reconnect" })).toBeVisible();
+    const row = await knex("plugin_accounts").where({ workspace_id: aside.homeId, plugin_id: APP }).first("status", "sign_in_state");
+    expect([row.status, row.sign_in_state]).toEqual(["needs-auth", "started"]);
+    expect(page.context().pages().length, "no sign-in window stays open").toBe(1);
+  } finally {
+    await page.context().unrouteAll({ behavior: "ignoreErrors" });
+    await aside.restore();
+    await knex.destroy();
+  }
+});
+
 test("the page a sign-in ends on: Try again from where it began, else Close, which says to close the tab when it can't", async ({ page }, info) => {
   // A sign-in link that ran out ends on the page that says it didn't connect.
   const ended = "/api/connections/callback?state=ran-out&code=late";

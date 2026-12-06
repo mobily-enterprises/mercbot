@@ -83,6 +83,18 @@ describe("Settings → Vault", () => {
     expect(text).not.toContain("Nothing saved yet");
   });
 
+  // A row is as tall as its icon buttons (Vuetify's small ones, 40px), taller than its two lines: a loading row holds a
+  // button of that size, so it's a real row's height and the list doesn't move when it arrives.
+  it("holds in each loading row a button the size of a real row's, which no one reaches", async () => {
+    const sizing = (html) => [...html.matchAll(/<span class="mb-vault__actions">(?:<!--[^>]*-->)*<(\w+) [^>]*class="v-btn ([^"]*)"([^>]*)>/gu)]
+      .map(([, tag, classes, rest]) => ({ tag, size: classes.split(" ").filter((name) => /^v-btn--(icon|size-|density-)/u.test(name)), disabled: /\sdisabled/u.test(rest) }));
+    const loading = sizing((await place(MercbotSettingsVault, {}, (setup) => { setup.load(); })).html);
+    api.vault = async () => VAULT;
+    const [real] = sizing((await place(MercbotSettingsVault, { manages: true }, (setup) => setup.load())).html);
+    expect(real.size).toEqual(["v-btn--icon", "v-btn--density-default", "v-btn--size-small"]);
+    expect(loading).toEqual(Array(3).fill({ tag: "span", size: real.size, disabled: true }));
+  });
+
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
     const { html, text, failures } = await failed(MercbotSettingsVault, "vault", OFFLINE);
     expect(html).toMatch(PLACE_ALERT);

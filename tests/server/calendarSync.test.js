@@ -352,8 +352,19 @@ test("the calendars a home's accounts have come with their colour, whether each 
       { provider: "Google", account: "pat@example.com", id: "pat@example.com", name: "Pat", colour: "#9fe1e7", primary: true, writable: true, linked: mine.id, status },
       { provider: "Google", account: "pat@example.com", id: "hol@group", name: "Holidays", colour: "", primary: false, writable: false, linked: null, status: null }
     ],
-    // Google and Outlook are always offered, so a refusal of either is named; CalDAV only once the app may use it.
-    problems: [{ provider: "Outlook", problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab", notAllowed: true }]
+    // Every kind of calendar is offered, so each one the app may not use yet is named.
+    problems: ["Outlook", "CalDAV", "Calendar feed"].map((provider) => ({ provider, problem: "This app may not use Outlook: the home's owners allow it in the app's Logic tab", notAllowed: true }))
+  });
+});
+
+// The quality pass (2026-12-06): a fresh Calendar app said only Google and Outlook weren't allowed yet, while its Month
+// and the help say CalDAV calendars and feeds link too.
+test("a picker the app may use no calendar from names every kind of calendar as not allowed yet: Google, Outlook, CalDAV and calendar feeds", async () => {
+  const { rec } = home();
+  const ask = async (calendar) => ({ error: `this app may not use ${calendar.provider}.`, code: "apps_connected_not_allowed" });
+  assert.deepEqual(await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available(), {
+    calendars: [],
+    problems: ["Google", "Outlook", "CalDAV", "Calendar feed"].map((provider) => ({ provider, problem: `this app may not use ${provider}`, notAllowed: true }))
   });
 });
 

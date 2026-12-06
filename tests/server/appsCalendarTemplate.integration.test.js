@@ -85,17 +85,26 @@ test("the Calendar app links the home's calendars and changes a linked event in 
   const { app, errors } = await home.apps.installTemplate(ctx, "calendar");
   assert.deepEqual(errors, []);
   await apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
-  // An owner lets the app use the home's Google Calendar and Outlook, in its Logic tab (D-136).
   const owner = home.browser({ member: { userId: home.userId, workspace: home.workspace } });
-  const allowed = await owner("PUT", `/api/w/${home.workspace.slug}/apps/${app.slug}/connected-access`, { apps: ["google-calendar", "outlook"] });
-  assert.deepEqual([allowed.status, allowed.body], [200, { allowed: ["google-calendar", "outlook"] }]);
-  const appId = (await apps.find(app.slug, home.options)).id;
   // The Calendars screen's ready-made part, as the person's page asks it.
   const part = async (op, input = {}) => {
     const answer = await owner("POST", `/api/w/${home.workspace.slug}/apps/${app.slug}/calendars`, { screen: "calendars", path: "content/0", op, input });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     return answer.body;
   };
+  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected apps in the app's Logic tab`, notAllowed: true });
+
+  await context.test("a fresh Calendar app's Calendars part names every kind of calendar it may link, each not allowed yet: Google, Outlook, CalDAV and feeds", async () => {
+    assert.deepEqual(await part("available"), {
+      calendars: [],
+      problems: [notAllowed("Google", "google-calendar"), notAllowed("Outlook", "outlook"), notAllowed("CalDAV", "caldav"), notAllowed("Calendar feed", "ics-feed")]
+    });
+  });
+
+  // An owner lets the app use the home's Google Calendar and Outlook, in its Logic tab (D-136).
+  const allowed = await owner("PUT", `/api/w/${home.workspace.slug}/apps/${app.slug}/connected-access`, { apps: ["google-calendar", "outlook"] });
+  assert.deepEqual([allowed.status, allowed.body], [200, { allowed: ["google-calendar", "outlook"] }]);
+  const appId = (await apps.find(app.slug, home.options)).id;
   const press = async (script, input) => {
     stand.calls.length = 0;
     const out = { confirms: [] };
@@ -130,7 +139,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
       ["Google", "pat@example.com", "family@group", "Family", "#9fe1e7", null],
       ["Outlook", "pat@work.example", "cal-1", "Work", "#e74856", null]
     ]);
-    assert.deepEqual(shown.problems, []);
+    assert.deepEqual(shown.problems, [notAllowed("CalDAV", "caldav"), notAllowed("Calendar feed", "ics-feed")]);
   });
 
   let family = null;

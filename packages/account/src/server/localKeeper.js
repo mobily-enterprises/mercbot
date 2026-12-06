@@ -40,11 +40,29 @@ export function createLocalKeeper(env) {
     return locked;
   }
 
+  /** Each key's answer in order, an Error in the place of one it can't do (types.js VaultKeeper). */
+  const each = (entries, work) => Promise.all(entries.map((entry) => work(entry).catch((error) => error)));
+
+  async function lockMany(entries) {
+    return each(entries, ({ homeId, key }) => lock(homeId, key));
+  }
+
+  async function unlockMany(entries) {
+    return each(entries, ({ homeId, locked }) => unlock(homeId, locked));
+  }
+
+  async function relockMany(entries) {
+    return each(entries, ({ homeId, locked }) => relock(homeId, locked));
+  }
+
   return Object.freeze({
     name: "local",
     lock,
     unlock,
     currentPrefix,
-    relock
+    relock,
+    lockMany,
+    unlockMany,
+    relockMany
   });
 }

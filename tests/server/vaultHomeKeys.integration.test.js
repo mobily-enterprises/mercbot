@@ -10,7 +10,8 @@ import { savedLogin } from "../../packages/bots/src/server/vaultLogins.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { plansDuring } from "../support/queryCount.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
+import { plansDuring, queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Each home's own Vault key (D-264): made once, the first time the home seals a value, and stored only locked by the key
@@ -23,11 +24,13 @@ const MANAGES = ["workspace.settings.update"];
 /**
  * A keeper of its own, as a copy's would be: AES-GCM under its own key, the home bound in, each locked key naming the
  * version of the keeper's key that locked it (`<name>:v<n>:`). `rotate()` makes a new version and keeps the old ones,
- * as a key service does. It counts its calls.
+ * as a key service does. It counts its calls. With `batches`, it also locks, unlocks and locks again many keys in one
+ * call, each answer in order (an Error for a key it can't do). Once `timesOut` is set, each call about a key waits the
+ * 10 seconds a key service's client waits, then fails as the keeper's own failure (`unreachable`).
  */
-function standInKeeper(name, { fail = false } = {}) {
+function standInKeeper(name, { fail = false, batches = false } = {}) {
   const versions = [randomBytes(32)];
-  const calls = { lock: 0, unlock: 0, relock: 0 };
+  const calls = { lock: 0, unlock: 0, relock: 0, lockMany: 0, unlockMany: 0, relockMany: 0 };
   const prefix = (version) => `${name}:v${version}:`;
   function seal(homeId, key) {
     const version = versions.length;
@@ -45,9 +48,21 @@ function standInKeeper(name, { fail = false } = {}) {
     decipher.setAuthTag(bytes.subarray(12, 28));
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
   }
-  return {
+  const timedOut = () => new Promise((_resolve, reject) => {
+    setTimeout(() => reject(Object.assign(new Error("no answer in 10 s"), { unreachable: true })), 10_000);
+  });
+  const each = (entries, work) => entries.map((entry) => {
+    try {
+      return work(entry);
+    } catch (error) {
+      return error;
+    }
+  });
+  const keeper = {
     name,
     calls,
+    timesOut: false,
+    open,
     rotate() {
       versions.push(randomBytes(32));
     },
@@ -56,19 +71,39 @@ function standInKeeper(name, { fail = false } = {}) {
     },
     async lock(homeId, key) {
       calls.lock += 1;
+      if (keeper.timesOut) return timedOut();
       if (fail) throw new Error("connection refused");
       return seal(homeId, key);
     },
     async unlock(homeId, locked) {
       calls.unlock += 1;
+      if (keeper.timesOut) return timedOut();
       if (fail) throw new Error("connection refused");
       return open(homeId, locked);
     },
     async relock(homeId, locked) {
       calls.relock += 1;
+      if (keeper.timesOut) return timedOut();
       return seal(homeId, open(homeId, locked));
     }
   };
+  if (batches) {
+    Object.assign(keeper, {
+      async lockMany(entries) {
+        calls.lockMany += 1;
+        return each(entries, ({ homeId, key }) => seal(homeId, key));
+      },
+      async unlockMany(entries) {
+        calls.unlockMany += 1;
+        return each(entries, ({ homeId, locked }) => open(homeId, locked));
+      },
+      async relockMany(entries) {
+        calls.relockMany += 1;
+        return each(entries, ({ homeId, locked }) => seal(homeId, open(homeId, locked)));
+      }
+    });
+  }
+  return keeper;
 }
 
 /** A home of its own with its owner, the account's handles, and a way to build its Vault keys and service. */
@@ -88,8 +123,9 @@ async function setup(context) {
   const { resources, systemContext } = features["mercbot.account"];
   const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
   const homeId = String(home.id);
-  const build = (keeper = null) => {
-    const vaultKeys = createVaultKeys({ resources, keeper, localKeeper: createLocalKeeper(env), env, systemContext });
+  // `server` is one web server's own: its `now` and its name in a claim.
+  const build = (keeper = null, server = {}) => {
+    const vaultKeys = createVaultKeys({ resources, keeper, localKeeper: createLocalKeeper(env), env, systemContext, ...server });
     return { vaultKeys, account: createAccountService({ resources, env, copyRunners: null, vaultKeys }) };
   };
   return { knex, cleanup, env, homeId, build, owner: memberOptions({ userId: String(owner.id), homeId, role: "owner", permissions: MANAGES }) };
@@ -484,4 +520,149 @@ test("the values kept out of a bot's reply read its home's logins and secrets al
   assert.deepEqual([few.values, few.statements], [["Purple-Llama-9", "Secret-1"], 1]);
   assert.deepEqual([many.values, many.statements], [few.values, 1]);
   assert.ok(many.rows <= few.rows, `${many.rows} rows read at 2,000 others, ${few.rows} at 20`);
+});
+
+/**
+ * `count` more homes, each with a home key of its own that `keeper` locked (its current version); answers each home's
+ * key by its id. Gone with the test.
+ */
+async function homesLockedBy(knex, cleanup, homeId, count, keeper) {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const ownerId = (await knex("workspaces").where({ id: homeId }).first("owner_user_id")).owner_user_id;
+  const { rows } = await knex.raw(
+    "insert into workspaces (slug, name, owner_user_id, is_personal) select ? || g, ? || g, ?, false from generate_series(1, ?) g returning id",
+    [`vhk-l-${stamp}-`, `Locked ${stamp} `, ownerId, count]
+  );
+  cleanup.after(() => knex("workspaces").where("slug", "like", `vhk-l-${stamp}-%`).del());
+  const keys = new Map(rows.map((row) => [String(row.id), randomBytes(32)]));
+  const lock = keeper.lock.bind(keeper);
+  const before = { ...keeper.calls };
+  const locked = [];
+  for (const [id, key] of keys) locked.push({ workspace_id: id, keeper: keeper.name, locked_key: await lock(id, key) });
+  if (keeper.calls) Object.assign(keeper.calls, before);
+  await knex("vault_home_keys").insert(locked);
+  return keys;
+}
+
+/**
+ * Whether a run, once the moved clock has passed its keeper's first 10-second wait, "settled" or "asked again" (began
+ * another wait) first.
+ */
+async function afterFirstTimeout(clock, run) {
+  let settled = false;
+  run.then(() => (settled = true), () => (settled = true));
+  await clock.passTimeout(10_000);
+  while (!settled && !clock.timeouts()) await new Promise((resolve) => setImmediate(resolve));
+  return settled ? "settled" : "asked again";
+}
+
+const KEEPER_DOWN = "The vault's key keeper isn't reachable (no answer in 10 s); the upkeep stops here and tries again next time.";
+const KEY_WRITES = /\bupdate\s+"vault_home_keys"/iu;
+
+test("a keeper that doesn't answer stops the move to it at its first call, said once, and the next upkeep tries again", async (context) => {
+  const { knex, cleanup, env, homeId, build } = await setup(context);
+  await homesLockedBy(knex, cleanup, homeId, 10, createLocalKeeper(env));
+  const clock = moduleClock(context, "vaultHomeKeys.integration.test.js");
+  const keeper = standInKeeper("copy");
+  keeper.timesOut = true;
+  const logged = caughtWarnings(context);
+  const { vaultKeys } = build(keeper);
+  const run = vaultKeys.rewrap();
+  assert.equal(await afterFirstTimeout(clock, run), "settled");
+  assert.equal(await run, 0);
+  assert.deepEqual([keeper.calls.lock, keeper.calls.unlock], [1, 0]);
+  assert.deepEqual(logged, [KEEPER_DOWN]);
+  assert.equal(await knex("vault_home_keys").where({ keeper: "copy" }).count("* as n").first().then((row) => Number(row.n)), 0);
+  keeper.timesOut = false;
+  assert.equal(await vaultKeys.rewrap(), 10);
+});
+
+test("a keeper that doesn't answer stops locking keys again at its first call, said once, and the next upkeep tries again", async (context) => {
+  const { knex, cleanup, homeId, build } = await setup(context);
+  const keeper = standInKeeper("copy");
+  await homesLockedBy(knex, cleanup, homeId, 10, keeper);
+  keeper.rotate();
+  const clock = moduleClock(context, "vaultHomeKeys.integration.test.js");
+  keeper.timesOut = true;
+  const logged = caughtWarnings(context);
+  const { vaultKeys } = build(keeper);
+  const run = vaultKeys.relock();
+  assert.equal(await afterFirstTimeout(clock, run), "settled");
+  assert.equal(await run, 0);
+  assert.equal(keeper.calls.relock, 1);
+  assert.deepEqual(logged, [KEEPER_DOWN]);
+  keeper.timesOut = false;
+  assert.equal(await vaultKeys.relock(), 10);
+});
+
+test("moving keys to the keeper in use writes each batch of 100 in one statement: 1 at 10 homes, 3 at 300", async (context) => {
+  const { knex, cleanup, env, homeId, build } = await setup(context);
+  const local = createLocalKeeper(env);
+  const keeper = standInKeeper("copy");
+  const moved = async (count) => {
+    await homesLockedBy(knex, cleanup, homeId, count, local);
+    const { vaultKeys } = build(keeper);
+    return queriesAndAnswer(knex, () => vaultKeys.rewrap(), { matching: KEY_WRITES });
+  };
+  assert.deepEqual(await moved(10), { answer: 10, queries: 1 });
+  assert.deepEqual(await moved(300), { answer: 300, queries: 3 });
+});
+
+test("locking keys again under the keeper's newest version writes each batch of 100 in one statement: 1 at 10 homes, 3 at 300", async (context) => {
+  const { knex, cleanup, homeId, build } = await setup(context);
+  const keeper = standInKeeper("copy");
+  const relocked = async (count) => {
+    await homesLockedBy(knex, cleanup, homeId, count, keeper);
+    keeper.rotate();
+    const { vaultKeys } = build(keeper);
+    return queriesAndAnswer(knex, () => vaultKeys.relock(), { matching: KEY_WRITES });
+  };
+  assert.deepEqual(await relocked(10), { answer: 10, queries: 1 });
+  assert.deepEqual(await relocked(290), { answer: 300, queries: 3 });
+});
+
+test("a keeper with batch calls is asked once per 100 keys to move or lock again, at 10 homes as at 300, and every key opens", async (context) => {
+  const { knex, cleanup, env, homeId, build } = await setup(context);
+  const local = createLocalKeeper(env);
+  const keeper = standInKeeper("copy", { batches: true });
+  const keys = new Map();
+  const asked = async (count) => {
+    for (const [id, key] of await homesLockedBy(knex, cleanup, homeId, count, local)) keys.set(id, key);
+    const start = { ...keeper.calls };
+    const { vaultKeys } = build(keeper);
+    const moved = await vaultKeys.rewrap();
+    keeper.rotate();
+    const relocked = await vaultKeys.relock();
+    const calls = Object.fromEntries(Object.entries(keeper.calls).map(([call, n]) => [call, n - start[call]]));
+    return { moved, relocked, calls };
+  };
+  assert.deepEqual(await asked(10), {
+    moved: 10, relocked: 10, calls: { lock: 0, unlock: 0, relock: 0, lockMany: 1, unlockMany: 1, relockMany: 1 }
+  });
+  assert.deepEqual(await asked(290), {
+    moved: 290, relocked: 300, calls: { lock: 0, unlock: 0, relock: 0, lockMany: 3, unlockMany: 3, relockMany: 3 }
+  });
+  const stored = await knex("vault_home_keys").whereIn("workspace_id", [...keys.keys()]).select("workspace_id", "keeper", "locked_key");
+  const opening = stored.filter((row) => row.keeper === "copy" && keeper.open(String(row.workspace_id), row.locked_key).equals(keys.get(String(row.workspace_id))));
+  assert.equal(opening.length, 300);
+});
+
+test("two web servers' upkeeps in one hour: one locks the keys again, the other skips, and the next hour runs once more", async (context) => {
+  const { knex, cleanup, homeId, build } = await setup(context);
+  cleanup.after(() => knex("usage_jobs").where({ job: "vault-keys" }).del());
+  const keeper = standInKeeper("copy");
+  await homesLockedBy(knex, cleanup, homeId, 10, keeper);
+  keeper.rotate();
+  let at = Date.parse("2026-12-06T13:10:00Z");
+  const now = () => at;
+  const servers = [build(keeper, { now, server: "web-1" }).vaultKeys, build(keeper, { now, server: "web-2" }).vaultKeys];
+  const upkeeps = async () => (await Promise.all(servers.map((server) => server.upkeep()))).map((run) => (run ? `relocked ${run.relocked}` : "skipped")).sort();
+  assert.deepEqual(await upkeeps(), ["relocked 10", "skipped"]);
+  assert.equal(keeper.calls.relock, 10);
+  at = Date.parse("2026-12-06T13:50:00Z");
+  assert.deepEqual(await upkeeps(), ["skipped", "skipped"]);
+  at = Date.parse("2026-12-06T14:10:00Z");
+  keeper.rotate();
+  assert.deepEqual(await upkeeps(), ["relocked 10", "skipped"]);
+  assert.equal(keeper.calls.relock, 20);
 });

@@ -78,6 +78,15 @@ const valid = computed(() => Boolean(kind.value) && !vaultProblem(kind.value, ch
 // Why Save can't be taken yet, in the rules the server checks, once something has been typed: never a disabled Save alone.
 const missing = computed(() => (kind.value && JSON.stringify(form.value) !== opened.value ? vaultProblem(kind.value, checked.value)?.message || "" : ""));
 
+// A new login, secret or card starts in its first field, once the dialog has come in (Vuetify's dialog then leaves the
+// focus where it is): unless the person has already gone to a field, which keeps it. Vuetify's own autofocus focuses
+// later, whatever has the focus by then, so what was being typed in another field went into the first.
+const firstField = ref(null);
+function focusFirstField() {
+  if (editing.value || document.activeElement?.closest(".mb-item__fields")) return;
+  firstField.value?.focus();
+}
+
 // Once it has finished closing (unless it opened again meanwhile), what was typed, a password among it, is let go: it's
 // kept until then so the closing dialog looks as it did.
 function closed() {
@@ -123,11 +132,12 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
     :opacity="0.5"
     @close="kind = ''"
     @submit="save"
+    @after-enter="focusFirstField"
     @after-leave="closed"
   >
     <div class="mb-item__fields">
       <template v-if="shownKind === 'login'">
-        <v-text-field v-model="form.website" label="Website" placeholder="example.com" persistent-placeholder prepend-inner-icon="$key" required variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field ref="firstField" v-model="form.website" label="Website" placeholder="example.com" persistent-placeholder prepend-inner-icon="$key" required variant="outlined" density="comfortable" hide-details="auto" />
         <v-text-field v-model="form.username" label="Username or email (optional)" variant="outlined" density="comfortable" hide-details="auto" />
         <v-text-field v-model="form.password" label="Password" type="password" autocomplete="new-password" :placeholder="keptHint" :persistent-placeholder="editing" :required="!editing" variant="outlined" density="comfortable" hide-details="auto" />
         <v-textarea v-model="form.notes" label="Notes (optional)" rows="2" auto-grow :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
@@ -135,7 +145,7 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
       </template>
 
       <template v-else-if="shownKind === 'secret'">
-        <v-text-field v-model="form.name" label="Name" placeholder="Office Wi-Fi" persistent-placeholder required variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field ref="firstField" v-model="form.name" label="Name" placeholder="Office Wi-Fi" persistent-placeholder required variant="outlined" density="comfortable" hide-details="auto" />
         <v-text-field v-model="form.value" label="Value" :type="showHidden ? 'text' : 'password'" autocomplete="off" :placeholder="keptHint" :persistent-placeholder="editing" :required="!editing" variant="outlined" density="comfortable" hide-details="auto">
           <template #append-inner>
             <MercbotIconButton :icon="showHidden ? '$visibilityOff' : '$visibility'" :label="showHidden ? 'Hide the value' : 'Show the value'" tone="bare" size="small" @click="showHidden = !showHidden" />
@@ -147,7 +157,7 @@ const keptHint = computed(() => (editing.value ? "Leave empty to keep the saved 
 
       <template v-else-if="shownKind === 'card'">
         <p class="mb-item__note">Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.</p>
-        <v-text-field v-model="form.number" label="Card number" inputmode="numeric" autocomplete="cc-number" :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field ref="firstField" v-model="form.number" label="Card number" inputmode="numeric" autocomplete="cc-number" :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto" />
         <div class="mb-item__pair">
           <v-text-field v-model="form.expiry" class="mb-item__short" label="Expiry" placeholder="MM/YY" persistent-placeholder autocomplete="cc-exp" variant="outlined" density="comfortable" hide-details="auto" />
           <v-text-field v-model="form.code" label="Security code (optional)" :type="showHidden ? 'text' : 'password'" inputmode="numeric" autocomplete="cc-csc" :placeholder="keptHint" :persistent-placeholder="editing" variant="outlined" density="comfortable" hide-details="auto">

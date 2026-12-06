@@ -1,10 +1,11 @@
 import { GateError } from "./validate.js";
 
 // The ready-made parts of the home's layers on an app's screen: Calendars (D-246) and Address books (D-249). What each
-// asks of its layer, as the member using the app: the calendars or address books of the home's connected Google and
-// Outlook accounts the app may use, and one linked, unlinked or synced, through the same host an app's scripts use
-// (scriptCalendars.js, scriptAddressBooks.js): the member's connected accounts, the app's connected access, a run's
-// limits. Only on the live app, and only where its screen has the part.
+// asks of its layer, as the member using the app: the calendars or address books of the home's connected Google,
+// Outlook, CalDAV or CardDAV accounts and calendar feeds the app may use, each kind it may not use yet named as such,
+// and one linked, unlinked or synced, through the same host an app's scripts use (scriptCalendars.js,
+// scriptAddressBooks.js): the member's connected accounts, the app's connected access, a run's limits. Only on the live
+// app, and only where its screen has the part.
 
 /** Each part: its words, its scripts' host, and what it asks, with the arguments each takes from its input. */
 const PARTS = Object.freeze({

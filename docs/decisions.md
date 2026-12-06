@@ -9544,6 +9544,15 @@ list marks the calendar names (the card still names the calendar as listed), and
 calendars and books inside the home's data marking (D-255, amended). An app's script reads them as the calendar has
 them. Proved by `outsideWordsMarked.test.js`, seen failing first.*
 
+*Amended 2026-12-06 (the quality pass, the person's standing rule, recommended answer): **every kind of calendar is
+offered in an app's Calendars, CalDAV and calendar feeds as Google and Outlook are**, each one the app may not use yet
+named as not allowed with who allows it; `ALWAYS_OFFERED` is gone. A fresh Calendar app's part named only Google and
+Outlook, while its Month's first-use notice and the help say CalDAV calendars and feeds link too, so a person had no way
+to learn from the part that they could. The same holds for address books (D-259) and feeds (D-260). A home's owner or
+admin still allows each in the app's Logic tab: no permission changes. Proved by `calendarSync.test.js` and
+`contactsSync.test.js` (a picker the app may use none from names every kind), and the fresh Calendar and Contacts apps'
+parts (`appsCalendarTemplate.integration.test.js`, `appsContactsTemplate.integration.test.js`), each seen failing first.*
+
 ## D-259 — CardDAV address books as a provider of the contacts layer and the bots' contact tools (2026-12-04)
 *Plan item 12, its CardDAV part, beside D-258's CalDAV.*
 
@@ -9562,6 +9571,9 @@ them. Proved by `outsideWordsMarked.test.js`, seen failing first.*
 Proved by `carddavApps.test.js` (the stand-in `fakeDav.mjs` now has address books), `contactsSync.test.js` (CardDAV not
 named until allowed), `appAddressBooks.vitest.js` and the catalogue check of both templates, each failing with its
 rule removed; `appsBotTools.integration.test.js`'s list of a bot's tools gains D-255's `calendarsLink`, which it lacked.
+
+*Amended 2026-12-06 (D-258's amendment of the same day): CardDAV is offered in an app's Address books as Google and
+Outlook are, named as not allowed until an owner or admin allows it.*
 
 ## D-260 — Calendar feeds (ICS), read only (2026-12-04)
 *Plan item 12, its last part: CalDAV with calendar feed (ICS) links.*
@@ -9595,6 +9607,9 @@ feed whose only series was cut before any date in the span is never taken as emp
 its events. A feed is whoever publishes it: its calendar's and events' words reach a bot as information only, as every
 calendar's do, and its name in the bots' state line is one line of at most 80 characters inside the home's data marking
 (D-258, D-255, amended the same day). Proved by `repeatingRuleSteps.test.js` and `outsideWordsMarked.test.js`.*
+
+*Amended again 2026-12-06 (D-258's quality-pass amendment of the same day): a calendar feed is offered in an app's
+Calendars as Google and Outlook are, named as not allowed until an owner or admin allows it.*
 
 ## D-261 — JSKIT 0.2.155: Mercbot's JSKIT patches go, their fixes JSKIT's own; live updates' core (2026-12-04)
 *The owner, 4 Dec 2026: Mercbot gets rid of its patches, the fixes going into JSKIT itself (now a rule in AGENTS.md: a
@@ -9765,6 +9780,8 @@ its keys apart. So:
   bots' saved browsers stay sealed under `MERCBOT_VAULT_KEY`.
 - **Bots** never open a sealed value: the account opens the home's logins that mention the site's domain (`openLogins`) and the values to keep out of
   replies (`openSecrets`), and seals what the secure form saves.
+
+*Amended 2026-12-06 (data pass, from mercbot-online's findings): the upkeep is claimed once per hour across the web servers (`usage_jobs`, job `vault-keys`; claims are kept a day). A keeper may answer many keys in one call (`lockMany`, `unlockMany`, `relockMany`, each optional, answering in order with an Error in place of a key it couldn't do), and each batch of 100 keys is one write. A keeper marks its own failure `error.unreachable = true`, and a batch call that throws counts the same; either stops the upkeep at once with one log line, until the next hour. A key that won't open is still left as it is and logged.*
 
 ## D-265 — Vibe64 as a connected app: an address per account, held event streams, links for secrets (2026-12-05)
 *Builds on D-34, D-15, D-19 and D-111.*

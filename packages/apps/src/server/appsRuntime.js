@@ -97,7 +97,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     recordFiles: () => recordFiles
   });
   const ZONED = ["read", "get", "getMany", "create", "createMany", "update", "updateMany", "markObsolete", "markObsoleteMany", "restore", "totals", "grandTotal", "count", "importRecords", "changeRecords", "attachFile", "makeDocument", "related", "activity"];
-  const gate = zoned(withLayerWrites(rawGate, { registry, connected, systemContext, schedule: () => layerSchedule }), ZONED);
+  const gate = zoned(withLayerWrites(rawGate, { registry, connected, systemContext, schedule: () => layerSchedule, homeZone }), ZONED);
   // The layers' own reads and writes (their schedule, D-254, and a calendar linked from a chat, D-255) go straight to the
   // gate, past the write-through they are, but in the home's time zone as every other call: a formula they work out (a
   // roll-up's filter on today()) reads the home's day.
@@ -112,7 +112,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const computer = () => programs;
   // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
-  layerSchedule = createLayerSchedule({ resources, gate: layerGate, registry, connected, systemContext, webhooks, homes });
+  layerSchedule = createLayerSchedule({ resources, gate: layerGate, registry, connected, systemContext, webhooks, homes, homeZone });
   scripts = createScripts({
     resources,
     repository,
@@ -142,7 +142,16 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records });
   const catalog = createTableCatalog({ registry, gate });
   // The home's layers as bots reach them (D-255): the linked calendars and address books, and a calendar linked from a chat.
-  const homeLayers = createHomeLayers({ gate: layerGate, registry, catalog, connected, systemContext, schedule: layerSchedule, webhooks });
+  const homeLayers = createHomeLayers({
+    gate: layerGate,
+    registry,
+    catalog,
+    connected,
+    systemContext,
+    schedule: layerSchedule,
+    webhooks,
+    homeZone
+  });
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
   // and the home's today, which a sample's dates move on to from the day it was written for.
   const installTemplateFor = (ctx, key, options) =>

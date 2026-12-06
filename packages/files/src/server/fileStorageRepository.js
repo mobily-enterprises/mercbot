@@ -24,5 +24,26 @@ export function createFileStorageRepository({ fileStorage }) {
     return new Map(rows.map((row) => [String(row.workspaceId), row.kind]));
   }
 
-  return Object.freeze({ kindsByHome });
+  /**
+   * The storage rows of a batch of homes that a Google Drive account may hold: kept in one, or moving (into one, or
+   * out of one), with their sealed settings and move, by home.
+   * @param {string[]} workspaceIds
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<Map<string, { kind: string, settings: object, moveStatus: string | null, move: object | null }>>}
+   */
+  // Knex: report - each home's Drive or moving storage row, for a batch of homes (ux_file_storage_key)
+  async function drivesByHome(workspaceIds, options) {
+    if (workspaceIds.length === 0) return new Map();
+    const { query } = await fileStorage.scopedQuery({ alias: "f" }, passedOn(options));
+    const rows = await query
+      .whereIn(column("workspaceId"), workspaceIds.map(String))
+      .where((where) => where.where(column("kind"), "drive").orWhere(column("moveStatus"), "running"))
+      .select({ workspaceId: column("workspaceId"), kind: column("kind"), settings: column("settings"), moveStatus: column("moveStatus"), move: column("move") });
+    return new Map(rows.map(({ workspaceId, ...row }) => [String(workspaceId), row]));
+  }
+
+  return Object.freeze({
+    kindsByHome,
+    drivesByHome
+  });
 }

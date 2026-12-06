@@ -112,7 +112,12 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
     ["Google", "pat@example.com", "family@group", "#9fe1e7", null],
     ["Outlook", "pat@work.example", "cal-1", "#e74856", null]
   ]);
-  assert.deepEqual(listed.problems, []);
+  // CalDAV and calendar feeds are offered too, each named as not allowed until an owner allows it.
+  const allow = "the home's owners and admins allow connected apps in the app's Logic tab";
+  assert.deepEqual(listed.problems, [
+    { provider: "CalDAV", problem: `this app may not use caldav: ${allow}`, notAllowed: true },
+    { provider: "Calendar feed", problem: `this app may not use ics-feed: ${allow}`, notAllowed: true }
+  ]);
 
   // Linking one makes the home's calendar, opens the app's webhook for Google's notices and reads the events in.
   const linked = await press("link_one", { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family", colour: "#9fe1e7" });

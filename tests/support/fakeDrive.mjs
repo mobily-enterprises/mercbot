@@ -112,6 +112,10 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   const keys = new Map();
   const refreshKeys = new Set();
   const requests = [];
+  // Each folder a listing lists, once per page: rclone's Drive backend lists several folders in one call (its ListR,
+  // which `rclone size` uses), as many as are waiting when one of its listers is free, so how many calls a walk takes
+  // depends on how its goroutines are scheduled; which folders it lists, and how often, doesn't.
+  const listed = [];
   const codes = new Set();
   // `renewalDelay`: how long a renewal takes, in ms, so two at once overlap; `uploadDelay`: how long each upload takes,
   // so a copy is still going when a test looks; `unavailable`: Drive answers 503.
@@ -220,6 +224,9 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     // A listing that looks one file up by its name is told apart from a folder's listing.
     const lookup = route === "/drive/v3/files" && /\bname\s*=/u.test(query.get("q") || "") ? "?name" : "";
     requests.push(`${request.method} ${route}${query.get("uploadType") ? `?uploadType=${query.get("uploadType")}` : lookup}`);
+    if (route === "/drive/v3/files" && request.method === "GET" && !lookup) {
+      for (const [, id] of (query.get("q") || "").matchAll(/'([^']+)' in parents/gu)) listed.push(id);
+    }
 
     if (route === "/authorize" && request.method === "GET") {
       const code = `drive-code-${randomBytes(9).toString("hex")}`;
@@ -396,6 +403,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     client,
     files,
     requests,
+    listed,
     state,
     issue,
     /** Puts a file or folder in the Drive, as a person or another app would: `{ name, mimeType?, parents, data? }`. */

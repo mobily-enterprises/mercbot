@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { CALENDAR_PROVIDERS, createCalendarSync, everyRow, linkedWhere } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, createContactsSync } from "./contactsSync.js";
+import { NO_ZONE } from "./homeZone.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 
 // The layers' schedule (D-254): the platform, not an app, keeps each home's linked calendars and address books current.
@@ -46,8 +47,10 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  *   (never as whom it reads a provider)
  * @param {{ seal: (text: string) => string, base: () => string }} dependencies.webhooks appWebhooks.js: the copy's seal
  *   and its public address
+ * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
  */
-export function createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes }) {
+export function createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes, homeZone = NO_ZONE }) {
   const { layerLinks, layerHomes } = resources;
   const inHome = (workspaceId, reason) => ({ context: systemContext(reason).forWorkspace(String(workspaceId)) });
   const nextTurn = (seconds) => layerLinks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
@@ -211,7 +214,8 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
     const schedule = forHome(link.workspaceId, link.kind);
     if (link.kind === "calendars") {
       const notices = { address: (_provider, calendarId) => address(link.workspaceId, calendarId), token: (calendarId) => webhooks.seal(`calendar ${calendarId}`) };
-      const answer = await createCalendarSync({ rec, ask, notices, schedule, budget: BUDGET }).keepCurrent(link.recordId);
+      const zone = () => homeZone.zoneOf(options);
+      const answer = await createCalendarSync({ rec, ask, notices, schedule, budget: BUDGET, zone }).keepCurrent(link.recordId);
       if (answer.unlinked) await forget(link.workspaceId, link.kind, link.recordId);
       return;
     }

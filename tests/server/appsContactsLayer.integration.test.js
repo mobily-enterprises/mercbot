@@ -134,10 +134,13 @@ test("the Address books part reads a whole address book into the home's contacts
   let synced = null;
   let ours = null;
 
-  await context.test("the part lists the address books of the home's Google account, and names Outlook, which has none", async () => {
+  await context.test("the part lists the address books of the home's Google account, names Outlook, which has none, and CardDAV, not allowed yet", async () => {
     assert.deepEqual(await ask("available"), {
       books: [{ provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: BOOK_SIZE, primary: true, linked: null, status: null }],
-      problems: [{ provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false }]
+      problems: [
+        { provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false },
+        { provider: "CardDAV", problem: "this app may not use carddav: the home's owners and admins allow connected apps in the app's Logic tab", notAllowed: true }
+      ]
     });
   });
 
@@ -307,7 +310,7 @@ test("the Address books part reads a whole address book into the home's contacts
 
   await context.test("an app its owners haven't let use Outlook hears so, as not allowed", async () => {
     await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["google-contacts"]) });
-    assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true]]);
+    assert.deepEqual((await ask("available")).problems.map((problem) => [problem.provider, problem.notAllowed]), [["Outlook", true], ["CardDAV", true]]);
   });
 
   // What links a book is the layer's (the review, 5 Dec 2026): by hand, refused; as the layer, as a CardDAV book.

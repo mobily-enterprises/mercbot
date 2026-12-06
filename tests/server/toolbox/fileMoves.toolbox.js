@@ -232,11 +232,15 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
   const { drive, pat, homeId, serve, account, as, stored, moved, own } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const server = await serve();
-  /** Moves `count` files from Mercbot's storage to Pat's Drive: the Drive calls made, uploads, lookups and the rest. */
+  /**
+   * Moves `count` files from Mercbot's storage to Pat's Drive: its uploads and lookups, its other Drive calls by
+   * kind, and the folders listed.
+   */
   async function move(count) {
     await fs.rm(own, { recursive: true, force: true });
     await writeTree(own, spread(count));
     const before = drive.requests.length;
+    const listedBefore = drive.listed.length;
     await server.storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
     await moved("done");
     const calls = drive.requests.slice(before);
@@ -249,7 +253,7 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
       const kind = call.replace(/\/files\/[^/?]+/u, "/files/:id");
       kinds[kind] = (kinds[kind] || 0) + 1;
     }
-    return { uploads, lookups, others: calls.length - uploads - lookups, kinds };
+    return { uploads, lookups, kinds, listed: drive.listed.length - listedBefore };
   }
   const small = await move(100);
   // And back, all 100 files from the Drive to Mercbot's storage.
@@ -261,10 +265,15 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
   // One lookup per file, and one per folder made: the ten folders and the shared folder they're in.
   assert.deepEqual([small.lookups, large.lookups], [100 + 11, 1000 + 11], "a lookup per file and per folder made");
   // The rest (listing the ten folders, making them, the checks) is the same for ten times the files, but for Mercbot's
-  // folder in Pat's Drive, made by the first move and looked up once by the second (driveStorage.js).
-  const rest = ({ kinds }) => Object.fromEntries(Object.entries(kinds).filter(([kind]) => kind !== "GET /drive/v3/files?name" && !kind.startsWith("POST /upload/")));
-  assert.deepEqual(rest(small), { "POST /drive/v3/files": 12, "GET /drive/v3/files": 23 });
-  assert.deepEqual(rest(large), { ...rest(small), "GET /drive/v3/files/:id": 1 }, `${large.others} other Drive calls for 1,000 files, ${small.others} for 100`);
+  // folder in Pat's Drive, made by the first move and looked up once by the second (driveStorage.js). Listings count by
+  // the folders they list: `rclone size` lists several folders in one call when several wait, and how many wait depends
+  // on how its goroutines are scheduled (fakeDrive.mjs `listed`), so its calls for the same folders vary by a call or two.
+  const rest = ({ kinds, listed }) => ({
+    ...Object.fromEntries(Object.entries(kinds).filter(([kind]) => !["GET /drive/v3/files", "GET /drive/v3/files?name"].includes(kind) && !kind.startsWith("POST /upload/"))),
+    "folders listed": listed
+  });
+  assert.deepEqual(rest(small), { "POST /drive/v3/files": 12, "folders listed": 25 });
+  assert.deepEqual(rest(large), { ...rest(small), "GET /drive/v3/files/:id": 1 }, `the other Drive calls for 1,000 files, and for 100: ${JSON.stringify(rest(small))}`);
 });
 
 test("a server killed in the middle of a move: another server carries it on, and the copy is exact", { skip: SKIP }, async (context) => {

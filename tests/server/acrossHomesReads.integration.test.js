@@ -103,6 +103,53 @@ test("a person's bots and apps across their homes, each home's public apps and i
   });
 });
 
+test("each of 250 homes' public apps and storage, every home's exact, in the statements 3 homes take", async (context) => {
+  const knex = await connectTestDatabase();
+  const [maker] = (await knex("users").orderBy("id").limit(1).pluck("id")).map(String);
+  const stamp = randomBytes(5).toString("hex");
+  const homes = (await knex("workspaces")
+    .insert(Array.from({ length: 250 }, (_, index) => ({ slug: `many-${index}-${stamp}`, name: `Home ${index}`, owner_user_id: maker, is_personal: false })))
+    .returning("id")).map((row) => String(row.id));
+  context.after(async () => {
+    for (const table of ["file_storage", "apps"]) await knex(table).whereIn("workspace_id", homes).del();
+    await knex("workspaces").whereIn("id", homes).del();
+    await knex.destroy();
+  });
+  // Home n has n % 4 public apps, a draft and a retired one; every third home keeps its files on WebDAV.
+  const at = new Date(Date.UTC(2099, 0, 1));
+  const appRow = (home, name, fields) => ({ id: `${name}${stamp}`, workspace_id: home, slug: `${name}-${stamp}`, name, made_by_user_id: maker, ...fields });
+  await knex("apps").insert(homes.flatMap((home, index) => [
+    ...Array.from({ length: index % 4 }, (_, n) => appRow(home, `p${index}x${n}`, { public_at: at })),
+    appRow(home, `d${index}`, {}),
+    appRow(home, `r${index}`, { public_at: at, retired_at: at })
+  ]));
+  await knex("file_storage").insert(homes.filter((_, index) => index % 3 === 0).map((home) => ({ workspace_id: home, kind: "webdav", settings: {} })));
+
+  const { systemContext } = await startBotRecordsForChecks(knex, context);
+  const { features } = await ownedHandles(knex, context, { "mercbot.apps": [appResource], "mercbot.files": FILES_OWNS });
+  const apps = createAppsRepository(features["mercbot.apps"].resources);
+  const storage = createFileStorageRepository(features["mercbot.files"].resources);
+  const everyHome = { context: systemContext("read each home's public apps and storage") };
+  const publicCounts = (ids) => counted(knex, () => apps.publicAppsByHome(ids, everyHome), /from "apps"/u);
+  const kinds = (ids) => counted(knex, () => storage.kindsByHome(ids, everyHome), /from "file_storage"/u);
+
+  const fewCounts = await publicCounts(homes.slice(0, 3));
+  assert.deepEqual([...fewCounts.result].sort(), [[homes[1], 1], [homes[2], 2]].sort());
+  const manyCounts = await publicCounts(homes);
+  assert.deepEqual(
+    [...manyCounts.result].sort(),
+    homes.map((home, index) => [home, index % 4]).filter(([, count]) => count > 0).sort(),
+    "every home with public apps, each its exact count, the draft and the retired one left out"
+  );
+  assert.deepEqual([fewCounts.count, manyCounts.count], [1, 1], "one statement for 3 homes and for 250");
+
+  const fewKinds = await kinds(homes.slice(0, 3));
+  assert.deepEqual([...fewKinds.result], [[homes[0], "webdav"]]);
+  const manyKinds = await kinds(homes);
+  assert.deepEqual([...manyKinds.result].sort(), homes.filter((_, index) => index % 3 === 0).map((home) => [home, "webdav"]).sort());
+  assert.deepEqual([fewKinds.count, manyKinds.count], [1, 1], "one statement for 3 homes and for 250");
+});
+
 test("the chats a person is in, in a few homes, latest activity first, without their titles or words", async (context) => {
   const knex = await connectTestDatabase();
   const [person, other] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);

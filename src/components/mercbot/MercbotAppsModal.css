@@ -18,6 +18,16 @@
   flex-wrap: wrap;
 }
 
+/* On a phone the search has the row to itself, so it and its results are the page's width ("Google Calendar" on one
+   line), and Bot templates goes under it, at its start. */
+.mb-apps-modal--phone .mb-apps-modal__search {
+  flex-basis: 100%;
+}
+
+.mb-apps-modal--phone .mb-apps-modal__templates {
+  align-self: flex-start;
+}
+
 /* An app's page on a phone: its name next to the logo, the buttons below; account rows wrap. */
 .mb-apps-modal--phone .mb-detail__head {
   flex-wrap: wrap;

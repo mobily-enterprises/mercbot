@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // Contacts, reshaped onto the platform's pieces: an app made from the old template (People, Mine, Orgs, a form page for
 // each contact and organisation) takes the new version with Has updates, and keeps its people and organisations as they
@@ -28,4 +31,21 @@ test("an app on the old Contacts takes the new one and keeps its people and orga
   assert.deepEqual((await query("person", "todos_shown", { id: String(ana.id) })).records.map((row) => row.title), ["Send Ana the quote"]);
   assert.equal((await query("organisation", "organisations_record", { id: String(bakery.id) })).record.name, "Harbour Bakery");
   assert.deepEqual((await query("organisation", "contacts_shown", { id: String(bakery.id) })).records.map((row) => row.name), ["Ana Ruiz"]);
+});
+
+// The quality pass (2026-12-06): a fresh Contacts app's Address books named only Google and Outlook, never CardDAV.
+test("a fresh Contacts app's Address books part names every kind of address book it may link, each not allowed yet: Google, Outlook and CardDAV", async (context) => {
+  const env = testServerEnv({ APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "contacts part test secret" });
+  const home = await appsHome(cleanupStack(context), { slug: "contacts-fresh-part", env });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "contacts");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const owner = home.browser({ member: { userId: home.userId, workspace: home.workspace } });
+  const answer = await owner("POST", `/api/w/${home.workspace.slug}/apps/${app.slug}/address-books`, { screen: "books", path: "content/0", op: "available", input: {} });
+  const notAllowed = (provider, plugin) => ({ provider, problem: `this app may not use ${plugin}: the home's owners and admins allow connected apps in the app's Logic tab`, notAllowed: true });
+  assert.deepEqual([answer.status, answer.body], [200, {
+    books: [],
+    problems: [notAllowed("Google", "google-contacts"), notAllowed("Outlook", "outlook"), notAllowed("CardDAV", "carddav")]
+  }]);
 });

@@ -122,13 +122,17 @@ function saved(item) {
       {{ problem }}
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <!-- Rows of a real row's size while the first page is read (a label line and a description line), so the list stays
-         where they were when it arrives. -->
+    <!-- Rows of a real row's size while the first page is read, so the list stays where they were when it arrives: a
+         label line and a description line, and the button a real row's height comes from (its icon buttons, Vuetify's
+         small ones), there but unseen, never a button anyone reaches. -->
     <ul v-else-if="!loaded" class="mb-set-card mb-vault__list" aria-busy="true" aria-label="Loading the vault">
       <li v-for="row in 3" :key="row" class="mb-set-row mb-vault__row mb-vault__placeholder" aria-hidden="true">
         <span class="mb-set-row__text">
           <span class="mb-vault__bone mb-vault__bone--label" />
           <span class="mb-vault__bone mb-vault__bone--description" />
+        </span>
+        <span class="mb-vault__actions">
+          <v-btn tag="span" icon size="small" variant="text" :ripple="false" disabled />
         </span>
       </li>
     </ul>
@@ -247,7 +251,7 @@ function saved(item) {
 }
 
 /* A placeholder row's lines: a bone in each, its line's height with the bone's margins (20px for the label, 18px for
-   the description), so the row is a real row's 54px. */
+   the description). The row's height is its button's, as a real row's is. */
 .mb-vault__bone {
   display: block;
   border-radius: 8px;

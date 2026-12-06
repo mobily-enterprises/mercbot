@@ -60,6 +60,19 @@ describe("Connect apps' long words", () => {
     expect(ruleFor(stylesOf("MercbotSettingsVault.vue"), ".mb-vault__row .mb-set-row__text")).toContain("overflow-wrap: anywhere;");
   });
 
+  it("gives the search its own full-width row on a phone, Bot templates under it, and its results the field's width", () => {
+    // On a phone (usePhone, under 600px: the modal's --phone class) the row wraps and the search takes all of it; its
+    // results hang from the field's left to its right edge. On a computer the row is as before: the search grows beside
+    // Bot templates.
+    const css = stylesOf("MercbotAppsModal.css");
+    expect([ruleFor(css, ".mb-apps-modal--phone .mb-apps-modal__search-row"), ruleFor(css, ".mb-apps-modal--phone .mb-apps-modal__search")]).toEqual([
+      expect.stringContaining("flex-wrap: wrap;"),
+      expect.stringContaining("flex-basis: 100%;")
+    ]);
+    expect(ruleFor(css, ".mb-apps-modal__results")).toMatch(/position: absolute;.*right: 0; left: 0;/u);
+    expect(ruleFor(css, ".mb-apps-modal__search")).toBe("position: relative; flex: 1;");
+  });
+
   it("wraps a long value in an app's information, inside its column", () => {
     const info = ruleFor(stylesOf("MercbotAppsModalDetail.css"), ".mb-detail__info");
     expect(info).toContain("grid-template-columns: 140px minmax(0, 1fr);");

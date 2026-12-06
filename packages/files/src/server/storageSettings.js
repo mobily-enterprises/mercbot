@@ -6,6 +6,7 @@ import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContr
 import { managesHome } from "@local/account/manages-home";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GOING, alreadyMoving, lockedStorageRow, storageKey } from "./fileMoves.js";
+import { createFileStorageRepository } from "./fileStorageRepository.js";
 import { FilesError } from "./fileStore.js";
 import { privateStorage } from "./remoteMounts.js";
 
@@ -48,6 +49,7 @@ export function createStorageSettings({
   lookupAll = (host) => lookup(host, { all: true })
 }) {
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
+  const storageRows = createFileStorageRepository({ fileStorage });
   const inHome = (homeId) => ({ context: systemContext("open a home's own file storage for its bots' files and commands").forWorkspace(String(homeId)) });
 
   /** The home's row in the call's home, or null; `driveLook` is what Mercbot last saw of its Google Drive (D-80). */
@@ -354,7 +356,29 @@ export function createStorageSettings({
    * @returns {Promise<{ account: string, moving: boolean, into: boolean } | null>}
    */
   async function heldInTheirDrive(homeId, userId) {
-    const found = await row(inHome(homeId), ["kind", "settings", "moveStatus", "move"]);
+    return heldBy(homeId, await row(inHome(homeId), ["kind", "settings", "moveStatus", "move"]), userId);
+  }
+
+  /**
+   * heldInTheirDrive for a batch of homes, the person's when they leave several at once (an account deleted): their
+   * storage rows in one statement, and each home whose files a Drive of theirs holds asks its account once.
+   * @param {(string | number)[]} homeIds
+   * @param {string | number} userId
+   * @returns {Promise<Map<string, { account: string, moving: boolean, into: boolean }>>} only the homes it holds
+   */
+  async function heldInTheirDrives(homeIds, userId) {
+    const everyHome = { context: systemContext("see which homes' files a person's Google Drive holds") };
+    const rows = await storageRows.drivesByHome(homeIds.map(String), everyHome);
+    const held = new Map();
+    for (const [homeId, found] of rows) {
+      const answer = await heldBy(homeId, found, userId);
+      if (answer) held.set(homeId, answer);
+    }
+    return held;
+  }
+
+  /** heldInTheirDrive's answer for the home's storage row (`found`, or null). */
+  async function heldBy(homeId, found, userId) {
     if (!found) return null;
     const settings = opened(found);
     const target = moveTarget(found);
@@ -387,6 +411,7 @@ export function createStorageSettings({
     describe,
     choose,
     cancelMove,
-    heldInTheirDrive
+    heldInTheirDrive,
+    heldInTheirDrives
   });
 }

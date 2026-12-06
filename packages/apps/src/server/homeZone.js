@@ -41,6 +41,12 @@ export function dayStart(day, zone) {
 }
 
 /**
+ * No home's time zone, for a calendar layer made without one (a test's hand-made parts): a calendar's floating times
+ * ("9am") are read on the server's clock, as before the home's zone reached the layers (2026-12-06).
+ */
+export const NO_ZONE = Object.freeze({ zoneOf: async () => "" });
+
+/**
  * @param {object} dependencies
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources
  *   AppsFeature's handles: appSettings and auditEvents.

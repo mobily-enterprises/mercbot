@@ -86,6 +86,26 @@ function openApp(slug) {
 // The Vault's New item menu sits in the title row, for the home's owners and admins (D-263); it tells the Vault which dialog to open, or to
 // import a CSV file.
 const vaultCreate = ref("");
+const newItemMenu = ref(null);
+// A choice from New item, by click, Enter or Space. Vuetify gives the focus back only to a menu's activator outside every
+// overlay, and New item is inside Settings', so the focus goes back to it here, before the dialog the choice opens notes
+// where the focus was (useReturnFocus.js) and gives it back there as it closes. New item is found as the menu's
+// activator: the activator's props carry Vuetify's own ref, which a ref of ours on the button would lose to.
+function newVaultItem(kind) {
+  newItemMenu.value?.activatorEl?.focus({ preventScroll: true });
+  vaultCreate.value = kind;
+}
+// Vuetify's dialog moves the focus onto its frame as it finishes coming in, unless the focus is inside it already. A
+// menu opened from Settings meanwhile (New item, a dropdown) is drawn outside that frame, so the row the keyboard had
+// reached would lose the focus and Enter would choose nothing: Settings gives the focus back to the row, once Vuetify
+// has moved it (it does so straight after telling Settings it has come in).
+function keepMenuFocus() {
+  const held = document.activeElement;
+  if (!held?.closest(".v-menu")) return;
+  queueMicrotask(() => {
+    if (held.isConnected && document.activeElement !== held) held.focus({ preventScroll: true });
+  });
+}
 const current = computed(() => sections.value.find((entry) => entry.value === section.value) || SETTINGS_SECTIONS[0]);
 // The section's help, a tab of its own, as the account menu's Help opens.
 const paths = usePaths();
@@ -96,7 +116,7 @@ const helpLink = computed(() => {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="900" scrim="scrim" :opacity="0.5" :fullscreen="phone">
+  <v-dialog v-model="open" width="900" scrim="scrim" :opacity="0.5" :fullscreen="phone" @after-enter="keepMenuFocus">
     <div class="mb-settings" :class="{ 'mb-settings--phone': phone }" role="dialog" aria-label="Settings">
       <nav v-if="!phone || listing" class="mb-settings__nav" aria-label="Settings sections">
         <button
@@ -119,17 +139,17 @@ const helpLink = computed(() => {
           <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current.title}`">
             <v-icon icon="$help" size="16" /><span class="mb-settings__help-words">Help</span>
           </a>
-          <v-menu v-if="section === 'vault' && !current.component && manages" location="bottom end" :offset="4" content-class="mb-popover">
+          <v-menu v-if="section === 'vault' && !current.component && manages" ref="newItemMenu" location="bottom end" :offset="4" content-class="mb-popover">
             <template #activator="{ props: newProps }">
               <MercbotPill v-bind="newProps" tone="dark">New item <v-icon icon="$expand" size="14" /></MercbotPill>
             </template>
             <v-list density="compact" class="py-1" width="200">
-              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'login'"><span class="mb-settings__menu">Login</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'card'"><span class="mb-settings__menu">Card</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'secret'"><span class="mb-settings__menu">Secret</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'contact'"><span class="mb-settings__menu">Contact info</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="newVaultItem('login')"><span class="mb-settings__menu">Login</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="newVaultItem('card')"><span class="mb-settings__menu">Card</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="newVaultItem('secret')"><span class="mb-settings__menu">Secret</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="newVaultItem('contact')"><span class="mb-settings__menu">Contact info</span></v-list-item>
               <v-divider class="my-1" />
-              <v-list-item min-height="32" class="px-3" @click="vaultCreate = 'import'"><span class="mb-settings__menu">Import from a CSV file</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" @click="newVaultItem('import')"><span class="mb-settings__menu">Import from a CSV file</span></v-list-item>
             </v-list>
           </v-menu>
         </div>

@@ -21,9 +21,11 @@ const KINDS = Object.freeze({ calendars: "calendars", addressBooks: "address_boo
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js
  * @param {{ forHome: Function, address: Function, nudge: Function }} dependencies.schedule the layers' schedule
  *   (layerSchedule.js)
+ * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone, which its
+ *   calendars' floating times are read in (scriptCalendars.js)
  */
-export function createScriptLayers({ connectedApps, webhooks, schedule }) {
-  const calendars = createScriptCalendars({ connectedApps, webhooks, schedule });
+export function createScriptLayers({ connectedApps, webhooks, schedule, homeZone }) {
+  const calendars = createScriptCalendars({ connectedApps, webhooks, schedule, homeZone });
   const addressBooks = createScriptAddressBooks({ connectedApps, schedule });
   const mail = createScriptMail({ connectedApps });
 

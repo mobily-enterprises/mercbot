@@ -27,8 +27,9 @@ describe("keyboard focus on fields and card buttons", () => {
 });
 
 describe("the Vault's rows on their way", () => {
-  // A placeholder row is as tall as the row that replaces it (54px: 8px above and below a 20px label line and an 18px
-  // description line), so the list doesn't move when it arrives.
+  // A placeholder row stands for the row that replaces it: a 20px label line and an 18px description line, beside a
+  // button of a real row's size, which makes both rows 56px (8px above and below its 40px), so the list doesn't move
+  // when it arrives (settingsStates.vitest.js).
   const px = (value) => Number.parseFloat(value || "0");
   const lineOf = (declarations) => px(declarations.height) + px(declarations["margin-top"]) + px(declarations["margin-bottom"]);
   it("draws each placeholder line the height of the line it stands for", () => {

@@ -185,7 +185,7 @@ test("the picker lists each account's books with how a linked one's reading stan
   const answers = {
     Google: { accounts: [{ account: GOOGLE.account, books: [{ id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true }, { id: "contactGroups/work", name: "Work", count: 12, primary: false }] }] },
     Outlook: { error: "There's no connected contacts account." },
-    // CardDAV is offered once the app may use it: until then its refusal is no problem to name.
+    // Every kind of address book is offered: one the app may not use yet is named as such.
     CardDAV: { error: "this app may not use carddav", code: "apps_connected_not_allowed" }
   };
   const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: (book, action, input) => (input.action === "books" ? answers[book.provider] : ask(book, action, input)), budget: { pages: 1, pageSize: 50 }, now: NOW });
@@ -195,7 +195,20 @@ test("the picker lists each account's books with how a linked one's reading stan
       { provider: "Google", account: GOOGLE.account, id: "contactGroups/myContacts", name: "My Contacts", count: 120, primary: true, linked: null, status: null },
       { provider: "Google", account: GOOGLE.account, id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: book.id, status: { synced: null, problem: "", contactsIn: 1, reading: true, newContacts: false } }
     ],
-    problems: [{ provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false }]
+    problems: [
+      { provider: "Outlook", problem: "There's no connected contacts account", notAllowed: false },
+      { provider: "CardDAV", problem: "this app may not use carddav", notAllowed: true }
+    ]
+  });
+});
+
+// The quality pass (2026-12-06): a fresh Contacts app named only Google and Outlook, never CardDAV, which links too.
+test("a picker the app may use no address book from names every kind of address book as not allowed yet: Google, Outlook and CardDAV", async () => {
+  const { rec } = home();
+  const ask = async (book) => ({ error: `this app may not use ${book.provider}.`, code: "apps_connected_not_allowed" });
+  assert.deepEqual(await createContactsSync({ schedule: SCHEDULE, rec, ask, now: NOW }).available(), {
+    books: [],
+    problems: ["Google", "Outlook", "CardDAV"].map((provider) => ({ provider, problem: `this app may not use ${provider}`, notAllowed: true }))
   });
 });
 

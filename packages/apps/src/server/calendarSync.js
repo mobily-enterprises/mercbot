@@ -50,11 +50,6 @@ export function accountKeyOf(account) {
 }
 /** The id the picker lists a linked calendar by: a feed linked by its link before, by the id made from it. */
 const listedIdOf = (calendar) => (READ_ONLY.includes(calendar.provider) && /^https:\/\//u.test(String(calendar.external_id)) ? feedIdOf(calendar.external_id) : calendar.external_id);
-/**
- * The providers every app's calendars are offered from, whose refusal is always said; CalDAV is offered once a home's
- * owner or admin allows it for the app (most homes never use it, so its refusal would only be noise).
- */
-export const ALWAYS_OFFERED = Object.freeze(["Google", "Outlook"]);
 /** What an unlinked calendar or address book is kept as: the home's own, its account and id kept. */
 export const UNLINKED = "This app";
 /**
@@ -802,9 +797,10 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   }
 
   /**
-   * The calendars of the home's connected Google and Outlook accounts the app may use, each with its colour and, when it
-   * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly,
-   * and a linked calendar none of them listed is still listed (listUnlisted). `keeperOf(calendar)` adds to a linked one's
+   * The calendars of the home's connected Google, Outlook and CalDAV accounts and calendar feeds the app may use, each
+   * with its colour and, when it is linked here, the home's calendar for it; every provider the app can't reach is named
+   * with why, one it may not use yet as such (D-258, amended 2026-12-06), never left out quietly, and a linked calendar
+   * none of them listed is still listed (listUnlisted). `keeperOf(calendar)` adds to a linked one's
    * status who keeps it, for the person asking (scriptCalendars.js, layerLocks.js keeperStatus).
    */
   async function available({ keeperOf = () => ({}) } = {}) {
@@ -815,8 +811,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     for (const provider of LINKED) {
       const answer = await ask({ provider, account: "" }, "calendar_info", { action: "calendars" });
       if (!answer || answer.error) {
-        const unasked = answer?.code === NOT_ALLOWED && !ALWAYS_OFFERED.includes(provider);
-        if (!unasked) problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
+        problems.push({ provider, problem: why(answer), notAllowed: answer?.code === NOT_ALLOWED });
         continue;
       }
       for (const { account, calendars: found = [] } of answer.accounts || []) {
