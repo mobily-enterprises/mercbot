@@ -16,6 +16,8 @@ import { buildConnectorTools, linkMessage } from "./connectorTools.js";
 import { buildDraftTools } from "./draftTools.js";
 import { buildFileTools } from "./fileTools.js";
 import { buildRoomTools } from "./roomTools.js";
+import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
+import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { canMakePictures } from "./pictureMaker.js";
 import { buildSkillTools } from "./skillTools.js";
 import { buildRoutineTools } from "./routineTools.js";
@@ -632,12 +634,11 @@ export function buildTools({
     chatReaders: readersOfChat
   });
   Object.assign(tools, appTools, isBuilder && appCall ? { appCall } : {});
-  // The tools every home's bots have in every kind of chat, word for word (D-270, D-274): the start a warm-up sends.
-  const shared = Object.keys(tools);
-  // Then the home's own, the bot's own (searching what it knows that's too long to keep in mind, D-107), and this kind
-  // of chat's own, in one fixed order, those most kinds have first: a person's turn's (memory, planning,
-  // change_additions, start_room, goals), the leader's (routines, the computer, sign-ins and coding), the command line
-  // (its words differ in a private chat), then a routine's and an app's own.
+  // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then the home's own,
+  // the bot's own (searching what it knows that's too long to keep in mind, D-107), and this kind of chat's own, in one
+  // fixed order, those most kinds have first: a person's turn's (memory, planning, change_additions, start_room, goals),
+  // the leader's (routines, the computer, sign-ins and coding), the command line (its words differ in a private chat),
+  // then a routine's and an app's own. A warm-up sends all of a person's turn's, or a routine's run's (sharedStartTools).
   Object.assign(
     tools,
     homeTools,
@@ -663,8 +664,6 @@ export function buildTools({
 
   return Object.freeze({
     tools,
-    // The keys of the tools every home's bots have, first among `tools` (D-274).
-    shared: shared.filter((key) => Object.hasOwn(tools, key)),
     before,
     after,
     attempted,
@@ -692,29 +691,48 @@ const neverCalled = async () => {
 };
 
 /**
- * The tools every home's bots have in every kind of chat, in their order, word for word as a reply offers them
- * (buildTools' `shared`): the start of every request after the instructions, which a warm-up sends to keep a provider's
- * prompt cache warm (D-274). Built for no one, in no chat, with the bots' collaborators, since a tool's words may depend
- * on what this copy has (the apps it connects to, pictures); nothing of a home, a person or a chat is in them.
- * @param {Pick<Parameters<typeof buildTools>[0], "call" | "records" | "profiles" | "account" | "env" | "model" | "approvals" | "computer" | "files" | "integrations" | "apps">} collaborators
+ * The turns whose start a warm-up sends (D-274), by the work they run as: a person's own turn in their private chat
+ * with the bot, which leads it, for the fast AI's chats; a routine's run there, for the slow AI's background work.
  */
-export function sharedStartTools(collaborators) {
-  const seat = { id: "0", workspace_id: "0", user_id: "0", name: "", chat_id: "0", chat_bot_id: null, chat: { id: "0", kind: "private" } };
-  const run = buildTools({
+const SHARED_TURNS = Object.freeze({
+  chat: Object.freeze({ routineRun: false, theirOwn: true }),
+  background: Object.freeze({ routineRun: true, theirOwn: false })
+});
+
+/**
+ * The tools a turn of `work` sends in every home without tools of its own (a connected app's, D-274) and with a bot that
+ * has no knowledge to search (D-107), in their order, word for word as such a turn offers them (botTurns.js turnTools):
+ * all of a request's start after the instructions, which a warm-up sends to keep a provider's prompt cache warm. For
+ * "chat" work, a person's own turn in their private chat with the bot, which leads it; for "background" work, a routine's
+ * run there. Built for no one, in no chat, with the bots' collaborators, since a tool's words may depend on what this
+ * copy has (the apps it connects to, pictures, the command line); nothing of a home, a person or a chat is in them.
+ * @param {Pick<Parameters<typeof buildTools>[0], "call" | "records" | "profiles" | "account" | "env" | "model" | "approvals" | "computer" | "files" | "integrations" | "apps"> & { roomsMemory: { limits: object } }} collaborators
+ * @param {"chat" | "background"} work
+ */
+export function sharedStartTools({ roomsMemory, ...collaborators }, work) {
+  const turn = SHARED_TURNS[work];
+  if (!turn) throw new Error(`No turn of ${work} work sends the shared start.`);
+  const { routineRun, theirOwn } = turn;
+  const seat = Object.freeze({ id: "0", workspace_id: "0", user_id: "0", name: "", chat_id: "0", chat_bot_id: "0", chat: Object.freeze({ id: "0", kind: "private" }) });
+  const { tools } = buildTools({
     ...collaborators,
     seat,
-    // A person's own chat with the bot, as most replies are.
+    leadsChat: true,
+    routineRun,
+    routine: routineRun ? { id: "0", runId: "0" } : null,
     place: collaborators.files.store.placeFor({ homeId: "0", chatId: "0", chatKind: "private", botId: "0" }),
     requestTools: { ask: neverCalled, handOff: neverCalled, answer: null, askBack: null, answerBot: null },
     settleDraft: neverCalled,
     post: neverCalled,
     botSkills: [],
-    goalOperations: null,
-    inbox: null,
+    // A person's own turn may open a goal and hears what they write while it works (botReplies.js replyTurn).
+    goalOperations: theirOwn ? { create: neverCalled, get: neverCalled, update: neverCalled } : null,
+    inbox: theirOwn ? async () => [] : null,
     appsVia: null,
     workingRequestId: null,
-    roomsMemoryTools: () => ({}),
-    commonKnowledgeTools: () => ({})
+    // Its rooms memory, and telling every bot in the home, in a person's own turn alone (D-113).
+    roomsMemoryTools: roomsMemoryToolsFor({ records: collaborators.records, roomsMemory, seat, turn: { remembers: theirOwn, tells: theirOwn, timeZone: "UTC" }, call: collaborators.call }),
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "" }, withoutSecrets: async (text) => text })
   });
-  return Object.fromEntries(run.shared.map((key) => [key, run.tools[key]]));
+  return tools;
 }

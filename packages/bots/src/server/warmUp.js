@@ -7,20 +7,28 @@ import { WARM_UP_PURPOSE } from "@local/account/warm-up";
 import { generateText } from "ai";
 
 // Keeping the shared start warm (D-274): a provider's prompt cache keeps a prompt's start about an hour, shared across
-// its fleet, so every home's bots' requests start with the same instructions and tools (sharedStart). Every 10 minutes,
-// a tiny call to each provider bots' replies run on (Together for the fast AI, DeepInfra's Flex for the slow one, the
-// route bots' background work takes) sends that start and asks for one token, unless a call that sent it (a bot's
-// reply, the Builder's aside: usage_events.shared_start) warmed it within the last 10 minutes. It's off unless the
+// its fleet, so every home's bots' requests start with the same instructions and tools (sharedStart). Each server checks
+// every minute, and once the latest finished call that sent that start (a bot's reply, the Builder's aside, or a
+// warm-up: usage_events.shared_start) is over 9 minutes old, a tiny call to each provider bots' replies run on (Together
+// for the fast AI, DeepInfra's Flex for the slow one, the route bots' background work takes) sends the whole start a real
+// call sends and asks for one token, claimed by one server, so the start never goes 10 minutes unwarmed. It's off unless the
 // copy's configuration turns it on (`aiWarmUp: { enabled: true }`, config/extensions.js), as a copy of its own shouldn't
 // spend by default, and AI_WARMUP=off turns it off again. Outside staging and production it never reaches a provider: it
 // logs what it would send (JSKIT's logSideEffect), unless the kind runs on the stand-in model (D-83). Its calls are
 // recorded for no home, person or bot, as being for "warm_up" (usage_events.purpose): the install's own work.
 
-/** How often each provider is warmed, at most, and how recent real work must be to warm it instead. */
+/**
+ * The longest a provider's cache of the shared start goes without a call that sent it, real or a warm-up (the owner,
+ * 7 Dec: Together's was cold 18 minutes after a real call, while a warm-up on a fixed 10-minute clock skipped).
+ */
 export const WARM_UP_MS = 10 * 60 * 1000;
-// One server's warm-up holds the provider's claim this long, a little less than the interval, so the next tick, which
-// may come a little early on another server, finds it free.
-const CLAIM_MS = WARM_UP_MS - 60 * 1000;
+/** How often each server checks whether a warm-up is due. */
+export const CHECK_MS = 60 * 1000;
+/** A warm-up is due once the latest call that sent the shared start is this old: a check a minute warms it within WARM_UP_MS. */
+export const DUE_MS = WARM_UP_MS - CHECK_MS;
+// One server's warm-up holds the provider's claim a minute less than the next is due, so no other server sends one in
+// the same window, and the next window's is free.
+const CLAIM_MS = DUE_MS - CHECK_MS;
 
 /**
  * The kinds of AI bots' replies run on, each on the route those replies take (providers/index.js WORK): the fast one's
@@ -54,7 +62,7 @@ function offeredTools(tools) {
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {{ aiWarmUp?: { enabled?: boolean } } | null} dependencies.config the app's configuration
  * @param {import("@local/account/server/types").Meter} dependencies.meter records each call, for no home
- * @param {() => { instructions: string, tools: Record<string, object> }} dependencies.sharedStart the bots' (botTurns.js)
+ * @param {(work: string) => { instructions: string, tools: Record<string, object> }} dependencies.sharedStart the start a turn of `work` sends (botTurns.js)
  * @param {{ info: (fields: object, message: string) => void, warn: Function }} dependencies.log the server's
  * @param {() => Date} [dependencies.now]
  */
@@ -81,9 +89,10 @@ export function createWarmUps({ env, config, meter, sharedStart, log, now = () =
       return outcome("logged");
     }
     const at = now();
-    if (await lastCallAt({ kind, since: new Date(at.getTime() - WARM_UP_MS) })) return outcome("warm");
+    // A call that sent the shared start, a real one or a warm-up, within DUE_MS keeps it warm until the next check.
+    if (await lastCallAt({ kind, since: new Date(at.getTime() - DUE_MS) })) return outcome("warm");
     if (!(await claim({ provider, at, claimFor: CLAIM_MS }))) return outcome("claimed");
-    const start = sharedStart();
+    const start = sharedStart(work);
     const model = chatModel(modelSettings(env, work, { purpose: WARM_UP_PURPOSE }));
     // For no home, person or bot: the install's own work, recorded as a warm-up that sent the shared start (which a
     // warm-up's skip never counts, warmUpLedger.js). The same instructions, tools and reasoning a reply sends
@@ -111,10 +120,10 @@ export function createWarmUps({ env, config, meter, sharedStart, log, now = () =
 
   let timer = null;
 
-  /** Warms every WARM_UP_MS while the server serves, when warm-ups are on. */
+  /** Checks every CHECK_MS while the server serves, when warm-ups are on, warming each provider that's due. */
   function start() {
     if (timer || !warmUpOn(env, config)) return;
-    timer = setInterval(runOnce, WARM_UP_MS);
+    timer = setInterval(runOnce, CHECK_MS);
     timer.unref();
   }
 

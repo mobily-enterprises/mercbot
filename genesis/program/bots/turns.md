@@ -237,20 +237,26 @@ chat's part, D-147, `chatKindNote`). A one-shot answer in the bot's voice has th
 (`wholeInstructions`). Still not shared across homes: a home that switched actions off, whose tools differ from there;
 the Builder, whose reasoning renders before the system text; and a home's own template.
 
-**Keeping the shared start warm** (D-274, `warmUp.js`). On a server that claims shared work, every 10 minutes
-(`WARM_UP_MS`), each provider the fast and slow AI run on is sent the shared start (`sharedStart`: `instructionsFor` and
-`sharedStartTools`, as a reply sends them, at a reply's reasoning) with one short note, asking for one token, on the
-route the bots' replies that share it take: the fast AI as a chat reply (work `chat`), the slow AI as background work
-(work `background`, DeepInfra's Flex, as routines, watch runs and goal rounds go), never the Builder's own route
-(`build`). It is skipped while a call that sent the shared start was recorded on that kind of AI within the last 10
-minutes (`usage_events.shared_start`: `generateReply` runs a bot's reply's model calls through the meter's
+**Keeping the shared start warm** (D-274, `warmUp.js`). On a server that claims shared work, each provider the fast
+and slow AI run on is sent the whole start a real call of its work sends (`sharedStart(work)`: `instructionsFor` and
+`sharedStartTools`, every tool such a turn offers, in order, built by `buildTools` with the bots' own collaborators and
+the rooms memory and common knowledge tools a turn has, for no one, in no chat), at a reply's reasoning, with one short
+note, asking for one token, on the route the bots' turns that send it take: the fast AI as a chat reply (work `chat`),
+the start of a person's own turn in their private chat with the bot, which leads it, in a home with no tools of its own
+and a bot with no knowledge to search; the slow AI as background work (work `background`, DeepInfra's Flex), the start
+of a routine's run there; never the Builder's own route (`build`). Each server checks every minute (`CHECK_MS`), and a
+provider's warm-up is sent once the latest finished call that sent the shared start on that kind of AI, a warm-up's
+included, is over 9 minutes old (`DUE_MS`), so the gap between two never passes 10 minutes (`WARM_UP_MS`): on
+Staging, Together's cache was cold 18 minutes after a real call while a fixed 10-minute clock skipped
+(`usage_events.shared_start` with `state` "done": `generateReply` runs a bot's reply's model calls through the meter's
 `sendingSharedStart`; the Builder's, an evaluation's variant, browser steps, pictures, a reply's checks and status lines
 and summaries don't send it, so never count). Every call that sends the shared start carries `prompt_cache_key`,
 `mercbot-start-` and a digest of its model and system text (the meter's `withSharedStartKey`), the key Together and
-DeepInfra route such requests by, so a home's first call lands where another home's left that start cached. A
-provider's turn is claimed once across servers for 9 minutes (the
-meter's `warmUps`, the account's `warmUpLedger.js`). Each is recorded for no home, person or bot, as `warm_up` work
-(`usage_events.purpose`) that sent the shared start, which a skip never counts. It is off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
+DeepInfra route such requests by, so a home's first call lands where another home's left that start cached, and a
+warm-up, whose system text is the same, carries the key of the calls it warms. A provider's warm-up is claimed once
+across servers for 8 minutes, one server's per window (the meter's `warmUps`, the account's `warmUpLedger.js`). Each
+is recorded for no home, person or bot, as `warm_up` work (`usage_events.purpose`) that sent the shared start. It is
+off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
 off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and production send it: elsewhere it logs
 what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that

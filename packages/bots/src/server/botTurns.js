@@ -556,11 +556,15 @@ export function createBotTurns({
   }
 
   /**
-   * The start every request of every home's bots (but the Builder) shares (D-274): Mercbot's instructions and the tools
-   * every kind of chat has, as a reply sends them. A warm-up sends it to keep a provider's prompt cache warm.
+   * The start every home's bots' (but the Builder's) turns of `work` share (D-274), everything before their messages:
+   * Mercbot's instructions and every tool such a turn offers in a home without tools of its own and with a bot that has no
+   * knowledge to search, in order (sharedStartTools): a person's own chat's for "chat" work, a routine run's for
+   * "background" work. A warm-up sends it to keep a provider's prompt cache warm.
+   * @param {"chat" | "background"} work
    */
-  function sharedStart() {
-    const tools = sharedStartTools({ call: {}, records, profiles, account, env, model, approvals, computer, files, integrations, apps });
+  function sharedStart(work) {
+    const collaborators = { call: {}, records, roomsMemory, profiles, account, env, model, approvals, computer, files, integrations, apps };
+    const tools = sharedStartTools(collaborators, work);
     return { instructions: instructionsFor({ isBuilder: false }), tools };
   }
 

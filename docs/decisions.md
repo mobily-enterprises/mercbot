@@ -10287,17 +10287,42 @@ its start differs from there; the Builder reasons at "max" (D-191), which DeepSe
 system text, so the Builder's start is shared only with other Builders; and a home's own template is its own.
 
 **Keeping the shared start warm.** A cache that lasts about an hour goes cold overnight and between homes' quiet
-spells. Every 10 minutes (Together's cache, measured, was still warm at 15.8 minutes and cold at 20.4), a warm-up (`warmUp.js`) sends each provider bots' replies run on the shared start, on the route those replies take: Together
-for the fast AI, as a chat reply (work `chat`), and DeepInfra for the slow one as background work (work `background`,
-its Flex tier), the route of the routines, watch runs and goal rounds whose requests share the start; the Builder's own
-route (`build`, at Standard) is never warmed, since the Builder's replies don't share it. The start is built by the
-same code as a reply's (`sharedStart`: `instructionsFor` and the tools `buildTools` marks as every home's,
-`sharedStartTools`), sent at a reply's reasoning, with one short note after it, asking for one token. It is skipped
-while a call that sent the shared start warmed it within the last 10 minutes (`warmUpLedger.js lastCallAt`: the latest
-call of that kind recorded with `usage_events.shared_start`, a warm-up's own aside, in a bounded recent range of
-`usage_events`, which is partitioned by day with a block range index on `created_at`), and claimed once across servers
-(`usage_jobs`, job `warm-up`, a claim per provider for 9 minutes). Its calls are recorded for no home, person or bot,
-for "warm_up" (`usage_events.purpose`): the install's own work, which a copy's recorder may count apart.
+spells. A warm-up (`warmUp.js`) sends each provider bots' replies run on the shared start, on the route those replies
+take: Together for the fast AI, as a chat reply (work `chat`), and DeepInfra for the slow one as background work (work
+`background`, its Flex tier), the route of the routines, watch runs and goal rounds whose requests share the start;
+the Builder's own route (`build`, at Standard) is never warmed, since the Builder's replies don't share it. It sends
+the whole start a real call of that work sends (below: `sharedStart(work)`), at a reply's reasoning, with one short note
+after it, asking for one token. Each server checks every minute (`CHECK_MS`), and a provider's warm-up is sent once the
+latest finished call that sent the shared start on its kind of AI, a warm-up's included, is over 9 minutes old
+(`DUE_MS`), so the gap between two such calls never passes 10 minutes (`WARM_UP_MS`; Together's cache, measured, was
+still warm at 15.8 minutes and cold at 20.4). The latest such call is `warmUpLedger.js lastCallAt`'s: the latest call
+of that kind recorded with `usage_events.shared_start` and `state` "done" (a failed call warmed nothing), in a bounded
+recent range of `usage_events`, which is partitioned by day with a block range index on `created_at`. A provider's
+warm-up is claimed once across servers (`usage_jobs`, job `warm-up`, a claim per provider for 8 minutes), so one server
+sends each window's. Its calls are recorded for no home, person or bot, for "warm_up" (`usage_events.purpose`): the
+install's own work, which a copy's recorder may count apart.
+
+- **Checked every minute, due 9 minutes after the latest call, a warm-up's included** (amended 2026-12-07). At first a
+  warm-up ran on a fixed 10-minute clock and was skipped when real work had sent the start within the last 10 minutes.
+  On Staging (7 Dec), Together's cache was cold 18 minutes after a real call: the clock's tick found that call within
+  its 10 minutes and skipped, and the next tick came too late. Counting every finished call that sent the start, a
+  warm-up's too, and checking every minute keeps every gap under 10 minutes.
+- **A warm-up sends the whole start its work's turns send, under the same key** (amended 2026-12-07). The first
+  warm-ups sent only the tools every kind of chat has (buildTools' `shared`). On Staging a warm-up's request was 35,076
+  tokens, while a real Longhand reply in a new home had 42,112 of its 42,729 tokens cached from another home's call: the
+  warm-up warmed less than real calls share. A turn's tools go on after those in one fixed order (the home's own and the
+  bot's own, empty in most homes; then memory, planning, `change_additions`, room tools, requests, routines, the web,
+  sign-ins and the command line, and a routine's own in its run), the same in every home without tools of its own: two
+  homes' first Longhand requests are the same through all 108 tools. So `sharedStart(work)` (`botTurns.js`, its tools
+  `sharedStartTools`) is built by `buildTools` with the bots' own collaborators and the rooms memory and common
+  knowledge tools a turn has (`roomsMemoryToolsFor`, `commonKnowledgeToolsFor`), for no one, in no chat: for `chat` work,
+  a person's own turn in their private chat with the bot, which leads it, in a home with no tools of its own and a bot
+  with no knowledge to search (108 tools; rendered as DeepSeek's template orders it, about 160,900 characters, about
+  44,700 tokens at 3.6 characters a token, where the first warm-ups sent about 136,000, about 37,800 tokens); for
+  `background` work, a routine's run there (93 tools, about 149,200 characters). Its system text is the instructions
+  real calls send, so its `prompt_cache_key` (from the model and the system text) is theirs. A home with tools of its
+  own, a bot with knowledge to search, a public chat, a request's, a watch's, a goal round's or an app's turn share it
+  up to where their own tools begin.
 
 - **Only a call that sent the shared start keeps it warm** (amended the same day). Counting any call of the kind let a
   warm-up be skipped while the start went cold: the Builder's replies (its reasoning renders before the instructions),
@@ -10306,8 +10331,8 @@ for "warm_up" (`usage_events.purpose`): the install's own work, which a copy's r
   runs its model through the meter's `sendingSharedStart`, never the Builder's, an evaluation's variant or the tools
   in between), as a warm-up's are; the recorder's `open` is told `sharedStart`, and Mercbot's keeps it in
   `usage_events.shared_start` (`20270115120000_usage_events_shared_start.cjs`, false for every call before it). A
-  copy's own recorder that doesn't keep it never has a warm-up skipped: it spends a warm-up every 10 minutes, never a
-  cold start.
+  copy's own recorder that doesn't keep it never has a warm-up skipped: it spends a warm-up each time the last one's
+  claim ends, never a cold start.
 
 - **Off unless configured:** a copy of one's own shouldn't spend by default, so Mercbot's configuration has
   `aiWarmUp: { enabled: false }`; a copy serving many homes turns it on in `config/extensions.js`, and `AI_WARMUP=off`
@@ -10327,17 +10352,21 @@ for "warm_up" (`usage_events.purpose`): the install's own work, which a copy's r
   server, a new one whenever the start changes. Warm-ups send the shared start, so they carry it too. Calls that don't
   send it (the Builder's, browser steps, pictures, checks, summaries) carry none.
 
-Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to their messages, and carry the same routing key), `meter.test.js` (the key: the same for two homes' calls, new for a changed start, none for a call without it), Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
+Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to their messages, and carry the same routing key; the server's own warm-ups, built with its `sharedStart` and meter, send the fast AI the whole of a new home's Longhand reply's start and the slow AI the whole of its routine's run's start, run by the server, byte for byte and under the same key: seen failing first, each at the tools' ending, character 135,863 of the warm-up's 135,961, where the real calls go on with `recall` and `createRoutine`), `meter.test.js` (the key: the same for two homes' calls, new for a changed start, none for a call without it), Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
 knowledge, time zones and connected apps, rendered as DeepSeek's template orders their request bodies: the same
 instructions and tools, each home's own after them; with the same tools, the template's text too; nothing of the bot
 lost), seen failing first at the system text's character 130; `warmUp.test.js` (one call to each provider, through the
-stand-in, starting as a reply does to its last shared tool, one token, recorded for no home as "warm_up" that sent the
-shared start; the slow AI's at Flex, the fast AI's at no tier; skipped after real work within 10 minutes; off without
-the configuration or with `AI_WARMUP=off`; logged, never sent, in development and test; every 10 minutes once started;
-a bot's reply recorded as sending the shared start, the Builder's not, nor a call beside the reply on the same model),
-seen failing on the purpose first, then on the Flex route and the record; `spending.vitest.js` (a kind with no calls
-says no amount), seen failing first; `warmUpLedger.integration.test.js` (the latest call that sent the shared start, a
-warm-up's and older ones aside: a bot's chat reply on the fast AI and its background work on the slow AI count, the
+stand-in, with every tool and the whole start of its work's turns, a person's reply's for the fast AI and a routine's
+run's for the slow one, one token, recorded for no home as "warm_up" that sent the shared start; the slow AI's at Flex,
+the fast AI's at no tier; due once the latest call that sent the shared start, real or warm-up, is over 9 minutes old,
+held back by one within them, so a real call at T is warmed again by T+10 and, with no calls, never more than 10
+minutes apart; one warm-up between two servers checking at the same minute; off without the configuration or with
+`AI_WARMUP=off`; logged, never sent, in development and test; checked every minute once started; a bot's reply
+recorded as sending the shared start, the Builder's not, nor a call beside the reply on the same model), seen failing
+on the purpose first, then on the Flex route and the record, then on the schedule, then on the tools a warm-up sends
+beyond every chat's; `spending.vitest.js` (a kind with no calls
+says no amount), seen failing first; `warmUpLedger.integration.test.js` (the latest finished call that sent the shared start, a
+warm-up's too, a failed and older ones aside: a bot's chat reply on the fast AI and its background work on the slow AI count, the
 Builder's calls, a browser step, a picture and a reply's other calls don't; one server's claim at a time), seen
 failing first on the Builder's, the browser step's and the other calls; and `usage.integration.test.js` (a call that
 sent the shared start is recorded so), seen failing first. `promptPrefix.test.js`, `instructionsPrompt.test.js`, `knowledgePrompt.test.js`, `appsRules.test.js`,

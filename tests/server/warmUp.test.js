@@ -5,20 +5,21 @@ import { generateText } from "ai";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
+import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
+import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
+import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
 import { createWarmUps, warmUpOn } from "../../packages/bots/src/server/warmUp.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { firstDifference, renderedParts } from "../support/deepseekTemplate.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// The owner, 6 Dec: Together's cache was warm at 15.8 minutes and cold at 20.4, so a warm-up every 10 minutes.
-const TEN_MINUTES = 10 * 60 * 1000;
-
-// Keeping the shared start warm (D-274): each provider bots' replies run on gets a one-token call with the start every
-// home's bots share, built by the same code as a reply's, recorded for no home as a warm-up, every 10 minutes unless
-// real work that sent that start warmed it (a bot's reply, the Builder's aside, recorded as `sharedStart`), the slow AI
-// on its bots' own route (background work, Flex), only where the configuration turns it on and AI_WARMUP isn't off, and never to a provider outside
-// staging and production. The providers here are the stand-in model (D-83); the clock is the test's.
+// Keeping the shared start warm (D-274): each provider bots' replies run on gets a one-token call with the whole start
+// its work's turns send (a person's reply's for the fast AI, a routine's run's for the slow one), built by the same code
+// as theirs, recorded for no home as a warm-up, once the latest call that sent that start, real or warm-up, is over 9
+// minutes old, checked every minute; the slow AI on its bots' own route (background work, Flex), only where the
+// configuration turns it on and AI_WARMUP isn't off, and never to a provider outside staging and production. The
+// providers here are the stand-in model (D-83); the clock is the test's.
 
 let standIn;
 before(async () => {
@@ -30,15 +31,19 @@ const ON = Object.freeze({ aiWarmUp: { enabled: true } });
 const SET_UP = Object.freeze({ AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra" });
 const AT = new Date("2026-12-06T10:00:00.000Z");
 
-/** The bots' collaborators with nothing set up (botDoubles.mjs), as a reply's tools and the shared start are built. */
-const collaborators = () => turnDoubles({ seat: { id: "0" } });
-const sharedStart = () => ({ instructions: instructionsFor({ isBuilder: false }), tools: sharedStartTools(collaborators()) });
+/**
+ * The bots' collaborators with nothing set up (botDoubles.mjs) but the command line, as a reply's tools and the shared
+ * start are built.
+ */
+const SHELL = Object.freeze({ shell: { available: () => true } });
+const collaborators = () => ({ ...turnDoubles({ seat: { id: "0" }, files: SHELL }), roomsMemory: { limits: ROOMS_MEMORY_LIMITS } });
+const sharedStart = (work) => ({ instructions: instructionsFor({ isBuilder: false }), tools: sharedStartTools(collaborators(), work) });
 
 /**
  * Warm-ups with a recorder that keeps what each call was opened for, a ledger that says when real work last warmed a
  * kind (`lastCall`) and grants each claim unless `granted` is false (another server's turn), and a log that keeps its lines.
  */
-function warmUps({ env = {}, config = ON, lastCall = null, granted = true, now = () => AT } = {}) {
+function warmUps({ env = {}, config = ON, lastCall = null, granted = true, now = () => AT, lastCallAt = null, claim = null } = {}) {
   const opened = [];
   const claims = [];
   const asked = [];
@@ -47,8 +52,9 @@ function warmUps({ env = {}, config = ON, lastCall = null, granted = true, now =
   const meter = {
     ...createMeter({ recorder }),
     warmUps: {
-      lastCallAt: async (query) => (asked.push(query), lastCall),
-      claim: async (claim) => (claims.push(claim), granted)
+      // As the ledger answers: the latest call since the moment asked, or none.
+      lastCallAt: async (query) => (asked.push(query), lastCallAt ? lastCallAt(query) : (lastCall && lastCall >= query.since ? lastCall : null)),
+      claim: async (asking) => (claims.push(asking), claim ? claim(asking) : granted)
     }
   };
   const log = { info: (fields, message) => lines.push(message), warn: (fields, message) => lines.push(message) };
@@ -68,17 +74,50 @@ const answered = () => Response.json({ id: "1", object: "chat.completion", creat
 /** A model whose requests go to `send`, as a provider's would. */
 const modelSending = (send) => chatModel({ apiKey: "stand-in", model: "deepseek-ai/DeepSeek-V4.1-Flash", baseURL: "https://provider.invalid/v1", fetch: send });
 
-/** A bot's reply in its own chat, as generateReply makes it with `languageModel`, the Builder's when `isBuilder`. */
-function reply(languageModel, { isBuilder = false } = {}) {
-  const { tools } = buildTools(turnDoubles({ seat: SEAT, isBuilder, leadsChat: true, goalOperations: {}, inbox: async () => [], files: { shell: { available: () => true } } }));
+/**
+ * A bot's tools in its own chat, which it leads, with its rooms memory as a turn reads it (roomsMemoryToolsFor,
+ * commonKnowledgeToolsFor): a person's own turn's, or a routine's run's when `routineRun`.
+ */
+function botTools({ isBuilder = false, routineRun = false } = {}) {
+  const theirOwn = !routineRun;
+  return buildTools(turnDoubles({
+    seat: SEAT,
+    isBuilder,
+    leadsChat: true,
+    routineRun,
+    routine: routineRun ? { id: "15", runId: "16" } : null,
+    goalOperations: theirOwn ? {} : null,
+    inbox: theirOwn ? async () => [] : null,
+    files: SHELL,
+    roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: theirOwn, tells: theirOwn, timeZone: "Europe/Rome" }, call: {} }),
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: theirOwn, home: "Rossi family" }, withoutSecrets: async (text) => text })
+  })).tools;
+}
+
+/**
+ * A bot's reply in its own chat, as generateReply makes it with `languageModel`, the Builder's when `isBuilder`, a
+ * routine's run when `routineRun`.
+ */
+function reply(languageModel, { isBuilder = false, routineRun = false } = {}) {
+  const tools = botTools({ isBuilder, routineRun });
   return generateReply({ ...SEAT, isBuilder, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel, reasoning: REASONING.on });
 }
 
-/** A bot's reply in its own chat, as its provider gets it (sharedStart.test.js): its request body. */
-async function replyBody() {
+/** A bot's reply in its own chat, a routine's run when `routineRun`, as its provider gets it (sharedStart.test.js): its request body. */
+async function replyBody({ routineRun = false } = {}) {
   const bodies = [];
-  await reply(modelSending(async (_url, init) => (bodies.push(JSON.parse(init.body)), answered())));
+  await reply(modelSending(async (_url, init) => (bodies.push(JSON.parse(init.body)), answered())), { routineRun });
   return bodies[0];
+}
+
+/** Where a body's messages begin in its rendered prompt: its start is everything before. */
+function messagesStart(body) {
+  let at = 0;
+  for (const part of renderedParts(body)) {
+    if (part.label.startsWith("message ")) return at;
+    at += part.text.length;
+  }
+  return at;
 }
 
 /**
@@ -94,7 +133,7 @@ async function recordedCalls(work) {
   return opened.map(({ work: recordedWork, sharedStart }) => ({ work: recordedWork, sharedStart }));
 }
 
-test("a warm-up sends each provider bots' replies run on one call: the start a reply sends, and one token", async () => {
+test("a warm-up sends each provider bots' replies run on one call: the whole start its turns send, and one token", async () => {
   const from = standIn.requests.length;
   const { run, opened } = warmUps();
   assert.deepEqual(await run.runOnce(), [
@@ -106,16 +145,17 @@ test("a warm-up sends each provider bots' replies run on one call: the start a r
     ["premium", "deepseek-ai/DeepSeek-V4.1-Flash", 1, "high"],
     ["economy", "deepseek-ai/DeepSeek-V4.1-Flash", 1, "high"]
   ], "one call to each and no other, asking for one token at a reply's reasoning");
-  // Rendered as DeepSeek's chat template orders it, a warm-up starts as a reply does, to its last tool: the tools every
-  // home's bots have, then a reply's own (a person's turn's planning first).
-  const reply = await replyBody();
+  // Rendered as DeepSeek's chat template orders it, a warm-up's start is the whole start of the turns its provider's
+  // work runs, to their messages: the fast AI's, a person's own turn in their chat with the bot; the slow AI's, a
+  // routine's run there.
+  const real = { premium: await replyBody(), economy: await replyBody({ routineRun: true }) };
+  assert.deepEqual(real.economy.tools.map((tool) => tool.function.name).filter((name) => ["nothingNew", "keepNotes", "recall"].includes(name)), ["nothingNew"], "a routine's run has its own tools, and not a person's turn's");
   for (const { kind, body } of sent) {
-    assert.deepEqual(body.tools, reply.tools.slice(0, body.tools.length), `${kind}: the tools a reply starts with, word for word`);
-    assert.equal(reply.tools[body.tools.length].function.name, "keepNotes", `${kind}: all of them, to a reply's own`);
-    const parts = renderedParts(body);
-    const lastTool = parts.slice(0, parts.findIndex((part) => part.label === `tool ${body.tools.at(-1).function.name}`) + 1).map((part) => part.text).join("").length;
-    const difference = firstDifference(body, reply);
-    assert.ok(difference.shared >= lastTool, `${kind}: the shared start, but the warm-up's ${difference.left} and the reply's ${difference.right} differ at ${difference.shared}`);
+    assert.deepEqual(body.tools, real[kind].tools, `${kind}: every tool the turn offers, word for word, in its order`);
+    const difference = firstDifference(body, real[kind]);
+    const start = messagesStart(body);
+    assert.ok(difference.shared >= start, `${kind}: the turn's start, but the warm-up's ${difference.left} and the turn's ${difference.right} differ at ${difference.shared}`);
+    assert.equal(start, messagesStart(real[kind]), `${kind}: the whole of the turn's start`);
   }
   // Recorded for no home, person or bot: the install's own, as a warm-up of its kind and provider.
   const byKind = (a, b) => b.kind.localeCompare(a.kind);
@@ -148,15 +188,72 @@ test("a call a bot's work makes beside its reply, on the same model, isn't recor
   assert.deepEqual(calls, [{ work: "chat", sharedStart: true }, { work: "chat", sharedStart: undefined }]);
 });
 
-test("a warm-up is skipped where real work warmed its provider within the last 10 minutes", async () => {
+// The owner, 7 Dec: the gap since the last call that sent the shared start, a real one or a warm-up, is never more than
+// 10 minutes (Together's cache was cold 18 minutes after a real call, when a warm-up on a fixed clock skipped).
+const NINE_MINUTES = 9 * 60 * 1000;
+
+test("a warm-up is due once the latest call that sent the shared start, real or warm-up, is over 9 minutes old, so the gap never passes 10", async () => {
   const from = standIn.requests.length;
-  const { run, asked } = warmUps({ lastCall: new Date(AT.getTime() - TEN_MINUTES + 1000) });
-  assert.deepEqual((await run.runOnce()).map(({ done }) => done), ["warm", "warm"]);
+  const { run, asked } = warmUps({ lastCall: new Date(AT.getTime() - NINE_MINUTES - 1000) });
+  assert.deepEqual((await run.runOnce()).map(({ done }) => done), ["sent", "sent"]);
   assert.deepEqual(asked, [
-    { kind: "premium", since: new Date(AT.getTime() - TEN_MINUTES) },
-    { kind: "economy", since: new Date(AT.getTime() - TEN_MINUTES) }
-  ], "asked for real work since 10 minutes before");
+    { kind: "premium", since: new Date(AT.getTime() - NINE_MINUTES) },
+    { kind: "economy", since: new Date(AT.getTime() - NINE_MINUTES) }
+  ], "asked for a call that sent the shared start since 9 minutes before");
+  assert.equal(standIn.requests.length - from, 2, "one warm-up each");
+});
+
+test("a call that sent the shared start within the last 9 minutes holds the warm-up back", async () => {
+  const from = standIn.requests.length;
+  const { run } = warmUps({ lastCall: new Date(AT.getTime() - NINE_MINUTES + 1000) });
+  assert.deepEqual((await run.runOnce()).map(({ done }) => done), ["warm", "warm"]);
   assert.equal(standIn.requests.length, from, "nothing sent");
+});
+
+/**
+ * Checks once a minute for `minutes`, on a clock the test moves, with a ledger that knows the real calls (`real`, minutes
+ * from the start) and each warm-up sent: the minutes at which the fast AI was warmed.
+ */
+async function warmedOver(minutes, { real = [] } = {}) {
+  let clock = AT.getTime();
+  const warmedAt = [];
+  const latest = () => Math.max(-Infinity, ...real.map((minute) => AT.getTime() + minute * 60 * 1000), ...warmedAt.map((minute) => AT.getTime() + minute * 60 * 1000));
+  const { run } = warmUps({
+    now: () => new Date(clock),
+    lastCallAt: ({ kind, since }) => (kind === "premium" && latest() >= since.getTime() && latest() <= clock ? new Date(latest()) : null)
+  });
+  for (let minute = 0; minute <= minutes; minute += 1) {
+    clock = AT.getTime() + minute * 60 * 1000;
+    const done = await run.runOnce();
+    if (done.find((entry) => entry.kind === "premium")?.done === "sent") warmedAt.push(minute);
+  }
+  return warmedAt;
+}
+
+test("a real call at T has the start warmed again by T+10, never T+20", async () => {
+  const warmed = await warmedOver(25, { real: [0] });
+  assert.deepEqual(warmed, [10, 20], "at the first check over 9 minutes after the real call, then after each warm-up");
+});
+
+test("with no calls at all, the start is warmed at once and then never more than 10 minutes apart", async () => {
+  const warmed = await warmedOver(30);
+  assert.deepEqual(warmed, [0, 10, 20, 30]);
+});
+
+test("two servers checking at the same minute send one warm-up between them: its claim is one server's", async () => {
+  const from = standIn.requests.length;
+  const held = new Map();
+  // The claim every server shares (warmUpLedger.js claim, usage_jobs): one holder per provider while it holds.
+  const claim = ({ provider, at, claimFor }) => {
+    const until = held.get(provider);
+    if (until && until > at.getTime()) return false;
+    held.set(provider, at.getTime() + claimFor);
+    return true;
+  };
+  const [one, two] = [warmUps({ claim }), warmUps({ claim })];
+  const [first, second] = await Promise.all([one.run.runOnce(), two.run.runOnce()]);
+  assert.deepEqual([...first, ...second].map(({ done }) => done).sort(), ["claimed", "claimed", "sent", "sent"]);
+  assert.equal(standIn.requests.length - from, 2, "one warm-up for each provider");
 });
 
 test("a warm-up another server has claimed is left to it: nothing is sent", async () => {
@@ -167,9 +264,9 @@ test("a warm-up another server has claimed is left to it: nothing is sent", asyn
     { kind: "economy", provider: "deepinfra", done: "claimed" }
   ]);
   assert.deepEqual(claims, [
-    { provider: "together", at: AT, claimFor: TEN_MINUTES - 60 * 1000 },
-    { provider: "deepinfra", at: AT, claimFor: TEN_MINUTES - 60 * 1000 }
-  ], "each provider's claim, held a minute less than the interval");
+    { provider: "together", at: AT, claimFor: NINE_MINUTES - 60 * 1000 },
+    { provider: "deepinfra", at: AT, claimFor: NINE_MINUTES - 60 * 1000 }
+  ], "each provider's claim, held a minute less than the next warm-up is due, so the next window is free");
   assert.deepEqual([standIn.requests.length - from, opened.length], [0, 0], "nothing sent or recorded");
 });
 
@@ -202,18 +299,18 @@ test("in development and test a warm-up reaches no provider: it logs what it wou
   assert.equal(network.mock.callCount(), 0, "no request went out");
 });
 
-test("warm-ups run every 10 minutes once started, and stop", async (context) => {
+test("warm-ups are checked every minute once started, and stop", async (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] });
   const { run, asked } = warmUps({ lastCall: AT });
   run.start();
-  context.mock.timers.tick(TEN_MINUTES - 1);
+  context.mock.timers.tick(60 * 1000 - 1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(asked.length, 0, "nothing before 10 minutes");
+  assert.equal(asked.length, 0, "nothing before a minute");
   context.mock.timers.tick(1);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(asked.length, 2, "each provider at 10 minutes");
+  assert.equal(asked.length, 2, "each provider checked at a minute");
   run.stop();
-  context.mock.timers.tick(TEN_MINUTES);
+  context.mock.timers.tick(10 * 60 * 1000);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(asked.length, 2, "and nothing once stopped");
 });

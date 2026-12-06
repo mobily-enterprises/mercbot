@@ -194,10 +194,12 @@ doesn't accept, a public address that isn't https) still stops the start, saying
     Vault: `AI_IMAGES_PROVIDER=gemini` and
     `AI_IMAGES_API_KEY`, a Google Gemini API key on a project with billing.
 - `AI_WARMUP=off` turns off the warm-ups of the AI providers' prompt caches (D-274) on a copy whose configuration turns
-  them on (`aiWarmUp: { enabled: true }` in `config/extensions.js`): every 10 minutes, a one-token call to the premium
-  provider (as a chat reply) and the economy provider (as background work, on DeepInfra's Flex) with the start every
-  home's bots' requests share, unless a bot's reply that sent that start (the Builder's aside) warmed it within the
-  last 10 minutes. They're off in Mercbot itself, and only staging and production send them (elsewhere they're logged).
+  them on (`aiWarmUp: { enabled: true }` in `config/extensions.js`): a one-token call to the premium provider (as a
+  chat reply, with the start of a person's chat with their bot) and the economy provider (as background work, on
+  DeepInfra's Flex, with the start of a routine's run), the start every home's bots' calls of that kind share, sent
+  once the latest call that sent that start (a bot's reply or a warm-up, the Builder's aside) is over 9 minutes
+  old, checked every minute, so the start never goes 10 minutes unsent. They're off in Mercbot itself, and only
+  staging and production send them (elsewhere they're logged).
 - `MERCBOT_VAULT_KEY`: 32 random bytes, base64. It seals vault secrets, bots' saved browsers and where a home publishes
   its pages (D-84) with that website's keys. Keep it safe; anything sealed with a lost key can't be recovered.
   `mercbot backup` keeps it with the settings.

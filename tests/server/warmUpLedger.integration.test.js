@@ -30,11 +30,15 @@ async function setup(context) {
   };
 }
 
-test("the latest real call on a kind of AI since a moment is found; a warm-up's, another kind's and older ones aren't", async (context) => {
+// A warm-up sends the shared start too, so it counts (the owner, 7 Dec: the gap since the last call that sent it, real
+// or warm-up, stays within 10 minutes); a call that failed warmed nothing.
+test("the latest call on a kind of AI that sent the shared start since a moment is found, a warm-up's too; another kind's, a failed and older ones aren't", async (context) => {
   const { knex, ledger, call, minutesAgo } = await setup(context);
-  await knex("usage_events").insert([call("premium", "chat", 20, true), call("premium", "warm_up", 1, true), call("economy", "background", 2, true)]);
+  await knex("usage_events").insert([call("premium", "chat", 20, true), { ...call("premium", "chat", 1, true), state: "failed" }, call("economy", "background", 2, true)]);
   const one = ledger("server-1");
-  assert.equal(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), null, "only a warm-up and an older call");
+  assert.equal(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), null, "only a failed call and an older one");
+  await knex("usage_events").insert(call("premium", "warm_up", 7, true));
+  assert.deepEqual(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), minutesAgo(7), "a warm-up, 7 minutes ago");
   await knex("usage_events").insert(call("premium", "chat", 5, true));
   assert.deepEqual(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), minutesAgo(5), "the real one, 5 minutes ago");
   assert.deepEqual(await one.lastCallAt({ kind: "economy", since: minutesAgo(15) }), minutesAgo(2), "each kind its own");
