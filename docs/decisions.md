@@ -10021,14 +10021,27 @@ socket. It amends D-65 and D-81, which say so.*
   reach each browser's own socket from this process, nothing listening (`cdpBridge.js`: Stagehand's Node WebSocket
   through a process-wide undici dispatcher for `<key>.cdp.mercbot.invalid`, Puppeteer's ws as `ws+unix:`), and the
   server needs `MERCBOT_SERVER_URL`, where other servers reach it. `ownOrigin` refuses a path in words. **A Google
-  Drive can't be opened there yet:** its rclone asks this server for Drive's keys at a TCP address, and rclone dials
-  none on a socket, so a Drive mount or move is refused, 503 `files_storage_drive_on_socket`, saying why.
+  Drive opens there with its keys handed to rclone** (the owner's choice, 6 Dec 2026, in place of a first fix that
+  refused it, 503 `files_storage_drive_on_socket`): rclone takes a key's address only over TCP, so on a socket server
+  it asks for none. A home's rclone gets the account's key in its environment, never on disk, with no refresh key and a
+  key address nothing answers; in each key's last minute (50 s before it runs out, inside the minute in which the
+  account renews its key) a new rclone with the fresh key starts on a socket of its own and takes the mount's place,
+  and the old one finishes the calls it has under way, stopping at the latest when its key runs out. Every
+  CHECK_SECONDS the mount reads its key again: one renewed by another server, or the account signed in again, goes to a
+  new rclone; signed out, the new rclone has none and the home's saves wait here, as with a refused key. A key Drive
+  turns down is renewed as on TCP and handed over at once. A move's rclone runs until just before its soonest key runs
+  out (`--max-duration`, ended softly, exit 10) and runs again with fresh keys, a copy carrying on where it stopped; a
+  key refused starts no run, which fails with the refusal's words (`remoteMounts.js`). Without the setting nothing
+  changes: rclone asks this server for each key at its TCP address.
 - Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
   returns); such a server sets `APP_PUBLIC_URL`, as a staging or production one does.
 
 Proved by `listenSocket.test.js` (the setting's refusals, the public address and single-user checks with and without a
 socket, the gate on a socket answering only this computer's address on `PORT`), `listenSocket.integration.test.js`
 (the real server answering its health on the socket with no TCP address; unset, on `HOST` and `PORT`; a relative path
-refused), `gateway.test.js` ("a storage's gateway on a socket …": one socket bind, no TCP, the storage reached as it
+refused), `rcloneStart.test.js` (a Drive move's run handed its key, limited to just before it runs out and run again
+with a fresh one; a refused key starting none), `toolbox/driveMount.toolbox.js` ("on a server listening on a Unix
+socket …": a Drive mount used with its handed key and no key request; swapped in its key's last minute; a turned-down
+key renewed and handed over at once; signed out and in again at a check), `gateway.test.js` ("a storage's gateway on a socket …": one socket bind, no TCP, the storage reached as it
 was asked, a private one never) and `toolbox/webdavStorage.toolbox.js` (the real rclone checking a storage through the
 gateway's socket, binding no TCP port), each seen failing first.

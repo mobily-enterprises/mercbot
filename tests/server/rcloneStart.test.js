@@ -89,22 +89,101 @@ test("a move whose rclone can't start ends saying Mercbot couldn't start copying
   assert.equal(ended.kind, "mercbot", "the home stays on its storage");
 });
 
-// D-268: a server on a Unix socket has no address its rclone could ask for a Google Drive's keys, so a Drive is refused
-// there in words, its mount and a move's alike, and no rclone starts; listening on the socket itself goes on.
-test("on a server listening on a Unix socket, a Google Drive is refused in words and no rclone starts", async (context) => {
-  const { mounts, said } = await withoutRclone(context);
+// D-268: a server on a Unix socket binds no TCP port, so its rclone can't ask it for a Google Drive's keys: a move's run
+// is handed its key in its environment, runs until just before that key runs out (`--max-duration`, ended softly),
+// and runs again with a fresh key when it stopped there (rclone exits 10). A stand-in `rclone`, first on PATH, records
+// what each run was given, and exits 10 the first time and 0 after (or as a test tells it: `steps`, its shell lines
+// after the record, given the file that marks its first run done).
+const NOW = Date.UTC(2027, 0, 4, 9, 0, 0);
+const HOUR = 3600 * 1000;
+
+const RAN_OUT_ONCE = (ran) => [`if [ -f '${ran}' ]; then exit 0; fi`, `: > '${ran}'`, "exit 10"];
+// What rclone logs when Drive turns its key down.
+const TURNED_DOWN = "printf '%s\\n' 'googleapi: Error 401: Request had invalid authentication credentials., authError' >&2";
+
+async function socketServer(context, driveKey, steps = RAN_OUT_ONCE) {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-rclone-stand-in-"));
+  const ran = path.join(dir, "ran");
+  const log = path.join(dir, "runs");
+  await fs.writeFile(path.join(dir, "rclone"), [
+    "#!/bin/sh",
+    `printf '%s\\n' "$*" "$RCLONE_CONFIG_DST_TOKEN" "$RCLONE_CONFIG_DST_TOKEN_URL" >> '${log}'`,
+    ...steps(ran),
+    ""
+  ].join("\n"), { mode: 0o755 });
+  const env = { PATH: dir, MERCBOT_TOOLS_DIR: dir, MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"), MERCBOT_LISTEN_SOCKET: "/run/mercbot/mercbot.sock" };
+  const mounts = createRemoteMounts({ env, dataDir: dir, driveKey });
   mounts.listening("/run/mercbot/mercbot.sock");
-  const refusal = {
-    status: 503,
-    code: "files_storage_drive_on_socket",
-    message: "Google Drive storage can't be opened on this server: it listens on a Unix socket, and rclone asks it for Drive's keys over TCP."
+  context.after(async () => {
+    await mounts.closeAll();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  /** Each run's arguments, the key it was handed and its key address, in order. */
+  const runs = async () => {
+    const lines = (await fs.readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean);
+    return Array.from({ length: lines.length / 3 }, (_, at) => ({ args: lines[at * 3], token: JSON.parse(lines[at * 3 + 1]), tokenUrl: lines[at * 3 + 2] }));
   };
-  const drive = { kind: "drive", folderId: "folder-1" };
-  for (const attempt of [mounts.folder("7", drive), mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: drive })]) {
-    await assert.rejects(attempt, (error) => {
-      assert.deepEqual({ status: error.status, code: error.code, message: error.message }, refusal);
-      return true;
-    });
-  }
-  assert.deepEqual(said(), [], "no rclone was started");
+  return { mounts, runs };
+}
+
+test("on a server listening on a Unix socket, a Drive move's run is handed its key and runs again with a fresh one when it stops before the key runs out", async (context) => {
+  const asked = [];
+  const { mounts, runs } = await socketServer(context, async (homeId, settings) => {
+    asked.push([homeId, settings.folderId]);
+    return { accessToken: `drive-key-${asked.length}`, expiresAt: NOW + HOUR };
+  });
+  const drive = { kind: "drive", accountId: "41", folderId: "folder-1" };
+  const ran = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: drive });
+  assert.deepEqual(ran, { code: 0, stdout: "", errors: [], started: true });
+  assert.deepEqual(asked, [["7", "folder-1"], ["7", "folder-1"]]);
+  const flags = "--config /dev/null --use-json-log --stats 2s --stats-log-level NOTICE --max-duration 3550s --cutoff-mode soft";
+  const expiry = new Date(NOW + HOUR).toISOString();
+  assert.deepEqual(await runs(), [
+    { args: `lsjson dst:Mercbot ${flags}`, token: { access_token: "drive-key-1", token_type: "Bearer", refresh_token: "", expiry }, tokenUrl: "http://127.0.0.1:1/" },
+    { args: `lsjson dst:Mercbot ${flags}`, token: { access_token: "drive-key-2", token_type: "Bearer", refresh_token: "", expiry }, tokenUrl: "http://127.0.0.1:1/" }
+  ]);
+});
+
+test("on a server listening on a Unix socket, a Drive move whose key is refused starts no rclone and answers the refusal's words", async (context) => {
+  const { mounts, runs } = await socketServer(context, async () => {
+    throw Object.assign(new Error("Pat's Google Drive needs signing in again."), { code: "files_storage_sign_in_again" });
+  });
+  const ran = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: { kind: "drive", accountId: "41", folderId: "folder-1" } });
+  assert.deepEqual(ran, { code: null, stdout: "", errors: ["Pat's Google Drive needs signing in again."], started: true });
+  assert.deepEqual(await runs(), [], "no rclone was started");
+});
+
+/** The account's keys as connections.accessToken gives them: the same one, renewed when told Drive turned it down. */
+function renewingKeys() {
+  const renewals = [];
+  let key = "drive-key-1";
+  const driveKey = async (_homeId, _settings, why = {}) => {
+    if (why.refused) {
+      renewals.push(why.refused);
+      key = `drive-key-${renewals.length + 1}`;
+    }
+    return { accessToken: key, expiresAt: NOW + HOUR };
+  };
+  return { renewals, driveKey };
+}
+
+test("on a server listening on a Unix socket, a Drive move whose key Drive turns down mid-run runs again with the renewed key", async (context) => {
+  const { renewals, driveKey } = renewingKeys();
+  const { mounts, runs } = await socketServer(context, driveKey, (ran) => [
+    `if [ -f '${ran}' ]; then exit 0; fi`, `: > '${ran}'`, TURNED_DOWN, "exit 1"
+  ]);
+  const ran = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: { kind: "drive", accountId: "41", folderId: "folder-1" } });
+  assert.deepEqual(ran, { code: 0, stdout: "", errors: [], started: true });
+  assert.deepEqual(renewals, ["drive-key-1"]);
+  assert.deepEqual((await runs()).map(({ token }) => token.access_token), ["drive-key-1", "drive-key-2"]);
+});
+
+test("on a server listening on a Unix socket, a Drive move runs again at most 3 times when every renewed key is turned down too", async (context) => {
+  const { renewals, driveKey } = renewingKeys();
+  const { mounts, runs } = await socketServer(context, driveKey, () => [TURNED_DOWN, "exit 1"]);
+  const ran = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: { kind: "drive", accountId: "41", folderId: "folder-1" } });
+  assert.deepEqual(ran, { code: 1, stdout: "", errors: [], started: true });
+  assert.deepEqual((await runs()).map(({ token }) => token.access_token), ["drive-key-1", "drive-key-2", "drive-key-3", "drive-key-4"]);
+  assert.deepEqual(renewals, ["drive-key-1", "drive-key-2", "drive-key-3", "drive-key-4"], "the last run's key is renewed, and not run again");
 });

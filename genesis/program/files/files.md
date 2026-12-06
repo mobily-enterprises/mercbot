@@ -219,8 +219,10 @@ files are kept.
   resolves the name again when it connects, through a gateway of its own (`remoteMounts.js` `reach`): on loopback
   with a key, or, on a server listening on a Unix socket (D-268), a socket rclone dials in place of the storage
   (`unix_socket`) that connects only to the storage's own host and port, so no TCP port is bound. A Google Drive
-  can't be opened there yet: its rclone asks this server for Drive's keys at a TCP address (`remoteMounts.js`
-  `driveUnreachable`, 503 `files_storage_drive_on_socket`). It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
+  opens there too, with no key address: its rclone is handed the account's key in its environment, a new rclone with
+  the fresh key takes its place in each key's last minute (the old one finishing its calls), the key is read again
+  every few minutes, and a move's rclone runs until just before its key runs out and again with a fresh one
+  (`remoteMounts.js` `swap`, `transfer`; D-268). It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,
   choosing it is refused before its address is reached, and Settings → Files doesn't offer it; a home already on it
   keeps its files there, its bots using them, until it chooses another place, and Settings → Files shows it as its
@@ -470,7 +472,7 @@ address that would download the page.
 
 ## Proved by
 
-- `tests/server/listenSocket.test.js`, `tests/server/listenSocket.integration.test.js` (D-268; the gateway: `tests/server/gateway.test.js`, `tests/server/toolbox/webdavStorage.toolbox.js`)
+- `tests/server/listenSocket.test.js`, `tests/server/listenSocket.integration.test.js` (D-268; the gateway: `tests/server/gateway.test.js`, `tests/server/toolbox/webdavStorage.toolbox.js`; a Drive with its keys handed to rclone: `tests/server/rcloneStart.test.js`, `tests/server/toolbox/driveMount.toolbox.js`)
 - `tests/server/files.test.js`
 - `tests/server/ownerOnlyRoutes.test.js`
 - `tests/server/filesQueryCounts.integration.test.js`

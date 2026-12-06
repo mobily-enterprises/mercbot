@@ -10,6 +10,7 @@ import { driveStandIn } from "../../../packages/files/src/server/driveStorage.js
 import { answerDriveToken, registerDriveTokenRoute } from "../../../packages/files/src/server/driveTokenRoute.js";
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { startFakeDrive } from "../../support/fakeDrive.mjs";
+import { moduleClock } from "../../support/moduleClock.mjs";
 import { testServerEnv } from "../../support/testEnv.mjs";
 import { toolboxSkip } from "../../support/toolbox.mjs";
 
@@ -298,4 +299,202 @@ test("a renewal that fails for another reason isn't tried again at once", { skip
   const settling = Date.now();
   await mounts.settle("3");
   assert.ok(Date.now() - settling < 5000, "settling doesn't wait for saves that can't arrive");
+});
+
+// D-268: a server listening on a Unix socket binds no TCP port, so there rclone asks no one for a key: the mount's rclone
+// is handed the account's key in its environment, and in that key's last minute (as the account renews it) a new rclone
+// with a fresh key takes its place, the old one finishing its calls first. Every CHECK_SECONDS the mount reads its key
+// again, so it follows its account (signed out, signed in again, renewed by another server). The mount's clock is
+// moved (moduleClock), never waited out; its rclone, a real process, gets real time to start in.
+const CHECK_SECONDS = 240;
+const LAST_MINUTE_MS = 50_000;
+
+/** This process's child processes still running: the mount's rclones. */
+const children = () => process.getActiveResourcesInfo().filter((kind) => kind === "ProcessWrap").length;
+
+/**
+ * Runs the mount's `work`, moving its clock past each short pause it takes on the way: while it waits for its rclone, a
+ * real process, to start answering, that process gets real time to start in.
+ */
+async function moving(clock, work) {
+  let done = false;
+  const going = work.finally(() => (done = true));
+  while (!done) {
+    if (clock.timeouts()) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await clock.advance(150);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  return going;
+}
+
+/** Moves the clock in short steps until the mount's rclone was swapped: a second one started, and one is left. */
+async function swapped(clock, rclones, why) {
+  const deadline = Date.now() + 15_000;
+  let second = false;
+  while (!second || rclones() !== 1) {
+    assert.ok(Date.now() < deadline, why);
+    second ||= rclones() === 2;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await clock.advance(150);
+  }
+}
+
+/**
+ * The stand-in Drive and the mounts of a server listening on a Unix socket, with no key route, all closed after the
+ * test. `driveKey(drive, at, homeId, settings, why)` stands for storageSettings.driveKey, `at` the mount's moved time.
+ */
+async function socketDrive(context, driveKey) {
+  const drive = await startFakeDrive();
+  const base = children();
+  const clock = moduleClock(context, "remoteMounts.js", { dates: true });
+  const startedAt = Date.now();
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-drive-socket-"));
+  const mounts = createRemoteMounts({
+    env: {
+      ...testServerEnv({ APP_ENV: "test" }),
+      MERCBOT_LISTEN_SOCKET: "/run/mercbot/mercbot.sock",
+      MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url,
+      MERCBOT_TEST_GOOGLE_DRIVE_PROXY: drive.proxy,
+      MERCBOT_TEST_GOOGLE_DRIVE_CA: drive.caFile
+    },
+    dataDir,
+    driveKey: (...args) => driveKey(drive, startedAt + clock.now(), ...args)
+  });
+  mounts.listening("/run/mercbot/mercbot.sock");
+  context.after(async () => {
+    await moving(clock, mounts.closeAll());
+    await drive.close();
+    await fs.rm(dataDir, { recursive: true, force: true });
+  });
+  const { folder, settings } = await mercbotFolder(drive);
+  return {
+    drive,
+    clock,
+    mounts,
+    folder,
+    open: () => moving(clock, mounts.folder("3", settings)),
+    settle: () => moving(clock, mounts.settle("3")),
+    rclones: () => children() - base
+  };
+}
+
+/** The key each upload to the stand-in Drive came with, from the `from`th Drive call on. */
+const uploadKeys = (drive, from = 0) => drive.keysUsed.slice(from).filter(({ request }) => request.startsWith("POST /upload/")).map(({ key }) => key);
+
+test("on a server listening on a Unix socket, a Drive mount is listed, read and saved to with the key handed to its rclone, and nothing asks for a key", { skip: SKIP }, async (context) => {
+  const asked = [];
+  let key = null;
+  const { drive, folder, open, settle } = await socketDrive(context, async (standIn, at, homeId, settings) => {
+    asked.push([homeId, settings.accountId]);
+    key ||= { accessToken: standIn.issue(7200).access, expiresAt: at + 3600_000 };
+    return key;
+  });
+  drive.add({ name: "from-pat.txt", parents: [folder.id], data: "Pat wrote this in Drive." });
+  const from = drive.keysUsed.length;
+
+  const { dir, tree } = await open();
+  await tree.pull("");
+  assert.deepEqual(await fs.readdir(dir), ["from-pat.txt"]);
+  assert.equal(await fs.readFile(path.join(dir, "from-pat.txt"), "utf8"), "Pat wrote this in Drive.");
+  await fs.writeFile(path.join(dir, "notes.txt"), "Saved by a bot.");
+  await settle();
+  assert.equal(drive.named("notes.txt").data.toString("utf8"), "Saved by a bot.");
+
+  assert.deepEqual(asked, [["3", "41"]], "the mount read the home's account's key once, as it started");
+  assert.deepEqual(new Set(drive.keysUsed.slice(from).map((used) => used.key)), new Set([key.accessToken]), "every Drive call came with the key handed to rclone");
+  assert.deepEqual(drive.requests.filter((request) => request.startsWith("POST /token")), [], "rclone asked no one for a key");
+});
+
+test("on a server listening on a Unix socket, in its key's last minute a Drive mount's rclone is swapped for one with a fresh key", { skip: SKIP }, async (context) => {
+  // The account's key, renewed as connections.accessToken renews it: once it has under a minute left.
+  const keys = [];
+  const { drive, clock, open, settle, rclones } = await socketDrive(context, async (standIn, at) => {
+    if (!keys.length || keys.at(-1).expiresAt - at < 60_000) keys.push({ accessToken: standIn.issue(7200).access, expiresAt: at + 200_000 });
+    return keys.at(-1);
+  });
+  const { dir } = await open();
+  await fs.writeFile(path.join(dir, "first.txt"), "Saved with the first key.");
+  await settle();
+  assert.deepEqual(uploadKeys(drive), [keys[0].accessToken]);
+
+  await clock.advance(200_000 - LAST_MINUTE_MS - 1000);
+  assert.equal(keys.length, 1, "short of its last minute, the key isn't renewed");
+  assert.equal(rclones(), 1);
+  await clock.advance(1000);
+  await swapped(clock, rclones, "a new rclone took the old one's place, and the old one exited");
+  assert.equal(keys.length, 2);
+
+  const from = drive.keysUsed.length;
+  await fs.writeFile(path.join(dir, "second.txt"), "Saved with the fresh key.");
+  await settle();
+  assert.equal(drive.named("second.txt").data.toString("utf8"), "Saved with the fresh key.");
+  assert.deepEqual(uploadKeys(drive, from), [keys[1].accessToken]);
+  assert.equal(rclones(), 1, "one rclone is left");
+});
+
+test("on a server listening on a Unix socket, a key Drive turns down is renewed and handed to a new rclone at once, and the save arrives", { skip: SKIP }, async (context) => {
+  let key = null;
+  const renewals = [];
+  const { drive, open, settle, rclones } = await socketDrive(context, async (standIn, at, _homeId, _settings, why = {}) => {
+    if (why.refused) {
+      renewals.push(why.refused);
+      key = { accessToken: standIn.issue(7200).access, expiresAt: at + 3600_000 };
+    }
+    key ||= { accessToken: standIn.issue(7200).access, expiresAt: at + 3600_000 };
+    return key;
+  });
+  const { dir } = await open();
+  await fs.writeFile(path.join(dir, "first.txt"), "Saved with the first key.");
+  await settle();
+  const first = key.accessToken;
+
+  drive.expire(first);
+  const from = drive.keysUsed.length;
+  await fs.writeFile(path.join(dir, "second.txt"), "Saved once the key was renewed.");
+  await settle();
+  assert.deepEqual(renewals, [first], "renewed once");
+  assert.equal(drive.named("second.txt").data.toString("utf8"), "Saved once the key was renewed.");
+  assert.equal(uploadKeys(drive, from).at(-1), key.accessToken, "the save went with the renewed key");
+  await until(() => rclones() === 1, 15_000, "the old rclone exits");
+});
+
+test("on a server listening on a Unix socket, a Drive mount signed out at a check keeps its saves here, and they arrive once it's signed in again", { skip: SKIP }, async (context) => {
+  let key = null;
+  let signedOut = false;
+  const { drive, clock, mounts, open, settle, rclones } = await socketDrive(context, async (standIn, at) => {
+    if (signedOut) throw signInAgain();
+    key ||= { accessToken: standIn.issue(7200).access, expiresAt: at + 3600_000 };
+    return key;
+  });
+  const { dir } = await open();
+  await fs.writeFile(path.join(dir, "first.txt"), "Saved while signed in.");
+  await settle();
+  const first = key.accessToken;
+
+  // Signed out: the next check hands the mount an rclone with no key, and a save waits here.
+  signedOut = true;
+  key = null;
+  await clock.advance(CHECK_SECONDS * 1000);
+  await swapped(clock, rclones, "the mount's rclone was swapped for one with no key");
+  await fs.writeFile(path.join(dir, "while-signed-out.txt"), "Kept until signed in again.");
+  let late = null;
+  const settled = await Promise.race([
+    mounts.settle("3").then(() => "settled"),
+    new Promise((resolve) => (late = setTimeout(resolve, 5000, "still waiting")))
+  ]).finally(() => clearTimeout(late));
+  assert.equal(settled, "settled", "settling doesn't wait for saves that can't arrive");
+  assert.equal(drive.named("while-signed-out.txt"), null);
+  assert.equal(await fs.readFile(path.join(dir, "while-signed-out.txt"), "utf8"), "Kept until signed in again.");
+
+  // Signed in again: the next check hands it the new key, and the waiting save goes with the next push.
+  signedOut = false;
+  await clock.advance(CHECK_SECONDS * 1000);
+  await swapped(clock, rclones, "the mount's rclone was swapped for one with the new key");
+  const from = drive.keysUsed.length;
+  await settle();
+  assert.equal(drive.named("while-signed-out.txt").data.toString("utf8"), "Kept until signed in again.");
+  assert.notEqual(key.accessToken, first);
+  assert.deepEqual(uploadKeys(drive, from), [key.accessToken]);
 });

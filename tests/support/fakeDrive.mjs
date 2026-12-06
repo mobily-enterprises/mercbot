@@ -21,7 +21,8 @@ import { promisify } from "node:util";
 //   refusing with invalid_grant once `refuse()` was called, and GET /oauth2/v3/userinfo says who signed in. As Google,
 //   /token takes only the client it knows (`client`, the copy's GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, sent in the
 //   form): any other, or none, is refused with 401 invalid_client;
-// Every Drive call needs a key it handed out and that hasn't run out; others are refused with 401.
+// Every Drive call needs a key it handed out and that hasn't run out; others are refused with 401. Which key each call
+// came with is kept (`keysUsed`).
 // Mercbot calls it on its plain http address (`url`). rclone's Drive backend always calls https://www.googleapis.com,
 // so in tests it goes through `proxy`, a CONNECT proxy that answers for that name with a certificate from a test
 // authority (`caFile`, which rclone is told to trust): the same stand-in behind it. Making those needs openssl.
@@ -112,6 +113,8 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   const keys = new Map();
   const refreshKeys = new Set();
   const requests = [];
+  // Each Drive call's request, as in `requests`, and the key it came with ("" for none).
+  const keysUsed = [];
   // Each folder a listing lists, once per page: rclone's Drive backend lists several folders in one call (its ListR,
   // which `rclone size` uses), as many as are waiting when one of its listers is free, so how many calls a walk takes
   // depends on how its goroutines are scheduled; which folders it lists, and how often, doesn't.
@@ -259,6 +262,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     }
 
     const key = /^Bearer (\S+)$/u.exec(String(request.headers.authorization || ""))?.[1];
+    keysUsed.push({ request: requests.at(-1), key: key || "" });
     if (!key || !(keys.get(key) > Date.now()) || state.refused) {
       return failure(401, "authError", "Request had invalid authentication credentials.");
     }
@@ -403,6 +407,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     client,
     files,
     requests,
+    keysUsed,
     listed,
     state,
     issue,
