@@ -90,7 +90,7 @@ export function mailSource({ from, to, cc = [], subject = "", text = "", inReply
 
 /**
  * What went wrong reaching a mail server, in words for the person: a password turned down (with what usually fixes it),
- * a server not found, not reached, not public, or without a certificate for its name.
+ * a server not found, not reached, not public, without a certificate for its name, or not encrypting on that port.
  * @param {any} error the library's
  * @param {string} host the server's name
  */
@@ -106,6 +106,11 @@ export function mailProblem(error, host) {
   }
   if (/IMAP.*(disabled|not enabled)|not enabled for IMAP/iu.test(said)) return `${host} has IMAP switched off for this account: turn it on in its settings.`;
   if (/certificate|CERT_|self.signed/iu.test(said)) return `${host} didn't show a valid certificate for its name, so Mercbot didn't send the password.`;
+  // A port that takes no encryption the way it was asked (TLS at once on 993 and 465, STARTTLS on 143 and 587): the
+  // encryption library's own words (OpenSSL's "wrong version number") mean nothing to the person.
+  if (["ETLS", "EPROTO"].includes(error?.code) || /EPROTO|wrong version number|SSL routines|ERR_SSL|STARTTLS/iu.test(`${said} ${error?.code || ""}`)) {
+    return `${host} didn't start an encrypted connection on that port: check the port your provider's help gives.`;
+  }
   if (/ETIMEDOUT|ECONNREFUSED|ECONNRESET|timed? ?out|EHOSTUNREACH/iu.test(said)) return `${host} didn't answer on that port: check the server's name and port.`;
   return `${host} refused: ${String(error?.responseText || error?.response || error?.message || "no reason given").slice(0, 200)}`;
 }

@@ -206,13 +206,18 @@ async function updateAll() {
 const canCheckUpdates = computed(() => Boolean(state.checksUpdates) && state.apps.some((app) => app.templateKey));
 const checkingUpdates = ref(false);
 const checkLabel = computed(() => (checkingUpdates.value ? "Checking…" : "Check for updates"));
-function checkedText({ checked, finished, updates = [] }) {
+// The apps the repository didn't answer for (`unreached`) are named, never taken as up to date.
+const missedText = (unreached) => (unreached.length
+  ? `${unreached.length === 1 ? unreached[0].name : `${unreached.length} apps`} couldn't be checked: the BotApps repository didn't answer. Try again in a few minutes.`
+  : "");
+function checkedText({ checked, finished, updates = [], unreached = [] }) {
   if (!checked) return "There's nothing to check: these BotApps come with Mercbot and update with it.";
   const names = updates.map((app) => app.name).join(", ");
   const still = "Some apps are still being checked";
-  if (!updates.length) return finished ? "Everything is up to date." : `No updates yet. ${still}: check again in a minute.`;
+  const missed = missedText(unreached);
+  if (!updates.length) return finished ? missed || "Everything is up to date." : `No updates yet. ${still}: check again in a minute.`;
   const found = updates.length === 1 ? `1 app has an update: ${names}.` : `${updates.length} apps have updates: ${names}.`;
-  return finished ? found : `${found} ${still}.`;
+  return finished ? [found, missed].filter(Boolean).join(" ") : `${found} ${still}.`;
 }
 async function checkUpdates() {
   if (checkingUpdates.value) return;
@@ -220,7 +225,8 @@ async function checkUpdates() {
   try {
     const answer = await appsApi.checkUpdates();
     if (answer.checked) await appsApi.list().then((listed) => Object.assign(state, listed), () => {});
-    notify(checkedText(answer));
+    // One the repository didn't answer for stays on screen as long as a failure does (useSnackbar).
+    notify(checkedText(answer), answer.unreached?.length ? "error" : undefined);
   } catch (error) {
     notify(errorText(error, "The check couldn't run. Try again."), "error");
   } finally {
@@ -345,7 +351,7 @@ async function newApp() {
               <v-spacer />
               <v-menu content-class="mb-popover">
                 <template #activator="{ props: menuProps }">
-                  <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="app.kind === 'view' ? 'View menu' : 'App menu'" @click.prevent />
+                  <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`" @click.prevent />
                 </template>
                 <v-list density="compact">
                   <v-list-item :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />

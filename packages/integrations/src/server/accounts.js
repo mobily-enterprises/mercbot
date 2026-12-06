@@ -15,6 +15,9 @@ const ACCOUNT_FIELDS = Object.freeze(["pluginId", "name", "label", "status", "si
 // statement of its own, so a read scoped to the call's home, whose home that is, never names it.
 const ACROSS_HOMES = Object.freeze([...ACCOUNT_FIELDS, "workspaceId"]);
 
+/** The words of 404 integrations_account_not_found: an account the call names isn't (or is no longer) in its home. */
+export const ACCOUNT_GONE = "That account isn't in this home: it may have been removed, perhaps in another tab.";
+
 export class IntegrationsError extends AppError {
   /**
    * @param {number} status The HTTP status the route answers with.
@@ -124,7 +127,7 @@ export function createAccounts({ pluginAccounts, systemContext }) {
   async function reachableAccount(accountId, options, { tokens = false } = {}) {
     const id = String(accountId ?? "");
     const [account] = /^\d+$/u.test(id) ? await reachable(options, { filters: { id }, tokens }) : [];
-    if (!account) throw new IntegrationsError(404, "Account not found.", { code: "integrations_account_not_found" });
+    if (!account) throw new IntegrationsError(404, ACCOUNT_GONE, { code: "integrations_account_not_found" });
     return account;
   }
 

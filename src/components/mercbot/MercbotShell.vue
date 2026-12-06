@@ -452,7 +452,7 @@ async function editRoutine(routine) {
 const { onboardingTiming, chooseName } = useOnboarding({ currentChat, store, focusComposer, reportFailure });
 
 const {
-  appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin,
+  appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin, explainerBusy, explainerProblem,
   openApp, openSkill, openSkills, explainConnect, continueConnect
 } = useConnectApps({ reportFailure, currentChat });
 
@@ -979,6 +979,8 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :plugin="explainerPlugin"
       :bot-name="explainerBotName"
       :home-name="homeName"
+      :busy="explainerBusy"
+      :problem="explainerProblem"
       @continue="continueConnect"
     />
   </div>

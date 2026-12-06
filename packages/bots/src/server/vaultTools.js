@@ -17,6 +17,18 @@ const VAULT_CARD_INPUT = z.object({
 });
 
 /**
+ * What a bot is told when the home's Vault didn't give it what it asked: the account's own refusal as it says it (no
+ * Vault on this server, its key keeper down), or, for anything else (its database not answering), that it couldn't be
+ * read now, never the error's own words; that is logged.
+ * @param {any} error
+ */
+export function vaultRefusal(error) {
+  if (String(error?.code || "").startsWith("account_")) return { error: error.message };
+  console.error("A bot's read of the home's Vault failed:", error);
+  return { error: "The home's Vault couldn't be read just now. Say so, and try again in a moment." };
+}
+
+/**
  * An item as a bot may know it: what identifies it, never a password, a secret's value or a card's number (D-29,
  * D-263). Contact info shows only its label here.
  * @param {{ id: string, kind: string, label: string, data: Record<string, any> }} item
@@ -42,7 +54,6 @@ function listed(item) {
  */
 export function buildVaultTools({ account, call, after, withoutSecrets = async (text) => text }) {
   const tools = {};
-  const failed = (error) => ({ error: error?.message || String(error) });
 
   async function vaultList({ kind, q, after: mark }) {
     try {
@@ -53,7 +64,7 @@ export function buildVaultTools({ account, call, after, withoutSecrets = async (
         ...(page.counts ? { counts: page.counts } : {})
       };
     } catch (error) {
-      return failed(error);
+      return vaultRefusal(error);
     }
   }
   tools.vaultList = createTool(
@@ -95,7 +106,7 @@ export function buildVaultTools({ account, call, after, withoutSecrets = async (
         note: "A card below lets the home's owners and admins add it; you never see what they type. Say in one line what to save, then carry on without it."
       };
     } catch (error) {
-      return failed(error);
+      return vaultRefusal(error);
     }
   }
   tools.vaultCard = createTool(

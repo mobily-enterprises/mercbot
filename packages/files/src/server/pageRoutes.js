@@ -3,6 +3,8 @@ import { FilesError } from "./fileStore.js";
 import { pageHeaders } from "./pageHeaders.js";
 
 const MAX_TICKS = 500;
+// What one client address may ask of framed pages' addresses (/api/pages/…) in a minute.
+const PAGE_FRAMES = Object.freeze({ max: 600, timeWindow: "1 minute" });
 
 /**
  * Pages' routes (D-74). For people in the page's home, under the bot whose folder holds it: the
@@ -82,9 +84,11 @@ export function registerPageRoutes(http, { pages, directory }) {
   /**
    * The framed page's address: the page or one of its files, else the same 404 for everything. The
    * token is the address's first part, read from the wildcard: it names the page's path, longer than
-   * the router allows a :parameter (100 characters, a 414).
+   * the router allows a :parameter (100 characters, a 414). It takes no session, so anyone may call it:
+   * one client address takes 600 requests a minute, a page and its 60 files ten times over, and is
+   * refused 429 past them. Each server counts its own (D-15).
    */
-  router.register("GET", "/api/pages/*", { auth: "public" }, async (request, reply) => {
+  router.register("GET", "/api/pages/*", { auth: "public", rateLimit: PAGE_FRAMES }, async (request, reply) => {
     let answer;
     try {
       const [token, ...rest] = String(request.params["*"] || "").split("/");

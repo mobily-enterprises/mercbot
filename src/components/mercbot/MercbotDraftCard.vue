@@ -23,6 +23,8 @@ const open = ref(false);
 const isMail = Boolean(body.from || body.subject !== undefined || body.inReplyTo);
 const sedna = body.sedna || null;
 const kind = sedna ? "Sedna" : isMail ? "Mail" : "Message";
+// A Send that may or may not have gone (`unsure`): where to look before pressing Send again, the draft's own app or address.
+const unsureNote = `It isn't known whether the last try went: check Sent in ${sedna ? "Sedna" : body.via || body.from || "the mailbox"} before you press Send again.`;
 const attached = (sedna?.files || []).map((path) => String(path).split("/").pop()).join(", ");
 const sentText = {
   sent: body.simulated ? `Logged, not sent (test copy) · ${body.to}` : `${sedna ? "Sent from Sedna" : "Sent email"} · ${body.to}`,
@@ -56,7 +58,7 @@ function discard() {
     <p v-if="waitingFor && body.status === 'pending'" class="mb-draft__waiting">Waiting for {{ waitingFor }} to send or discard it</p>
     <template v-if="pending || body.status === 'discarded'">
       <p class="mb-draft__head"><v-icon icon="$mail" size="16" />{{ kind }}<span v-if="body.status === 'discarded'" class="mb-draft__gone">· Discarded, not sent</span></p>
-      <p v-if="pending && body.unsure" class="mb-draft__waiting">It isn't known whether the last try went: check Sent in Sedna before you press Send again.</p>
+      <p v-if="pending && body.unsure" class="mb-draft__waiting">{{ unsureNote }}</p>
       <v-text-field v-if="pending && body.subject !== undefined" v-model="subject" class="mb-draft__subject-field" label="Subject" variant="outlined" density="comfortable" hide-details="auto" />
       <p v-else-if="body.subject" class="mb-draft__subject mb-draft__subject--read">{{ body.subject }}</p>
       <dl class="mb-draft__rows">

@@ -1,4 +1,4 @@
-import { ConnectedAppError, cappedBody, hasDotSegment } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, hasDotSegment, troubleAt, unanswered } from "./connectedApps.js";
 
 // Bots using the person's connected GitHub account (D-31): finding and reading issues and pull
 // requests, with their comments, reviews and test results, and commenting once approved. Real
@@ -27,11 +27,16 @@ function apiUrl(path) {
 }
 
 async function call(key, path, options = {}) {
+  const change = !["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
+  // No answer, or GitHub's own trouble (5xx), in Mercbot's words, never fetch's or GitHub's (connectedApps.js).
   const response = await key.fetch(apiUrl(path), {
     ...options,
     headers: { ...headersFor(key), ...(options.body ? { "content-type": "application/json" } : {}) },
     signal: AbortSignal.timeout(30000)
+  }).catch((error) => {
+    throw unanswered(error, "GitHub", { change });
   });
+  if (response.status >= 500) throw troubleAt("GitHub", response.status, change);
   const body = await response.json().catch(() => ({}));
   if (response.status === 401) throw new ConnectedAppError("GitHub refused: the connection may need signing in again in Connect apps.");
   if (response.status === 403 || response.status === 404) {
@@ -228,12 +233,15 @@ const TEXT_TAIL_CHARS = 20000;
  * as it arrives, and nothing past its first 50 MB is read; then the answer starts by saying so.
  */
 export async function githubText(key, path) {
+  const noAnswer = (error) => {
+    throw unanswered(error, "GitHub");
+  };
   const response = await key.fetch(apiUrl(path), {
     headers: headersFor(key),
     signal: AbortSignal.timeout(60000)
-  });
+  }).catch(noAnswer);
   if (!response.ok) await call(key, path);
-  const { data, cut } = await cappedBody(response, { max: TEXT_MAX_BYTES, cut: true, tail: TEXT_TAIL_CHARS * 4 });
+  const { data, cut } = await cappedBody(response, { max: TEXT_MAX_BYTES, cut: true, tail: TEXT_TAIL_CHARS * 4 }).catch(noAnswer);
   const text = data.toString("utf8").slice(-TEXT_TAIL_CHARS);
   return cut
     ? `[This log is over ${TEXT_MAX_BYTES / 1048576} MB, so only its first ${TEXT_MAX_BYTES / 1048576} MB were read; what follows is the end of those.]\n${text}`

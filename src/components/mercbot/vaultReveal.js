@@ -1,8 +1,11 @@
-import { onBeforeUnmount, ref } from "vue";
+import { nextTick, onBeforeUnmount, ref } from "vue";
 import { accountApi, saidByServer } from "./accountApi.js";
 
 // Show on a Vault item (D-263): anyone in the home sees one item's hidden values at a time, asked for when they press it
 // and forgotten when they hide it, show another, leave the screen or after a minute. Nothing keeps them anywhere else.
+// The values shown are marked `data-vault-shown` (MercbotVaultShown) and each item's Show `data-vault-show="<id>"`: when
+// the minute ends with the keyboard's focus among the values (on a Copy), it goes back to the item's Show, rather than
+// falling to the page with the buttons that go.
 
 /** How long an item's values stay shown. */
 export const SHOWN_FOR = 60 * 1000;
@@ -31,6 +34,17 @@ export function useVaultReveal({ reveal = accountApi.revealVaultItem } = {}) {
     pending.value = "";
   }
 
+  /** The minute's end: the values go, and a focus among them goes back to the item's Show. */
+  async function expire(itemId) {
+    const focused = document.activeElement;
+    const focusAmong = Boolean(focused && focused.closest("[data-vault-shown]"));
+    hide();
+    if (!focusAmong) return;
+    await nextTick();
+    const showButton = document.querySelector(`[data-vault-show="${itemId}"]`);
+    if (showButton) showButton.focus();
+  }
+
   async function show(item) {
     hide();
     const ask = asked;
@@ -41,7 +55,7 @@ export function useVaultReveal({ reveal = accountApi.revealVaultItem } = {}) {
       if (ask !== asked) return;
       values.value = answer.values;
       shownId.value = item.id;
-      timer = setTimeout(hide, SHOWN_FOR);
+      timer = setTimeout(() => expire(item.id), SHOWN_FOR);
     } catch (error) {
       if (ask === asked) problem.value = { id: item.id, text: saidByServer(error, "That couldn't be shown. Try again.") };
     } finally {

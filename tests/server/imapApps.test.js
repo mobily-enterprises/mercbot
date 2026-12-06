@@ -337,3 +337,91 @@ test("a label's undo asks the server as often for 40 messages as for 2", async (
   assert.deepEqual(await asked(2), [["Kept"], commands]);
   assert.deepEqual(await asked(40), [["Kept"], commands]);
 });
+
+// What a mail server's failures say (quality pass, 2026-12-06): in words a bot passes on and a person acts on, never
+// imapflow's or nodemailer's own ("Command failed", "Connection not available", "Socket timeout").
+const PASSWORD = (host) => `${host} turned down this email account's password, so nothing was done: it may have been changed, or its app ` +
+  "password withdrawn. Its details are entered again in Connect apps, with an app password made for Mercbot.";
+const UNREACHED = (host) => `${host} couldn't be reached just now, so nothing was done. Try again in a few minutes; if it keeps ` +
+  "happening, check the account's server in Connect apps.";
+const imapError = (message, fields) => Object.assign(new Error(message), fields);
+
+test("a mail server that turns the password down or can't be reached says so, never the library's words", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { key, mailbox } = account();
+  mailbox.failing = { command: "connect", error: imapError("Command failed", { authenticationFailed: true, responseText: "Invalid credentials (Failure)", serverResponseCode: "AUTHENTICATIONFAILED" }) };
+  // The account is signed out, so Connect apps asks for its details again (connectedApps.js `refused`, 2026-12-06).
+  const refused = [];
+  key.refused = async () => refused.push("refused");
+  await assert.rejects(email.searchEmail(key, ""), { message: PASSWORD("mail.shop.example") });
+  assert.deepEqual(refused, ["refused"]);
+  delete key.refused;
+  mailbox.failing = { command: "connect", error: imapError("Failed to establish connection in required time", { code: "CONNECT_TIMEOUT" }) };
+  await assert.rejects(email.readEmail(key, "1@INBOX"), { message: UNREACHED("mail.shop.example") });
+  mailbox.failing = { command: "connect", error: imapError("connect ECONNREFUSED 203.0.113.9:993", { code: "ECONNREFUSED" }) };
+  await assert.rejects(email.createDraft(key, { to: ["kim@brokers.example"], subject: "Hi", text: "Hi" }), { message: UNREACHED("mail.shop.example") });
+});
+
+test("a mail server that stops answering partway says nothing was read, or that a change must be looked at before it's tried again", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "One", messageId: "<one@mail.example>" });
+  mailbox.failing = { command: "search", error: imapError("Connection not available", { code: "NoConnection" }) };
+  await assert.rejects(email.searchEmail(key, "from:kim"), { message: "mail.shop.example stopped answering partway, so nothing was read. Try again in a few minutes." });
+  mailbox.failing = { command: "messageMove", error: imapError("Socket timeout", { code: "ETIMEOUT" }) };
+  await assert.rejects(email.organiseEmail(key, "1@INBOX", { action: "bin" }), {
+    message: "mail.shop.example stopped answering partway, so it isn't known whether this was done. Look in the mailbox before trying it " +
+      "again: trying again could do it twice.",
+    unsure: true
+  });
+  // A server's own refusal keeps its words.
+  mailbox.failing = { command: "messageFlagsAdd", error: imapError("Command failed", { responseStatus: "NO", responseText: "Mailbox is read-only" }) };
+  await assert.rejects(email.organiseEmail(key, "1@INBOX", { action: "star" }), { message: "mail.shop.example refused: Mailbox is read-only" });
+});
+
+test("a folder or an email no longer in the mailbox is said, never the server's raw refusal", async () => {
+  const { key } = account();
+  const { position } = await email.mailArrived(key, {});
+  await assert.rejects(email.mailArrived(key, { mailbox: "Old quotes", position }), { message: "There's no folder called Old quotes in this mailbox; its labels list shows them." });
+  await assert.rejects(email.readEmail(key, "3@Old quotes"), { message: "There's no email 3@Old quotes in this mailbox any more." });
+});
+
+test("an email that went out never answers as failed: a copy Sent couldn't keep, or a draft left in Drafts, is logged", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const { key, mailbox } = account();
+  mailbox.failing = { command: "append", error: imapError("Connection not available", { code: "NoConnection" }) };
+  assert.deepEqual(await email.sendEmail(key, { to: ["kim@brokers.example"], subject: "Quote", text: "Forty each." }), { id: "" });
+  assert.equal(mailbox.sent.length, 1);
+  mailbox.failing = null;
+  const { id } = await email.createDraft(key, { to: ["kim@brokers.example"], subject: "Order", text: "Twelve boxes" });
+  mailbox.failing = { command: "messageDelete", error: imapError("Connection not available", { code: "NoConnection" }) };
+  assert.deepEqual(await email.sendDraft(key, id), { id });
+  assert.equal(mailbox.sent.length, 2);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments.join(" ")), [
+    "An email went out from mail.shop.example's account, but its copy couldn't be kept in Sent: Connection not available",
+    "An email went out from mail.shop.example's account, but its draft couldn't be taken out of Drafts: Connection not available"
+  ]);
+});
+
+test("a send the mail server didn't take says why; one it may have taken says not to send it again before finding out", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { key, mailbox } = account();
+  const message = { to: ["kim@brokers.example"], subject: "Quote", text: "Forty each." };
+  mailbox.smtpError = imapError("Invalid login: 535 5.7.8 Authentication failed", { code: "EAUTH", response: "535 5.7.8 Authentication failed" });
+  await assert.rejects(email.sendEmail(key, message), { message: PASSWORD("smtp.shop.example") });
+  mailbox.smtpError = imapError("Connection timeout", { code: "ETIMEDOUT", timeoutType: "CONNECT_TIMEOUT", command: "CONN" });
+  await assert.rejects(email.sendEmail(key, message), { message: UNREACHED("smtp.shop.example") });
+  mailbox.smtpError = imapError("Timeout", { code: "ETIMEDOUT", timeoutType: "SOCKET_TIMEOUT", command: "CONN" });
+  await assert.rejects(email.sendEmail(key, message), {
+    message: "smtp.shop.example stopped answering partway, so it isn't known whether the email went: don't send it again before " +
+      "finding out (ask whoever it was for), as it could go twice.",
+    unsure: true
+  });
+  mailbox.smtpError = imapError("Connection closed unexpectedly", { code: "ECONNECTION", command: "CONN" });
+  await assert.rejects(email.sendEmail(key, message), { unsure: true });
+  mailbox.smtpError = imapError("Can't send mail - all recipients were rejected: 550 5.1.1 <kim@brokers.example>: Recipient address rejected", {
+    code: "EENVELOPE", response: "550 5.1.1 <kim@brokers.example>: Recipient address rejected"
+  });
+  await assert.rejects(email.sendEmail(key, message), { message: "smtp.shop.example refused: 550 5.1.1 <kim@brokers.example>: Recipient address rejected" });
+  assert.equal(mailbox.folder("Sent").messages.length, 0, "nothing kept as sent");
+});

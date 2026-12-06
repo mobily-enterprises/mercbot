@@ -101,7 +101,7 @@ const picked = (event) => {
         <a :href="href" target="_blank" rel="noopener">{{ current.name }}</a>
         <div class="mb-text-12 text-on-surface-variant">{{ formatSize(current.size) }}</div>
       </div>
-      <v-btn variant="text" size="small" :disabled="busy || disabled" @click="choose">Replace</v-btn>
+      <v-btn variant="text" size="small" :disabled="busy || disabled" :aria-label="`Replace ${current.name}`" @click="choose">Replace</v-btn>
       <v-btn variant="text" size="small" :disabled="busy || disabled" :aria-label="`Remove ${current.name}`" @click="emit('update:current', null)">Remove</v-btn>
     </div>
     <div v-if="!chosen && !current" class="d-flex flex-wrap ga-2">

@@ -16,7 +16,11 @@ const OWN_SECRETS = {
   MERCBOT_PUSH_SECRET: "development-push-secret",
   AUTH_LINK_SECRET: "development-link-secret",
   AUTH_DEV_BYPASS_SECRET: "development-bypass",
-  AUTH_LOCAL_SECOND_FACTOR_KEY: "development-second-factor"
+  AUTH_LOCAL_SECOND_FACTOR_KEY: "development-second-factor",
+  // A secret named with a suffix after its kind (an AppRole's role and secret ids, a webhook secret per environment).
+  OPENBAO_ROLE_ID: "development-role-id",
+  OPENBAO_SECRET_ID: "development-secret-id",
+  STRIPE_WEBHOOK_SECRET_LIVE: "development-webhook-secret"
 };
 const emptied = Object.fromEntries(Object.keys(OWN_SECRETS).map((name) => [name, ""]));
 

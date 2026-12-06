@@ -137,7 +137,7 @@ test("the files routes open a chat the caller can, a bot only in its chat, and n
   // What Anna does in her private chat is her own doing: it takes the bot's and the home's folders (D13).
   const shared = await call("POST", "/move", { homeId, userId: anna, query: { chat: plans.id, bot: tripbot }, body: { from: "/files/chat/plan.txt", to: "/files/bot/Trips/plan.txt" } });
   assert.deepEqual([shared.status, shared.body], [200, { path: "/files/bot/Trips/plan.txt" }]);
-  assert.deepEqual(moved, [{ homeId, botId: tripbot, from: "/files/chat/plan.txt", to: "/files/bot/Trips/plan.txt" }]);
+  assert.deepEqual(moved, [{ homeId, botId: tripbot, toBotId: tripbot, from: "/files/chat/plan.txt", to: "/files/bot/Trips/plan.txt" }]);
   assert.equal((await call("POST", "/folder", { homeId, userId: anna, query: { chat: plans.id }, body: { path: "/files/shared/Trips" } })).status, 200);
   const listed = await call("GET", "/folders", { homeId, userId: ben, query: { chat: family.id, bot: tripbot } });
   assert.deepEqual([listed.body.bot, listed.body.shared], [["/files/bot/Trips"], ["/files/shared/Trips"]], "and everyone in the home sees it there");

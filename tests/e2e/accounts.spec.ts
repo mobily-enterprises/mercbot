@@ -21,7 +21,7 @@ async function openDrive(page: Page) {
   await page.keyboard.press("Control+Shift+m");
   const modal = page.locator(".mb-apps-modal");
   await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("Google Drive");
-  await modal.getByRole("listbox").getByRole("button", { name: "Google Drive", exact: true }).click();
+  await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Google Drive", exact: true }).click();
   await expect(modal.locator(".mb-detail__head").getByRole("heading", { level: 2 })).toContainText("Google Drive");
   return modal;
 }

@@ -1,5 +1,5 @@
 import { publicFetch } from "@local/account/public-address";
-import { cappedFetch } from "./davCredentials.js";
+import { ANSWER_TOO_BIG, cappedFetch } from "./davCredentials.js";
 import { ConnectionError } from "./oauth.js";
 
 // A calendar feed (ICS, plan item 12): a link a calendar publishes (Google's secret address in iCal format, Outlook's
@@ -69,7 +69,14 @@ export function createIcsCredentials({ fetch: via = cappedFetch(publicFetch()) }
       response = await ask(address);
     }
     if (!response.ok) throw unreadable(`${host} didn't give the calendar (it answered ${response.status}): check the link.`);
-    const text = await response.text();
+    // Read within the cap and the time limit (cappedFetch): a feed past it, or one that stops partway, is said in words.
+    const text = await response.text().catch((error) => {
+      if (error?.code !== ANSWER_TOO_BIG) throw unreadable(`${host} stopped sending the calendar partway: try again in a few minutes.`);
+      throw new ConnectionError(400, `${host}'s calendar is bigger than the ${error.most} MB Mercbot reads, so it can't be connected: link a smaller calendar, such as one of its calendars rather than all of them.`, {
+        code: "integrations_feed_too_big",
+        params: { host, most: error.most }
+      });
+    });
     if (!/BEGIN:VCALENDAR/u.test(text)) {
       throw new ConnectionError(400, `That link doesn't give a calendar: copy the link that ends in .ics, or the one called iCal or ICS.`, { code: "integrations_feed_not_calendar", params: { host } });
     }

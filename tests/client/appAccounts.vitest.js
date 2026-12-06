@@ -62,4 +62,15 @@ describe("an app's accounts in Connect apps", () => {
     await accounts.commitAccountRename(work);
     expect([sent, accounts.renamingAccountId.value, plugins.value[0].accounts]).toEqual([[["PATCH", "/api/w/rossi/plugin-accounts/77?state=1", { name: "Office" }]], "", [{ id: "77", name: "Office" }]]);
   });
+
+  it("removes an account once for two presses of Remove, saying it's removing until the answer, its question kept meanwhile", async () => {
+    const { accounts, failures } = accountsPage();
+    accounts.removingAccount.value = "77";
+    const first = accounts.removeAccount({ id: "77" });
+    const second = accounts.removeAccount({ id: "77" });
+    expect([accounts.removing.value, accounts.removingAccount.value]).toEqual(["77", "77"]);
+    await Promise.all([first, second]);
+    expect(sent).toEqual([["DELETE", "/api/w/rossi/plugin-accounts/77?state=1", undefined]]);
+    expect([accounts.removing.value, accounts.removingAccount.value, failures]).toEqual(["", "", []]);
+  });
 });

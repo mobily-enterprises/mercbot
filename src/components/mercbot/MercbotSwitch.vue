@@ -44,6 +44,14 @@ function toggle() {
   transition: background 0.15s ease;
 }
 
+/* A finger's press lands within 48px of the track (docs/ui-style.md, section 6): a hit area round it, drawn nowhere, so
+   the switch looks the same. */
+.mb-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
+}
+
 .mb-toggle--on {
   background: rgb(var(--v-theme-link));
 }

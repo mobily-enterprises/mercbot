@@ -6,11 +6,13 @@ import { useShellWebErrorRuntime } from "@jskit-ai/shell-web/client/error";
 import { saidByServer } from "./accountApi.js";
 import { checkPageItem, previewUrl } from "./filesApi.js";
 import { renderRichText } from "./richText.js";
+import MercbotPill from "./MercbotPill.vue";
 
 // An old Markdown page, as it was before pages were HTML (D-74): shown as a document,
 // with checklist items as boxes the person ticks; each tick is saved into the page. Lines in a document's shape show
 // until its text comes; one that can't be shown says why in the server's words, or in plain ones when nothing (or a
-// gateway's page) answered.
+// gateway's page) answered or the server failed on its side, never its hidden failure ("Internal server error."), and
+// then offers Try again, which reads it again; a refusal stays as it is.
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat whose page this is (its folder, /files/chat), or null for a bot's own or the home's.
@@ -20,6 +22,7 @@ const props = defineProps({
 const html = ref("");
 const problem = ref("");
 const loaded = ref(false);
+const again = ref(false);
 const UNREACHABLE = "This page can't be shown right now. Try again in a moment.";
 const errorRuntime = useShellWebErrorRuntime();
 
@@ -27,7 +30,7 @@ const errorRuntime = useShellWebErrorRuntime();
 async function preview() {
   try {
     const response = await appFetch(serverUrl(previewUrl(props.botId, props.path, props.chatId)), { credentials: "include" });
-    return { ok: response.ok, body: (await response.json()) || {} };
+    return { ok: response.ok, status: response.status, body: (await response.json()) || {} };
   } catch {
     return null;
   }
@@ -38,15 +41,19 @@ const plainWords = (item) => item.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").repla
 const escapeAttribute = (words) => words.replaceAll("&", "&amp;").replaceAll("\"", "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 async function load() {
+  problem.value = "";
+  again.value = false;
+  loaded.value = false;
   const answer = await preview();
   loaded.value = true;
-  if (!answer) {
+  if (!answer || answer.status >= 500) {
     problem.value = UNREACHABLE;
+    again.value = true;
     return;
   }
-  const { ok, body } = answer;
+  const { ok, status, body } = answer;
   if (!ok) {
-    problem.value = typeof body.error === "string" && body.error.trim() ? body.error : "This page can't be shown.";
+    problem.value = saidByServer({ status, code: body.code, message: typeof body.error === "string" ? body.error.trim() : "" }, "This page can't be shown.");
     return;
   }
   try {
@@ -88,7 +95,10 @@ onMounted(load);
 </script>
 
 <template>
-  <p v-if="problem" class="mb-md-page__problem">{{ problem }}</p>
+  <div v-if="problem" class="mb-md-page__problem">
+    <p>{{ problem }}</p>
+    <MercbotPill v-if="again" @click="load">Try again</MercbotPill>
+  </div>
   <div v-else-if="!loaded" class="mb-md-page__loading" aria-busy="true" aria-label="Loading the page">
     <v-skeleton-loader type="heading, paragraph, paragraph" />
   </div>
@@ -149,10 +159,13 @@ onMounted(load);
 }
 
 .mb-md-page__problem {
-  margin: 0;
   padding: 24px;
   color: rgb(var(--v-theme-on-surface-variant));
   font-size: 13px;
+}
+
+.mb-md-page__problem p {
+  margin: 0 0 12px;
 }
 
 @media (max-width: 599px) {

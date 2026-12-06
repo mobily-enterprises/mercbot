@@ -10,6 +10,7 @@ import { earliest, startWakeLoop } from "@local/notices/server/wakeLoop";
 import { BOT, CHAT, DB, SHARED } from "./fileStore.js";
 import { GATEWAY_INSIDE, PROXY_ENV, START_FORWARDER, sandboxGateway, startGateway } from "./gateway.js";
 import { internetLimits } from "./internetUsage.js";
+import { programEnv } from "./programEnv.js";
 import { secretMask } from "./secretMask.js";
 import {
   everyFreeTick, folderMount, removeSandbox, runCommand, runSandboxed, runsc, sandboxMemory, sandboxPlace, sandboxSpec,
@@ -268,7 +269,8 @@ function execute({ env, dirs, script, maxSeconds, limits, readOnly, gateway: sta
  * Another program in the bots' sandbox (D-49: everything runs in gVisor), with the place's
  * folders (`dirs`) and the same limits, for the office apps and voice memos. Its system is
  * read-only, so a save outside the folders and /tmp fails instead of vanishing. Returns
- * { command, args } to run, with its stdin and stdout, and stop() to call once it has ended.
+ * { command, args, env } to run, with its stdin and stdout (`env`: runsc's own, none of the server's secrets, programEnv.js;
+ * the program in the sandbox gets `env` given here), and stop() to call once it has ended.
  */
 export async function gvisorProcess({ runtimeEnv, dirs, args, cwd, env, mounts, readOnly }) {
   await sweepSandboxes(runtimeEnv);
@@ -276,7 +278,7 @@ export async function gvisorProcess({ runtimeEnv, dirs, args, cwd, env, mounts, 
   const spec = bundle({ runtimeEnv, dirs, args, cwd, env, mounts, readOnly, limits: LIMITS, rootReadOnly: true });
   await writeBundle(place, spec, () => fs.rm(place.dir, { recursive: true, force: true }));
   const [command, runArgs] = runCommand(runtimeEnv, place);
-  return { command, args: runArgs, stop: () => removeSandbox(runtimeEnv, place) };
+  return { command, args: runArgs, env: programEnv(runtimeEnv), stop: () => removeSandbox(runtimeEnv, place) };
 }
 
 // How the session's tmux looks: no status bar, and each pane titled.
@@ -331,7 +333,7 @@ function executeIn(session, { env, script, why, maxSeconds, limits }) {
     child = spawn(...runsc(env, [
       "--root", session.state, "exec", "--cwd", session.cwd, session.id,
       "/bin/bash", "-c", IN_SESSION, "command", why || "command", String(maxSeconds), script
-    ]), { stdio: ["ignore", "pipe", "pipe"] });
+    ]), { env: programEnv(env), stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.setEncoding("utf8").on("data", (text) => output.add(text));
     child.stderr.setEncoding("utf8").on("data", (text) => output.add(text));
     // The script's own limit is inside; this is the backstop if the sandbox stops answering.
@@ -720,7 +722,7 @@ export function createShell({
     // Refused, the session leaves nothing open: its gateway closes and its folder goes.
     await writeBundle(sandbox, spec, () => Promise.allSettled([sessionGateway.close(), fs.rm(runDir, { recursive: true, force: true })]));
     await new Promise((resolve) => {
-      const child = spawn(...runCommand(env, sandbox, { flags: ["--host-uds=open"], detach: true }), { stdio: "ignore" });
+      const child = spawn(...runCommand(env, sandbox, { flags: ["--host-uds=open"], detach: true }), { env: programEnv(env), stdio: "ignore" });
       child.on("error", resolve);
       child.on("close", resolve);
     });
@@ -730,7 +732,7 @@ export function createShell({
     // Its tmux, before the session is anyone's: the bot's commands and the Terminal find "main" from the start. tmux's
     // server stays once this ends. A session whose tmux didn't start ends, and the computer goes on without it.
     try {
-      await run(...runsc(env, ["--root", state, "exec", "--cwd", session.cwd, id, "/bin/bash", "-c", SESSION_TMUX]), { timeout: 30000 });
+      await run(...runsc(env, ["--root", state, "exec", "--cwd", session.cwd, id, "/bin/bash", "-c", SESSION_TMUX]), { env: programEnv(env), timeout: 30000 });
     } catch (error) {
       await end(session);
       throw error;
@@ -760,7 +762,7 @@ export function createShell({
 
   async function end(session) {
     clearInterval(session.watchdog);
-    await run(...runsc(env, ["--root", session.state, "delete", "-force", session.id]), { timeout: 30000 }).catch(() => {});
+    await run(...runsc(env, ["--root", session.state, "delete", "-force", session.id]), { env: programEnv(env), timeout: 30000 }).catch(() => {});
     await session.gateway.close().catch(() => {});
     await fs.rm(session.runDir, { recursive: true, force: true }).catch(() => {});
   }

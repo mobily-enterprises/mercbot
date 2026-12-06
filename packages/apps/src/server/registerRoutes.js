@@ -185,18 +185,21 @@ const CHECK_MS = 20_000;
  * Check for updates (D-248): each app in the home made from a template is read from the BotApps repository again now,
  * however recently this server read it, and the answer names those with an update. It changes nothing. After CHECK_MS
  * it answers what this server knows (`finished: false`) and the reads go on; a copy with no repository has nothing to
- * check (`checked: false`).
+ * check (`checked: false`). The apps whose template couldn't be read (the repository didn't answer) are named
+ * (`unreached`), so the page never says they're up to date.
  */
 async function checkEveryApp({ apps, catalogue }, ctx) {
   if (!catalogue.checks()) return { checked: false };
   const { apps: listed } = await apps.list({ withPins: false }, ctx.options);
   let bound;
-  const waited = new Promise((resolve) => (bound = setTimeout(resolve, CHECK_MS, false)));
+  const waited = new Promise((resolve) => (bound = setTimeout(resolve, CHECK_MS, null)));
   const keys = [...new Set(listed.map((app) => app.templateKey).filter(Boolean))];
-  const finished = await Promise.race([catalogue.check(keys).then(() => true), waited]);
+  const unread = await Promise.race([catalogue.check(keys).then((missed) => new Set(missed || [])), waited]);
   clearTimeout(bound);
   const updates = listed.map((app) => withTemplateState(app, { known: catalogue.known })).filter((app) => app.templateUpdate);
-  return { checked: true, finished, updates: updates.map(({ slug, name }) => ({ slug, name })) };
+  const unreached = unread ? listed.filter((app) => unread.has(app.templateKey)).map(({ slug, name }) => ({ slug, name })) : [];
+  const named = updates.map(({ slug, name }) => ({ slug, name }));
+  return { checked: true, finished: Boolean(unread), updates: named, ...(unreached.length ? { unreached } : {}) };
 }
 
 /**

@@ -92,6 +92,25 @@ function capped(fetch, name) {
 }
 
 /**
+ * Why the app's sign-in couldn't be found or used, `why` in a few words. An address inside Mercbot's own network says so
+ * (trying again won't change it); an app each person reaches at their own address (D-265) names the address tried, which
+ * may be mistyped, and how to give another: remove the account and add it again.
+ * @param {{ name: string, mcp: { url: string, address?: object } }} plugin the app at its address
+ * @param {string} why
+ */
+function unavailable(plugin, why) {
+  const inside = /^(.+) is a private network address$/u.exec(why)?.[1];
+  const own = plugin.mcp.address ? new URL(plugin.mcp.url).host : "";
+  const reason = inside ? `: ${inside} isn't an address on the internet, so Mercbot doesn't connect to it.` : ` (${why}).`;
+  const retry = inside ? "" : own ? "; if it is, try again in a few minutes." : " Try again in a few minutes.";
+  const another = own ? ` If that isn't your ${plugin.name} address, remove this account and add it again with the right one${retry || "."}` : retry;
+  return new ConnectionError(502, `Couldn't reach ${plugin.name}'s sign-in${own ? ` at ${own}` : ""}${reason}${another}`, {
+    code: "integrations_connector_discovery_failed",
+    params: { app: plugin.name, reason: why, ...(own ? { address: own } : {}) }
+  });
+}
+
+/**
  * The key an app's registration is kept under in connector_apps: its id, or for an app each person reaches at their own
  * address (D-265), its id and a hash of that address, as each address is a sign-in server of its own.
  * @param {{ id: string, mcp: { url: string, address?: object } }} plugin
@@ -282,12 +301,6 @@ async function eachEvent(plugin, body, visit) {
  * @param {ReadonlyArray<object>} dependencies.catalogue the apps, whose stored actions storedTools reads
  */
 export function createConnector({ connectorApps, env, sealed, opened, fetch: fetchImpl = publicFetch(), catalogue }) {
-  const unavailable = (plugin, why) =>
-    new ConnectionError(502, `Couldn't reach ${plugin.name}'s sign-in (${why}). Try again in a few minutes.`, {
-      code: "integrations_connector_discovery_failed",
-      params: { app: plugin.name, reason: why }
-    });
-
   /** A request that failed, as no answer (null); a private address the app's sign-in leads to is the reason it can't. */
   const unanswered = (plugin) => (error) => {
     if (/ is a private network address$/u.test(String(error?.message))) throw unavailable(plugin, error.message);
@@ -458,7 +471,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
       scopes: plugin.mcp.scopes || row.server.scopes || [],
       params: {},
       // The code exchange, renewals and withdrawals reach its sign-in server as discovery did: public addresses only, each
-      // answer capped (oauth.js).
+      // answer capped, each given up after oauth.js's ANSWER_MS.
       fetch: reach(plugin)
     };
   }
@@ -575,7 +588,11 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
           throw new AppBusyError(plugin.name, busy);
         }
         if (!response.ok) {
-          const said = (await response.text().catch(() => "")).replace(/\s+/gu, " ").slice(0, 200);
+          // The app's own words, short; a web page (a proxy's error page) is no words for a bot, so only its status is.
+          const page = /html/iu.test(response.headers.get("content-type") || "");
+          const text = page ? "" : (await response.text().catch(() => "")).replace(/\s+/gu, " ").trim();
+          const said = text.startsWith("<") ? "" : text.slice(0, 200);
+          if (page) await response.body?.cancel().catch(() => {});
           throw new ConnectionError(502, `${plugin.name} answered with an error (status ${response.status}${said ? `: ${said}` : ""}).`, {
             code: "integrations_connector_failed",
             params: { app: plugin.name, status: response.status }

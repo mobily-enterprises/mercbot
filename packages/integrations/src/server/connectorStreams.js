@@ -87,7 +87,8 @@ function watchIdOf(result) {
 
 /**
  * @param {object} dependencies
- * @param {import("./types.js").Accounts} dependencies.accounts claimStreams, renewStreams, handOverStream
+ * @param {import("./types.js").Accounts} dependencies.accounts claimStreams, renewStreams, handOverStream, and anyAccount:
+ *   whether a stream that stopped did so because its account was signed out
  * @param {import("./types.js").ConnectorWatches} dependencies.watches what each stream is asked to watch
  * @param {import("@local/notices/server/types").Notices} dependencies.notices a change of an account's watches
  * @param {import("./catalogue.js").Catalogue} dependencies.catalogue
@@ -170,7 +171,8 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
         // it kept, and it's asked for again at the next change of the account's watches or when its stream next opens.
         const answer = await request("tools/call", { name: watchAction, arguments: row.input }).catch((error) => {
           if (error?.code !== "integrations_connector_refused") throw error;
-          return { isError: true, refusal: error.message };
+          // The app's own words: the line the person reads names the app once ("Vibe64 couldn't watch that: …").
+          return { isError: true, refusal: error.params?.reason || error.message };
         });
         const appId = answer?.isError ? "" : watchIdOf(answer);
         if (!appId) {
@@ -221,6 +223,27 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
         detail: `${plugin.name} asked the person, on its own page:\n${fromApp(link.message)}`
       })
     };
+    /**
+     * Once a stream has stopped, but for its server stopping: an account the app signed out (its stream ended on the
+     * refusal, or a bot's action found it first and the stream stopped at its renewal), whose person keeps watches, has
+     * them told how many wait for them to sign in again, once: the account isn't held again until it's connected.
+     */
+    async function toldIfSignedOut() {
+      if (stopping) return;
+      const now = await accounts.anyAccount(found.id).catch(() => null);
+      if (now?.status !== "needs-auth") return;
+      const kept = (await watches.ofAccounts([found.id]).catch(() => [])).length;
+      if (!kept) return;
+      const things = kept === 1 ? "1 thing" : `${kept} things`;
+      await tell({
+        account,
+        app,
+        kind: "event",
+        text: `${plugin.name} isn't connected any more, so Mercbot has stopped watching ${things} there for you. Sign in again from Connect apps to start them again.`,
+        link: null,
+        detail: `${plugin.name} no longer takes this account's sign-in, so its event stream stopped: the person's ${kept} watches wait until they sign in again in Connect apps.`
+      });
+    }
     const run = (async () => {
       let failures = 0;
       while (!stop.signal.aborted) {
@@ -238,6 +261,7 @@ export function createConnectorStreams({ accounts, watches, notices, catalogue, 
         failures = Date.now() - began >= 60000 ? 0 : failures + 1;
         await pause(timing.pausesMs[Math.min(Math.max(failures - 1, 0), timing.pausesMs.length - 1)], stop.signal);
       }
+      await toldIfSignedOut().catch((error) => console.warn(`Telling the person account ${found.id}'s watches stopped failed: ${error?.message || error}`));
     })();
     // Done once the stream is handed over, which a stopping server waits for.
     const done = run.then(async () => {

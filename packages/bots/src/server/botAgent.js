@@ -487,7 +487,11 @@ function ownOrPerson(message) {
     return [{ role: "user", content: `(I discarded your draft to ${message.body.to}: don't send it.)` }];
   }
   if (message.kind === "draft") {
-    return [{ role: "assistant", content: `(Draft to ${message.body.to} shown, waiting for Send)` }];
+    // A Send whose app didn't say whether it went (botCards.js sendFailed): the bot neither says it went nor that it didn't.
+    const unsure = message.body.unsure
+      ? "; the person's last Send may or may not have gone (its app didn't say), so don't say either way: tell them to look in its Sent before pressing Send again"
+      : "";
+    return [{ role: "assistant", content: `(Draft to ${message.body.to} shown, waiting for Send${unsure})` }];
   }
   if (message.kind === "connect" && message.body.task) {
     return [

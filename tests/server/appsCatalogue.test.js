@@ -255,6 +255,21 @@ test("Check for updates reads again an app this server read moments ago, and tak
   assert.equal(templateVersionNow("todos"), templateVersionOf(todos));
 });
 
+// The quality pass (6 Dec): a repository that didn't answer left every app as it was, and the page said "Everything is up
+// to date". A check answers the apps it couldn't read, so the page can say so; one the repository doesn't have was read
+// (it has nothing newer), and once the repository answers again, none is left out.
+test("Check for updates answers the apps whose file it couldn't read, and none once the repository answers", async () => {
+  restore();
+  const state = { down: true, files: { todos: bundled("todos") } };
+  const { catalogue } = catalogueOf(state);
+  const unread = [await catalogue.check(["todos", "contacts"])];
+  state.down = false;
+  unread.push(await catalogue.check(["todos", "contacts"]));
+  assert.deepEqual(unread, [["todos", "contacts"], []]);
+  const none = catalogueOf({ files: {} }, { config: {} });
+  assert.deepEqual(await none.catalogue.check(["todos"]), []);
+});
+
 // The list comes from GitHub's API, which answers an address 60 times an hour without a key: a check reads it again only
 // once it is a minute old, whoever checks.
 test("Check for updates reads the repository's list again only once it is a minute old", async () => {

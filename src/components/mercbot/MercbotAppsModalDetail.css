@@ -208,10 +208,12 @@
   font-size: 13px;
 }
 
+/* A long address (an email or a workspace's) wraps in its line, never pushing the page sideways on a phone. */
 .mb-detail__account-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mb-detail__account:disabled {
@@ -226,6 +228,7 @@
   font-size: 12px;
   line-height: 1.35;
   color: rgb(var(--v-theme-on-surface-variant));
+  overflow-wrap: anywhere;
 }
 
 .mb-detail__home .v-icon {

@@ -42,7 +42,7 @@ const OTHER_ENTRIES = [
     name: "Vault key",
     purpose: "Locks each home's own Vault key (unless a copy keeps those keys another way) and seals connected accounts' tokens, scripts' secret web headers, a home's own storage details and bots' saved browsers.",
     settings: [{ name: "MERCBOT_VAULT_KEY" }],
-    missing: "The Vault takes no logins or cards, apps can't be connected, and bots' browser sign-ins don't outlive their machine.",
+    missing: "The Vault takes no logins, cards or secrets, apps can't be connected, and bots' browser sign-ins don't outlive their machine.",
     computers: "Bots' browser sign-ins on this server's computers don't outlive their machine."
   },
   {

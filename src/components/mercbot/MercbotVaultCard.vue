@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, inject, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotPill from "./MercbotPill.vue";
@@ -7,12 +7,14 @@ import MercbotVaultItemDialog from "./MercbotVaultItemDialog.vue";
 import MercbotVaultShown from "./MercbotVaultShown.vue";
 import { accountApi, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
+import { MERCBOT_CHAT_KEY } from "./shellChat.js";
 import { HAS_HIDDEN, useVaultReveal } from "./vaultReveal.js";
 
 // A Vault card in a chat (D-263): one item of the home's Vault, as it is now, which a bot showed (vault_card); or an
 // item it asked the person to add. Everyone in the chat sees the item and shows its hidden values (vaultReveal.js); the
 // home's owners and admins change it, or add the one asked for, in the item's dialog. The bot never sees a value. One
-// line opens Settings → Vault for everything else.
+// line opens Settings → Vault for everything else. Once the item asked for is added, the card shows it at once, and the
+// chat's copy of the card is the one the server settled (the shell's replaceMessage), so Add is never offered again.
 const props = defineProps({
   chatId: { type: String, required: true },
   message: { type: Object, required: true },
@@ -23,11 +25,17 @@ const item = ref(null);
 // "loading", "ready", "missing" (deleted since) or "failed" (with `problem`).
 const state = ref("loading");
 const problem = ref("");
-const asking = computed(() => !props.message.body.itemId);
+// The item added here from a card that asked for it, until the chat's copy of the card names it too.
+const addedId = ref("");
+const asking = computed(() => !props.message.body.itemId && !addedId.value);
+/** @type {import("./shellChat.js").ShellChat} */
+const shellChat = inject(MERCBOT_CHAT_KEY);
 
 async function load() {
   const id = props.message.body.itemId;
   if (!id) return;
+  // The item added here is the one the card now names: shown already, it isn't read again.
+  if (item.value && String(item.value.id) === String(id) && state.value === "ready") return;
   state.value = "loading";
   try {
     // Read with the other cards shown (accountApi.js); null once it's gone.
@@ -49,23 +57,35 @@ const detail = computed(() => {
   if (item.value?.kind === "login") return [data.website, data.username].filter(Boolean).join(" · ");
   if (item.value?.kind === "card") return `${data.brand} •••• ${data.last4}`;
   if (item.value?.kind === "secret") return "Secret";
-  return [data.fullName, data.email, data.phone].filter(Boolean).join(" · ");
+  // Contact info: its name, email and phone, else its address (a contact may have only that).
+  return [data.fullName, data.email, data.phone].filter(Boolean).join(" · ") || [data.address, data.city].filter(Boolean).join(", ") || "Contact info";
 });
 const KIND_WORDS = { login: "Login", secret: "Secret" };
 
 // The item's dialog: changing the item shown, or adding the one asked for, through the chat so the card shows it.
+// What the dialog changes is fixed as it opens: an Add stays an Add while it's open, even if the item is added elsewhere
+// meanwhile (another tab, another owner), so its Save is refused in the server's words ("That card has already been
+// dealt with.") and keeps what was typed, never turning into a Change of the other's item mid-typing.
 const dialog = ref("");
+const dialogItem = ref(null);
 function edit() {
+  dialogItem.value = item.value;
   dialog.value = item.value.kind;
 }
 function add() {
+  dialogItem.value = null;
   dialog.value = props.message.body.kind;
 }
 const preset = computed(() => (props.message.body.kind === "login"
   ? { website: props.message.body.site || props.message.body.label }
   : { name: props.message.body.label }));
 async function addThroughChat(kind, data) {
-  return (await chatsApi.settleVaultCard(props.chatId, props.message.id, data)).item;
+  const answer = await chatsApi.settleVaultCard(props.chatId, props.message.id, data);
+  item.value = answer.item;
+  state.value = "ready";
+  addedId.value = String(answer.item.id);
+  for (const settled of answer.messages || []) shellChat.replaceMessage(props.chatId, settled);
+  return answer.item;
 }
 function saved(next) {
   hide();
@@ -96,7 +116,7 @@ function openVault() {
       <span class="mb-vault-card__actions">
         <MercbotPill v-if="state === 'failed'" @click="load">Try again</MercbotPill>
         <template v-if="state === 'ready' && item">
-          <MercbotPill v-if="HAS_HIDDEN.has(item.kind)" v-pending="pending === item.id" @click="shown ? hide() : show(item)">{{ shown ? "Hide" : "Show" }}</MercbotPill>
+          <MercbotPill v-if="HAS_HIDDEN.has(item.kind)" v-pending="pending === item.id" :data-vault-show="item.id" @click="shown ? hide() : show(item)">{{ shown ? "Hide" : "Show" }}</MercbotPill>
           <MercbotPill v-if="manages" tone="dark" @click="edit">Edit</MercbotPill>
         </template>
         <MercbotPill v-if="asking && manages" tone="dark" @click="add">Add</MercbotPill>
@@ -109,9 +129,9 @@ function openVault() {
     <p class="mb-vault-card__note">All items: <a href="?settings=vault" class="mb-vault-card__link" @click.prevent="openVault">Settings → Vault</a></p>
     <MercbotVaultItemDialog
       v-model="dialog"
-      :item="asking ? null : item"
+      :item="dialogItem"
       :preset="preset"
-      :submit="asking ? addThroughChat : undefined"
+      :submit="dialogItem ? undefined : addThroughChat"
       @saved="saved"
     />
   </section>

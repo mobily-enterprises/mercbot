@@ -79,7 +79,7 @@ watch(values, () => {
 }, { flush: "sync" });
 /** Save waits while a test runs (a save then would be refused for a moment, and look as though nothing happened). */
 const saveHeld = computed(() => !filled.value || testing.value);
-/** A step's outcome in words, which a screen reader says too (its icon is only a picture). */
+/** A step's outcome in words, which a screen reader reads in the step's item (its icon is only a picture). */
 const stepWords = (step) => `${step.ok ? "Done" : "Failed"}: ${step.words}`;
 
 async function test() {
@@ -148,8 +148,9 @@ async function save() {
     <span v-if="problem" class="mb-credentials__problem" role="alert">{{ problem }}</span>
     <div aria-live="polite">
       <ul v-if="tested" class="mb-credentials__tested" aria-label="Test results">
-        <li v-for="step in tested.steps" :key="step.id" :class="{ 'mb-credentials__tested--failed': !step.ok }" :aria-label="stepWords(step)">
+        <li v-for="step in tested.steps" :key="step.id" :class="{ 'mb-credentials__tested--failed': !step.ok }">
           <v-icon :icon="step.ok ? '$checkCircleFilled' : '$errorFilled'" size="18" />
+          <span class="d-sr-only">{{ stepWords(step) }}</span>
           <span aria-hidden="true">{{ step.words }}</span>
         </li>
       </ul>

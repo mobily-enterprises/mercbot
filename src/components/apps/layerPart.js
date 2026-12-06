@@ -49,7 +49,35 @@ export function byAccount(entries, listKey) {
 }
 
 /** A row's list item height by its lines (docs/ui-style.md, an app's list: 56, 72 or 88px): one, and one more for each shown. */
-export const rowLines = (...shown) => ["one", "two", "three"][shown.filter(Boolean).length];
+export const rowLines = (...shown) => ["one", "two", "three"][Math.min(2, shown.filter(Boolean).length)];
+
+/**
+ * A part's cards: each account's (`byAccount`), then each provider it can't reach, with the linked calendars or books of
+ * that provider it still lists under it (the server's `problems[].<listKey>`), so they can be seen and unlinked.
+ * @param {{ problems?: object[] } & Record<string, any>} answer the layer's `available`
+ * @param {string} listKey "calendars" or "books"
+ */
+export const cardsOf = (answer, listKey) => [
+  ...byAccount(answer?.[listKey] || [], listKey).map((group) => ({ ...group, problem: null })),
+  ...(answer?.problems || []).map((problem) => ({ key: `problem\n${problem.provider}`, provider: problem.provider, account: "", problem, [listKey]: problem[listKey] || [] }))
+];
+
+/**
+ * What a linked row says of who keeps it, for the person using the part (the server's `status.linkedBy`, `byYou` and
+ * `yours`, layerLocks.js keeperStatus): `mine` whether they may unlink it and choose it for new `records`, and `words`,
+ * the reason beside a read-only switch ("Linked by Pat: only they, …"), or who linked one that's theirs to change too.
+ * The server refuses anyone else (403 apps_layer_not_yours); this says so before they try.
+ * @param {object | null} status a row's
+ * @param {Array<{ id: string, name: string }>} people the home's (the screen's runtime)
+ * @param {string} records "events" or "contacts"
+ */
+export function keeperOf(status, people, records) {
+  if (!status || !("yours" in status)) return { mine: true, words: "" };
+  const name = status.linkedBy ? (people || []).find((person) => String(person.id) === String(status.linkedBy))?.name || "someone else" : "";
+  if (status.yours) return { mine: true, words: name && !status.byYou ? `Linked by ${name}` : "" };
+  const may = `can unlink it or choose it for new ${records}.`;
+  return { mine: false, words: name ? `Linked by ${name}: only they, or an owner or admin, ${may}` : `Only an owner or admin ${may}` };
+}
 
 /**
  * The rows being pressed (a switch, Put new … here, Stop), by key: `whilePending(key, work)` runs a row's press once,
@@ -69,10 +97,17 @@ export function usePendingRows() {
   return { pending, whilePending };
 }
 
-/** "Synced just now", or how many minutes ago. */
+/**
+ * "Synced just now", or how long ago: minutes within the hour, hours within the day, then days (a calendar whose provider
+ * hasn't answered for days says "3 days ago", never "4320 min ago").
+ */
 export function syncedWords(iso) {
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
-  return minutes < 1 ? "Synced just now" : `Synced ${minutes} min ago`;
+  const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
+  if (!Number.isFinite(minutes)) return "Synced";
+  if (minutes < 1) return "Synced just now";
+  if (minutes < 60) return `Synced ${minutes} min ago`;
+  const [count, unit] = minutes < 24 * 60 ? [Math.floor(minutes / 60), "hour"] : [Math.floor(minutes / (24 * 60)), "day"];
+  return `Synced ${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
 /**
@@ -171,5 +206,17 @@ export function useLayerReads(ask, live) {
     }
   }
 
-  return { answer, failed, reading, read, readOn };
+  // The failed first read's Try again: one read at a time, its button marked as working meanwhile (`retrying`).
+  const retrying = ref(false);
+  async function retry() {
+    if (retrying.value) return;
+    retrying.value = true;
+    try {
+      await read();
+    } finally {
+      retrying.value = false;
+    }
+  }
+
+  return { answer, failed, reading, read, readOn, retrying, retry };
 }

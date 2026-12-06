@@ -244,8 +244,9 @@ export function registerRoutes(http, { files, records, uploads }) {
     const from = String(request.body?.from || "");
     await store.move(place, from, String(request.body?.to || ""));
     await store.settle(place.homeId);
-    // A page's versions and link follow it (D-74).
-    await pages.pathChanged({ homeId: place.homeId, botId: place.botId, from, to: String(request.body?.to) });
+    // A page's versions and link follow it (D-74). One moved into the place's bot's folder is that bot's now, however
+    // it came there: its versions go with it, never left under a bot whose own page at that path would list them.
+    await pages.pathChanged({ homeId: place.homeId, botId: place.botId, toBotId: place.botId ?? null, from, to: String(request.body?.to) });
     reply.send({ path: String(request.body?.to) });
   }));
   // The places the person can open, their newest chats (`?q=` searches the older ones by name), and Copy to… and Move

@@ -86,7 +86,7 @@ const onFailure = (error) => emit("failure", error);
 const { skill, skillDraft, confirmingDelete, openSkill, skillChanged, saveSkill, deleteSkill } =
   usePrivateSkill({ skills, page, showToast, onFailure });
 const {
-  addingAccount, adding, removingAccount, removeAccount, addAccount,
+  addingAccount, adding, removingAccount, removing, removeAccount, addAccount,
   renamingAccountId, accountName, startAccountRename, commitAccountRename
 } = useAppAccounts({ plugins, signIn, onFailure });
 /** How each account's line reads and what the person may do with it (D-110, D-111). */
@@ -310,7 +310,8 @@ function openTemplates() {
         <!-- Catalogue -->
         <div v-if="page === 'catalogue'" class="mb-apps-modal__page">
           <div class="mb-apps-modal__head">
-            <button type="button" class="mb-apps-modal__summary" @click="page = 'manage'">
+            <!-- Named while the list loads too, when it shows no words; its count once it's in. -->
+            <button type="button" class="mb-apps-modal__summary" :aria-label="loaded && !loadProblem ? `Your apps and skills: ${installed.length} connected` : 'Your apps and skills'" @click="page = 'manage'">
               <span class="mb-apps-modal__cluster">
                 <MercbotPluginLogo v-for="plugin in installed.slice(0, 3)" :key="plugin.id" :plugin="plugin" :size="20" />
               </span>
@@ -326,7 +327,9 @@ function openTemplates() {
                   <button type="button" class="mb-apps-modal__clear" @click="query = ''">Clear</button>
                 </template>
               </v-text-field>
-              <div v-if="query.trim()" class="mb-apps-modal__results" role="listbox">
+              <!-- What a search finds: a named group of buttons (each opens an app or a category), not a list box, whose
+                   options a screen reader would look for and not find. -->
+              <div v-if="query.trim()" class="mb-apps-modal__results" role="group" aria-label="Search results">
                 <template v-if="results.length || categoryResults.length">
                   <p v-if="results.length" class="mb-apps-modal__results-label">Apps</p>
                   <button
@@ -520,8 +523,8 @@ function openTemplates() {
                 <div class="mb-detail__account-actions">
                   <template v-if="removingAccount === account.id">
                     <span class="mb-detail__needs-auth">{{ lineOf(account).removeQuestion }}</span>
-                    <MercbotPill @click="removingAccount = ''">Keep</MercbotPill>
-                    <MercbotPill tone="danger" @click="removeAccount(account)">Remove</MercbotPill>
+                    <MercbotPill :disabled="removing === account.id" @click="removingAccount = ''">Keep</MercbotPill>
+                    <MercbotPill v-pending="removing === account.id" tone="danger" @click="removeAccount(account)">{{ removing === account.id ? "Removing…" : "Remove" }}</MercbotPill>
                   </template>
                   <template v-else>
                     <span

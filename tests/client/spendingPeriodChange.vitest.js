@@ -1,0 +1,48 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rendered, textOf } from "./ssrRendered.js";
+
+// Quality pass: a spending report moved to another period shows its shape while that period's figures come, never the
+// period before's figures under the new one's name; read again for the same period (the home's news), it keeps its
+// figures until the new ones come, so nothing jumps. The report route is a stand-in answering when the test says.
+const api = vi.hoisted(() => ({ asked: [], answers: [] }));
+vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
+  const real = await original();
+  return {
+    ...real,
+    accountApi: { ...real.accountApi, spending: (range) => new Promise((resolve) => { api.asked.push(range); api.answers.push(resolve); }) }
+  };
+});
+vi.mock("../../src/components/mercbot/MercbotSpendingChart.vue", () => ({ default: { render: () => null } }));
+const { default: MercbotSpendingReport } = await import("../../src/components/mercbot/MercbotSpendingReport.vue");
+
+const REPORT = { scope: "home", totalNano: 4_000_000_000, byKind: [{ kind: "ai", name: "AI", spentNano: 4_000_000_000, calls: 3 }], byBot: [], byPerson: [], byDay: [], daysKept: true };
+// A page rendered on the server runs only its first read's watcher: a test starts the read a period's change would.
+beforeEach(() => {
+  api.asked = [];
+  api.answers = [];
+});
+/** The report's Total figure, or "" when none is drawn. */
+const total = (html) => textOf(/data-testid="report-total"[^>]*>([^<]*)</u.exec(html)?.[1] || "");
+
+describe("a spending report moved to another period", () => {
+  it("shows the report's shape while the new period's figures come, not the last period's figures", async () => {
+    const { html } = await rendered(MercbotSpendingReport, {}, async (setup) => {
+      await vi.waitFor(() => expect(api.answers.length).toBe(1));
+      api.answers[0](REPORT);
+      await vi.waitFor(() => expect(setup.report).not.toBe(null));
+      setup.step(-1);
+      setup.load();
+    });
+    expect([total(html), html.includes("mb-report__loading")]).toEqual(["", true]);
+  });
+
+  it("keeps its figures while the same period is read again", async () => {
+    const { html } = await rendered(MercbotSpendingReport, {}, async (setup) => {
+      await vi.waitFor(() => expect(api.answers.length).toBe(1));
+      api.answers[0](REPORT);
+      await vi.waitFor(() => expect(setup.report).not.toBe(null));
+      setup.load();
+    });
+    expect([total(html), html.includes("mb-report__loading")]).toEqual(["$4.00", false]);
+  });
+});

@@ -240,6 +240,16 @@ describe("keyboard focus (section 10)", () => {
   });
 });
 
+// Quality pass: the knowledge editor's close, drawn 24px on a desktop, takes a 48px touch centred on it.
+describe("the knowledge editor's close", () => {
+  it("takes a 48px target round its 24px icon button", () => {
+    const css = stylesOf("MercbotKnowledgeSection.css");
+    const target = rule(css, ".mb-kedit__close::before");
+    expect([rule(css, ".mb-kedit__close").position, target.width, target.height, target.transform])
+      .toEqual(["relative", "48px", "48px", "translate(-50%, -50%)"]);
+  });
+});
+
 describe("less motion, when the person asks for it (section 8)", () => {
   it("a call's level bars and its connecting bar stand still", () => {
     const reduced = media(stylesOf("MercbotCallBar.vue"), REDUCED);
@@ -247,6 +257,9 @@ describe("less motion, when the person asks for it (section 8)", () => {
   });
   it("a call's connecting bar moves by transform, not by its left edge", () => {
     expect(stylesOf("MercbotCallBar.vue")).not.toMatch(/@keyframes mb-call-slide\s*\{[^}]*left/u);
+  });
+  it("the composer's mic, filled while it listens, stops pulsing", () => {
+    expect(rule(media(stylesOf("MercbotChatPanel.css"), REDUCED), ".mb-composer__mic--listening").animation).toBe("none");
   });
   it("the computer screen's waiting dots stand still", () => {
     expect(rule(media(stylesOf("MercbotVncScreen.vue"), REDUCED), ".mb-vnc__dots span").animation).toBe("none");

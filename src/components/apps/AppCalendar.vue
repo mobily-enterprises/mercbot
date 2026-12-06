@@ -19,7 +19,14 @@ const props = defineProps({
 });
 /** @type {import("../../types.js").ScreenRuntime} */
 const runtime = inject(APP_SCREEN_KEY);
-const { queryName, cards, loading, shownNote, titleOf, subtitleOf, dayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+const { queryName, cards, loading, shownNote, titleOf, subtitleOf, dayOf: homeDayOf, movable, open, move, dragged, dropped } = useBoardCards(props, runtime);
+// A record that says it's all day (`all_day`, as the calendar layer writes it on the home's events) is kept at midday UTC
+// on its day (calendarSync.js), which east of UTC+12 is already the next day there: it sits on its UTC date, in every time
+// zone. Any other sits on the day of its date in the home's time zone.
+const dayOf = (record, key) => {
+  const value = record?.[props.node[key]];
+  return record?.all_day === true && value ? new Date(value).toISOString().slice(0, 10) : homeDayOf(record, key);
+};
 const { isCompact } = useShellWindowSizeClass();
 
 const today = homeDay(new Date().toISOString());
@@ -33,7 +40,9 @@ const days = computed(() => {
   if (week.value) return Array.from({ length: 7 }, (_, index) => addDay(mondayOf(cursor.value), index));
   return monthDays(cursor.value);
 });
-watch(days, (shown) => runtime.showDays(queryName.value, { date: props.node.date }, shown[0], shown.at(-1)), { immediate: true });
+// The day after the last is read too: an all-day event of the last day sits there east of UTC+12 (dayOf), and anything
+// else of that day finds no place to show.
+watch(days, (shown) => runtime.showDays(queryName.value, { date: props.node.date }, shown[0], addDay(shown.at(-1), 1)), { immediate: true });
 const month = computed(() => cursor.value.slice(0, 7));
 const heading = computed(() => {
   const format = (day, options) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", ...options });

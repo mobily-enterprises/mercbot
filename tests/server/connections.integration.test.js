@@ -181,7 +181,7 @@ async function setup(context) {
   // The person signed in, in a home of the test's own where the account is, as the Connect apps routes' options
   // describe them (every account is a home's, D-111).
   const as = requestContextOptions({ user: { id: String(userId) }, workspace: { id: homeId } });
-  return { knex, userId, homeId, account, service, connections, accounts, as, who, revocations, runners };
+  return { knex, userId, homeId, account, service, connections, accounts, as, who, revocations, runners, providers };
 }
 
 const HUB_ENV = Object.freeze({ APP_PUBLIC_URL: "https://hub.example", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
@@ -512,6 +512,105 @@ test("a sign-in that couldn't come back is finished from the pasted address, onl
   await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${late}&code=stale`, as), {
     message: "Testmail didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps."
   });
+});
+
+// A provider that doesn't answer the code's exchange (its time ran out, or it couldn't be reached) never said no: the
+// person is told it didn't answer, and to sign in again in a while, never that it refused, nor the network's own words.
+test("a sign-in whose provider doesn't answer the code's exchange says so, and that nothing was connected", async (context) => {
+  const { knex, account, connections, as, providers } = await setup(context);
+  const unanswered = [
+    ["its time ran out", new DOMException("The operation was aborted due to timeout", "TimeoutError")],
+    ["it couldn't be reached", Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9"), { code: "ECONNREFUSED" }) })]
+  ];
+  for (const [why, failure] of unanswered) {
+    const oauthClient = { ...createOAuth({ env: PASTED_ENV, insecure: true }), exchange: async () => { throw failure; } };
+    const local = connections({ catalogue, env: PASTED_ENV, providers, oauthClient, bridgedSignIns: null });
+    const state = stateOf(await local.connect(account.id, as));
+    await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), {
+      statusCode: 502,
+      code: "integrations_sign_in_unanswered",
+      message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes.",
+      params: { provider: "Testmail" }
+    }, why);
+    const row = await knex("plugin_accounts").where({ id: account.id }).first();
+    assert.deepEqual([row.status, row.sign_in_state, row.tokens], ["needs-auth", "failed", null], why);
+  }
+});
+
+/**
+ * The network as a provider or hub that accepts every request and never answers: each request waits until its own
+ * signal gives it up, and one sent with none is refused at once (it could wait for ever). `calls` keeps each address.
+ */
+function silentNetwork(context) {
+  const calls = [];
+  context.mock.method(globalThis, "fetch", (url, init) => new Promise((resolve, reject) => {
+    calls.push(String(url));
+    if (!init?.signal) {
+      reject(new Error(`${url} was asked with no time limit`));
+      return;
+    }
+    init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+  }));
+  return calls;
+}
+
+/** Turns of the event loop until `ready()`, so the database's answers arrive while the clock stands still. */
+async function until(ready, turns = 5000) {
+  for (let turn = 0; turn < turns && !ready(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+// Google's, Microsoft's and GitHub's sign-in servers are asked with a time limit of their own (oauth.js), so one that never
+// answers ends the sign-in at 15 seconds, on the clock the test moves, with the words for no answer.
+test("a provider that never answers the code's exchange is given up at 15 seconds, saying it didn't answer in time", async (context) => {
+  const { knex, account, service, as } = await setup(context);
+  const local = service(PASTED_ENV);
+  const state = stateOf(await local.connect(account.id, as));
+  const calls = silentNetwork(context);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let ended = null;
+  const done = local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as)
+    .then(() => { ended = "connected"; }, (error) => { ended = error; });
+  await until(() => calls.length > 0 || ended);
+  context.mock.timers.tick(14999);
+  await until(() => ended, 20);
+  assert.equal(ended, null, "still waiting for the provider just before 15 seconds");
+  context.mock.timers.tick(1);
+  await done;
+  assert.deepEqual({ statusCode: ended.statusCode, code: ended.code, message: ended.message }, {
+    statusCode: 502,
+    code: "integrations_sign_in_unanswered",
+    message: "Testmail didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes."
+  });
+  assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).sign_in_state, "failed");
+});
+
+// Connect apps' list first asks the hub about each of the person's sign-ins through it still pending: together, so a hub
+// that never answers holds the list 15 seconds however many there are, well inside the page's 30-second read.
+test("pending hub sign-ins are asked about together: a hub that never answers holds the list 15 seconds, at 1 pending as at 5", async (context) => {
+  const { knex, userId, homeId, service, as } = await setup(context);
+  const local = service(LINKED_ENV);
+  await knex("bridge_link").del();
+  await knex("bridge_link").insert({ hub_url: "https://hub.example", name: "Pat's laptop", token: seal("install-token", Buffer.from(VAULT, "base64")) });
+  const calls = silentNetwork(context);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const pending of [1, 5]) {
+    await knex("plugin_accounts").where({ workspace_id: homeId }).whereNotNull("bridge_ref").del();
+    await knex("plugin_accounts").insert(Array.from({ length: pending }, (_, index) => ({
+      user_id: userId, workspace_id: homeId, plugin_id: "testmail", name: `pending ${index}`, bridge_ref: `ref-${pending}-${index}`
+    })));
+    calls.length = 0;
+    let ended = false;
+    const done = local.syncPending(as).then(() => { ended = true; });
+    await until(() => calls.length > 0 || ended);
+    context.mock.timers.tick(14999);
+    await until(() => ended, 20);
+    assert.equal(ended, false, `${pending} pending: still waiting just before 15 seconds`);
+    context.mock.timers.tick(1);
+    await until(() => ended);
+    assert.equal(ended, true, `${pending} pending: done at 15 seconds`);
+    assert.equal(calls.length, pending, `${pending} pending: the hub asked about each once`);
+    await done;
+  }
 });
 
 // A sign-in may take SIGN_IN_MINUTES (15) from its start: one older, still kept because no sign-in started since cleared

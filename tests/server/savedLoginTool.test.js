@@ -63,3 +63,21 @@ test("a page with no sign-in form types nothing, is captioned so, and the bot is
   await run.finish();
   assert.deepEqual(run.after.find((message) => message.kind === "screenshots").body.images, [{ name: "9-1.jpg", caption: "No sign-in form found" }]);
 });
+
+// The Vault couldn't open its logins: the bot is told why in words it passes on (the account's own refusal, or that the
+// Vault couldn't be read now), as an answer, and nothing is typed.
+test("a saved login the Vault can't open now is refused in words the bot passes on, and nothing is typed", async (context) => {
+  const typed = [];
+  const computer = { fill: async (...args) => typed.push(args), screenshot: async () => null, status: async () => null };
+  const answerFor = async (thrown) => {
+    const account = { openLogins: async () => { throw thrown; }, openSecrets: async () => [], saveLogin: async () => null };
+    return buildTools(turnDoubles({ computer, account, seat: SEAT })).tools.signInWithSavedLogin.execute({ site: "example.com" });
+  };
+  context.mock.method(console, "error", () => {});
+  const keeper = Object.assign(new Error("The vault's key keeper isn't reachable right now. Try again in a moment."), { code: "account_vault_keeper_missing" });
+  assert.deepEqual(await answerFor(keeper), { error: "The vault's key keeper isn't reachable right now. Try again in a moment." });
+  assert.deepEqual(await answerFor(new Error("connect ECONNREFUSED 10.0.0.5:5432")), {
+    error: "The home's Vault couldn't be read just now. Say so, and try again in a moment."
+  });
+  assert.deepEqual(typed, []);
+});

@@ -198,15 +198,17 @@ Study keeps its books in the same **Books** table as **Reading list**, so a book
 
 **Make your own LLM** is a complete course, written in the app: its lessons and checks need no AI, though asking its bot about a lesson does. Pick **Python** or **JavaScript**, then work through 14 short lessons: lists and loops, counting, probabilities and sampling, vectors and matrices, softmax, loss and a step downhill, characters as tokens, a bigram model, writing text by sampling, a tiny neural model, and attention with a context of 8 characters. Each lesson's exercise has checks your code must pass, and every function you get right joins your own library. At the end, give your model a book (a text, Word or PDF file), press **Train my model** (about a minute), and talk to it: it continues what you write in the book's style. It's tiny, so expect something that looks like the book from far away, with real words now and then: it continues your words rather than understanding them. As with any app, changing its lessons makes it your own fork. It used to be a template of its own: an app made from that keeps working as it is.
 
-## Calendar: your events and your Google calendars
+## Calendar: your events and your linked calendars
 
 The **Calendar** app shows your home's events on **Today**, **Week**, **Month** and **Agenda**. Its events are the home's shared events, so other apps see them too.
 
 - **Your own events.** Add them with the button. They live in the app.
-- **A Google calendar.** Under **Settings** → **Calendars**, add a calendar, give it your Google account and the calendar's id, then press **Link to Google**. Its events come in, and when something changes in Google it comes in as it happens (and at least every 15 minutes). Your Google Calendar must be connected in **Connect apps**, and the app allowed to use it.
-- **Changing a linked event.** Use **Change** or **Remove** on its page: Google changes first, and only then does the app. If Google refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree.
+- **Linked calendars.** **Settings** → **Calendars** lists the calendars of the Google, Outlook and CalDAV accounts connected in **Connect apps**, and calendar feeds; link one and its events come in, and its changes with them, as they happen where the calendar sends them and at least every 15 minutes. Until one is linked, **Month** says how to bring them in.
+- **A calendar that stops syncing.** **Month** names a linked calendar that isn't syncing and says why (a sign-in that expired, say), with **See your calendars**. It's tried again every 15 minutes.
+- **Changing a linked event.** Use **Change** or **Remove** on its page: its calendar changes first, and only then does the app. If the calendar refuses, nothing changes and you're told why. Other ways of editing a linked event are refused, so the two never disagree. A calendar feed is read-only: its events' pages say so, and offer no **Change** or **Remove**.
+- **All-day events** come first on **Today**, on their own day, whatever your home's time zone.
 - **Your own details.** Each event can carry what only your home needs: whom it's for, tags and what to get ready.
-- **Unlinking.** **Unlink from Google** stops the changes coming in. The events stay, as your own.
+- **Unlinking.** Unlinking a calendar on **Calendars** stops the changes coming in. The events stay, as your own.
 
 Planner, the bot that comes with it, adds, moves and removes events for you, in your calendars and in the app.
 
@@ -247,7 +249,7 @@ Templates improve over time, but an app you installed never changes by itself: y
 
 **Update all**, at the top of **My BotApps** for owners and admins whenever an app has an update, updates every app you haven't changed at once, and names any that couldn't be updated: open its **Has updates!** to see why. Apps you've changed keep their own **Has updates!**.
 
-**Check for updates**, beside it, looks for new versions now where your Mercbot takes its BotApps from their own repository: anyone in the home can press it, each app's **Has updates!** shows at once, and you're told how many apps have updates or that everything is up to date.
+**Check for updates**, beside it, looks for new versions now where your Mercbot takes its BotApps from their own repository: anyone in the home can press it, each app's **Has updates!** shows at once, and you're told how many apps have updates or that everything is up to date, or which apps couldn't be checked when the repository doesn't answer (try again in a few minutes).
 
 You can also ask the Builder at any time, for example "Is my CRM up to date with its template?".
 

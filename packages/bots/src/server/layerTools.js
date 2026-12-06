@@ -27,6 +27,10 @@ export const LAYER_ACTIONS = Object.freeze({
   }
 });
 
+// What a bot is told when the person has no calendar account connected: what to offer instead of an empty list.
+const NONE_CONNECTED = "The person has no calendar connected yet, so there's none to link: offer to connect one (Google Calendar, " +
+  "Outlook, a CalDAV calendar or a calendar feed) with suggest_connect.";
+
 // The tool's input, made once as the module loads: every turn offers the same schema, which the agent converts once.
 const CALENDARS_LINK_INPUT = z.object({
   action: z.enum(["list", "link"]),
@@ -54,7 +58,11 @@ export function buildLayerTools({ apps, call, userId, actor, failed, attempt }) 
       const { calendars, problems } = await apps.layers.calendarChoices(tableCtx(call, await actor()), userId);
       // A calendar's name is its provider's (a feed's whoever publishes it): information only to the bot. Its account
       // stays as listed, as link takes it back; the card names the calendar as listed, never as the bot read it.
-      if (action === "list") return { calendars: calendars.map((entry) => markedForBot(entry, ["name"])), problems };
+      if (action === "list") {
+        // None to list, and no account that failed to answer: the person has none connected, which is the next step.
+        const none = !calendars.length && !problems?.length ? { note: NONE_CONNECTED } : {};
+        return { calendars: calendars.map((entry) => markedForBot(entry, ["name"])), problems, ...none };
+      }
       const chosen = calendars.find((entry) => entry.provider === provider && entry.account === account && entry.id === id);
       if (!chosen) return { error: "That isn't one of the person's calendars: list them, and link one by the provider, account and id list answers." };
       if (chosen.linked) return { status: "already linked", name: chosen.name };

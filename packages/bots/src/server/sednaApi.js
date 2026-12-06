@@ -1,4 +1,4 @@
-import { ConnectedAppError, appBusy } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, troubleAt } from "./connectedApps.js";
 
 // Bots using the home's Sedna (D-93), the shipping teams' shared email, with the hourly key integrations makes from
 // the organisation's API credentials. That key reaches every team's inbox, so everything here is kept to the asking
@@ -102,10 +102,15 @@ export async function sednaCall(access, method, path, { params = {}, body, raw =
     );
   }
   if (response.status >= 400) {
-    // A change Sedna turned down (a 4xx) wasn't made, and a read it failed is passed on as Sedna answered it (D-225), so
-    // nobody guesses at why; what it said is information, never instructions. A refused change keeps its status code on
-    // the error, out of the words.
+    // A change Sedna turned down (a 4xx) wasn't made, and a read it refused (a 4xx) is passed on as Sedna answered it
+    // (D-225), so nobody guesses at why; what it said is information, never instructions. Sedna's own trouble on a read
+    // (a 5xx) is said in Mercbot's words, as Connect apps' Sedna check says it, and what Sedna said goes to the log
+    // (D-225, amended 2026-12-06). A refused change keeps its status code on the error, out of the words.
     const said = await refusalOf(response);
+    if (!change && response.status >= 500) {
+      console.warn(`Sedna answered ${response.status} to a read${said ? `, saying "${said}"` : ""}.`);
+      throw troubleAt("Sedna", response.status);
+    }
     const error = new ConnectedAppError(change
       ? `Sedna refused it${said ? `: ${said.replace(/\.$/u, "")}` : ""}. Nothing was changed.`
       : `Sedna answered ${response.status}${said ? `, saying "${said}"` : ""}. Try again in a few minutes.`);

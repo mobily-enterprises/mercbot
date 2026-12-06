@@ -82,11 +82,28 @@ test("vault_card with neither an item nor an add says what to give, and posts no
 test("a Vault that refuses a bot's read answers the bot its refusal, and no card is posted", async () => {
   const after = [];
   const refusing = async () => {
-    throw Object.assign(new Error("The vault isn't set up to keep passwords and cards on this server."), { code: "account_vault_unavailable" });
+    throw Object.assign(new Error("The Vault isn't set up to keep passwords, cards and secrets on this server."), { code: "account_vault_unavailable" });
   };
   const built = buildVaultTools({ account: { vault: refusing, vaultItem: refusing }, call: {}, after });
-  const refusal = { error: "The vault isn't set up to keep passwords and cards on this server." };
+  const refusal = { error: "The Vault isn't set up to keep passwords, cards and secrets on this server." };
   assert.deepEqual([await built.vaultList.execute({}), await built.vaultCard.execute({ item: "3" })], [refusal, refusal]);
+  assert.deepEqual(after, []);
+});
+
+test("a Vault whose database doesn't answer tells the bot it couldn't be read now, never the database's words, and logs it", async (context) => {
+  const after = [];
+  const down = new Error("connect ECONNREFUSED 10.0.0.5:5432");
+  const failing = async () => {
+    throw down;
+  };
+  const logged = context.mock.method(console, "error", () => {});
+  const built = buildVaultTools({ account: { vault: failing, vaultItem: failing }, call: {}, after });
+  const sorry = { error: "The home's Vault couldn't be read just now. Say so, and try again in a moment." };
+  assert.deepEqual([await built.vaultList.execute({}), await built.vaultCard.execute({ item: "3" })], [sorry, sorry]);
+  assert.deepEqual(logged.mock.calls.map((call) => call.arguments), [
+    ["A bot's read of the home's Vault failed:", down],
+    ["A bot's read of the home's Vault failed:", down]
+  ]);
   assert.deepEqual(after, []);
 });
 
@@ -116,4 +133,18 @@ test("a Vault card reads to the bot that posted it as the item it shows, or whet
     { role: "assistant", content: "(Vault card asking for \"shop.example\": added to the vault; its id is 9)" }
   ]);
   assert.equal(previewOf({ kind: "vault_item", body: { label: "Office Wi-Fi" } }), "Vault: Office Wi-Fi");
+});
+
+// A draft whose Send may or may not have gone (botCards.js sendFailed) reads so to its bot, which then says neither.
+test("a draft card whose last Send may have gone reads to its bot as unknown, to be looked at in Sent", async () => {
+  const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
+  const draft = (id, body) => ({ id, kind: "draft", role: "bot", authorBotId: "7", body: { to: "ana@example.com", status: "pending", ...body } });
+  assert.deepEqual(toModelHistory([draft("1", {}), draft("2", { unsure: true })], { botId: "7" }), [
+    { role: "assistant", content: "(Draft to ana@example.com shown, waiting for Send)" },
+    {
+      role: "assistant",
+      content: "(Draft to ana@example.com shown, waiting for Send; the person's last Send may or may not have gone (its app didn't say), " +
+        "so don't say either way: tell them to look in its Sent before pressing Send again)"
+    }
+  ]);
 });

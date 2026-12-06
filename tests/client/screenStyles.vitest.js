@@ -26,6 +26,25 @@ describe("keyboard focus on fields and card buttons", () => {
   }
 });
 
+describe("the Vault's rows on their way", () => {
+  // A placeholder row is as tall as the row that replaces it (54px: 8px above and below a 20px label line and an 18px
+  // description line), so the list doesn't move when it arrives.
+  const px = (value) => Number.parseFloat(value || "0");
+  const lineOf = (declarations) => px(declarations.height) + px(declarations["margin-top"]) + px(declarations["margin-bottom"]);
+  it("draws each placeholder line the height of the line it stands for", () => {
+    const css = stylesOf("MercbotSettingsVault.vue");
+    expect([lineOf(rule(css, ".mb-vault__bone--label")), lineOf(rule(css, ".mb-vault__bone--description"))]).toEqual([20, 18]);
+  });
+});
+
+describe("Mercbot's switch for a finger", () => {
+  it("answers a press 48px square around its 36×20 track, which looks the same", () => {
+    const css = stylesOf("MercbotSwitch.vue");
+    expect([rule(css, ".mb-toggle").width, rule(css, ".mb-toggle").height, rule(css, ".mb-toggle").position]).toEqual(["36px", "20px", "relative"]);
+    expect(rule(css, ".mb-toggle::before")).toMatchObject({ content: '""', position: "absolute", inset: "-14px -6px" });
+  });
+});
+
 describe("less motion, when the person asks for it", () => {
   it("Mercbot's switch, a routine's on a bot's card and an app's tools' too, flips without sliding its knob", () => {
     const reduced = media(stylesOf("MercbotSwitch.vue"), REDUCED);

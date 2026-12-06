@@ -2,7 +2,7 @@
 // and what a refusal tells the bot. Every request goes through the account's own fetch, in its Request pace (D-96).
 
 import { randomUUID } from "node:crypto";
-import { ConnectedAppError, hasDotSegment } from "./connectedApps.js";
+import { ConnectedAppError, hasDotSegment, missingAt, troubleAt, unanswered } from "./connectedApps.js";
 
 /** @typedef {import("./connectedApps.js").AppKey} AppKey */
 
@@ -18,15 +18,35 @@ export async function call(key, url, options = {}) {
   if (hasDotSegment(url)) {
     throw new ConnectedAppError(DOT_SEGMENT);
   }
+  const change = isChange(options.method);
   const response = await key.fetch(url, {
     ...options,
     headers: { authorization: `Bearer ${key.token}`, "content-type": "application/json", ...options.headers },
     signal: AbortSignal.timeout(30000)
+  }).catch((error) => {
+    throw unanswered(error, "Google", { change });
   });
-  const body = await response.json().catch(() => ({}));
-  const refused = refusal(response.status, body);
+  const body = await readBody(response, change);
+  const refused = refusal(response.status, body, change);
   if (refused) throw refused;
   return body;
+}
+
+/** Whether a request writes: anything but GET or HEAD. */
+const isChange = (method) => !["GET", "HEAD"].includes(String(method || "GET").toUpperCase());
+
+/**
+ * An answer's JSON: {} when it has none (a DELETE's empty answer); an answer cut off before its end (the connection
+ * dropped, or the wait ran out) throws as one that never came, never read as an empty list.
+ */
+async function readBody(response, change) {
+  try {
+    return await response.json();
+  } catch (error) {
+    const late = unanswered(error, "Google", { change });
+    if (late !== error) throw late;
+    return {};
+  }
 }
 
 /** Gmail's batch endpoint: several of its calls in one request, each answered as its own (a multipart answer). */
@@ -64,6 +84,7 @@ export async function batchCalls(key, calls) {
 
 /** One batch of at most BATCH_MOST calls: each part named by its place, and its answer found by that name. */
 async function oneBatch(key, calls) {
+  const change = calls.some((entry) => isChange(entry.method));
   const boundary = `mercbot-${randomUUID()}`;
   const body = calls.map(({ method, path }, index) =>
     `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <item-${index}>\r\n\r\n${method} ${path}\r\n\r\n`).join("") +
@@ -74,9 +95,14 @@ async function oneBatch(key, calls) {
     body,
     turns: calls.length,
     signal: AbortSignal.timeout(30000)
+  }).catch((error) => {
+    throw unanswered(error, "Google", { change });
   });
-  if (!response.ok) throw refusal(response.status, await response.json().catch(() => ({})));
-  const answered = batchAnswers(await response.text(), response.headers.get("content-type"));
+  if (!response.ok) throw refusal(response.status, await response.json().catch(() => ({})), change);
+  const text = await response.text().catch((error) => {
+    throw unanswered(error, "Google", { change });
+  });
+  const answered = batchAnswers(text, response.headers.get("content-type"), change);
   return calls.map((_, index) => answered.get(`item-${index}`) || new ConnectedAppError("Google left out part of its answer. Try again in a few minutes."));
 }
 
@@ -91,9 +117,10 @@ const afterHeaders = (text) => {
  * the refusal `call` would throw for it.
  * @param {string} text the multipart answer
  * @param {string | null} type its content type, which names the boundary
+ * @param {boolean} [change] its calls write
  * @returns {Map<string, object | ConnectedAppError>}
  */
-function batchAnswers(text, type) {
+function batchAnswers(text, type, change = false) {
   const answered = new Map();
   const boundary = /boundary="?([^";\s]+)"?/iu.exec(String(type || ""))?.[1];
   if (!boundary) return answered;
@@ -109,18 +136,20 @@ function batchAnswers(text, type) {
     } catch {
       body = {};
     }
-    answered.set(name, refusal(status, body) || body);
+    answered.set(name, refusal(status, body, change) || body);
   }
   return answered;
 }
 
 /**
  * What a Google answer that isn't one to use throws (the bot's words, and the person's where they read it), or null for
- * one that is.
+ * one that is. Google's trouble (5xx) is said in Mercbot's words, never its own ("Backend Error"); to a change it
+ * leaves unknown whether the change was made (`unsure`), so it's looked at before it's tried again.
  * @param {number} status
  * @param {{ error?: { message?: string } }} body
+ * @param {boolean} [change] the request wrote
  */
-function refusal(status, body) {
+function refusal(status, body, change = false) {
   if (status === 403 && /insufficient/iu.test(body.error?.message || "")) {
     return new ConnectedAppError(
       "This account didn't allow this access when it was signed in (a box on Google's screen was left unticked). Ask the person to sign it in again in Connect apps and allow everything, or use another connected account.",
@@ -135,12 +164,10 @@ function refusal(status, body) {
   if (status === 403) {
     return new ConnectedAppError(`Google refused: ${body.error?.message || "this isn't allowed for this account"}.`);
   }
+  if (status >= 500) return troubleAt("Google", status, change);
+  if (status === 404) return missingAt("Google");
   // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
   // for a caller that reads it (a mailbox history Gmail forgot is 404).
-  if (status < 200 || status > 299) {
-    const words = body.error?.message ||
-      (status >= 500 ? "Google had a problem just now. Try again in a few minutes." : "Google refused this without saying why.");
-    return new ConnectedAppError(words, { status });
-  }
+  if (status < 200 || status > 299) return new ConnectedAppError(body.error?.message || "Google refused this without saying why.", { status });
   return null;
 }

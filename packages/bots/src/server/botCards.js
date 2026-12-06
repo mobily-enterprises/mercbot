@@ -4,7 +4,7 @@ import { mustManageVault } from "@local/account/manage-vault";
 import { ACTIONS, APPROVAL_OPTIONS, EMAIL_ADDRESS } from "./botActions.js";
 import { MAIL } from "./mailTools.js";
 import { saveLogin } from "./vaultLogins.js";
-import { ConnectedAppError, appBusy, connectedKey, personWords, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, connectedKey, personWords, sendOrSimulate, unanswered } from "./connectedApps.js";
 import { sendSednaMessage } from "./sednaActions.js";
 import { SednaUncertainError } from "./sednaApi.js";
 import { BotsError } from "./botsError.js";
@@ -43,18 +43,26 @@ const draftClosed = () => new BotsError(409, "That draft has already been dealt 
 
 /**
  * A draft's Send that failed, in the words of the person who pressed it (personWords: never the bot's instructions), or
- * the error itself when it isn't the app's refusal. One Sedna may have sent all the same says so and to check before
- * trying again, with its own code, never that it wasn't sent.
+ * the error itself when it isn't the app's refusal. A send with no answer from its app (`app`, which sends it) is said in
+ * the app's name, never fetch's own words. One that may have gone all the same (Sedna's, or any app's `unsure`: it
+ * didn't answer in time, or had a problem part way) says so and to check before trying again, with its own code, never
+ * that it wasn't sent.
+ * @param {unknown} thrown
+ * @param {string} app
  */
-function sendFailed(error) {
+function sendFailed(thrown, app) {
+  const error = unanswered(thrown, app, { change: true });
   if (!(error instanceof ConnectedAppError) && !appBusy(error)) return error;
-  const unsure = error instanceof SednaUncertainError;
+  const unsure = error instanceof SednaUncertainError || error.unsure === true;
   const reason = personWords(error);
   return new BotsError(502, unsure ? reason : `It wasn't sent: ${reason}`, {
     code: unsure ? "bots_draft_send_unsure" : "bots_draft_send_failed",
     params: { reason }
   });
 }
+
+/** A draft card waiting again after its Send failed: marked `unsure` while it isn't known whether that try went. */
+const pendingAgain = (body, failure) => ({ ...body, status: "pending", ...(failure?.code === "bots_draft_send_unsure" ? { unsure: true } : {}) });
 
 /** The computer's refusals of a fill (computerManager.js fillOnPage), whose words are for the person who filled it in. */
 const FILL_REFUSALS = new Set(["computer_page_off_site", "computer_page_moved_on", "computer_page_not_secure"]);
@@ -72,16 +80,30 @@ function fillFailed(error) {
   return new BotsError(409, message, { code: "bots_form_fill_failed", params: { reason: refused ? error.message : "" } });
 }
 
+/** A sentence that starts with its capital. */
+const sentence = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 /**
- * Why an approved action didn't work, for the card's line: the bot reads it there and tells the person (its line shows
- * only "That didn't work"). An app's or Mercbot's own refusal says it as it is; anything else is Mercbot's failure,
- * logged here, and only said to be one.
+ * What an approved action's card line says when it didn't work: the bot reads its detail there and tells the person (the
+ * line itself shows only its text). An app's or Mercbot's own refusal (its code, or a status below 500) says it as it
+ * is; a change whose app didn't answer is said in the app's words, never fetch's, and one the app may have made all the
+ * same (`unsure`) never says it didn't happen. Anything else is Mercbot's failure, logged here, and only said to be one.
+ * @param {unknown} thrown
+ * @param {string} actionId the approved action's
  */
-function whyItFailed(error) {
+function whyItFailed(thrown, actionId) {
+  const error = /** @type {any} */ (unanswered(thrown, actionId === "use_web_page" ? "the bot's computer" : "the app", { change: true }));
+  if (error?.unsure) return { text: "It isn't known whether that was done", detail: sentence(error.message) };
   const status = Number(error?.statusCode ?? error?.status);
-  if (error instanceof ConnectedAppError || appBusy(error) || (status >= 400 && status < 500)) return `That didn't work: ${error.message}`;
-  console.error("An approved action failed:", error);
-  return "That didn't work: something went wrong on Mercbot's side, so nothing more was done. Say so plainly, and offer to try again.";
+  const owned = Number.isInteger(error?.statusCode) && typeof error?.code === "string";
+  if (error instanceof ConnectedAppError || appBusy(error) || owned || (status >= 400 && status < 500)) {
+    return { text: "That didn't work", detail: `That didn't work: ${error.message}` };
+  }
+  console.error("An approved action failed:", thrown);
+  return {
+    text: "That didn't work",
+    detail: "That didn't work: something went wrong on Mercbot's side, so nothing more was done. Say so plainly, and offer to try again."
+  };
 }
 
 /**
@@ -251,7 +273,7 @@ export function createBotCards({
       } catch (error) {
         // Why, for the bot to tell whoever said yes: a person holding the chat's computer (D16) is named, so they know to
         // wait for them.
-        outcome = { kind: "event", role: "system", body: { text: "That didn't work", detail: whyItFailed(error) } };
+        outcome = { kind: "event", role: "system", body: whyItFailed(error, approved ? choice.body.action.id : "") };
       }
       // What the card itself shows once done (start_room's room, to open from it, D-122) goes on the card.
       const { result: _result, card: done = null, ...message } = outcome;
@@ -405,8 +427,10 @@ export function createBotCards({
     const subject = send && input.subject !== undefined ? String(input.subject).trim().slice(0, 200) : message.body.subject;
     /** To and Cc can be edited on the card too. */
     const edited = (field) => (send && input[field] !== undefined ? String(input[field]).trim().slice(0, 400) : message.body[field]);
+    // Whether an earlier try may have gone is said by this one's outcome alone.
+    const { unsure: _earlierTry, ...card } = message.body;
     const body = {
-      ...message.body,
+      ...card,
       text,
       ...(subject ? { subject } : {}),
       to: edited("to"),
@@ -430,15 +454,19 @@ export function createBotCards({
       }
       // Claimed first, so a second press (or another server) can't send it twice.
       if (!(await messages.claimBody(message.id, "pending", { ...body, status: "sending" }, options))) throw draftClosed();
+      let app = message.body.via || "The mailbox";
       try {
-        // The mailbox it comes from, disconnected since the bot wrote it, is said by its address.
-        const entry = await connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", message.body.from).catch((error) => {
+        // The mailbox it comes from, named by its app and address ("Gmail pat@example.com"), so one address connected in
+        // two mail apps sends from the draft's own (2026-12-06); disconnected since the bot wrote it, said by its address.
+        const mailbox = message.body.via ? `${message.body.via} ${message.body.from}` : message.body.from;
+        const entry = await connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", mailbox).catch((error) => {
           if (!(error instanceof ConnectedAppError)) throw error;
           throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
             code: "bots_draft_mailbox_gone",
             params: { from: message.body.from }
           });
         });
+        app = entry.app;
         const cc = addresses(body.cc);
         await sendOrSimulate(
           { env },
@@ -450,8 +478,9 @@ export function createBotCards({
           () => MAIL[entry.pluginId].sendEmail(entry.key, { to, cc, subject: subject || "", text, inReplyTo: message.body.inReplyTo })
         );
       } catch (error) {
-        await messages.setBody(message.id, { ...body, status: "pending" }, options);
-        throw sendFailed(error);
+        const failure = sendFailed(error, app);
+        await messages.setBody(message.id, pendingAgain(body, failure), options);
+        throw failure;
       }
       return done([await messages.setBody(message.id, { ...body, status: "sent", sentAt: new Date().toISOString() }, options)]);
     }
@@ -487,9 +516,9 @@ export function createBotCards({
         }
       );
     } catch (error) {
-      const unsure = error instanceof SednaUncertainError;
-      await messages.setBody(message.id, { ...body, status: "pending", ...(unsure ? { unsure: true } : {}) }, options);
-      throw sendFailed(error);
+      const failure = sendFailed(error, "Sedna");
+      await messages.setBody(message.id, pendingAgain(body, failure), options);
+      throw failure;
     }
     const done = await messages.setBody(message.id, {
       ...body,

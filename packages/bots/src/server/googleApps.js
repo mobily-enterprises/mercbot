@@ -2,7 +2,7 @@
 // own APIs with an hourly key from Connect apps. The key comes from this copy's own sign-in or
 // the hub's bridge; either way the calls go straight from this server to Google.
 
-import { ConnectedAppError, hasDotSegment, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, batchDone, hasDotSegment, htmlWords, oneLineHeaders, unlessBusy, zoned } from "./connectedApps.js";
 import { batchCalls, batchGet, call } from "./googleApi.js";
 
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
@@ -42,6 +42,14 @@ const toEvent = (calendar, event) => ({
   // One occurrence of a repeating event names the series, for its other occurrences (D-42).
   ...(event.recurringEventId ? { repeats: event.recurringEventId } : {})
 });
+
+/** Whether an event has a start: a bot's reads take only those. */
+const hasStart = (event) => Boolean(event.start?.dateTime || event.start?.date);
+/**
+ * Whether an event can be placed on a day: one that isn't cancelled and has no start (a provider can send one) is left
+ * out of every read, never handed on to fail a calendar's sync or a bot's read (a bot's reads take only those with one).
+ */
+const placeable = (event) => event.status === "cancelled" || hasStart(event);
 
 /** What a change left on the calendar, for the bot's report: times, zone, link and who's invited. */
 const booked = (event) => ({
@@ -105,7 +113,7 @@ export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
     const unreadable = { items: [], more: false, unread: true };
     const { items, more, unread } = await allPages((page) => call(key, page), url).catch(unlessBusy(unreadable));
     const name = calendar.summaryOverride || calendar.summary || calendar.id;
-    return { events: items.map((event) => toEvent(calendar, event)), more, unread: unread ? name : null };
+    return { events: items.filter(hasStart).map((event) => toEvent(calendar, event)), more, unread: unread ? name : null };
   }));
   const events = lists.flatMap((list) => list.events).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   // A person with more calendars than a read lists: the ones left out are unseen, so the read isn't whole.
@@ -152,7 +160,8 @@ export async function eventOccurrences(key, { calendarId = "primary", eventId, f
   const zone = calendarZone(calendars, timeZone);
   const query = new URLSearchParams({ timeMin: zoned(from, zone), timeMax: zoned(to, zone), maxResults: "250", timeZone: zone });
   const { items, more } = await allPages((page) => call(key, page), `${eventUrl(calendarId, eventId)}/instances?${query}`);
-  return { timeZone: zone, events: items.map((event) => toEvent({ id: calendarId }, event)), ...(more ? { incomplete: true } : {}) };
+  const events = items.filter(hasStart).map((event) => toEvent({ id: calendarId }, event));
+  return { timeZone: zone, events, ...(more ? { incomplete: true } : {}) };
 }
 
 export async function getCalendarEvent(key, { calendarId = "primary", eventId }) {
@@ -529,7 +538,7 @@ export async function sendDraft(key, id) {
 async function labelId(key, name) {
   const wanted = String(name || "").trim().toLowerCase();
   const found = (await mailLabels(key)).find((label) => label.id.toLowerCase() === wanted || label.name.toLowerCase() === wanted);
-  if (!found) throw new ConnectedAppError(`There's no label called ${name} in this mailbox; list_labels shows them.`);
+  if (!found) throw new ConnectedAppError(`There's no label called ${name} in this mailbox; mail_account's labels lists them.`);
   return found.id;
 }
 
@@ -559,9 +568,8 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
   };
   const swap = (on, off) => (undo ? modify(off, on) : modify(on, off));
   if (action === "bin") {
-    const done = await batchCalls(key, ids.map((id) => ({ method: "POST", path: `${GMAIL_PATH}/messages/${encodeURIComponent(id)}/${undo ? "untrash" : "trash"}` })));
-    const refused = done.find((answer) => answer instanceof ConnectedAppError);
-    if (refused) throw refused;
+    // Some binned and some refused says how many were done (batchDone).
+    batchDone(await batchCalls(key, ids.map((id) => ({ method: "POST", path: `${GMAIL_PATH}/messages/${encodeURIComponent(id)}/${undo ? "untrash" : "trash"}` }))), ids);
   } else if (action === "archive") {
     await swap([], ["INBOX"]);
   } else if (action === "spam") {
@@ -623,7 +631,6 @@ export async function forwardEmail(key, id, { to, note = "" }) {
   return { id: sent.id, subject, attachmentsLeftOut: true };
 }
 
-/** People in the person's Google Contacts whose name or address matches. */
 const PEOPLE = "https://people.googleapis.com/v1";
 // What a synced contact reads of a person (the contacts layer, D-249).
 const PERSON_FIELDS = "names,emailAddresses,phoneNumbers,organizations,addresses,birthdays,memberships,metadata";
@@ -767,6 +774,7 @@ export async function deleteContact(key, { contactId }) {
   return { id: contactId, removed: true };
 }
 
+/** People in the person's Google Contacts whose name or address matches. */
 export async function findContacts(key, name) {
   const url = (query) =>
     "https://people.googleapis.com/v1/people:searchContacts?" +
@@ -834,7 +842,7 @@ export async function calendarChanges(key, { calendarId = "primary", syncToken =
     if (error?.status === 410 || /\b410\b|fullSyncRequired|sync token/iu.test(String(error?.message))) return { expired: true, events: [], nextPageToken: "", syncToken: "" };
     throw error;
   }
-  return { expired: false, events: (answer.items || []).map(synced), nextPageToken: answer.nextPageToken || "", syncToken: answer.nextSyncToken || "" };
+  return { expired: false, events: (answer.items || []).filter(placeable).map(synced), nextPageToken: answer.nextPageToken || "", syncToken: answer.nextSyncToken || "" };
 }
 
 /**

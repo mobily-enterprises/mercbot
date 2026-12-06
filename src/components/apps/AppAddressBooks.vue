@@ -1,9 +1,9 @@
 <script setup>
-import { computed, inject, onMounted } from "vue";
+import { computed, inject, onMounted, useId } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { byAccount, problemWords, rowLines, switchLabel, syncedWords, useLayerReads, usePendingRows, useProviderConnect, useProviderLogos } from "./layerPart.js";
+import { byAccount, cardsOf, keeperOf, problemWords, rowLines, switchLabel, syncedWords, useLayerReads, usePendingRows, useProviderConnect, useProviderLogos } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // An `address_books` part (D-249): the address books of the home's connected Google and Outlook accounts the app may use,
@@ -30,10 +30,15 @@ const PROVIDERS = Object.freeze({
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your address books"));
 const live = computed(() => runtime.version !== "draft");
 const ask = (op, input) => runtime.addressBooks(props.path, op, input);
-const { answer, failed, read, readOn } = useLayerReads(ask, live);
+const { answer, failed, read, readOn, retrying, retry } = useLayerReads(ask, live);
 const { pending, whilePending } = usePendingRows();
 
 const accounts = computed(() => byAccount(answer.value?.books || [], "books"));
+/** Each account's card, then each provider it can't reach with the linked books still listed under it. */
+const cards = computed(() => cardsOf(answer.value, "books"));
+/** Who keeps a linked book, for the person using the part: read-only, with the reason beside it, when not theirs. */
+const keeper = (book) => keeperOf(book.status, runtime.people, "contacts");
+const reasonId = `${useId()}-keeper`;
 const problems = computed(() => answer.value?.problems || []);
 const nothing = computed(() => answer.value && !accounts.value.length);
 
@@ -65,7 +70,9 @@ function statusOf(book) {
   if (!status) return { text: book.count === null ? "" : counted(book.count), tone: "" };
   if (status.problem) return { text: status.problem, tone: "error" };
   if (status.reading || !status.synced) {
-    return { text: book.count ? `Reading contacts… ${status.contactsIn.toLocaleString()} of ${book.count.toLocaleString()}` : "Reading contacts…", tone: "", busy: true };
+    // A book that grew while it's read never shows more read than it holds.
+    const holds = Math.max(book.count || 0, status.contactsIn);
+    return { text: book.count ? `Reading contacts… ${status.contactsIn.toLocaleString()} of ${holds.toLocaleString()}` : "Reading contacts…", tone: "", busy: true };
   }
   const synced = syncedWords(status.synced);
   return { text: `${synced} · ${counted(status.contactsIn)}`, tone: "" };
@@ -80,9 +87,9 @@ const logos = useProviderLogos();
 const nameOf = (book) => (book.primary ? "All contacts" : book.name);
 const labelOf = (book) => switchLabel(book.linked, nameOf(book), book.account);
 /** Whether a linked book can be made the one new contacts go to: read whole, with no problem. */
-const canTakeNew = (book) => Boolean(book.linked && !statusOf(book).busy && !book.status?.problem);
+const canTakeNew = (book) => Boolean(book.linked && !statusOf(book).busy && !book.status?.problem && keeper(book).mine);
 /** A row's lines (its name, its status, then its progress or its New contacts line), for the list item's height. */
-const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (book.linked && book.status?.newContacts) || canTakeNew(book));
+const linesOf = (book) => rowLines(statusOf(book).text, keeper(book).words, statusOf(book).busy || (book.linked && book.status?.newContacts) || canTakeNew(book));
 </script>
 
 <template>
@@ -99,24 +106,25 @@ const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (
     <p v-if="!live" class="app-layer__note">Publish the app to link address books.</p>
     <v-alert v-else-if="failed" type="error" variant="tonal" density="compact">
       Your address books couldn't be read.
-      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+      <template #append><v-btn v-pending="retrying" variant="text" size="small" @click="retry">{{ retrying ? "Trying again…" : "Try again" }}</v-btn></template>
     </v-alert>
-    <div v-else-if="!answer" class="app-layer__card" aria-busy="true" aria-label="Reading your address books">
+    <div v-else-if="!answer" class="app-layer__card" role="status" aria-busy="true">
       <!-- Rows of the final rows' sizes (the account's, then the books'), so nothing moves when they arrive. -->
-      <div class="app-layer__account app-layer__placeholder app-layer__placeholder--account">
+      <div class="app-layer__account app-layer__placeholder app-layer__placeholder--account" aria-hidden="true">
         <span class="app-layer__bone app-layer__bone--logo" />
         <span class="app-layer__bone app-layer__bone--line" />
       </div>
       <!-- Each book with its count under its name. -->
-      <div v-for="index in 3" :key="index" class="app-layer__row app-layer__row--two app-layer__placeholder">
+      <div v-for="index in 3" :key="index" class="app-layer__row app-layer__row--two app-layer__placeholder" aria-hidden="true">
         <span class="app-layer__bone app-layer__bone--badge" />
         <span class="app-layer__bone app-layer__bone--line" />
         <span class="app-layer__bone app-layer__bone--switch" />
       </div>
+      <span class="d-sr-only">Reading your address books…</span>
     </div>
     <template v-else>
-      <div v-for="group in accounts" :key="group.key" class="app-layer__card">
-        <div class="app-layer__account">
+      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card">
+        <div v-if="!group.problem" class="app-layer__account">
           <img
             v-if="logos.src(PROVIDERS[group.provider].plugin)"
             :src="logos.src(PROVIDERS[group.provider].plugin)"
@@ -129,7 +137,16 @@ const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (
           <span class="app-layer__address">{{ group.account }}</span>
           <span class="app-layer__provider">{{ PROVIDERS[group.provider].name }}</span>
         </div>
-        <div v-for="book in group.books" :key="rowKey(book)" :class="['app-layer__row', `app-layer__row--${linesOf(book)}`]">
+        <div v-else class="app-layer__problem">
+          <span class="app-layer__words">
+            <span class="app-layer__name">{{ PROVIDERS[group.provider].name }}</span>
+            <span class="app-layer__status">{{ problemWords(group.problem, PROVIDERS[group.provider].name).text }}</span>
+          </span>
+          <v-btn v-if="problemWords(group.problem, PROVIDERS[group.provider].name).connect" variant="tonal" color="primary" @click="connect(group.provider)">
+            Connect {{ PROVIDERS[group.provider].name }}
+          </v-btn>
+        </div>
+        <div v-for="(book, index) in group.books" :key="rowKey(book)" :class="['app-layer__row', `app-layer__row--${linesOf(book)}`]">
           <span :class="['app-layer__badge', book.linked && 'app-layer__badge--linked']" aria-hidden="true">
             <v-icon :icon="book.primary ? ICON_PATHS.person : ICON_PATHS.tag" size="24" />
           </span>
@@ -138,15 +155,17 @@ const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (
             <span v-if="statusOf(book).text" :class="['app-layer__status', statusOf(book).tone && `app-layer__status--${statusOf(book).tone}`]">
               {{ statusOf(book).text }}
             </span>
+            <span v-if="keeper(book).words" :id="`${reasonId}-${groupIndex}-${index}`" class="app-layer__status">{{ keeper(book).words }}</span>
             <span v-if="book.linked && book.status?.newContacts" class="app-layer__new">
               <span class="app-layer__new-words"><v-icon :icon="ICON_PATHS.check" size="16" aria-hidden="true" />New contacts go here</span>
               <v-btn
+                v-if="keeper(book).mine"
                 v-pending="pending.has(rowKey(book))"
                 variant="text"
                 color="primary"
                 density="compact"
                 class="app-layer__choose"
-                :aria-label="`Stop putting new contacts in ${book.name}`"
+                :aria-label="`Stop putting new contacts in ${nameOf(book)}`"
                 @click="newContactsTo(book, false)"
               >
                 Stop
@@ -159,6 +178,7 @@ const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (
               color="primary"
               density="compact"
               class="app-layer__choose app-layer__choose--alone"
+              :aria-label="`Put new contacts here: ${nameOf(book)}`"
               @click="newContactsTo(book)"
             >
               Put new contacts here
@@ -168,26 +188,19 @@ const linesOf = (book) => rowLines(statusOf(book).text, statusOf(book).busy || (
               class="app-layer__progress"
               color="primary"
               rounded
+              :aria-label="`Reading ${nameOf(book)}`"
               :indeterminate="!book.count"
-              :model-value="book.count ? (100 * book.status.contactsIn) / book.count : 0"
+              :model-value="book.count ? Math.min(100, (100 * book.status.contactsIn) / book.count) : 0"
             />
           </span>
           <MercbotSwitch
             :model-value="Boolean(book.linked)"
             :label="labelOf(book)"
-            :disabled="pending.has(rowKey(book))"
+            :disabled="pending.has(rowKey(book)) || !keeper(book).mine"
+            :aria-describedby="keeper(book).mine ? undefined : `${reasonId}-${groupIndex}-${index}`"
             @update:model-value="toggle(book, $event)"
           />
         </div>
-      </div>
-      <div v-for="problem in problems" :key="problem.provider" class="app-layer__card app-layer__problem">
-        <span class="app-layer__words">
-          <span class="app-layer__name">{{ PROVIDERS[problem.provider].name }}</span>
-          <span class="app-layer__status">{{ problemWords(problem, PROVIDERS[problem.provider].name).text }}</span>
-        </span>
-        <v-btn v-if="problemWords(problem, PROVIDERS[problem.provider].name).connect" variant="tonal" color="primary" @click="connect(problem.provider)">
-          Connect {{ PROVIDERS[problem.provider].name }}
-        </v-btn>
       </div>
       <p v-if="nothing && !problems.length" class="app-layer__note">No contacts account is connected yet.</p>
     </template>

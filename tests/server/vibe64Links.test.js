@@ -5,7 +5,8 @@ import { startFakeVibe64 } from "../support/fakeVibe64.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
 import { atAddress, connectionPoint, createConnector } from "../../packages/integrations/src/server/connector.js";
-import { streamEvent } from "../../packages/integrations/src/server/connectorStreams.js";
+import { createConnectorStreams, streamEvent } from "../../packages/integrations/src/server/connectorStreams.js";
+import { ConnectionError } from "../../packages/integrations/src/server/oauth.js";
 import { withAddresses } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { secretInput } from "../../packages/integrations/src/server/integrationsService.js";
 
@@ -218,4 +219,146 @@ test("a bare workspace name is an address only on a copy whose configuration mak
   assert.equal(connectionPoint(named, "Acme"), "https://acme.vibe64.example/mcp");
   assert.equal(connectionPoint(named, "https://other.example"), "https://other.example/mcp");
   assert.deepEqual(named.mcp.address, { label: "Your Vibe64 workspace's address", path: "/mcp", example: "your workspace's name, such as acme", fromName: "https://{name}.vibe64.example/mcp" });
+});
+
+// A workspace's address is the person's own to give (D-265), so a sign-in that can't reach it may be a mistyped address:
+// the refusal names the address it tried and how to give another, as well as trying again later. One inside Mercbot's
+// own network is never reached, and trying again wouldn't change that.
+test("a workspace whose sign-in can't be reached names the address tried, and how to give another", async () => {
+  const at = (fetch) => createConnector({ connectorApps: { queryAll: async () => [] }, env: ENV, sealed: (value) => value, opened: (value) => value, fetch, catalogue: [VIBE64] });
+  const silent = at(async () => {
+    throw new TypeError("fetch failed");
+  });
+  await assert.rejects(silent.provider(atAddress(VIBE64, "https://acme.example.com/mcp"), {}), {
+    statusCode: 502,
+    code: "integrations_connector_discovery_failed",
+    message: "Couldn't reach Vibe64's sign-in at acme.example.com (no answer). If that isn't your Vibe64 address, remove this account and add it again with the right one; if it is, try again in a few minutes.",
+    params: { app: "Vibe64", reason: "no answer", address: "acme.example.com" }
+  });
+  await assert.rejects(at(publicFetch()).provider(atAddress(VIBE64, "https://10.0.0.1/mcp"), {}), {
+    statusCode: 502,
+    code: "integrations_connector_discovery_failed",
+    message: "Couldn't reach Vibe64's sign-in at 10.0.0.1: 10.0.0.1 isn't an address on the internet, so Mercbot doesn't connect to it. If that isn't your Vibe64 address, remove this account and add it again with the right one.",
+    params: { app: "Vibe64", reason: "10.0.0.1 is a private network address", address: "10.0.0.1" }
+  });
+});
+
+// The stream's server asks the workspace for each kept watch on its own connection (D-265); a watch the workspace says
+// no to goes, and the person is told why in the workspace's own words, Vibe64 named once.
+test("a watch the workspace refuses on the stream's connection is told to the person in its words, and goes", async () => {
+  const refusal = new ConnectionError(502, "Vibe64 refused that: This session is not open in vault.", {
+    code: "integrations_connector_refused",
+    params: { app: "Vibe64", reason: "This session is not open in vault." }
+  });
+  const [heard, ended] = [[], []];
+  let opened;
+  const opening = new Promise((resolve) => { opened = resolve; });
+  const streams = createConnectorStreams({
+    accounts: {
+      claimStreams: async () => [{ id: "7", pluginId: "vibe64", userId: "1", workspaceId: "2", address: "https://acme.example.com/mcp" }],
+      renewStreams: async (ids) => new Set(ids),
+      handOverStream: async () => {}
+    },
+    watches: {
+      ofAccounts: async () => [{ id: "40", accountId: "7", input: { projectSlug: "vault", sessionId: "gone", condition: "question" } }],
+      end: async (id) => { ended.push(id); }
+    },
+    notices: { subscribeAll: () => () => {} },
+    catalogue: [VIBE64],
+    connectorStream: async (_accountId, _as, handlers) => {
+      await handlers.onOpen(async () => {
+        throw refusal;
+      });
+      opened();
+      await new Promise((resolve) => handlers.signal.addEventListener("abort", resolve, { once: true }));
+      return "stopped";
+    },
+    systemContext: () => ({ forWorkspace: () => ({}) })
+  });
+  await streams.start(async (event) => { heard.push(event); });
+  await opening;
+  await streams.drain(1000);
+  assert.deepEqual(ended, ["40"]);
+  assert.deepEqual(heard.map(({ kind, text, link }) => ({ kind, text, link })), [
+    { kind: "event", text: "Vibe64 couldn't watch that: This session is not open in vault.", link: null }
+  ]);
+});
+
+/**
+ * One account's held stream on a server of its own, its stream and its records stand-ins: `stream(handlers)` is the
+ * connection, `status` what the account is when the stream stops (null once removed), `kept` its watches. Answers what the
+ * person heard, how often the stream was opened, and `stopped`, once the stream is handed over.
+ */
+function heldStream({ stream, status = "needs-auth", kept = 2, renews = true }) {
+  const heard = [];
+  const opened = { times: 0 };
+  let handed;
+  const stopped = new Promise((resolve) => { handed = resolve; });
+  const streams = createConnectorStreams({
+    accounts: {
+      claimStreams: async () => [{ id: "7", pluginId: "vibe64", userId: "1", workspaceId: "2", address: "https://acme.example.com/mcp" }],
+      renewStreams: async (ids) => new Set(renews ? ids : []),
+      handOverStream: async () => handed(),
+      anyAccount: async (id) => (status ? { id: String(id), status } : null)
+    },
+    watches: {
+      ofAccounts: async () => Array.from({ length: kept }, (_, index) => ({ id: String(40 + index), accountId: "7", input: { projectSlug: "vault", condition: "question" } })),
+      end: async () => {}
+    },
+    notices: { subscribeAll: () => () => {} },
+    catalogue: [VIBE64],
+    connectorStream: async (_accountId, _as, handlers) => {
+      opened.times += 1;
+      return stream(handlers);
+    },
+    systemContext: () => ({ forWorkspace: () => ({}) })
+  });
+  return { streams, heard, opened, stopped, listen: (event) => { heard.push(event); } };
+}
+
+const SIGNED_OUT = new ConnectionError(409, "Vibe64 isn't connected any more: its sign-in was withdrawn or has run out. Sign in again from Connect apps.", {
+  code: "integrations_connector_signed_out",
+  params: { app: "Vibe64", account: "acme.example.com" }
+});
+const TOLD = {
+  kind: "event",
+  text: "Vibe64 isn't connected any more, so Mercbot has stopped watching 2 things there for you. Sign in again from Connect apps to start them again.",
+  link: null
+};
+const untilAborted = (handlers) => new Promise((resolve) => handlers.signal.addEventListener("abort", () => resolve("stopped"), { once: true }));
+
+// When Vibe64 no longer takes the account's sign-in, its stream stops and so do the person's watches: they're told once,
+// in their chat, how many wait for them to sign in again; the stream isn't opened again until they do.
+test("a stream that stops because Vibe64 no longer takes the sign-in tells the person once how many watches wait", async () => {
+  const held = heldStream({ stream: async () => { throw SIGNED_OUT; } });
+  await held.streams.start(held.listen);
+  await held.stopped;
+  assert.deepEqual(held.heard.map(({ kind, text, link }) => ({ kind, text, link })), [TOLD]);
+  assert.equal(held.opened.times, 1, "not opened again while it's signed out");
+  await held.streams.drain(1000);
+});
+
+// A bot's action may find the sign-in gone first: the stream then stops at its next renewal, and the person is told the same.
+test("a stream stopped at its renewal because the account is signed out tells the person once; taken over, removed or watching nothing, it doesn't", async () => {
+  for (const [why, status, kept, told] of [
+    ["signed out", "needs-auth", 2, [TOLD]],
+    ["taken over by another server", "connected", 2, []],
+    ["removed", null, 2, []],
+    ["watching nothing", "needs-auth", 0, []]
+  ]) {
+    const held = heldStream({ stream: untilAborted, status, kept, renews: false });
+    await held.streams.start(held.listen);
+    await held.streams.renew();
+    await held.stopped;
+    assert.deepEqual(held.heard.map(({ kind, text, link }) => ({ kind, text, link })), told, why);
+    await held.streams.drain(1000);
+  }
+});
+
+test("a server that stops hands its streams over without telling anyone", async () => {
+  const held = heldStream({ stream: untilAborted });
+  await held.streams.start(held.listen);
+  await held.streams.drain(1000);
+  await held.stopped;
+  assert.deepEqual(held.heard, []);
 });

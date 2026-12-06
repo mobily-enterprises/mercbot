@@ -24,6 +24,7 @@ watch(() => props.home.name, (name, before) => {
   if (draft.value.trim() === before) draft.value = name;
 });
 
+// While it saves, the field is read-only, not disabled: the keyboard stays where Enter sent it from.
 async function save() {
   if (!changed.value || problem.value || saving.value) return;
   saving.value = true;
@@ -58,7 +59,7 @@ function putBack(event) {
         v-model="draft"
         class="mb-home-name__input"
         :maxlength="HOME_NAME_MAX"
-        :disabled="saving"
+        :readonly="saving"
         aria-label="Home name"
         autocomplete="off"
         variant="outlined" density="comfortable" hide-details="auto"

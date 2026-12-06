@@ -8,6 +8,7 @@ import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createZstdCompress, gunzipSync, gzipSync, zstdDecompress } from "node:zlib";
 import { sealBytes, unsealBytes, vaultKey } from "@local/account/vault-crypto";
+import { programEnv } from "./programEnv.js";
 
 // What a profile never holds when it's saved or brought back: lock files, caches, and Chrome's service workers whole.
 // Their registrations (`Database`) kept without their scripts (`ScriptCache`) left Stagehand's extension worker registered
@@ -104,8 +105,8 @@ async function keptIn(profileDir) {
  * The profile as a zstd-compressed tar, compressed as tar writes it, or null once tar has written more than
  * PROFILE_LIMIT, when tar is stopped and nothing more is read.
  */
-async function archived(profileDir) {
-  const child = spawn("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."], { stdio: ["ignore", "pipe", "pipe"] });
+async function archived(profileDir, env) {
+  const child = spawn("tar", ["-cf", "-", "-C", profileDir, ...EXCLUDE, "."], { env, stdio: ["ignore", "pipe", "pipe"] });
   let errors = "";
   child.stderr.on("data", (chunk) => {
     errors = `${errors}${chunk}`.slice(-300);
@@ -141,9 +142,9 @@ async function archived(profileDir) {
   return Buffer.concat(chunks);
 }
 
-function run(command, args, input) {
+function run(command, args, input, env) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe"] });
     const chunks = [];
     let errors = "";
     child.stdout.on("data", (chunk) => chunks.push(chunk));
@@ -186,12 +187,14 @@ function run(command, args, input) {
 export function createBrowserState({ records, env, folderOf, settle }) {
   const key = vaultKey(env);
   const available = Boolean(key);
+  // tar gets none of the server's secrets (programEnv.js).
+  const tarEnv = programEnv(env);
 
   /** `kept`: what a wake brings back besides the profile, `{ apps, botTab }` (`KEPT`). */
   async function save(computerId, profileDir, url = "", kept = {}) {
     await writeOwn(path.join(profileDir, KEPT), JSON.stringify(keptOf(kept)));
     if (!available) return;
-    const archive = await archived(profileDir);
+    const archive = await archived(profileDir, tarEnv);
     if (!archive) {
       console.warn(`Computer ${computerId}'s browser profile is bigger than ${PROFILE_LIMIT / 1024 / 1024} MB, the most Mercbot saves of one: it isn't saved, and the one saved before stays.`);
       return;
@@ -301,7 +304,7 @@ export function createBrowserState({ records, env, folderOf, settle }) {
       if (sealed) {
         await rm(profileDir, { recursive: true, force: true });
         await mkdir(profileDir, { recursive: true });
-        await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(unsealBytes(sealed, key)));
+        await run("tar", ["-xf", "-", "-C", profileDir, ...EXCLUDE], await decompress(unsealBytes(sealed, key)), tarEnv);
         await writeOwn(path.join(profileDir, MARKER), saved);
       }
     }

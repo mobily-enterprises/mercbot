@@ -118,9 +118,11 @@ test("an account's five tests in ten minutes are counted for every server alike:
   for (const test of [one, two, one, two, one]) assert.equal((await test(emailId, as)).ok, true);
   for (const test of [one, two]) {
     await assert.rejects(test(emailId, as), {
+      // A sentence of its own has a code of its own (the person's ten tries are integrations_credentials_tests_limit).
       statusCode: 429,
-      code: "integrations_credentials_tests_limit",
-      message: "That's 5 tests in 10 minutes: wait a few minutes before testing again."
+      code: "integrations_credentials_account_tests_limit",
+      message: "That's 5 tests in 10 minutes: wait a few minutes before testing again.",
+      params: { most: 5, minutes: 10 }
     });
   }
   assert.equal(tested.length, 5, "a refused test signs in nowhere");
@@ -141,7 +143,7 @@ test("two tests at once when an account has four keep it to five", async (contex
   await knex("credential_tests").insert(Array.from({ length: 4 }, () => ({ workspace_id: homeId, account_id: emailId })));
   const answers = await Promise.allSettled([server()(emailId, as), server()(emailId, as)]);
   assert.deepEqual(answers.map((answer) => answer.status).sort(), ["fulfilled", "rejected"]);
-  assert.equal(answers.find((answer) => answer.status === "rejected").reason.code, "integrations_credentials_tests_limit");
+  assert.equal(answers.find((answer) => answer.status === "rejected").reason.code, "integrations_credentials_account_tests_limit");
   assert.equal(await rows(emailId), 5);
 });
 

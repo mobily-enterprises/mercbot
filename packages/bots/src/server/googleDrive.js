@@ -2,7 +2,7 @@
 // comments, and copies of the bot's own files kept there. googleApps.js offers these with the rest
 // of the Google calls.
 
-import { ConnectedAppError, cappedBody, unlessBusy } from "./connectedApps.js";
+import { ConnectedAppError, cappedBody, unanswered, unlessBusy } from "./connectedApps.js";
 import { call } from "./googleApi.js";
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
@@ -206,9 +206,13 @@ const TEXT_CHARS = 60000;
  * @param {{ max?: number, cut?: boolean }} [limit]
  */
 async function bytes(key, url, limit = {}) {
-  const response = await key.fetch(url, { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) });
+  // No answer, or one cut off, in Mercbot's words, never fetch's (connectedApps.js `unanswered`).
+  const noAnswer = (error) => {
+    throw unanswered(error, "Google");
+  };
+  const response = await key.fetch(url, { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) }).catch(noAnswer);
   if (!response.ok) await call(key, url);
-  return (await cappedBody(response, limit)).data;
+  return (await cappedBody(response, limit).catch(noAnswer)).data;
 }
 
 /** A file's contents as text, for Google's documents and text files. */

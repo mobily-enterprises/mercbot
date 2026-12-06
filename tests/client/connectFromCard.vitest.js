@@ -7,7 +7,7 @@ import { nextTurn } from "./settle.js";
 // it in; the card's chat is told, so its bot finishes its task by itself when the app is connected. On a phone, where
 // the sign-in takes the tab, the chat is told before it leaves. A card that isn't waiting, or one with no chat open,
 // tells nobody.
-const server = vi.hoisted(() => ({ calls: [], failToTell: false, phone: false }));
+const server = vi.hoisted(() => ({ calls: [], failToTell: false, phone: false, refuseAdd: null }));
 vi.mock("vue-router", () => ({ useRoute: () => reactive({ query: {} }), useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("../../src/components/mercbot/signInReturn.js", () => ({ listenForSignIns: () => () => {}, signInInThisTab: () => server.phone }));
@@ -17,6 +17,8 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
     addAccount: async (...sent) => {
       const [pluginId, label] = sent;
       server.calls.push(`add ${pluginId} "${label}"${sent.length > 2 ? ` and ${JSON.stringify(sent.slice(2))}` : ""}`);
+      await Promise.resolve();
+      if (server.refuseAdd) throw server.refuseAdd;
       return { plugins: [{ id: pluginId, name: "Google Drive", installed: true, accounts: [{ id: "77", name: label }] }], accountId: "77" };
     }
   },
@@ -44,7 +46,7 @@ function connecting(currentChat = { id: "8", title: "Kitchen" }) {
 
 const card = (status) => ({ id: "41", body: { app: "Google Drive", ...(status ? { status } : {}) } });
 
-beforeEach(() => Object.assign(server, { calls: [], failToTell: false, phone: false }));
+beforeEach(() => Object.assign(server, { calls: [], failToTell: false, phone: false, refuseAdd: null }));
 
 describe("signing in from a connect card", () => {
   it("adds the account the Add account step describes, signs it in, and tells the card's chat, whose bot carries on once it's connected", async () => {
@@ -97,5 +99,29 @@ describe("signing in from a connect card", () => {
     const vibe64 = { id: "vibe64", name: "Vibe64", mcp: { address: { label: "Your Vibe64 workspace's address" } }, accounts: [] };
     await apps.continueConnect({ plugin: vibe64, label: "", address: "https://vibe64.example.com" });
     expect(server.calls).toEqual(['add vibe64 "" and ["https://vibe64.example.com"]', "sign in vibe64 account 77"]);
+  });
+
+  it("keeps the explainer open and busy while the account is added, and says a refused address in its step", async () => {
+    server.refuseAdd = Object.assign(new Error("That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://you.vibe64.example/mcp."), {
+      status: 400,
+      code: "integrations_connector_address_invalid"
+    });
+    const { apps, failures } = connecting();
+    const vibe64 = { id: "vibe64", name: "Vibe64", mcp: { address: { label: "Your Vibe64 workspace's address" } }, accounts: [] };
+    apps.explainerOpen.value = true;
+    const adding = apps.continueConnect({ plugin: vibe64, label: "Work", address: "https://elsewhere.example" });
+    expect([apps.explainerOpen.value, apps.explainerBusy.value]).toEqual([true, true]);
+    await adding;
+    expect([apps.explainerOpen.value, apps.explainerBusy.value, apps.explainerProblem.value]).toEqual([
+      true, false, "That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://you.vibe64.example/mcp."
+    ]);
+    expect([server.calls, failures]).toEqual([['add vibe64 "Work" and ["https://elsewhere.example"]'], []]);
+
+    // The next try starts with nothing said, and once the account is added the explainer closes and it signs in.
+    server.refuseAdd = null;
+    const again = apps.continueConnect({ plugin: vibe64, label: "Work", address: "https://pat.vibe64.example" });
+    expect(apps.explainerProblem.value).toBe("");
+    await again;
+    expect([apps.explainerOpen.value, server.calls.at(-1)]).toEqual([false, "sign in vibe64 account 77"]);
   });
 });

@@ -119,7 +119,7 @@ This means:
 - Someone who opens Mercbot on your unlocked device can show the vault's values too, as you can. Lock your device.
 - Bots never see a password, a secret's value or a card's number and security code.
 
-If whoever runs your copy of Mercbot hasn't set up the vault's key, the vault won't accept logins, secrets or cards, and you'll see that it isn't set up to keep passwords and cards on this server. Contact info can still be saved.
+If whoever runs your copy of Mercbot hasn't set up the vault's key, the vault won't accept logins, secrets or cards, and you'll see that it isn't set up to keep passwords, cards and secrets on this server. Contact info can still be saved.
 
 ## Purchases and payments
 

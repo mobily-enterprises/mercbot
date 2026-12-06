@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { buildAccountTools } from "./accountTools.js";
 import { ACTIONS } from "./botActions.js";
-import { turnPerson } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, personWords, turnPerson } from "./connectedApps.js";
 import { buildConnectorTools } from "./connectorTools.js";
 import { inTime } from "./botTools.js";
 import { ATTACH_MAX } from "./mailTools.js";
@@ -15,6 +15,13 @@ import { ATTACH_MAX } from "./mailTools.js";
 // isn't made, but waits (`outcome.waiting`) for the person to confirm the question it asks, and runConfirmed makes it
 // then. A job or a screen only reads (`mode: "read"`). The answers are the tools' own data, the words from outside
 // as the app sent them: a script keeps them in records, and its AI work marks them as information only (appAiWork.js).
+
+/**
+ * A person's words shown on their own, as a sentence: some are written to follow "It wasn't sent:" on a card ("you
+ * aren't matched to a Sedna user…"), and a script or a layer shows them alone.
+ * @param {string} words
+ */
+const shownAlone = (words) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** What a script's connected-app call refused, in words for the app's people, with a code for the script. */
 export class AppConnectedError extends Error {
@@ -203,10 +210,12 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         untrusted: (text) => text,
         untrustedMail: (text) => text,
         before: [],
-        after: []
+        after: [],
+        // What it refuses, people read (in the app, or as a linked calendar's or address book's problem): their words.
+        forPerson: true
       }),
       // A script has no chat to show an app's link in (D-265): the app is told no.
-      ...buildConnectorTools({ integrations: oneApp, call, attempt, postLead: quiet, showLink: async () => false })
+      ...buildConnectorTools({ integrations: oneApp, call, attempt, postLead: quiet, showLink: async () => false, forPerson: true })
     };
     return { tools: Object.values(tools), asked, connected: switches.connected };
   }
@@ -279,7 +288,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         "apps_connected_input_invalid"
       );
     }
-    const answer = await tool.execute(checked ? checked.data : args, {});
+    const answer = await runOf(entry, () => tool.execute(checked ? checked.data : args, {}));
     if (asked.length && mode !== "button") {
       throw new AppConnectedError(
         READS_ONLY,
@@ -287,9 +296,32 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       );
     }
     if (answer && typeof answer === "object" && "error" in answer) {
-      throw new AppConnectedError(String(answer.error), "apps_connected_refused");
+      throw new AppConnectedError(shownAlone(String(answer.error)), "apps_connected_refused");
     }
     return answer;
+  }
+
+  /**
+   * A tool's run for a script or a layer: its own refusals as they are, an app's in the person's words; any other error
+   * is Mercbot's own, its detail only in the server's log, and the people of the app read that it went wrong, never a
+   * library's or a provider's words (a linked calendar's problem shows them).
+   * @param {{ name: string }} entry the app
+   * @param {() => Promise<any>} work
+   */
+  async function runOf(entry, work) {
+    try {
+      return await work();
+    } catch (error) {
+      if (error instanceof AppConnectedError) throw error;
+      if (error instanceof ConnectedAppError || appBusy(error) || String(error?.code || "").startsWith("integrations_")) {
+        throw new AppConnectedError(shownAlone(personWords(error)), "apps_connected_refused");
+      }
+      console.error(`${entry.name} failed for an app's script or a layer:`, error);
+      throw new AppConnectedError(
+        `${entry.name} couldn't be used just now: something went wrong on Mercbot's side, and it's in the server's log. Try again later.`,
+        "apps_connected_failed"
+      );
+    }
   }
 
   /**
@@ -344,7 +376,16 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     const action = Object.hasOwn(ACTIONS, actionId) ? ACTIONS[actionId] : null;
     const ofApp = actionId === "connected_app_change" ? args?.pluginId === entry.id : actionIds(entry).includes(actionId);
     if (!action || !ofApp) throw new AppConnectedError(`${entry.name} has no action "${actionId}" that apps can use.`, "apps_connected_no_action");
-    const done = await action.run(changeContext(call, entry.id), args);
+    let done;
+    try {
+      done = await action.run(changeContext(call, entry.id), args);
+    } catch (error) {
+      // The app's refusal, a busy app or Connect apps' own (a sign-in that ran out) is the person's to read on the
+      // screen they confirmed on, in their own words (personWords), never a failure of the screen.
+      const refused = error instanceof ConnectedAppError || appBusy(error) || String(error?.code || "").startsWith("integrations_");
+      if (refused) throw new AppConnectedError(shownAlone(personWords(error)), "apps_connected_refused");
+      throw error;
+    }
     return String(done?.body?.text || "Done.");
   }
 

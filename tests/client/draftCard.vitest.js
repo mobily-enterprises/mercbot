@@ -21,3 +21,19 @@ describe("a draft's Send and Discard", () => {
     card.unmount();
   });
 });
+
+// A Send that may or may not have gone (quality pass, 2026-12-06): the card says where to look, by the draft's own app,
+// never "Sedna" for an email.
+describe("a draft whose last Send may have gone", () => {
+  it("names where to look: Sedna for a Sedna message, the mail app or address for an email", () => {
+    const where = (body) => {
+      const card = bareMount(MercbotDraftCard, { message: { ...DRAFT, body: { ...DRAFT.body, unsure: true, ...body } }, onSettle: () => {} });
+      const said = card.setup.unsureNote;
+      card.unmount();
+      return said;
+    };
+    expect(where({ sedna: true, via: "Sedna" })).toBe("It isn't known whether the last try went: check Sent in Sedna before you press Send again.");
+    expect(where({ via: "Gmail", from: "pat@example.com" })).toBe("It isn't known whether the last try went: check Sent in Gmail before you press Send again.");
+    expect(where({ via: "", from: "pat@example.com" })).toBe("It isn't known whether the last try went: check Sent in pat@example.com before you press Send again.");
+  });
+});

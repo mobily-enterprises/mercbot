@@ -114,8 +114,9 @@ describe("Contacts' People, a list whose own where reads the screen's search and
     expect(runtime.state.mine).toBe("");
   });
 
+  // Since the Quality pass (f10c3193), Contacts' first use also points to linking an address book.
   it("says its first-use words when nothing narrows it", async () => {
     const { runtime, node, query } = await people();
-    expect(emptyOf(runtime, query, node.empty)).toEqual({ icon: "$inbox", text: "No one yet: add the people you know." });
+    expect(emptyOf(runtime, query, node.empty)).toEqual({ icon: "$inbox", text: "No one yet: add the people you know, or bring them in from Google, Outlook or CardDAV in Address books." });
   });
 });

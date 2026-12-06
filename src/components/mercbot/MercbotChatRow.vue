@@ -6,7 +6,7 @@ import { initialsOf } from "./messageAuthors.js";
 
 // One row of the sidebar's list (MercbotChatList.vue), with its face: a bot's (`bot`, with its mood), a chat's (`chat`:
 // its members, or its one bot with its mood), or a person's initials (`person`), and the field for its name while it's
-// renamed. What it shows comes as props the list works out, and its events are declared, so when the list is drawn
+// renamed (at most 120 characters, as the details' Rename). What it shows comes as props the list works out, and its events are declared, so when the list is drawn
 // again (a hover, one bot's mood, a chat opened) only the rows whose props changed are drawn again, never every row of
 // a long list (Speed pass). The row itself is MercbotSidebarRow.
 defineProps({
@@ -80,6 +80,7 @@ const emit = defineEmits([
         :model-value="renameValue"
         class="mb-inline-name"
         aria-label="Chat name"
+        maxlength="120"
         :placeholder="renamePlaceholder"
         @update:model-value="emit('update:renameValue', $event)"
         @click.stop

@@ -90,3 +90,13 @@ describe("a file or picture field inside a phone app", () => {
     expect(buttons((await rendered(RecordFileField, { field: picture })).html)).toEqual(["Choose a picture"]);
   });
 });
+
+// The quality pass (2026-12-06): a form with several file fields has a Replace and a Remove for each; each names the
+// file it acts on, so a screen reader's list of buttons tells them apart.
+describe("a field holding a file", () => {
+  it("names the file its Replace and Remove act on", async () => {
+    const html = await render({ current: { path: "/files/db/books/1/vet-nursing.pdf", name: "vet-nursing.pdf", size: 2048 } });
+    const named = [...html.matchAll(/<button[^>]*aria-label="([^"]*)"[^>]*>/gu)].map(([, name]) => name);
+    expect([named, buttons(html)]).toEqual([["Replace vet-nursing.pdf", "Remove vet-nursing.pdf"], ["Replace", "Remove"]]);
+  });
+});

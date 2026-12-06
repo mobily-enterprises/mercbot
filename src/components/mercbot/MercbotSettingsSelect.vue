@@ -6,7 +6,8 @@ import MercbotIconButton from "./MercbotIconButton.vue";
 // on the current one. Searchable lists (language, timezone) get a field on top. Options are
 // { value, label, hint }; the hint shows grey on the right. A search that matches nothing says so, with what was typed.
 // By keyboard, as a listbox: the arrows (and Home and End, outside a search field) move through the options, Enter
-// (and Space, outside a search field) chooses, Escape closes without choosing, and focus goes back to the button.
+// (and Space, outside a search field) chooses, Escape closes without choosing, and focus goes back to the button. The
+// button is named by its label and described by the value it shows, so a screen reader says both ("Theme, Dark").
 const props = defineProps({
   options: { type: Array, required: true },
   label: { type: String, required: true },
@@ -22,6 +23,7 @@ const list = ref(null);
 // The option the keyboard is at, in what's shown: the list's active option for a screen reader.
 const active = ref(0);
 const listId = `mb-select-${useId().replace(/[^\w-]/gu, "")}`;
+const valueId = `${listId}-value`;
 
 const current = computed(() => props.options.find((option) => option.value === model.value) || props.options[0]);
 const shown = computed(() => {
@@ -93,8 +95,8 @@ function onKeydown(event) {
     @after-enter="focusSearch"
   >
     <template #activator="{ props: activator }">
-      <button ref="button" v-bind="activator" type="button" class="mb-select" :aria-label="label">
-        <span class="mb-select__value">{{ current?.label }}</span>
+      <button ref="button" v-bind="activator" type="button" class="mb-select" :aria-label="label" :aria-describedby="valueId">
+        <span :id="valueId" class="mb-select__value">{{ current?.label }}</span>
         <v-icon icon="$expand" size="14" />
       </button>
     </template>

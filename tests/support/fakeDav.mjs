@@ -2,7 +2,9 @@
 // iCalendar objects with versions (etags), answering the requests tsdav makes (PROPFIND, REPORT sync-collection,
 // calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE), every request
 // kept. `changes` is what a sync-collection from a token answers: the objects changed or gone since it. An object is
-// written only in a calendar or an address book, as a server refuses one anywhere else (403).
+// written only in a calendar or an address book, as a server refuses one anywhere else (403). `state.fail` makes the
+// server fail: every request, or one method's (`method`), or one REPORT's (`report`, a word of its body), answered
+// `status`, or never answered (`error`, thrown as the account's fetch throws for a server down or silent).
 
 const ORIGIN = "https://dav.example";
 const MULTISTATUS = Object.freeze({ status: 207, headers: { "content-type": "application/xml; charset=utf-8" } });
@@ -23,7 +25,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
   // The collections an object may be written in, as a server has them: a calendar or an address book, never the home.
   const collections = new Set([...calendars, ...books].map((entry) => `/cal/pat/${entry.path}`));
   let version = 1;
-  const state = { token: "tok-1", changes: [], refuseToken: "", failToken: "" };
+  const state = { token: "tok-1", changes: [], refuseToken: "", failToken: "", fail: null };
 
   const put = (path, data) => {
     const etag = `"v${version++}"`;
@@ -37,6 +39,11 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
     const href = String(url);
     asked.push({ method, url: href, auth: new Headers(init.headers).get("authorization"), ifMatch: new Headers(init.headers).get("if-match"), body });
     if (!href.startsWith(ORIGIN)) return new Response("", { status: 599 });
+    const { fail } = state;
+    if (fail && (!fail.method || fail.method === method) && (!fail.report || body.includes(fail.report))) {
+      if (fail.error) throw fail.error;
+      return new Response("", { status: fail.status });
+    }
     const path = href.slice(ORIGIN.length);
     if (method === "PROPFIND" && href === DAV_HOME) {
       const listed = calendars.map((calendar) => response(`/cal/pat/${calendar.path}`,

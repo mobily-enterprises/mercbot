@@ -1,7 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
-import { EVENT_WORDS, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, EVENT_WORDS, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy, zoned } from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
 
@@ -14,6 +14,22 @@ const ONE_ZONE =
 // value" otherwise): 2026-10-28, 2026-10-28T09:00 or 2026-10-28T09:00:00.
 const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/u;
 const LOCAL_TIME_WORDS = "a local date or time, e.g. 2026-10-28 or 2026-10-28T09:00";
+// An event's start or end, a local time to the minute (2026-10-28T09:00 or 2026-10-28T09:00:00), refused in words before
+// a calendar is asked: "next Tuesday 1pm" would otherwise be the server's "Invalid time value".
+const LOCAL_MINUTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/u;
+const LOCAL_MINUTE_WORDS = "a local time, e.g. 2026-10-28T09:00";
+
+/** Whether `zone` is a time zone this server knows (an IANA name, e.g. Australia/Perth). */
+function knownZone(zone) {
+  try {
+    return Boolean(zone) && Boolean(new Intl.DateTimeFormat("en", { timeZone: String(zone) }).resolvedOptions().timeZone);
+  } catch {
+    return false;
+  }
+}
+
+// calendar_info's actions that need no time zone: the calendars, and the sync calls an app or the calendar layer makes.
+const ZONELESS = Object.freeze(["calendars", "changes", "watch", "stop"]);
 
 /** Whether `address` is one of this copy's own webhooks: its origin (`hooksAt`), under /api/hooks/. */
 function ownHook(hooksAt, address) {
@@ -28,6 +44,11 @@ function ownHook(hooksAt, address) {
 // A calendar with more events in the window than one read takes (calendarEvents' `incomplete`).
 const INCOMPLETE =
   "Some calendar had more events in that stretch than could be read, so the list ends early: say so plainly, never call a time free or say an event isn't there because of it, and offer to look at a shorter stretch.";
+// A calendar its app couldn't read just now (calendarEvents' `unreadCalendars`): its events are missing, not too many.
+const UNREAD =
+  "Some calendars couldn't be read just now (unreadCalendars names them), so the list may be missing their events: name them plainly, never call a time free or say an event isn't there because of them, and offer to look again in a few minutes.";
+/** What a read that isn't whole tells the bot: the calendars it couldn't read, else that a calendar had too many. */
+const notWhole = (read) => (read.some((entry) => entry.unreadCalendars?.length) ? UNREAD : read.some((entry) => entry.incomplete) ? INCOMPLETE : "");
 const SEVERAL_CALENDARS =
   "Start with one line naming each calendar account you checked, by label and address. Then answer in one section per account, headed with its address, with times as given, naming the zone once in the words of sayTimesAs (e.g. all times Perth time). Say you changed nothing in any of them. Two accounts showing the same shared events is normal; don't question their labels because of it.";
 const NOT_OWN =
@@ -90,7 +111,12 @@ export function buildCalendarTools({
             ?.timeZone
       )
       .catch(unlessBusy(undefined));
-    return (await calendarHome) || given;
+    const zone = (await calendarHome) || given;
+    if (!zone) throw new ConnectedAppError("Give the person's time zone in timezone: its IANA name from the Current state note, e.g. Australia/Perth.");
+    if (!knownZone(zone)) {
+      throw new ConnectedAppError(`"${zone}" isn't a time zone: give the person's own from the Current state note, as its IANA name, e.g. Australia/Perth.`);
+    }
+    return zone;
   };
   async function calendarEvents({ acknowledgement, from, to, timezone, account: wanted }) {
     try {
@@ -107,7 +133,7 @@ export function buildCalendarTools({
         ),
         "Reading the calendar"
       );
-      const cut = read.some((entry) => entry.incomplete) ? ` ${INCOMPLETE}` : "";
+      const cut = notWhole(read) ? ` ${notWhole(read)}` : "";
       return read.length > 1
         ? { calendars: marked(app, read), howToAnswer: `${SEVERAL_CALENDARS} ${ONE_ZONE}${cut}` }
         : { calendars: marked(app, read), howToAnswer: `${ONE_ZONE}${cut}` };
@@ -144,14 +170,17 @@ export function buildCalendarTools({
   if (infoActions.length) {
     async function calendarInfo({ action, acknowledgement, from, to, eventId, calendarId, words, timezone, account: wanted, ...sync }) {
       try {
-        timezone = await zoneFor(timezone);
+        // The sync calls and the list of calendars need no zone (the calendar layer names none, an app's script may); a
+        // zone given still reads a CalDAV calendar's or a feed's floating times in it (2026-12-06).
+        if (!ZONELESS.includes(action)) timezone = await zoneFor(timezone);
+        else if (timezone && !knownZone(timezone)) return { error: `"${timezone}" isn't a time zone: give its IANA name, e.g. Australia/Perth.` };
         if (["occurrences", "availability", "search"].includes(action) && (!from || !to)) return { error: "Give from and to." };
         if (["event", "occurrences"].includes(action) && !eventId) return { error: "Give the eventId." };
         if (action === "search" && !words?.trim()) return { error: "Give the words to look for." };
         await postLead(acknowledgement, "calendar_info");
         const app = appFor(`calendar_info.${action}`);
         if (["changes", "watch", "stop"].includes(action)) {
-          return { account: wanted || "", ...marked(app, await syncCall(app, action, { calendarId, wanted, ...sync })) };
+          return { account: wanted || "", ...marked(app, await syncCall(app, action, { calendarId, wanted, timeZone: timezone || "", ...sync })) };
         }
         if (action === "event" || action === "occurrences") {
           const entry = await connectedKey(app, Object.keys(CALENDARS), "calendar", wanted);
@@ -201,7 +230,7 @@ export function buildCalendarTools({
               sayTimesAs: zoneName(timeZone),
               events: marked(app, searched ? events : events.filter(matches))
             })),
-            ...(read.some((entry) => entry.incomplete) ? { howToAnswer: INCOMPLETE } : {})
+            ...(notWhole(read) ? { howToAnswer: notWhole(read) } : {})
           };
         }
         // Busy is every timed event that takes up time, in any calendar; free is what's left.
@@ -232,7 +261,7 @@ export function buildCalendarTools({
           sayTimesAs: zoneName(zoneUsed),
           busy: busy.map(shown),
           free: free.filter(([start, end]) => end > start).map(shown),
-          howToAnswer: read.some((entry) => entry.incomplete) ? `${ONE_ZONE} ${INCOMPLETE}` : ONE_ZONE
+          howToAnswer: notWhole(read) ? `${ONE_ZONE} ${notWhole(read)}` : ONE_ZONE
         };
       } catch (error) {
         return failed(error);
@@ -240,10 +269,13 @@ export function buildCalendarTools({
     }
     // A calendar's sync calls (D-214, D-246), for an app's scripts: one Google or Outlook account, by its address, each
     // provider answering in the same shapes, so an app keeps either in sync alike.
-    async function syncCall(app, action, { calendarId, wanted, syncToken, pageToken, address, channelId, channelToken, resourceId }) {
+    async function syncCall(app, action, { calendarId, wanted, timeZone, syncToken, pageToken, ...channel }) {
+      const { address, channelId, channelToken, resourceId } = channel;
       const entry = await connectedKey(app, Object.keys(CALENDARS), "calendar", wanted);
       const calendar = CALENDARS[entry.pluginId];
-      if (action === "changes") return calendar.calendarChanges(entry.key, { calendarId, syncToken, pageToken });
+      if (action === "changes") {
+        return calendar.calendarChanges(entry.key, { calendarId, syncToken, pageToken, ...(timeZone ? { timeZone } : {}) });
+      }
       if (action === "watch") {
         if (!address || !channelId || !channelToken) return { error: "Give the address, channelId and channelToken." };
         // A calendar's notices go only to this copy's own webhooks (an app's, or the layers'), never an address a script
@@ -280,7 +312,7 @@ export function buildCalendarTools({
           channelId: z.string().max(64).optional().describe("For watch and stop: the channel's id"),
           channelToken: z.string().max(256).optional().describe("For watch: the token Google sends back with each notice"),
           resourceId: z.string().max(256).optional().describe("For stop: the resourceId watch gave"),
-          timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
+          timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own").optional(),
           account: account("One connected account, by its address or label; leave out to use them all")
         })),
         execute: (input, options) => calendarInfo(input, options)
@@ -309,6 +341,9 @@ export function buildCalendarTools({
   async function addCalendarEvent({ acknowledgement, timezone, end, ...input }) {
     try {
       timezone = await zoneFor(timezone);
+      if (end && end.slice(0, 16) <= input.start.slice(0, 16)) {
+        return { error: `The end, ${end}, isn't after the start, ${input.start}, so nothing was added: give an end after the start.` };
+      }
       const same = `${input.title.toLowerCase()}|${input.start}`;
       if (added.has(same)) {
         return { error: `You already added this event in this reply, to ${added.get(same)}. One event goes in one calendar.` };
@@ -326,6 +361,7 @@ export function buildCalendarTools({
         };
       }
       added.set(same, entry.account);
+      // An add that failed made nothing (or may have, which its refusal says): it can be tried again in this reply.
       const outcome = await attempt(
         "add_calendar_event",
         {
@@ -336,7 +372,10 @@ export function buildCalendarTools({
           attendees: input.attendees || []
         },
         acknowledgement
-      );
+      ).catch((error) => {
+        added.delete(same);
+        throw error;
+      });
       // The time is said once, in the zone named by sayTimesAs, without musing about others.
       const said =
         outcome.status === "done"
@@ -356,9 +395,9 @@ export function buildCalendarTools({
       inputSchema: inputOnce("add_calendar_event", [account, statusLine, personAsked], () => z.object({
         acknowledgement: statusLine,
         title: z.string().min(1).max(200),
-        start: z.string().min(16).max(25).describe("Local start time in the account's time zone, e.g. 2026-10-28T13:00"),
+        start: z.string().min(16).max(25).regex(LOCAL_MINUTE, LOCAL_MINUTE_WORDS).describe("Local start time in the account's time zone, e.g. 2026-10-28T13:00"),
         calendarId: z.string().max(300).optional().describe("One calendar of the account, by its id from calendar_info's calendars; leave out for its main one"),
-        end: z.string().min(16).max(25).optional().describe("Local end time; leave out for one hour, and then say you guessed the length"),
+        end: z.string().min(16).max(25).regex(LOCAL_MINUTE, LOCAL_MINUTE_WORDS).optional().describe("Local end time; leave out for one hour, and then say you guessed the length"),
         timezone: zone("The person's IANA time zone from the Current state note; a Google calendar uses its own"),
         location: z.string().max(300).optional(),
         description: z.string().max(2000).optional(),
@@ -417,8 +456,8 @@ export function buildCalendarTools({
       inputSchema: inputOnce("change_calendar_event", [account, statusLine, personAsked], () => z.object({
         ...eventInput,
         title: z.string().min(1).max(200).optional().describe("A new title"),
-        start: z.string().min(16).max(25).optional().describe("New local start time"),
-        end: z.string().min(16).max(25).optional().describe("New local end time"),
+        start: z.string().min(16).max(25).regex(LOCAL_MINUTE, LOCAL_MINUTE_WORDS).optional().describe("New local start time"),
+        end: z.string().min(16).max(25).regex(LOCAL_MINUTE, LOCAL_MINUTE_WORDS).optional().describe("New local end time"),
         location: z.string().max(300).optional(),
         description: z.string().max(2000).optional(),
         attendees: z.array(z.string().email()).max(20).optional().describe("Email addresses to add as guests")

@@ -127,6 +127,19 @@ export function removalUndo(result, { tableNamed, restore = (table, id) => appsA
   };
 }
 
+/**
+ * A button's effects as the screen carries them out (AppFrame.vue): a refusal its script marked (`keepDialog`,
+ * runtime.js) keeps the button's dialog open with what was typed, its closeDialog left out, and `refused` says its words
+ * are a failure's (they stay as long, in the error colour).
+ * @param {{ effects?: object[] }} result
+ * @returns {{ effects: object[], refused: boolean }}
+ */
+export function carriedEffects(result) {
+  const all = result?.effects || [];
+  const refused = all.some((effect) => effect?.keepDialog === true);
+  return { effects: all.filter((effect) => !effect?.keepDialog && !(refused && effect?.closeDialog)), refused };
+}
+
 // What a preview's button didn't do, for the snackbar, or "" when there's nothing to say. A draft's
 // practice data (D-71) saves for real, but nothing leaves the app, so it says what the live app would
 // have sent; an app without a draft to preview saves nothing at all.

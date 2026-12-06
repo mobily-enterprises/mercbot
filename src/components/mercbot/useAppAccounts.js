@@ -3,9 +3,10 @@ import { pluginsApi } from "./pluginsApi.js";
 
 /**
  * The home's accounts on an app's page (D-110, D-111): every line has a bin, which asks once more in the row so a stray
- * click can't remove an account, and removing withdraws its sign-in; "+ Add account" opens the Add account step (a
- * label, if any), then signs it in; names edit in place, where Enter or leaving the field saves and Escape cancels. An
- * account is changed by the person who added it and the home's owners and admins.
+ * click can't remove an account, and removing withdraws its sign-in, sent once (Remove pending until the answer);
+ * "+ Add account" opens the Add account step (a label, if any), then signs it in; names edit in place, where Enter or
+ * leaving the field saves and Escape cancels. An account is changed by the person who added it and the home's owners
+ * and admins.
  * @param {{
  *   plugins: import("vue").Ref<Array<import("../../types.js").Plugin>>,
  *   signIn: (plugin: import("../../types.js").Plugin, account: Record<string, any>) => void,
@@ -16,13 +17,20 @@ export function useAppAccounts({ plugins, signIn, onFailure }) {
   const addingAccount = ref(false);
   const adding = ref(false);
   const removingAccount = ref("");
+  // The account whose removal is on its way: its Remove is pending ("Removing…") and its question stays until the
+  // answer, so a second press, or the bin pressed again, sends nothing more.
+  const removing = ref("");
 
   async function removeAccount(account) {
-    removingAccount.value = "";
+    if (removing.value) return;
+    removing.value = account.id;
     try {
       plugins.value = (await pluginsApi.removeAccount(account.id)).plugins;
     } catch (error) {
       onFailure(error);
+    } finally {
+      removing.value = "";
+      removingAccount.value = "";
     }
   }
 
@@ -63,7 +71,7 @@ export function useAppAccounts({ plugins, signIn, onFailure }) {
   }
 
   return {
-    addingAccount, adding, removingAccount, removeAccount, addAccount,
+    addingAccount, adding, removingAccount, removing, removeAccount, addAccount,
     renamingAccountId, accountName, startAccountRename, commitAccountRename
   };
 }

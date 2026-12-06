@@ -18,7 +18,7 @@ test("Connect apps offers Calendly, Notion and Todoist to connect, in beta, no l
   await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
   for (const app of ["Calendly", "Notion", "Todoist"]) {
     await modal.getByRole("textbox", { name: "Search apps and skills" }).fill(app);
-    await modal.getByRole("listbox").getByRole("button", { name: app, exact: true }).click();
+    await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: app, exact: true }).click();
     const head = modal.locator(".mb-detail__head");
     await expect(head.getByRole("heading", { level: 2 })).toContainText(app);
     await expect(head.locator(".mb-badge")).toHaveText("Beta");
@@ -45,7 +45,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
     const search = modal.getByRole("textbox", { name: "Search apps and skills" });
     await page.keyboard.press("Control+Shift+m");
     await search.fill("Dropbox");
-    await expect(modal.getByRole("listbox").getByRole("button", { name: "Dropbox", exact: true })).toBeVisible();
+    await expect(modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Dropbox", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(modal).toBeHidden();
 
@@ -61,7 +61,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
     });
     await page.keyboard.press("Control+Shift+m");
     await search.fill("Dropbox");
-    await modal.getByRole("listbox").getByRole("button", { name: "Dropbox", exact: true }).click();
+    await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Dropbox", exact: true }).click();
     const head = modal.locator(".mb-detail__head");
     await head.getByRole("button", { name: "Ask for it", exact: true }).click();
     await expect(head.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test("a read of Connect apps that lands late never undoes what was done meanwhil
     await expect(modal.getByRole("button", { name: /late-read/u })).toBeVisible();
     await modal.getByRole("button", { name: "Connect apps", exact: true }).click();
     await search.fill("Dropbox");
-    await modal.getByRole("listbox").getByRole("button", { name: "Dropbox", exact: true }).click();
+    await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Dropbox", exact: true }).click();
     await expect(head.getByRole("button", { name: "Asked for", exact: true })).toBeVisible();
   } finally {
     await page.unrouteAll({ behavior: "ignoreErrors" });

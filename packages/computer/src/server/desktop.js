@@ -4,6 +4,7 @@ import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { toolsDir } from "@local/files/gvisor";
+import { programEnv } from "./programEnv.js";
 import { quote } from "./shellQuote.js";
 
 // The bot's computer as a small desktop the person can use (D-23): our wallpaper, a translucent
@@ -352,7 +353,8 @@ export async function startDesktop({ dir, display, env, launchers }) {
   await writeFile(path.join(dir, "top.tint2rc"), topBar());
   await writeFile(path.join(dir, "dock.tint2rc"), dock(placed));
 
-  const desktopEnv = { ...env, DISPLAY: `:${display}`, XDG_DATA_HOME: path.join(dir, "share"), XDG_CONFIG_HOME: path.join(dir, "config") };
+  // The server's `env` names the programs; they get what they need and none of its secrets (programEnv.js).
+  const desktopEnv = programEnv(env, { DISPLAY: `:${display}`, XDG_DATA_HOME: path.join(dir, "share"), XDG_CONFIG_HOME: path.join(dir, "config") });
   const start = (command, args) => {
     const child = spawn(command, args, { env: desktopEnv, stdio: "ignore" });
     child.once("error", () => {});

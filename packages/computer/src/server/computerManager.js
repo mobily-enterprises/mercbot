@@ -11,6 +11,7 @@ import { createComputerHolds } from "./computerHolds.js";
 import { createComputerSnapshots } from "./computerSnapshots.js";
 import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
+import { programEnv } from "./programEnv.js";
 import { createStagehandModel } from "./stagehandModel.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
@@ -307,7 +308,7 @@ export function createComputerManager({
   async function startDesktopBrowser(computer, until = Date.now() + WAKE_MS) {
     const display = freeDisplay();
     computer.display = display;
-    const displayEnv = { ...env, DISPLAY: `:${display}` };
+    const displayEnv = programEnv(env, { DISPLAY: `:${display}` }); // none of the server's secrets (programEnv.js)
     const profile = path.join(dataDir, "computers", `chat-${computer.computerId}`);
     // The display starts while the saved browser is put back, both before the sandbox, which shows Chrome the folder as
     // it was then (D-19); either failing fails the wake once both ended, so teardown finds a display that started.
@@ -330,12 +331,12 @@ export function createComputerManager({
     computer.desktop = await startDesktop({
       dir: path.join(dataDir, "computers", `desktop-${computer.computerId}`),
       display,
-      env: displayEnv,
+      env,
       launchers
     });
     await startScreen(computer, displayEnv);
     // Chrome starts in the computer's gVisor sandbox (D-47); Stagehand connects to it there.
-    computer.chromeProcess = spawn(chrome, chromeArgs({ debugPort, profile, display }), { stdio: ["ignore", "ignore", "pipe"] });
+    computer.chromeProcess = spawn(chrome, chromeArgs({ debugPort, profile, display }), { env: displayEnv, stdio: ["ignore", "ignore", "pipe"] });
     computer.chromeProcess.once("error", () => {});
     // What the sandbox says when it can't run Chrome at all, which Chrome's own log never sees: told if it doesn't start.
     computer.chromeSaid = "";

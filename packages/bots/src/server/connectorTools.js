@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { ConnectedAppError, appBusy, appContent, busyAnswer, connectedAccounts, sendOrSimulate } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, appContent, busyAnswer, connectedAccounts, personWords, sendOrSimulate } from "./connectedApps.js";
 
 // Apps that host their own connection point (D-34: Calendly, Notion, Todoist…), through the general
 // connector in integrations. Their actions come from each app, so a bot first reads what an app can
@@ -44,12 +44,17 @@ function inputLine(schema) {
   return Object.keys(schema?.properties || {}).map((name) => `${name}${required.has(name) ? "*" : ""}`).join(", ");
 }
 
-/** An integrations refusal (not connected, switched off, the app's own error) as a bot tool's error. */
-function failed(error) {
-  if (appBusy(error)) return busyAnswer(error);
-  if (error instanceof ConnectedAppError || String(error?.code || "").startsWith("integrations_")) return { error: error.message };
+/**
+ * An integrations refusal (not connected, switched off, the app's own error) as a bot tool's error; with `forPerson` (an
+ * app's script, appConnected.js) in the person's words, which the app's people read.
+ */
+const failedFor = (forPerson) => (error) => {
+  if (appBusy(error)) return forPerson ? { error: error.message } : busyAnswer(error);
+  if (error instanceof ConnectedAppError || String(error?.code || "").startsWith("integrations_")) {
+    return { error: forPerson ? personWords(error) : error.message };
+  }
   throw error;
-}
+};
 
 /** The app a bot named, if it hosts its own connection point; else a plain refusal naming the ones that do. */
 function connectorApp(integrations, wanted, apps) {
@@ -166,8 +171,10 @@ const USE_CONNECTED_APP_INPUT = z.object({
  * @param {import("./types.js").PostLead} shared.postLead
  * @param {(plugin: object, link: { url: string, message: string }) => Promise<boolean>} shared.showLink puts a link an
  *   app asks to show while an action runs in front of the person (D-265), answering whether it did
+ * @param {boolean} [shared.forPerson] an app's script (appConnected.js): refusals in the person's words
  */
-export function buildConnectorTools({ integrations, call, attempt, postLead, showLink }) {
+export function buildConnectorTools({ integrations, call, attempt, postLead, showLink, forPerson = false }) {
+  const failed = failedFor(forPerson);
   const apps = integrations.connectors.apps();
   if (!apps.length) return {};
   const access = { integrations, call };

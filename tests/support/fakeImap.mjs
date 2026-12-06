@@ -3,6 +3,8 @@
 // Email account's provider makes (imapApps.js), each search's criteria and each message sent kept for the test to read.
 // `mailbox.Client` and `mailbox.createTransport` take the libraries' places; `mailbox.resolve` the name lookup's.
 // `commands` keeps the name of every call made of a client, in turn, so a test sees how often the server was asked.
+// `failing` makes the server fail as imapflow says it did: `{ command, error }` throws `error` at that call of a client
+// ("connect" for the sign-in), each time it's made; `smtpError` is thrown by the SMTP transport's send.
 // A message's text may be kept as a server keeps it, `encoding` (base64, quoted-printable) in `charset` (latin1 or
 // utf-8): a fetch of its body part answers those bytes, as IMAP does, and its structure names both.
 
@@ -33,7 +35,8 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
   const commands = [];
   const box = (path) => {
     const found = boxes.get(path);
-    if (!found) throw Object.assign(new Error(`Mailbox doesn't exist: ${path}`), { responseText: "NONEXISTENT" });
+    // As imapflow throws a server's NO: "Command failed", with the server's own words beside it.
+    if (!found) throw Object.assign(new Error("Command failed"), { responseStatus: "NO", responseText: `[NONEXISTENT] Mailbox doesn't exist: ${path}` });
     return found;
   };
   const make = (path, specialUse) => boxes.set(path, { path, name: path.split("/").pop(), specialUse, uidValidity, uidNext: 1, messages: [] });
@@ -234,6 +237,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     const call = Client.prototype[name];
     Client.prototype[name] = function counted(...args) {
       commands.push(name);
+      if (stand.failing?.command === name) throw stand.failing.error;
       return call.apply(this, args);
     };
   }
@@ -241,12 +245,13 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
   const createTransport = (options) => ({
     verify: async () => true,
     sendMail: async (message) => {
+      if (stand.smtpError) throw stand.smtpError;
       sent.push({ ...message, options });
       return { messageId: `<sent-${sent.length}@test>` };
     }
   });
 
-  return {
+  const stand = {
     Client,
     createTransport,
     resolve: async () => "203.0.113.9",
@@ -255,6 +260,9 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
     searched,
     sent,
     connected,
-    commands
+    commands,
+    failing: null,
+    smtpError: null
   };
+  return stand;
 }

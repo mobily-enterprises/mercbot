@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
-import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered, textOf } from "./ssrRendered.js";
 
 // The draft screen (MercbotTemplateDraft.vue) while a draft is written and when it couldn't be: the shape of the template
 // while Mercbot writes it, the failure in place with Try again, the fields and buttons keeping the keyboard's focus while
@@ -102,6 +102,19 @@ describe("the draft's parts", () => {
     ]);
     expect(html.match(/<div class="v-field [^"]*v-field--variant-outlined[^"]*"/gu)?.length).toBe(7);
     expect(html.match(/<div class="v-field [^"]*v-field--error[^"]*"/gu)?.length).toBe(1);
+  });
+
+  // Quality pass: a screen reader hears why a part is wrong where it hears that it is, a skill's part as the template's.
+  it("are each described by their problem, a skill's part as the template's own", async () => {
+    const problems = [{ field: "tag", text: "Pick another tag." }, { field: "skills.0.instructions", text: "Say what it needs to know." }];
+    const { html } = await rendered(MercbotTemplateDraft, EDIT, (setup) => setup.state.refuse(problems));
+    const described = (id) => {
+      const [field] = elements(html, new RegExp(`id="${id}"`, "u"));
+      const hint = new RegExp(`<p id="${field["aria-describedby"]}"[^>]*>([\\s\\S]*?)</p>`, "u").exec(html)?.[1] || "";
+      return [field["aria-invalid"], textOf(hint)];
+    };
+    expect([described("mb-tdraft-tag"), described("mb-tdraft-skills-0-instructions")])
+      .toEqual([["true", "Pick another tag."], ["true", "Say what it needs to know."]]);
   });
 });
 

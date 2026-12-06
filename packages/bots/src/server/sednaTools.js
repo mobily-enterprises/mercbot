@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { ConnectedAppError, connectedKey } from "./connectedApps.js";
+import { ConnectedAppError, appBusy, connectedKey } from "./connectedApps.js";
 import { nobodyInSednaError, sednaAccess } from "./sednaActions.js";
 import {
   DOWNLOAD_MAX_BYTES,
@@ -342,7 +342,13 @@ export function buildSednaTools({
       const saved = [];
       const left = [];
       let bytes = 0;
+      // Sedna busy partway (D-96): what was saved stays said, and the rest is left with Sedna's wait, nothing more asked.
+      let busy = "";
       for (const document of chosen) {
+        if (busy) {
+          left.push({ name: document.name, why: busy });
+          continue;
+        }
         if (saved.length >= SAVE_ALL_FILES || bytes + document.size > SAVE_ALL_BYTES) {
           left.push({ name: document.name, why: `past one call's ${SAVE_ALL_FILES} files or 60 MB: save it on its own` });
           continue;
@@ -356,7 +362,8 @@ export function buildSednaTools({
           bytes += data.length;
           saved.push(await keep(`${folder}/${safeName(document.name, `attachment ${document.id}`)}`, data));
         } catch (error) {
-          if (!(error instanceof ConnectedAppError)) throw error;
+          if (appBusy(error)) busy = error.message;
+          else if (!(error instanceof ConnectedAppError)) throw error;
           left.push({ name: document.name, why: error.message });
         }
       }

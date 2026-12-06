@@ -75,10 +75,24 @@ const MANAGERS = Object.freeze(["owner", "admin"]);
  */
 export function checkKeeper(person, ownersKey, owner) {
   if (!owner || !OWNERS[ownersKey].includes(plain(owner.provider))) return;
-  if (person && (MANAGERS.includes(person.role) || (person.id && plain(owner.linked_by) === String(person.id)))) return;
+  if (mayKeep(person, owner)) return;
   const [what, name, records] = ownersKey === "calendars" ? ["calendar", calendarWords(owner), "events"] : ["address book", bookWords(owner), "contacts"];
   throw new GateError(403, `This ${what} is linked to ${name} by someone else: only they, or the home's owners and admins, unlink it or change ` +
     `whether the home's new ${records} go to it.`, { code: "apps_layer_not_yours", params: { provider: plain(owner.provider) } });
+}
+
+/** Whether `person` linked `owner` or manages the home: who unlinks it and chooses it for new records (checkKeeper). */
+const mayKeep = (person, owner) =>
+  Boolean(person) && (MANAGERS.includes(person.role) || Boolean(person.id && plain(owner.linked_by) === String(person.id)));
+
+/**
+ * What a part shows of a linked calendar's or book's keeper, for `person` (a run's, as checkKeeper takes them): who linked
+ * it (`linkedBy`, a person's id, "" for no one), whether it was them (`byYou`), and whether they may unlink it or choose
+ * it for new records (`yours`), as the server holds them to it.
+ */
+export function keeperStatus(person, owner) {
+  const linkedBy = plain(owner.linked_by);
+  return { linkedBy, byYou: Boolean(person?.id) && linkedBy === String(person.id), yours: mayKeep(person, owner) };
 }
 
 /** The field saying a calendar or book takes the home's new records. */

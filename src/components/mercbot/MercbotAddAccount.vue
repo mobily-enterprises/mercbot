@@ -12,7 +12,10 @@ import MercbotPill from "./MercbotPill.vue";
 const props = defineProps({
   plugin: { type: Object, required: true },
   homeName: { type: String, default: "this home" },
-  busy: { type: Boolean, default: false }
+  busy: { type: Boolean, default: false },
+  // Why the server refused the last Add (an address that isn't the app's, D-265), said in the step, or "": the fields
+  // keep what was typed, to put right and Add again.
+  problem: { type: String, default: "" }
 });
 const emit = defineEmits(["add", "cancel"]);
 
@@ -69,6 +72,7 @@ function submit() {
       variant="outlined" density="comfortable" hide-details="auto"
       @keydown.esc.stop.prevent="emit('cancel')"
     />
+    <p v-if="problem" class="mb-add-account__problem" role="alert">{{ problem }}</p>
     <p class="mb-add-account__shared">{{ shared }}</p>
     <p class="mb-add-account__note">{{ step.note }}</p>
     <div class="mb-add-account__actions">
@@ -95,6 +99,12 @@ function submit() {
   margin: 0;
   font-size: 13px;
   color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-add-account__problem {
+  margin: 0;
+  font-size: 13px;
+  color: rgb(var(--v-theme-error));
 }
 
 .mb-add-account__note {

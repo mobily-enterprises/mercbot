@@ -15,6 +15,8 @@ import { ConnectionError } from "./oauth.js";
 const KEY_SECONDS = 3600;
 /** The most of one answer a server may send: a calendar's or address book's page, never a whole mailbox. */
 const ANSWER_BYTES = 8 * 1024 * 1024;
+/** The code of an answer cut off past its limit, as cappedFetch fails it, for a caller to say so in its own words. */
+export const ANSWER_TOO_BIG = "integrations_answer_too_big";
 /** The longest a person's server may take over one answer. */
 const ANSWER_SECONDS = 30;
 const SERVICE = Object.freeze({
@@ -47,8 +49,8 @@ export function davServer(typed) {
 /**
  * `fetch` for a person's own server (DAV, calendar feeds): https only, so a server's redirect or answer naming a plain
  * http address never gets the password; each request within ANSWER_SECONDS unless the caller gives its own limit, so a
- * server that never answers ends the sync; and every answer's body cut off past `bytes`: reading more fails, in words,
- * rather than holding it all.
+ * server that never answers ends the sync; and every answer's body cut off past `bytes`: reading more fails, in words
+ * and coded ANSWER_TOO_BIG with the `most` MB it holds, rather than holding it all.
  * @param {typeof fetch} fetch
  * @param {number} bytes
  */
@@ -67,8 +69,12 @@ export function cappedFetch(fetch, bytes = ANSWER_BYTES) {
     const capped = response.body.pipeThrough(new TransformStream({
       transform(chunk, controller) {
         read += chunk.byteLength;
-        if (read > bytes) controller.error(new Error(`${new URL(String(url)).host} sent more than ${Math.round(bytes / 1048576)} MB in one answer`));
-        else controller.enqueue(chunk);
+        if (read <= bytes) {
+          controller.enqueue(chunk);
+          return;
+        }
+        const most = Math.round(bytes / 1048576);
+        controller.error(Object.assign(new Error(`${new URL(String(url)).host} sent more than ${most} MB in one answer`), { code: ANSWER_TOO_BIG, most }));
       }
     }));
     return new Response(capped, { status: response.status, statusText: response.statusText, headers: response.headers });

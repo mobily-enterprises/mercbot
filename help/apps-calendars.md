@@ -29,15 +29,19 @@ A linked calendar belongs to the home, not to you: everyone in the home sees its
 
 ## What each calendar's row tells you
 
-- **Synced 2 min ago:** when it last brought its events in.
+- **Synced 2 min ago:** when it last brought its events in; after an hour it says hours, after a day days.
 - **Live** or **Every 15 minutes:** whether Google or Outlook sends its changes as they happen.
-- **A problem in red:** why it couldn't sync, for example an account that was signed out. It's tried again every 15 minutes.
+- **A problem in red:** why it couldn't sync, for example an account that was signed out, or an app's rule that won't take one of its events. It's tried again every 15 minutes.
+
+An event's title and notes come in whole up to what the home's fields hold (10,000 and 20,000 characters); anything past that stays in the calendar.
 
 ## Unlink a calendar
 
 Switch it off. Nothing more comes from Google or Outlook, and its events stay in the home as the home's own, to change freely.
 
-Only the person who linked a calendar, or the home's owners and admins, can switch it off or choose it for new events. Anyone in the home can sync it.
+Only the person who linked a calendar, or the home's owners and admins, can switch it off or choose it for new events. Anyone in the home can sync it. A calendar someone else linked says **Linked by** and their name; if it isn't yours to change, its switch can't be used and the row says who can.
+
+If Google or Outlook stops answering for an account (it was signed out, say), its linked calendars are still listed under that account's problem, with how their sync stands, so you can still see them and switch them off.
 
 ## Related pages
 

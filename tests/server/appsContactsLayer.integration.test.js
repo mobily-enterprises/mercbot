@@ -144,7 +144,7 @@ test("the Address books part reads a whole address book into the home's contacts
   await context.test("the part asks only what it makes, and only where its screen has it", async () => {
     await assert.rejects(ask("delete"), { statusCode: 400, code: "apps_address_books_ask", message: "An address books part lists, links, unlinks or syncs address books." });
     await assert.rejects(part.ask(options, "address_books", { slug: "contacts", screen, path: "content/1", op: "available" }), {
-      statusCode: 404, code: "apps_address_books_not_found", message: "That isn't an address books part."
+      statusCode: 404, code: "apps_address_books_not_found", message: "This screen no longer has these address books: open the app again to see it as it is now."
     });
   });
 

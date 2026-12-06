@@ -1,5 +1,6 @@
-import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, everyRow, linkedWhere, linkingOf, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
+import { ALWAYS_OFFERED, UNLINKED, UNSEEN, accountKeyOf, appliedOr, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
+import { cleanValueOf } from "./validate.js";
 
 // The contacts layer (D-249): address books of a home's Google and Outlook accounts read into the home's shared contacts
 // (packages/apps/catalog), each contact keeping where it came from (contact_sources), so every app using the home's
@@ -47,19 +48,33 @@ export const sourceWords = (book) => {
   return `${named ? `${named}: ${accountKeyOf(book.account)}` : book.account} · ${book.name}`;
 };
 
-/** A provider's contact as the home's contact's fields, its organisation the home's record of that name. */
+/** Whether the home's field of `type` takes `value` (the data gate's own check, validate.js). */
+function takes(type, value) {
+  try {
+    cleanValueOf({ label: type, type }, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A provider's contact as the home's contact's fields, its organisation the home's record of that name. A book holds
+ * what its people typed: its email is the first of the contact's that is an address ("Pat (work)" isn't), and a
+ * birthday that isn't a day stays empty, so one odd contact never stops the whole book coming in.
+ */
 function contactValues(contact, organisations, book) {
   const name = contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.emails?.[0] || contact.phones?.[0] || "(no name)";
   return {
     name,
     first_name: contact.firstName || "",
     last_name: contact.lastName || "",
-    email: contact.emails?.[0] || "",
+    email: (contact.emails || []).find((email) => takes("email", email)) || "",
     phone: contact.phones?.[0] || "",
     organisation: contact.organisation ? organisations.get(contact.organisation) || null : null,
     role: contact.role || "",
     address: contact.address || "",
-    birthday: contact.birthday || null,
+    birthday: contact.birthday && takes("date", contact.birthday) ? contact.birthday : null,
     comes_from: sourceWords(book)
   };
 }
@@ -211,12 +226,15 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
         await markUnseen(book);
         answer = await changes();
       }
-      if (!answer || answer.error) {
-        const problem = `Reading ${READ_WORDS[book.provider] || READ_WORDS.Google} failed: ${why(answer)}. It's tried again every 15 minutes.`;
+      const stop = async (words) => {
+        const problem = `Reading ${READ_WORDS[book.provider] || READ_WORDS.Google} ${words}. It's tried again every 15 minutes.`;
         await rec("update", "address_books", book.id, { problem });
         return { changed, done: false, total: total(), problem };
-      }
-      const applied = await applyPage(book, answer.contacts || []);
+      };
+      if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
+      const taken = await appliedOr(() => applyPage(book, answer.contacts || []), "contacts", (words) => stop(`stopped: ${words}`));
+      if (taken.stopped) return taken.stopped;
+      const { applied } = taken;
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
@@ -271,8 +289,16 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    * and each contact group in it), and, when one is linked here, how its reading stands; a provider the app can't reach is
    * named with why, never left out quietly.
    */
-  async function available() {
+  async function available({ keeperOf = () => ({}) } = {}) {
     const linked = await everyRow(rec, "address_books", LINKED_WHERE);
+    const statusOf = (book) => ({
+      synced: book.synced || null,
+      problem: book.problem || "",
+      contactsIn: Number(book.contacts_in || 0),
+      reading: Boolean(book.page_cursor),
+      newContacts: Boolean(book.new_contacts),
+      ...keeperOf(book)
+    });
     const here = new Map(linked.map((book) => [`${book.provider}\n${accountKeyOf(book.account)}\n${book.external_id}`, book]));
     const books = [];
     const problems = [];
@@ -295,13 +321,23 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
             count: entry.count ?? null,
             primary: Boolean(entry.primary),
             linked: book ? book.id : null,
-            status: book
-              ? { synced: book.synced || null, problem: book.problem || "", contactsIn: Number(book.contacts_in || 0), reading: Boolean(book.page_cursor), newContacts: Boolean(book.new_contacts) }
-              : null
+            status: book ? statusOf(book) : null
           });
         }
       }
     }
+    // A linked book none of them listed is still listed, so it can be seen and unlinked (calendarSync.js listUnlisted).
+    const shown = new Set(books.map((entry) => String(entry.linked)));
+    listUnlisted(linked.filter((book) => !shown.has(String(book.id))), books, problems, "books", (book) => ({
+      provider: book.provider,
+      account: book.account,
+      id: book.external_id,
+      name: book.name || book.external_id,
+      count: null,
+      primary: false,
+      linked: book.id,
+      status: statusOf(book)
+    }));
     return { books, problems };
   }
 
@@ -395,7 +431,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
   async function chooseNewContacts(bookId) {
     const chosen = await rec("list", "address_books", { where: "=new_contacts == params.yes", params: { yes: true }, limit: 100 });
     const book = bookId ? await rec("get", "address_books", String(bookId)) : null;
-    if (bookId && (!book || !LINKED_BOOKS.includes(book.provider))) throw new Error("new contacts go to a linked address book");
+    if (bookId && (!book || !LINKED_BOOKS.includes(book.provider))) throw new Error("That address book isn't linked any more, so new contacts can't go to it.");
     const leaving = chosen.filter((entry) => String(entry.id) !== String(bookId));
     for (const each of leaving) await rec("update", "address_books", each.id, { new_contacts: false });
     if (!book) return { newContacts: null };

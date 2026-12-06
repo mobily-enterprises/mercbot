@@ -35,8 +35,9 @@ const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
 // them, for a Preview that opens the person's own data): its files passphrase, which opens the files bucket's key, its
 // Vault key, its session, push, link and dev sign-in secrets and its second factor's key. A test copy takes none: a Test
 // Preview sets its own Vault key and session and push secrets (browserTestServers.mjs), and a node test its own. The
-// database's password is the test database's connection, kept apart (DB_*).
-const OWN_SECRET = /(^|_)(SECRET|PASSPHRASE|PASSWORD|VAULT_KEY|SECOND_FACTOR_KEY)$/u;
+// database's password is the test database's connection, kept apart (DB_*). A secret's kind may come anywhere in its name,
+// with a suffix after it (an AppRole's SECRET_ID and ROLE_ID, a webhook's SECRET_LIVE).
+const OWN_SECRET = /(^|_)(SECRET|PASSPHRASE|PASSWORD|VAULT_KEY|SECOND_FACTOR_KEY|ROLE_ID)(_|$)/u;
 const isOwnSecret = (name) => OWN_SECRET.test(name) && !name.startsWith("DB_");
 
 /**
@@ -113,7 +114,9 @@ export function setTestSettings(settings) {
 export function testPreviewEnv({ database, dataDir, from = process.env }) {
   const emptied = { ...from };
   withoutCredentials(emptied);
-  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name] || isOwnSecret(name)).map((name) => [name, ""]);
+  // A payment provider's test-mode key stays (D-116): it can't move money, whatever its name says.
+  const kept = (name) => TEST_MODE_PAYMENT_KEY.test(String(from[name] ?? "").trim());
+  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name))).map((name) => [name, ""]);
   const connection = Object.entries(from).filter(([name, value]) => name.startsWith("DB_") && value !== undefined);
   return {
     ...Object.fromEntries(credentials),

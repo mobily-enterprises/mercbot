@@ -54,7 +54,7 @@ test("an Outlook calendar's page or sync token naming anything but its own delta
 
 test("an Outlook calendar's own delta address is read, written plainly or in Graph's key form, in any case", async (context) => {
   context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });
-  const calls = fakeGraph(context, { "delta": [200, { value: [{ id: "o1", subject: "Swim" }], "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendars/AAMk%2Bx%3D/calendarView/delta?$deltatoken=t2" }] });
+  const calls = fakeGraph(context, { "delta": [200, { value: [{ id: "o1", subject: "Swim", start: { dateTime: "2030-03-05T07:00:00.0000000" }, end: { dateTime: "2030-03-05T08:00:00.0000000" } }], "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendars/AAMk%2Bx%3D/calendarView/delta?$deltatoken=t2" }] });
   const own = [
     "https://graph.microsoft.com/v1.0/me/calendars/AAMk%2Bx%3D/calendarView/delta?$skiptoken=p2",
     "https://graph.microsoft.com/v1.0/me/calendars('AAMk+x=')/calendarview/delta?$skiptoken=p2",

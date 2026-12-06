@@ -182,8 +182,9 @@ test("Sedna sends only as the Sedna user of the person who pressed, whatever the
 
   await assert.rejects(live({ person: null, asked: null }).run(call, send, "button"), {
     code: "apps_connected_refused",
-    message: "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps (Sedna, " +
-      "Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. Say so plainly in a line; don't use Sedna another way."
+    // The person's words, as the app's people read them (quality pass, 2026-12-06), never the bot's.
+    message: "You aren't matched to a Sedna user, as no Sedna user has your email address. Pick yourself in Connect apps (Sedna, " +
+      "Who you are in Sedna), and an owner or admin confirms it."
   });
   assert.equal(fake.sent.length, 1, "someone who is no one in Sedna sends nothing");
 });
@@ -246,9 +247,8 @@ test("a person's switched-off action is refused and not listed; codes in a mailb
   switchedOff.toolSwitches = async () => ({ skip: { search_email: ["gmail"] }, removed: [], turnedOff: [], connected: ["gmail"] });
   await assert.rejects(connectedApps(switchedOff).run(call, { app: "gmail", action: "search_email", input: { query: "x" } }, "read"), {
     code: "apps_connected_refused",
-    message: "This action is switched off for Gmail in this home's Connect apps, so it wasn't run; don't do it there, nor on its " +
-      "website. Say so plainly in one line, and that an owner or admin of the home can switch it on in Connect apps (the app's " +
-      "Tools). Don't blame the account and don't ask which account."
+    // The person's words: a script's refusal is read by the app's people (quality pass, 2026-12-06), never the bot's.
+    message: "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there."
   });
   assert.ok(!(await connectedApps(switchedOff).actions(call, ["gmail"])).some((entry) => entry.action === "search_email"));
   assert.deepEqual(calls, [], "Gmail was never asked");

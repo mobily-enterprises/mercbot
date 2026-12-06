@@ -136,7 +136,8 @@ test("an app's description never leads a request into the private network: by ad
     const { connector, rows } = standIn(changes, publicFetch());
     await assert.rejects(connector.provider(PLUGIN, {}), (error) => {
       refused(`${host} is a private network address`)(error);
-      assert.match(error.message, /^Couldn't reach Tasks's sign-in \(.+ is a private network address\)/u);
+      // Trying again won't change where it leads, so the person isn't told to.
+      assert.equal(error.message, `Couldn't reach Tasks's sign-in: ${host} isn't an address on the internet, so Mercbot doesn't connect to it.`);
       return true;
     }, what);
     assert.equal(rows.length, 0, `${what}: nothing was registered`);
@@ -165,4 +166,56 @@ test("an MCP call goes through the same guard: a connection point at a private a
   const connector = createConnector({ connectorApps: {}, env: ENV, sealed: (value) => value, opened: (value) => value, catalogue: [] });
   const plugin = { ...PLUGIN, mcp: { url: "https://169.254.169.254/mcp" } };
   await assert.rejects(connector.tools(plugin, { token: "the-key" }), { code: "integrations_connector_unreachable" });
+});
+
+// An app's sign-in server that accepts the connection and never answers would hold whatever waits on it: removing the
+// account (its withdrawal), a bot's action (a renewal, under the account's row lock) or the sign-in's end (the code's
+// exchange). Each is given up after 15 seconds, as discovery is.
+test("the code exchange, a renewal and a withdrawal at an app's sign-in server that doesn't answer are given up after 15 seconds", async (context) => {
+  let asked = () => {};
+  const silent = (url, init) => new Promise((resolve, reject) => {
+    if (!init?.signal) {
+      reject(new Error(`${url} was asked with no time limit`));
+      return;
+    }
+    init.signal.addEventListener("abort", () => reject(init.signal.reason), { once: true });
+    asked();
+  });
+  const { connector } = standIn({}, silent);
+  const provider = await connector.provider(PLUGIN, {});
+  const oauthClient = createOAuth({ env: ENV });
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const steps = {
+    exchange: () => oauthClient.exchange(provider, new URLSearchParams({ code: "code-1", state: "state-1" }), "state-1", "v".repeat(43)),
+    renewal: () => oauthClient.refresh(provider, { refresh: "refresh-1" }),
+    withdrawal: () => oauthClient.revoke(provider, "refresh-1")
+  };
+  for (const [what, step] of Object.entries(steps)) {
+    const reached = new Promise((resolve) => { asked = resolve; });
+    let ended = null;
+    const done = step().then(() => { ended = "answered"; }, (error) => { ended = error; });
+    await Promise.race([reached, done]);
+    context.mock.timers.tick(14999);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(ended, null, `${what}: still waiting just before 15 seconds`);
+    context.mock.timers.tick(1);
+    await done;
+    assert.equal(ended?.name, "TimeoutError", what);
+  }
+});
+
+test("an app's failure answered as a web page reaches the bot as its status alone, a short text of its own kept", async () => {
+  const page = standIn({
+    [`POST ${APP}`]: () => new Response("<html><head><title>502 Bad Gateway</title></head><body><h1>Bad Gateway</h1></body></html>", { status: 502, headers: { "content-type": "text/html" } })
+  });
+  await assert.rejects(page.connector.tools(PLUGIN, { token: "the-key" }), {
+    code: "integrations_connector_failed",
+    message: "Tasks answered with an error (status 502).",
+    params: { app: "Tasks", status: 502 }
+  });
+  const said = standIn({ [`POST ${APP}`]: () => new Response("Database is down", { status: 500, headers: { "content-type": "text/plain" } }) });
+  await assert.rejects(said.connector.tools(PLUGIN, { token: "the-key" }), {
+    code: "integrations_connector_failed",
+    message: "Tasks answered with an error (status 500: Database is down)."
+  });
 });

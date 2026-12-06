@@ -2,7 +2,8 @@
 import { onBeforeUnmount, ref, watch } from "vue";
 
 // A right-click menu at the pointer. Items: { title, icon, run, danger,
-// disabled }, { divider: true }, or { title, icon, submenu: [items with optional checked] }. A bot's
+// disabled }, { divider: true }, or { title, icon, submenu: [items with optional checked] }; the checked one's tick is
+// also said as the current one (aria-current), for a screen reader. A bot's
 // message adds a row of reactions above them, the chosen one marked; picking one emits `react`.
 // It takes the keyboard as it opens, so the arrows reach its rows (the Library's "…" opens it too),
 // and as it closes it gives focus back to what had it, unless that moved elsewhere meanwhile.
@@ -104,7 +105,7 @@ function react(emoji) {
           <v-list density="compact" class="mb-menu py-1" width="200" max-height="320" style="overflow-y: auto">
             <template v-for="(sub, subIndex) in item.submenu" :key="subIndex">
               <v-divider v-if="sub.divider" class="my-1" />
-              <v-list-item v-else min-height="32" class="px-3" :disabled="sub.disabled" @click="runItem(sub)">
+              <v-list-item v-else min-height="32" class="px-3" :disabled="sub.disabled" :aria-current="sub.checked ? 'true' : undefined" @click="runItem(sub)">
                 <template #prepend><v-icon :icon="sub.checked ? '$check' : sub.icon || '$check'" size="14" :style="{ opacity: sub.checked || sub.icon ? 1 : 0 }" /></template>
                 <span class="mb-menu__text">{{ sub.title }}</span>
               </v-list-item>

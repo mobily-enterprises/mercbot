@@ -3797,7 +3797,8 @@
                   {
                     "openDialog": "new_course"
                   }
-                ]
+                ],
+                "showIf": "=row.contents_status == \"Reading\" && row.parts > 0.0 && row.parts_read >= row.parts"
               },
               {
                 "label": "Read again",
@@ -4040,7 +4041,7 @@
                 "showIf": "=row.status == \"Planning\"",
                 "tone": "primary",
                 "title": "Step 1 of 2",
-                "text": "Planning the units and lessons. This usually takes about a minute. Then each lesson is written, and you'll see them counted here as they're done, without reloading."
+                "text": "Planning the units and lessons. This usually takes about a minute. Then each lesson is written, and you'll see them counted here as they're done, without reloading. Still planning after a few minutes? Press Plan again under Change the course."
               },
               {
                 "showIf": "=row.status == \"Writing\"",
@@ -4242,7 +4243,7 @@
                     "type": "notice",
                     "tone": "primary",
                     "title": "Change anything, any time",
-                    "text": "Edit what you want to learn or say what should change, and press Plan again. Lessons that keep their title keep your progress, new ones are written for you, and ones the new plan leaves out are put away. You can plan again while lessons are still being written, say if the writing seems stuck: a lesson still being written may then be written twice."
+                    "text": "Edit what you want to learn or say what should change, and press Plan again. Lessons that keep their title keep your progress, new ones are written for you, and ones the new plan leaves out are put away. You can plan again while the course is still planning or its lessons are still being written, say if it seems stuck: a lesson still being written may then be written twice."
                   },
                   {
                     "type": "form",
@@ -4266,8 +4267,17 @@
                         "icon": "idea",
                         "emphasis": "primary",
                         "confirm": "Plan the course again? Lessons that keep their title keep your progress, and a lesson still being written may be written twice.",
-                        "disabled": "=!form.valid || data.course.status == \"Planning\"",
+                        "disabled": "=!form.valid",
                         "do": [
+                          {
+                            "update": {
+                              "record": "=data.course",
+                              "set": {
+                                "status": "Problem",
+                                "note": ""
+                              }
+                            }
+                          },
                           {
                             "update": {
                               "record": "=data.course",
@@ -5748,6 +5758,144 @@
                   }
                 }
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Only a book whose contents are written offers Make a course",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Rivers",
+              "contents_status": "Reading"
+            }
+          },
+          {
+            "table": "books",
+            "values": {
+              "title": "Mountains",
+              "contents_status": "Reading"
+            }
+          },
+          {
+            "table": "book_parts",
+            "values": {
+              "book": "Rivers",
+              "position": 1,
+              "heading": "Springs",
+              "summary": "Where rivers start."
+            }
+          },
+          {
+            "table": "book_parts",
+            "values": {
+              "book": "Rivers",
+              "position": 2,
+              "heading": "Deltas",
+              "summary": "Where rivers end."
+            }
+          },
+          {
+            "table": "book_parts",
+            "values": {
+              "book": "Mountains",
+              "position": 1,
+              "heading": "Peaks",
+              "summary": "How peaks form."
+            }
+          },
+          {
+            "table": "book_parts",
+            "values": {
+              "book": "Mountains",
+              "position": 2,
+              "heading": "Passes",
+              "text": "A pass is a way over."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "books",
+            "press": "(open an item)",
+            "row": {
+              "title": "Rivers"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Ready",
+                "Make a course"
+              ]
+            }
+          },
+          {
+            "screen": "books"
+          },
+          {
+            "press": "(open an item)",
+            "row": {
+              "title": "Mountains"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Reading: 1 of 2"
+              ],
+              "hides": [
+                "Make a course"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A course stuck planning says to press Plan again, which plans it again",
+        "given": [
+          {
+            "table": "study_courses",
+            "values": {
+              "goal": "How rivers work",
+              "title": "Rivers 101",
+              "started": "2026-11-20",
+              "status": "Planning",
+              "archived": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/3/onOpen",
+            "row": {
+              "title": "Rivers 101"
+            },
+            "expect": {
+              "screen": "course",
+              "shows": [
+                "Step 1 of 2",
+                "Still planning after a few minutes? Press Plan again under Change the course."
+              ]
+            }
+          },
+          {
+            "press": "Plan again",
+            "values": {
+              "goal": "How rivers work",
+              "level": "Just starting"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "study_courses",
+                  "action": "update",
+                  "values": {
+                    "status": "Planning"
+                  }
+                }
+              ],
+              "notify": "Planning it again"
             }
           }
         ]

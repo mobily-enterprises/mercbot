@@ -32,7 +32,7 @@ async function recordAttachments({ apps, call, userId, chatReaders = null }, ref
   const files = [];
   for (const ref of refs.slice(0, ATTACH_MAX)) {
     const file = await apps.gate.recordFile(ctx, ref.table, ref.id, ref.field);
-    if (file.size > ATTACH_BYTES) throw new Error(`${file.name} is over 3 MB, too big to attach to an email draft.`);
+    if (file.size > ATTACH_BYTES) throw new ConnectedAppError(`${file.name} is over 3 MB, too big to attach to an email draft.`);
     files.push({ name: file.name, type: file.type, data: await readFile(file.real) });
   }
   return files;

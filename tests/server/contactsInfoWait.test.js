@@ -38,7 +38,8 @@ for (const [action, what] of [["changes", "Reading the address book"], ["books",
     context.mock.timers.tick(2 * 60 * 1000);
     await settle();
     const settled = await Promise.race([answer, Promise.resolve({ waiting: true })]);
-    assert.equal(settled.error?.message, `${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.`);
+    // The bot's answer in words, never an error it's handed (connectedAppWords.test.js).
+    assert.deepEqual(settled.value, { error: `${what} is still going after two minutes and may yet finish. Look at what it was changing before you try it again.` });
   });
 }
 

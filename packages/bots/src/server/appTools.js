@@ -23,6 +23,20 @@ const MAX_RECORDS = 50;
 // What data_query answers when its limit doesn't say.
 const DEFAULT_RECORDS = 20;
 
+/**
+ * The server's own failure, never a refusal of the data gate or an app (its words, a script's error): a fault in the code
+ * (a TypeError and its kind), the database's error (its severity and routine, its words naming the query), or the
+ * database not reached (a connection's system error, a pool with no connection free). It's logged, and the bot reads
+ * only that it went wrong, as apps' layer parts treat one (layerParts.js).
+ * @param {any} error
+ */
+const isInternal = (error) =>
+  [TypeError, RangeError, ReferenceError, SyntaxError].some((kind) => error instanceof kind) ||
+  Boolean(error?.severity && error?.routine) || Boolean(error?.syscall) || error?.name === "KnexTimeoutError";
+/** What a bot reads of an apps tool's internal failure (isInternal). */
+const INTERNAL_FAILURE =
+  "Something went wrong on Mercbot's side, so this didn't finish. Say so plainly, and read the records again before you try a change again.";
+
 // The ids a reply must have called before it may say an app, table, field or record changed.
 export const APP_ACTIONS = [
   "data_create",
@@ -181,7 +195,11 @@ export function buildAppTools({
   const bulk = createBulkData({ apps, ctx, call });
   /** A table the bot names, for its fields: the gate's own call refuses one the person, or the chat, may not reach. */
   const tableHere = async (name) => (await gate.tableFor(name, call)).table;
-  const failed = (error) => ({ error: error?.message || String(error) });
+  const failed = (error) => {
+    if (!isInternal(error)) return { error: error?.message || String(error) };
+    console.error("A bot's apps tool failed:", error);
+    return { error: INTERNAL_FAILURE };
+  };
   const NO_SEAT = { error: "Watches belong to a bot in a chat, and you're working on a request from a chat you aren't in: say so in your answer." };
 
   /** A value as the bot reads it: a link or person by its label, a file by its path, tags as their list. */

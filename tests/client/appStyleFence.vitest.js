@@ -44,10 +44,13 @@ const FENCE = '<div class="app-style-fence" style="contain:paint;isolation:isola
 /** The component's HTML, without its scope ids and Vue's fragment marks. */
 const render = async (component, props) => (await rendered(component, props)).html.replace(/<!--[[\]]-->/gu, "");
 
+// The components load with the file, not inside a test's timed body (the frame is the whole app runtime).
+const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
+const { default: AppViewBody } = await import("../../src/components/apps/AppViewBody.vue");
+
 describe("an app's own CSS", () => {
   it("shows a view's area inside a fence its CSS can't select", async () => {
     seen.css = [];
-    const { default: AppViewBody } = await import("../../src/components/apps/AppViewBody.vue");
     const html = await render(AppViewBody, { slug: "deals", screen: { content: [] }, tables: [], area: "v1", css: HOSTILE });
     expect(html).toBe(`${FENCE}<div class="d-flex flex-column ga-4" data-app-style="v1"></div></div>`);
     expect(seen.css).toEqual([HOSTILE]);
@@ -55,14 +58,12 @@ describe("an app's own CSS", () => {
 
   it("puts no fence around an area with no CSS of its own", async () => {
     seen.css = [];
-    const { default: AppViewBody } = await import("../../src/components/apps/AppViewBody.vue");
     const html = await render(AppViewBody, { slug: "deals", screen: { content: [] }, tables: [] });
     expect(html).toBe('<div class="app-style-fence" style=""><div class="d-flex flex-column ga-4"></div></div>');
     expect(seen.css).toEqual([""]);
   });
 
   it("shows an app's area, in its frame, inside the same fence", async () => {
-    const { default: AppFrame } = await import("../../src/components/apps/AppFrame.vue");
     const html = await render(AppFrame);
     expect(html).toMatch(/<div class="app-style-fence app-style-fence--grow" style=""><div class="app-frame__body"/u);
   });

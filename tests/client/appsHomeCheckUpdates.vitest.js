@@ -127,6 +127,23 @@ describe("Check for updates", () => {
     page.unmount();
   });
 
+  // The quality pass (2026-12-06): a repository that doesn't answer for an app is never "Everything is up to date".
+  it("names the app the BotApps repository didn't answer for, never saying everything is up to date", async () => {
+    const page = await mounted();
+    calls.answer = { checked: true, finished: true, updates: [], unreached: [{ slug: "study", name: "Study" }] };
+    await page.setup.checkUpdates();
+    expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual(["Study couldn't be checked: the BotApps repository didn't answer. Try again in a few minutes.", "error"]);
+    page.unmount();
+  });
+
+  it("names the updates found, then counts the apps the repository didn't answer for", async () => {
+    const page = await mounted();
+    calls.answer = { checked: true, finished: true, updates: [{ slug: "study", name: "Study" }], unreached: [{ slug: "crm", name: "CRM" }, { slug: "learn", name: "Learn" }] };
+    await page.setup.checkUpdates();
+    expect(page.setup.snackbar.text).toBe("1 app has an update: Study. 2 apps couldn't be checked: the BotApps repository didn't answer. Try again in a few minutes.");
+    page.unmount();
+  });
+
   it("says there is nothing to check when this copy has no BotApps repository", async () => {
     const page = await mounted();
     calls.answer = { checked: false };
@@ -142,5 +159,25 @@ describe("Check for updates", () => {
     expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.checkLabel]).toEqual(["Too many requests. Try again in 21 seconds.", "error", "Check for updates"]);
     calls.answer = null;
     page.unmount();
+  });
+});
+
+// The quality pass (2026-12-06): a grid of tiles has a menu button on each; each names its app, so a screen reader's
+// list of buttons tells them apart ("App menu: Study"), as the tile's own words do.
+describe("a tile's menu", () => {
+  it("is named with its app", async () => {
+    const { createSSRApp, h } = await import("vue");
+    const { renderToString } = await import("vue/server-renderer");
+    const { createVuetify } = await import("vuetify");
+    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
+    const { theme } = await import("../../src/theme/index.js");
+    const { elements } = await import("./ssrRendered.js");
+    // The page registers v-pending for every screen (main.js); its server rendering adds nothing here.
+    const app = createSSRApp({ render: () => h(AppsHome) });
+    app.directive("pending", { getSSRProps: () => ({}) });
+    app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
+    app.mixin({ async serverPrefetch() { if (this.$.type === AppsHome) await this.$.setupState.load(); } });
+    const html = await renderToString(app);
+    expect(elements(html, /aria-label="App menu/u).map((button) => button["aria-label"])).toEqual(["App menu: Study", "App menu: Mine"]);
   });
 });

@@ -68,6 +68,16 @@ describe("a link from outside in a chat", () => {
     expect(links(html)).toEqual(['<a href="https://docs.google.com/document/d/b" target="_blank" rel="noopener" class="mb-drive-files__name">']);
     expect([...html.matchAll(/class="mb-drive-files__name"[^>]*>([^<]*)</gu)].map(([, name]) => name)).toEqual(["Budget", "Plans"]);
   });
+
+  // Quality pass: a date the provider gave that can't be read leaves that file's line without it; the chat still draws.
+  it("lists a Drive file whose date can't be read without its date, the chat still drawn", async () => {
+    const html = await timeline([line("1", "drive_files", {
+      account: "anna@rossi.example",
+      app: { id: "google-drive", name: "Google Drive" },
+      files: [{ id: "a", name: "Budget", kind: "Spreadsheet", modified: "last Tuesday", link: "https://docs.google.com/spreadsheets/d/a" }]
+    })]);
+    expect([...html.matchAll(/class="mb-drive-files__meta"[^>]*>([^<]*)</gu)].map(([, meta]) => meta)).toEqual(["Spreadsheet"]);
+  });
 });
 
 describe("an old Markdown page's checklist boxes", () => {

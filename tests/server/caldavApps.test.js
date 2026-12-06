@@ -285,3 +285,132 @@ test("a calendar's first page asks the server as often for 40 events as for 2", 
   assert.deepEqual(await asked(2), [2, ["REPORT", "REPORT"]]);
   assert.deepEqual(await asked(40), [40, ["REPORT", "REPORT"]]);
 });
+
+// What a CalDAV server's failures say (quality pass, 2026-12-06): in words a bot passes on and a person acts on (the
+// calendar layer shows them as the calendar's problem), never tsdav's or fetch's own ("Calendar discovery failed: 401").
+const TURNED_DOWN = "The CalDAV server turned down this account's password, so nothing was done: it may have been changed or withdrawn. " +
+  "Its details are entered again in Connect apps.";
+const TROUBLE = "The CalDAV server had a problem just now. Try again in a few minutes.";
+const refusedConnection = () => Object.assign(new Error("connect ECONNREFUSED 203.0.113.9:443"), { code: "ECONNREFUSED" });
+const timedOut = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
+const WEEK = { from: "2026-12-05T00:00", to: "2026-12-12T00:00", timeZone: "UTC" };
+
+test("a CalDAV server that turns the password down, has a problem or doesn't answer says so in words, never the library's", async (context) => {
+  hold(context);
+  const warned = context.mock.method(console, "warn", () => {});
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.state.fail = { status: 401 };
+  for (const read of [
+    () => caldav.listCalendars(key),
+    () => caldav.calendarEvents(key, WEEK),
+    () => caldav.calendarChanges(key, { calendarId: FAMILY }),
+    () => caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}a.ics` })
+  ]) {
+    await assert.rejects(read(), { message: TURNED_DOWN });
+  }
+  server.state.fail = { status: 503 };
+  await assert.rejects(caldav.calendarChanges(key, { calendarId: FAMILY }), { message: TROUBLE, status: 503 });
+  await assert.rejects(caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}a.ics`, ...WEEK }), { message: TROUBLE, status: 503 });
+  server.state.fail = { error: refusedConnection() };
+  await assert.rejects(caldav.listCalendars(key), {
+    message: "The CalDAV server couldn't be reached just now, so nothing was done. Say so plainly; it's worth trying again in a few minutes, not over and over now."
+  });
+  server.state.fail = { error: timedOut() };
+  await assert.rejects(caldav.calendarChanges(key, { calendarId: FAMILY }), {
+    message: "The CalDAV server didn't answer in time, so nothing was done. Say so plainly; it's worth trying again in a few minutes, not over and over now.",
+    person: "The CalDAV server didn't answer in time, so nothing was done. Try again in a few minutes."
+  });
+  // What fetch said stays in the log, with the server's name.
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments.join(" ")), [
+    "The CalDAV server dav.example failed: ECONNREFUSED connect ECONNREFUSED 203.0.113.9:443",
+    "The CalDAV server dav.example failed: The operation was aborted due to timeout"
+  ]);
+});
+
+test("a CalDAV change the server refused says why; one it may have made says to look before trying it again", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { key, server } = account();
+  const event = { calendarId: FAMILY, title: "Lunch", start: "2030-03-04T12:00:00Z", end: "2030-03-04T13:00:00Z" };
+  const unsure = (what) => ({
+    message: `${what}, so it isn't known whether this was done. Read it again, or look in the calendar app, before trying it again: ` +
+      "trying again could do it twice.",
+    unsure: true
+  });
+  server.state.fail = { method: "PUT", error: timedOut() };
+  await assert.rejects(caldav.addCalendarEvent(key, event), unsure("The CalDAV server didn't answer in time"));
+  server.state.fail = null;
+  const added = await caldav.addCalendarEvent(key, event);
+  server.state.fail = { method: "PUT", status: 503 };
+  await assert.rejects(caldav.changeCalendarEvent(key, { eventId: added.id, title: "Lunch moved" }), { ...unsure("The CalDAV server had a problem just now"), status: 503 });
+  server.state.fail = { method: "DELETE", status: 403 };
+  await assert.rejects(caldav.deleteCalendarEvent(key, { eventId: added.id }), {
+    message: "The CalDAV server doesn't let this account change that (it may be shared with it to read only), so nothing was changed."
+  });
+  server.state.fail = { method: "PUT", error: refusedConnection() };
+  await assert.rejects(caldav.addCalendarEvent(key, event), {
+    message: "The CalDAV server couldn't be reached just now, so nothing was done. Say so plainly; it's worth trying again in a few minutes, not over and over now."
+  });
+  server.state.fail = { method: "PUT", status: 404 };
+  await assert.rejects(caldav.addCalendarEvent(key, event), { message: "That calendar isn't on the CalDAV server any more: list them again, and use the ids they give." });
+});
+
+test("a page of changes whose events the server fails to hand over is a failure, never an empty page that moves the place on", async (context) => {
+  hold(context);
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.state.fail = { report: "calendar-multiget", status: 500 };
+  await assert.rejects(caldav.calendarChanges(key, { calendarId: FAMILY }), { message: TROUBLE, status: 500 });
+});
+
+test("a calendar that can't be read is named among the others, but a busy server is the answer, saying when to try again", async (context) => {
+  hold(context);
+  const { key, server } = account({ calendars: [{ path: "family/", name: "Family" }] });
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.state.fail = { report: "calendar-query", status: 500 };
+  assert.deepEqual(await caldav.calendarEvents(key, WEEK), { timeZone: "UTC", events: [], incomplete: true, unreadCalendars: ["Family"] });
+  const busy = Object.assign(new Error("CalDAV is busy: try again in 30 seconds. Nothing was done."), { code: "integrations_app_busy" });
+  server.state.fail = { report: "calendar-query", error: busy };
+  await assert.rejects(caldav.calendarEvents(key, WEEK), busy);
+});
+
+// An all-day event is its days wherever the person is (as Google's are), and a time with no zone of its own ("9am",
+// floating) is the person's own: never read as UTC days or the server's clock (quality pass, 2026-12-06).
+test("the bots' read of a day takes that day's all-day events in the person's zone, and a floating time as theirs", async () => {
+  const { key, server } = account();
+  server.put("/cal/pat/family/d4.ics", ics("d4", ["DTSTART;VALUE=DATE:20301204", "DTEND;VALUE=DATE:20301205", "SUMMARY:Fourth"]));
+  server.put("/cal/pat/family/d5.ics", ics("d5", ["DTSTART;VALUE=DATE:20301205", "SUMMARY:Fifth, no end"]));
+  server.put("/cal/pat/family/d6.ics", ics("d6", ["DTSTART;VALUE=DATE:20301206", "DTEND;VALUE=DATE:20301207", "SUMMARY:Sixth"]));
+  server.put("/cal/pat/family/f.ics", ics("f", ["DTSTART:20301205T090000", "DTEND:20301205T100000", "SUMMARY:Floating"]));
+  // A repeating all-day event: one date a day, that day's.
+  server.put("/cal/pat/family/r.ics", ics("r", ["DTSTART;VALUE=DATE:20301201", "DTEND;VALUE=DATE:20301202", "RRULE:FREQ=DAILY;COUNT=10", "SUMMARY:Daily"]));
+  for (const timeZone of ["Australia/Perth", "America/New_York"]) {
+    const { events } = await caldav.calendarEvents(key, { from: "2030-12-05T00:00", to: "2030-12-06T00:00", timeZone });
+    const offset = timeZone === "Australia/Perth" ? "+08:00" : "-05:00";
+    assert.deepEqual(events.map((event) => [event.title, event.start, event.end]), [
+      ["Fifth, no end", "2030-12-05", "2030-12-06"],
+      ["Daily", "2030-12-05", "2030-12-06"],
+      ["Floating", `2030-12-05T09:00${offset}`, `2030-12-05T10:00${offset}`]
+    ], timeZone);
+    const dates = await caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}r.ics`, from: "2030-12-05T00:00", to: "2030-12-07T00:00", timeZone });
+    assert.deepEqual(dates.events.map((event) => event.start), ["2030-12-05", "2030-12-06"], `${timeZone}: its dates over two days`);
+  }
+});
+
+// An event with no start, or one written wrongly, is left out of every read, never handed on (the layer places each
+// event by its start) and never stopping the rest (quality pass, 2026-12-06).
+test("an event with no start, or a start written wrongly, is left out of the layer's and the bots' reads; by its id it's said", async (context) => {
+  hold(context);
+  const { key, server } = account();
+  server.put("/cal/pat/family/a.ics", ics("a", [`DTSTART:${at(2, 9)}`, `DTEND:${at(2, 10)}`, "SUMMARY:Dentist"]));
+  server.put("/cal/pat/family/n.ics", ics("n", ["SUMMARY:No start"]));
+  server.put("/cal/pat/family/w.ics", ics("w", ["DTSTART:2026-12-07 nine", "SUMMARY:Wrong start"]));
+  const changes = await caldav.calendarChanges(key, { calendarId: FAMILY });
+  assert.deepEqual(changes.events.map((event) => [event.title, event.start]), [["Dentist", "2026-12-07T09:00:00.000Z"]]);
+  const { events } = await caldav.calendarEvents(key, WEEK);
+  assert.deepEqual(events.map((event) => event.title), ["Dentist"]);
+  const unreadable = { message: "That event is written in a way Mercbot can't read (its start is missing or wrong): see it in the calendar app." };
+  await assert.rejects(caldav.getCalendarEvent(key, { calendarId: FAMILY, eventId: `${FAMILY}w.ics` }), unreadable);
+  await assert.rejects(caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}w.ics`, ...WEEK }), unreadable);
+  assert.deepEqual(await caldav.eventOccurrences(key, { calendarId: FAMILY, eventId: `${FAMILY}n.ics`, ...WEEK }), { timeZone: "UTC", events: [] });
+});

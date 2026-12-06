@@ -1,9 +1,9 @@
 <script setup>
-import { computed, inject, onMounted } from "vue";
+import { computed, inject, onMounted, useId } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotSwitch from "@/components/mercbot/MercbotSwitch.vue";
 import { ICON_PATHS } from "./appRuntime.js";
-import { byAccount, problemWords, rowLines, switchLabel, syncedWords, useLayerReads, usePendingRows, useProviderConnect, useProviderLogos } from "./layerPart.js";
+import { byAccount, cardsOf, keeperOf, problemWords, rowLines, switchLabel, syncedWords, useLayerReads, usePendingRows, useProviderConnect, useProviderLogos } from "./layerPart.js";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 
 // A `calendars` part (D-246): the calendars of the home's connected Google, Outlook and CalDAV accounts the app may use, each
@@ -29,10 +29,15 @@ const PROVIDERS = Object.freeze({
 const title = computed(() => String(runtime.evaluate(props.node.title ?? "", {}) || "Your calendars"));
 const live = computed(() => runtime.version !== "draft");
 const ask = (op, input) => runtime.calendars(props.path, op, input);
-const { answer, failed, read, readOn } = useLayerReads(ask, live);
+const { answer, failed, read, readOn, retrying, retry } = useLayerReads(ask, live);
 const { pending, whilePending } = usePendingRows();
 
 const accounts = computed(() => byAccount(answer.value?.calendars || [], "calendars"));
+/** Each account's card, then each provider it can't reach with the linked calendars still listed under it. */
+const cards = computed(() => cardsOf(answer.value, "calendars"));
+/** Who keeps a linked calendar, for the person using the part: read-only, with the reason beside it, when not theirs. */
+const keeper = (calendar) => keeperOf(calendar.status, runtime.people, "events");
+const reasonId = `${useId()}-keeper`;
 const problems = computed(() => answer.value?.problems || []);
 const nothing = computed(() => answer.value && !accounts.value.length);
 
@@ -70,7 +75,7 @@ const connect = useProviderConnect(PROVIDERS);
 const logos = useProviderLogos();
 const labelOf = (calendar) => switchLabel(calendar.linked, calendar.name, calendar.account);
 /** A row's lines (its name, its status, its New events line), for the list item's height. */
-const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked && (calendar.status?.newEvents || calendar.writable));
+const linesOf = (calendar) => rowLines(statusOf(calendar).text, keeper(calendar).words, calendar.linked && (calendar.status?.newEvents || (calendar.writable && keeper(calendar).mine)));
 </script>
 
 <template>
@@ -84,24 +89,25 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked 
     <p v-if="!live" class="app-layer__note">Publish the app to link calendars.</p>
     <v-alert v-else-if="failed" type="error" variant="tonal" density="compact">
       Your calendars couldn't be read.
-      <template #append><v-btn variant="text" size="small" @click="read">Try again</v-btn></template>
+      <template #append><v-btn v-pending="retrying" variant="text" size="small" @click="retry">{{ retrying ? "Trying again…" : "Try again" }}</v-btn></template>
     </v-alert>
-    <div v-else-if="!answer" class="app-layer__card" aria-busy="true" aria-label="Reading your calendars">
+    <div v-else-if="!answer" class="app-layer__card" role="status" aria-busy="true">
       <!-- Rows of the final rows' sizes (the account's, then the calendars'), so nothing moves when they arrive. -->
-      <div class="app-layer__account app-layer__placeholder app-layer__placeholder--account">
+      <div class="app-layer__account app-layer__placeholder app-layer__placeholder--account" aria-hidden="true">
         <span class="app-layer__bone app-layer__bone--logo" />
         <span class="app-layer__bone app-layer__bone--line" />
       </div>
       <!-- An account's main calendar first, with its "Main calendar" line, then its others. -->
-      <div v-for="index in 3" :key="index" :class="['app-layer__row', 'app-layer__placeholder', `app-layer__row--${index === 1 ? 'two' : 'one'}`]">
+      <div v-for="index in 3" :key="index" :class="['app-layer__row', 'app-layer__placeholder', `app-layer__row--${index === 1 ? 'two' : 'one'}`]" aria-hidden="true">
         <span class="app-layer__lead"><span class="app-layer__bone app-layer__bone--dot" /></span>
         <span class="app-layer__bone app-layer__bone--line" />
         <span class="app-layer__bone app-layer__bone--switch" />
       </div>
+      <span class="d-sr-only">Reading your calendars…</span>
     </div>
     <template v-else>
-      <div v-for="group in accounts" :key="group.key" class="app-layer__card">
-        <div class="app-layer__account">
+      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card">
+        <div v-if="!group.problem" class="app-layer__account">
           <img
             v-if="logos.src(PROVIDERS[group.provider].plugin)"
             :src="logos.src(PROVIDERS[group.provider].plugin)"
@@ -114,7 +120,16 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked 
           <span class="app-layer__address">{{ group.account }}</span>
           <span class="app-layer__provider">{{ PROVIDERS[group.provider].name }}</span>
         </div>
-        <div v-for="calendar in group.calendars" :key="rowKey(calendar)" :class="['app-layer__row', `app-layer__row--${linesOf(calendar)}`]">
+        <div v-else class="app-layer__problem">
+          <span class="app-layer__words">
+            <span class="app-layer__name">{{ PROVIDERS[group.provider].name }}</span>
+            <span class="app-layer__status">{{ problemWords(group.problem, PROVIDERS[group.provider].name).text }}</span>
+          </span>
+          <v-btn v-if="problemWords(group.problem, PROVIDERS[group.provider].name).connect" variant="tonal" color="primary" @click="connect(group.provider)">
+            Connect {{ PROVIDERS[group.provider].name }}
+          </v-btn>
+        </div>
+        <div v-for="(calendar, index) in group.calendars" :key="rowKey(calendar)" :class="['app-layer__row', `app-layer__row--${linesOf(calendar)}`]">
           <span class="app-layer__lead" aria-hidden="true">
             <span class="app-layer__dot" :style="calendar.colour ? { background: calendar.colour } : null" />
           </span>
@@ -123,9 +138,11 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked 
             <span v-if="statusOf(calendar).text" :class="['app-layer__status', statusOf(calendar).tone && `app-layer__status--${statusOf(calendar).tone}`]">
               {{ statusOf(calendar).text }}
             </span>
+            <span v-if="keeper(calendar).words" :id="`${reasonId}-${groupIndex}-${index}`" class="app-layer__status">{{ keeper(calendar).words }}</span>
             <span v-if="calendar.linked && calendar.status?.newEvents" class="app-layer__new">
               <span class="app-layer__new-words"><v-icon :icon="ICON_PATHS.check" size="16" aria-hidden="true" />New events go here</span>
               <v-btn
+                v-if="keeper(calendar).mine"
                 v-pending="pending.has(rowKey(calendar))"
                 variant="text"
                 color="primary"
@@ -138,12 +155,13 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked 
               </v-btn>
             </span>
             <v-btn
-              v-else-if="calendar.linked && calendar.writable"
+              v-else-if="calendar.linked && calendar.writable && keeper(calendar).mine"
               v-pending="pending.has(rowKey(calendar))"
               variant="text"
               color="primary"
               density="compact"
               class="app-layer__choose app-layer__choose--alone"
+              :aria-label="`Put new events here: ${calendar.name}`"
               @click="newEventsTo(calendar)"
             >
               Put new events here
@@ -152,19 +170,11 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, calendar.linked 
           <MercbotSwitch
             :model-value="Boolean(calendar.linked)"
             :label="labelOf(calendar)"
-            :disabled="pending.has(rowKey(calendar))"
+            :disabled="pending.has(rowKey(calendar)) || !keeper(calendar).mine"
+            :aria-describedby="keeper(calendar).mine ? undefined : `${reasonId}-${groupIndex}-${index}`"
             @update:model-value="toggle(calendar, $event)"
           />
         </div>
-      </div>
-      <div v-for="problem in problems" :key="problem.provider" class="app-layer__card app-layer__problem">
-        <span class="app-layer__words">
-          <span class="app-layer__name">{{ PROVIDERS[problem.provider].name }}</span>
-          <span class="app-layer__status">{{ problemWords(problem, PROVIDERS[problem.provider].name).text }}</span>
-        </span>
-        <v-btn v-if="problemWords(problem, PROVIDERS[problem.provider].name).connect" variant="tonal" color="primary" @click="connect(problem.provider)">
-          Connect {{ PROVIDERS[problem.provider].name }}
-        </v-btn>
       </div>
       <p v-if="nothing && !problems.length" class="app-layer__note">No calendar account is connected yet.</p>
     </template>

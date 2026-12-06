@@ -1,6 +1,7 @@
 <script setup>
 import { serverUrl } from "@jskit-ai/http-web/client";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { saidByServer } from "./accountApi.js";
 import { computerApi, computerKey } from "./computerApi.js";
 import { attachScreenTouch } from "./screenTouch.js";
 import MercbotPill from "./MercbotPill.vue";
@@ -66,6 +67,9 @@ const HANDSHAKE_MS = 15000;
 const ATTEMPTS = 3;
 const connected = ref(false);
 const failed = ref(false);
+// Why the server refused the screen (its ticket refused: a 4xx with its words), said at once with Try again; trying
+// again by itself can't help. "" while nothing refused it.
+const refusal = ref("");
 let rfb = null;
 let connecting = false;
 let retryTimer = null;
@@ -110,6 +114,7 @@ function firstFrame() {
 
 function retry() {
   failed.value = false;
+  refusal.value = "";
   attempts = 0;
   connect();
 }
@@ -149,8 +154,14 @@ async function connect() {
       if (wasConnected) retryTimer = setTimeout(connect, 1500);
       else tryAgainLater(1500);
     });
-  } catch {
-    if (started === generation) tryAgainLater(2000);
+  } catch (error) {
+    if (started !== generation) return;
+    if (error?.status >= 400 && error?.status < 500) {
+      refusal.value = saidByServer(error, "This screen can't be shown.");
+      failed.value = true;
+    } else {
+      tryAgainLater(2000);
+    }
   } finally {
     if (started === generation) connecting = false;
   }
@@ -206,7 +217,7 @@ defineExpose({ focus: () => rfb?.focus(), fit });
       <div ref="target" class="mb-vnc__target" />
     </div>
     <div v-if="failed" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
-      <p>Couldn't reach the screen.</p>
+      <p>{{ refusal || "Couldn't reach the screen." }}</p>
       <MercbotPill tone="dark" @click.stop="retry">Try again</MercbotPill>
     </div>
     <div v-else-if="problem && !awake" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">

@@ -85,3 +85,12 @@ describe("a chat renamed in place", () => {
     expect(row.commands).toEqual([]);
   });
 });
+
+// Quality pass: a chat's name renamed from its row stops at 120 characters, as the details' Rename field does.
+describe("a chat's name typed in its row", () => {
+  it("stops at 120 characters, as the details' Chat name does", async () => {
+    const { html } = await renaming();
+    const [field] = [...html.matchAll(/<input[^>]*aria-label="Chat name"[^>]*>/gu)].map(([tag]) => tag);
+    expect(/maxlength="(\d+)"/u.exec(field)?.[1]).toBe("120");
+  });
+});

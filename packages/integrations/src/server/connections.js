@@ -27,6 +27,51 @@ const olderThan = (minutes) => new Date(Date.now() - minutes * 60000).toISOStrin
 /** Whether a sign-in in progress started more than SIGN_IN_MINUTES ago (or when isn't known): it can't be finished. */
 const tooOld = (row) => !(new Date(row.createdAt).getTime() >= Date.now() - SIGN_IN_MINUTES * 60000);
 
+/**
+ * How many of a person's pending hub sign-ins Connect apps' list asks the hub about at once: a person has a few at most,
+ * so the list waits one hub time limit (15 s), inside the page's 30-second read.
+ */
+const HUB_ASKED_AT_ONCE = 10;
+
+/** The network's codes for a provider that couldn't be reached at all. */
+const UNREACHED = new Set(["ECONNREFUSED", "ECONNRESET", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"]);
+/** Whether a request to a provider failed for want of an answer (its time ran out, or it was never reached), not a refusal. */
+const unanswered = (error) => error?.name === "TimeoutError" || UNREACHED.has(error?.code) || UNREACHED.has(error?.cause?.code);
+
+/**
+ * Why a provider's code exchange failed, as the person is told: no answer in time, or none at all (it never said no);
+ * the code no longer taken (it took too long); or the provider's own reason (e.g. "invalid_grant: AADSTS70008 …
+ * expired"), first line only.
+ * @param {{ name: string }} provider
+ * @param {any} error the exchange's
+ * @returns {ConnectionError}
+ */
+function exchangeRefusal(provider, error) {
+  if (unanswered(error)) {
+    console.error(`${provider.name} sign-in got no answer: ${error?.cause?.code || error?.code || error?.message || error}`);
+    return new ConnectionError(502, `${provider.name} didn't answer the sign-in in time, so nothing was connected. Sign in again from Connect apps in a few minutes.`, {
+      code: "integrations_sign_in_unanswered",
+      params: { provider: provider.name }
+    });
+  }
+  const reason =
+    [error?.error, String(error?.error_description || "").split(/\r?\n/u)[0]].filter(Boolean).join(": ") ||
+    error?.message ||
+    String(error);
+  console.error(`${provider.name} sign-in failed: ${reason}`);
+  if (/invalid_grant|expired|already (been )?(used|redeemed)/iu.test(reason)) {
+    return new ConnectionError(400, `${provider.name} didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps.`, {
+      code: "integrations_sign_in_expired",
+      params: { provider: provider.name, reason }
+    });
+  }
+  const said = reason.slice(0, 240);
+  return new ConnectionError(400, `${provider.name} didn't accept the sign-in (${said}).`, {
+    code: "integrations_sign_in_refused",
+    params: { provider: provider.name, reason: said }
+  });
+}
+
 /** Two accounts' addresses are the same one, whatever their letters' case. */
 const sameAddress = (one, other) => String(one).trim().toLowerCase() === String(other).trim().toLowerCase();
 
@@ -162,7 +207,7 @@ export function createConnections({
     opened,
     paced: (account, plugin) => requests.fetchFor(account, plugin, fetchImpl)
   });
-  const { renewedTokens, mintedTokens } = createTokenRenewal({ accounts, oauthClient, sealed, opened });
+  const { renewedTokens, mintedTokens, refusedCredentials } = createTokenRenewal({ accounts, oauthClient, sealed, opened });
 
   /**
    * A connected account signed in before its app asked for more, as when Google Drive moved to full
@@ -281,8 +326,14 @@ export function createConnections({
     if (!waiting.length) return;
     const hub = await hubLink.linkedHub(options);
     if (!hub) return;
-    for (const account of waiting) {
-      const result = await hub.status(account.bridgeRef).catch(() => null);
+    // Asked together, HUB_ASKED_AT_ONCE at a time, each within the hub's time limit: the list waits one limit, not one each.
+    const answers = [];
+    for (let first = 0; first < waiting.length; first += HUB_ASKED_AT_ONCE) {
+      const asked = waiting.slice(first, first + HUB_ASKED_AT_ONCE);
+      answers.push(...await Promise.all(asked.map((account) => hub.status(account.bridgeRef).catch(() => null))));
+    }
+    for (const [index, account] of waiting.entries()) {
+      const result = answers[index];
       if (!result?.connected) continue;
       // Signed in again as another address: the hub's sign-in is withdrawn and the account stays as it was, to retry.
       if (account.label && result.label && !sameAddress(account.label, result.label)) {
@@ -324,6 +375,12 @@ export function createConnections({
   }
 
   // ---- Apps connected with API credentials (D-93) ----
+
+  /** A typed password its server turned down when used: the account signed out (tokenRenewal.js `refusedCredentials`). */
+  async function credentialsRefused(accountId, options, used) {
+    const account = await accounts.reachableAccount(accountId, options);
+    return Boolean(pluginOf(account.pluginId)?.credentials) && refusedCredentials(account, used, options);
+  }
 
   /**
    * An hourly key for an account connected with API credentials, made from them when the last one runs out or the app
@@ -524,32 +581,12 @@ export function createConnections({
       );
     }
     const tokens = await oauthClient.exchange(provider, new URLSearchParams(query), row.id, opened(row.verifier)).catch((error) => {
-      // The provider's own reason (e.g. "invalid_grant: AADSTS70008 … expired"), first line only.
-      const reason =
-        [error?.error, String(error?.error_description || "").split(/\r?\n/u)[0]].filter(Boolean).join(": ") ||
-        error?.message ||
-        String(error);
-      console.error(`${provider.name} sign-in failed: ${reason}`);
+      const refusal = exchangeRefusal(provider, error);
       // The app no longer knows this copy's registration: the next sign-in registers again.
-      if (connecting && /invalid_client/iu.test(reason)) {
+      if (connecting && /invalid_client/iu.test(refusal.params.reason || "")) {
         connector.forget(connecting, options).catch(() => {});
       }
-      const expired = /invalid_grant|expired|already (been )?(used|redeemed)/iu.test(reason);
-      if (expired) {
-        throw new ConnectionError(
-          400,
-          `${provider.name} didn't accept the sign-in; it may have taken too long. Sign in again from Connect apps.`,
-          {
-            code: "integrations_sign_in_expired",
-            params: { provider: provider.name }
-          }
-        );
-      }
-      const said = reason.slice(0, 240);
-      throw new ConnectionError(400, `${provider.name} didn't accept the sign-in (${said}).`, {
-        code: "integrations_sign_in_refused",
-        params: { provider: provider.name, reason: said }
-      });
+      throw refusal;
     });
     const { plugin, scopes } = connecting
       ? { plugin: connecting, scopes: [] }
@@ -703,6 +740,7 @@ export function createConnections({
     callback,
     finishPasted,
     accessToken,
+    credentialsRefused,
     withdraw,
     disconnectAnywhere,
     syncPending,

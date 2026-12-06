@@ -23,13 +23,14 @@ export function monthDays(cursor) {
 
 /**
  * The days a calendar or timeline `node` shows when it opens on `today`, and the fields it places its records by: a
- * calendar's month (its week, on a narrow screen, is in it), a timeline's four weeks from this Monday.
+ * calendar's month (its week, on a narrow screen, is in it) and the day after it, a timeline's four weeks from this Monday.
  */
 export function openingDays(node, today) {
   if (node.type === "timeline") {
     const from = mondayOf(today);
     return { fields: { start: node.start, ...(node.end ? { end: node.end } : {}) }, from, to: addDay(from, TIMELINE_DAYS - 1) };
   }
+  // A calendar reads the day after its last too: an all-day event of its last day sits there east of UTC+12 (AppCalendar).
   const days = monthDays(today);
-  return { fields: { date: node.date }, from: days[0], to: days.at(-1) };
+  return { fields: { date: node.date }, from: days[0], to: addDay(days.at(-1), 1) };
 }

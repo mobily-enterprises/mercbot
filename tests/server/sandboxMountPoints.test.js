@@ -45,7 +45,8 @@ console.log("started");
 ' "$bundle"
 `);
   await chmod(runsc, 0o755);
-  const env = { MERCBOT_RUNSC: runsc, MERCBOT_TOOLBOX_DIR: toolbox, MERCBOT_TOOLS_DIR: root };
+  // The server's PATH, as its env has: runsc gets it (programEnv.js), and the stand-in finds node through it.
+  const env = { PATH: process.env.PATH, MERCBOT_RUNSC: runsc, MERCBOT_TOOLBOX_DIR: toolbox, MERCBOT_TOOLS_DIR: root };
   return { toolbox, folder, runs, env };
 }
 

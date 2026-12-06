@@ -91,8 +91,28 @@ export function createTokenRenewal({ accounts, oauthClient, sealed, opened }) {
     });
   }
 
+  /**
+   * An account connected with a typed password (an Email account, a CalDAV or CardDAV server) whose server turned it
+   * down when it was used (`used`, the key that was refused): signed out under its row's lock, as a refused renewal
+   * signs one out, so Connect apps asks for its details again instead of showing it connected while every use fails
+   * (2026-12-06). A key already replaced (its details entered again meanwhile), or an account already signed out, is
+   * left as it is. Answers whether it was signed out.
+   * @param {{ id: string }} account a record a scoped read answered
+   * @param {string} used
+   * @param {object} options
+   * @returns {Promise<boolean>}
+   */
+  function refusedCredentials(account, used, options) {
+    return accounts.withLockedAccount(account, options, async (locked, txOptions) => {
+      if (!locked?.tokens || locked.status !== "connected" || opened(locked.tokens)?.access !== used) return false;
+      await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, txOptions);
+      return true;
+    });
+  }
+
   return Object.freeze({
     renewedTokens,
-    mintedTokens
+    mintedTokens,
+    refusedCredentials
   });
 }

@@ -173,6 +173,6 @@ test("an app's scripts list, link and keep a calendar in sync through the calend
   assert.deepEqual(await ask("unlink", { input: { id: work } }), true);
   assert.equal((await ask("available")).calendars[1].linked, null, "unlinked, the picker offers it to link again");
   assert.equal(byKey("calendars", (await read("calendars")).find((record) => String(record.id) === work)).provider, "This app");
-  await assert.rejects(ask("available", { path: "content/0" }), { statusCode: 404, message: "That isn't a calendars part.", code: "apps_calendars_not_found" }, "only where the screen has the part");
+  await assert.rejects(ask("available", { path: "content/0" }), { statusCode: 404, message: "This screen no longer has these calendars: open the app again to see it as it is now.", code: "apps_calendars_not_found" }, "only where the screen has the part");
   await assert.rejects(ask("delete"), { statusCode: 400, message: "A calendars part lists, links, unlinks or syncs calendars.", code: "apps_calendars_ask" });
 });

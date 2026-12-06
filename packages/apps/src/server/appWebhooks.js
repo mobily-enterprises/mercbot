@@ -209,7 +209,7 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     const home = { context: systemContext("an app's webhook is called").forWorkspace(row.workspaceId) };
     const text = body === undefined || body === null ? "" : typeof body === "string" ? body : JSON.stringify(body);
     if (Buffer.byteLength(text) > WEBHOOK_BODY_LIMIT) throw new WebhookError(413, "This call is too large for a webhook.", "apps_webhook_too_large");
-    if (await overLimit(row, home)) throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+    if (await overLimit(row, home)) throw new WebhookError(429, `This webhook takes at most ${WEBHOOK_LIMITS.minute} calls a minute and ${WEBHOOK_LIMITS.day.toLocaleString("en")} a day: send this call again later.`, "apps_webhook_busy");
     const lower = Object.fromEntries(Object.entries(headers || {}).map(([name, value]) => [name.toLowerCase(), value]));
     const dedupeKey = callKey(lower, text);
     const ctx = {

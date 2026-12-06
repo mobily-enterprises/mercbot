@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createContactsSync } from "../../packages/apps/src/server/contactsSync.js";
+import { GateError, cleanValueOf } from "../../packages/apps/src/server/validate.js";
 
 /**
  * The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept; each sync's
@@ -384,4 +385,57 @@ test("a book's count is its contacts: a change, or the whole book read again aft
   answer = { expired: false, contacts: [person("a", "2", { name: "Ana" }), person("c", "1"), person("d", "1")], nextPageToken: "", syncToken: "s4" };
   await sync.sync(book.id);
   assert.equal(count(), 3, "read whole again, each counted once");
+});
+
+// The quality pass (2026-12-06): a real address book holds values the home's fields refuse (an email that isn't an
+// address, a birthday that isn't a day), and an app's rule may refuse a contact; the book keeps coming in, or says why.
+/** The home's contacts as the data gate checks them: an email must be an address, a birthday a day (validate.js). */
+const checked = (rec) => async (operation, table, ...args) => {
+  if (table === "contacts" && ["createMany", "updateMany"].includes(operation)) {
+    for (const entry of args[0]) {
+      const values = operation === "createMany" ? entry : entry.values;
+      cleanValueOf({ label: "Email", type: "email" }, values.email);
+      cleanValueOf({ label: "Birthday", type: "date" }, values.birthday);
+    }
+  }
+  return rec(operation, table, ...args);
+};
+
+test("a contact whose email isn't an address comes in with the first one that is, or none, and a birthday that isn't a day stays empty", async () => {
+  const { rec, live } = home();
+  const contacts = [
+    person("a", "1", { emails: ["Pat Smith (work)", "pat@example.com"] }),
+    person("b", "1", { emails: ["bo at home"], birthday: "1990-02-30" }),
+    person("c", "1", { birthday: "1980-05-04" })
+  ];
+  const sync = createContactsSync({ schedule: SCHEDULE, rec: checked(rec), ask: provider({ changes: { contacts, nextPageToken: "", syncToken: "s1" } }).ask, now: NOW });
+  const { read } = await sync.link(GOOGLE);
+  assert.deepEqual(read, { changed: 3, done: true, total: 3 });
+  assert.deepEqual(live("contacts").map((contact) => [contact.name, contact.email, contact.birthday]), [
+    ["Person a", "pat@example.com", null],
+    ["Person b", "", null],
+    ["Person c", "c@example.com", "1980-05-04"]
+  ]);
+});
+
+test("a page of contacts the home won't take (an app's rule) is the book's problem in words, kept on its row, never a failed sync", async () => {
+  const { rec, tables } = home();
+  const refusing = async (operation, table, ...args) => {
+    if (operation === "createMany" && table === "contacts") throw new GateError(400, "Phone: the CRM app wants a phone for every contact.", { code: "apps_rule_refused" });
+    return rec(operation, table, ...args);
+  };
+  const sync = createContactsSync({ schedule: SCHEDULE, rec: refusing, ask: provider({ changes: { contacts: [person("a", "1")], nextPageToken: "", syncToken: "s1" } }).ask, now: NOW });
+  const { book, read } = await sync.link(GOOGLE);
+  const words = "Reading Google contacts stopped: the home didn't take one of its contacts (Phone: the CRM app wants a phone for every contact). It's tried again every 15 minutes.";
+  assert.deepEqual(read, { changed: 0, done: false, total: 0, problem: words });
+  const kept = tables.address_books.get(String(book.id));
+  assert.deepEqual([kept.problem, kept.cursor, kept.synced ?? null], [words, "", null], "its place is kept, so the next turn tries the page again");
+});
+
+test("new contacts go only to a book still linked: one unlinked meanwhile is refused in words", async () => {
+  const { rec } = home();
+  const sync = createContactsSync({ schedule: SCHEDULE, rec, ask: provider({ changes: { contacts: [], nextPageToken: "", syncToken: "s1" } }).ask, now: NOW });
+  const { book } = await sync.link(GOOGLE);
+  await sync.unlink(book.id);
+  await assert.rejects(sync.chooseNewContacts(book.id), { message: "That address book isn't linked any more, so new contacts can't go to it." });
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
-import { rendered } from "./ssrRendered.js";
+import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // Add bots' Suggested bots (D-109): a library bot's Read it all reads its whole template, and Hide it pressed before it arrives
 // keeps it hidden. The templates route is a stand-in whose answer the test releases.
-const read = vi.hoisted(() => ({ answer: null }));
+const read = vi.hoisted(() => ({ answer: null, refuse: null, asked: 0 }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({
-  templatesApi: { template: () => new Promise((resolve) => { read.answer = resolve; }) }
+  templatesApi: { template: () => new Promise((resolve, reject) => { read.asked += 1; read.answer = resolve; read.refuse = reject; }) }
 }));
 const { default: MercbotPlanReview } = await import("../../src/components/mercbot/MercbotPlanReview.vue");
 
@@ -53,5 +53,34 @@ describe("a library bot's whole template", () => {
     const { html } = await rendered(MercbotPlanReview, { planner: await suggested() });
     const link = /<button type="button" class="mb-plan__link"[^>]*aria-expanded="false"[^>]*>([^<]*)<\/button>/u.exec(html)?.[1]?.trim();
     expect(link).toBe("Read it all");
+  });
+});
+
+// Quality pass: a template that couldn't be read says so with Try again, which reads it again at one press, never a
+// "Hide it" for nothing shown.
+describe("a library bot's whole template that couldn't be read", () => {
+  it("offers Try again, which reads it again at one press and shows it", async () => {
+    read.asked = 0;
+    const seen = [];
+    const { html } = await rendered(MercbotPlanReview, { planner: await suggested() }, async (setup) => {
+      const first = setup.view(CHEF);
+      read.refuse(Object.assign(new TypeError("Failed to fetch"), { status: 0 }));
+      await first;
+      seen.push(setup.viewing[CHEF.key]);
+      const again = setup.view(CHEF);
+      read.answer({ slug: "chef", name: "Chef", instructions: "Plan the meals." });
+      await again;
+    });
+    expect([seen, read.asked, Boolean(buttonNamed(html, "Hide it"))]).toEqual([["failed"], 2, true]);
+  });
+
+  it("names its button Try again, not Hide it, while it couldn't be read", async () => {
+    const { html } = await rendered(MercbotPlanReview, { planner: await suggested() }, async (setup) => {
+      const first = setup.view(CHEF);
+      read.refuse(new TypeError("Failed to fetch"));
+      await first;
+    });
+    const link = buttonNamed(html, "Try again");
+    expect([link?.["aria-expanded"], Boolean(buttonNamed(html, "Hide it")), html.includes("It couldn't be loaded.")]).toEqual(["false", false, true]);
   });
 });

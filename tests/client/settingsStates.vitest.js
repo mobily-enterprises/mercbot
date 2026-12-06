@@ -74,9 +74,12 @@ afterEach(() => vi.useRealTimers());
 describe("Settings → Vault", () => {
   const VAULT = { items: [{ id: "1", kind: "login", label: "example.com", madeBy: "2", data: { username: "ada" } }], next: null, counts: { all: 2, login: 2, card: 0, contact: 0 } };
 
-  it("shows its rows' shape while it's read, and no empty words", async () => {
+  it("shows its rows' shape while it's read, three rows of a real row's kind, and no empty words", async () => {
     const { html, text } = await place(MercbotSettingsVault, {}, (setup) => { setup.load(); });
-    expect(html.split("v-skeleton-loader__list-item-two-line").length - 1).toBe(3);
+    const rows = [...html.matchAll(/<li class="([^"]*)"[^>]*aria-hidden="true"[^>]*>([\s\S]*?)<\/li>/gu)];
+    expect(rows.map(([, classes]) => classes)).toEqual(Array(3).fill("mb-set-row mb-vault__row mb-vault__placeholder"));
+    expect(rows.map(([, , inside]) => [...inside.matchAll(/class="mb-vault__bone (mb-vault__bone--\w+)"/gu)].map(([, bone]) => bone)))
+      .toEqual(Array(3).fill(["mb-vault__bone--label", "mb-vault__bone--description"]));
     expect(text).not.toContain("Nothing saved yet");
   });
 

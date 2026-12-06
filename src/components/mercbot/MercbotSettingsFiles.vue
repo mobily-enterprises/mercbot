@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
 import { storageApi } from "./filesApi.js";
 import { useHomes } from "./homesApi.js";
@@ -136,11 +137,18 @@ async function save(chosen = choice()) {
   }
 }
 
+// Cancel says it's cancelling as soon as it's pressed, and is sent once: a second press while it's on its way does
+// nothing (v-pending keeps the button's focus).
+const cancelling = ref(false);
 async function cancelMove() {
+  if (cancelling.value) return;
+  cancelling.value = true;
   try {
     show(await storageApi.cancelMove());
   } catch (error) {
     emit("failure", error);
+  } finally {
+    cancelling.value = false;
   }
 }
 </script>
@@ -166,8 +174,8 @@ async function cancelMove() {
         <span class="mb-set-row__label">Moving this home's files from {{ move.from.label }} to {{ move.to.label }}</span>
         <span class="mb-set-row__description">{{ moveProgress(move) }} Until it's done they're read-only, and the bots say so.</span>
       </span>
-      <MercbotPill v-if="manager && move.status === 'running'" @click="cancelMove">
-        {{ move.cancelling ? "Cancelling…" : "Cancel" }}
+      <MercbotPill v-if="manager && move.status === 'running'" v-pending="cancelling" @click="cancelMove">
+        {{ cancelling || move.cancelling ? "Cancelling…" : "Cancel" }}
       </MercbotPill>
     </div>
     <div v-else-if="move?.status === 'failed'" class="mb-files-set__drive-notice" role="alert">

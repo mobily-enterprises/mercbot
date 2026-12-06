@@ -1,4 +1,5 @@
 import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/server";
+import { isModelFailure, modelFailure } from "./modelFailures.js";
 
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
 // loop"). Given a job in words, it asks the model for a script and its tests, runs the tests in the
@@ -103,7 +104,8 @@ Records are by field name: links are the linked record's id, ` +
   `lines are kept with the run.
 What main returns, by kind:
 - action (a button): { notify?: "text", go?: { screen, params }, ` +
-  `openDialog?: "key", celebrate?: "words with confetti" }
+  `openDialog?: "key", celebrate?: "words with confetti", keepDialog?: true (it was refused: its dialog stays open with ` +
+  `what was typed, notify saying why) }
 - source (a screen's data): a list of objects (a table's rows), [{ label, value }] (totals and charts), or ` +
   `one object
 - rule (before a record is saved; input { action: "create" | "update", record, previous, actor: { type, id, name, role } }, ` +
@@ -235,11 +237,15 @@ export async function writeScript({
     } catch (error) {
       // An answer that isn't JSON is the model's to fix, so the next round tries again; a call that failed is said as
       // such, not as bad JSON, and ends the loop: the next round's call would fail the same way.
+      // The provider's own words ("Incorrect API key provided: sk-…", its status) go to the log, never to the app's Logic
+      // tab, which people read, nor to the Builder.
       const unusable = error instanceof SyntaxError;
+      if (isModelFailure(error)) console.warn(`Writing the script ${key}: ${modelFailure(error)}`);
+      const said = isModelFailure(error) ? "The AI provider didn't answer just now." : error.message;
       failures = [{
         error: unusable
           ? `the model's answer wasn't usable JSON: ${error.message}`
-          : `the model couldn't answer: ${error.message} Stopped after this round, as another would fail the same way: try writing it again later.`
+          : `the model couldn't answer: ${said} Stopped after this round, as another would fail the same way: try writing it again later.`
       }];
       await scripts.recordRound(appRow.id, key, round, { passed: 0, failed: 1, failures }, call);
       if (unusable) continue;

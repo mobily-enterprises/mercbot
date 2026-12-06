@@ -10,6 +10,7 @@ import { FORWARDER, PROXY_ENV, startGateway } from "@local/files/gateway";
 import {
   DESKTOP_GRAPHICS, folderMount, runCommand, runsc, sandboxUser, storeMounts, toolboxRoot, toolsDir, writeBundle
 } from "@local/files/gvisor";
+import { programEnv } from "./programEnv.js";
 import { quote } from "./shellQuote.js";
 
 const run = promisify(execFile);
@@ -39,7 +40,7 @@ async function sweep(env) {
     if (!pid || alive(pid)) continue;
     const dir = path.join(os.tmpdir(), name);
     for (const id of await readdir(path.join(dir, "state")).catch(() => [])) {
-      await run(...runsc(env, ["--root", path.join(dir, "state"), "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
+      await run(...runsc(env, ["--root", path.join(dir, "state"), "delete", "-force", id]), { env: programEnv(env), timeout: 30000 }).catch(() => {});
     }
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -66,6 +67,8 @@ export function desktopSandboxAvailable(env) {
  */
 export async function startDesktopSandbox({ runtimeEnv, computerId, display, profile, folders }) {
   await sweep(runtimeEnv);
+  // runsc gets none of the server's secrets (programEnv.js); the programs in the sandbox get the spec's `env` below.
+  const hostEnv = programEnv(runtimeEnv);
   const id = `mb-desktop-${computerId}-${randomBytes(4).toString("hex")}`;
   const dir = path.join(os.tmpdir(), `mbd-${process.pid}-${randomBytes(4).toString("hex")}`);
   const io = path.join(dir, "io");
@@ -133,7 +136,7 @@ export async function startDesktopSandbox({ runtimeEnv, computerId, display, pro
   const [runscCommand, runscArgs] = runsc(runtimeEnv, ["--root", state]);
   const inSandbox = [runscCommand, ...runscArgs];
   await new Promise((resolve) => {
-    const child = spawn(...runCommand(runtimeEnv, { id, dir, state }, { flags: ["--host-uds=all"], detach: true }), { stdio: "ignore" });
+    const child = spawn(...runCommand(runtimeEnv, { id, dir, state }, { flags: ["--host-uds=all"], detach: true }), { env: hostEnv, stdio: "ignore" });
     child.on("error", resolve);
     child.on("close", resolve);
   });
@@ -177,10 +180,10 @@ exec ${[
     shared: (name) => ({ file: path.join(io, name), inside: `/io/${name}` }),
     // Frozen (computerManager.js), every program in the sandbox stops where it is, holding its memory, and uses no CPU
     // until it's thawed: gVisor's own pause, which needs no cgroup. A program started in it meanwhile is refused.
-    freeze: () => run(...runsc(runtimeEnv, ["--root", state, "pause", id]), { timeout: 30000 }),
-    thaw: () => run(...runsc(runtimeEnv, ["--root", state, "resume", id]), { timeout: 30000 }),
+    freeze: () => run(...runsc(runtimeEnv, ["--root", state, "pause", id]), { env: hostEnv, timeout: 30000 }),
+    thaw: () => run(...runsc(runtimeEnv, ["--root", state, "resume", id]), { env: hostEnv, timeout: 30000 }),
     async stop() {
-      await run(...runsc(runtimeEnv, ["--root", state, "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
+      await run(...runsc(runtimeEnv, ["--root", state, "delete", "-force", id]), { env: hostEnv, timeout: 30000 }).catch(() => {});
       await gateway.close().catch(() => {});
       await rm(dir, { recursive: true, force: true }).catch(() => {});
     }

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { watchElementVisible } from "@/browser.js";
 import { serverUrl } from "@jskit-ai/http-web/client";
+import { saidByServer } from "./accountApi.js";
 import { pagesApi } from "./filesApi.js";
 import { readPageMessage } from "./pageMessages.js";
 
@@ -38,7 +39,8 @@ async function load() {
     // A page's own keyed address: a server path goes to the app's server (serverUrl), which inside a phone app is not the page's.
     if (read === reading) src.value = String(address).startsWith("/") ? serverUrl(address) : address;
   } catch (error) {
-    if (read === reading) problem.value = error?.status === 404 ? "This page isn't here any more." : "This page can't be shown right now.";
+    // Gone, said so; refused, the server's own words; any other failure in plain ones, never the server's hidden one.
+    if (read === reading) problem.value = error?.status === 404 ? "This page isn't here any more." : saidByServer(error, "This page can't be shown right now.");
   }
 }
 

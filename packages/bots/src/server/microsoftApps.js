@@ -1,4 +1,4 @@
-import { ConnectedAppError, cappedBody, hasDotSegment, localTime, unlessBusy, zoned } from "./connectedApps.js";
+import { ConnectedAppError, batchDone, cappedBody, hasDotSegment, localTime, troubleAt, unanswered, unlessBusy, zoned } from "./connectedApps.js";
 import { calendarIncomplete } from "./googleApps.js";
 import { GRAPH_ORIGIN, allDone, call, graphBatch, graphUrl } from "./graphApi.js";
 
@@ -27,6 +27,12 @@ const toEvent = (calendar, event, timeZone) => ({
   ...(event.seriesMasterId ? { repeats: event.seriesMasterId } : {})
 });
 const FIELDS = "subject,start,end,location,attendees,isOrganizer,organizer,responseStatus,isAllDay,showAs,seriesMasterId";
+
+/**
+ * Whether an event can be placed on a day: one that isn't removed or cancelled and has no start (a provider can send
+ * one) is left out of every read, never handed on to fail a calendar's sync or a bot's read.
+ */
+const placeable = (event) => Boolean(event["@removed"] || event.isCancelled || event.start?.dateTime);
 
 /** What a change left on the calendar, for the bot's report. */
 const booked = (event, timeZone) => ({
@@ -85,7 +91,7 @@ export async function calendarEvents(key, { from, to, timeZone }) {
       // A calendar that can't be read is named, never left out quietly (calendarIncomplete).
       const answer = await call(key, next, { headers: IN_UTC }).catch(unlessBusy({ unread: true }));
       unread ||= Boolean(answer.unread);
-      events.push(...(answer.value || []).map((event) => toEvent(calendar, event, timeZone)));
+      events.push(...(answer.value || []).filter(placeable).map((event) => toEvent(calendar, event, timeZone)));
       next = answer["@odata.nextLink"] || "";
     }
     return { events, more: Boolean(next), unread: unread ? calendar.name || calendar.id : null };
@@ -206,7 +212,7 @@ export async function calendarChanges(key, { calendarId, syncToken = "", pageTok
   const delta = answer["@odata.nextLink"] ? "" : answer["@odata.deltaLink"] || "";
   return {
     expired: false,
-    events: (answer.value || []).map(synced),
+    events: (answer.value || []).filter(placeable).map(synced),
     nextPageToken: answer["@odata.nextLink"] || "",
     syncToken: delta ? `m${monthOf(now)}~${delta}` : ""
   };
@@ -256,7 +262,7 @@ export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   let next = `/events/${encodeURIComponent(eventId)}/instances?${query}`;
   for (let page = 0; next && page < EVENT_PAGES; page += 1) {
     const answer = await call(key, next, { headers: IN_UTC });
-    events.push(...(answer.value || []).map((event) => toEvent(null, event, timeZone)));
+    events.push(...(answer.value || []).filter(placeable).map((event) => toEvent(null, event, timeZone)));
     next = answer["@odata.nextLink"] || "";
   }
   return { timeZone, events, ...(next ? { incomplete: true } : {}) };
@@ -674,7 +680,7 @@ async function folderId(key, name) {
   const found =
     folders.find((folder) => folder.id.toLowerCase() === wanted || folder.name.toLowerCase() === wanted) ||
     folders.find((folder) => folder.name.split("/").at(-1).toLowerCase() === wanted);
-  if (!found) throw new ConnectedAppError(`There's no folder called ${name} in this mailbox; list_labels shows them.`);
+  if (!found) throw new ConnectedAppError(`There's no folder called ${name} in this mailbox; mail_account's labels lists them.`);
   return found.id;
 }
 
@@ -712,11 +718,12 @@ export async function organiseEmail(key, id, { action, undo = false, label }) {
  */
 export async function organiseEmails(key, ids, { action, undo = false, label }) {
   const url = (id) => `/messages/${encodeURIComponent(id)}`;
+  // Some done and some refused says how many were done, with their ids now (batchDone).
   const move = async (destinationId) => ({
-    ids: allDone(await graphBatch(key, ids.map((id) => ({ method: "POST", url: `${url(id)}/move`, body: { destinationId } })))).map((moved) => moved.id)
+    ids: batchDone(await graphBatch(key, ids.map((id) => ({ method: "POST", url: `${url(id)}/move`, body: { destinationId } }))), ids).map((moved) => moved.id)
   });
   const patch = async (change) => {
-    allDone(await graphBatch(key, ids.map((id, index) => ({ method: "PATCH", url: url(id), body: typeof change === "function" ? change(index) : change }))));
+    batchDone(await graphBatch(key, ids.map((id, index) => ({ method: "PATCH", url: url(id), body: typeof change === "function" ? change(index) : change }))), ids);
     return { ids: [...ids] };
   };
   if (action === "bin") return move(undo ? "inbox" : "deleteditems");
@@ -763,7 +770,6 @@ export async function forwardEmail(key, id, { to, note = "" }) {
   return { subject: /^fw:/iu.test(subject) ? subject : `FW: ${subject}` };
 }
 
-/** People in the person's Outlook contacts whose name starts with the words given. */
 /** An Outlook address as one line. */
 const addressLine = (address) => [address?.street, address?.city, address?.state, address?.postalCode, address?.countryOrRegion].filter(Boolean).join(", ");
 /** One Outlook contact as an app keeps a contact in sync (the contacts layer, D-249), in Google's shape. */
@@ -869,6 +875,7 @@ export async function deleteContact(key, { contactId }) {
   return { id: contactId, removed: true };
 }
 
+/** People in the person's Outlook contacts whose name starts with the words given. */
 export async function findContacts(key, name) {
   const term = String(name).replace(/'/gu, "''");
   const filter = ["displayName", "givenName", "surname"].map((field) => `startswith(${field},'${term}')`).join(" or ");
@@ -893,14 +900,18 @@ export async function saveFile(key, { name, data, folder = "Mercbot" }) {
     method: "POST",
     body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "rename" } })
   });
-  // The upload address carries its own permission, so it takes no key; it's still a request to OneDrive, in its pace.
+  // The upload address carries its own permission, so it takes no key; it's still a request to OneDrive, in its pace. An
+  // upload with no answer, or Microsoft's own trouble, may have kept the file all the same (unanswered, troubleAt).
   const response = await key.fetch(session.uploadUrl, {
     method: "PUT",
     headers: { "content-length": String(data.length), "content-range": `bytes 0-${data.length - 1}/${data.length}` },
     body: data,
     signal: AbortSignal.timeout(120000)
+  }).catch((error) => {
+    throw unanswered(error, "Microsoft", { change: true });
   });
   const file = await response.json().catch(() => ({}));
+  if (response.status >= 500) throw troubleAt("Microsoft", response.status, true);
   if (!response.ok) throw new ConnectedAppError(file.error?.message || "OneDrive didn't take the file just now. Try again in a few minutes.");
   return { id: file.id, name: file.name, link: file.webUrl, modified: file.lastModifiedDateTime };
 }
@@ -1015,9 +1026,13 @@ const TEXT_CHARS = 60000;
  * @param {{ max?: number, cut?: boolean }} [limit]
  */
 async function itemBytes(key, url, limit = {}) {
-  const response = await key.fetch(graphUrl(url), { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) });
+  const noAnswer = (error) => {
+    throw unanswered(error, "Microsoft");
+  };
+  const response = await key.fetch(graphUrl(url), { headers: { authorization: `Bearer ${key.token}` }, signal: AbortSignal.timeout(120000) })
+    .catch(noAnswer);
   if (!response.ok) await call(key, url);
-  return (await cappedBody(response, limit)).data;
+  return (await cappedBody(response, limit).catch(noAnswer)).data;
 }
 
 export async function readFileText(key, id) {

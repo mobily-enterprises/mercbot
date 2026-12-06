@@ -62,7 +62,7 @@ const NOW = Date.parse("2026-11-19T09:00:00Z");
  * The tools for a person, with the account's key and who they are in Sedna as integrations would give them: one account,
  * whose requests all go through its own paced fetch (`paced.sent` counts them).
  */
-function tools({ person = PAT, who = null, removed = [], renewed = [], places = new Map() } = {}) {
+function tools({ person = PAT, who = null, removed = [], renewed = [], places = new Map(), keep = null } = {}) {
   const paced = appKey("9", { app: "Sedna", now: () => NOW });
   const integrations = {
     reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", home: true }],
@@ -86,9 +86,9 @@ function tools({ person = PAT, who = null, removed = [], renewed = [], places = 
     attempted,
     files: { store: {} },
     place: {},
-    keep: async () => {
+    keep: keep || (async () => {
       throw new Error("No files are kept in these tests.");
-    },
+    }),
     after: [],
     removed,
     failed: (error) => ({ error: error.message }),
@@ -226,11 +226,16 @@ test("since reads on from the caller's own position, oldest first, and never mov
   assert.equal((await sednaMessages.execute({ action: "since", position: first.result.position, team: "99" })).error, "\"99\" isn't one of the person's Sedna teams: sedna_lists teams lists them.");
 });
 
-test("a read Sedna fails is reported in Sedna's own words", async (context) => {
+// Sedna's own trouble (5xx) on a read is said in Mercbot's words, as Connect apps' Sedna check says it; what Sedna said
+// goes to the server's log (D-225, amended 2026-12-06). A 4xx read keeps Sedna's words.
+test("a read Sedna fails with its own trouble is said in Mercbot's words, Sedna's in the log", async (context) => {
   fakeSedna(context, { "GET /event/latest": [500, { code: 500, message: "HTTP 500 Internal Server Error" }] });
+  const warned = [];
+  context.mock.method(console, "warn", (...args) => warned.push(args.join(" ")));
   const { sednaMessages, places } = tools();
   const failed = await sednaMessages.execute({ action: "recent" });
-  assert.equal(failed.error, 'Sedna answered 500, saying "HTTP 500 Internal Server Error". Try again in a few minutes.');
+  assert.equal(failed.error, "Sedna had a problem just now. Try again in a few minutes.");
+  assert.deepEqual(warned, ['Sedna answered 500 to a read, saying "HTTP 500 Internal Server Error".']);
   assert.equal(places.size, 0, "no place is kept from a read that failed");
 });
 
@@ -314,4 +319,28 @@ test("Sedna failing a read in Connect apps says Sedna had a problem and to try a
     code: "integrations_sedna_failed",
     message: "Sedna had a problem answering just now. Try again in a few minutes."
   });
+});
+
+// A busy Sedna partway through saving a message's attachments (quality pass, 2026-12-06): what was saved is said, with
+// its cards, and each one left says why; nothing more is asked of Sedna meanwhile.
+test("save_all that finds Sedna busy partway answers what it saved, and what it left with Sedna's wait", async (context) => {
+  const calls = fakeSedna(context, {
+    ...MESSAGES,
+    "GET /message/1001/document": [200, { data: ["recap.pdf", "cp.pdf", "sof.pdf"].map((name, index) => ({ id: String(701 + index), attributes: { name, type: "application/pdf", size: 20 } })) }],
+    "GET /download/document/701": [200, { pdf: "recap" }],
+    "GET /download/document/702": [429, { errors: [] }, { "retry-after": "120" }],
+    "GET /download/document/703": [200, { pdf: "sof" }]
+  });
+  const kept = [];
+  const { sednaAttachments } = tools({ keep: async (path) => (kept.push(path), path) });
+  const busy = "Sedna is busy: try again in 2 minutes. Nothing was done.";
+  assert.deepEqual(await sednaAttachments.execute({ action: "save_all", id: "1001" }), {
+    result: {
+      saved: ["/files/chat/Sedna/Fixture recap/recap.pdf"],
+      left: [{ name: "cp.pdf", why: busy }, { name: "sof.pdf", why: busy }],
+      note: "Each saved file shows as a card under your reply."
+    }
+  });
+  assert.deepEqual(kept, ["/files/chat/Sedna/Fixture recap/recap.pdf"]);
+  assert.equal(calls.filter((call) => call.url.pathname.endsWith("/download/document/703")).length, 0, "nothing more is asked while Sedna is busy");
 });

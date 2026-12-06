@@ -39,6 +39,13 @@ describe("Settings → Mercbot account, loading and failing", () => {
     expect(textOf(html)).toBe("This copy of Mercbot This copy's link couldn't be read. Try again");
   });
 
+  it("says the server's refusal of reading the link in the section's place, and nothing for the shell to say", async () => {
+    hub.status = Promise.reject(Object.assign(new Error("Only people in this home can see how this copy is linked."), { status: 403, code: "bridge_link_forbidden" }));
+    const failures = [];
+    const { html } = await rendered(MercbotSettingsLink, { onFailure: (error) => failures.push(error) }, (setup) => setup.load());
+    expect([textOf(html), failures]).toEqual(["This copy of Mercbot Only people in this home can see how this copy is linked. Try again", []]);
+  });
+
   it("says the server's refusal of an Unlink", async () => {
     hub.status = Promise.resolve(STATUS);
     hub.refusal = Object.assign(new Error("Only the person who linked this copy, or an owner or admin of their home, can unlink it."), { status: 403, code: "bridge_unlink_forbidden" });

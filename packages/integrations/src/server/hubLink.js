@@ -1,6 +1,6 @@
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { ConnectionError } from "./oauth.js";
+import { ANSWER_MS, ConnectionError, deadline } from "./oauth.js";
 import { mayUnlink, unlinkedEntry } from "./unlinking.js";
 
 /** What this copy is called on the hub, e.g. "Pat's laptop". */
@@ -24,7 +24,7 @@ export function createHttpHub(base, installToken = null) {
         ...(installToken ? { authorization: `Bearer ${installToken}` } : {})
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(15000)
+      signal: deadline(ANSWER_MS, "Mercbot's hub")
     }).catch(() => {
       const host = base.replace(/^https?:\/\//u, "");
       throw new ConnectionError(502, `Couldn't reach ${host}. Check this server's internet connection and try again.`, {

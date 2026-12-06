@@ -10,8 +10,9 @@ import MercbotPill from "./MercbotPill.vue";
 // this copy unlinks it, and so can the owners and admins of a home they're in.
 const emit = defineEmits(["failure", "notify"]);
 const status = ref(null);
-// The link couldn't be read: the section says so in its place, with Try again.
-const loadFailed = ref(false);
+// Why the link couldn't be read (the server's refusal, else Mercbot's words): said in the section's place, with Try
+// again, and only there.
+const loadProblem = ref("");
 const name = ref("My Mercbot");
 const code = ref("");
 const busy = ref(false);
@@ -23,12 +24,11 @@ let poll = null;
 const hubName = () => String(status.value?.hubUrl || "").replace(/^https?:\/\//u, "");
 
 async function load() {
-  loadFailed.value = false;
+  loadProblem.value = "";
   try {
     status.value = await bridgeApi.status();
   } catch (error) {
-    loadFailed.value = true;
-    emit("failure", error);
+    loadProblem.value = saidByServer(error, "This copy's link couldn't be read.");
   }
 }
 
@@ -141,8 +141,8 @@ onBeforeUnmount(() => {
 <template>
   <section v-if="!status">
     <p class="mb-set-group">This copy of Mercbot</p>
-    <v-alert v-if="loadFailed" type="error" variant="tonal" density="compact">
-      This copy's link couldn't be read.
+    <v-alert v-if="loadProblem" type="error" variant="tonal" density="compact">
+      {{ loadProblem }}
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
     <div v-else class="mb-set-card" aria-busy="true" aria-label="Loading this copy's link"><v-skeleton-loader type="list-item-two-line" class="mb-link-set__loading" /></div>

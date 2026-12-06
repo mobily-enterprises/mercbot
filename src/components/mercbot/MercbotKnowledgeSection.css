@@ -226,6 +226,21 @@
   cursor: pointer;
 }
 
+/* Drawn 24px on a desktop, it takes a 48px touch centred on it (the head is 55px tall). */
+.mb-kedit__close {
+  position: relative;
+}
+
+.mb-kedit__close::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+}
+
 .mb-kedit__close:hover {
   background: rgb(var(--v-theme-surface-container-high));
 }

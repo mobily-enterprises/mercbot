@@ -1,6 +1,6 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
-import { keeperChooses, keeperUnlinks } from "./layerLocks.js";
+import { keeperChooses, keeperStatus, keeperUnlinks } from "./layerLocks.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
 // `unlink(id)`, `sync(id)`, `newEvents(id)` (the calendar new events go to, D-253), `change(eventId, values)`,
@@ -60,7 +60,11 @@ export function createScriptCalendars({ connectedApps, webhooks, schedule }) {
 
     return async (name, args) => {
       const [first, second] = args;
-      if (name === "available") return layer.available();
+      // Each linked one says who keeps it, for the run's person: whether they may unlink it or choose it (checkKeeper).
+      if (name === "available") {
+        const person = await personOfRun(ctx, row);
+        return layer.available({ keeperOf: (owner) => keeperStatus(person, owner) });
+      }
       if (name === "link") {
         const chosen = first || {};
         if (!LINKED.includes(chosen.provider)) throw new Error(`a calendar is linked from ${LINKED.join(" or ")}`);

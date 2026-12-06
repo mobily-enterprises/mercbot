@@ -7,7 +7,10 @@ import { attributes, rendered, textOf } from "./ssrRendered.js";
 // browser's.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 vi.mock("../../src/components/mercbot/signInReturn.js", () => ({ signInInThisTab: () => false }));
+// The connect explainer's dialog renders its content in place, as it does once it's open in a browser.
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 const { default: MercbotAddAccount } = await import("../../src/components/mercbot/MercbotAddAccount.vue");
+const { default: MercbotConnectExplainer } = await import("../../src/components/mercbot/MercbotConnectExplainer.vue");
 
 const VIBE64 = { id: "vibe64", name: "Vibe64", mcp: { address: { label: "Your Vibe64 workspace's address", example: "https://you.vibe64.example/mcp" } }, accounts: [] };
 
@@ -19,6 +22,22 @@ describe("the Add account step's address", () => {
     });
     expect(added).toEqual([]);
     expect(text).toContain("Give your Vibe64 workspace's address.");
+  });
+
+  it("says a refusal of what was sent in the step itself, beside the fields that keep what was typed", async () => {
+    const said = "That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://you.vibe64.example/mcp.";
+    const { html } = await rendered(MercbotAddAccount, { plugin: VIBE64, homeName: "Rossi family", problem: said }, (setup) => {
+      setup.address = "https://elsewhere.example";
+      setup.label = "Work";
+    });
+    expect(/<p[^>]*role="alert"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1].trim()).toBe(said);
+    expect(html.match(/<input[^>]*>/gu).map((tag) => attributes(tag).value)).toEqual(["https://elsewhere.example", "Work"]);
+  });
+
+  it("is said in the connect explainer's own Add account step, from a bot's card", async () => {
+    const said = "That isn't a Vibe64 address. Give your Vibe64 workspace's address, such as https://you.vibe64.example/mcp.";
+    const { html } = await rendered(MercbotConnectExplainer, { modelValue: true, plugin: VIBE64, botName: "Chef", busy: true, problem: said });
+    expect(/<form class="mb-add-account[^"]*"[\s\S]*?<p[^>]*role="alert"[^>]*>([^<]*)<\/p>/u.exec(html)?.[1].trim()).toBe(said);
   });
 
   it("adds the account with the address given", async () => {

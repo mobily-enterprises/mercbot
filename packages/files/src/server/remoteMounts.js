@@ -95,7 +95,8 @@ const standInFlags = (env) => (driveStandIn(env)?.ca ? ["--ca-cert", driveStandI
  */
 async function environment(env, settings, remote = "PERSON") {
   const obscure = await new Promise((resolve, reject) => {
-    const child = spawn(rcloneBinary(env), ["obscure", "-"], { stdio: ["pipe", "pipe", "ignore"] });
+    // Like every rclone here, it's given PATH and nothing else of the server's environment, where its secrets are.
+    const child = spawn(rcloneBinary(env), ["obscure", "-"], { env: { PATH: env.PATH }, stdio: ["pipe", "pipe", "ignore"] });
     let out = "";
     child.stdout.on("data", (chunk) => {
       out += chunk;

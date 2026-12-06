@@ -1,6 +1,6 @@
 import { homeIdOf } from "./callOptions.js";
 import { CONTACT_PROVIDERS, LINKED_BOOKS, createContactsSync } from "./contactsSync.js";
-import { keeperChooses, keeperUnlinks } from "./layerLocks.js";
+import { keeperChooses, keeperStatus, keeperUnlinks } from "./layerLocks.js";
 
 // The contacts layer for apps' scripts (D-249): `addressBooks.available()`, `link({ provider, account, id, name })`,
 // `unlink(id)`, `sync(id)` and `catchUp()`, on the home's shared address_books, contact_sources and contacts tables, as
@@ -52,7 +52,11 @@ export function createScriptAddressBooks({ connectedApps, schedule }) {
 
     return async (name, args) => {
       const [first] = args;
-      if (name === "available") return layer.available();
+      // Each linked one says who keeps it, for the run's person: whether they may unlink it or choose it (checkKeeper).
+      if (name === "available") {
+        const person = await personOfRun(ctx, row);
+        return layer.available({ keeperOf: (owner) => keeperStatus(person, owner) });
+      }
       if (name === "link") {
         const chosen = first || {};
         if (!LINKED_BOOKS.includes(chosen.provider)) throw new Error(`an address book is linked from ${LINKED_BOOKS.join(" or ")}`);

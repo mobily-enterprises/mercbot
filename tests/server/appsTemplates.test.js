@@ -522,7 +522,10 @@ test("Appointments and Visitor sign-in promise only the notices they send", () =
 
 // A course can stay at Writing for good when the AI fails after its lessons were queued (the review's Q24), so Plan again
 // is pressable while it writes, a lesson still being written perhaps written twice; only while it plans is it off.
-test("Study's Plan again can be pressed while the course is writing, and not while it plans", () => {
+// The quality pass (6 Dec, the person's standing rule): a course whose planning AI work failed after it was queued stayed
+// "Planning" for good with Plan again off. It's on whatever the course's state, and sets the course to Problem, then
+// Planning, so plan_course (which watches the status change to Planning) plans one still planning again.
+test("Study's Plan again can be pressed while the course plans or writes, and plans it again from Problem", () => {
   const study = templateNamed("study");
   const functions = withNamedFormulas(study.definition.formulas, null);
   // Wherever it sits (on the course's Change the course tab), the one button so named.
@@ -530,7 +533,8 @@ test("Study's Plan again can be pressed while the course is writing, and not whi
   assert.equal(found.length, 1);
   const [button] = found;
   const off = (status) => evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: true }, data: { course: { status } } }, functions);
-  assert.deepEqual(["Planning", "Writing", "Problem", "Ready"].map(off), [true, false, false, false]);
+  assert.deepEqual(["Planning", "Writing", "Problem", "Ready"].map(off), [false, false, false, false]);
+  assert.deepEqual(button.do.filter((step) => step.update).map((step) => step.update.set.status), ["Problem", "Planning"]);
   assert.equal(evaluateFormula({ form: "map", data: "map" }, button.disabled, { form: { valid: false }, data: { course: { status: "Writing" } } }, functions), true);
 });
 

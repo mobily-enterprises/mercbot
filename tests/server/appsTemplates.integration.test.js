@@ -163,12 +163,12 @@ test("Contacts and To-dos install on the shared tables, and their screens find w
   // A person opens as their record to read; Edit opens the form in a dialog, and saving it keeps the record's page.
   const steps = async (screen, path, values = {}) =>
     (await runtime.action(ctx, { slug: "contacts", screen, path, params: { id: ann.id }, values })).effects;
-  assert.deepEqual(await steps("person", "content/5/content/2/do"), [{ openDialog: "edit_contacts_record" }]);
-  const saved = await steps("person", "content/9/content/0/buttons/0/do", { name: "Ann Lee" });
+  assert.deepEqual(await steps("person", "content/6/content/2/do"), [{ openDialog: "edit_contacts_record" }]);
+  const saved = await steps("person", "content/10/content/0/buttons/0/do", { name: "Ann Lee" });
   assert.deepEqual(saved.at(-1), { notify: "Saved." });
   assert.equal((await runtime.query(ctx, { slug: "contacts", screen: "person", query: "contacts_record", params: { id: ann.id } })).record.name, "Ann Lee");
   // Cancel is the platform's: the dialog has only Save.
-  await assert.rejects(steps("person", "content/9/content/0/buttons/1/do"), { code: "apps_button_not_found" });
+  await assert.rejects(steps("person", "content/10/content/0/buttons/1/do"), { code: "apps_button_not_found" });
   assert.deepEqual(await query("to-dos", "todos", "todos_shown"), ["Call Ann"]);
   assert.deepEqual(await query("to-dos", "todos", "todos_shown_2"), ["Call Ann"]);
   assert.deepEqual(await query("to-dos", "todo_list", "todos_shown", { params: { id: general.id } }), ["Call Ann"], "a list's open to-dos, not their subtasks");
@@ -208,7 +208,7 @@ test("the CRM keeps each contact's pipeline in its extension, one row per contac
   assert.equal(kept[contacts.fields.find((field) => field.key === "stage").id], "Customer", "nothing removed");
 
   // "Add a lead" on Ana's page, twice: the second is refused.
-  const add = { slug: installed.app.slug, screen: "contact", path: "content/11/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
+  const add = { slug: installed.app.slug, screen: "contact", path: "content/12/content/0/buttons/0/do", params: { id: ana.id }, values: { stage: "Lead" } };
   await runtime.action(ctx, add);
   await assert.rejects(runtime.action(ctx, add), { message: "Contact: that record already has one, and it can have only one.", code: "apps_link_unique_taken" });
   const leads = (await runtime.query(ctx, { slug: installed.app.slug, screen: "pipeline", query: "crm_contacts_shown" })).records;
@@ -247,7 +247,7 @@ test("installing the CRM from the Templates tab makes the shared tables it uses"
   assert.equal(installed.status, 200, JSON.stringify(installed.body));
   assert.deepEqual(installed.body.errors, []);
   const keys = (await capability.registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => table.key).sort();
-  assert.deepEqual(keys, ["contacts", "crm_contacts", "deals", "organisations"]);
+  assert.deepEqual(keys, ["address_books", "contact_sources", "contacts", "crm_contacts", "deals", "organisations"]);
 });
 
 // An app remembers the template it came from (D-130), so the Builder can tell when the template has improved and bring

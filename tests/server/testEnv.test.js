@@ -143,8 +143,10 @@ function testFiles(folder) {
 
 // testEnv.mjs reads this process's environment to keep what it may; publicUrl.test.js tests resolveRuntimeEnv itself;
 // browserTestServers.mjs, in JSKIT's launcher, hands the fixtures its process's environment with every credential in it
-// emptied (testPreviewEnv), as JSKIT hands a worker's server.
-const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js", "tests/support/browserTestServers.mjs"]);
+// emptied (testPreviewEnv), as JSKIT hands a worker's server; programEnv.mjs (desktopProgramEnv.test.js,
+// filesProgramEnv.test.js) fills this process's environment with made-up secrets, as the server's own holds real ones, to
+// see none reach the programs the server starts, and puts the real one back after.
+const READS_THE_WHOLE = new Set(["tests/support/testEnv.mjs", "tests/server/publicUrl.test.js", "tests/support/browserTestServers.mjs", "tests/support/programEnv.mjs"]);
 
 test("no test starts a server or feature on the test process's whole environment", () => {
   // Spread, read whole, or handed over as a feature's own environment (the process's whole env as `env` or `runtimeEnv`).

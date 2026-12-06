@@ -65,6 +65,23 @@ export class ConnectionError extends AppError {
   }
 }
 
+/** How long a request to a sign-in server or the hub may take, its answer read included, before it is given up. */
+export const ANSWER_MS = 15000;
+
+/**
+ * A signal that gives a request up `ms` from now, as a TimeoutError naming `who`: a provider, an app or the hub that
+ * accepts the connection and never answers would otherwise hold whatever waits on it (a sign-in's end, a removal, a
+ * renewal under its account's row lock, Connect apps' list). Its own timer, so a test's clock moves it.
+ * @param {number} ms
+ * @param {string} who
+ * @returns {AbortSignal}
+ */
+export function deadline(ms, who) {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(new DOMException(`${who} took too long to answer.`, "TimeoutError")), ms).unref();
+  return stop.signal;
+}
+
 /**
  * This copy's public address, without a trailing slash.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
@@ -109,7 +126,11 @@ export function credentials(provider, env) {
  * @param {boolean} [options.insecure]
  */
 export function createOAuth({ env, insecure = false }) {
-  const options = insecure ? { [oauth.allowInsecureRequests]: true } : {};
+  // Every request to a sign-in server (the code exchange, renewals, revocations) is given up after ANSWER_MS.
+  const options = {
+    ...(insecure ? { [oauth.allowInsecureRequests]: true } : {}),
+    signal: (url) => deadline(ANSWER_MS, new URL(url).host)
+  };
 
   function client(provider) {
     // An app that hosts its own connection point: the client this copy registered with it (connector.js).
@@ -195,7 +216,10 @@ export function createOAuth({ env, insecure = false }) {
 
   /** Who signed in, to label the account (an email address or user name). */
   async function whoami(provider, access) {
-    const response = await fetch(provider.whoami.url, { headers: { authorization: `Bearer ${access}`, "user-agent": "Mercbot" } });
+    const response = await fetch(provider.whoami.url, {
+      headers: { authorization: `Bearer ${access}`, "user-agent": "Mercbot" },
+      signal: deadline(ANSWER_MS, provider.name)
+    });
     if (!response.ok) return null;
     return String(provider.whoami.label(await response.json()) || "").slice(0, 200) || null;
   }

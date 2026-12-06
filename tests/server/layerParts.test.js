@@ -39,3 +39,17 @@ test("a layer's failure that isn't a refusal of its own is the part's refusal, i
     statusCode: 422, code: "apps_address_books_refused", message: "an address book is linked from Google or Outlook or CardDAV"
   });
 });
+
+// The quality pass (2026-12-06): an app changed while a person had it open (its Builder moved or took away the part)
+// says so and what to do, rather than naming what the person never asked for.
+test("a part the app's screen no longer has says so, with what to do", async () => {
+  const { asked, parts } = partsWith("calendars", () => ({ calendars: [], problems: [] }));
+  await assert.rejects(parts.ask({}, "calendars", { ...at("available"), path: "content/1" }), {
+    statusCode: 404, code: "apps_calendars_not_found", message: "This screen no longer has these calendars: open the app again to see it as it is now."
+  });
+  const books = partsWith("calendars", () => ({ books: [], problems: [] }));
+  await assert.rejects(books.parts.ask({}, "address_books", at("available")), {
+    statusCode: 404, code: "apps_address_books_not_found", message: "This screen no longer has these address books: open the app again to see it as it is now."
+  });
+  assert.deepEqual([asked, books.asked], [[], []], "nothing asked of either layer");
+});

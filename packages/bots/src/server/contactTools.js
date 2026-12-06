@@ -75,7 +75,9 @@ export function buildContactTools({ attempt, removed, failed, account, statusLin
     organisation: z.string().max(200).optional(),
     role: z.string().max(200).optional(),
     address: z.string().max(500).optional(),
-    birthday: z.string().max(10).optional().describe("YYYY-MM-DD")
+    // A day, or empty to take it away: anything else would be read as no day, and the birthday kept there taken away.
+    birthday: z.string().max(10).regex(/^(\d{4}-\d{2}-\d{2})?$/u, "a day as YYYY-MM-DD, e.g. 1990-04-07, or empty to take it away").optional()
+      .describe("YYYY-MM-DD; empty takes it away")
   });
   return {
     contactChange: createTool(Object.freeze({

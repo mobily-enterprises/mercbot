@@ -216,8 +216,82 @@ test("a feed whose link fails, or no longer gives a calendar, says so in words",
   const { key, state } = served("<html>Moved</html>");
   await assert.rejects(ics.listCalendars(key), { message: "The calendar feed's link no longer gives a calendar." });
   await assert.rejects(ics.listCalendars({ ...key, api: "https://club.example/gone.ics" }), {
-    message: "The calendar feed didn't answer (it gave 404): its link may have changed."
+    message: "The calendar feed's link gives nothing any more (it answered 404): it may have changed where it's published."
   });
   state.text = feed([]);
   assert.deepEqual(await ics.listCalendars(key), [{ id: feedIdOf(LINK), name: "Club fixtures", access: "reader" }]);
+});
+
+// What a feed that fails says (quality pass, 2026-12-06): in words a bot passes on and a person acts on (the calendar
+// layer shows them as the calendar's problem), never fetch's own, and never "its link may have changed" for a publisher
+// whose server is having trouble.
+test("a feed that's down, refused, too big or unreachable says which, in words", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const answering = (answer) => ({ token: "feed", api: LINK, fetch: async () => (answer instanceof Error ? Promise.reject(answer) : answer()) });
+  await assert.rejects(ics.listCalendars(answering(() => new Response("", { status: 503 }))), {
+    message: "The calendar feed had a problem just now. Try again in a few minutes.", status: 503
+  });
+  await assert.rejects(ics.listCalendars(answering(() => new Response("", { status: 403 }))), {
+    message: "The calendar feed's link is no longer open to Mercbot (it answered 403): its publisher may have made it private, or changed it."
+  });
+  await assert.rejects(ics.listCalendars(answering(Object.assign(new Error("getaddrinfo ENOTFOUND club.example"), { code: "ENOTFOUND" }))), {
+    message: "The calendar feed couldn't be reached just now, so nothing was done. Say so plainly; it's worth trying again in a few minutes, not over and over now."
+  });
+  const tooBig = () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error("club.example sent more than 8 MB in one answer")) }), { status: 200 });
+  await assert.rejects(ics.listCalendars(answering(tooBig)), { message: "The calendar feed is over 8 MB, more than Mercbot reads of one: it can't be read here." });
+});
+
+test("the bots' read of a feed's day takes that day's all-day events in the person's zone, and a floating time as theirs", async () => {
+  const { key } = served(feed([
+    ["d4", ["DTSTART;VALUE=DATE:20301204", "DTEND;VALUE=DATE:20301205", "SUMMARY:Fourth"]],
+    ["d5", ["DTSTART;VALUE=DATE:20301205", "DTEND;VALUE=DATE:20301206", "SUMMARY:Fifth"]],
+    ["d6", ["DTSTART;VALUE=DATE:20301206", "DTEND;VALUE=DATE:20301207", "SUMMARY:Sixth"]],
+    ["f", ["DTSTART:20301205T090000", "DTEND:20301205T100000", "SUMMARY:Floating"]]
+  ]));
+  for (const [timeZone, offset] of [["Australia/Perth", "+08:00"], ["America/New_York", "-05:00"]]) {
+    const { events } = await ics.calendarEvents(key, { from: "2030-12-05T00:00", to: "2030-12-06T00:00", timeZone });
+    assert.deepEqual(events.map((event) => [event.title, event.start, event.end]), [
+      ["Fifth", "2030-12-05", "2030-12-06"],
+      ["Floating", `2030-12-05T09:00${offset}`, `2030-12-05T10:00${offset}`]
+    ], timeZone);
+  }
+});
+
+test("one of a feed's events is read by its id wherever it falls; a date of a repeating one far off says so", async (context) => {
+  hold(context);
+  const { key } = served(feed([
+    ["fair", ["DTSTART:20260601T090000Z", "DTEND:20260601T170000Z", "SUMMARY:Summer fair"]],
+    ["fete 2026@club.example", ["DTSTART:20261210T090000Z", "DTEND:20261210T120000Z", "SUMMARY:Fete"]],
+    ["old", ["DTSTART:20250105T180000Z", "DTEND:20250105T190000Z", "RRULE:FREQ=WEEKLY;COUNT=3", "SUMMARY:Old class"]]
+  ]));
+  const [calendar] = await ics.listCalendars(key);
+  const fair = await ics.getCalendarEvent(key, { eventId: `${calendar.id}#fair`, timeZone: "Europe/London" });
+  assert.deepEqual([fair.id, fair.title, fair.start, fair.end], [`${calendar.id}#fair`, "Summer fair", "2026-06-01T10:00+01:00", "2026-06-01T18:00+01:00"]);
+  // A UID that isn't a plain word comes in its id encoded, as the feed's read gave it, and reads back by it.
+  const { events } = await ics.calendarEvents(key, { from: "2026-12-10T00:00", to: "2026-12-11T00:00", timeZone: "UTC" });
+  assert.deepEqual(events.map((event) => event.id), [`${calendar.id}#fete%202026%40club.example`]);
+  assert.equal((await ics.getCalendarEvent(key, { eventId: events[0].id })).title, "Fete");
+  await assert.rejects(ics.getCalendarEvent(key, { eventId: `${calendar.id}#old` }), {
+    message: "That repeating event has no dates between a month ago and a year ahead: see it where the feed is published."
+  });
+  await assert.rejects(ics.getCalendarEvent(key, { eventId: `${calendar.id}#old#2025-01-12T18:00:00Z` }), {
+    message: "That isn't one of its dates between a month ago and a year ahead: list the event's dates, and use the ids they give."
+  });
+});
+
+test("a feed event with no start, or a start written wrongly, is left out, never the feed with it", async (context) => {
+  hold(context);
+  const { key } = served(feed([
+    ["final", ["DTSTART:20261207T140000Z", "DTEND:20261207T160000Z", "SUMMARY:Final"]],
+    ["nostart", ["SUMMARY:No start"]],
+    ["wrong", ["DTSTART:2026-12-08 two pm", "SUMMARY:Wrong start"]]
+  ]));
+  const [calendar] = await ics.listCalendars(key);
+  const changes = await ics.calendarChanges(key, { calendarId: calendar.id });
+  assert.deepEqual(changes.events.map((event) => [event.title, event.start]), [["Final", "2026-12-07T14:00:00.000Z"]]);
+  const { events } = await ics.calendarEvents(key, { from: "2026-12-05T00:00", to: "2026-12-12T00:00", timeZone: "UTC" });
+  assert.deepEqual(events.map((event) => event.title), ["Final"]);
+  await assert.rejects(ics.listCalendars(served("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nthis is not a line\r\nEND:VCALENDAR\r\n").key), {
+    message: "The calendar feed is written in a way Mercbot can't read: its publisher would fix it where it's published."
+  });
 });

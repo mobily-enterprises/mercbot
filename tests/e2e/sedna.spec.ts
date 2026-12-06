@@ -26,7 +26,7 @@ test("the owner enters Sedna's API credentials in Connect apps, then picks who t
     await page.keyboard.press("Control+Shift+m");
     const modal = page.locator(".mb-apps-modal");
     await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("Sedna");
-    await modal.getByRole("listbox").getByRole("button", { name: "Sedna", exact: true }).click();
+    await modal.getByRole("group", { name: "Search results" }).getByRole("button", { name: "Sedna", exact: true }).click();
     const head = modal.locator(".mb-detail__head");
     await expect(head.getByRole("heading", { level: 2 })).toContainText("Sedna");
     await head.getByRole("button", { name: "Add to this home", exact: true }).click();

@@ -331,9 +331,9 @@ test("a person without a display name is named by their email's first part where
   assert.deepEqual((await integrations.accountStatus(accountId, asPat)).account, listed, "one account reads as the list shows it");
   // Another home of Pat's (this file's database copy is its own, so it goes with it).
   const patsOtherHome = await separateHome(knex, pat);
-  await assert.rejects(integrations.accountStatus(accountId, memberOptions({ userId: pat, homeId: patsOtherHome })), /Account not found/u, "another home doesn't reach it");
+  await assert.rejects(integrations.accountStatus(accountId, memberOptions({ userId: pat, homeId: patsOtherHome })), /That account isn't in this home: it may have been removed, perhaps in another tab\./u, "another home doesn't reach it");
   await knex("workspaces").where({ id: patsOtherHome }).del();
-  await assert.rejects(integrations.accountStatus("not-an-id", asPat), /Account not found/u);
+  await assert.rejects(integrations.accountStatus("not-an-id", asPat), /That account isn't in this home: it may have been removed, perhaps in another tab\./u);
 
   // A chat of theirs (D-112): Pat sees Lee by that name among its people.
   const { id: chatId } = await seedChat(knex, { homeId, title: "Bins", people: [pat, lee], bots: [bot.id] });

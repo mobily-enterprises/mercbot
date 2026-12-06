@@ -778,11 +778,18 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
     const bots = start({ integrations, env: live() });
     const card = await botPosts("draft", { to: "Ana <ana@example.com>", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
-    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId)), { statusCode: 502, message: "It wasn't sent: Backend Error" });
-    assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending");
+    // Gmail's trouble answering a send leaves it unknown whether it went (connectedApps.js troubleAt): the card waits,
+    // marked to look in the mailbox before sending again.
+    await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId)), {
+      statusCode: 502,
+      code: "bots_draft_send_unsure",
+      message: "Google had a problem just now, so it isn't known whether this was done. Look in Google before trying again."
+    });
+    const waiting = (await knex("messages").where({ id: card.id }).first()).body;
+    assert.deepEqual([waiting.status, waiting.unsure], ["pending", true]);
     fail = false;
     const sent = await bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send", text: "1pm Tuesday?" }, as(userId));
-    assert.equal(sent.messages[0].body.status, "sent");
+    assert.deepEqual([sent.messages[0].body.status, sent.messages[0].body.unsure], ["sent", undefined]);
     const raw = Buffer.from(sends.at(-1).raw, "base64url").toString("utf8");
     assert.match(raw, /^To: ana@example\.com\r\n/u);
     assert.equal(Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString("utf8"), "1pm Tuesday?");

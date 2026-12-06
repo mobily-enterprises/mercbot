@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // A Vault item's shown values (D-263, MercbotVaultShown.vue): each row's Copy puts its value on the clipboard and says
 // Copied for 2 seconds, and a copy the browser wouldn't make says so in place, pointing at the value to select, never
@@ -49,6 +50,23 @@ describe("a Vault item's Copy", () => {
     await shown.setup.copy(shown.setup.rows[0]);
     expect(copied).toEqual(["4242424242424242"]);
     shown.unmount();
+  });
+
+  it("tells a screen reader which value it copied, in a status the page keeps for it", async () => {
+    // Copied's 2 seconds run on a held clock, so nothing outlives the test.
+    vi.useFakeTimers();
+    clipboard();
+    const statuses = (html) => [...html.matchAll(/<p[^>]*role="status"[^>]*>([\s\S]*?)<\/p>/gu)].map(([, inside]) => textOf(inside));
+    expect(statuses((await rendered(MercbotVaultShown, { item, values })).html)).toEqual([""]);
+    const { html } = await rendered(MercbotVaultShown, { item, values }, async (setup) => {
+      await setup.copy(setup.rows[0]);
+    });
+    expect(statuses(html)).toEqual(["Value copied"]);
+  });
+
+  it("marks the values shown, so the focus on one of their Copy buttons is found when they hide", async () => {
+    const { html } = await rendered(MercbotVaultShown, { item, values });
+    expect(html).toMatch(/^<div[^>]* data-vault-shown(="")?[\s>]/u);
   });
 
   it("says Copied for 2 seconds", async () => {

@@ -29,13 +29,17 @@ Every contact says where it comes from: **Google** or **Outlook** beside it in t
 - **New contacts:** on the Address books list, **Put new contacts here** on one linked address book, and new contacts made in the home's apps go there first.
 - **Removing** a linked contact removes it there too.
 
+A contact whose email in Google or Outlook isn't an address (a name typed in its place, say) comes in with its next one that is, or with none; a birthday that isn't a real day comes in empty. If the home won't take one of a book's contacts (an app's rule on saving), the book's row says so in red, and it's tried again every 15 minutes.
+
 An account connected before contacts could be changed from here needs signing in again in **Connect apps** first: until then it keeps reading, and a change made here is refused, saying why.
 
 ## Unlink an address book
 
 Switch it off. Nothing more comes from it, and its contacts stay in the home as the home's own.
 
-Only the person who linked an address book, or the home's owners and admins, can switch it off or choose it for new contacts. Anyone in the home can sync it.
+Only the person who linked an address book, or the home's owners and admins, can switch it off or choose it for new contacts. Anyone in the home can sync it. An address book someone else linked says **Linked by** and their name; if it isn't yours to change, its switch can't be used and the row says who can.
+
+If Google or Outlook stops answering for an account (it was signed out, say), its linked address books are still listed under that account's problem, with how their sync stands, so you can still see them and switch them off.
 
 ## Related pages
 

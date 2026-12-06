@@ -208,7 +208,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const { event, link, externalId } = await anEvent();
     stand.next = "That event was deleted";
     assert.deepEqual(await press("change_event", { id: String(event.id), ...MOVED }), {
-      result: { notify: "Google Calendar didn't take the change, so nothing changed: That event was deleted." },
+      result: { notify: "Google Calendar didn't take the change, so nothing changed: That event was deleted.", keepDialog: true },
       confirms: []
     });
     assert.equal(stand.calls.length, 1);
@@ -220,7 +220,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const { event, link, externalId } = await anEvent();
     stand.next = "waiting";
     assert.deepEqual(await press("change_event", { id: String(event.id), ...MOVED }), {
-      result: { notify: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it." },
+      result: { notify: "Google Calendar is waiting for your yes, so nothing has changed here yet: it shows here once it has it.", keepDialog: true },
       confirms: ["Shall I change \"Dentist\"?"]
     });
     assert.deepEqual(await eventNow(event.id), DENTIST);
@@ -253,7 +253,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const { event, link, externalId } = await anEvent();
     stand.next = "Not allowed";
     assert.deepEqual(await press("remove_event", { id: String(event.id) }), {
-      result: { notify: "Google Calendar didn't remove it, so it's still here: Not allowed." },
+      result: { notify: "Google Calendar didn't remove it, so it's still here: Not allowed.", keepDialog: true },
       confirms: []
     });
     assert.deepEqual(await eventNow(event.id), DENTIST);
@@ -264,7 +264,7 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     const { event, link, externalId } = await anEvent();
     stand.next = "waiting";
     assert.deepEqual(await press("remove_event", { id: String(event.id) }), {
-      result: { notify: "Google Calendar is waiting for your yes, so it's still here: it goes once it has been removed there." },
+      result: { notify: "Google Calendar is waiting for your yes, so it's still here: it goes once it has been removed there.", keepDialog: true },
       confirms: ["Shall I change \"Dentist\"?"]
     });
     assert.deepEqual(await eventNow(event.id), DENTIST);
@@ -616,7 +616,11 @@ test("an app on the old Calendar takes the new one: its calendars and its events
   const tables = await home.apps.registry.loadTables(home.options);
   const byKey = (key, record) => Object.fromEntries(tables.find((table) => table.key === key).fields.map((field) => [field.key, record[field.id] ?? null]));
   const after = await records(["events", "calendars", "calendar_events"]);
-  assert.deepEqual(after.events, before.events, "every event exactly as it was");
+  // Every event exactly as it was, with the new All day field (the update adds it) empty: no record is rewritten, and the
+  // calendar layer says all day as it next reads an event in (the quality pass, 6 Dec).
+  const allDay = tables.find((table) => table.key === "events").fields.find((field) => field.key === "all_day").id;
+  assert.deepEqual(after.events.map((event) => event[allDay] ?? null), before.events.map(() => null));
+  assert.deepEqual(after.events.map(({ [allDay]: _allDay, ...event }) => event), before.events, "every event exactly as it was");
   const calendars = after.calendars.map((record) => ({ id: String(record.id), ...byKey("calendars", record) }));
   assert.deepEqual(calendars.map((calendar) => [
     calendar.name, calendar.provider, calendar.account, calendar.external_id, calendar.cursor, calendar.page_cursor, Number(calendar.events_in ?? 0),

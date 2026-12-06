@@ -72,12 +72,18 @@ const columnName = (index) => {
   return name;
 };
 
-// The file's preview; only the latest read's answer shows, so a file given meanwhile never shows the one before.
+// The file's preview; only the latest read's answer shows, so a file given meanwhile never shows the one before. One
+// that can't be shown says why: the server's own sentence when it refused with one (a kind it has no preview for), else
+// plain words, never a failure the server kept to itself ("Internal server error."). When nothing answered or the server
+// failed on its side, Try again reads it again (`again`); a refusal stays as it is.
+const UNREACHABLE = "This file can't be shown right now.";
+const again = ref(false);
 let reading = 0;
 async function load() {
   const read = ++reading;
   preview.value = null;
   problem.value = "";
+  again.value = false;
   editProblem.value = "";
   loading.value = true;
   source.value = false;
@@ -86,10 +92,17 @@ async function load() {
     const response = await appFetch(serverUrl(previewUrl(props.botId, props.file.path, props.chatId)), { credentials: "include" });
     const body = response.ok ? await response.json() : await response.json().catch(() => ({}));
     if (read !== reading) return;
-    if (response.ok) preview.value = body;
-    else problem.value = body.error || "This file can't be shown.";
+    if (response.ok) {
+      preview.value = body;
+      return;
+    }
+    const failedThere = response.status >= 500;
+    problem.value = saidByServer({ status: response.status, code: body.code, message: body.error }, failedThere ? UNREACHABLE : "This file can't be shown.");
+    again.value = failedThere;
   } catch {
-    if (read === reading) problem.value = "This file can't be shown right now.";
+    if (read !== reading) return;
+    problem.value = UNREACHABLE;
+    again.value = true;
   } finally {
     if (read === reading) loading.value = false;
   }
@@ -122,6 +135,7 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
       <v-progress-circular v-if="loading" indeterminate size="32" width="3" />
       <div v-else-if="problem" class="mb-viewer__problem">
         <p>{{ problem }}</p>
+        <MercbotPill v-if="again" @click="load">Try again</MercbotPill>
         <MercbotPill v-if="download" tone="dark" :href="download" :download="file.name">Download {{ file.name }}</MercbotPill>
       </div>
       <img v-else-if="preview.kind === 'image'" class="mb-viewer__picture" :src="fileUrl(botId, file.path, { download: false, chat: chatId })" :alt="file.name">

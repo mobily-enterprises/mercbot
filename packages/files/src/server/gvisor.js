@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { programEnv } from "./programEnv.js";
 
 const run = promisify(execFile);
 
@@ -12,7 +13,9 @@ const run = promisify(execFile);
 // and the toolbox are, how runsc runs (as the sandbox user when there is one), a sandbox's OCI
 // spec and its folders, and running one to its end with its memory watched from outside, so that
 // it's gone however it ends. The command line (shell.js), the office apps (officeApps.js), the
-// computers' desktop and coding runs (@local/computer) are each made of these.
+// computers' desktop and coding runs (@local/computer) are each made of these. runsc, and what starts it (sudo, nice, a
+// window on a computer's screen), gets none of the server's secrets (programEnv.js); the sandbox's programs get its
+// spec's `env`.
 
 /**
  * Where scripts/install-tools.sh puts gVisor, the toolbox and the apps.
@@ -234,7 +237,7 @@ export function sandboxSpec({ runtimeEnv, args, cwd, env, limits, mounts = [], r
  * @param {{ id: string, state: string }} place
  */
 export async function sandboxMemory(env, { id, state }) {
-  const stats = await run(...runsc(env, ["--root", state, "events", "-stats", id]), { timeout: 10000 })
+  const stats = await run(...runsc(env, ["--root", state, "events", "-stats", id]), { env: programEnv(env), timeout: 10000 })
     .then((result) => JSON.parse(result.stdout))
     .catch(() => null);
   const used = stats?.data?.memory?.usage?.usage;
@@ -305,7 +308,7 @@ export function runCommand(env, { id, dir, state }, { flags = [], detach = false
  * @param {{ id: string, dir: string, state: string }} place
  */
 export async function removeSandbox(env, { id, dir, state }) {
-  await run(...runsc(env, ["--root", state, "delete", "-force", id]), { timeout: 30000 }).catch(() => {});
+  await run(...runsc(env, ["--root", state, "delete", "-force", id]), { env: programEnv(env), timeout: 30000 }).catch(() => {});
   await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 
@@ -339,12 +342,12 @@ export async function runSandboxed({ env, place, spec, flags = [], maxSeconds, m
   }
   const [command, args] = runCommand(env, place, { flags });
   const [program, ...programArgs] = (wrap || ((argv) => argv))(["nice", "-n", "10", command, ...args]);
-  const child = spawn(program, programArgs, { stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
+  const child = spawn(program, programArgs, { env: programEnv(env), stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
   let killed = null;
   const kill = async (reason) => {
     if (killed) return;
     killed = reason;
-    await run(...runsc(env, ["--root", place.state, "kill", place.id, "KILL"]), { timeout: 30000 }).catch(() => {});
+    await run(...runsc(env, ["--root", place.state, "kill", place.id, "KILL"]), { env: programEnv(env), timeout: 30000 }).catch(() => {});
     child.kill("SIGKILL");
   };
   child.stdin?.on("error", () => {});

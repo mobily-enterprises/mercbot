@@ -48,6 +48,18 @@ describe("Connect apps' long words", () => {
     expect(ruleFor(css, ".mb-apps-toast__text")).toContain("overflow-wrap: anywhere;");
   });
 
+  it("wraps an account's long address in its line, and in who uses it, rather than pushing the page sideways", () => {
+    const css = stylesOf("MercbotAppsModalDetail.css");
+    expect([ruleFor(css, ".mb-detail__account-text"), ruleFor(css, ".mb-detail__home")]).toEqual([
+      expect.stringContaining("overflow-wrap: anywhere;"),
+      expect.stringContaining("overflow-wrap: anywhere;")
+    ]);
+  });
+
+  it("wraps a Vault item's long website or username in its row, beside its buttons", () => {
+    expect(ruleFor(stylesOf("MercbotSettingsVault.vue"), ".mb-vault__row .mb-set-row__text")).toContain("overflow-wrap: anywhere;");
+  });
+
   it("wraps a long value in an app's information, inside its column", () => {
     const info = ruleFor(stylesOf("MercbotAppsModalDetail.css"), ".mb-detail__info");
     expect(info).toContain("grid-template-columns: 140px minmax(0, 1fr);");

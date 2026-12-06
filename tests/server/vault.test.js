@@ -14,8 +14,9 @@ const CARD = "4242 4242 4242 4242";
 const PHOTO = { data: Buffer.from("a photo of a business card"), type: "image/jpeg" };
 // The images kind of AI (D-72), which reads the photos.
 const IMAGES = Object.freeze({ AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" });
-const VAULT_UNAVAILABLE = "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs " +
-  "this copy sets MERCBOT_VAULT_KEY.";
+// Every kind it refuses is named: someone adding a secret reads that secrets aren't kept, not only passwords and cards.
+const VAULT_UNAVAILABLE = "The Vault isn't set up to keep passwords, cards and secrets on this server. Contact info can still be saved; " +
+  "whoever runs this copy sets MERCBOT_VAULT_KEY.";
 
 test("an item is refused for the same reasons wherever it's checked", () => {
   const contactEmpty = { message: "Add at least a name, an address, an email or a phone number.", code: "account_vault_contact_empty" };
@@ -54,7 +55,7 @@ test("saving an item seals its secrets exactly as given, and keeps contact info 
   assert.equal(contact.label.length, 120, "a label fits its column");
   assert.deepEqual(Object.keys(contact.data), VAULT_FIELDS.contact);
 
-  for (const kind of ["login", "card"]) {
+  for (const kind of ["login", "card", "secret"]) {
     assert.throws(() => vaultEntry({ kind, data: {} }, null), {
       statusCode: 503,
       code: "account_vault_unavailable",

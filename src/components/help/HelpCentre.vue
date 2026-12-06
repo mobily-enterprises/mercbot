@@ -58,23 +58,28 @@ const outline = computed(() => tokens.value.flatMap((token, at) => (token.type =
 const titleBefore = document.title;
 onBeforeUnmount(() => { document.title = titleBefore; });
 // A page's text that can't be read (the connection dropped, a new release replaced the files) says so, with Try again.
+// While it's read, the page shows its text's shape under its title, never the page before's text.
 const pageFailed = ref(false);
+const reading = ref(false);
 async function readPage() {
   const opened = slug.value;
   plain.value = false;
   pageFailed.value = false;
+  reading.value = true;
+  raw.value = "";
   let text = "";
   try {
     text = page.value ? await source(page.value.slug)() : "";
   } catch {
     if (opened === slug.value) {
-      raw.value = "";
+      reading.value = false;
       pageFailed.value = true;
     }
     return;
   }
   // A page left before its text came is no longer shown: the one opened since has its own.
   if (opened !== slug.value) return;
+  reading.value = false;
   raw.value = text;
   document.title = page.value ? `${page.value.title} · Mercbot help` : "Mercbot help";
   await nextTick();
@@ -225,6 +230,7 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
             This help page couldn't load. Check the connection and try again.
             <template #append><v-btn variant="text" size="small" @click="readPage">Try again</v-btn></template>
           </v-alert>
+          <v-skeleton-loader v-else-if="reading" type="paragraph@3" class="mb-help__loading" aria-busy="true" aria-label="Loading the page" />
           <pre v-else-if="plain" class="mb-help__plain">{{ raw }}</pre>
           <!-- eslint-disable-next-line vue/no-v-html -- the help centre's own Markdown, rendered without HTML -->
           <article v-else class="mb-help__article" @click="follow" v-html="html" />
@@ -410,6 +416,10 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 24px;
+}
+
+.mb-help__loading {
+  background: transparent;
 }
 
 .mb-help__plain {

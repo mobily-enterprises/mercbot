@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { REFUSED } from "./openApps.js";
+import { programEnv } from "./programEnv.js";
 
 // Starting the helper programs of a bot's computer (computerManager.js): Xvfb and x11vnc, each waited on until it's ready,
 // and the windows opened on its screen.
@@ -62,7 +63,8 @@ export function startProcess(name, command, args, { env, ready, timeoutMs = 8000
  * said, which may name the server's own folders.
  */
 export function openOnScreen(computer, [program, ...args]) {
-  const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"] });
+  // A window names its display itself (xtermCommand); it gets none of the server's secrets (programEnv.js).
+  const child = spawn(program, args, { env: programEnv(process.env), stdio: ["ignore", "pipe", "pipe"] });
   computer.opened = [...(computer.opened || []).filter((open) => open.exitCode === null), child];
   let said = "";
   child.stderr.on("data", (chunk) => (said = `${said}${chunk}`.slice(-2000)));

@@ -24,7 +24,7 @@ const refused = (statusCode, message, code) => (error) => {
   return true;
 };
 const NOT_FOUND = refused(404, "There is no webhook at this address.", "apps_webhook_missing");
-const BUSY = refused(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+const BUSY = refused(429, "This webhook takes at most 60 calls a minute and 2,000 a day: send this call again later.", "apps_webhook_busy");
 // A rule of the pushes table that refuses a call whose body says "spam".
 const NO_SPAM = 'async function main({ record }) { return String(record.body || "").includes("spam") ? { refuse: "No spam here." } : {} }';
 

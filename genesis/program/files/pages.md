@@ -53,7 +53,8 @@ and the files routes call it.
 - **Shown sealed** (`frame`, `serve`): the viewer gets `/api/pages/<token>/<name>.html`, where the token
   is the home, bot and path, good for 12 hours, signed with an HMAC under a key derived from
   `AUTH_LOCAL_SESSION_SECRET` (on a development or test server without it, the secret JSKIT's sign-in keeps in its store folder), so every server checks it (D-15). The address answers only the page and
-  the files of its folder (`partOf`); anything else is the same 404. The page gets Mercbot's shell first
+  the files of its folder (`partOf`); anything else is the same 404. One client address takes 600 requests a minute
+  there (route `rateLimit`, each server its own count), then 429. The page gets Mercbot's shell first
   (its look, `page-shell/shell.css`, and the helper, `page-shell/helper.js`), with each checklist item
   numbered (`data-tick`) and each link card's domain. `pageHeaders` (`pageHeaders.js`) seals it: a policy allowing only
   `'self'` files and inline styles and scripts, `connect-src`, `form-action`, frames, workers, objects
@@ -84,7 +85,9 @@ and the files routes call it.
   `/api`, the long base64url part after a `pages/` folder, with its seal).
 - **Moved or deleted** through the file routes, the bot's `move_file` or the Library's Delete, a page's
   versions follow it, or go (`pathChanged`, or `pathsChanged` for a folder's pages at once: one read, one patch and one delete of
-  `page_versions` however many; in the home's own context), so a later page at the same path has none; then whatever
+  `page_versions` however many; in the home's own context), so a later page at the same path has none. A page moved
+  into a bot's folder, by a plain move in that bot's place or Move to…, is that bot's (`toBotId`), its versions with it,
+  so another bot's own page at that path never lists or restores them; then whatever
   else follows pages (`follow`, the home's website D-84 among them) is told once per move, with
   `{ homeId, botId, toBotId, moves: [{ from, to }] }`.
 - **Standalone copy** (`standalone`, keep_page_copy and the viewer's download): the page with its shell

@@ -323,9 +323,9 @@ test("every sandbox sees the store read-only at the same path, its programs star
 test("a computer's sandbox sees the store too, on the toolbox made from it", async (context) => {
   const { dir, env, store } = place(context);
   // runsc's stand-in keeps the sandbox's spec when it's run. The sandbox's folders, and those of earlier servers it
-  // sweeps, are in the test's own folder.
+  // sweeps, are in the test's own folder. runsc gets the server's PATH, here the store's, so cp is the system's own.
   program(env.MERCBOT_RUNSC, `while [ "$#" -gt 0 ]; do
-  if [ "$1" = --bundle ]; then cp "$2/config.json" "${dir}/spec.json"; fi
+  if [ "$1" = --bundle ]; then command -p cp "$2/config.json" "${dir}/spec.json"; fi
   shift
 done`);
   const tmpdir = process.env.TMPDIR;

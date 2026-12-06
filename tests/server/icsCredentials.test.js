@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { cappedFetch } from "../../packages/integrations/src/server/davCredentials.js";
 import { createIcsCredentials } from "../../packages/integrations/src/server/icsCredentials.js";
 
 // Connecting a calendar feed (D-260): its link is read once before it's kept, following up to 3 https redirects (a
@@ -59,4 +60,34 @@ test("a feed whose link redirects a fourth time is refused in words", async () =
     message: "The calendar's link sends Mercbot on more than 3 times: check the link where it's published."
   });
   assert.deepEqual(servers.asked, [hop(0), hop(1), hop(2), hop(3)]);
+});
+
+/** A feed answered through the real cap (cappedFetch, 8 MB), its body `body`. */
+const capped = (body) => {
+  const kind = createIcsCredentials({ fetch: cappedFetch(async () => new Response(body)) });
+  return kind.check({ values: kind.normalize({ link: "https://cal.example/club.ics" }), access: {} });
+};
+
+test("a feed past the 8 MB Mercbot reads is refused in words, not a failure of the server", async () => {
+  await assert.rejects(capped(`${CALENDAR}${"x".repeat(8 * 1024 * 1024)}`), {
+    statusCode: 400,
+    code: "integrations_feed_too_big",
+    message: "cal.example's calendar is bigger than the 8 MB Mercbot reads, so it can't be connected: link a smaller calendar, such as one of its calendars rather than all of them.",
+    params: { host: "cal.example", most: 8 }
+  });
+});
+
+test("a feed that stops answering partway is refused in words, saying to try again", async () => {
+  const stopping = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("BEGIN:VCALENDAR\r\n"));
+      controller.error(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+    }
+  });
+  await assert.rejects(capped(stopping), {
+    statusCode: 400,
+    code: "integrations_feed_unreadable",
+    message: "cal.example stopped sending the calendar partway: try again in a few minutes.",
+    params: { host: "cal.example" }
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PLACE_ALERT, rendered } from "./ssrRendered.js";
+import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
 // Connect apps while its list is on its way: the loading state shows, never the sentences of an empty list, which are
 // only for a home whose answer really is empty.
@@ -36,6 +36,29 @@ describe("Connect apps while its list loads", () => {
     expect(html).toContain("Your apps and skills");
     expect(html).toContain("mb-apps-modal__skeleton");
     expect(emptySentences(html)).toEqual([]);
+  });
+
+  it("names the way to Your apps and skills while the list loads, and with how many are connected once it's in", async () => {
+    const summary = (html) => / aria-label="([^"]*)"/u.exec(/<button[^>]*class="mb-apps-modal__summary"[^>]*>/u.exec(html)?.[0] || "")?.[1];
+    list.answer = new Promise(() => {});
+    expect(summary((await modal({})).html)).toBe("Your apps and skills");
+    list.answer = Promise.resolve({ plugins: [], skills: [] });
+    expect(summary((await modal({}, listRead)).html)).toBe("Your apps and skills: 0 connected");
+  });
+
+  it("lists what a search finds as a group named Search results, of buttons, never a list box of options", async () => {
+    const gmail = { id: "gmail", name: "Gmail", description: "Read and send mail.", category: "Communication", skills: [], accounts: [] };
+    list.answer = Promise.resolve({ plugins: [gmail], skills: [] });
+    const { html } = await modal({}, async (setup) => {
+      await listRead(setup);
+      setup.query = "mail";
+    });
+    const group = /<div[^>]*class="mb-apps-modal__results"[^>]*>([\s\S]*)/u.exec(html);
+    expect([/ role="([^"]*)"/u.exec(group?.[0] || "")?.[1], / aria-label="([^"]*)"/u.exec(group?.[0] || "")?.[1]]).toEqual(["group", "Search results"]);
+    // Its buttons, up to the field's end (the group closes inside the search field's box).
+    const inside = group[1].split("mb-apps-modal__templates")[0];
+    expect([...inside.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, words]) => textOf(words))).toEqual(["Gmail"]);
+    expect([html.includes('role="listbox"'), html.includes('role="option"')]).toEqual([false, false]);
   });
 
   it("shows the loading state on the catalogue, with no empty section", async () => {

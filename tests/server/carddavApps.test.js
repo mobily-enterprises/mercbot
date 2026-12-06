@@ -114,7 +114,7 @@ test("a birthday written without leading zeros is kept, as the day it is", async
 test("a server's passing failure reading from a token is a failure, not a forgotten token: nothing is read again whole", async () => {
   const { key, server } = account();
   server.state.failToken = "tok-9";
-  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), { message: "The CardDAV server answered 500 reading the changes." });
+  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK, syncToken: "tok-9" }), { message: "The CardDAV server had a problem just now. Try again in a few minutes.", status: 500 });
 });
 
 // A contact added with no address book named goes in the account's main one (its first), as Google's My Contacts; the
@@ -137,4 +137,38 @@ test("an address book's first page asks the server as often for 40 contacts as f
   };
   assert.deepEqual(await asked(2), [2, ["REPORT", "REPORT"]]);
   assert.deepEqual(await asked(40), [40, ["REPORT", "REPORT"]]);
+});
+
+// What a CardDAV server's failures say (quality pass, 2026-12-06), as CalDAV's do (caldavApps.test.js): never tsdav's or
+// fetch's own words, and a failed read never answers as an empty address book.
+test("a CardDAV server that turns the password down or has a problem says so; a failed search is never \"nobody found\"", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const { key, server } = account();
+  server.put("/cal/pat/contacts/kim.vcf", KIM);
+  server.state.fail = { status: 401 };
+  const turnedDown = "The CardDAV server turned down this account's password, so nothing was done: it may have been changed or withdrawn. " +
+    "Its details are entered again in Connect apps.";
+  await assert.rejects(carddav.addressBooks(key), { message: turnedDown });
+  await assert.rejects(carddav.updateContact(key, { contactId: `${BOOK}kim.vcf`, changes: { role: "Director" } }), { message: turnedDown });
+  const trouble = { message: "The CardDAV server had a problem just now. Try again in a few minutes.", status: 500 };
+  server.state.fail = { report: "addressbook-query", status: 500 };
+  await assert.rejects(carddav.findContacts(key, "Kim"), trouble);
+  server.state.fail = { report: "addressbook-multiget", status: 500 };
+  await assert.rejects(carddav.contactChanges(key, { bookId: BOOK }), trouble);
+  server.state.fail = { method: "DELETE", status: 403 };
+  await assert.rejects(carddav.deleteContact(key, { contactId: `${BOOK}kim.vcf` }), {
+    message: "The CardDAV server doesn't let this account change that (it may be shared with it to read only), so nothing was changed."
+  });
+  // A search that worked and found nobody is an empty list; a contact gone is said.
+  server.state.fail = null;
+  assert.deepEqual(await carddav.findContacts(key, "Nobody"), []);
+  await assert.rejects(carddav.updateContact(key, { contactId: `${BOOK}gone.vcf`, changes: { role: "Director" } }), {
+    message: "That contact isn't in the address book any more."
+  });
+  server.state.fail = { method: "PUT", error: new DOMException("The operation was aborted due to timeout", "TimeoutError") };
+  await assert.rejects(carddav.createContact(key, { bookId: BOOK, changes: { name: "Bea" } }), {
+    message: "The CardDAV server didn't answer in time, so it isn't known whether this was done. Read it again, or look in the contacts " +
+      "app, before trying it again: trying again could do it twice.",
+    unsure: true
+  });
 });

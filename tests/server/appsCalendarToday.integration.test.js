@@ -55,6 +55,39 @@ test("Calendar's Today shows 40 events, each with its calendar, in the statement
   assert.equal(manySent, fewSent, `40 events took ${manySent} statements, 3 took ${fewSent}`);
 });
 
+// The quality pass (6 Dec): a linked all-day event is kept at midday UTC on its day (calendarSync.js), which is already
+// the next day in a home east of UTC+12, as Auckland is in summer (UTC+13): Today showed the day before's all-day events
+// and none of its own. An all-day event is on Today on its own day, whatever the home's time zone; a timed one at its
+// moment there.
+test("Calendar's Today in Auckland shows today's all-day event and not yesterday's, beside a timed one", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "calendar-today-all-day" });
+  const ctx = await asOwner(home);
+  const { gate, apps, runtime, homeZone } = home.apps;
+  const { app, errors } = await home.apps.installTemplate(ctx, "calendar");
+  assert.deepEqual(errors, []);
+  await apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  await homeZone.chooseZone(ctx.actor, "Pacific/Auckland", home.options);
+  // 13:30 on 15 January 2030 in Auckland (UTC+13).
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2030-01-15T00:30:00.000Z") });
+  const asLayer = { ...ctx, layer: true };
+  const family = await gate.create(asLayer, "calendars", { name: "Family", provider: "Google", account: "pat@example.com", external_id: "family@group", colour: "#9fe1e7" });
+  const made = await gate.createMany(ctx, "events", [
+    { title: "Yesterday's school holiday", starts: "2030-01-14T12:00:00.000Z", ends: "2030-01-14T12:00:00.000Z", status: "Confirmed" },
+    { title: "Swim gala", starts: "2030-01-15T12:00:00.000Z", ends: "2030-01-15T12:00:00.000Z", status: "Confirmed" },
+    // 09:00 on the 15th in Auckland.
+    { title: "Dentist", starts: "2030-01-14T20:00:00.000Z", ends: "2030-01-14T20:30:00.000Z", status: "Confirmed" }
+  ]);
+  await gate.createMany(asLayer, "calendar_events", [
+    { event: made[0].id, calendar: family.id, external_id: "g-holiday", all_day: true, day: "2030-01-14" },
+    { event: made[1].id, calendar: family.id, external_id: "g-gala", all_day: true, day: "2030-01-15" },
+    { event: made[2].id, calendar: family.id, external_id: "g-dentist" }
+  ]);
+
+  const { records } = await runtime.query(ctx, { slug: app.slug, screen: "day", query: "events_shown" });
+  assert.deepEqual(records.map((row) => [row.title, row.all_day]), [["Swim gala", true], ["Dentist", false]]);
+});
+
 // Q3 of the templates review (5 Dec): an event's place could be set when it was added, never changed after. Change takes
 // it now: the place is the home's own (a link to its places), set here once the change went through, never sent to a
 // calendar; Change without a place takes it away.

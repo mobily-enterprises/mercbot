@@ -177,6 +177,16 @@
           "type": "longtext"
         }
       ]
+    },
+    {
+      "key": "events",
+      "fields": [
+        {
+          "key": "all_day",
+          "type": "yesno",
+          "label": "All day"
+        }
+      ]
     }
   ],
   "scripts": [
@@ -184,7 +194,7 @@
       "key": "change_event",
       "kind": "action",
       "summary": "Changes an event: a linked one in its Google, Outlook or CalDAV calendar first.",
-      "code": "// A change to an event from its Change dialog (D-214, D-246), through the home's calendar layer: a linked event changes\n// in its Google, Outlook or CalDAV calendar first, and here only once that calendar took it; when it refuses, or waits for\n// the person's yes, nothing changes here and they're told why. Its place is the home's own, never sent to a calendar:\n// set here once the change went through.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const values = { title: input.title, starts: input.starts, ends: input.ends, notes: input.notes };\n  const answer = await calendars.change(id, values);\n  if (answer.changed && input.place !== undefined) await records.update(\"events\", id, { place: input.place ? String(input.place) : null });\n  return { notify: answer.notify };\n}\n",
+      "code": "// A change to an event from its Change dialog (D-214, D-246), through the home's calendar layer: a linked event changes\n// in its Google, Outlook or CalDAV calendar first, and here only once that calendar took it; when it refuses, or waits for\n// the person's yes, nothing changes here and they're told why. Its place is the home's own, never sent to a calendar:\n// set here once the change went through.\nasync function main(input) {\n  const id = String(input.id || \"\");\n  const values = { title: input.title, starts: input.starts, ends: input.ends, notes: input.notes };\n  const answer = await calendars.change(id, values);\n  if (answer.changed && input.place !== undefined) await records.update(\"events\", id, { place: input.place ? String(input.place) : null });\n  // Refused, or waiting for its person's yes: the dialog stays open with what was typed.\n  return { notify: answer.notify, ...(answer.changed ? {} : { keepDialog: true }) };\n}\n",
       "tests": [
         {
           "name": "a change the layer made says so",
@@ -205,7 +215,7 @@
           }
         },
         {
-          "name": "a change a calendar refused says why",
+          "name": "a change a calendar refused says why, and keeps its dialog open",
           "input": {
             "id": "1",
             "title": "Dentist at 4",
@@ -218,7 +228,8 @@
             }
           },
           "expect": {
-            "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed."
+            "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed.",
+            "keepDialog": true
           }
         },
         {
@@ -269,7 +280,7 @@
       "key": "remove_event",
       "kind": "action",
       "summary": "Removes an event: a linked one in its Google, Outlook or CalDAV calendar first.",
-      "code": "// Removing an event (D-214, D-246), through the home's calendar layer: a linked one is deleted in its Google or Outlook\n// calendar first, and cancelled here only once it was; when it refuses, or waits for the person's yes, it stays and\n// they're told why. Removed, the month shows again.\nasync function main(input) {\n  const answer = await calendars.remove(String(input.id || \"\"));\n  return answer.removed ? { notify: answer.notify, go: { screen: \"month\" } } : { notify: answer.notify };\n}\n",
+      "code": "// Removing an event (D-214, D-246), through the home's calendar layer: a linked one is deleted in its Google or Outlook\n// calendar first, and cancelled here only once it was; when it refuses, or waits for the person's yes, it stays and\n// they're told why. Removed, the month shows again.\nasync function main(input) {\n  const answer = await calendars.remove(String(input.id || \"\"));\n  return answer.removed ? { notify: answer.notify, go: { screen: \"month\" } } : { notify: answer.notify, keepDialog: true };\n}\n",
       "tests": [
         {
           "name": "removed, it goes back to the month",
@@ -290,7 +301,7 @@
           }
         },
         {
-          "name": "refused, it stays",
+          "name": "refused, it stays, its dialog open",
           "input": {
             "id": "1"
           },
@@ -300,7 +311,8 @@
             }
           },
           "expect": {
-            "notify": "Google Calendar didn't remove it, so it's still here: Not allowed."
+            "notify": "Google Calendar didn't remove it, so it's still here: Not allowed.",
+            "keepDialog": true
           }
         }
       ],
@@ -318,7 +330,7 @@
       "key": "events_shown",
       "kind": "source",
       "summary": "Today's events with the calendar each is in, by name and colour.",
-      "code": "// Today's events with the calendar each is in (D-246): its name, and its colour as the named colour nearest to it, so\n// Today shows Family's events in Family's teal and Work's in Work's red. Read a hundred at a time, never cut short.\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values`, 100 values a read.\nasync function whereIn(table, field, values) {\n  const found = [];\n  for (let start = 0; start < values.length; start += 100) {\n    found.push(...await everyRecord(table, { where: \"=\" + field + \" in params.values\", params: { values: values.slice(start, start + 100) } }));\n  }\n  return found;\n}\n\n// A colour (\"#9fe1e7\") as the named colour nearest its hue: the names a list row's colour takes.\nfunction colourName(hex) {\n  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || \"\"));\n  if (!match) return \"\";\n  const [r, g, b] = [0, 2, 4].map((at) => parseInt(match[1].slice(at, at + 2), 16) / 255);\n  const max = Math.max(r, g, b);\n  const min = Math.min(r, g, b);\n  if (max - min < 0.12) return \"grey\";\n  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240;\n  const bands = [[15, \"red\"], [40, \"orange\"], [50, \"amber\"], [65, \"yellow\"], [160, \"green\"], [195, \"teal\"], [240, \"blue\"], [260, \"indigo\"], [300, \"purple\"], [345, \"pink\"], [360, \"red\"]];\n  return bands.find(([end]) => hue < end)[1];\n}\n\n// A day (\"2030-03-04\") moved by `n` days.\nfunction addDay(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main() {\n  // The days around today in UTC, then those on the home's today, whatever its time zone.\n  const day = today();\n  const around = { from: addDay(day, -1) + \"T00:00:00.000Z\", to: addDay(day, 2) + \"T00:00:00.000Z\" };\n  const where = \"=starts >= params.from && starts < params.to && status != \\\"Cancelled\\\"\";\n  const events = (await everyRecord(\"events\", { where, params: around, sort: \"starts\" })).filter((event) => homeDay(event.starts) === day);\n  const links = await whereIn(\"calendar_events\", \"event\", events.map((event) => String(event.id)));\n  const linkOf = new Map(links.map((link) => [String(link.event), link]));\n  const calendarIds = [...new Set(links.map((link) => String(link.calendar || \"\")).filter(Boolean))];\n  const calendars = new Map((await whereIn(\"calendars\", \"id\", calendarIds)).map((calendar) => [String(calendar.id), calendar]));\n  return events.map((event) => {\n    const link = linkOf.get(String(event.id));\n    const calendar = link ? calendars.get(String(link.calendar || \"\")) : null;\n    return {\n      ...event,\n      all_day: Boolean(link && link.all_day),\n      calendar: calendar ? calendar.name : \"\",\n      colour: calendar ? colourName(calendar.colour) : \"\"\n    };\n  });\n}\n",
+      "code": "// Today's events with the calendar each is in (D-246): its name, and its colour as the named colour nearest to it, so\n// Today shows Family's events in Family's teal and Work's in Work's red. Read a hundred at a time, never cut short.\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records of a table whose `field` is one of `values`, 100 values a read.\nasync function whereIn(table, field, values) {\n  const found = [];\n  for (let start = 0; start < values.length; start += 100) {\n    found.push(...await everyRecord(table, { where: \"=\" + field + \" in params.values\", params: { values: values.slice(start, start + 100) } }));\n  }\n  return found;\n}\n\n// A colour (\"#9fe1e7\") as the named colour nearest its hue: the names a list row's colour takes.\nfunction colourName(hex) {\n  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex || \"\"));\n  if (!match) return \"\";\n  const [r, g, b] = [0, 2, 4].map((at) => parseInt(match[1].slice(at, at + 2), 16) / 255);\n  const max = Math.max(r, g, b);\n  const min = Math.min(r, g, b);\n  if (max - min < 0.12) return \"grey\";\n  const hue = max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240;\n  const bands = [[15, \"red\"], [40, \"orange\"], [50, \"amber\"], [65, \"yellow\"], [160, \"green\"], [195, \"teal\"], [240, \"blue\"], [260, \"indigo\"], [300, \"purple\"], [345, \"pink\"], [360, \"red\"]];\n  return bands.find(([end]) => hue < end)[1];\n}\n\n// A day (\"2030-03-04\") moved by `n` days.\nfunction addDay(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\nasync function main() {\n  // The days around today in UTC, then those on the home's today, whatever its time zone: a timed event by its moment\n  // there, an all-day one by its own day (kept at midday UTC, which east of UTC+12 is already the next day), first.\n  const day = today();\n  const around = { from: addDay(day, -1) + \"T00:00:00.000Z\", to: addDay(day, 2) + \"T00:00:00.000Z\" };\n  const where = \"=starts >= params.from && starts < params.to && status != \\\"Cancelled\\\"\";\n  const near = (await everyRecord(\"events\", { where, params: around, sort: \"starts\" }))\n    .filter((event) => homeDay(event.starts) === day || String(event.starts).slice(0, 10) === day);\n  const links = await whereIn(\"calendar_events\", \"event\", near.map((event) => String(event.id)));\n  const linkOf = new Map(links.map((link) => [String(link.event), link]));\n  // All day as the event says (the layer writes it), or as its link says for one synced before events said so.\n  const allDay = (event) => event.all_day === true || Boolean(linkOf.get(String(event.id)) && linkOf.get(String(event.id)).all_day);\n  const onDay = (event) => (allDay(event)\n    ? String((linkOf.get(String(event.id)) || {}).day || event.starts).slice(0, 10) === day\n    : homeDay(event.starts) === day);\n  const events = [...near.filter((event) => allDay(event) && onDay(event)), ...near.filter((event) => !allDay(event) && onDay(event))];\n  const calendarIds = [...new Set(events.map((event) => String((linkOf.get(String(event.id)) || {}).calendar || \"\")).filter(Boolean))];\n  const calendars = new Map((await whereIn(\"calendars\", \"id\", calendarIds)).map((calendar) => [String(calendar.id), calendar]));\n  return events.map((event) => {\n    const link = linkOf.get(String(event.id));\n    const calendar = link ? calendars.get(String(link.calendar || \"\")) : null;\n    return {\n      ...event,\n      all_day: allDay(event),\n      calendar: calendar ? calendar.name : \"\",\n      colour: calendar ? colourName(calendar.colour) : \"\"\n    };\n  });\n}",
       "tests": [
         {
           "name": "today's events, each with its calendar's name and colour",
@@ -388,6 +400,144 @@
               "all_day": false,
               "calendar": "Family",
               "colour": "teal"
+            }
+          ]
+        },
+        {
+          "name": "an all-day event shows first, on its own day, and the day before's not at all",
+          "today": "2030-03-04",
+          "input": {},
+          "records": {
+            "events": [
+              {
+                "title": "Swim",
+                "starts": "2030-03-04T09:00:00.000Z",
+                "ends": "2030-03-04T09:30:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              },
+              {
+                "title": "School trip",
+                "starts": "2030-03-04T12:00:00.000Z",
+                "ends": "2030-03-04T12:00:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              },
+              {
+                "title": "Holiday",
+                "starts": "2030-03-03T12:00:00.000Z",
+                "ends": "2030-03-03T12:00:00.000Z",
+                "status": "Confirmed",
+                "notes": ""
+              }
+            ],
+            "calendar_events": [
+              {
+                "event": "2",
+                "calendar": "1",
+                "external_id": "g-2",
+                "all_day": true,
+                "day": "2030-03-04"
+              },
+              {
+                "event": "3",
+                "calendar": "1",
+                "external_id": "g-3",
+                "all_day": true,
+                "day": "2030-03-03"
+              }
+            ],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "colour": "#9fe1e7"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "title": "School trip",
+              "starts": "2030-03-04T12:00:00.000Z",
+              "ends": "2030-03-04T12:00:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "2",
+              "all_day": true,
+              "calendar": "Family",
+              "colour": "teal"
+            },
+            {
+              "title": "Swim",
+              "starts": "2030-03-04T09:00:00.000Z",
+              "ends": "2030-03-04T09:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "id": "1",
+              "all_day": false,
+              "calendar": "",
+              "colour": ""
+            }
+          ]
+        },
+        {
+          "name": "an event the layer marked all day is on its own day, first, with or without its link",
+          "today": "2030-03-04",
+          "input": {},
+          "records": {
+            "events": [
+              {
+                "title": "Swim",
+                "starts": "2030-03-04T09:00:00.000Z",
+                "ends": "2030-03-04T09:30:00.000Z",
+                "status": "Confirmed",
+                "notes": "",
+                "all_day": false
+              },
+              {
+                "title": "Sports day",
+                "starts": "2030-03-04T12:00:00.000Z",
+                "ends": "2030-03-04T12:00:00.000Z",
+                "status": "Confirmed",
+                "notes": "",
+                "all_day": true
+              }
+            ],
+            "calendar_events": [],
+            "calendars": [
+              {
+                "name": "Family",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "family@group",
+                "colour": "#9fe1e7"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "title": "Sports day",
+              "starts": "2030-03-04T12:00:00.000Z",
+              "ends": "2030-03-04T12:00:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "all_day": true,
+              "id": "2",
+              "calendar": "",
+              "colour": ""
+            },
+            {
+              "title": "Swim",
+              "starts": "2030-03-04T09:00:00.000Z",
+              "ends": "2030-03-04T09:30:00.000Z",
+              "status": "Confirmed",
+              "notes": "",
+              "all_day": false,
+              "id": "1",
+              "calendar": "",
+              "colour": ""
             }
           ]
         }
@@ -590,6 +740,13 @@
           "starts"
         ],
         "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) == 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) < 0 ? formatDate(starts, \"d MMM yyyy\") : \"In \" + string(daysBetween(today(), starts)) + \" days\""
+      },
+      "event_day": {
+        "params": [
+          "all_day",
+          "starts"
+        ],
+        "formula": "=all_day ? starts.split(\"T\")[0] : starts"
       }
     },
     "screens": {
@@ -654,7 +811,7 @@
             "type": "notice",
             "tone": "primary",
             "title": "Bring in your calendars",
-            "text": "Link your Google or Outlook calendars, and their events show here, kept in step both ways.",
+            "text": "Link your Google, Outlook or CalDAV calendars, or a calendar feed, and their events show here. Google, Outlook and CalDAV events change both ways; a feed's are read-only.",
             "showIf": "=size(data.linked) == 0"
           },
           {
@@ -662,6 +819,26 @@
             "label": "Link calendars",
             "icon": "calendar",
             "showIf": "=size(data.linked) == 0",
+            "do": [
+              {
+                "go": {
+                  "screen": "calendars"
+                }
+              }
+            ]
+          },
+          {
+            "type": "notice",
+            "tone": "warning",
+            "title": "=size(data.troubled) > 0 ? data.troubled[0].name + \" isn't syncing\" : \"\"",
+            "text": "=size(data.troubled) > 0 ? data.troubled[0].problem : \"\"",
+            "showIf": "=size(data.troubled) > 0"
+          },
+          {
+            "type": "button",
+            "label": "See your calendars",
+            "icon": "calendar",
+            "showIf": "=size(data.troubled) > 0",
             "do": [
               {
                 "go": {
@@ -697,6 +874,12 @@
             "from": "calendars",
             "where": "=provider != \"This app\"",
             "groupBy": "provider"
+          },
+          "troubled": {
+            "from": "calendars",
+            "where": "=provider != \"This app\" && problem != \"\"",
+            "sort": "name",
+            "limit": 1
           }
         }
       },
@@ -710,8 +893,8 @@
             "sort": "starts",
             "name": "event",
             "title": "=row.title",
-            "supporting": "=formatDate(row.starts, \"d MMM, HH:mm\")",
-            "groupBy": "=day_group(row.starts)",
+            "supporting": "=row.all_day ? formatDate(event_day(row.all_day, row.starts), \"d MMM\") + \" · All day\" : formatDate(row.starts, \"d MMM, HH:mm\")",
+            "groupBy": "=day_group(event_day(row.all_day, row.starts))",
             "open": "event",
             "preset": {
               "starts": "=now()",
@@ -805,7 +988,8 @@
                   {
                     "openDialog": "change"
                   }
-                ]
+                ],
+                "showIf": "=!(size(data.calendar) > 0 && data.calendar[0].provider == \"Calendar feed\")"
               },
               {
                 "label": "Remove",
@@ -814,7 +998,8 @@
                   {
                     "openDialog": "remove"
                   }
-                ]
+                ],
+                "showIf": "=!(size(data.calendar) > 0 && data.calendar[0].provider == \"Calendar feed\")"
               }
             ],
             "edit": false
@@ -953,7 +1138,11 @@
             "expect": {
               "shows": [
                 "Bring in your calendars",
-                "Link calendars"
+                "Link calendars",
+                "Link your Google, Outlook or CalDAV calendars, or a calendar feed"
+              ],
+              "hides": [
+                "isn't syncing"
               ]
             }
           }
@@ -977,8 +1166,55 @@
             "screen": "month",
             "expect": {
               "hides": [
+                "Bring in your calendars",
+                "isn't syncing"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Month says which linked calendar isn't syncing, and why",
+        "given": [
+          {
+            "table": "calendars",
+            "values": {
+              "name": "Family",
+              "provider": "Google",
+              "account": "pat@example.com",
+              "external_id": "family@group",
+              "problem": "Syncing with Google Calendar failed: the sign-in has expired. It's tried again every 15 minutes."
+            }
+          },
+          {
+            "table": "calendars",
+            "values": {
+              "name": "Work",
+              "provider": "Outlook",
+              "account": "pat@work.example",
+              "external_id": "work-id"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "month",
+            "expect": {
+              "shows": [
+                "Family isn't syncing",
+                "Syncing with Google Calendar failed: the sign-in has expired. It's tried again every 15 minutes.",
+                "See your calendars"
+              ],
+              "hides": [
+                "Work isn't syncing",
                 "Bring in your calendars"
               ]
+            }
+          },
+          {
+            "press": "See your calendars",
+            "expect": {
+              "screen": "calendars"
             }
           }
         ]
@@ -1110,6 +1346,45 @@
               "shows": [
                 "Event details",
                 "Pack goggles and a towel"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Agenda says an all-day event is all day, never at midday",
+        "today": "2030-03-01",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Sports day",
+              "starts": "2030-03-04T12:00:00.000Z",
+              "ends": "2030-03-04T12:00:00.000Z",
+              "status": "Confirmed",
+              "all_day": true
+            }
+          },
+          {
+            "table": "events",
+            "values": {
+              "title": "Dentist",
+              "starts": "2030-03-05T15:00:00.000Z",
+              "ends": "2030-03-05T15:30:00.000Z",
+              "status": "Confirmed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "expect": {
+              "shows": [
+                "4 Mar · All day",
+                "5 Mar, 15:00"
+              ],
+              "hides": [
+                "4 Mar, 12:00"
               ]
             }
           }

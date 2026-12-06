@@ -199,14 +199,16 @@ const when = (iso) => {
     : date.toLocaleDateString([], { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 };
 
-async function act(work, fallback) {
+// A change, then the folder read again; one that failed is said in the shared snackbar, unless `said` says it where it
+// belongs (answering true).
+async function act(work, fallback, said = () => false) {
   busy.value = true;
   try {
     await work();
     await reload();
     return true;
   } catch (error) {
-    report(error, fallback);
+    if (!said(error)) report(error, fallback);
     return false;
   } finally {
     busy.value = false;
@@ -250,7 +252,10 @@ async function sendUploads() {
         sent += 1;
         lastSent = upload;
       } catch (error) {
-        Object.assign(upload, { problem: error?.cancelled ? "Cancelled." : error?.message || "That file didn't upload." });
+        // The server's refusal as it said it (a size limit), plain words for a failure it kept to itself, and the
+        // upload's own for a Cancel or a lost connection.
+        const problem = error?.cancelled ? "Cancelled." : error?.status ? saidByServer(error, "That file didn't upload.") : error?.message;
+        Object.assign(upload, { problem: problem || "That file didn't upload." });
       } finally {
         Object.assign(upload, { going: false, stop: null });
       }
@@ -283,9 +288,16 @@ async function saveDialog() {
     return;
   }
   const item = place.value;
+  // A name the server turned down (one already there) is said under the field it's typed in, the dialog kept open.
+  const besideName = (fallback) => (error) => {
+    if (!(error?.status >= 400 && error?.status < 500)) return false;
+    dialog.error = saidByServer(error, fallback);
+    return true;
+  };
+  dialog.error = "";
   const done = dialog.mode === "folder"
-    ? await act(() => filesApi.makeFolder(item.botId, `${at.value.folder}/${name}`, item.chat), "The folder couldn't be made.")
-    : await act(() => filesApi.move(item.botId, dialog.entry.path, `${parentOf(dialog.entry.path)}/${name}`, item.chat), "That couldn't be renamed.");
+    ? await act(() => filesApi.makeFolder(item.botId, `${at.value.folder}/${name}`, item.chat), "The folder couldn't be made.", besideName("The folder couldn't be made."))
+    : await act(() => filesApi.move(item.botId, dialog.entry.path, `${parentOf(dialog.entry.path)}/${name}`, item.chat), "That couldn't be renamed.", besideName("That couldn't be renamed."));
   if (done) dialog.open = false;
 }
 

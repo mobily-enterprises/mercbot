@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // Show on a Vault item (D-263, vaultReveal.js), as Settings → Vault and a chat's Vault card use it: an item's hidden
@@ -19,10 +19,29 @@ const screen = () => bareMount({ setup: () => useVaultReveal({ reveal }), render
 const BANK = { id: "1", kind: "login" };
 const WIFI = { id: "2", kind: "secret" };
 
+// A page, the keyboard's focus outside the values shown, unless a test says otherwise.
+beforeEach(() => {
+  pageWithFocus({ inShown: false });
+});
+
 afterEach(() => {
   asked.length = 0;
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
+
+/**
+ * A page whose keyboard focus is inside the shown values (on a Copy) or elsewhere, and whose item's Show button
+ * notes each time it takes the focus.
+ */
+function pageWithFocus({ inShown }) {
+  const focused = [];
+  vi.stubGlobal("document", {
+    activeElement: { closest: (selector) => (inShown && selector === "[data-vault-shown]" ? {} : null) },
+    querySelector: (selector) => (selector === '[data-vault-show="1"]' ? { focus: () => focused.push("Show Bank") } : null)
+  });
+  return focused;
+}
 
 describe("Show on a Vault item", () => {
   it("asks for an item's values only when Show is pressed, and forgets them after a minute", async () => {
@@ -38,6 +57,30 @@ describe("Show on a Vault item", () => {
     expect(page.setup.values).toEqual({ password: "Bank-secret-1", notes: "" });
     await vi.advanceTimersByTimeAsync(1);
     expect([page.setup.shownId, page.setup.values]).toEqual(["", null]);
+    page.unmount();
+  });
+
+  it("puts the keyboard's focus on the item's Show when its values go after a minute with the focus among them", async () => {
+    vi.useFakeTimers();
+    const focused = pageWithFocus({ inShown: true });
+    const page = screen();
+    const showing = page.setup.show(BANK);
+    answer(0, { password: "Bank-secret-1", notes: "" });
+    await showing;
+    await vi.advanceTimersByTimeAsync(SHOWN_FOR);
+    expect([page.setup.values, focused]).toEqual([null, ["Show Bank"]]);
+    page.unmount();
+  });
+
+  it("leaves the keyboard's focus where it is when the values go after a minute with the focus elsewhere", async () => {
+    vi.useFakeTimers();
+    const focused = pageWithFocus({ inShown: false });
+    const page = screen();
+    const showing = page.setup.show(BANK);
+    answer(0, { password: "Bank-secret-1", notes: "" });
+    await showing;
+    await vi.advanceTimersByTimeAsync(SHOWN_FOR);
+    expect([page.setup.values, focused]).toEqual([null, []]);
     page.unmount();
   });
 

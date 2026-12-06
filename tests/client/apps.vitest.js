@@ -603,7 +603,7 @@ describe("a calendar's and a timeline's days", () => {
 
   it("opens on today's month for a calendar, and four weeks from this Monday for a timeline", () => {
     expect(windowedQueries({ data: {}, content: [calendar, timeline] }, "2026-12-02")).toEqual({
-      dated: { '{"date":"due"}': { date: "due", from: "2026-11-30", to: "2027-01-03" } },
+      dated: { '{"date":"due"}': { date: "due", from: "2026-11-30", to: "2027-01-04" } },
       planned: { '{"start":"starts","end":"ends"}': { start: "starts", end: "ends", from: "2026-11-30", to: "2026-12-27" } }
     });
   });

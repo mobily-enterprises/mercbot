@@ -1,12 +1,16 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { LONGTEXT_MAX, TEXT_MAX } from "../shared/formulas.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
+import { isRefusal } from "./validate.js";
 
 // The calendar layer (D-246): a home's calendars kept in sync with Google or Outlook, for every app that uses the home's
 // shared calendars, events and calendar_events tables (packages/apps/catalog). Ported from the Calendar app's own
 // scripts (D-214, D-215), whose rules it keeps: a calendar's changes come a page at a time from its cursor, each event
 // made, changed or cancelled here by its calendar and id; an event whose version is the one kept is left alone, so a
-// change made here coming back changes nothing; an all-day event keeps its day at midday UTC, so every time zone shows
-// it on that day; a linked event changes in its provider first, and here only once the provider took it. Each provider
+// change made here coming back changes nothing; an all-day event keeps its day at midday UTC and says it's all day
+// (`all_day`, which the Calendar app adds to the home's events): midday UTC is that day only from UTC-12 to UTC+12, so
+// the screens place an all-day event by its UTC date, never by its moment in the home's time zone (east of UTC+12 that's
+// the next day); a linked event changes in its provider first, and here only once the provider took it. Each provider
 // answers in the same shapes (calendarTools.js `calendar_info`), so nothing here knows Google from Outlook but its name.
 
 /** A calendar's provider, by the `provider` its record keeps, as the connected app it is. */
@@ -122,6 +126,23 @@ const utc = (value) => new Date(value).toISOString().replace(/\.\d{3}Z$/u, "Z");
 /** A provider's refusal in words, for the person: its error without its last full stop. */
 export const why = (answer) => String(answer?.error || "no answer").replace(/[.\s]+$/u, "");
 /**
+ * Works on a page a sync read (`apply`), or, when the home refuses it (an app's rule on saving, a check of a field), says
+ * so as the calendar's or book's problem: `stopped(words)` keeps it on the row and answers the sync. Its place stays
+ * where it was, so the next turn tries the page again, and the row says why it isn't coming in rather than reading on
+ * for ever. The server's own failures stay themselves.
+ * @param {() => Promise<any>} apply
+ * @param {string} what the records the home didn't take ("events", "contacts")
+ * @param {(why: string) => Promise<any>} stopped
+ */
+export async function appliedOr(apply, what, stopped) {
+  try {
+    return { applied: await apply() };
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
+    return { stopped: await stopped(`the home didn't take one of its ${what} (${why({ error: error.message })})`) };
+  }
+}
+/**
  * What a provider's answer to a change means here: null when it took it, else the person's words for why not, the
  * calendar or book named (`name`, "Google Calendar"), `done` saying what didn't happen and `waiting` what waits for a yes.
  */
@@ -134,7 +155,7 @@ export function refusalWords(answer, name, done, waiting) {
  * A calendar of an account as the picker shows it: its calendar here when it is linked, with how its sync stands (last
  * synced, whether its provider's notices come, its problems), or none.
  */
-const linkedState = (calendar) => ({
+const linkedState = (calendar, keeperOf = () => ({})) => ({
   linked: calendar ? calendar.id : null,
   status: calendar
     ? {
@@ -143,10 +164,29 @@ const linkedState = (calendar) => ({
         problem: calendar.problem || "",
         liveProblem: calendar.live_problem || "",
         eventsIn: Number(calendar.events_in || 0),
-        newEvents: Boolean(calendar.new_events)
+        newEvents: Boolean(calendar.new_events),
+        ...keeperOf(calendar)
       }
     : null
 });
+
+/**
+ * The linked rows a picker's providers didn't list (its provider no longer answers for the person, or its account no
+ * longer lists it, or it's another's the person can't reach), still listed so they can be seen and unlinked: under their
+ * provider's problem (`problems[].<listKey>`) when it has one, else with the rest (`listed`), each as `entryOf` makes it.
+ * @param {object[]} rows the linked rows not listed
+ * @param {object[]} listed the picker's entries
+ * @param {Array<{ provider: string }>} problems the picker's problems
+ * @param {string} listKey "calendars" or "books"
+ * @param {(row: object) => object} entryOf
+ */
+export function listUnlisted(rows, listed, problems, listKey, entryOf) {
+  for (const row of rows) {
+    const problem = problems.find((entry) => entry.provider === row.provider);
+    if (problem) (problem[listKey] ||= []).push(entryOf(row));
+    else listed.push(entryOf(row));
+  }
+}
 
 /** Whether a notice's token is the one sealed for its calendar, compared in constant time (as layerSchedule.js's seal). */
 function sealedAs(given, expected) {
@@ -175,6 +215,47 @@ export function placed(event) {
 }
 
 /**
+ * The home's time zone as a calendar's changes are asked with it, when the layer was given one (`zone`): a CalDAV
+ * calendar's or a feed's floating times ("9am") are read in it, not on the server's clock (2026-12-06).
+ * @param {() => Promise<string>} zone
+ */
+const zoneInput = async (zone) => {
+  const timezone = await zone();
+  return timezone ? { timezone } : {};
+};
+
+/** Many records written together through `rec`, at most PAGE a call (the gate's own most). */
+const chunked = (rec) => async (operation, table, list) => {
+  const done = [];
+  for (let start = 0; start < list.length; start += PAGE) done.push(...await rec(operation, table, list.slice(start, start + PAGE)));
+  return done;
+};
+
+/**
+ * Events written with whether each is all day, where the home's events say so: the Calendar app adds the field, and a home
+ * without that app (a calendar linked from a chat) hasn't it. Taken as so until a write is refused for it, then written
+ * without it from then on. `inChunks(operation, table, list)` is the layer's many-records write.
+ */
+function allDayWriter(inChunks) {
+  let allDayKept = true;
+  const without = ({ all_day: _allDay, ...values }) => values;
+  return {
+    /** An event's values with whether it's all day, where the home's events keep that. */
+    withAllDay: (values, allDay) => (allDayKept ? { ...values, all_day: allDay } : values),
+    /** Events made or changed as inChunks does; refused for all_day (the home's events lack it), written again without it. */
+    async writeEvents(operation, list) {
+      try {
+        return await inChunks(operation, "events", list);
+      } catch (error) {
+        if (!(allDayKept && error?.code === "apps_record_field_unknown" && error?.params?.field === "all_day")) throw error;
+        allDayKept = false;
+        return inChunks(operation, "events", list.map((entry) => (operation === "updateMany" ? { ...entry, values: without(entry.values) } : without(entry))));
+      }
+    }
+  };
+}
+
+/**
  * @param {object} dependencies
  * @param {(operation: "get" | "list" | "create" | "update", table: string, ...args: unknown[]) => Promise<any>} dependencies.rec
  *   the home's records, as a script's `records` reads and writes them
@@ -187,16 +268,13 @@ export function placed(event) {
  * @param {{ note: (calendar: object) => Promise<void>, forget: (calendarId: string) => Promise<void> }} dependencies.schedule
  *   the platform's schedule (layerSchedule.js, D-254), told of each calendar linked, kept current or unlinked
  * @param {() => Date} [dependencies.now]
+ * @param {() => Promise<string>} [dependencies.zone] the home's time zone, which a calendar's changes are read in (zoneInput)
  */
-export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
+export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), zone = async () => "" }) {
   const providerName = (calendar) => (LINKED.includes(calendar.provider) ? calendar.provider : "Google");
 
-  /** Many records written together, at most PAGE a call (the gate's own most). */
-  async function inChunks(operation, table, list) {
-    const done = [];
-    for (let start = 0; start < list.length; start += PAGE) done.push(...await rec(operation, table, list.slice(start, start + PAGE)));
-    return done;
-  }
+  const inChunks = chunked(rec);
+  const { withAllDay, writeEvents } = allDayWriter(inChunks);
 
   /**
    * One page of a calendar's events applied here: each made, changed or cancelled by its id, the page's links read in one
@@ -228,7 +306,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         }
       } else {
         const where = placed(event);
-        const values = { title: event.title || "(no title)", starts: where.starts, ends: where.ends, notes: event.description || "" };
+        // A title or notes longer than the home's fields hold (a CalDAV server's description has no limit) come in cut.
+        const values = withAllDay({ title: String(event.title || "(no title)").slice(0, TEXT_MAX), starts: where.starts, ends: where.ends, notes: String(event.description || "").slice(0, LONGTEXT_MAX) }, where.allDay);
         const kept = { version: event.etag, all_day: where.allDay, day: where.day };
         if (link) {
           eventChanges.push({ id: link.event, values });
@@ -238,9 +317,9 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         }
       }
     }
-    if (eventChanges.length) await inChunks("updateMany", "events", eventChanges);
+    if (eventChanges.length) await writeEvents("updateMany", eventChanges);
     if (linkChanges.length) await inChunks("updateMany", "calendar_events", linkChanges);
-    const made = toMake.length ? await inChunks("createMany", "events", toMake.map(({ values }) => ({ ...values, status: "Confirmed" }))) : [];
+    const made = toMake.length ? await writeEvents("createMany", toMake.map(({ values }) => ({ ...values, status: "Confirmed" }))) : [];
     if (made.length) {
       const links = toMake.map(({ event, kept }, index) => ({
         event: made[index].id,
@@ -409,7 +488,7 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
     let count = !cursor && !page ? 0 : Number(calendar.events_in || 0);
     const total = () => count;
     if (!cursor && !page) await markUnseen(calendar);
-    const changes = () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize });
+    const changes = async () => ask(calendar, "calendar_info", { action: "changes", calendarId: calendar.external_id, syncToken: cursor, pageToken: page, pageSize, ...(await zoneInput(zone)) });
     for (let read = 0; read < pages; read += 1) {
       let answer = await changes();
       if (answer?.expired) {
@@ -419,12 +498,15 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
         await markUnseen(calendar);
         answer = await changes();
       }
-      if (!answer || answer.error) {
-        const problem = `Syncing with ${providerName(calendar)} failed: ${why(answer)}. It's tried again every 15 minutes.`;
+      const stop = async (words) => {
+        const problem = `Syncing with ${providerName(calendar)} ${words}. It's tried again every 15 minutes.`;
         await rec("update", "calendars", calendar.id, { problem });
         return { changed, done: false, total: total(), problem };
-      }
-      const applied = await applyPage(calendar, answer.events || []);
+      };
+      if (!answer || answer.error) return stop(`failed: ${why(answer)}`);
+      const taken = await appliedOr(() => applyPage(calendar, answer.events || []), "events", (words) => stop(`stopped: ${words}`));
+      if (taken.stopped) return taken.stopped;
+      const { applied } = taken;
       changed += applied.changed;
       count = Math.max(0, count + (cursor ? applied.made - applied.gone : applied.live));
       if (!answer.nextPageToken) {
@@ -632,8 +714,8 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
   async function chooseNewEvents(calendarId) {
     const chosen = await rec("list", "calendars", { where: "=new_events == params.yes", params: { yes: true }, limit: 100 });
     const calendar = calendarId ? await rec("get", "calendars", String(calendarId)) : null;
-    if (calendarId && (!calendar || !LINKED.includes(calendar.provider))) throw new Error("new events go to a linked calendar");
-    if (calendar && READ_ONLY.includes(calendar.provider)) throw new Error("new events can't go to a calendar feed, which is read-only here");
+    if (calendarId && (!calendar || !LINKED.includes(calendar.provider))) throw new Error("That calendar isn't linked any more, so new events can't go to it.");
+    if (calendar && READ_ONLY.includes(calendar.provider)) throw new Error("A calendar feed is read-only here, so new events can't go to it.");
     const leaving = chosen.filter((entry) => String(entry.id) !== String(calendarId));
     for (const each of leaving) await rec("update", "calendars", each.id, { new_events: false });
     if (!calendar) return { newEvents: null };
@@ -721,9 +803,11 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
 
   /**
    * The calendars of the home's connected Google and Outlook accounts the app may use, each with its colour and, when it
-   * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly.
+   * is linked here, the home's calendar for it; a provider the app can't reach is named with why, never left out quietly,
+   * and a linked calendar none of them listed is still listed (listUnlisted). `keeperOf(calendar)` adds to a linked one's
+   * status who keeps it, for the person asking (scriptCalendars.js, layerLocks.js keeperStatus).
    */
-  async function available() {
+  async function available({ keeperOf = () => ({}) } = {}) {
     const linked = await everyRow(rec, "calendars", LINKED_CALENDARS);
     const here = new Map(linked.map((calendar) => [`${calendar.provider}\n${accountKeyOf(calendar.account)}\n${listedIdOf(calendar)}`, calendar]));
     const calendars = [];
@@ -745,11 +829,22 @@ export function createCalendarSync({ rec, ask, notices, schedule, budget = { pag
             colour: entry.colour || "",
             primary: Boolean(entry.primary),
             writable: ["owner", "writer"].includes(entry.access),
-            ...linkedState(here.get(`${provider}\n${accountKeyOf(account)}\n${entry.id}`))
+            ...linkedState(here.get(`${provider}\n${accountKeyOf(account)}\n${entry.id}`), keeperOf)
           });
         }
       }
     }
+    const shown = new Set(calendars.map((entry) => String(entry.linked)));
+    listUnlisted(linked.filter((calendar) => !shown.has(String(calendar.id))), calendars, problems, "calendars", (calendar) => ({
+      provider: calendar.provider,
+      account: calendar.account,
+      id: listedIdOf(calendar),
+      name: calendar.name || calendar.external_id,
+      colour: calendar.colour || "",
+      primary: false,
+      writable: false,
+      ...linkedState(calendar, keeperOf)
+    }));
     return { calendars, problems };
   }
 

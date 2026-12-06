@@ -134,6 +134,9 @@ function scriptEffects(result, screens) {
     });
   }
   if (typeof result.openDialog === "string") effects.push({ openDialog: result.openDialog });
+  // A refusal the script says (`keepDialog: true`, e.g. a calendar that didn't take a change): the button's dialog stays
+  // open with what was typed, whatever its closeDialog step says (the page's carriedEffects, appRuntime.js).
+  if (result.keepDialog === true) effects.push({ keepDialog: true });
   return effects;
 }
 

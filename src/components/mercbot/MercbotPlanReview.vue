@@ -37,10 +37,12 @@ const groups = computed(() => GROUPS.map((group) => ({ ...group, bots: bots.valu
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: bot.library ? "library" : "home", description: bot.description } });
 const ticked = (bot) => !bot.inHome && !unticked.value.has(bot.key);
 
-// A library bot's whole template, read when Read it all is pressed: "loading", "failed" or the template.
+// A library bot's whole template, read when Read it all is pressed: "loading", "failed" or the template. One that
+// failed offers Try again, which reads it again at one press.
 const viewing = ref({});
+const shownWhole = (bot) => Boolean(viewing.value[bot.key]) && viewing.value[bot.key] !== "failed";
 async function view(bot) {
-  if (viewing.value[bot.key]) {
+  if (shownWhole(bot)) {
     const rest = { ...viewing.value };
     delete rest[bot.key];
     viewing.value = rest;
@@ -74,6 +76,7 @@ onMounted(async () => {
   apps.value = canManage ? new Map(templates.map((app) => [app.key, app])) : new Map();
 });
 
+// What to change; while Mercbot changes the plan its field is read-only, so the keyboard stays where Enter sent it from.
 const changeWords = ref("");
 async function change() {
   const words = changeWords.value.trim();
@@ -139,8 +142,8 @@ function add() {
               <p v-if="bot.why && !bot.inHome" class="mb-plan__why">Why: {{ bot.why }}</p>
 
               <template v-if="bot.library && !bot.inHome">
-                <button type="button" class="mb-plan__link" :aria-expanded="Boolean(viewing[bot.key])" @click="view(bot)">
-                  {{ viewing[bot.key] ? "Hide it" : "Read it all" }}
+                <button type="button" class="mb-plan__link" :aria-expanded="shownWhole(bot)" @click="view(bot)">
+                  {{ viewing[bot.key] === "failed" ? "Try again" : viewing[bot.key] ? "Hide it" : "Read it all" }}
                 </button>
                 <p v-if="viewing[bot.key] === 'failed'" class="mb-ctemp__note">It couldn't be loaded.</p>
                 <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__loading" aria-busy="true" :aria-label="`Loading ${bot.name}`">
@@ -200,7 +203,7 @@ function add() {
       </p>
 
       <form class="mb-plan__change" @submit.prevent="change">
-        <v-text-field id="mb-plan-change" v-model="changeWords" label="Not quite right?" maxlength="600" placeholder="Tell Mercbot what to change…" persistent-placeholder :disabled="asking || busy" variant="outlined" density="comfortable" hide-details="auto" />
+        <v-text-field id="mb-plan-change" v-model="changeWords" label="Not quite right?" maxlength="600" placeholder="Tell Mercbot what to change…" persistent-placeholder :readonly="asking || busy" variant="outlined" density="comfortable" hide-details="auto" />
         <MercbotPill v-pending="asking" type="submit" :disabled="!changeWords.trim() || busy">{{ asking ? "Changing…" : "Change" }}</MercbotPill>
       </form>
     </div>

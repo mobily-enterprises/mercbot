@@ -115,10 +115,11 @@ watch(() => [props.chat.id, tab.value], ([chatId, shown]) => {
   loadRoutines();
 }, { immediate: true });
 const botName = (botId) => props.chat.bots.find((bot) => String(bot.botId) === String(botId))?.name || "A bot";
+// A change answering once another chat's routines show (or are being read) leaves them as they are: it was made.
 async function switchRoutine(routine) {
   try {
     const { routine: changed } = await chatsApi.switchRoutine(routine.id, !routine.enabled);
-    routines.value = routines.value.map((entry) => (entry.id === changed.id ? changed : entry));
+    if (Array.isArray(routines.value)) routines.value = routines.value.map((entry) => (entry.id === changed.id ? changed : entry));
   } catch (error) {
     emit("failure", error);
   }
@@ -129,7 +130,7 @@ async function deleteRoutine() {
   deletingRoutine.value = null;
   try {
     const { deleted } = await chatsApi.removeRoutine(routine.id);
-    routines.value = routines.value.filter((entry) => entry.id !== deleted);
+    if (Array.isArray(routines.value)) routines.value = routines.value.filter((entry) => entry.id !== deleted);
   } catch (error) {
     emit("failure", error);
   }

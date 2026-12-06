@@ -7,12 +7,12 @@ import { rule, stylesOf } from "./componentStyles.js";
 // transport failed, and in the server's own when it refused; an empty folder says what goes there and offers Upload; a
 // name cut short keeps its whole name to read; and a New folder sent twice (Enter, then Enter again while it's made)
 // makes one. The file routes are stand-ins answering as `api` says.
-const api = vi.hoisted(() => ({ list: null, places: null, makeFolder: null, made: [], reported: [] }));
+const api = vi.hoisted(() => ({ list: null, places: null, makeFolder: null, send: null, made: [], reported: [] }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/error", () => ({ useShellWebErrorRuntime: () => ({ report: (entry) => api.reported.push(entry.message) }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   ...(await original()),
-  sendToFolder: async (botId, file, folder) => ({ path: `${folder}/${file.name}` }),
+  sendToFolder: async (botId, file, folder) => (api.send ? api.send(file) : { path: `${folder}/${file.name}` }),
   filesApi: {
     places: async () => api.places(),
     list: async (botId, folder) => api.list(folder),
@@ -33,6 +33,7 @@ beforeEach(() => {
     api.made.push(path);
     return { path };
   };
+  api.send = null;
   api.made = [];
   api.reported = [];
 });
@@ -167,6 +168,44 @@ describe("New folder", () => {
       }
     });
     expect(api.reported).toEqual(["The folder couldn't be made."]);
+  });
+
+  // Quality pass: a name the server turned down is said beside the field it's typed in, the dialog kept open with it.
+  it("says why the name was turned down beside its field, keeping the dialog open with the name typed", async () => {
+    const taken = "There's already a file or folder called Receipts there. Choose another name.";
+    api.makeFolder = async () => {
+      throw Object.assign(new Error(taken), { status: 409, code: "files_name_taken" });
+    };
+    const shown = [];
+    await browserText({}, {
+      work: async (setup) => {
+        setup.startDialog("folder");
+        setup.dialog.name = "Receipts";
+        await setup.saveDialog();
+        shown.push(setup.dialog.open, setup.dialog.name, setup.dialog.error);
+      }
+    });
+    expect([shown, api.reported]).toEqual([[true, "Receipts", taken], []]);
+  });
+});
+
+// Quality pass: a file that didn't go up keeps its card with why, in words the person can act on.
+describe("a file that didn't upload", () => {
+  it("says it didn't upload when the server failed out of sight, never its bare failure, and the server's refusal as it said it", async () => {
+    const problems = [];
+    for (const failure of [hidden(), Object.assign(new Error("That file is too big to add."), { status: 413 })]) {
+      api.send = async () => {
+        throw failure;
+      };
+      await browserText({}, {
+        work: async (setup) => {
+          setup.uploadChosen({ target: { files: [new File(["a"], "menu.md")], value: "x" } });
+          await vi.waitFor(() => expect(setup.uploads[0]?.problem).toBeTruthy());
+          problems.push(setup.uploads[0].problem);
+        }
+      });
+    }
+    expect(problems).toEqual(["That file didn't upload.", "That file is too big to add."]);
   });
 });
 

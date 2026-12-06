@@ -339,7 +339,7 @@ test("Connect apps and skills searches its catalogue and opens an app's page", a
   const modal = page.locator(".mb-apps-modal");
   await expect(modal.getByRole("heading", { name: "Connect apps", level: 2 })).toBeVisible();
   await modal.getByRole("textbox", { name: "Search apps and skills" }).fill("mail");
-  const results = modal.getByRole("listbox");
+  const results = modal.getByRole("group", { name: "Search results" });
   await expect(results).toContainText("Apps");
   await expect(results.getByRole("button").first()).toHaveText("Gmail");
   await results.getByRole("button", { name: "Gmail" }).click();

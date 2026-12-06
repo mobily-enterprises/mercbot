@@ -184,10 +184,12 @@ export function createAppCatalogue({
   const configured = repositoryOf(config);
   const named = () => (env.APP_ENV === "test" ? null : configured);
   // When each app was last read, and the list; the reads in progress, so one app is read once at a time; the apps whose
-  // read has finished at least once, whatever came of it.
+  // read has finished at least once, whatever came of it; the apps whose latest read failed (the repository didn't answer,
+  // or its file couldn't be read), which Check for updates names.
   const readAt = new Map();
   const reading = new Map();
   const settled = new Set();
+  const unread = new Set();
   // The version of each app the checks last refused: read again, it is refused without them (its scripts' tests take
   // seconds), until the repository has another.
   const refused = new Map();
@@ -230,7 +232,10 @@ export function createAppCatalogue({
       if (!reading.has(key)) {
         readAt.set(key, now());
         reading.set(key, readApp(repository, key)
-          .catch((error) => warn(`The ready-made app ${key} couldn't be read`, { error: String(error.message || error) }))
+          .then(() => unread.delete(key), (error) => {
+            unread.add(key);
+            warn(`The ready-made app ${key} couldn't be read`, { error: String(error.message || error) });
+          })
           .finally(() => {
             reading.delete(key);
             settled.add(key);
@@ -265,13 +270,16 @@ export function createAppCatalogue({
 
   /**
    * Check for updates (D-248): reads each of `keys` again now, however recently it was read, and waits for them; the
-   * repository's list is read again too, for apps new there, without waiting. Never throws.
+   * repository's list is read again too, for apps new there, without waiting. Never throws: answers the keys whose read
+   * failed, so a repository that didn't answer is never taken for one with nothing new.
    * @param {ReadonlyArray<string>} keys the templates of a home's apps
+   * @returns {Promise<string[]>}
    */
   async function check(keys) {
-    if (!checks()) return;
+    if (!checks()) return [];
     void freshenGallery({ again: true });
     await freshen(keys, { again: true });
+    return [...new Set(keys)].filter((key) => unread.has(key));
   }
 
   /** Stops the pool its checks ran on, as the server closes. */

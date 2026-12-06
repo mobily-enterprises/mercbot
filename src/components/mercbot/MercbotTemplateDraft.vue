@@ -14,7 +14,8 @@ import { diffExcerpt, partOf, useTemplateDraft, wordDiff } from "./templateDraft
 // changes, one call each with the whole draft, what changed highlighted and Undo back through the drafts before, on
 // this page only. Save is the dialog's to name ("Save and use", "Save", "Use this"), and stays off while there are problems.
 // While a draft is written from a bot, the template's shape shows; one that couldn't be is said in place with Try again.
-// While a call runs, its button says it's unavailable and the fields are read-only, all keeping the keyboard's focus.
+// While a call runs, its button says it's unavailable and the fields are read-only, all keeping the keyboard's focus. A
+// part with a problem is described by it, a skill's part as the template's own, so a screen reader hears why.
 const props = defineProps({
   purpose: { type: String, required: true, validator: (value) => ["new", "from-bot", "edit"].includes(value) },
   // From a bot: the bot ({ id, name }) and its additions, which the tick box folds in.
@@ -203,11 +204,12 @@ defineExpose({ dirty: state.dirty });
                 :model-value="partOf(draft, part.path)"
                 :error="problemsAt.has(part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
+                :aria-describedby="problemsAt.get(part.path) ? `${idOf(part.path)}-hint` : undefined"
                 :readonly="asking"
                 variant="outlined" density="comfortable" hide-details
                 @update:model-value="state.edit(part.path, $event)"
               />
-              <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
+              <p v-if="problemsAt.get(part.path)" :id="`${idOf(part.path)}-hint`" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
               <p v-if="part.rows && changes.has(part.path)" class="mb-tdraft__diff" aria-label="What changed in Getting started">
                 <template v-for="(bit, index) in diffOf(part.path)" :key="index">
                   <ins v-if="bit.change === 'added'">{{ bit.text }}</ins><del v-else-if="bit.change === 'removed'">{{ bit.text }}</del><span v-else>{{ bit.text }}</span>
@@ -239,11 +241,12 @@ defineExpose({ dirty: state.dirty });
                 :model-value="partOf(draft, part.path)"
                 :error="problemsAt.has(part.path)"
                 :aria-invalid="problemsAt.has(part.path)"
+                :aria-describedby="problemsAt.get(part.path) ? `${idOf(part.path)}-hint` : undefined"
                 :readonly="asking"
                 variant="outlined" density="comfortable" hide-details
                 @update:model-value="state.edit(part.path, $event)"
               />
-              <p v-if="problemsAt.get(part.path)" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
+              <p v-if="problemsAt.get(part.path)" :id="`${idOf(part.path)}-hint`" class="mb-tdraft__hint"><span class="mb-tdraft__problem">{{ problemsAt.get(part.path) }}</span></p>
             </div>
             <button type="button" class="mb-tdraft__link" :aria-disabled="asking ? 'true' : undefined" @click="asking || state.removeSkill(index)">Remove this skill</button>
           </div>

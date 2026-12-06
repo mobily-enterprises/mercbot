@@ -56,8 +56,9 @@ export function createLayerParts({ apps, scripts }) {
     const wrongPart = (op === "newEvents" && type !== "calendars") || (op === "newContacts" && type !== "address_books");
     if (!Object.hasOwn(ASKS, String(op)) || wrongPart) throw new GateError(400, `${part.part[0].toUpperCase()}${part.part.slice(1)} lists, links, unlinks or syncs ${part.words}.`, { code: `${code}_ask` });
     const { app, definition } = await apps.get(slug, { version: "live", running: true }, options);
+    // A part the screen no longer has: the app changed (its Builder moved or took the part away) while it was open.
     if (partAt(definition?.screens?.[screenKey], path)?.type !== type) {
-      throw new GateError(404, `That isn't ${part.part}.`, { code: `${code}_not_found` });
+      throw new GateError(404, `This screen no longer has these ${part.words}: open the app again to see it as it is now.`, { code: `${code}_not_found` });
     }
     const ctx = { options, actor: { type: "script", id: type, name: part.name }, via: { kind: "screen", appId: app.id, screen: screenKey, script: type } };
     const row = { id: type, kind: "action", appId: app.id, workspaceId: app.workspaceId, key: type, summary: part.name };

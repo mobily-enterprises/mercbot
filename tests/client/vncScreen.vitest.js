@@ -7,9 +7,9 @@ import { rendered } from "./ssrRendered.js";
 // while a ticket is on its way never opens the screen that ticket was for: the screen asked for since opens, or nothing
 // does. The ticket route, noVNC and the socket are stand-ins; the screen's own connect and disconnect are called as its
 // watch and its leaving call them, on a stand-in for the element it draws in.
-const vnc = vi.hoisted(() => ({ tickets: [], opened: [] }));
+const vnc = vi.hoisted(() => ({ tickets: [], refusals: [], opened: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
-  computerApi: { ticket: () => new Promise((resolve) => vnc.tickets.push(resolve)) }
+  computerApi: { ticket: () => new Promise((resolve, reject) => { vnc.tickets.push(resolve); vnc.refusals.push(reject); }) }
 }));
 vi.mock("@novnc/novnc", () => ({
   default: class {
@@ -38,6 +38,7 @@ const answerTickets = async (connects) => {
 
 beforeEach(() => {
   vnc.tickets = [];
+  vnc.refusals = [];
   vnc.opened = [];
   vi.stubGlobal("window", { location: { protocol: "http:", host: "mercbot.test", href: "http://mercbot.test/" } });
   vi.stubGlobal("WebSocket", class { constructor(url) { this.url = url; } });
@@ -94,5 +95,32 @@ describe("a computer's screen while it starts", () => {
 
   it("says it's starting while it starts", async () => {
     expect(await shown({ awake: false })).toBe("Starting the desktop…");
+  });
+});
+
+// Quality pass: a screen the server refused to open (its ticket refused) says the server's words at once, with Try
+// again; only a screen nothing answered for is "Couldn't reach the screen.", after its tries.
+describe("a computer's screen the server refused", () => {
+  it("says the server's refusal at once, with Try again, and asks for no more tickets", async () => {
+    let text = "";
+    const html = (await rendered(MercbotVncScreen, { chatId: "9", awake: true }, async (setup) => {
+      setup.target = { querySelector: () => null };
+      const connect = setup.connect();
+      vnc.refusals[0](Object.assign(new Error("Only people in this chat can see its computer."), { status: 403, code: "chat_not_yours" }));
+      await connect;
+    })).html;
+    text = html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
+    expect([text, vnc.tickets.length]).toEqual(["Only people in this chat can see its computer. Try again", 1]);
+  });
+
+  it("says it couldn't reach the screen when it failed out of sight, never the server's hidden words", async () => {
+    const html = (await rendered(MercbotVncScreen, { chatId: "9", awake: true }, async (setup) => {
+      setup.target = { querySelector: () => null };
+      setup.attempts = 2;
+      const connect = setup.connect();
+      vnc.refusals[0](Object.assign(new Error("Internal server error."), { status: 500 }));
+      await connect;
+    })).html;
+    expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("Couldn't reach the screen. Try again");
   });
 });

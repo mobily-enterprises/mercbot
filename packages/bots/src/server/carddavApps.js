@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import ICAL from "ical.js";
 import { addressBookMultiGet, addressBookQuery, createObject, deleteObject, fetchAddressBooks, updateObject } from "tsdav";
 import { ConnectedAppError } from "./connectedApps.js";
-import { headersOf, ownAddress, ownObject, syncPage, textOf, unlessBroken } from "./davCommon.js";
+import { davRefusal, davWork, headersOf, listingFetch, ownAddress, ownObject, syncPage, textOf, unlessBroken } from "./davCommon.js";
 
 // A CardDAV address book (iCloud, Fastmail, Nextcloud and any server speaking the standard, plan item 12), answering what
 // the contacts layer and the bots' contact tools ask of Google's and Outlook's (docs/providers.md): its address books,
@@ -53,7 +53,8 @@ function contactOf(href, etag, data) {
 /** The address books in the account's home, each by its address; the first is its main one. */
 export async function addressBooks(key) {
   const home = own(key, key.api);
-  const books = await fetchAddressBooks({ account: { accountType: "carddav", homeUrl: home, rootUrl: home }, headers: headersOf(key), fetch: key.fetch });
+  const books = await davWork(key, "CardDAV", () =>
+    fetchAddressBooks({ account: { accountType: "carddav", homeUrl: home, rootUrl: home }, headers: headersOf(key), fetch: listingFetch(key, "CardDAV") }));
   return books.map((book, index) => ({ id: own(key, book.url), name: String(textOf(book.displayName) || "Contacts"), count: null, primary: index === 0 }));
 }
 
@@ -61,19 +62,19 @@ export async function addressBooks(key) {
 export async function contactChanges(key, { bookId, syncToken = "", pageToken = "", pageSize = PAGE }) {
   const url = own(key, bookId);
   const size = Math.min(Math.max(Number(pageSize) || PAGE, 1), PAGE_MOST);
-  const page = await syncPage(key, url, { syncToken, pageToken, size, own: (address) => own(key, address), service: "CardDAV" });
+  const page = await davWork(key, "CardDAV", () => syncPage(key, url, { syncToken, pageToken, size, own: (address) => own(key, address), service: "CardDAV" }));
   if (page.expired) return { expired: true, contacts: [], nextPageToken: "", syncToken: "" };
   const contacts = page.members.filter((member) => member.gone).map((member) => ({ id: member.href, etag: "", removed: true }));
   const wanted = page.members.filter((member) => !member.gone).map((member) => member.href);
   if (wanted.length) {
-    const read = await addressBookMultiGet({
+    const read = await davWork(key, "CardDAV", () => addressBookMultiGet({
       url,
       props: { "d:getetag": {}, "card:address-data": {} },
       objectUrls: wanted,
       depth: "1",
       headers: headersOf(key),
-      fetch: key.fetch
-    });
+      fetch: listingFetch(key, "CardDAV")
+    }));
     for (const card of read) {
       const data = textOf(card.props?.addressData);
       const href = own(key, card.href);
@@ -89,14 +90,15 @@ export async function findContacts(key, name) {
   const found = [];
   for (const book of await addressBooks(key)) {
     if (found.length >= FOUND_MOST) break; // the other books aren't read once enough are found
-    const answers = await addressBookQuery({
+    // A search the server fails is said, never answered as nobody found.
+    const answers = await davWork(key, "CardDAV", () => addressBookQuery({
       url: book.id,
       props: { "d:getetag": {}, "card:address-data": {} },
       filters: { "card:prop-filter": { _attributes: { name: "FN" }, "card:text-match": { _attributes: { collation: "i;unicode-casemap", "match-type": "contains" }, _text: String(name) } } },
       depth: "1",
       headers: headersOf(key),
-      fetch: key.fetch
-    });
+      fetch: listingFetch(key, "CardDAV")
+    }));
     for (const answer of answers) {
       const data = textOf(answer.props?.addressData);
       if (!data || found.length >= FOUND_MOST) continue;
@@ -143,15 +145,17 @@ function changed(card, changes) {
 /** A contact changed in its address book, written only if no one changed it there meanwhile (If-Match). */
 export async function updateContact(key, { contactId, changes = {} }) {
   const url = ownContact(key, contactId);
-  const response = await key.fetch(url, { method: "GET", headers: headersOf(key) });
-  if (response.status === 404) throw new ConnectedAppError("That contact isn't in the address book any more.");
-  if (!response.ok) throw new ConnectedAppError(`The CardDAV server answered ${response.status} reading that contact.`);
-  const etag = response.headers.get("etag") || "";
-  const card = changed(new ICAL.Component(ICAL.parse(await response.text())), changes);
+  const { data, etag } = await davWork(key, "CardDAV", async () => {
+    const response = await key.fetch(url, { method: "GET", headers: headersOf(key) });
+    if (response.status === 404) throw new ConnectedAppError("That contact isn't in the address book any more.");
+    if (!response.ok) throw davRefusal(response.status, "CardDAV");
+    return { data: await response.text(), etag: response.headers.get("etag") || "" };
+  });
+  const card = changed(new ICAL.Component(ICAL.parse(data)), changes);
   const text = card.toString();
-  const saved = await updateObject({ url, data: text, etag, headers: headersOf(key, { "content-type": VCARD }), fetch: key.fetch });
+  const saved = await davWork(key, "CardDAV", () => updateObject({ url, data: text, etag, headers: headersOf(key, { "content-type": VCARD }), fetch: key.fetch }), { change: true });
   if (saved.status === 412) throw new ConnectedAppError("The contact changed in the address book meanwhile: read it again, then change it.");
-  if (!saved.ok) throw new ConnectedAppError(`The CardDAV server didn't take the change (it answered ${saved.status}).`);
+  if (!saved.ok) throw davRefusal(saved.status, "CardDAV", { change: true });
   return contactOf(url, saved.headers.get("etag") || "", text);
 }
 
@@ -165,15 +169,15 @@ export async function createContact(key, { bookId, changes = {} }) {
   const card = changed(new ICAL.Component(ICAL.parse(["BEGIN:VCARD", "VERSION:3.0", `UID:${uid}`, "END:VCARD", ""].join("\r\n"))), changes);
   const text = card.toString();
   const url = own(key, `${book.replace(/\/?$/u, "/")}${uid}.vcf`);
-  const saved = await createObject({ url, data: text, headers: headersOf(key, { "content-type": VCARD, "if-none-match": "*" }), fetch: key.fetch });
-  if (!saved.ok) throw new ConnectedAppError(`The CardDAV server didn't add the contact (it answered ${saved.status}).`);
+  const saved = await davWork(key, "CardDAV", () => createObject({ url, data: text, headers: headersOf(key, { "content-type": VCARD, "if-none-match": "*" }), fetch: key.fetch }), { change: true });
+  if (!saved.ok) throw davRefusal(saved.status, "CardDAV", { change: true });
   return contactOf(url, saved.headers.get("etag") || "", text);
 }
 
 /** A contact removed from its address book. */
 export async function deleteContact(key, { contactId }) {
   const url = ownContact(key, contactId);
-  const removed = await deleteObject({ url, headers: headersOf(key), fetch: key.fetch });
-  if (!removed.ok && removed.status !== 404) throw new ConnectedAppError(`The CardDAV server didn't remove the contact (it answered ${removed.status}).`);
+  const removed = await davWork(key, "CardDAV", () => deleteObject({ url, headers: headersOf(key), fetch: key.fetch }), { change: true });
+  if (!removed.ok && removed.status !== 404) throw davRefusal(removed.status, "CardDAV", { change: true });
   return { id: url, removed: true };
 }

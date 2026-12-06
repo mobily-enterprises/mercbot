@@ -2,6 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
 import { savedLogin } from "./vaultLogins.js";
+import { vaultRefusal } from "./vaultTools.js";
 
 // The most one typing step takes (use_web_page's text, D-187): a long post, or a letter.
 const TYPED_MAX = 5000;
@@ -281,7 +282,12 @@ export function buildWebTools({
    * secure form; the values are typed into the page by Mercbot.
    */
   async function signInWithSavedLogin({ site }) {
-    const login = await savedLogin(account, site, call);
+    let login;
+    try {
+      login = await savedLogin(account, site, call);
+    } catch (error) {
+      return vaultRefusal(error);
+    }
     if (!login) return { status: "none saved", note: "There's no saved login for this site. Use ask_for_login next." };
     try {
       const result = await inTime(

@@ -1,5 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
-import { IntegrationsError } from "./accounts.js";
+import { ACCOUNT_GONE, IntegrationsError } from "./accounts.js";
 
 // What a person asked to be told of through an account's event stream (D-265), kept in connector_watches: an app's watch
 // lives only on the connection that made it (a Vibe64 watch ends with its connection), and the server holding that
@@ -45,10 +45,13 @@ export function createConnectorWatches({ watches, notices, systemContext, accoun
   async function add(account, input, options) {
     const given = input && typeof input === "object" && !Array.isArray(input) ? input : {};
     if (JSON.stringify(given).length > INPUT_CHARS) {
-      throw new IntegrationsError(400, "That watch says too much.", { code: "integrations_watch_too_long" });
+      throw new IntegrationsError(400, `That watch says too much: what it watches may be at most ${INPUT_CHARS.toLocaleString("en")} characters.`, {
+        code: "integrations_watch_too_long",
+        params: { most: INPUT_CHARS }
+      });
     }
     const made = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
-      if (!locked) throw new IntegrationsError(404, "Account not found.", { code: "integrations_account_not_found" });
+      if (!locked) throw new IntegrationsError(404, ACCOUNT_GONE, { code: "integrations_account_not_found" });
       const [row] = await watches.aggregate({ measures: { kept: { count: "*" } }, filters: { accountId: account.id } }, passedOn(txOptions));
       if (Number(row?.kept) >= MOST) {
         throw new IntegrationsError(409, `That account already keeps ${MOST} watches: end one first.`, { code: "integrations_watches_full", params: { most: MOST } });

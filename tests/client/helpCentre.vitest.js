@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reactive } from "vue";
+import { nextTick, reactive } from "vue";
 import { bareMount } from "./bareMount.js";
 import { rule, stylesOf } from "./componentStyles.js";
 
@@ -111,6 +111,19 @@ describe("a help page", () => {
     const page = await opened();
     expect(page.setup.html).toContain("<code>APP_<wbr>PUBLIC_<wbr>URL</code>");
     expect(SOURCE).not.toMatch(/overflow-wrap:\s*anywhere/u);
+    page.unmount();
+    route.params.slug = "files";
+  });
+
+  // Quality pass: the page opened shows its own text's shape until its text comes, never the last page's under its title.
+  it("shows the page opened as being read, not the last page's text, until its own text comes", async () => {
+    const page = await opened();
+    const lastText = page.setup.raw;
+    route.params.slug = "faq";
+    await nextTick();
+    const whileRead = [page.setup.reading, page.setup.raw === lastText, page.setup.outline.length];
+    await vi.waitFor(() => expect(page.setup.reading).toBe(false));
+    expect([whileRead, page.setup.raw.startsWith("# "), page.setup.raw === lastText]).toEqual([[true, false, 0], true, false]);
     page.unmount();
     route.params.slug = "files";
   });

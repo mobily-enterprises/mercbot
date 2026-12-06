@@ -4,7 +4,8 @@ import MercbotPill from "./MercbotPill.vue";
 
 // A Vault item's values as Show reveals them (D-263, vaultReveal.js), each with its own Copy: a login's password and
 // notes, a secret's value and notes, a card's number, expiry, name, security code and billing address. A copy the browser
-// won't make says so, pointing at the value, which selects whole with one click.
+// won't make says so, pointing at the value, which selects whole with one click. A screen reader hears which one was
+// copied from a status the page keeps (its Copy keeps its name, so the change on the button alone isn't said).
 const props = defineProps({
   item: { type: Object, required: true },
   values: { type: Object, required: true }
@@ -51,7 +52,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
-  <div>
+  <div data-vault-shown>
     <dl class="mb-shown">
       <div v-for="row in rows" :key="row.name" class="mb-shown__row">
         <dt class="mb-shown__name">{{ row.name }}</dt>
@@ -64,6 +65,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         </dd>
       </div>
     </dl>
+    <p class="d-sr-only" role="status">{{ copied ? `${copied} copied` : "" }}</p>
     <p v-if="copyProblem" class="mb-shown__problem" role="alert">{{ copyProblem }}</p>
   </div>
 </template>

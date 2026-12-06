@@ -398,9 +398,14 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
 
   const outlook = appKey("o", { app: "Outlook" });
   await assert.rejects(microsoft.searchEmail(outlook, "in:inbox"), { code: "integrations_app_busy", message: "Outlook is busy: try again in 30 seconds. Nothing was done." });
-  // A 503 to a change may have been made: it's never sent again, and the caller says what Microsoft answered.
+  // A 503 to a change may have been made: it's never sent again, and the caller says it isn't known whether it was.
   const sending = appKey("s", { app: "Outlook" });
-  await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), { message: "Service unavailable" });
+  await assert.rejects(microsoft.sendEmail(sending, { to: ["ana@example.com"], subject: "Hi", text: "Hello" }), {
+    message: "Microsoft had a problem just now, so it isn't known whether this was done. Say so plainly, and look at it in Microsoft " +
+      "(read it again) before trying it again: trying again could do it twice.",
+    person: "Microsoft had a problem just now, so it isn't known whether this was done. Look in Microsoft before trying again.",
+    unsure: true
+  });
   assert.equal(calls.filter((call) => call.url.includes("/me/sendMail")).length, 1);
 });
 

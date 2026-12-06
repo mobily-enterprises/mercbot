@@ -111,7 +111,8 @@
 .app-layer__problem {
   flex-wrap: wrap;
 }
-.app-layer__row + .app-layer__row {
+.app-layer__row + .app-layer__row,
+.app-layer__problem + .app-layer__row {
   border-top: 1px solid rgb(var(--v-theme-outline-variant));
 }
 .app-layer__words {

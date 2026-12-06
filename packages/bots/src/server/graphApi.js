@@ -1,4 +1,4 @@
-import { ConnectedAppError, hasDotSegment } from "./connectedApps.js";
+import { ConnectedAppError, hasDotSegment, missingAt, troubleAt, unanswered } from "./connectedApps.js";
 
 // The one way bots call Microsoft Graph (D-31), with the person's hourly key from Connect apps, and what a refusal tells
 // the bot: one call, or several in one `$batch`. Every request goes through the account's own fetch (`key`, an AppKey),
@@ -30,20 +30,47 @@ export function graphUrl(url) {
   return `${GRAPH}${url}`;
 }
 
-export async function call(key, url, options = {}) {
+/**
+ * One Graph call; a refusal throws what the bot should say.
+ * @param {import("./connectedApps.js").AppKey} key
+ * @param {string} url
+ * @param {RequestInit & { turns?: number, writes?: boolean }} [options] `writes`: whether it changes anything, when its
+ *   method doesn't say (a $batch of reads is a POST)
+ */
+export async function call(key, url, { writes, ...options } = {}) {
+  const change = writes ?? !["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
   const response = await key.fetch(graphUrl(url), {
     ...options,
     headers: { authorization: `Bearer ${key.token}`, "content-type": "application/json", ...options.headers },
     signal: AbortSignal.timeout(30000)
+  }).catch((error) => {
+    throw unanswered(error, "Microsoft", { change });
   });
-  const body = response.status === 202 || response.status === 204 ? {} : await response.json().catch(() => ({}));
-  const refused = refusal(response.status, body);
+  const body = response.status === 202 || response.status === 204 ? {} : await readBody(response, change);
+  const refused = refusal(response.status, body, change);
   if (refused) throw refused;
   return body;
 }
 
-/** What a Graph answer that isn't one to use throws (the bot's words, and the person's where they read it), or null. */
-function refusal(status, body) {
+/**
+ * An answer's JSON: {} when it has none; an answer cut off before its end (the connection dropped, or the wait ran out)
+ * throws as one that never came, never read as an empty list.
+ */
+async function readBody(response, change) {
+  try {
+    return await response.json();
+  } catch (error) {
+    const late = unanswered(error, "Microsoft", { change });
+    if (late !== error) throw late;
+    return {};
+  }
+}
+
+/**
+ * What a Graph answer that isn't one to use throws (the bot's words, and the person's where they read it), or null.
+ * Microsoft's trouble (5xx) is said in Mercbot's words (troubleAt), and to a change it leaves unknown whether it was made.
+ */
+function refusal(status, body, change = false) {
   if (status === 401) return new ConnectedAppError("Microsoft refused: the connection may need signing in again in Connect apps.");
   if (status === 403) {
     return new ConnectedAppError(
@@ -54,13 +81,11 @@ function refusal(status, body) {
       }
     );
   }
+  if (status >= 500) return troubleAt("Microsoft", status, change);
+  if (status === 404) return missingAt("Microsoft");
   // An answer with no words of its own is said plainly, never as its bare status code; the status stays on the error
   // for a caller that reads it (a delta link Graph forgot is 410).
-  if (status < 200 || status > 299) {
-    const words = body?.error?.message ||
-      (status >= 500 ? "Microsoft had a problem just now. Try again in a few minutes." : "Microsoft refused this without saying why.");
-    return new ConnectedAppError(words, { status });
-  }
+  if (status < 200 || status > 299) return new ConnectedAppError(body?.error?.message || "Microsoft refused this without saying why.", { status });
   return null;
 }
 
@@ -81,22 +106,26 @@ export async function graphBatch(key, calls) {
   const answers = [];
   for (let start = 0; start < calls.length; start += GRAPH_BATCH_MOST) {
     const some = calls.slice(start, start + GRAPH_BATCH_MOST);
-    const requests = some.map(({ method, url, body }, index) => ({
+    const requests = some.map((entry, index) => ({
       id: String(index),
-      method,
-      url: `/me${url}`,
-      ...(body ? { body, headers: { "content-type": "application/json" } } : {})
+      method: entry.method,
+      url: `/me${entry.url}`,
+      ...(entry.body ? { body: entry.body, headers: { "content-type": "application/json" } } : {})
     }));
-    const { responses = [] } = await call(key, GRAPH_BATCH, { method: "POST", body: JSON.stringify({ requests }), turns: some.length });
+    const writes = some.some((entry) => method(entry) !== "GET");
+    const { responses = [] } = await call(key, GRAPH_BATCH, { method: "POST", body: JSON.stringify({ requests }), turns: some.length, writes });
     const byId = new Map(responses.map((entry) => [String(entry.id), entry]));
     answers.push(...some.map((_, index) => {
       const answer = byId.get(String(index));
       if (!answer) return new ConnectedAppError("Microsoft left out part of its answer. Try again in a few minutes.");
-      return refusal(Number(answer.status), answer.body || {}) || answer.body || {};
+      return refusal(Number(answer.status), answer.body || {}, method(some[index]) !== "GET") || answer.body || {};
     }));
   }
   return answers;
 }
+
+/** A batch call's method, as Graph reads it. */
+const method = (entry) => String(entry.method || "GET").toUpperCase();
 
 /** Every answer of a batch, or the first refusal among them, thrown. */
 export const allDone = (answers) => {

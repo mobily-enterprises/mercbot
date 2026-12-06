@@ -41,19 +41,30 @@ const csvUrl = computed(() => (problem.value ? "" : accountApi.spendingExportUrl
 
 /** Whether `asked` is still the period shown: an answer for one the person has left is dropped. */
 const stillShown = (asked) => asked.from === range.value.from && asked.to === range.value.to;
+// The period the figures shown are for: moved to another, the report shows its shape until that one's figures come,
+// never the last period's under the new one's name; read again for the same period, its figures stay meanwhile.
+let shownFor = null;
 
 async function load() {
   if (problem.value) return;
   const asked = range.value;
+  if (shownFor && (shownFor.from !== asked.from || shownFor.to !== asked.to)) {
+    report.value = null;
+    shownFor = null;
+  }
   loading.value = true;
   loadProblem.value = "";
   try {
     const answer = await accountApi.spending(asked);
-    if (stillShown(asked)) report.value = answer;
+    if (stillShown(asked)) {
+      report.value = answer;
+      shownFor = asked;
+    }
   } catch (error) {
     if (!stillShown(asked)) return;
     // No figures of another period stay under this one's name.
     report.value = null;
+    shownFor = null;
     loadProblem.value = saidByServer(error, "The spending report didn't load.");
   } finally {
     loading.value = false;

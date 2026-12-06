@@ -18,7 +18,8 @@ const emit = defineEmits(["suggest"]);
 const box = ref(null);
 
 const placeholder = computed(() => (props.more ? "What's missing? For example, help with payroll" : "For example, I run a dog-grooming salon with two staff"));
-// Words to suggest from; while Mercbot suggests, the button is pending (it keeps the keyboard's place), not disabled.
+// Words to suggest from; while Mercbot suggests, the button is pending (it keeps the keyboard's place), not disabled, and
+// the box is read-only, keeping the keyboard where Enter sent it from.
 const worded = computed(() => Boolean(words.value.trim()) && words.value.length <= 600);
 const canSuggest = computed(() => worded.value && !props.busy);
 
@@ -41,7 +42,7 @@ defineExpose({ focus: () => box.value?.focus() });
       rows="3"
       maxlength="600"
       :placeholder="placeholder"
-      :disabled="busy"
+      :readonly="busy"
       @keydown.enter.exact.prevent="suggest"
       auto-grow variant="outlined" density="comfortable" hide-details="auto"
     />

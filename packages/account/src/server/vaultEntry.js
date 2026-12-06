@@ -7,8 +7,11 @@ import { sealForHome as seal } from "./vaultCrypto.js";
 // needed to recognise an item (website and username, card ending and expiry) is plain. What makes
 // an item complete is in ../shared/vault.js, which the Vault's forms check too.
 
-/** The refusal while the server has no vault key: only contact info, which is kept plain, can be saved. */
-export const vaultUnavailable = () => new AccountError(503, "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY.", {
+/**
+ * The refusal while the server has no vault key: only contact info, which is kept plain, can be saved. It names every
+ * kind it refuses, so someone adding a secret reads that secrets are among them.
+ */
+export const vaultUnavailable = () => new AccountError(503, "The Vault isn't set up to keep passwords, cards and secrets on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY.", {
   code: "account_vault_unavailable"
 });
 

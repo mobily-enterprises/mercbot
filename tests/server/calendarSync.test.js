@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createCalendarSync, linkingOf, placed } from "../../packages/apps/src/server/calendarSync.js";
+import { GateError } from "../../packages/apps/src/server/validate.js";
 
 /**
  * The layers' schedule (layerSchedule.js, D-254), standing in: each calendar or book it is told of, kept; each sync's
@@ -483,7 +484,7 @@ test("a calendar feed's events are only read here: a change, a removal or new ev
   const words = "This event comes from a calendar feed, which is read-only here: it changes where the feed is published.";
   assert.deepEqual(await layer.changeEvent(kept.id, { title: "Final (moved)" }), { notify: words });
   assert.deepEqual(await layer.removeEvent(kept.id), { notify: words });
-  await assert.rejects(layer.chooseNewEvents(calendar.id), { message: "new events can't go to a calendar feed, which is read-only here" });
+  await assert.rejects(layer.chooseNewEvents(calendar.id), { message: "A calendar feed is read-only here, so new events can't go to it." });
   assert.deepEqual([asked.length, tables.events.get(kept.id).title], [before, "Event https://club.example/f.ics#final"], "nothing asked of the feed, nothing changed here");
 });
 
@@ -609,4 +610,42 @@ test("a calendar linked before its account was renamed still shows linked in the
     : { error: "no account", code: "apps_connected_not_allowed" });
   const { calendars } = await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).available();
   assert.deepEqual(calendars.map((entry) => entry.linked), [before.id]);
+});
+
+// The quality pass (2026-12-06): what a person meets when the home won't take what a calendar sends, and when a calendar
+// chosen for new events was unlinked meanwhile (another tab, another member).
+test("a page of events the home won't take (an app's rule) is the calendar's problem in words, kept on its row, never a failed sync", async () => {
+  const { tables, rec } = home();
+  const refusing = async (operation, table, ...args) => {
+    if (operation === "createMany" && table === "events") throw new GateError(400, "Title: the Diary app takes no events on Sundays.", { code: "apps_rule_refused" });
+    return rec(operation, table, ...args);
+  };
+  const { ask } = provider({ watch: { channelId: "ch" }, changes: { expired: false, events: [event("e1", "v1")], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec: refusing, ask, notices, now: NOW });
+  const { calendar, read } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const words = "Syncing with Google stopped: the home didn't take one of its events (Title: the Diary app takes no events on Sundays). It's tried again every 15 minutes.";
+  assert.deepEqual(read, { changed: 0, done: false, total: 0, problem: words });
+  const kept = tables.calendars.get(calendar.id);
+  assert.deepEqual([kept.problem, kept.cursor, kept.synced ?? null], [words, "", null], "its place is kept, so the next turn tries the page again");
+});
+
+test("an event's title and notes longer than the home's fields hold come in cut to what they hold", async () => {
+  const { tables, rec } = home();
+  const long = event("e1", "v1", { title: "T".repeat(10050), description: "N".repeat(25000) });
+  const { ask } = provider({ watch: { none: true }, changes: { expired: false, events: [long], nextPageToken: "", syncToken: "s1" } });
+  await createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW }).link({ provider: "CalDAV", account: "pat at dav.example", externalId: "https://dav.example/cal/", name: "Home" });
+  const [kept] = [...tables.events.values()];
+  assert.deepEqual([kept.title.length, kept.notes.length], [10000, 20000]);
+});
+
+test("new events go only to a calendar still linked: one unlinked meanwhile is refused in words, and nothing changes", async () => {
+  const { tables, rec } = home();
+  const { ask } = provider({ watch: { channelId: "ch" }, changes: { expired: false, events: [], nextPageToken: "", syncToken: "s1" } });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: NOW });
+  const { calendar: family } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
+  const { calendar: work } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "work@group", name: "Work" });
+  await layer.chooseNewEvents(family.id);
+  await layer.unlink(work.id);
+  await assert.rejects(layer.chooseNewEvents(work.id), { message: "That calendar isn't linked any more, so new events can't go to it." });
+  assert.deepEqual([tables.calendars.get(family.id).new_events, tables.calendars.get(work.id).new_events ?? false], [true, false]);
 });

@@ -66,7 +66,7 @@ async function sandboxOutput(env, dirs, argv, { out = null, readOnly = [], timeo
   });
   try {
     return await new Promise((resolve, reject) => {
-      const child = execFile(box.command, box.args, { timeout, maxBuffer: 8 * 1024 * 1024, killSignal: "SIGKILL" }, (error, stdout) => (
+      const child = execFile(box.command, box.args, { env: box.env, timeout, maxBuffer: 8 * 1024 * 1024, killSignal: "SIGKILL" }, (error, stdout) => (
         error ? reject(error) : resolve(stdout)
       ));
       child.stdin.end();
@@ -180,7 +180,7 @@ export function createOfficeApps({ store, env }) {
       if (current && !current.stopped) return current;
       const dirs = await store.prepare(place);
       const box = await gvisorProcess({ runtimeEnv: env, dirs, args: [cli(name), "mcp"], env: ["HOME=/tmp"] });
-      const started = startMcp(box.command, box.args);
+      const started = startMcp(box.command, box.args, { env: box.env });
       const close = started.close;
       started.close = () => {
         close();
@@ -318,7 +318,7 @@ export function createOfficeApps({ store, env }) {
     });
     try {
       await new Promise((resolve, reject) => {
-        const child = spawn(box.command, box.args, { stdio: ["pipe", "ignore", "ignore"] });
+        const child = spawn(box.command, box.args, { env: box.env, stdio: ["pipe", "ignore", "ignore"] });
         const timer = setTimeout(() => child.kill("SIGKILL"), 120000);
         child.once("error", reject);
         child.once("exit", (code) => {

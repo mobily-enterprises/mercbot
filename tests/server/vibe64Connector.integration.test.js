@@ -39,7 +39,7 @@ const NO_ONE = requestContextOptions({});
 const ENV = Object.freeze({ APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT, MERCBOT_TEST_LOCAL_SERVERS: "1" });
 const CALLBACK = "http://localhost:4000/api/connections/callback";
 /** What the stand-in's proxy answers while the workspace restarts, as Mercbot words it. */
-const WATCH_FAILED = "Vibe64 answered with an error (status 502: <html>Bad gateway</html>).";
+const WATCH_FAILED = "Vibe64 answered with an error (status 502).";
 
 /** The key Mercbot's registration with the Vibe64 workspace at `address` is kept under in connector_apps. */
 const keyAt = (address) => registrationKey({ ...VIBE64, mcp: { ...VIBE64.mcp, url: address } });
@@ -445,7 +445,8 @@ test("a watch that says too much is refused, and nothing is kept", async (contex
   await assert.rejects(integrations.connectors.use(accountId, "watch", { projectSlug: "vault", sessionId: "s".repeat(2000), condition: "question" }, as), {
     statusCode: 400,
     code: "integrations_watch_too_long",
-    message: "That watch says too much."
+    message: "That watch says too much: what it watches may be at most 2,000 characters.",
+    params: { most: 2000 }
   });
   assert.deepEqual(await kept(accountId), []);
 });

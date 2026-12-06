@@ -1,6 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { openSignIn, pluginsApi } from "./pluginsApi.js";
 import { listenForSignIns, signInInThisTab } from "./signInReturn.js";
@@ -24,6 +25,10 @@ export function useConnectApps({ reportFailure, currentChat }) {
   const appsPage = ref("");
   const explainerOpen = ref(false);
   const explainerPlugin = ref(null);
+  // While the explainer's account is added, its Add account step is busy; a refusal (an address the app's server says
+  // isn't its, D-265) is said there, the explainer kept open with what was typed.
+  const explainerBusy = ref(false);
+  const explainerProblem = ref("");
   // Answers the sign-in windows that finish while the shell is open, so they close themselves.
   let stopListening = () => {};
   onMounted(() => {
@@ -77,16 +82,32 @@ export function useConnectApps({ reportFailure, currentChat }) {
     }
     // An app that isn't connectable yet opens its page, where asking for it is noted (D-33); so does one connected with
     // API credentials (D-93), where an owner or admin enters them.
+    explainerProblem.value = "";
     if (explainerPlugin.value?.soon || explainerPlugin.value?.credentials) openApp(explainerPlugin.value.id);
     else if (explainerPlugin.value) explainerOpen.value = true;
     else appsOpen.value = true;
   }
 
-  /** The Add account step's answer, from the explainer: the account is made, then signed in. */
+  /**
+   * The Add account step's answer, from the explainer: the account is made, then signed in. The explainer stays open,
+   * its step busy, until the account is made; one refused stays open saying why, with the label and address typed.
+   */
   async function continueConnect({ plugin, label, address }) {
+    if (explainerBusy.value) return;
+    explainerBusy.value = true;
+    explainerProblem.value = "";
+    let made;
+    try {
+      made = await pluginsApi.addAccount(plugin.id, label, ...(address ? [address] : []));
+    } catch (error) {
+      explainerProblem.value = saidByServer(error, "Couldn't add the account. Try again.");
+      return;
+    } finally {
+      explainerBusy.value = false;
+    }
     explainerOpen.value = false;
     try {
-      const { plugins, accountId } = await pluginsApi.addAccount(plugin.id, label, ...(address ? [address] : []));
+      const { plugins, accountId } = made;
       const added = plugins.find((entry) => entry.id === plugin.id);
       const card = fromCard;
       fromCard = null;
@@ -101,7 +122,7 @@ export function useConnectApps({ reportFailure, currentChat }) {
   }
 
   return {
-    appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin,
+    appsOpen, appsSkillId, appsAppId, appsPage, explainerOpen, explainerPlugin, explainerBusy, explainerProblem,
     openApp, openSkill, openSkills, explainConnect, continueConnect
   };
 }

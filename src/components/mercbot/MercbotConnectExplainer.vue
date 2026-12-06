@@ -9,7 +9,10 @@ import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 const props = defineProps({
   plugin: { type: Object, default: null },
   botName: { type: String, default: "your bot" },
-  homeName: { type: String, default: "this home" }
+  homeName: { type: String, default: "this home" },
+  // While the account is added (the step's Add pending), and why it was refused, said in the step, or "".
+  busy: { type: Boolean, default: false },
+  problem: { type: String, default: "" }
 });
 const open = defineModel({ type: Boolean, default: false });
 const emit = defineEmits(["continue"]);
@@ -31,6 +34,8 @@ const add = (choice) => emit("continue", { plugin: props.plugin, ...choice });
         class="mb-explainer__add"
         :plugin="plugin"
         :home-name="homeName"
+        :busy="busy"
+        :problem="problem"
         @add="add"
         @cancel="open = false"
       />

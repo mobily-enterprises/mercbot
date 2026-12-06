@@ -8,17 +8,21 @@ import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
 /**
  * A connected app's refusal, in the words a bot is told (`message`: what failed and what it does now). Where a person
  * reads it too, on a card they pressed (a draft's Send), `person` is the same refusal in their own words, never the bot's
- * instructions; without one, `message` reads well to a person as it is.
+ * instructions; without one, `message` reads well to a person as it is. `unsure`: a change the app may have made all the
+ * same (it didn't answer in time, or failed part way), so nobody says it wasn't done, and it's looked at before it's
+ * tried again.
  */
 export class ConnectedAppError extends Error {
   /**
    * @param {string} message
-   * @param {{ person?: string, status?: number }} [words] `status`: the service's HTTP status, for a caller that reads it
+   * @param {{ person?: string, status?: number, unsure?: boolean }} [words] `status`: the service's HTTP status, for a
+   *   caller that reads it
    */
-  constructor(message, { person = "", status } = {}) {
+  constructor(message, { person = "", status, unsure = false } = {}) {
     super(message);
     if (person) this.person = person;
     if (status) this.status = status;
+    if (unsure) this.unsure = true;
   }
 }
 
@@ -98,7 +102,104 @@ export const unlessBusy = (fallback) => (error) => {
   return fallback;
 };
 
-/** The most of a file one download keeps: a copy among the bot's files (drive_read) is 50 MB at most. */
+// A request that never reached the app: its address wasn't found, or nothing there took the connection.
+const NOT_SENT = new Set([
+  "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"
+]);
+// A request that was sent, or may have been, and had no answer: the connection dropped or the wait ran out.
+const DROPPED = new Set(["ECONNRESET", "ETIMEDOUT", "EPIPE", "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
+
+/**
+ * Whether a request had no answer from its app, and why: "unreached" (it never got there, so nothing was done), "late"
+ * (it was sent, or may have been, and the connection dropped or the wait ran out), or "" for any other error.
+ * @param {any} error what fetch threw: "fetch failed" with its cause, or the TimeoutError of the request's own wait
+ */
+function noAnswer(error) {
+  if (error instanceof ConnectedAppError || !error || typeof error !== "object") return "";
+  if (error.name === "TimeoutError") return "late";
+  const code = String(error.cause?.code || error.code || "");
+  if (NOT_SENT.has(code)) return "unreached";
+  if (DROPPED.has(code) || (error instanceof TypeError && error.message === "fetch failed")) return "late";
+  return "";
+}
+
+/**
+ * A request to a connected app that had no answer, as that app's refusal in words a bot passes on and a person acts on,
+ * never fetch's own ("fetch failed", "The operation was aborted due to timeout"): an app that couldn't be reached did
+ * nothing; one that didn't answer in time did nothing for a read, but a change it may have made, so it's looked at
+ * before it's tried again (trying again could make it twice). Any other error is given back as it is.
+ * @param {unknown} error
+ * @param {string} app the app's name ("Google", "Outlook")
+ * @param {{ change?: boolean }} [request] `change`: the request writes (anything but GET or HEAD)
+ * @returns {unknown}
+ */
+export function unanswered(error, app, { change = false } = {}) {
+  const why = noAnswer(error);
+  if (!why) return error;
+  if (why === "late" && change) return unsureChange(`${app} didn't answer in time`, app);
+  const said = why === "late" ? `${app} didn't answer in time` : `${app} couldn't be reached just now`;
+  return new ConnectedAppError(
+    `${said}, so nothing was done. Say so plainly; it's worth trying again in a few minutes, not over and over now.`,
+    { person: `${said}, so nothing was done. Try again in a few minutes.` }
+  );
+}
+
+/** A change an app may or may not have made (`what` happened instead of its answer): look before trying it again. */
+const unsureChange = (what, app) =>
+  new ConnectedAppError(
+    `${what}, so it isn't known whether this was done. Say so plainly, and look at it in ${app} (read it again) before ` +
+      "trying it again: trying again could do it twice.",
+    { person: `${what}, so it isn't known whether this was done. Look in ${app} before trying again.`, unsure: true }
+  );
+
+/**
+ * An app's own trouble (a 5xx answer), in Mercbot's words, never the app's ("Backend Error", "UnknownError"): a read
+ * is tried again in a few minutes; a change it may have made all the same (unsureChange). The status stays on the error.
+ * @param {string} app
+ * @param {number} status
+ * @param {boolean} [change] the request wrote
+ */
+export function troubleAt(app, status, change = false) {
+  const error = change
+    ? unsureChange(`${app} had a problem just now`, app)
+    : new ConnectedAppError(`${app} had a problem just now. Try again in a few minutes.`);
+  error.status = status;
+  return error;
+}
+
+/**
+ * A batch of changes to several items (emails sorted together): its answers when every one was done; else, when some
+ * were, a refusal that says how many and their ids now (a move gives an email a new one), and why the rest weren't, so
+ * nobody takes the whole as undone and does the done ones again; when none was, the first refusal as it is.
+ * @param {Array<object | ConnectedAppError>} answers in the order of `ids`
+ * @param {string[]} ids the items asked about
+ * @returns {object[]}
+ */
+export function batchDone(answers, ids) {
+  const refused = answers.find((answer) => answer instanceof ConnectedAppError);
+  if (!refused) return answers;
+  const done = answers.flatMap((answer, index) => (answer instanceof ConnectedAppError ? [] : [String(answer?.id || ids[index])]));
+  if (!done.length) throw refused;
+  const some = `${done.length} of ${answers.length} were done`;
+  throw new ConnectedAppError(`${some} (their ids now: ${done.join(", ")}); the rest weren't: ${refused.message}`, {
+    person: `${some}; the rest weren't: ${personWords(refused)}`,
+    ...(refused.unsure ? { unsure: true } : {})
+  });
+}
+
+/**
+ * What an app found nothing at (404), in Mercbot's words, never the app's ("Requested entity was not found."): deleted,
+ * moved, or a wrong id, so it's looked up again. "not found" stays in the words, which callers match (googleDrive.js);
+ * the status stays on the error (a mailbox history Gmail forgot is 404).
+ * @param {string} app
+ */
+export function missingAt(app) {
+  return new ConnectedAppError(
+    `That was not found in ${app}: it may have been deleted or moved, or its id is wrong. Look it up again before trying again.`,
+    { person: `That was not found in ${app}: it may have been deleted or moved.`, status: 404 }
+  );
+}
+
 /**
  * An HTML mail's words, as a reader takes them: its tags out, and its style and script blocks with them, in one pass
  * over the text. A message is a stranger's, so the work stays linear in its length: a pattern that backtracks would
@@ -137,6 +238,7 @@ export function htmlWords(html) {
   return out.replace(/&nbsp;/gu, " ").replace(/[ \t]+/gu, " ").trim();
 }
 
+/** The most of a file one download keeps: a copy among the bot's files (drive_read) is 50 MB at most. */
 export const DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
@@ -342,9 +444,27 @@ export async function connectedKeys(access, pluginIds, name, wanted = "") {
     const token = await integrations.connections.accessToken(entry.id, call);
     // `api` on the key too: a provider whose server the person names (CalDAV's home) reaches only that address.
     const api = token.api ? { api: token.api } : {};
-    return { ...entry, key: { token: token.accessToken, fetch: token.fetch, ...api }, ...api };
+    if (!PASSWORD_APPS.includes(entry.pluginId)) return { ...entry, key: { token: token.accessToken, fetch: token.fetch, ...api }, ...api };
+    // An account signed in with a typed password: its server turning it down (a DAV request's 401, an Email account's
+    // sign-in, imapApps.js) signs it out once, so Connect apps asks for its details again (2026-12-06).
+    let signedOut = null;
+    const refused = () => {
+      signedOut ??= Promise.resolve()
+        .then(() => integrations.connections.credentialsRefused(entry.id, call, token.accessToken))
+        .catch((error) => console.warn(`Signing out ${entry.app} account ${entry.id}, whose password was turned down, failed: ${error?.message || error}`));
+      return signedOut;
+    };
+    const fetch = async (url, init) => {
+      const answer = await token.fetch(url, init);
+      if (answer.status === 401) await refused();
+      return answer;
+    };
+    return { ...entry, key: { token: token.accessToken, fetch, refused, ...api }, ...api };
   }));
 }
+
+/** The apps an account is connected to with a typed password, which its server checks on every use. */
+const PASSWORD_APPS = Object.freeze(["email", "caldav", "carddav"]);
 
 /**
  * One account, for something done in a single place (reading one email, adding one event). With

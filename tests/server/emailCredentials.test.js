@@ -251,6 +251,18 @@ test("what went wrong reaching a mail server is said in words, never as a bare c
   assert.equal(mailProblem(null, "smtp.shop.example"), "smtp.shop.example refused: no reason given");
 });
 
+// A port that takes no encryption the way Mercbot asks (TLS at once on 993 and 465, STARTTLS on 143 and 587): the
+// person is told to check the port, never the encryption library's own words.
+test("a port that doesn't start an encrypted connection as asked says to check the port, never the library's words", () => {
+  for (const error of [
+    { code: "ESOCKET", message: "write EPROTO 40C8A2E1:error:0A00010B:SSL routines:ssl3_get_record:wrong version number:../deps/openssl/openssl/ssl/record/ssl3_record.c:354:" },
+    { code: "ETLS", message: "Error initiating TLS: Server does not support STARTTLS" },
+    { code: "ERR_SSL_WRONG_VERSION_NUMBER", message: "C0B8:error:0A00010B:SSL routines::wrong version number" }
+  ]) {
+    assert.equal(mailProblem(error, "mail.shop.example"), "mail.shop.example didn't start an encrypted connection on that port: check the port your provider's help gives.", error.code);
+  }
+});
+
 test("a server of one's own signs in to SMTP with the username typed; only iCloud's takes the whole address there", async () => {
   const kind = createEmailCredentials({ connecting: {}, wait: async () => {} });
   const smtpUser = async (values) => JSON.parse((await kind.mint(kind.normalize(values))).access).smtp.username;

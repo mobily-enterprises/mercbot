@@ -101,10 +101,14 @@ test("without its app, connecting Google, Microsoft or GitHub says sign-in isn't
   assert.throws(() => vaultEntry(login, vaultKey({})), {
     statusCode: 503,
     code: "account_vault_unavailable",
-    message: "The vault isn't set up to keep passwords and cards on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."
+    message: "The Vault isn't set up to keep passwords, cards and secrets on this server. Contact info can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."
   });
   // A contact has nothing to seal, so the Vault still keeps those.
   assert.equal(vaultEntry({ kind: "contact", data: { fullName: "Pat" } }, vaultKey({})).label, "Pat");
+  // Whoever runs the copy is told the same at start: every kind the Vault won't take.
+  assert.ok(missingKeyLines({}).includes(
+    "MERCBOT_VAULT_KEY isn't set, so this is off: Vault key. The Vault takes no logins, cards or secrets, apps can't be connected, and bots' browser sign-ins don't outlive their machine."
+  ));
 });
 
 // A Preview (bin/develop.js) and a Test Preview reach no outside service with a key from .env or Development Env: each

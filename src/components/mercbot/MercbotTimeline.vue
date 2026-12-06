@@ -427,8 +427,13 @@ function webLink(href) {
   }
 }
 
+// A Drive file's date as the provider gave it; one that can't be read is left out, as the format would throw and stop the
+// whole chat drawing (quality pass).
 const fileDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
-const fileDate = (iso) => (iso ? fileDay.format(new Date(iso)) : "");
+const fileDate = (iso) => {
+  const date = iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? fileDay.format(date) : "";
+};
 </script>
 
 <template>

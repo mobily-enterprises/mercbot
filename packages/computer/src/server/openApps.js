@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { APPS } from "@local/files/office-apps";
+import { programEnv } from "./programEnv.js";
 
 // The office apps on a bot's desktop (D-23), and which of them are open, so a wake opens them again, each with its file
 // (D-181). Each app's window is a program of its own in the computer's desktop sandbox (desktopSandbox.js),
@@ -77,7 +78,7 @@ export function keptApp(kept) {
 export async function openAppsIn(box) {
   if (!box) throw new Error("The computer's desktop isn't running.");
   const [command, ...args] = box.exec(LIST, "/");
-  const { stdout } = await run(command, args, { timeout: LIST_MS, maxBuffer: 8 * 1024 * 1024 });
+  const { stdout } = await run(command, args, { env: programEnv(process.env), timeout: LIST_MS, maxBuffer: 8 * 1024 * 1024 });
   const seen = new Set();
   const open = [];
   for (const [program, file = "", ...more] of JSON.parse(stdout)) {

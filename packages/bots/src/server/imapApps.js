@@ -40,22 +40,117 @@ function settingsOf(key) {
 /** Gmail keeps a copy of what its SMTP sends, so none is added to Sent; others don't, so one is. */
 const keepsSent = (settings) => settings.imap.host === "imap.gmail.com";
 
-/** `work(client)` signed in to the account, signed out after; a server's refusal in the words the person reads. */
-async function withMailbox(key, work) {
+// imapflow's (and the socket's) codes for a connection that didn't come up, dropped, or stopped answering.
+const LOST = new Set([
+  "CONNECT_TIMEOUT", "GREETING_TIMEOUT", "UPGRADE_TIMEOUT", "ClosedAfterConnectTLS", "ClosedAfterConnectText", "NoConnection",
+  "EConnectionClosed", "ETIMEOUT", "ETHROTTLE", "StateLogout", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ETIMEDOUT", "EHOSTUNREACH",
+  "ENETUNREACH", "EAI_AGAIN"
+]);
+const lost = (error) => LOST.has(String(error?.code || ""));
+/** A sign-in the server turned down: imapflow's, or nodemailer's EAUTH. */
+const turnedDown = (error) => Boolean(error?.authenticationFailed) || error?.code === "EAUTH";
+
+const passwordTurnedDown = (host) => Object.assign(new ConnectedAppError(
+  `${host} turned down this email account's password, so nothing was done: it may have been changed, or its app password ` +
+    "withdrawn. Its details are entered again in Connect apps, with an app password made for Mercbot."
+), { passwordRefused: true });
+const unreached = (host) => new ConnectedAppError(
+  `${host} couldn't be reached just now, so nothing was done. Try again in a few minutes; if it keeps happening, check the ` +
+    "account's server in Connect apps."
+);
+
+/**
+ * The library's own words for what went wrong, logged with the server's name (never a password): the words a bot and a
+ * person read are Mercbot's, and the detail stays where whoever runs the copy can find it.
+ */
+const logged = (error, host) => console.warn(`The mail server ${host} failed: ${error?.code || ""} ${error?.message || error}`.replace(/\s+/gu, " "));
+
+/**
+ * What went wrong with a mail server, in words a bot passes on and a person acts on, never imapflow's own ("Command
+ * failed", "Connection not available", "Socket timeout"): a password turned down; a server not reached (`connecting`);
+ * one that stopped answering partway, after which a read did nothing but a change (`change`) may have been made, so it
+ * is looked at before it's tried again; else the server's own refusal (mailProblem).
+ * @param {any} error
+ * @param {string} host
+ * @param {{ connecting?: boolean, change?: boolean }} [request]
+ */
+function mailTrouble(error, host, { connecting = false, change = false } = {}) {
+  if (error instanceof ConnectedAppError) return error;
+  if (turnedDown(error)) return passwordTurnedDown(host);
+  if (!lost(error)) return new ConnectedAppError(mailProblem(error, host));
+  logged(error, host);
+  if (connecting) return unreached(host);
+  if (change) {
+    return new ConnectedAppError(
+      `${host} stopped answering partway, so it isn't known whether this was done. Look in the mailbox before trying it again: ` +
+        "trying again could do it twice.",
+      { unsure: true }
+    );
+  }
+  return new ConnectedAppError(`${host} stopped answering partway, so nothing was read. Try again in a few minutes.`);
+}
+
+/**
+ * What went wrong sending through SMTP (nodemailer's error), in words: a password turned down; a server not reached,
+ * so nothing went; one that stopped answering partway, after which the email may have gone, so it's never sent again
+ * before that's known; else the server's own refusal (a recipient turned down).
+ * @param {any} error
+ * @param {string} host
+ */
+function sendTrouble(error, host) {
+  if (turnedDown(error)) return passwordTurnedDown(host);
+  const code = String(error?.code || "");
+  const before = String(error?.originalCode || "");
+  const notSent = code === "EDNS" || (code === "ETIMEDOUT" && error?.timeoutType !== "SOCKET_TIMEOUT") ||
+    ["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EAI_AGAIN"].includes(before);
+  if (!notSent && !["ETIMEDOUT", "ECONNECTION", "ESOCKET"].includes(code)) return new ConnectedAppError(mailProblem(error, host));
+  logged(error, host);
+  if (notSent) return unreached(host);
+  return new ConnectedAppError(
+    `${host} stopped answering partway, so it isn't known whether the email went: don't send it again before finding out ` +
+      "(ask whoever it was for), as it could go twice.",
+    { unsure: true }
+  );
+}
+
+/**
+ * `work(client)` signed in to the account, signed out after; what went wrong in the words the person reads
+ * (mailTrouble). `change`: the work changes the mailbox or sends.
+ */
+async function withMailbox(key, work, { change = false } = {}) {
   const settings = settingsOf(key);
   let client;
+  // A password the server turned down signs the account out once (connectedApps.js `refused`), so Connect apps asks
+  // for its details again (2026-12-06).
+  const said = async (trouble) => {
+    // A key connectedApps.js made has `refused`; a check's own key in Connect apps has none.
+    if (trouble.passwordRefused && key.refused) await key.refused();
+    return trouble;
+  };
   try {
     client = await imapClient(settings, settings.connecting);
   } catch (error) {
-    throw new ConnectedAppError(mailProblem(error, settings.imap.host), { person: mailProblem(error, settings.imap.host) });
+    throw await said(mailTrouble(error, settings.imap.host, { connecting: true }));
   }
   try {
     return await work(client, settings);
   } catch (error) {
-    if (error instanceof ConnectedAppError) throw error;
-    throw new ConnectedAppError(mailProblem(error, settings.imap.host));
+    throw await said(mailTrouble(error, settings.imap.host, { change }));
   } finally {
     await client.logout().catch(() => {});
+  }
+}
+
+/**
+ * A folder opened, or `missing()`, the refusal in words, when the server says no (a NO: it isn't there any more); a
+ * connection that failed goes up as it is (mailTrouble).
+ */
+async function openFolder(client, folder, options, missing) {
+  try {
+    return await client.mailboxOpen(folder, options);
+  } catch (error) {
+    if (error?.responseStatus === "NO") throw missing();
+    throw error;
   }
 }
 
@@ -281,10 +376,11 @@ const hasAttachments = (structure) => (function walk(node) {
 /** One message, whole, from its folder: who and when, and its text. */
 async function readOne(client, id, textMax = TEXT_MAX) {
   const { uid, folder } = placeOf(id);
-  await client.mailboxOpen(folder, { readOnly: true });
+  const gone = () => new ConnectedAppError(`There's no email ${id} in this mailbox any more.`);
+  await openFolder(client, folder, { readOnly: true }, gone);
   const wanted = { uid: true, envelope: true, bodyStructure: true, internalDate: true, threadId: true };
   const message = await client.fetchOne(String(uid), wanted, { uid: true });
-  if (!message) throw new ConnectedAppError(`There's no email ${id} in this mailbox any more.`);
+  if (!message) throw gone();
   const { envelope } = message;
   return {
     id: idOf(uid, folder),
@@ -315,11 +411,16 @@ async function sendRaw(client, settings, raw, { to, cc = [] }) {
     const transport = await smtpTransport(settings, settings.connecting);
     await transport.sendMail({ envelope: { from: settings.address, to: recipients }, raw });
   } catch (error) {
-    throw new ConnectedAppError(mailProblem(error, settings.smtp.host));
+    throw sendTrouble(error, settings.smtp.host);
   }
   if (!keepsSent(settings)) {
-    const sent = await specialFolder(client, "sent", { required: false });
-    if (sent) await client.append(sent, raw, ["\\Seen"]);
+    // It went: a copy Sent can't keep never answers as a failure, which would have it sent again. It's logged.
+    try {
+      const sent = await specialFolder(client, "sent", { required: false });
+      if (sent) await client.append(sent, raw, ["\\Seen"]);
+    } catch (error) {
+      console.warn(`An email went out from ${settings.imap.host}'s account, but its copy couldn't be kept in Sent: ${error?.message || error}`);
+    }
   }
 }
 
@@ -439,7 +540,8 @@ export async function mailFilters() {
  */
 export async function mailArrived(key, { mailbox = "INBOX", position = "", pageSize = ARRIVED_PAGE }) {
   return withMailbox(key, async (client) => {
-    const opened = await client.mailboxOpen(mailbox, { readOnly: true });
+    const missing = () => new ConnectedAppError(`There's no folder called ${mailbox} in this mailbox; its labels list shows them.`);
+    const opened = await openFolder(client, mailbox, { readOnly: true }, missing);
     const validity = String(opened.uidValidity);
     // The newest uid: the one before the next, or, from a server that gives no next uid, the highest there.
     const next = Number(opened.uidNext);
@@ -507,7 +609,7 @@ async function appendDraft(client, settings, message) {
 export async function createDraft(key, { to = [], cc = [], subject, text, attachments = [] }) {
   return withMailbox(key, async (client, settings) => ({
     id: await appendDraft(client, settings, { to, cc, subject, text, attachments })
-  }));
+  }), { change: true });
 }
 
 /**
@@ -542,7 +644,7 @@ export async function updateDraft(key, id, change) {
     await client.mailboxOpen(folder);
     await client.messageDelete(String(uid), { uid: true });
     return { id: made, subject: next.subject };
-  });
+  }, { change: true });
 }
 
 export async function deleteDraft(key, id) {
@@ -550,7 +652,7 @@ export async function deleteDraft(key, id) {
     const { uid, folder } = await draftPlace(client, id);
     await client.mailboxOpen(folder);
     await client.messageDelete(String(uid), { uid: true });
-  });
+  }, { change: true });
 }
 
 /** A saved draft sent as it is (with its files), kept in Sent, and taken out of Drafts. */
@@ -563,10 +665,15 @@ export async function sendDraft(key, id) {
     const to = (message.envelope.to || []).map((entry) => entry.address);
     const cc = [...(message.envelope.cc || []), ...(message.envelope.bcc || [])].map((entry) => entry.address);
     await sendRaw(client, settings, withoutBcc(message.source), { to, cc });
-    await client.mailboxOpen(folder);
-    await client.messageDelete(String(uid), { uid: true });
+    // It went: a draft Drafts can't let go of never answers as a failure, which would have it sent again. It's logged.
+    try {
+      await client.mailboxOpen(folder);
+      await client.messageDelete(String(uid), { uid: true });
+    } catch (error) {
+      console.warn(`An email went out from ${settings.imap.host}'s account, but its draft couldn't be taken out of Drafts: ${error?.message || error}`);
+    }
     return { id };
-  });
+  }, { change: true });
 }
 
 // ---- Sending ----
@@ -576,7 +683,7 @@ export async function sendEmail(key, { to, cc = [], subject, text, inReplyTo }) 
   return withMailbox(key, async (client, settings) => {
     await sendRaw(client, settings, await composed(settings, { to, cc, subject, text, inReplyTo }), { to, cc });
     return { id: "" };
-  });
+  }, { change: true });
 }
 
 /** A forward as plain text: the person's note, then the original's headers and text; attachments aren't carried over. */
@@ -588,7 +695,7 @@ export async function forwardEmail(key, id, { to, note = "" }) {
     const subject = /^fwd?:/iu.test(original.subject) ? original.subject : `Fwd: ${original.subject}`;
     await sendRaw(client, settings, await composed(settings, { to, subject, text }), { to });
     return { id: "", subject: original.subject, ...(original.attachments ? { attachmentsLeftOut: true } : {}) };
-  });
+  }, { change: true });
 }
 
 // ---- Sorting and folders ----
@@ -670,21 +777,21 @@ export async function organiseEmails(key, ids, { action, undo = false, label }) 
       answered.push(...uids.map((uid) => (moved.has(uid) ? idOf(moved.get(uid), destination) : null)).filter(Boolean));
     }
     return { ids: answered };
-  });
+  }, { change: true });
 }
 
 export async function createLabel(key, name) {
   return withMailbox(key, async (client) => {
     const made = await client.mailboxCreate(String(name));
     return { id: made?.path || String(name), name: made?.path || String(name) };
-  });
+  }, { change: true });
 }
 
 export async function renameLabel(key, name, newName) {
   return withMailbox(key, async (client) => {
     const renamed = await client.mailboxRename(await folderNamed(client, name), String(newName));
     return { id: renamed?.newPath || String(newName), name: renamed?.newPath || String(newName) };
-  });
+  }, { change: true });
 }
 
 /** A folder deleted only while it's empty: IMAP deletes a folder's messages with it, which Gmail's labels never do. */
@@ -694,5 +801,5 @@ export async function deleteLabel(key, name) {
     const { messages = 0 } = await client.status(folder, { messages: true });
     if (messages > 0) throw new ConnectedAppError(`${folder} still has ${messages} email${messages === 1 ? "" : "s"}, which deleting it would delete too: move them out first.`);
     await client.mailboxDelete(folder);
-  });
+  }, { change: true });
 }

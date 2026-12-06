@@ -2,10 +2,14 @@ import { spawn } from "node:child_process";
 
 /**
  * A Model Context Protocol client over a child's stdin and stdout (newline-delimited JSON-RPC),
- * enough to list and call one app's tools. A call that takes too long stops the app.
+ * enough to list and call one app's tools. A call that takes too long stops the app. The child gets `env` and nothing
+ * else: never the server's environment, where its secrets are, so a server that names none gets none.
+ * @param {string} command
+ * @param {string[]} args
+ * @param {{ env?: Record<string, string>, callTimeoutMs?: number }} [options]
  */
-export function startMcp(command, args, { callTimeoutMs = 120000 } = {}) {
-  const child = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
+export function startMcp(command, args, { env = {}, callTimeoutMs = 120000 } = {}) {
+  const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "ignore"] });
   const waiting = new Map();
   let buffer = "";
   let nextId = 0;

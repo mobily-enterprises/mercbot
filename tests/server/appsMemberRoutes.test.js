@@ -156,9 +156,9 @@ test("a webhook call is answered with its status, a refusal with its words, and 
   outcome = (given) => ({ statusCode: 202, answer: { received: true, given } });
   assert.deepEqual(await call(), { status: 202, body: { received: true, given: { token: "4.seal", headers: { "x-request-id": "r" }, body: { a: 1 } } } });
   outcome = () => {
-    throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+    throw new WebhookError(429, "This webhook takes at most 60 calls a minute and 2,000 a day: send this call again later.", "apps_webhook_busy");
   };
-  assert.deepEqual(await call(), { status: 429, body: { error: "This webhook has taken as many calls as it can for now.", code: "apps_webhook_busy" } });
+  assert.deepEqual(await call(), { status: 429, body: { error: "This webhook takes at most 60 calls a minute and 2,000 a day: send this call again later.", code: "apps_webhook_busy" } });
   outcome = () => {
     throw new Error("connection to the database lost at 10.0.0.4");
   };
@@ -418,6 +418,17 @@ test("any member can check for updates: each app made from a template is read ag
   assert.deepEqual([checked, taken], [["study", "learn_to_program", "no_such_template"], []]);
 });
 
+// The quality pass (6 Dec): a repository that didn't answer was "Everything is up to date". The apps whose template
+// couldn't be read are named, so the page says they weren't checked; an app the check read isn't among them.
+test("Check for updates names the apps it couldn't ask the repository about, beside the updates it found", async () => {
+  const listed = [APP("study", "study"), APP("learn", "learn_to_program"), APP("own", null)];
+  const { call } = updateAllRoutes(listed, () => ({ updated: true }), () => {}, () => true, { check: async () => ["learn_to_program"] });
+  assert.deepEqual(await call(CHECK, []), {
+    status: 200,
+    body: { checked: true, finished: true, updates: [{ slug: "study", name: "study" }, { slug: "learn", name: "learn" }], unreached: [{ slug: "learn", name: "learn" }] }
+  });
+});
+
 // A slow repository never holds the request past what a proxy waits: after 20 seconds, as Update all's round, the answer
 // is what this server knows, and the reads go on.
 test("Check for updates answers after 20 seconds with what it knows, while the repository is still being read", async (context) => {
@@ -493,7 +504,7 @@ test("a webhook call that fails for the server's own reason is logged with its c
   const log = { error: (...args) => logged.push(args) };
   const call = () => callRoute(hook, { params: { token: "4.seal" }, headers: {}, body: {}, log });
   outcome = () => {
-    throw new WebhookError(429, "This webhook has taken as many calls as it can for now.", "apps_webhook_busy");
+    throw new WebhookError(429, "This webhook takes at most 60 calls a minute and 2,000 a day: send this call again later.", "apps_webhook_busy");
   };
   await call();
   assert.deepEqual(logged, [], "a refusal is the caller's, not the server's");

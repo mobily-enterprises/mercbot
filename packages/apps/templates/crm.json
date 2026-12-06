@@ -14,7 +14,9 @@
     "contacts",
     "organisations",
     "crm_contacts",
-    "deals"
+    "deals",
+    "address_books",
+    "contact_sources"
   ],
   "tables": [],
   "definition": {
@@ -264,6 +266,13 @@
                 "value": "=row.comes_from != \"\" ? row.comes_from : \"Added here\"",
                 "tone": "neutral"
               }
+            ],
+            "notices": [
+              {
+                "tone": "primary",
+                "text": "=size(data.book) == 0 ? \"\" : \"This person is in \" + data.book[0].words + \": a change to their name, email, phone, organisation, role, address or birthday is made there too, and removing them removes them there. Everything else on this page is this home's own.\"",
+                "showIf": "=size(data.book) > 0"
+              }
             ]
           },
           {
@@ -336,7 +345,15 @@
             ],
             "empty": "No deals with them yet: type one above."
           }
-        ]
+        ],
+        "data": {
+          "book": {
+            "script": "contact_book",
+            "input": {
+              "id": "=params.id"
+            }
+          }
+        }
       },
       "lead": {
         "params": {
@@ -528,7 +545,7 @@
               {
                 "label": "Mark as lost",
                 "icon": "close",
-                "showIf": "=row.stage == \"New\" || row.stage == \"Proposal\"",
+                "showIf": "=row.stage == \"\" || row.stage == \"New\" || row.stage == \"Proposal\"",
                 "do": [
                   {
                     "update": {
@@ -765,6 +782,113 @@
             }
           }
         ]
+      },
+      {
+        "name": "A deal with no stage yet is New, and can be marked lost",
+        "given": [
+          {
+            "table": "deals",
+            "values": {
+              "title": "Bakery fit-out",
+              "amount": 120000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "deals",
+            "press": "(open an item)",
+            "row": {
+              "title": "Bakery fit-out"
+            },
+            "expect": {
+              "screen": "deal",
+              "shows": [
+                "New",
+                "Mark as proposal sent",
+                "Mark as lost"
+              ]
+            }
+          },
+          {
+            "press": "Mark as lost",
+            "expect": {
+              "saved": [
+                {
+                  "table": "deals",
+                  "action": "update",
+                  "values": {
+                    "stage": "Lost"
+                  }
+                }
+              ],
+              "notify": "Lost."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A contact from a linked address book says what changes there",
+        "given": [
+          {
+            "table": "address_books",
+            "values": {
+              "name": "Work",
+              "provider": "Google",
+              "account": "pat@example.com",
+              "external_id": "contactGroups/work"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "comes_from": "Google Contacts: pat@example.com · Work"
+            }
+          },
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Bo Lind"
+            }
+          },
+          {
+            "table": "contact_sources",
+            "values": {
+              "contact": "Ana Ruiz",
+              "address_book": "Work",
+              "external_id": "people/c1"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "contacts",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ana Ruiz"
+            },
+            "expect": {
+              "shows": [
+                "This person is in Google Contacts: a change to their name, email, phone, organisation, role, address or birthday is made there too"
+              ]
+            }
+          },
+          {
+            "screen": "contacts"
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Bo Lind"
+            },
+            "expect": {
+              "hides": [
+                "This person is in"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -827,5 +951,119 @@
         "next_step_date": "2027-01-15"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "contact_book",
+      "kind": "source",
+      "summary": "The address book a contact is in, while it's linked, for the contact's page.",
+      "code": "// The address book a contact is in, for its page (D-249, D-253): its provider in words, while that book is linked (to\n// Google, Outlook or a CardDAV server) and the contact read from it. None for a contact of no linked book.\nconst KEPT = { Google: \"Google Contacts\", Outlook: \"Outlook Contacts\", CardDAV: \"the CardDAV address book\" };\n\nasync function main(input) {\n  const [source] = await records.list(\"contact_sources\", { where: \"=contact == params.id\", params: { id: String(input.id || \"\") }, limit: 1 });\n  const book = source && source.address_book && source.external_id ? await records.get(\"address_books\", source.address_book) : null;\n  if (!book || !KEPT[book.provider]) return [];\n  return [{ id: String(book.id), name: book.name, provider: book.provider, words: KEPT[book.provider] }];\n}\n",
+      "tests": [
+        {
+          "name": "a contact of a linked Google address book",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Ana Ruiz"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "people/c1"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Work",
+              "provider": "Google",
+              "words": "Google Contacts"
+            }
+          ]
+        },
+        {
+          "name": "a contact of a CardDAV address book",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Di Park"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "di.vcf"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Family",
+                "provider": "CardDAV",
+                "account": "CardDAV: pat@fastmail.example",
+                "external_id": "/dav/family/"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Family",
+              "provider": "CardDAV",
+              "words": "the CardDAV address book"
+            }
+          ]
+        },
+        {
+          "name": "a contact of a book unlinked since, or of none",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Bo Lind"
+              },
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "people/c2"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Old",
+                "provider": "This app",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/old"
+              }
+            ]
+          },
+          "expect": []
+        }
+      ]
+    }
+  ]
 }

@@ -122,9 +122,16 @@ function saved(item) {
       {{ problem }}
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <div v-else-if="!loaded" class="mb-set-card mb-vault__list" aria-busy="true">
-      <v-skeleton-loader type="list-item-two-line@3" aria-hidden="true" />
-    </div>
+    <!-- Rows of a real row's size while the first page is read (a label line and a description line), so the list stays
+         where they were when it arrives. -->
+    <ul v-else-if="!loaded" class="mb-set-card mb-vault__list" aria-busy="true" aria-label="Loading the vault">
+      <li v-for="row in 3" :key="row" class="mb-set-row mb-vault__row mb-vault__placeholder" aria-hidden="true">
+        <span class="mb-set-row__text">
+          <span class="mb-vault__bone mb-vault__bone--label" />
+          <span class="mb-vault__bone mb-vault__bone--description" />
+        </span>
+      </li>
+    </ul>
     <ul v-else-if="items.length" class="mb-set-card mb-vault__list">
       <li v-for="item in items" :key="item.id" class="mb-set-row mb-vault__row">
         <span class="mb-set-row__text">
@@ -135,6 +142,7 @@ function saved(item) {
           <MercbotIconButton
             v-if="HAS_HIDDEN.has(item.kind)"
             v-pending="pending === item.id"
+            :data-vault-show="item.id"
             :icon="shownId === item.id ? '$visibilityOff' : '$visibility'"
             :label="shownId === item.id ? `Hide ${item.label}` : `Show ${item.label}`"
             tone="bare"
@@ -228,9 +236,36 @@ function saved(item) {
   text-align: center;
 }
 
-/* A row's buttons, and what Show reveals under its words (the row wraps). */
+/* A row's buttons, and what Show reveals under its words (the row wraps). A long website, username or address wraps
+   in the row's words, beside its buttons, never under them or past the card's edge. */
 .mb-vault__row {
   flex-wrap: wrap;
+}
+
+.mb-vault__row .mb-set-row__text {
+  overflow-wrap: anywhere;
+}
+
+/* A placeholder row's lines: a bone in each, its line's height with the bone's margins (20px for the label, 18px for
+   the description), so the row is a real row's 54px. */
+.mb-vault__bone {
+  display: block;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.mb-vault__bone--label {
+  width: 40%;
+  height: 14px;
+  margin-top: 3px;
+  margin-bottom: 3px;
+}
+
+.mb-vault__bone--description {
+  width: 65%;
+  height: 12px;
+  margin-top: 3px;
+  margin-bottom: 3px;
 }
 
 .mb-vault__actions {

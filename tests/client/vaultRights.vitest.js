@@ -45,6 +45,12 @@ describe("the home's vault", () => {
     expect(buttons(await vault({}), "Show")).toEqual(["Bank", "Wi-Fi"]);
   });
 
+  it("marks each Show with its item, where the keyboard's focus goes back when the shown values hide after a minute", async () => {
+    const html = await vault({});
+    expect([...html.matchAll(/<button[^>]*data-vault-show="([^"]*)"[^>]*aria-label="Show ([^"]*)"|<button[^>]*aria-label="Show ([^"]*)"[^>]*data-vault-show="([^"]*)"/gu)]
+      .map((match) => (match[1] ? [match[1], match[2]] : [match[4], match[3]]))).toEqual([["1", "Bank"], ["2", "Wi-Fi"]]);
+  });
+
   it("tells a member who changes it", async () => {
     expect(await vault({})).toContain("Owners and admins change the Vault.");
     expect(await vault({ manages: true })).not.toContain("Owners and admins change the Vault.");

@@ -34,6 +34,25 @@ describe("a page's frame read again", () => {
     mounted.unmount();
   });
 
+  // Quality pass: why a page can't be shown is the server's refusal when it gave one, else plain words, never its bare
+  // failure.
+  it("says the server's refusal when it refused the page, that it's gone when it is, and plain words when the server failed", async () => {
+    const said = [];
+    for (const failure of [
+      Object.assign(new Error("You can't open this chat's pages."), { status: 403, code: "chat_not_yours" }),
+      Object.assign(new Error("Not found."), { status: 404 }),
+      Object.assign(new Error("Internal server error."), { status: 500 })
+    ]) {
+      reads.waiting = [];
+      const mounted = bareMount(MercbotPageFrame, PROPS);
+      reads.waiting[0].reject(failure);
+      await nextTurn();
+      said.push(mounted.setup.problem);
+      mounted.unmount();
+    }
+    expect(said).toEqual(["You can't open this chat's pages.", "This page isn't here any more.", "This page can't be shown right now."]);
+  });
+
   it("keeps the page shown when an earlier read fails after it", async () => {
     reads.waiting = [];
     const mounted = bareMount(MercbotPageFrame, PROPS);

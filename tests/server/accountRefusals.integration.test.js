@@ -46,7 +46,7 @@ test("a member renaming someone else's account is refused before the name is che
   const member = inHome(String(kim.id), homeId);
   for (const name of ["", "   ", null]) await assert.rejects(integrations.renameAccount(accountId, name, member), MANAGE_FORBIDDEN);
   // From a home of their own, the account isn't there, whatever the name.
-  const notFound = { statusCode: 404, code: "integrations_account_not_found", message: "Account not found." };
+  const notFound = { statusCode: 404, code: "integrations_account_not_found", message: "That account isn't in this home: it may have been removed, perhaps in another tab." };
   await assert.rejects(integrations.renameAccount(accountId, "", inHome(String(kim.id), otherHome, { manages: true })), notFound);
   assert.deepEqual(await knex("plugin_accounts").where({ id: accountId }).select("name"), [{ name: "family" }]);
 

@@ -127,6 +127,14 @@ describe("a settings dropdown by keyboard", () => {
     expect(options.map(([, selected]) => selected)).toEqual(["false", "true", "false"]);
     expect(active).toBe(options[1][0]);
   });
+
+  it("tells a screen reader the value chosen, beside the dropdown's name", async () => {
+    const { html } = await rendered(MercbotSettingsSelect, { options: OPTIONS, label: "Theme", modelValue: "dark" });
+    const button = /<button[^>]*class="mb-select"[^>]*>/u.exec(html)?.[0] || "";
+    const described = / aria-describedby="([^"]+)"/u.exec(button)?.[1];
+    expect(/ aria-label="([^"]*)"/u.exec(button)?.[1]).toBe("Theme");
+    expect(new RegExp(`<span[^>]* id="${described}"[^>]*>([^<]*)</span>`, "u").exec(html)?.[1]).toBe("Dark");
+  });
 });
 
 // A searchable dropdown (Language, Timezone) whose search matches nothing says so, naming what was typed, rather than

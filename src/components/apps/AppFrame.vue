@@ -17,7 +17,7 @@ import { followChatNews, offersChat } from "@/components/apps/appBotChat.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { appsApi, errorText } from "@/components/apps/appsApi.js";
-import { createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
+import { carriedEffects, createScreenRuntime, previewNotice, recordTrouble as troubleOf, removalUndo, screenLocation as addressOf, screenParams, shownField } from "@/components/apps/appRuntime.js";
 import { expandApp, expandLines, suggestionsFor, useTimeZoneSource, withNamedFormulas } from "@local/apps/shared";
 import { browserFunctions } from "@/components/apps/scriptFunctions.js";
 import { builderLine, askBuilder as openBuilderChat } from "@/components/apps/askInChat.js";
@@ -224,14 +224,16 @@ function moveTo(screen, target, made) {
   return router[sameScreenStep(shownKey.value, screen) ? MOVES.navigation : MOVES.go](target);
 }
 function carryOut(result, made) {
-  for (const effect of result.effects || []) {
+  // A refusal its script marked keeps the button's dialog open, its words said as a failure (appRuntime.js carriedEffects).
+  const { effects, refused } = carriedEffects(result);
+  for (const effect of effects) {
     if (effect.notify || effect.celebrate) lastSaid.value = String(effect.notify || effect.celebrate);
     if (effect.confirmConnected) confirming.value = [...confirming.value, effect.confirmConnected];
     // A go opens another screen as the shell's next page (D-167), so its Up and the browser's Back come back here; from
     // the list beside a detail (D-170) it shows another of its items in the detail's place, so Up still closes it. A go
     // back to the screen the person came from (a quiz's Finish to its lesson) leaves this one, so Up goes on from there.
     else if (effect.go) moveTo(effect.go.screen, screenLocation(effect.go.screen, effect.go.params), made);
-    else if (effect.notify) notify(effect.notify, undefined, undoing(removalUndo(result, { tableNamed: made.tableNamed })));
+    else if (effect.notify) notify(effect.notify, refused ? "error" : undefined, undoing(removalUndo(result, { tableNamed: made.tableNamed })));
     else if (effect.celebrate !== undefined) celebrate(effect.celebrate);
     else if (effect.set) made.state[effect.set.state] = effect.set.value;
     else if (effect.openDialog) made.dialogs[`dialog:${effect.openDialog}`] = true;

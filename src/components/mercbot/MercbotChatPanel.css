@@ -342,6 +342,13 @@
   50% { box-shadow: 0 0 0 6px rgba(var(--v-theme-error), 0); }
 }
 
+/* With less motion asked for, it stays filled red, still: its fill and Stop dictating say it listens. */
+@media (prefers-reduced-motion: reduce) {
+  .mb-composer__mic--listening {
+    animation: none;
+  }
+}
+
 .mb-mic-error {
   position: absolute;
   top: 58px;
