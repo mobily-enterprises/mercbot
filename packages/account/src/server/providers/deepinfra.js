@@ -64,14 +64,13 @@ async function readBalance(apiKey, send) {
 }
 
 // DeepInfra (D-58): the one type the slower, cheaper AI accepts (D-72). DeepSeek's Flash model through an OpenAI-style
-// chat API, with a prompt cache and reasoning. Its own /models list gives these prices; a promotion may charge less.
+// chat API, with a prompt cache and reasoning. It reports what each call cost (estimated_cost), which is recorded.
 export const deepinfra = Object.freeze({
   id: "deepinfra",
   name: "DeepInfra",
   baseURL: "https://api.deepinfra.com/v1/openai",
   model: "deepseek-ai/DeepSeek-V4.1-Flash",
   billingUrl: "https://deepinfra.com/dash/billing",
-  prices: Object.freeze({ cacheHit: 0.006, cacheMiss: 0.2, output: 0.6 }),
   wrapFetch: (send, tier) => thinkingFetch(tier === "flex" ? flexFetch(send) : send),
   balance: readBalance
 });

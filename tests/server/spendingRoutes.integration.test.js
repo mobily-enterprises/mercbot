@@ -98,11 +98,13 @@ test("GET spending answers the report for the days asked: the whole home for its
     to: "2026-12-02",
     daysKept: true,
     totalNano: 1_850_000_000,
-    byDay: [{ day: "2026-12-01", spentNano: 1_750_000_000 }, { day: "2026-12-02", spentNano: 100_000_000 }],
-    byBot: [{ botId: "1", name: "Pip", spentNano: 1_850_000_000, calls: 3 }],
+    // No call's cost is unknown here (D-272).
+    unknownCalls: 0,
+    byDay: [{ day: "2026-12-01", spentNano: 1_750_000_000, unknownCalls: 0 }, { day: "2026-12-02", spentNano: 100_000_000, unknownCalls: 0 }],
+    byBot: [{ botId: "1", name: "Pip", spentNano: 1_850_000_000, calls: 3, unknownCalls: 0 }],
     byPerson: [
-      { userId: hanaId, name: "Hana", spentNano: 1_750_000_000, calls: 3 },
-      { userId: null, name: "", spentNano: 100_000_000, calls: 0 }
+      { userId: hanaId, name: "Hana", spentNano: 1_750_000_000, calls: 3, unknownCalls: 0 },
+      { userId: null, name: "", spentNano: 100_000_000, calls: 0, unknownCalls: 0 }
     ]
   });
   assert.deepEqual(byKind.map((line) => [line.name, line.spentNano, line.calls, line.seconds]).sort(), [
@@ -124,9 +126,9 @@ test("GET spending/export downloads the days asked as a CSV file named for them,
     }
   });
   assert.equal(answer.body, [
-    "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD)",
-    "2026-12-01,Pip,Hana,AI,3,0,0,1.75",
-    "2026-12-02,Pip,Bots' own work,Computer time,0,0,600,0.1",
+    "Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost",
+    "2026-12-01,Pip,Hana,AI,3,0,0,1.75,0",
+    "2026-12-02,Pip,Bots' own work,Computer time,0,0,600,0.1,0",
     ""
   ].join("\r\n"));
 });

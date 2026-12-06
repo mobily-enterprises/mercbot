@@ -5,6 +5,7 @@ import { afterEach, test } from "node:test";
 import {
   createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
+import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
 
 // Metering every AI call (D-56, D-73): written down before it goes out, recorded with the provider's own figures
 // before the response is handed back, and as an estimate when it fails, is cut or comes back without them.
@@ -73,8 +74,8 @@ test("each call is written down before it goes out and recorded before its answe
   await meter.track({ userId: "1", botId: "2", workspaceId: "3", work: "build" }, () => send({}, "deepinfra"));
   assert.deepEqual(order, ["sent after 1 written down"]);
   assert.deepEqual(recorder.calls[0].call, {
-    userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", kind: undefined, provider: "deepinfra", requestChars: 400,
-    mostOutput: undefined, capsOutput: false, pictures: 0
+    userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", kind: undefined, provider: "deepinfra", model: null,
+    requestChars: 400, mostOutput: undefined, capsOutput: false, pictures: 0, pictureSize: null
   });
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 100, output: 10 });
 });
@@ -156,6 +157,48 @@ test("a call is opened with the most it may cost, from the reply length and pict
     [[900, 0], [300, 0], [undefined, 2], [undefined, 1]],
     "pictures only when a call asks for them: text candidates aren't pictures"
   );
+});
+
+test("a picture call is opened with the size it asks for, or none when it names none", async () => {
+  const recorder = keptCalls();
+  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  const fetch = createMeteredFetch({}, "gemini");
+  const asking = (generationConfig) => fetch("https://provider", { method: "POST", body: JSON.stringify({ generationConfig }) });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await asking({ responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:4", imageSize: "2K" } });
+    await asking({ responseModalities: ["IMAGE"], imageConfig: { imageSize: "4K" } });
+    await asking({ responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:4" } });
+    await asking({ maxOutputTokens: 300, imageConfig: { imageSize: "2K" } });
+  });
+  assert.deepEqual(
+    recorder.calls.map(({ call }) => [call.pictures, call.pictureSize]),
+    [[1, "2K"], [1, "4K"], [1, null], [0, null]],
+    "the provider's default size is named by none, and a call that asks for no picture has no size"
+  );
+});
+
+test("a call is opened with the model it asks for, from its body or, as Gemini names it, its address", async () => {
+  const recorder = keptCalls();
+  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await createMeteredFetch({}, "together")("https://provider/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [], model: "deepseek-ai/DeepSeek-V4.1-Flash" }) });
+    await createMeteredFetch({}, "gemini")("https://provider/v1beta/models/gemini-3.1-flash-image:generateContent", { method: "POST", body: "{}" });
+    await createMeteredFetch({}, "gemini")(new URL("https://provider/v1beta/models/gemini-flash-latest:generateContent"), { method: "POST", body: "{}" });
+    await createMeteredFetch({}, "together")("https://provider/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [] }) });
+  });
+  assert.deepEqual(recorder.calls.map(({ call }) => call.model), ["deepseek-ai/DeepSeek-V4.1-Flash", "gemini-3.1-flash-image", "gemini-flash-latest", null]);
+});
+
+// Mercbot keeps no price list (D-272): its own recorder counts a call at what its provider reported, else unknown.
+test("a call is recorded at its provider's reported cost, else as unknown, counted apart and never as $0", () => {
+  const ticket = { provider: "together", requestChars: 400, pictures: 0 };
+  assert.equal(callUsage(ticket, { state: "done", cacheMiss: 100, output: 10 }).costNano, null, "no report: unknown");
+  assert.equal(callUsage({ ...ticket, provider: "deepinfra" }, { state: "done", cacheMiss: 100, reportedCost: 0.002 }).costNano, 2e6);
+  assert.equal(callUsage(ticket, { state: "cut", outputChars: 40 }).costNano, null, "an estimate's cost is unknown too");
+  assert.equal(callUsage(ticket, { state: "failed" }).costNano, 0, "a failed call cost nothing");
+  const unknown = measuresOf({ kind: "premium", ...callUsage(ticket, { state: "done", cacheMiss: 100 }) });
+  assert.deepEqual([unknown.costNano, unknown.unknownCostCalls], [0, 1], "a total adds nothing for it and counts it apart");
+  assert.deepEqual([measuresOf({ kind: "premium", state: "done", costNano: 5 }).unknownCostCalls, measuresOf({ kind: "computer", state: "done", seconds: 9, costNano: 0 }).unknownCostCalls], [0, 0]);
 });
 
 // A recorder may answer a shorter reply than the call asked for: the call that goes out asks for that many tokens, so

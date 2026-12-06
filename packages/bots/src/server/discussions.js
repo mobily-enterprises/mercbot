@@ -16,8 +16,9 @@ import { signedInId } from "./records/recordRows.js";
 // who started it asks. A discussion is a card in the chat (a message of kind "discussion", written by that person),
 // whose body the server alone keeps: the question, the bots taking part, the rounds chosen (1 to 3), how many have run,
 // what it may cost and has cost, and how it ended.
-// - Before it starts, the card shows what it may cost, from the meter's estimate (meter.estimateNano: Mercbot's list
-//   prices, or a copy's own), for 1, 2 or 3 rounds and the wrap-up. Start fixes the rounds and, with them, the cap.
+// - Before it starts, the card shows what it may cost, from the meter's estimate (meter.estimateNano: a copy's own;
+//   unknown in Mercbot's, which keeps no price list, D-272), for 1, 2 or 3 rounds and the wrap-up. Start fixes the
+//   rounds and, with them, the cap; where what it may cost is unknown there is no cap, only its rounds.
 // - Each round is one turn per bot, in the chat's order: a reply that only talks (no tools, no checks that send it
 //   back) and adds something new or says PASS. A round in which every bot passes ends the discussion.
 // - Every round after the first, and the wrap-up (one bot sums it up), needs the person's press: no round runs by
@@ -25,8 +26,8 @@ import { signedInId } from "./records/recordRows.js";
 //   managers' (its maker, the home's owners and admins).
 // - The cap is the server's: before each turn the discussion's spending so far plus that turn's estimate must stay
 //   within it, or it stops there, mid-round if need be. Its spending is its own turns' AI calls only (meter.counting),
-//   each priced as the meter counts it (meter.estimateNano on the call's figures), never the rest of the person's work
-//   with those bots meanwhile.
+//   each priced as the meter counts it (meter.estimateNano on the call's figures; a call it can't price is counted
+//   apart, `unknownCalls`, never as $0), never the rest of the person's work with those bots meanwhile.
 // - A round holds every speaking bot's reply run in the chat (claimReply, kept alive by its heartbeat), so a message
 //   written meanwhile finds the bots busy and is answered once the round lets go (answerWaiting). Stop ends the card at
 //   once; the round sees it at its next heartbeat or turn, stops the turn in progress and lets go.
@@ -137,10 +138,14 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     return me;
   }
 
-  /** What tokens of the chat AI cost the home, per million in and out, at its prices now (two estimates). */
+  /**
+   * What tokens of the chat AI cost the home, per million in and out, at its prices now (two estimates); null for any
+   * tokens when the meter knows no price (D-272), and the discussion then has no cost limit.
+   */
   async function pricesPerMillion(homeId) {
     const at = { workspaceId: String(homeId), kind: WORK.chat.kind, provider: aiKind(env, WORK.chat.kind)?.layer.id || "" };
     const [input, output] = await Promise.all([meter.estimateNano({ ...at, cacheMiss: 1e6 }), meter.estimateNano({ ...at, output: 1e6 })]);
+    if (input === null || output === null) return () => null;
     return (tokens) => Math.ceil((tokens.input * Number(input || 0) + tokens.output * Number(output || 0)) / 1e6);
   }
 
@@ -458,9 +463,12 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     // What each bot's turns cost so far, written while the card is this round's, running or stopped meanwhile.
     const record = (seat, cost, outcome) => changeCard(chat.id, cardId, home, (now) => {
       if (now.run !== token) return null;
-      const spentByBot = { ...now.spentByBot, [seat.id]: Number(now.spentByBot?.[seat.id] || 0) + cost };
+      const spentByBot = { ...now.spentByBot, [seat.id]: Number(now.spentByBot?.[seat.id] || 0) + cost.nano };
       const passed = outcome === "passed" ? [...now.passed, seat.id] : now.passed;
-      return { ...now, spentByBot, spentNano: Object.values(spentByBot).reduce((sum, value) => sum + Number(value || 0), 0), passed };
+      // Calls whose cost is unknown (D-272) are counted apart, never as $0.
+      const unknown = cost.unknownCalls ? { unknownCalls: Number(now.unknownCalls || 0) + cost.unknownCalls } : {};
+      const spentNano = Object.values(spentByBot).reduce((sum, value) => sum + Number(value || 0), 0);
+      return { ...now, spentByBot, spentNano, ...unknown, passed };
     });
     try {
       let body = await current();
@@ -475,7 +483,8 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
         body = await current();
         if (!body || !isRunning(body, token)) return;
         const estimate = body.wrapping ? body.wrapNano : body.turnNano;
-        if (Number(body.spentNano) + Number(estimate) > Number(body.capNano)) {
+        // No cap where what it may cost is unknown (D-272): only its rounds limit it.
+        if (body.capNano !== null && Number(body.spentNano) + Number(estimate) > Number(body.capNano)) {
           await finish((now) => ended(now, "cap"));
           return;
         }
@@ -560,12 +569,19 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     return { outcome, cost: await costOf(seat.workspace_id, calls) };
   }
 
-  /** What a turn's own AI calls cost the home, in nanodollars, each as the meter counts it (R8). */
+  /**
+   * What a turn's own AI calls cost the home, in nanodollars, each as the meter counts it (R8), and how many of them
+   * cost what the meter doesn't know (null, D-272), counted apart.
+   * @returns {Promise<{ nano: number, unknownCalls: number }>}
+   */
   async function costOf(homeId, calls) {
     const used = await Promise.all(calls);
     const costs = await Promise.all(used.map(({ provider, kind, ...figures }) =>
       meter.estimateNano({ ...figures, workspaceId: String(homeId), kind: kind || WORK.chat.kind, provider })));
-    return costs.reduce((sum, nano) => sum + Math.round(Number(nano) || 0), 0);
+    return {
+      nano: costs.reduce((sum, nano) => sum + Math.round(Number(nano) || 0), 0),
+      unknownCalls: costs.filter((nano) => nano === null).length
+    };
   }
 
   return Object.freeze({

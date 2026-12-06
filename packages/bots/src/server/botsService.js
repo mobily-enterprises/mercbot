@@ -215,6 +215,8 @@ export function createBotsService({
     }),
     skillsFor: turns.skillsFor,
     answerOnce: turns.answerOnce,
+    // The start every home's bots' requests share (D-274), which the warm-ups send.
+    sharedStart: turns.sharedStart,
     cancelRequest: turns.cancelRequest,
     // The background loops' (botLoops.js).
     compaction: turns.compaction,

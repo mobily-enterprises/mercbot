@@ -1,5 +1,5 @@
 import { generateOnce } from "@jskit-ai/agent/server";
-import { contentOf, instructionsFor } from "./botAgent.js";
+import { contentOf, wholeInstructions } from "./botAgent.js";
 import { modelFailure } from "./modelFailures.js";
 
 // A Mercbot bot's one-shot writing jobs, outside its replies: the status line and reaction for a
@@ -99,7 +99,7 @@ export async function writeFirstQuestion(model, bot, { multi }) {
  * @param {string} question
  */
 export async function answerAsBot(model, bot, question) {
-  const text = await generateOnce({ model, system: instructionsFor(bot), messages: [{ role: "user", content: question }] });
+  const text = await generateOnce({ model, system: wholeInstructions(bot), messages: [{ role: "user", content: question }] });
   return String(text || "").trim();
 }
 

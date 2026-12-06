@@ -11,6 +11,7 @@ import { createRetention } from "./retention.js";
 import { claimsSharedWork } from "./serverRole.js";
 import { createSpending } from "./spending.js";
 import { USAGE_FILTERS, createTaskRuns, createUsageRecorder } from "./usage.js";
+import { createWarmUpLedger } from "./warmUpLedger.js";
 import {
   computerDayResource,
   usageDailyResource,
@@ -141,7 +142,9 @@ const AccountFeature = defineFeature({
         taskCosts: spending.tasks,
         spentSince: recorder.spentSince,
         pausedMessage: recorder.pausedMessage,
-        estimateNano: recorder.estimateNano
+        estimateNano: recorder.estimateNano,
+        // Whether real work warmed a provider's prompt cache lately, and a warm-up's turn, once across servers (D-274).
+        warmUps: createWarmUpLedger({ resources, systemContext })
       }),
       sweeps: Object.freeze({
         stop() {

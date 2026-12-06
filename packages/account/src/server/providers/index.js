@@ -3,6 +3,7 @@ import { listInWords } from "../listInWords.js";
 import { createMeteredFetch, keepingErrors } from "../meter.js";
 import { deepinfra } from "./deepinfra.js";
 import { gemini } from "./gemini.js";
+import { pictureLimitFetch } from "./pictureLimit.js";
 import { together } from "./together.js";
 
 /**
@@ -24,7 +25,7 @@ function kind(id, name, layers) {
 }
 
 // Mercbot's three kinds of AI (D-72), each with one type for now. A provider's layer is one module in this folder: its
-// address, model, list prices, billing page, and whatever its API needs (DeepInfra's thinking and Flex, a balance where
+// address, model, billing page, and whatever its API needs (DeepInfra's thinking and Flex, a balance where
 // its API reports one, Gemini's pictures and photo reading). Mercbot starts without any of them: a kind that isn't set
 // up is off, and says so where it's used. Bots start no work without the premium and the economy AI (botsAiOff), and
 // pictures and the Vault's photo reader say they aren't set up without images.
@@ -83,7 +84,7 @@ function standInAddress(env) {
 const STAND_IN_KEY = "stand-in";
 
 /**
- * A provider's layer with the stand-in answering in its place, at `baseURL`: its model, list prices and needs (such as
+ * A provider's layer with the stand-in answering in its place, at `baseURL`: its model and needs (such as
  * DeepInfra's thinking and Flex) stay, so the work runs as it would there, but it has no balance or billing page.
  * @param {object} layer
  * @param {string} baseURL
@@ -200,15 +201,6 @@ export function providerLayer(id) {
   return found ? found.types[id] : null;
 }
 
-/**
- * The provider layer a kind of AI runs on when it's priced by the provider's list prices (D-73): each kind accepts one
- * type for now.
- * @param {keyof typeof AI_KINDS} kindId
- */
-export function kindLayer(kindId) {
-  return Object.values(AI_KINDS[kindId].types)[0];
-}
-
 /** The kind of AI that accepts the provider layer with this id, or undefined. */
 function kindAccepting(id) {
   return Object.values(AI_KINDS).find((entry) => id && Object.hasOwn(entry.types, id));
@@ -232,9 +224,11 @@ export function kindOfProvider(id) {
  * and refuses any other at once, so nothing the copy asks of its AI can reach a provider (D-83).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @param {Work} work
+ * @param {{ purpose?: string }} [recorded] what the calls are recorded as being for, when not `work` itself: a warm-up
+ *   of a provider's prompt cache (D-274) runs as its kind's work, recorded as "warm_up"
  * @returns {typeof fetch}
  */
-export function aiFetch(env, work) {
+export function aiFetch(env, work, { purpose = work } = {}) {
   const route = WORK[work];
   const ai = aiKind(env, route.kind);
   if (!ai?.apiKey) {
@@ -246,9 +240,10 @@ export function aiFetch(env, work) {
   }
   // Recorded around the provider's own sending: a call DeepInfra's Flex sends again at Standard is one call, the one
   // that answered (Q7).
-  const network = (input, init) => fetch(input, init);
+  // A picture asks for no more output than its picture and a short text (pictureLimit.js, D-272).
+  const network = work === "pictures" ? pictureLimitFetch((input, init) => fetch(input, init)) : (input, init) => fetch(input, init);
   const send = Object.hasOwn(ai.layer, "wrapFetch") ? ai.layer.wrapFetch(network, route.tier) : network;
-  const metered = createMeteredFetch(env, ai.layer.id, { kind: route.kind, purpose: work }, send);
+  const metered = createMeteredFetch(env, ai.layer.id, { kind: route.kind, purpose }, send);
   const kept = keepingErrors(metered, { kind: route.kind, provider: ai.layer.id, secret: ai.apiKey });
   return ai.standIn ? onlyUnder(ai.layer.baseURL, kept) : kept;
 }
@@ -274,14 +269,15 @@ function onlyUnder(baseURL, send) {
  * fetch. A kind that isn't set up gets an address that's never reached, since its fetch refuses first.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @param {"chat" | "browser" | "build" | "background"} work
+ * @param {{ purpose?: string }} [recorded] aiFetch's
  */
-export function modelSettings(env, work) {
+export function modelSettings(env, work, recorded = {}) {
   const ai = aiKind(env, WORK[work].kind);
   return {
     name: ai?.layer.name || AI_KINDS[WORK[work].kind].name,
     baseURL: ai?.layer.baseURL || "https://ai-not-set-up.invalid",
     model: ai?.layer.model || "not-set-up",
     apiKey: ai?.apiKey || "",
-    fetch: aiFetch(env, work)
+    fetch: aiFetch(env, work, recorded)
   };
 }

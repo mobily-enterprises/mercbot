@@ -35,7 +35,10 @@ export const vaultHomeKeyResource = defineTableResource({
   }
 });
 
-/** The fields every usage table keeps of a piece of work: what it used and what it cost at its provider. */
+/**
+ * The fields every usage table's totals keep of the work they add up: what it used, what it cost at its providers where
+ * they said (costNano), and how many AI calls' cost is unknown (unknownCostCalls, D-272), counted apart from it.
+ */
 const USED = Object.freeze({
   botId: { type: "integer", search: true },
   botName: { type: "string", maxLength: 80, noTrim: true, nullable: true },
@@ -47,6 +50,7 @@ const USED = Object.freeze({
   images: { type: "integer" },
   outputTokens: { type: "integer" },
   seconds: { type: "integer" },
+  unknownCostCalls: { type: "integer" },
   kind: { type: "string", maxLength: 20, noTrim: true, required: true, search: true },
   userId: { type: "integer", search: true },
   workspaceId: { type: "integer", search: true }
@@ -54,7 +58,8 @@ const USED = Object.freeze({
 
 /** usage_events
  * One AI call or computer day (D-56, D-73), kept 14 days for disputes and debugging in daily partitions: what it used
- * and what the provider charged for it (costNano, in nanodollars). Written and read only through the account
+ * and what the provider charged for it (costNano, in nanodollars; null when that's unknown, D-272), and whether an AI
+ * call sent the start every home's bots share (sharedStart, D-274). Written and read only through the account
  * feature's own methods.
  */
 export const usageEventSchema = Object.freeze({
@@ -62,7 +67,7 @@ export const usageEventSchema = Object.freeze({
   botName: { type: "string", maxLength: 80, noTrim: true, nullable: true },
   cacheHitTokens: { type: "integer" },
   cacheMissTokens: { type: "integer" },
-  costNano: { type: "integer" },
+  costNano: { type: "integer", nullable: true },
   createdAt: { type: "dateTime" },
   images: { type: "integer" },
   kind: { type: "string", maxLength: 20, noTrim: true, required: true, search: true },
@@ -70,6 +75,8 @@ export const usageEventSchema = Object.freeze({
   purpose: { type: "string", maxLength: 20, noTrim: true },
   seconds: { type: "integer" },
   servedBy: { type: "string", maxLength: 40, noTrim: true, nullable: true },
+  // Whether the call sent the start every home's bots' requests share (D-274): what keeps it in a provider's cache.
+  sharedStart: { type: "boolean", search: true },
   state: { type: "string", maxLength: 12, noTrim: true, search: true },
   userId: { type: "id", nullable: true, search: true },
   workspaceId: { type: "integer", search: true }
@@ -115,6 +122,7 @@ export const usageMonthlyResource = defineTableResource({
 export const usageTaskDailySchema = Object.freeze({
   calls: { type: "integer" },
   costNano: { type: "integer" },
+  unknownCostCalls: { type: "integer" },
   day: { type: "date", search: true },
   runs: { type: "integer" },
   taskId: { type: "string", maxLength: 64, noTrim: true, required: true, search: true },

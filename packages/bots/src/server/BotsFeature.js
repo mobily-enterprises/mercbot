@@ -11,6 +11,7 @@ import { createAppMessages } from "./appMessages.js";
 import { botsMeter, createChatModel } from "./model.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { useAddedSkills } from "./skills.js";
+import { createWarmUps } from "./warmUp.js";
 
 // Bots, their conversations and their background work (D-8).
 const BotsFeature = defineFeature({
@@ -38,7 +39,9 @@ const BotsFeature = defineFeature({
   // and add them (types.js TemplateLinks and AddedSkill).
   optional: {
     templateLinks: "mercbot.template-links",
-    addedSkills: "mercbot.added-skills"
+    addedSkills: "mercbot.added-skills",
+    // The app's configuration: whether its AI providers' prompt caches are kept warm (`aiWarmUp`, D-274).
+    config: "runtime.config"
   },
   // Requests between bots, goal rounds, routines, Apps tasks and replies left part-way are claimed
   // across every home, then each runs as a job for its person in its own home.
@@ -70,6 +73,7 @@ const BotsFeature = defineFeature({
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("./types.js").TemplateLinks | null} capabilities.templateLinks
    * @param {ReadonlyArray<import("./types.js").AddedSkill> | null} capabilities.addedSkills
+   * @param {{ aiWarmUp?: { enabled?: boolean } } | null} capabilities.config the app's configuration
    */
   async setup({
     records,
@@ -89,7 +93,8 @@ const BotsFeature = defineFeature({
     meter,
     env,
     templateLinks,
-    addedSkills
+    addedSkills,
+    config
   }) {
     useAddedSkills(addedSkills ?? []);
     const model = createChatModel(env);
@@ -119,13 +124,18 @@ const BotsFeature = defineFeature({
     const appStreams = integrations.connectors.streams;
     // Only a web server claims the bots' work (D-131): a computers server, which has none of their AI, would answer it
     // "this copy's AI isn't set up". The same servers hold the apps' event streams.
+    // The providers' prompt caches kept warm with the start every home's bots share (D-274), on the servers that claim
+    // shared work, once across them: off unless the configuration turns it on.
+    const warmUps = createWarmUps({ env, config, meter, sharedStart: bots.sharedStart, log: fastify.log });
     fastify.addHook("onListen", () => {
       if (!claimsSharedWork(env)) return;
       botLoops.start();
+      warmUps.start();
       appStreams?.start(appEvents.deliver).catch((error) => console.warn(`Starting the apps' event streams failed; the next sweep tries again: ${error?.message || error}`));
     });
     // Shutting down (D-19): the event streams are handed over, so another server takes them at its next sweep.
     fastify.addHook("preClose", async () => {
+      warmUps.stop();
       await appStreams?.drain(5000);
     });
     // Shutting down (D-19): close live streams so pages reconnect elsewhere; the shutdown hook then

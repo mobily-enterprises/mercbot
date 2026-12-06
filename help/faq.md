@@ -60,7 +60,7 @@ Open **Settings** → **Spending**, or choose **See spending** from the **Spendi
 
 ## How is spending worked out?
 
-Each piece of work is counted once it's done. An AI call counts what the AI provider says it cost, or else what it used at that provider's list prices; a call that fails costs nothing, and one cut off before it finishes is counted from its size, as an estimate. A computer counts the time it's awake, and a command the time it runs; neither costs anything. Spending is only reported: nothing is ever paused or refused because of it.
+Each piece of work is counted once it's done. An AI call counts what the AI provider says it cost, and when the provider doesn't say, its cost is shown as unknown, never as $0; a call that fails costs nothing, and one cut off before it finishes is counted from its size, as an estimate. A computer counts the time it's awake, and a command the time it runs; neither costs anything. Spending is only reported: nothing is ever paused or refused because of it.
 
 ## Do I need my own AI account or key?
 

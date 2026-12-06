@@ -130,8 +130,14 @@ another bot asked for (`genesis/program/files/shell.md`); a cut result says so a
 `/files/chat/Pages/<slug>.html` with a card asking "Share "<title>" as a page in my files?", and becomes a page only
 on the person's Yes. `keep_page_copy` saves a standalone copy in `/files/chat/Copies` as a file card.
 
-**Pictures, charts and voice memos.** `make_picture` draws portrait (3:4) pictures on the images kind of AI (D-72,
-`pictureMaker.js`), editing the pictures given in `from`, two side by side with `variants: 2`, once a reply, its
+**Pictures, charts and voice memos.** `make_picture` draws pictures on the images kind of AI (D-72,
+`pictureMaker.js`) at the `size` (Gemini's imageSize: 1K, 2K or 4K) and `aspectRatio` (Gemini's 14 shapes) the bot
+picks from the request (D-273): its schema tells it posters, prints and flyers are 4K and portrait 2:3 (the closest to
+A sizes' 1:1.41), ordinary pictures 1K, and that a size or shape the person names wins. Left out, a picture is 1K, and
+a new one portrait 3:4 while an edited one keeps its shape (no aspectRatio is sent). The request carries
+`imageConfig.imageSize`, which the meter hands the recorder as `pictureSize`. It edits the pictures given in `from`
+(up to 14, Gemini's limit, the one to edit first, to combine them), puts words asked for in the picture as the prompt
+quotes them, makes two side by side with `variants: 2`, once a reply, its
 acknowledgement posted first; each is saved in `/files/chat/Pictures` and posted as a `pictures` message, and is a
 Library entry. Without that kind, which is optional, it says pictures aren't set up on this copy. A copy that checks
 pictures (D-90) checks the prompt before anything is drawn and each picture before it's kept or shown; one not

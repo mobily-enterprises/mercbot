@@ -47,7 +47,8 @@ watch(homeChanges, load);
     <p class="mb-set-group">How spending is counted</p>
     <div class="mb-set-card mb-usage-block">
       <p class="mb-set-row mb-spend__hint">
-        Spending is what your own keys' work costs at the AI providers, as each provider reports it or at its list prices.
+        Spending is what your own keys' work costs at the AI providers, as each provider reports it; a use whose cost its
+        provider didn't report is shown as unknown, never as $0.
         The time chats' computers are awake and bots' commands run is counted as use, with no cost. Days and months are UTC's.
       </p>
     </div>

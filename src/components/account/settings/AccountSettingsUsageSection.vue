@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, ref, watch } from "vue";
-import { accountApi, nanoMoney } from "@/components/mercbot/accountApi.js";
+import { accountApi, spentWords } from "@/components/mercbot/accountApi.js";
 import { monthLabel } from "@/components/mercbot/spendingView.js";
 
 // Spending (D-73, D-76): what this month (UTC) cost so far, the whole home's for its owners and admins and a member's
@@ -37,7 +37,7 @@ onMounted(() => {
     <div v-else class="mb-usage__cards">
       <div class="mb-usage__card">
         <p class="mb-usage__label">{{ usage.scope === "home" ? "This home" : "Your use" }} in {{ monthLabel(usage.month, { year: false }) }}</p>
-        <p class="mb-usage__figure" data-testid="month-spending">{{ nanoMoney(usage.monthNano) }}</p>
+        <p class="mb-usage__figure" data-testid="month-spending">{{ spentWords(usage.monthNano, usage.unknownCalls) }}</p>
         <p class="mb-usage__reset">
           {{ usage.scope === "home" ? "Every bot's replies, pictures, computer time and commands." : "Your bots' work for you; the home's owners see the whole home." }}
         </p>

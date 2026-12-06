@@ -10,6 +10,7 @@
     "./cost": "./src/server/cost.js",
     "./usage": "./src/server/usage.js",
     "./jobs": "./src/server/jobs.js",
+    "./warm-up": "./src/server/warmUpLedger.js",
     "./spending": "./src/server/spending.js",
     "./reports": "./src/server/reports.js",
     "./data-folder": "./src/server/dataFolder.js",

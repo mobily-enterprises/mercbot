@@ -37,3 +37,15 @@ describe("Settings → Usage when a read fails", () => {
     expect(alerts(html)[0]).toBe("This month's use couldn't be read. Try again");
   });
 });
+
+describe("Settings → Usage's How spending is counted", () => {
+  it("says spending is what each provider reports, and a use whose cost it didn't report is unknown, never $0 (D-272)", async () => {
+    const html = await failed(MercbotSettingsUsage);
+    const hint = /<p class="mb-set-row mb-spend__hint"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1].replace(/\s+/gu, " ").trim();
+    expect(hint).toBe(
+      "Spending is what your own keys' work costs at the AI providers, as each provider reports it; a use whose cost its " +
+        "provider didn't report is shown as unknown, never as $0. The time chats' computers are awake and bots' commands " +
+        "run is counted as use, with no cost. Days and months are UTC's."
+    );
+  });
+});

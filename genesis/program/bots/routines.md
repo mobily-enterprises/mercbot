@@ -112,14 +112,14 @@ lastRunAt, state, why, madeByYou, cost, can }`: `where` is its chat (`chatId`, `
 `running`, `paused` or `failing` (a routine paused by 5 failed runs in a row, a watch by firing more than 30 times in an hour (D-134),
 a job whose last run failed), with `why` in words: also a routine waiting in a chat with no bot ("Waiting for a bot to
 join <chat>: add one there and it takes this over"), and a watch Mercbot paused for a reason of its own (its table
-removed or made private, its bot or chat archived, its maker gone; `watches.js`, `genesis/program/apps/automation.md`). `cost` is the last 30 days' `{ nano, runs }` from the account's task
+removed or made private, its bot or chat archived, its maker gone; `watches.js`, `genesis/program/apps/automation.md`). `cost` is the last 30 days' `{ nano, runs }`, with `unknownCalls` when some of its calls' cost is unknown (D-272), from the account's task
 totals (`meter.taskCosts`, below), `{ nano: 0, runs: 0 }` when nothing is counted and null when the person can't see it:
 owners and admins see every task's (`costScope: "home"`), a member only those that run as them (`"own"`). Apps' jobs
 run without AI. `can` says which of the existing routes the person may use: a routine's and a watch's switch (pause:
 anyone who can open its chat; resume: its maker) and delete; edit (a routine's maker, neither its chat nor its bot archived, as Chat details' Edit, through its chat); a job's switch,
-owners and admins only. Owners and admins also get `others: { count, costNano }`, the routines and watches in chats
-they can't open, unnamed (read with the bots' system context), and everyone `notListedNano`, what tasks since deleted
-(and, for a member, theirs in chats they've left) cost. Its reads are the same number however many tasks, apart from the costs, read a page of 100 tasks' totals at a
+owners and admins only. Owners and admins also get `others: { count, costNano }` (and `unknownCalls` when there are some), the routines and watches in chats
+they can't open, unnamed (read with the bots' system context), and everyone `notListedNano` and `notListedUnknownCalls`, what tasks since deleted
+(and, for a member, theirs in chats they've left) cost; the screen shows each, and the total, as "$X + unknown" or "Unknown" where calls' cost is unknown. Its reads are the same number however many tasks, apart from the costs, read a page of 100 tasks' totals at a
 time; it reads only the columns it shows (never a running routine's saved steps), apps' jobs alone of their scripts
 (`scripts.overview({ kind: "job" })`), and, for the unseen count, only ids (`routineIdsOfHome`, `watches.idsOfHome`).
 

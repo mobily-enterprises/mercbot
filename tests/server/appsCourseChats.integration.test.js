@@ -67,8 +67,9 @@ async function courseChat(context, key, answer) {
     const prompt = prompts.at(-1);
     const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text || "").join(""));
     return {
-      // The app's part: the chat's first message, after the bot's instructions and tools (chatKindNote, D-270).
-      note: textOf(prompt.find((message) => message.role !== "system")),
+      // The app's part: Mercbot's note on the chat, after the bot's instructions, tools and Mercbot's notes on the bot
+      // (chatKindNote, D-270, D-274).
+      note: textOf(prompt.find((message) => message.role !== "system" && textOf(message).startsWith("Mercbot's note on this chat"))),
       asked: textOf(prompt.at(-2)),
       said: replied.messages.at(-1).body.text
     };

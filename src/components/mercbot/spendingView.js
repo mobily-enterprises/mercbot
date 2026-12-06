@@ -41,7 +41,8 @@ export function kindAmount(row) {
     return said.join(", ");
   }
   if (row.kind === "computation") return `${duration(row.seconds)} running`;
-  return plural(row.calls, "AI call", "AI calls");
+  // A kind with no calls of its own (one a copy's recorder adds to a home later) says no amount.
+  return row.calls ? plural(row.calls, "AI call", "AI calls") : "";
 }
 
 /**
@@ -59,7 +60,7 @@ export function kindRows(byKind) {
       lines.set(name, { ...row, name });
       continue;
     }
-    for (const measure of ["spentNano", "calls", "images", "seconds"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
+    for (const measure of ["spentNano", "calls", "images", "seconds", "unknownCalls"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
   }
   const at = (kind) => (KIND_ORDER.includes(kind) ? KIND_ORDER.indexOf(kind) : KIND_ORDER.length);
   return [...lines.values()].sort((a, b) => at(a.kind) - at(b.kind));

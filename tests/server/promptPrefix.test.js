@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
-import { generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { generateReply, instructionsFor, wholeInstructions } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { seatOf } from "../../packages/bots/src/server/chatSeats.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
@@ -9,9 +9,10 @@ import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.
 import { roomsMemoryToolsFor } from "../../packages/bots/src/server/roomsMemoryTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
-// A bot's instructions are the same in every chat it's in (R5): its name, template, additions and Knowledge, and
-// Mercbot's rules, never the chat's name, people or asker, nor the page's time zone, which the Current state note
-// carries. So the start of every prompt of one bot stays the same, and cached, across chats. No model is called.
+// What a bot is told before a chat is the same in every chat it's in (R5): Mercbot's rules, then its template, name,
+// additions and Knowledge (Mercbot's notes on it, D-274), never the chat's name, people or asker, nor the page's time zone,
+// which the Current state note carries. So the start of every prompt of one bot stays the same, and cached, across
+// chats. No model is called.
 
 const ADA = Object.freeze({
   id: "7",
@@ -31,11 +32,11 @@ const replyBot = (seat) => ({
   knowledge: { inMind: [{ id: "1", title: "Hours", text: "The market opens at 9." }], searched: [] }
 });
 
-test("one bot's instructions are byte-identical in two chats, for two people, in two time zones", () => {
+test("what one bot is told before a chat is byte-identical in two chats, for two people, in two time zones", () => {
   const family = { id: "11", workspace_id: "3", kind: "public", title: "Family dinners", time_zone: "Europe/Rome" };
   const party = { id: "12", workspace_id: "3", kind: "private", title: "Surprise party for Carla", time_zone: "Australia/Perth" };
-  const inFamily = instructionsFor(replyBot(seatOf(ADA, family, { id: "880021", job_notes: "Anna's notes" }, "1")));
-  const inParty = instructionsFor(replyBot(seatOf(ADA, party, { id: "880022", waiting_task: "Ben's errand" }, "2")));
+  const inFamily = wholeInstructions(replyBot(seatOf(ADA, family, { id: "880021", job_notes: "Anna's notes" }, "1")));
+  const inParty = wholeInstructions(replyBot(seatOf(ADA, party, { id: "880022", waiting_task: "Ben's errand" }, "2")));
   assert.equal(inFamily, inParty, "the same words, byte for byte");
   for (const own of ["Family dinners", "Surprise party", "Europe/Rome", "Australia/Perth", "Anna's notes", "Ben's errand", "880021", "880022"]) {
     assert.ok(!inFamily.includes(own), `nothing of a chat, its seat or its person: ${own}`);
@@ -116,8 +117,9 @@ async function requestIn(kind, isBuilder, summary = "") {
     system: prompt.filter((message) => message.role === "system").map((message) => message.content).join("\n\n"),
     tools: offered.map((tool) => JSON.stringify({ name: tool.name, description: tool.description, parameters: tool.inputSchema })),
     messages: prompt.filter((message) => message.role !== "system").map((message) => JSON.stringify(message)),
-    // The words of the chat's first message, as the model reads them.
-    opening: prompt.find((message) => message.role !== "system").content.map((part) => part.text).join("")
+    // The words of the chat's first message after Mercbot's notes on the bot (D-274), as the model reads them.
+    opening: prompt.filter((message) => message.role !== "system").map((message) => message.content.map((part) => part.text).join(""))
+      .find((text) => !text.startsWith("Mercbot's note on you"))
   };
 }
 
@@ -155,7 +157,8 @@ test("a chat with a summary starts its request as one without, the instructions 
     assert.deepEqual(summed.tools, plain.tools, `${kind}: the same tools`);
     assert.ok(!summed.system.includes(summary), `${kind}: no summary in the system text`);
     const at = summed.messages.findIndex((message) => message.includes(summary));
-    assert.equal(at, kind === "its own chat" ? 0 : 1, `${kind}: the summary starts the chat, after an app's note`);
+    // After Mercbot's notes on the bot, its template's and its own (D-274), and an app's note.
+    assert.equal(at, kind === "its own chat" ? 2 : 3, `${kind}: the summary starts the chat, after Mercbot's notes`);
     assert.deepEqual(summed.messages.slice(at + 1), plain.messages.slice(at), `${kind}: then the chat as before`);
   }
 });

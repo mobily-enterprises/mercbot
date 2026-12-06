@@ -156,6 +156,8 @@ const SAVE_TO_DRIVE_INPUT = z.object({
  * @param {Set<string>} shared.saved
  * @param {string[]} shared.removed
  * @param {string[]} shared.connectedApps the apps the call reaches a connected account of (toolSwitches)
+ * @param {Record<string, object>} [shared.connectedOnly] where the tools only a connected app brings (Sedna's) go, apart
+ *   from the rest: a bot's turn offers them after the tools every home has (D-274); in `tools` when left out
  * @param {boolean} [shared.routineRun] a routine's run: nothing in it counts as the person asking in so many words
  * @param {{ routine: object, positions: Map<string, object> } | null} [shared.routineFeed] a routine's run's events-feed
  *   positions (D-94)
@@ -186,6 +188,7 @@ export function buildAccountTools({
   saved,
   removed,
   connectedApps,
+  connectedOnly = null,
   routineRun = false,
   routineFeed,
   appFor,
@@ -641,7 +644,7 @@ export function buildAccountTools({
   // The home's Sedna, used as the asking person (D-93, D-94), in any chat (D15, R4), once the home connected it.
   if (connectedApps.includes("sedna")) {
     const guide = integrations.app("sedna")?.guide || "";
-    Object.assign(tools, buildSednaTools({
+    Object.assign(connectedOnly || tools, buildSednaTools({
       appFor,
       attempt,
       attempted,

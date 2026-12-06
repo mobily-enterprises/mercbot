@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
+import { estimateAtProvider } from "../../packages/account/src/server/cost.js";
 import { createMeter, createMeteredFetch, currentWork } from "../../packages/account/src/server/meter.js";
 import { WORK } from "../../packages/account/src/server/providers/index.js";
 import { DISCUSSION_LIMITS, discussionTokens } from "../../packages/bots/src/server/discussions.js";
@@ -27,8 +28,10 @@ const PER_OUTPUT = 4;
 // A model call through the meter, as every AI call goes: an answer giving `nano` input tokens, so `nano` nanodollars at
 // the test's prices.
 const modelCall = createMeteredFetch({}, "stand-in");
-const callCosting = (nano) =>
-  modelCall(`data:application/json,${encodeURIComponent(JSON.stringify({ usage: { prompt_tokens: Math.round(nano), completion_tokens: 0 } }))}`);
+const callCosting = (nano, reported) =>
+  modelCall(`data:application/json,${encodeURIComponent(JSON.stringify({
+    usage: { prompt_tokens: Math.round(nano), completion_tokens: 0, ...(reported === undefined ? {} : { estimated_cost: reported }) }
+  }))}`);
 const isDiscussion = (prompt) => String(prompt ?? "").startsWith("(A discussion");
 /** A promise held until its `release()`: a turn kept talking while the test does something meanwhile. */
 function holding() {
@@ -46,7 +49,7 @@ const seatsOf = async (knex, chatId) => (await knex("chat_bots").where({ convers
  * `cost(bot, prompt)` nanodollars, which the recorder adds up per person and bot (the meter's spentSince, which a
  * discussion must not count by). Every turn is kept in `turns`.
  */
-async function setup(context, { notices } = {}) {
+async function setup(context, { notices, estimateNano = null } = {}) {
   const spent = new Map();
   const estimates = [];
   const meter = {
@@ -54,12 +57,13 @@ async function setup(context, { notices } = {}) {
     pausedMessage: async () => null,
     estimateNano: async (input) => {
       estimates.push(input);
+      if (estimateNano) return estimateNano(input);
       return (input.cacheMiss || 0) * PER_INPUT + (input.output || 0) * PER_OUTPUT;
     },
     spentSince: async ({ userId, botId }) => spent.get(`${userId}:${botId}`) || 0
   };
   const turns = [];
-  const steer = { script: (bot) => `${bot.name}: a point.`, cost: () => 1000 };
+  const steer = { script: (bot) => `${bot.name}: a point.`, cost: () => 1000, reported: () => undefined };
   // A server of the test's; with `notices`, a second one ("B") shares the database and the notices.
   const serve = (server) => startChatTurns(context, {
     ...(notices ? { notices } : {}),
@@ -69,7 +73,7 @@ async function setup(context, { notices } = {}) {
       turns.push(turn);
       const said = await steer.script(bot, prompt, options, server);
       const cost = steer.cost(bot, prompt);
-      await callCosting(cost);
+      await callCosting(cost, steer.reported(bot));
       const key = `${turn.who.userId}:${turn.who.botId}`;
       spent.set(key, (spent.get(key) || 0) + cost / 1e9);
       if (options.followUp && said === "PASS") return { text: "", transcript: [], passed: true };
@@ -229,6 +233,32 @@ test("the server's cap stops it mid-round, before a turn that could pass it", as
   assert.deepEqual(turns.map((turn) => turn.bot), ["Ada"], "stopped mid-round: Bo and Cy never spoke");
   assert.equal(body.spentNano, Math.round(cap - choices[0].turnNano / 2), "Ada's turn, and nothing more");
   assert.ok(body.spentNano <= body.capNano, "and it never spent past the cap");
+});
+
+// Mercbot's own recorder keeps no price list (D-272): what a call may cost is unknown before it, and what it cost is its
+// provider's report, else unknown.
+test("where the copy knows no price, a discussion runs every turn it was started for and its card counts their cost as unknown, never $0", async (context) => {
+  const { kim, ada, bo, turns, chatOf, propose, cardOf, press } = await setup(context, { estimateNano: estimateAtProvider });
+  const kitchen = await chatOf();
+  const card = await propose(kitchen, kim, "Tiles or wood?");
+  assert.deepEqual((await cardOf(card.id)).choices.map((choice) => choice.upToNano), [null, null, null], "what it may cost is unknown");
+  await press("start", kitchen, card.id, kim, { rounds: 2 });
+  const body = await cardOf(card.id);
+  assert.deepEqual(turns.map((turn) => turn.bot), ["Ada", "Bo"]);
+  assert.deepEqual([body.status, body.ended, body.capNano], ["waiting", null, null], "no cost limit: only its rounds");
+  assert.deepEqual([body.spentNano, body.unknownCalls, body.spentByBot], [0, 2, { [ada]: 0, [bo]: 0 }], "two calls of unknown cost, never $0");
+});
+
+test("where the copy knows no price, a turn whose provider reported its cost doesn't end the discussion at a cap", async (context) => {
+  const { kim, ada, bo, turns, steer, chatOf, propose, cardOf, press } = await setup(context, { estimateNano: estimateAtProvider });
+  const kitchen = await chatOf();
+  const card = await propose(kitchen, kim, "Tiles or wood?");
+  steer.reported = (bot) => (bot.name === "Ada" ? 0.000002 : undefined);
+  await press("start", kitchen, card.id, kim, { rounds: 2 });
+  const body = await cardOf(card.id);
+  assert.deepEqual(turns.map((turn) => turn.bot), ["Ada", "Bo"], "Bo speaks after Ada's known cost");
+  assert.deepEqual([body.status, body.ended], ["waiting", null]);
+  assert.deepEqual([body.spentNano, body.unknownCalls, body.spentByBot], [2000, 1, { [ada]: 2000, [bo]: 0 }], "Ada's $0.000002 known, Bo's unknown");
 });
 
 test("Stop ends it for its person or a manager, and the bots then answer what was written meanwhile", async (context) => {

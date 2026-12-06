@@ -1,4 +1,4 @@
-import { nanoMoney } from "./accountApi.js";
+import { spentWords } from "./accountApi.js";
 
 // The words and groups of Settings → Recurring tasks (D-132): what each kind of task is called, when it last ran and
 // runs next in a person's words, which tasks a filter keeps, and the tasks grouped by bot, apps' jobs last.
@@ -53,9 +53,9 @@ export function whenWords(at, now = new Date()) {
 export function costWords(task) {
   if (task.kind === "job") return "Runs without AI";
   if (!task.cost) return "";
-  if (!task.cost.nano && !task.cost.runs) return "No cost yet";
+  if (!task.cost.nano && !task.cost.runs && !task.cost.unknownCalls) return "No cost yet";
   const runs = task.cost.runs ? ` · ${task.cost.runs} run${task.cost.runs === 1 ? "" : "s"}` : "";
-  return `${nanoMoney(task.cost.nano)}${runs}`;
+  return `${spentWords(task.cost.nano, task.cost.unknownCalls)}${runs}`;
 }
 
 /**
@@ -69,7 +69,10 @@ export function summaryParts(list) {
   if (count("paused")) parts.push(`${count("paused")} paused`);
   if (count("failing")) parts.push(`${count("failing")} need${count("failing") === 1 ? "s" : ""} attention`);
   const spent = list.tasks.reduce((total, task) => total + (task.cost?.nano || 0), 0) + (list.others?.costNano || 0) + (list.notListedNano || 0);
-  return { parts, spent: nanoMoney(spent) };
+  // Calls whose cost is unknown are counted apart, never as $0 (D-272).
+  const unknown = list.tasks.reduce((total, task) => total + (task.cost?.unknownCalls || 0), 0) +
+    (list.others?.unknownCalls || 0) + (list.notListedUnknownCalls || 0);
+  return { parts, spent: spentWords(spent, unknown) };
 }
 
 /**

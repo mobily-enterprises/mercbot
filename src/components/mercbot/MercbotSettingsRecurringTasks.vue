@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { appsApi } from "../apps/appsApi.js";
-import { nanoMoney, saidByServer } from "./accountApi.js";
+import { saidByServer, spentWords } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { homeChanges } from "./homesApi.js";
@@ -261,20 +261,20 @@ function menuOf(task) {
         </ul>
       </div>
 
-      <div v-if="list.others || list.notListedNano" class="mb-set-card">
+      <div v-if="list.others || list.notListedNano || list.notListedUnknownCalls" class="mb-set-card">
         <div v-if="list.others" class="mb-set-row" data-testid="recurring-others">
           <span class="mb-set-row__text">
             <span class="mb-set-row__label">{{ list.others.count }} more {{ list.others.count === 1 ? "task" : "tasks" }} in chats you can't open</span>
             <span class="mb-set-row__description">They run as the people who set them up, in chats only they and the people there can open.</span>
           </span>
-          <span class="mb-tasks__cost">{{ nanoMoney(list.others.costNano) }}</span>
+          <span class="mb-tasks__cost">{{ spentWords(list.others.costNano, list.others.unknownCalls) }}</span>
         </div>
-        <div v-if="list.notListedNano" class="mb-set-row">
+        <div v-if="list.notListedNano || list.notListedUnknownCalls" class="mb-set-row">
           <span class="mb-set-row__text">
             <span class="mb-set-row__label">Tasks no longer listed here</span>
             <span class="mb-set-row__description">What tasks since deleted cost in the last 30 days{{ list.costScope === "own" ? ", and yours in chats you've left" : "" }}.</span>
           </span>
-          <span class="mb-tasks__cost">{{ nanoMoney(list.notListedNano) }}</span>
+          <span class="mb-tasks__cost">{{ spentWords(list.notListedNano, list.notListedUnknownCalls) }}</span>
         </div>
       </div>
 

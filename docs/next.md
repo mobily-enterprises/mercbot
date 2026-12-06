@@ -183,10 +183,6 @@ What these waited for has happened, so nothing stops them now.
 - [ ] **Spending's images line counts photo reads from the totals** (`src/components/mercbot/spendingView.js`
   kindAmount): every images call that made no picture shows as a photo read, so a picture call that failed or was
   blocked counts as one too. The totals keep no purpose; telling them apart needs one (D-73).
-- [ ] **Gemini's reading prices** (`packages/account/src/server/providers/gemini.js` `readingPrices`): Gemini 3.8
-  Flash's $0.75 in and $3.75 out a million tokens double on 2027-01-01 ($1.50 and $7.50, Google's price list on
-  2026-11-12 and 2026-12-06); update them then: they're what Spending counts a call as costing (`cost_nano`,
-  `cost.js`). Its picture model's (`prices`) were updated on 2026-12-06 to $0.50 in and $60 out.
 - [ ] A model-based reviewer of bots' actions; rule-based auto-review exists (`docs/architecture.md` §3.7,
   `docs/agent-loop-dsh.md`).
 - [ ] **From the first architecture brief** (2026-10-24, "an order of work, not a promise";

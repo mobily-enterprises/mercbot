@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
-import { accountApi, nanoMoney } from "./accountApi.js";
+import { accountApi, spentWords } from "./accountApi.js";
 import extensions from "./extensions.js";
 import { monthLabel } from "./spendingView.js";
 import { useAppInstall } from "./appInstall.js";
@@ -62,7 +62,7 @@ function setMenuOpen(value) {
 // submenu says whose it is, or what a copy built on Mercbot adds under it (the summary's `note`, shown as needing
 // attention when `attention` says so), and leads to Settings → Spending: by "See spending", and by the summary's
 // `action` when a copy names one.
-const useText = () => (usage.value ? nanoMoney(usage.value.monthNano) : "");
+const useText = () => (usage.value ? spentWords(usage.value.monthNano, usage.value.unknownCalls) : "");
 function noteText() {
   if (!usage.value) return usageFailed.value ? "Spending couldn't be read just now. Open this menu again to retry." : "Checking your spending…";
   if (usage.value.note) return usage.value.note;

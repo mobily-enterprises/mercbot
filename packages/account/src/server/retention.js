@@ -46,7 +46,7 @@ const VOLUME_MARKER = ".mercbot-files";
 
 const COLUMNS = Object.freeze([
   "workspace_id", "day", "bot_id", "user_id", "kind", "bot_name", "calls", "estimated_calls", "cache_hit_tokens", "cache_miss_tokens",
-  "output_tokens", "images", "seconds", "cost_nano"
+  "output_tokens", "images", "seconds", "cost_nano", "unknown_cost_calls"
 ]);
 /** A column a copy adds to the daily totals (`archivedColumns`): a whole number, summed in the archive's check. */
 const ADDED_COLUMN = /^[a-z][a-z0-9_]{0,62}$/u;

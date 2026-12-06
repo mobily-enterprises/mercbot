@@ -160,7 +160,7 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   them only on a yes, running (D-203).
 - **Where:** the gallery, details, the checks' results and adding are `templateGallery`,
   `templateDetails`, `templateChecks` and `addFromTemplate` in `botTemplates.js`; the bot's own job and
-  skills reach the model through `instructionsFor` (`botAgent.js`), and `read_skill`,
+  skills reach the model through Mercbot's notes at the start of each chat (`botNotes`, `botAgent.js`, D-274), and `read_skill`,
   `create_routine` (running on the person's yes; `paused` only when they ask for it not to run yet) and
   `update_routine` (`running`) in `skillTools.js` and `routineTools.js`.
 - **Template plus additions (D-98):** every bot points at one template, one of Mercbot's library
@@ -175,9 +175,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   card, where it opens the Instructions, and once the bot has additions; the sidebar's rows the same, by
   `chatDirectory.js` `templateOfRow`, their hover line kept);
   the list reads all its bots' home templates in one read (`withSummaries`). `templateOf` reads a
-  bot's template in full, read with the call's options, and `instructionsFor` gives the template,
-  then the additions, then the template's skills, below Mercbot's own rules (which win; the template
-  wins over the additions); `read_skill` opens the template's skills by name. A library template's
+  bot's template in full, read with the call's options, and `botNotes` gives the template's text and
+  skills, then the bot's name, additions and knowledge, as the chat's first messages after Mercbot's own
+  rules and tools (D-274; the rules win, and the template wins over the additions); `read_skill` opens the template's skills by name. A library template's
   `changes` (dated lines, newest first) and a home template's `home_template_changes` give Details
   the newest change since the bot's `template_since`. Neither the tag nor `changes` is in the
   template's fingerprint, so neither resets Tested.

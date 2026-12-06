@@ -117,6 +117,25 @@ test("each person sees the routines of the chats they can open, and the costs th
   assert.equal(his.notListedNano, 0);
 });
 
+test("calls of unknown cost are counted apart for a task, the tasks in chats the owner can't open and those no longer listed, never as $0 (D-272)", async (context) => {
+  const { knex, homeId, olive, max, shared, maxOnly, routine, owner, member } = await setup(context);
+  const weather = await routine(shared, olive, "Weather");
+  const secret = await routine(maxOnly, max, "Max's own");
+  const unknown = (kind, id, userId, costNano, calls) =>
+    knex("usage_tasks_daily").insert({ workspace_id: homeId, day: today(), task_kind: kind, task_id: id, user_id: userId, runs: 0, calls, cost_nano: costNano, unknown_cost_calls: calls });
+  await unknown("routine", weather, olive, 0, 2);
+  await unknown("routine", secret, max, 4e6, 1);
+  await unknown("routine", "999999998", olive, 0, 3);
+  await unknown("routine", "999999997", max, 0, 5);
+
+  const mine = await owner.list();
+  assert.deepEqual(mine.tasks.find((task) => task.name === "Weather").cost, { nano: 0, runs: 0, unknownCalls: 2 });
+  assert.deepEqual(mine.others, { count: 1, costNano: 4e6, unknownCalls: 1 }, "Max's private room");
+  assert.deepEqual([mine.notListedNano, mine.notListedUnknownCalls], [0, 8], "the deleted routines'");
+  const his = await member.list();
+  assert.deepEqual([his.notListedNano, his.notListedUnknownCalls], [0, 5], "a member's own deleted routine's");
+});
+
 test("watches and apps' jobs are listed with their schedules in words; a job runs without AI and only managers switch it", async (context) => {
   const watchRow = (chat, fields) => ({
     id: "41", name: "New deals", table: "Deals", on: "create", condition: null, enabled: true, lastRunAt: "2026-11-20T08:00:00.000Z",

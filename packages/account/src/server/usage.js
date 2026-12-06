@@ -1,9 +1,10 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
-import { estimateAtProvider, kindOf, providerCostNano } from "./cost.js";
+import { estimateAtProvider, kindOf, reportedCostNano } from "./cost.js";
 import { callFigures } from "./meter.js";
 
 // Mercbot's own recorder (D-56, D-73): every AI call, a computer's time awake and its commands' computation are counted
-// for their home, person and bot, with what the call cost at its provider. It never refuses work. Each finished piece of
+// for their home, person and bot, with what the call cost as its provider reported it, else as unknown (D-272: Mercbot
+// keeps no price list, and an unknown cost is counted apart, never as $0). It never refuses work. Each finished piece of
 // work adds to its day's and its month's totals, so reports cost the same however busy a home is; an AI call and each
 // block of a computer's time awake (D-206) also keep their own row for DETAIL_DAYS days. A copy built on Mercbot may record work its
 // own way instead (`mercbot.usage-recorder`, types.js).
@@ -20,7 +21,9 @@ const ESTIMATES = Object.freeze(["cut", "lost", "no_usage"]);
 /** The search entries the usage tables add, by table. */
 export const USAGE_FILTERS = Object.freeze({
   usageEvents: Object.freeze({
-    createdSince: { type: "dateTime", actualField: "created_at", filterOperator: ">=" }
+    createdSince: { type: "dateTime", actualField: "created_at", filterOperator: ">=" },
+    // Calls for anything but a warm-up of a provider's prompt cache (warmUpLedger.js, D-274).
+    purposeNot: { type: "string", actualField: "purpose", filterOperator: "!=" }
   }),
   usageDaily: Object.freeze({
     dayFrom: { type: "date", actualField: "day", filterOperator: ">=" },
@@ -105,7 +108,8 @@ export async function addTo(handle, key, amounts, also, txOptions) {
 
 /**
  * What an AI call used, from how it ended: the provider's own figures, or for a call that gave none, an estimate from
- * its size; a failed call used nothing. With its cost at the provider.
+ * its size; a failed call used nothing. With its cost (`costNano`): what the provider reported, nothing for a failed
+ * call, and otherwise null, unknown (D-272).
  * @param {{ provider?: string | null, requestChars?: number, pictures?: number }} ticket
  * @param {{ state?: string, cacheHit?: number, cacheMiss?: number, output?: number, images?: number, reportedCost?: number, tier?: string, outputChars?: number }} outcome
  */
@@ -115,13 +119,21 @@ export function callUsage(ticket, outcome) {
   return {
     ...used,
     servedBy: [ticket.provider, outcome.tier].filter((part) => part && part !== "default").join("/") || null,
-    costNano: figures.state === "failed" ? 0 : providerCostNano(figures, ticket.provider || "", ticket.pictures)
+    costNano: figures.state === "failed" ? 0 : reportedCostNano(figures)
   };
 }
 
 /**
- * The measures a finished piece of work adds to its totals.
- * @param {{ kind: string, state: string, cacheHit?: number, cacheMiss?: number, output?: number, images?: number, seconds?: number, costNano?: number }} event
+ * Whether a piece of work's cost is unknown (D-272): an AI call whose provider reported none. A computer's time and
+ * commands' computation cost Mercbot nothing at a provider.
+ * @param {{ kind: string, costNano?: number | null }} event
+ */
+const costUnknown = (event) => event.kind !== "computer" && event.kind !== "computation" && !Number.isFinite(event.costNano);
+
+/**
+ * The measures a finished piece of work adds to its totals: a cost that's unknown adds nothing to the cost, and is
+ * counted apart (`unknownCostCalls`), never as $0.
+ * @param {{ kind: string, state: string, cacheHit?: number, cacheMiss?: number, output?: number, images?: number, seconds?: number, costNano?: number | null }} event
  */
 export function measuresOf(event) {
   // A computer was counted a day at a time until 2 Dec 2026, its days as its uses; now its seconds awake.
@@ -133,7 +145,8 @@ export function measuresOf(event) {
     outputTokens: event.output || 0,
     images: event.images || 0,
     seconds: event.seconds || 0,
-    costNano: event.costNano || 0
+    costNano: event.costNano || 0,
+    unknownCostCalls: costUnknown(event) ? 1 : 0
   };
 }
 
@@ -151,12 +164,15 @@ export function eventRow(event) {
     purpose: event.purpose || "",
     state: event.state,
     servedBy: event.servedBy || null,
+    // The call sent the start every home's bots share (D-274).
+    sharedStart: event.sharedStart === true,
     cacheHitTokens: event.cacheHit || 0,
     cacheMissTokens: event.cacheMiss || 0,
     outputTokens: event.output || 0,
     images: event.images || 0,
     seconds: event.seconds || 0,
-    costNano: event.costNano || 0,
+    // Null when it's unknown (D-272).
+    costNano: Number.isFinite(event.costNano) ? event.costNano : null,
     createdAt: event.at.toISOString()
   };
 }
@@ -190,7 +206,7 @@ const taskDayKey = (workspaceId, task, at) => ({ workspaceId, day: dayOf(at), ta
 export async function countForTask(handle, event, also, add, txOptions) {
   const task = taskOf(event.task);
   if (!task || event.kind === "computer") return;
-  const amounts = { calls: event.kind === "computation" ? 0 : 1, costNano: event.costNano || 0, ...also };
+  const amounts = { calls: event.kind === "computation" ? 0 : 1, costNano: event.costNano || 0, unknownCostCalls: costUnknown(event) ? 1 : 0, ...also };
   await add(handle, taskDayKey(event.workspaceId, task, event.at), amounts, { userId: Number(event.userId || 0) }, txOptions);
 }
 
@@ -262,7 +278,7 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
 
   /**
    * Opens an AI call before it goes out, for the person, bot and home it's for, and the recurring task it runs for.
-   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, requestChars?: number, pictures?: number }} call
+   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, model?: string | null, requestChars?: number, pictures?: number, sharedStart?: boolean }} call
    */
   async function open(call) {
     const who = await whoFor(call);
@@ -272,6 +288,7 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
       kind: call.kind || kindOf(call.provider),
       purpose: call.work || "chat",
       provider: call.provider || null,
+      sharedStart: call.sharedStart === true,
       requestChars: Math.max(0, Math.round(call.requestChars || 0)),
       pictures: Math.max(0, Math.round(call.pictures || 0)),
       task: taskOf(call.task)
@@ -364,7 +381,7 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   }
 
   return Object.freeze({
-    // What some tokens would cost a home, before a call: at the provider's list prices (D-107).
+    // What some tokens cost, as a call is counted: what the provider reported, else unknown (D-107, D-272).
     estimateNano: estimateAtProvider,
     open,
     finish,

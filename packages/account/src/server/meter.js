@@ -76,8 +76,8 @@ function once(listener) {
 // The process's one carrier of who the work in progress is for, and where it's recorded: each meter's track() puts
 // its own `recorder` there with the person, bot and home, and `recordError`, where the AI providers' failures go
 // (AccountFeature: `mercbot.provider-failures` when a feature provides it, else the server log). Work run with
-// counting() also has `calls` there, where each AI call made inside it adds what it used, and work run with untracked()
-// its `caller`, who the warning for each of its calls names.
+// counting() also has `calls` there, where each AI call made inside it adds what it used, work run with untracked()
+// its `caller`, who the warning for each of its calls names, and a call run with sendingSharedStart() `sharedStart`.
 const context = new AsyncLocalStorage();
 
 /**
@@ -88,7 +88,8 @@ const context = new AsyncLocalStorage();
 function currentWho() {
   const store = context.getStore();
   if (!store) return null;
-  const { recorder: _recorder, recordError: _recordError, calls: _calls, onWork: _onWork, caller: _caller, ...who } = store;
+  const { recorder: _recorder, recordError: _recordError, calls: _calls, onWork: _onWork, caller: _caller, ...rest } = store;
+  const { sharedStart: _sharedStart, ...who } = rest;
   return who;
 }
 
@@ -123,6 +124,18 @@ export function currentPerson() {
 export function untracked(caller, work) {
   if (typeof caller !== "string" || !caller.trim()) throw new TypeError("untracked(caller, work) needs the caller's name.");
   return context.run({ ...context.getStore(), caller }, work);
+}
+
+/**
+ * Runs one AI call that sends the start every home's bots' requests share (D-274): the call is recorded as having sent
+ * it (`sharedStart` in the recorder's `open`), which is what keeps that start in a provider's prompt cache. Only the
+ * model call itself: what the work does around it is recorded as it is.
+ * @template T
+ * @param {() => T} call
+ * @returns {T}
+ */
+export function sendingSharedStart(call) {
+  return context.run({ ...context.getStore(), sharedStart: true }, call);
 }
 
 // Where the warning for each AI call outside tracked work goes: the server's log once the account feature hands it
@@ -470,10 +483,26 @@ function outcomeOf(text) {
 }
 
 // The longest reply a request asks for, in the OpenAI, Anthropic or Gemini form, and whether it asks for pictures
-// (Gemini's image output) and how many.
+// (Gemini's image output), how many, and at what size (Gemini's imageConfig.imageSize, such as "1K", "2K" or "4K";
+// a request that names none gets the provider's default).
 const MOST_OUTPUT = /"(?:max_tokens|max_completion_tokens|max_output_tokens|maxOutputTokens)"\s*:\s*(\d+)/u;
 const ASKS_FOR_PICTURES = /"responseModalities"\s*:\s*\[[^\]]*"IMAGE"/u;
 const PICTURES = /"candidateCount"\s*:\s*(\d+)/u;
+const PICTURE_SIZE = /"imageSize"\s*:\s*"([^"]+)"/u;
+// The model a request asks for: the OpenAI and Anthropic forms name it in the body, Gemini's in its address
+// (".../models/<model>:generateContent").
+const BODY_MODEL = /"model"\s*:\s*"([^"]{1,200})"/u;
+const ADDRESS_MODEL = /\/models\/([^/:?#]{1,200})[:?#]/u;
+
+/**
+ * The model a request asks for, from its body or its address, or null when it names none.
+ * @param {Parameters<typeof fetch>[0]} input
+ * @param {string} body
+ */
+function modelOf(input, body) {
+  const address = String(input instanceof Request ? input.url : input ?? "");
+  return BODY_MODEL.exec(body)?.[1] || ADDRESS_MODEL.exec(address)?.[1] || null;
+}
 
 /**
  * @param {string | undefined} traceDir
@@ -495,9 +524,10 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
     return response;
   }
-  const { recorder, calls, ...who } = store;
+  const { recorder, calls, sharedStart, ...who } = store;
   const body = typeof init?.body === "string" ? init.body : "";
   const asked = MOST_OUTPUT.exec(body);
+  const asksForPictures = ASKS_FOR_PICTURES.test(body);
   // Opened first: if the recorder refuses it, or can't open it, the call doesn't go out.
   const opened = await recorder.open({
     userId: who.userId,
@@ -507,11 +537,17 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     work: recorded.purpose || who.work,
     kind: recorded.kind,
     provider,
+    // It sent the start every home's bots share (sendingSharedStart, D-274).
+    ...(sharedStart ? { sharedStart: true } : {}),
+    // The model the call asks its provider for, so a recorder can tell one model's calls from another's.
+    model: modelOf(input, body),
     requestChars: body.length,
     mostOutput: Number(asked?.[1]) || undefined,
     // A body that names its longest reply can be sent asking for a shorter one, as the recorder answers.
     capsOutput: Boolean(asked),
-    pictures: ASKS_FOR_PICTURES.test(body) ? Number(PICTURES.exec(body)?.[1]) || 1 : 0
+    pictures: asksForPictures ? Number(PICTURES.exec(body)?.[1]) || 1 : 0,
+    // The size its pictures are asked at, or null: none asked for, or the provider's default.
+    pictureSize: (asksForPictures && PICTURE_SIZE.exec(body)?.[1]) || null
   });
   // A recorder may open the call for a shorter reply than it asks for, answering that length: the call asks for no more.
   const shortened = Boolean(asked) && Number.isSafeInteger(opened?.mostOutput) && opened.mostOutput < Number(asked[1]);

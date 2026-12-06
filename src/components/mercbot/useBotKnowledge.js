@@ -45,6 +45,8 @@ const roughly = (nano) => (nano < SMALLEST_SHOWN ? `less than ${nanoMoney(SMALLE
  * little is in mind, so the cached figure often shows the same and isn't said twice.
  */
 function costOf(nano, cachedNano) {
+  // Unknown where this copy's recorder knows no price (D-272).
+  if (nano === null) return "What it adds to each message isn't known here.";
   if (!nano) return "";
   if (nano < SMALLEST_SHOWN) return `Adds less than ${nanoMoney(SMALLEST_SHOWN)} to each message.`;
   const [full, cached] = [roughly(nano), roughly(cachedNano)];

@@ -55,6 +55,17 @@ export function nanoMoney(nano) {
   return money((Number(nano) || 0) / 1e9);
 }
 
+/**
+ * What was spent, with the uses whose cost is unknown counted apart, never as $0 (D-272): "$1.20", "$1.20 + unknown"
+ * or "Unknown" when every use's cost is.
+ * @param {number} nano
+ * @param {number} [unknownCalls]
+ */
+export function spentWords(nano, unknownCalls = 0) {
+  if (!(Number(unknownCalls) > 0)) return nanoMoney(nano);
+  return Number(nano) > 0 ? `${nanoMoney(nano)} + unknown` : "Unknown";
+}
+
 /** A report's range as its query: its first and last day, "YYYY-MM-DD", UTC's (D-73). */
 const ranged = (path, range) => `${homePath(path)}?${new URLSearchParams({ from: range.from, to: range.to })}`;
 

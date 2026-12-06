@@ -4,7 +4,9 @@ import { managesHome } from "./managesHome.js";
 // What a home has spent (D-73): read from the totals every finished piece of work adds to, by month (kept for good)
 // and by day (kept 13 months), never by adding up calls, so it costs the same however busy the home is. Days and
 // months are UTC's. Owners and admins see the whole home; a member sees only their own use. What's spent is the
-// totals' `spend` measure: what the work cost at its AI providers, unless a copy built on Mercbot names another.
+// totals' `spend` measure: what the work cost at its AI providers, unless a copy built on Mercbot names another. A cost
+// at the providers can be unknown (D-272): the calls whose cost is unknown are counted apart (`unknownCalls`), never as
+// $0; a copy's own measure has none.
 // Reports over any range of days are reports.js's.
 
 /** Every group of a grouped total, a page at a time. */
@@ -19,6 +21,21 @@ export async function everyGroup(handle, spec, options) {
 
 /** The days a recurring task's cost is shown for (D-132): today and the 29 before it. */
 const TASK_DAYS = 30;
+
+/**
+ * The measures that count the calls of unknown cost (D-272), when what's spent is the cost at the providers; none for
+ * a copy's own measure, which is always known.
+ * @param {string} spend
+ */
+export const unknownMeasures = (spend) => (spend === "costNano" ? { unknownCalls: { sum: "unknownCostCalls" } } : {});
+
+/**
+ * A grouped total's count of calls of unknown cost (D-272), as a report or a summary gives it, when what's spent is the
+ * cost at the providers; nothing for a copy's own measure.
+ * @param {string} spend
+ * @param {{ unknownCalls?: unknown } | null | undefined} row
+ */
+export const unknownCallsOf = (spend, row) => (spend === "costNano" ? { unknownCalls: Number(row?.unknownCalls) || 0 } : {});
 
 /** A home's totals the reader may see: the whole home for its owners and admins, else their own use. */
 export function seen(homeId, reader) {
@@ -55,7 +72,7 @@ async function taskSpending(handle, spend, homeId, reader, options, at) {
   const from = dayOf(new Date(at.getTime() - (TASK_DAYS - 1) * 24 * 60 * 60 * 1000));
   const rows = await everyGroup(handle, {
     groupBy: ["taskKind", "taskId"],
-    measures: { runs: { sum: "runs" }, calls: { sum: "calls" }, spent: { sum: spend } },
+    measures: { runs: { sum: "runs" }, calls: { sum: "calls" }, spent: { sum: spend }, ...unknownMeasures(spend) },
     filters: { ...seen(homeId, reader), dayFrom: from },
     sort: ["taskKind", "taskId"]
   }, options);
@@ -64,7 +81,8 @@ async function taskSpending(handle, spend, homeId, reader, options, at) {
     id: String(row.taskId),
     runs: Number(row.runs) || 0,
     calls: Number(row.calls) || 0,
-    spentNano: Number(row.spent) || 0
+    spentNano: Number(row.spent) || 0,
+    ...unknownCallsOf(spend, row)
   }));
 }
 
@@ -88,10 +106,10 @@ export function createSpending({ resources, systemContext, spend = "costNano", n
   async function summary(homeId, reader) {
     const month = monthOf(now());
     const [row] = await usageMonthly.aggregate(
-      { measures: { spent: { sum: spend } }, filters: { ...seen(homeId, reader), month: `${month}-01` } },
+      { measures: { spent: { sum: spend }, ...unknownMeasures(spend) }, filters: { ...seen(homeId, reader), month: `${month}-01` } },
       { context: systemContext("add up this month's spending a home's member may see") }
     );
-    return { scope: reader.manages ? "home" : "own", month, monthNano: Number(row?.spent) || 0, note: null, attention: false, action: null };
+    return { scope: reader.manages ? "home" : "own", month, monthNano: Number(row?.spent) || 0, ...unknownCallsOf(spend, row), note: null, attention: false, action: null };
   }
 
   /**

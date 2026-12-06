@@ -245,9 +245,8 @@ Every question was answered as recommended.
   recorded as an estimate from its sizes. A failure to record never fails the call. A call made outside tracked work
   belongs to no one: it goes out unrecorded, with one structured warning in the server log naming its caller, its kind
   of AI, provider and work (`ai_call_untracked`, D-73 amended 6 Dec 2026).
-- **What a call cost** (`cost.js`): what its provider reports (DeepInfra's `estimated_cost`), or else its tokens at the
-  provider's list prices (each provider's `prices` under `packages/account/src/server/providers/`), in whole
-  nanodollars (a billionth of a dollar).
+- **What a call cost** (`cost.js`): what its provider reports (DeepInfra's `estimated_cost`), in whole nanodollars (a
+  billionth of a dollar), or else unknown, null, counted apart in the totals (D-272: Mercbot keeps no price list).
 - **Mercbot's own recorder** (`usage.js`) adds each finished piece of work to its day's and its month's totals
   (`usage_daily`, `usage_monthly`, by home, bot, person and kind) and keeps an AI call's or each time a computer was
   awake its own row (`usage_events`), in one transaction. It never holds, pauses or refuses work. A copy built on Mercbot may record
@@ -310,7 +309,7 @@ for 115,000 lines.
 **Changed from the design:** no `usage_open` table: an AI call is recorded once it ends, and a call whose server dies
 mid-call isn't recorded. No hourly totals: daily and monthly totals, by home first, are what every screen reads, and
 days are UTC's. No `unattributed` rows: a call outside any person's work goes out unrecorded, with a warning. No
-dated price rows: a call's cost is what its provider reports, or its tokens at the provider's list prices in the code.
+dated price rows: a call's cost is what its provider reports, or unknown (D-272).
 
 **Still to come:** the Routines screen and per-routine costs (labels and `routine_runs`), drilling down from a bot to
 a reply and its calls (within the 14 days its calls are kept), the daily reconciliation against the providers' own

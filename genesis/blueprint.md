@@ -61,10 +61,14 @@ asking connected, and someone who leaves a home takes the accounts they added th
 The AI behind the bots runs on the copy's own provider keys, one for each of
 Mercbot's three kinds of AI (D-72). There are no plans: what the bots use (their
 AI, pictures, a computer's time awake and commands) is counted for its home,
-person and bot, with what each AI call cost at its provider (a computer's time
+person and bot, with what each AI call cost as its provider reported it (a computer's time
 and commands cost nothing, D-206), and Settings → Spending shows it by kind and
-bot (and person, to owners and admins); no bot shows a price beside it (D-73). Spending is only reported:
-nothing is ever paused or refused because of it.
+bot (and person, to owners and admins); no bot shows a price beside it (D-73). Mercbot keeps
+no price list: a cost no provider reported is shown as unknown, never as nothing (D-272). Spending is only reported:
+nothing is ever paused or refused because of it. Every home's bots start their requests
+to the AI the same way, so a provider's prompt cache serves one home's bots from
+another's; a copy that serves many homes can keep that start warm with a tiny call every
+few minutes, its own work rather than any home's, which is off unless the copy turns it on (D-274).
 
 ## Mercbot as an app
 
@@ -98,7 +102,10 @@ facebook.com…"), then the whole reply arrives as rich text. People can react,
 reply to and copy messages, attach files, quote selected text, and find text in
 a chat. Bots make and edit documents, spreadsheets, presentations and PDFs with
 office apps that run out of sight; each file they save arrives as a card in the
-chat that opens a viewer with a download. Bots also write pages (an invitation,
+chat that opens a viewer with a download. Bots draw pictures at the size and shape
+they're for: a poster or print large and portrait, an everyday picture smaller, and a
+size or shape the person names wins; they edit and combine pictures the person gives,
+and write short words, such as a poster's title, readably into them (D-273). Bots also write pages (an invitation,
 a plan, a guide) that open in place of the chat; the person can publish a
 page to their own website, a folder a web server already serves or
 S3-compatible storage, set up once in Settings → Website, which shows the page without its scripts. What a bot saves in a chat is in that
@@ -128,7 +135,8 @@ in (on unless its maker or an admin switches it off), every other bot reads each
 message too and replies when it has something useful to say, such as an answer to a
 question it asked, and otherwise stays quiet; and bots can answer each other. In a chat with two
 or more bots, a person can have them discuss a question, a round at a time on a card
-that says first what it may cost and never spends more, with each round, the wrap-up
+that says first what it may cost and never spends more (or, where the copy knows no
+price, that this isn't known), with each round, the wrap-up
 and Stop on the person's press. Bots ask each other for work on a brief, and the answer
 comes back to the chat that asked.
 However long a chat gets, a bot keeps its thread: in the background it keeps a

@@ -74,7 +74,9 @@ D-197) that alone uses the chat's computer and runs its routines. It owns who sp
 run on the agent loop of the installed JSKIT agent packages, whose tables it owns through them), the bots' tools,
 the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
 each bot remembers of the home's public chats (its rooms memory) and the home's common knowledge (D-113, D-119), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
-chats a person can open and every app's job, with what each cost, D-132), and the scripted welcome chat. Its records (`mercbot.bots.records`) are how the other
+chats a person can open and every app's job, with what each cost, D-132), the scripted welcome chat, and the start
+every home's bots send the same way, which it keeps warm in the providers' prompt caches through the account's meter
+(D-274, off unless a copy turns it on). Its records (`mercbot.bots.records`) are how the other
 subsystems read chats, seats and bots.
 
 ### Source
@@ -325,10 +327,13 @@ so open pages on any server hear about changes made on another (D-15).
 
 ## `account` Account menu services
 
-Owns usage (every AI call, picture, computer's time and command, D-73, with what each AI call cost at its provider),
+Owns usage (every AI call, picture, computer's time and command, D-73, with what each AI call cost as its provider
+reported it, else unknown and counted apart, never as $0: Mercbot keeps no price list, D-272),
 what each recurring task (a routine's or a watch's runs) used and cost per day, with its runs (`usage_tasks_daily`,
 D-132), the meter around that work and the recorder that counts it, which a copy built on Mercbot may replace
-(`mercbot.usage-recorder`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and
+(`mercbot.usage-recorder`), what the bots' warm-up of the providers' prompt caches reads and claims (the latest real
+call that sent the shared start, `usage_events.shared_start`, and each provider's turn in `usage_jobs`, D-274), a picture request's output limit at its size
+(`providers/pictureLimit.js`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and
 their providers (D-16, D-72), who runs this copy (whom `mercbot.copy-runners` names: Mercbot's one person, or a copy built on Mercbot's
 own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, or Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the phone app's live updates through JSKIT's mobile-live-updates-core (D-261), whose `mobile_bundles` and `mobile_bundle_channels` they are, the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
 guard and the sniffer of what a file is, D-90; the Vault's photos are checked here), the account menu, About and help

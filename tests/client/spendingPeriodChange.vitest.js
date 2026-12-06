@@ -46,3 +46,20 @@ describe("a spending report moved to another period", () => {
     expect([total(html), html.includes("mb-report__loading")]).toEqual(["$4.00", false]);
   });
 });
+
+describe("a spending report's bots and people", () => {
+  it("say a cost that's unknown beside what's known, never $0 (D-272)", async () => {
+    const report = {
+      ...REPORT,
+      byBot: [{ botId: "1", name: "Scout", spentNano: 500_000_000, calls: 4, unknownCalls: 2 }],
+      byPerson: [{ userId: "2", name: "Olive", spentNano: 500_000_000, calls: 3, unknownCalls: 1 }, { userId: "3", name: "Max", spentNano: 0, calls: 1, unknownCalls: 1 }]
+    };
+    const { html } = await rendered(MercbotSpendingReport, {}, async (setup) => {
+      await vi.waitFor(() => expect(api.answers.length).toBe(1));
+      api.answers[0](report);
+      await vi.waitFor(() => expect(setup.report).not.toBe(null));
+    });
+    const amounts = [...html.matchAll(/class="mb-report__amount"[^>]*>([^<]*)</gu)].map((match) => textOf(match[1]));
+    expect(amounts).toEqual(["$4.00", "$0.50 + unknown", "$0.50 + unknown", "Unknown"]);
+  });
+});

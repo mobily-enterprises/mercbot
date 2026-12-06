@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
-import { buildTools } from "./botTools.js";
+import { buildTools, sharedStartTools } from "./botTools.js";
 import { vaultPasswords } from "./vaultLogins.js";
 import { describeRun, validTimeZone } from "./routineSchedule.js";
-import { PICTURE_LIMIT, pictureType } from "./botAgent.js";
+import { PICTURE_LIMIT, instructionsFor, pictureType } from "./botAgent.js";
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
@@ -555,7 +555,17 @@ export function createBotTurns({
     if (seat.chat?.kind === "public") roomsMemory.noticedLater(seat.workspace_id, seat.chat_id);
   }
 
+  /**
+   * The start every request of every home's bots (but the Builder) shares (D-274): Mercbot's instructions and the tools
+   * every kind of chat has, as a reply sends them. A warm-up sends it to keep a provider's prompt cache warm.
+   */
+  function sharedStart() {
+    const tools = sharedStartTools({ call: {}, records, profiles, account, env, model, approvals, computer, files, integrations, apps });
+    return { instructions: instructionsFor({ isBuilder: false }), tools };
+  }
+
   return Object.freeze({
+    sharedStart,
     remembered,
     withoutSecrets,
     turnSecrets,

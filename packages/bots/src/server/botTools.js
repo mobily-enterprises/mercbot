@@ -323,8 +323,6 @@ export function buildTools({
   // The home's Vault, for every bot of the home in any chat (D8, D-263): what's saved, and a card to show one item, what
   // the bot writes on it blanked of the Vault's values.
   Object.assign(tools, buildVaultTools({ account, call, after, withoutSecrets }));
-  // Searching what the bot knows that's too long to keep in mind (D-107).
-  Object.assign(tools, knowledgeTools);
   // Its rooms memory of its other chats, and telling every bot in the home, on a card (D-113): a turn that remembers.
   const memoryTools = { ...roomsMemoryTools(attempt), ...commonKnowledgeTools(attempt) };
   // Notes for the job in hand and a to-do list the person sees as a card (D-48, @jskit-ai/agent-runtime
@@ -347,6 +345,9 @@ export function buildTools({
   });
   Object.assign(tools, skillTools);
 
+  // What only this home has (D-274): the tools a connected app brings (Sedna's), after the tools every home has, which a
+  // provider's prompt cache shares across homes. (Actions a home switched off narrow or take out a tool where it is.)
+  const homeTools = {};
   const routineRunTools = {};
   if (routineRun) {
     /** A routine that only reports changes can finish without posting anything. */
@@ -403,6 +404,7 @@ export function buildTools({
       connectedApps: toolSwitches.connected,
       routineRun,
       routineFeed,
+      connectedOnly: homeTools,
       appFor,
       attempt,
       attempted,
@@ -630,11 +632,16 @@ export function buildTools({
     chatReaders: readersOfChat
   });
   Object.assign(tools, appTools, isBuilder && appCall ? { appCall } : {});
-  // Then this kind of chat's own, in one fixed order, those most kinds have first: a person's turn's (memory, planning,
+  // The tools every home's bots have in every kind of chat, word for word (D-270, D-274): the start a warm-up sends.
+  const shared = Object.keys(tools);
+  // Then the home's own, the bot's own (searching what it knows that's too long to keep in mind, D-107), and this kind
+  // of chat's own, in one fixed order, those most kinds have first: a person's turn's (memory, planning,
   // change_additions, start_room, goals), the leader's (routines, the computer, sign-ins and coding), the command line
   // (its words differ in a private chat), then a routine's and an app's own.
   Object.assign(
     tools,
+    homeTools,
+    knowledgeTools,
     memoryTools,
     planning,
     changeAdditions ? { changeAdditions } : {},
@@ -656,6 +663,8 @@ export function buildTools({
 
   return Object.freeze({
     tools,
+    // The keys of the tools every home's bots have, first among `tools` (D-274).
+    shared: shared.filter((key) => Object.hasOwn(tools, key)),
     before,
     after,
     attempted,
@@ -675,4 +684,37 @@ export function buildTools({
     quiet,
     feeds: () => (feedPositions.size ? Object.fromEntries(feedPositions) : null)
   });
+}
+
+/** What a warm-up's tools do when called: nothing, since its one token never calls one. */
+const neverCalled = async () => {
+  throw new Error("A warm-up's tools are never called.");
+};
+
+/**
+ * The tools every home's bots have in every kind of chat, in their order, word for word as a reply offers them
+ * (buildTools' `shared`): the start of every request after the instructions, which a warm-up sends to keep a provider's
+ * prompt cache warm (D-274). Built for no one, in no chat, with the bots' collaborators, since a tool's words may depend
+ * on what this copy has (the apps it connects to, pictures); nothing of a home, a person or a chat is in them.
+ * @param {Pick<Parameters<typeof buildTools>[0], "call" | "records" | "profiles" | "account" | "env" | "model" | "approvals" | "computer" | "files" | "integrations" | "apps">} collaborators
+ */
+export function sharedStartTools(collaborators) {
+  const seat = { id: "0", workspace_id: "0", user_id: "0", name: "", chat_id: "0", chat_bot_id: null, chat: { id: "0", kind: "private" } };
+  const run = buildTools({
+    ...collaborators,
+    seat,
+    // A person's own chat with the bot, as most replies are.
+    place: collaborators.files.store.placeFor({ homeId: "0", chatId: "0", chatKind: "private", botId: "0" }),
+    requestTools: { ask: neverCalled, handOff: neverCalled, answer: null, askBack: null, answerBot: null },
+    settleDraft: neverCalled,
+    post: neverCalled,
+    botSkills: [],
+    goalOperations: null,
+    inbox: null,
+    appsVia: null,
+    workingRequestId: null,
+    roomsMemoryTools: () => ({}),
+    commonKnowledgeTools: () => ({})
+  });
+  return Object.fromEntries(run.shared.map((key) => [key, run.tools[key]]));
 }

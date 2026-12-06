@@ -29,6 +29,8 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/providers/together.js`
 - `packages/account/src/server/providers/deepinfra.js`
 - `packages/account/src/server/providers/gemini.js`
+- `packages/account/src/server/providers/pictureLimit.js`
+- `packages/account/src/server/warmUpLedger.js`
 - `packages/bots/src/server/model.js`
 - `packages/account/src/server/vaultCrypto.js`
 - `packages/account/src/server/vaultKeys.js`
@@ -42,6 +44,8 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20261231140000_vault_items_sealed_before_index.cjs`
 - `migrations/20270106120100_vault_items_home_kind_index.cjs`
 - `migrations/20270110140100_vault_items_home_id_index.cjs`
+- `migrations/20270114120000_usage_unknown_cost.cjs`
+- `migrations/20270115120000_usage_events_shared_start.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -117,7 +121,9 @@ Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId,
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
 `aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose }, send)` records it
 as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, the longest
-reply it asks for and the pictures it asks for: Gemini's image output, `candidateCount` of them), and the call doesn't
+reply it asks for and the pictures it asks for: Gemini's image output, `candidateCount` of them, at the `imageSize` it
+names, `pictureSize`, or null for the provider's default, and the `model` it asks for, from the body's `model` or
+Gemini's `/models/<model>:` address, or null), and the call doesn't
 go out when opening it fails; then the meter reads the provider's own figures (cache-hit, cache-miss and output tokens
 in DeepSeek's, the OpenAI-style or the Anthropic form, Gemini's `usageMetadata` and its pictures, or a stream's last
 usage) and finishes the call before handing back its answer, a streamed reply when its stream ends. A failed call used
@@ -147,17 +153,26 @@ bot (a bot's home, maker and name are read once every ten minutes) and never ref
 answers, a command's or a computer's renewal always says yes, and `pausedMessage` is null for every home. A
 computer's renewal and its finish each count the seconds they're given (none: no row), each part on the UTC day it
 fell, so a block across midnight is two. An AI call's cost
-(`cost_nano`, whole nanodollars in bigint) is what its provider reported (DeepInfra's `estimated_cost`), else its tokens
-at the provider's list prices (`providerCostNano` in `cost.js`: Gemini's picture model's for pictures, Gemini 3.1 Flash
-Image's $0.50 a million tokens in and $60 out since 2026-12-06, its reading model's, `readingPrices`, for the rest); a computer's and a command's seconds are counted as use with no cost. Each
+(`cost_nano`, whole nanodollars in bigint) is what its provider reported (DeepInfra's `estimated_cost`,
+`reportedCostNano` in `cost.js`), 0 for a failed call, and otherwise null, unknown (D-272: Mercbot keeps no price list,
+so a call whose provider reports nothing, an estimate's too, has no cost it could know); a computer's and a command's
+seconds are counted as use with no cost. A call of unknown cost adds nothing to a total's `cost_nano` and is counted
+apart in its `unknown_cost_calls` (`measuresOf`), never as $0. Each
 finished piece of work adds to `usage_daily` (by home, day, bot, person and kind, kept 13 months) and `usage_monthly`
 (by month, kept for good), and an AI call and each block of a computer's time awake keep their own row in `usage_events` (kept 14 days in
 daily partitions), in one transaction, again if a first use of a row raced another server's. `computer_days` kept the
 day each computer was last counted while computers were counted by the day; nothing writes it now. The measures are
-calls (none for a computer or commands; a computer's days before 2 Dec 2026), estimated calls, cache-hit, cache-miss and output tokens, images, seconds and
-`cost_nano`. `spentSince({ workspaceId, userId, botId, since })`, a goal's spending in dollars, adds up the calls' own
+calls (none for a computer or commands; a computer's days before 2 Dec 2026), estimated calls, cache-hit, cache-miss and output tokens, images, seconds,
+`cost_nano` and `unknown_cost_calls` (`20270114120000_usage_unknown_cost.cjs`, which also lets `usage_events.cost_nano`
+be null). `spentSince({ workspaceId, userId, botId, since })`, a goal's spending in dollars, adds up the calls' own
 rows while they're kept and the daily totals after that. The account keeps these four tables with what work used and
-its cost, and the archive's claims in a table of their own, `usage_jobs`. Work a recurring task runs for (a routine's
+its cost, and the archive's and the AI warm-ups' claims in a table of their own, `usage_jobs`. The meter's `warmUps`
+(`warmUpLedger.js`, for the bots' warm-up of the providers' prompt caches, D-274, `genesis/program/bots/turns.md`)
+answers when the latest real call on a kind of AI that sent the shared start was within a recent range of
+`usage_events` (any home's work with `shared_start`, which the meter's `sendingSharedStart` sets on a bot's reply's own
+model calls, the Builder's aside, and `20270115120000_usage_events_shared_start.cjs` added; never a warm-up, `purpose`
+`warm_up`), and claims a provider's warm-up once across servers (`usage_jobs`, job `warm-up`, the
+provider its period). Work a recurring task runs for (a routine's
 or a watch's run, `task` in `track()`'s who, D-132) also adds its AI calls and cost to `usage_tasks_daily` (by home,
 UTC day and task, with the person it runs as; never a computer's day), and each run adds one there, once, when its
 first AI call goes out (`track()`'s `onWork`, then `meter.countTaskRun`, whoever records the work): a run that only says
@@ -205,12 +220,14 @@ a copy adds can read again at once.
 
 Spending (`spending.js`, `reports.js`), read from the totals, never by adding up calls; days and months are UTC's.
 Owners and admins see the whole home, a member their own use (`readerOf`: managing is `workspace.settings.update`).
-What's spent is the totals' `cost_nano`, what the work cost at its AI providers. `GET /api/w/:home/usage` answers
-`{ scope, month, monthNano, note, attention, action }`: this month's spending the reader sees, and what a copy built on
+What's spent is the totals' `cost_nano`, what the work cost at its AI providers, and, beside it, `unknownCalls`, the
+calls whose cost is unknown (D-272; only when what's spent is `cost_nano`, as a copy's own measure is always known).
+`GET /api/w/:home/usage` answers `{ scope, month, monthNano, unknownCalls, note, attention, action }`: this month's spending the reader sees, and what a copy built on
 Mercbot adds under it in the account menu (a line, whether it needs the reader's attention, and the label of an item
 that opens Settings → Spending; null, false and null in Mercbot's own). `GET …/spending?from=&to=` is a report of 1 to
-366 days, `{ scope, from, to, daysKept, totalNano, byDay, byKind, byBot, byPerson }`, each row with `spentNano`, by day,
-kind, bot and, for owners and admins, person: from `usage_daily` within its 13 months, and a whole older month from
+366 days, `{ scope, from, to, daysKept, totalNano, unknownCalls, byDay, byKind, byBot, byPerson }`, each row with
+`spentNano`, by day, kind, bot and, for owners and admins, person, and each day's, kind's, bot's and person's with its
+`unknownCalls`, the calls of unknown cost counted apart (D-272), which the screen shows as "$X + unknown" or "Unknown" (a day in the chart's words and on hover; its bar is what's known): from `usage_daily` within its 13 months, and a whole older month from
 `usage_monthly`, without days; any other range older than 13 months is 400 `report_range_too_old`. Each `byKind` row
 has its `name`: **AI** (the premium and the economy AI, D-72, one row, its cost what each piece of work cost and its
 `calls` the AI calls, Q32; the totals keep the two kinds apart, as routing needs), **Pictures**, **Computer time** and
@@ -219,7 +236,8 @@ name are one row. Work no person asked for (a chat's computer, a bot tidying its
 **Bots' own work**, which the report explains under it.
 `GET …/spending/export?from=&to=` is the same as a CSV, one line per day, or per month for an older month, bot, person
 and kind name (the two AI kinds' rows added up into one **AI** line, even across a page), with the columns Bot, Person,
-Kind, Uses, Pictures, Seconds and Spent (USD), streamed a page of totals at a time, formula-like names prefixed with an
+Kind, Uses, Pictures, Seconds, Spent (USD) and Uses of unknown cost (D-272: Spent is the known cost, and a line whose
+cost is all unknown leaves it empty, never 0; a copy whose spending is its own measure has no such column), streamed a page of totals at a time, formula-like names prefixed with an
 apostrophe. No route answers a bot's spending on its own, and no bot shows a
 price (D-73, the owner, 2026-11-20): what each bot cost is the report's `byBot`.
 
@@ -238,8 +256,10 @@ Providers (D-16): Mercbot runs on the deployment's own provider keys. It has thr
 the slower, cheaper AI and images. Each has two settings, `AI_<KIND>_PROVIDER`, the type, which picks the provider's layer,
 and `AI_<KIND>_API_KEY`, and accepts one type for now: `together` (Together AI, DeepSeek's Flash model), `deepinfra` (the
 same model at DeepInfra) and `gemini` (Google's Gemini image model). A provider's layer is one module in `providers/`:
-its API address, model, list prices, billing page, and what its API needs (DeepInfra's thinking and Flex tier and its
-balance, Gemini's pictures). Every kind is optional: `startServer` refuses to start only while a kind names a type it
+its API address, model, billing page, and what its API needs (DeepInfra's thinking and Flex tier and its
+balance, Gemini's pictures); none lists prices (D-272). A picture request asks for no more output than its picture at
+the size it names (1K when none: 1,120 tokens, 2K 1,680, 4K 2,520, Google's counts for gemini-3.1-flash-image) and
+1,024 more for its thinking and any text (every picture call measured wrote 373 to 407 tokens beyond its picture), or less when it names less (`providers/pictureLimit.js`, applied in `aiFetch` for `pictures` work). Every kind is optional: `startServer` refuses to start only while a kind names a type it
 doesn't accept (`checkAiSettings`), with one sentence per setting to fix; a provider setting's value is said back only
 when it looks like a type, so a key put there by mistake never reaches the log. `aiReady(env, kind)` says whether a kind
 has an accepted type and a key, and `aiSettingsNeeded(env, kind)` names the settings it still needs; `aiFetch` for a
@@ -484,7 +504,8 @@ Try again. Its rules and
   (one **AI** line, then Pictures, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for
   owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
-  it or at its list prices, with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
+  it, a use whose cost it didn't report shown as unknown ("$1.20 + unknown", or "Unknown", `spentWords`, in the
+  account menu, this month's figure, the report's total and kinds and each recurring task's cost), with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
   spending can't be read it says "Your spending couldn't be loaded." with Try again; Settings' own summary says "This
   month's use couldn't be read." with Try again, and a report that fails says "The spending report didn't load." (or
   the server's refusal) with Try again, showing no other period's figures under its name.

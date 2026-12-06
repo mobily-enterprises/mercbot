@@ -13,7 +13,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import knexLib from "knex";
 import { createMeter, createMeteredFetch } from "../packages/account/src/server/meter.js";
-import { providerCostNano } from "../packages/account/src/server/cost.js";
+import { reportedCostNano } from "../packages/account/src/server/cost.js";
 import { REASONING, createTool, unsupportedClaims } from "@jskit-ai/agent/server";
 import { generateReply } from "../packages/bots/src/server/botAgent.js";
 import { createChatModel } from "../packages/bots/src/server/model.js";
@@ -127,12 +127,13 @@ const features = { after: (stop) => stops.unshift(stop) };
 const { shell, commandOutput } = await startShell(knex, features, { store });
 if (!shell.available()) throw new Error("The command line isn't available here: run npm run tools:install first.");
 const files = { store, shell, commandOutput, apps: createOfficeApps({ store, env: process.env }) };
-// The meter's recorder, kept in memory: each AI call's figures and what it cost at its provider (D-73).
+// The meter's recorder, kept in memory: each AI call's figures and what its provider reported it cost, 0 when it
+// reported none (D-272: Mercbot keeps no price list).
 let usage = [];
 const recorder = {
   open: async (call) => ({ provider: call.provider }),
   finish: async (ticket, outcome) => {
-    usage.push({ ...outcome, kind: "model", costNano: providerCostNano(outcome, ticket.provider) });
+    usage.push({ ...outcome, kind: "model", costNano: reportedCostNano(outcome) ?? 0 });
   }
 };
 const meter = createMeter({ recorder });

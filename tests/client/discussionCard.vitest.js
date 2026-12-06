@@ -61,6 +61,12 @@ describe("Discussion card", () => {
     expect(running.buttons).toEqual(["Stop"]);
   });
 
+  it("counts the calls whose cost is unknown apart from what it spent, never as $0 (D-272)", async () => {
+    const lease = { leaseUntil: later(60), leaseLeftMs: 60000 };
+    expect((await shown(card({ ...lease, unknownCalls: 1 }))).line).toBe(`Round 1 of 2 · ${spent} + unknown so far`);
+    expect((await shown(card({ ...lease, spentNano: 0, unknownCalls: 2 }))).line).toBe("Round 1 of 2 · Unknown so far");
+  });
+
   it("once the lease has lapsed, it reads as interrupted and waits for its person's press", async () => {
     const lapsed = await shown(card({ status: "interrupted", leaseUntil: later(-1) }));
     expect(lapsed.status).toBe("Interrupted");

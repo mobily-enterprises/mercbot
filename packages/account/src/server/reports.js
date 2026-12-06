@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { AccountError } from "./accountError.js";
 import { DAILY_MONTHS, csvField, monthsBefore } from "./retention.js";
-import { everyGroup, seen } from "./spending.js";
+import { everyGroup, seen, unknownCallsOf, unknownMeasures } from "./spending.js";
 import { totalsPage } from "./usageRepository.js";
 
 // Spending reports (D-76): what a home spent over any range of days, by day, kind, bot and person, and the same as a
@@ -17,6 +17,8 @@ const DAY_MS = 86_400_000;
 /** The longest range a report covers: a year and a day, so any calendar year fits. */
 const MOST_DAYS = 366;
 const CSV_COLUMNS = Object.freeze(["Bot", "Person", "Kind", "Uses", "Pictures", "Seconds", "Spent (USD)"]);
+/** The column after what was spent when it is the providers' cost (D-272): the uses whose cost is unknown. */
+const UNKNOWN_COLUMN = "Uses of unknown cost";
 // The premium and the economy AI (D-72) are one "AI" line, priced by what each piece of work cost (Q32); work keeps its
 // kind in the totals, as routing needs it.
 const KIND_NAMES = Object.freeze({ premium: "AI", economy: "AI", images: "Pictures", computer: "Computer time", computation: "Commands" });
@@ -97,6 +99,8 @@ export function csvDollars(nano) {
  * @param {() => Date} [dependencies.now]
  */
 export function createReports({ resources, systemContext, profiles, spend = "costNano", kindNames = KIND_NAMES, now = () => new Date() }) {
+  /** A row's count of calls of unknown cost (D-272) when what's spent is the providers' cost, else nothing. */
+  const unknownOf = (row) => unknownCallsOf(spend, row);
   const { usageDaily, usageMonthly } = resources;
 
   /** A range's days, from the daily totals. */
@@ -122,8 +126,8 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     const lines = new Map();
     for (const row of byKind) {
       const name = kindNames[row.kind] || row.kind;
-      const line = lines.get(name) || { kind: row.kind, name, spentNano: 0, calls: 0, images: 0, seconds: 0 };
-      for (const measure of ["spentNano", "calls", "images", "seconds"]) line[measure] += Number(row[measure]) || 0;
+      const line = lines.get(name) || { kind: row.kind, name, spentNano: 0, calls: 0, images: 0, seconds: 0, ...unknownOf({}) };
+      for (const measure of ["spentNano", "calls", "images", "seconds", ...Object.keys(unknownOf({}))]) line[measure] += Number(row[measure]) || 0;
       lines.set(name, line);
     }
     return [...lines.values()];
@@ -141,34 +145,40 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     const options = { context: systemContext("add up the spending a home's member may see over a range of days") };
     // Each of a report's few groups (days, kinds, bots, people) from a range's totals.
     const groups = ({ handle, filters }, spec) => everyGroup(handle, { ...spec, filters }, options);
-    const money = { spentNano: { sum: spend }, calls: { sum: "calls" } };
+    const money = { spentNano: { sum: spend }, calls: { sum: "calls" }, ...unknownMeasures(spend) };
     const [byDay, byKind, byBot, byPerson] = await Promise.all([
-      range.daysKept ? groups(daysOf(homeId, reader, range), { groupBy: ["day"], measures: { spentNano: { sum: spend } } }) : [],
+      range.daysKept ? groups(daysOf(homeId, reader, range), { groupBy: ["day"], measures: { spentNano: { sum: spend }, ...unknownMeasures(spend) } }) : [],
       groups(totals, { groupBy: ["kind"], measures: { ...money, images: { sum: "images" }, seconds: { sum: "seconds" } } }),
       groups(totals, { groupBy: ["botId"], measures: { ...money, name: { max: "botName" } }, sort: ["-spentNano"] }),
       reader.manages ? groups(totals, { groupBy: ["userId"], measures: money, sort: ["-spentNano"] }) : []
     ]);
     const names = await namesOf(byPerson.map((row) => row.userId));
-    const spentOn = new Map(byDay.map((row) => [String(row.day).slice(0, 10), Number(row.spentNano) || 0]));
+    const spentOn = new Map(byDay.map((row) => [String(row.day).slice(0, 10), row]));
     return {
       scope: reader.manages ? "home" : "own",
       from: range.from,
       to: range.to,
       daysKept: range.daysKept,
       totalNano: byKind.reduce((total, row) => total + (Number(row.spentNano) || 0), 0),
-      byDay: range.daysKept ? everyDay(range).map((day) => ({ day, spentNano: spentOn.get(day) || 0 })) : [],
+      // The calls whose cost is unknown (D-272), counted apart from the total, when what's spent is the providers' cost.
+      ...unknownOf({ unknownCalls: byKind.reduce((total, row) => total + (Number(row.unknownCalls) || 0), 0) }),
+      byDay: range.daysKept
+        ? everyDay(range).map((day) => ({ day, spentNano: Number(spentOn.get(day)?.spentNano) || 0, ...unknownOf(spentOn.get(day)) }))
+        : [],
       byKind: kindLines(byKind),
       byBot: byBot.map((row) => ({
         botId: Number(row.botId) > 0 ? String(row.botId) : null,
         name: row.name || "",
         spentNano: Number(row.spentNano) || 0,
-        calls: Number(row.calls) || 0
+        calls: Number(row.calls) || 0,
+        ...unknownOf(row)
       })),
       byPerson: byPerson.map((row) => ({
         userId: Number(row.userId) > 0 ? String(row.userId) : null,
         name: names.get(String(row.userId)) || "",
         spentNano: Number(row.spentNano) || 0,
-        calls: Number(row.calls) || 0
+        calls: Number(row.calls) || 0,
+        ...unknownOf(row)
       }))
     };
   }
@@ -200,7 +210,7 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
         lines.set(name, { ...row, name, spent: BigInt(String(row[spend] ?? 0)) });
         continue;
       }
-      for (const measure of ["calls", "images", "seconds"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
+      for (const measure of ["calls", "images", "seconds", "unknownCostCalls"]) line[measure] = (Number(line[measure]) || 0) + (Number(row[measure]) || 0);
       line.spent += BigInt(String(row[spend] ?? 0));
     }
     return [...lines.values()];
@@ -209,7 +219,9 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
   /**
    * The same range as a CSV, streamed a page of totals at a time: one line per day, bot, person and kind name, or, for
    * a month older than the daily totals, per bot, person and kind name. A line adds up the totals rows of its keys
-   * whose kinds share a name (the AI's two, Q32), however the pages fall. The file name, and the stream of its lines.
+   * whose kinds share a name (the AI's two, Q32), however the pages fall. When what's spent is the providers' cost, a
+   * line's uses of unknown cost (D-272) are the column after it, and a line whose cost is all unknown leaves what it
+   * spent empty, never 0. The file name, and the stream of its lines.
    * @param {string} homeId
    * @param {{ userId: string, manages: boolean, from?: string, to?: string }} reader
    */
@@ -217,10 +229,11 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
     const range = reportRange(reader, now());
     const { handle, filters } = range.daysKept ? daysOf(homeId, reader, range) : totalsOf(homeId, reader, range);
     const period = range.daysKept ? "day" : "month";
+    const unknown = spend === "costNano";
     const options = { context: systemContext("export the spending a home's member may see over a range of days") };
     const params = {
       filters,
-      fields: [period, "botId", "botName", "userId", "kind", "calls", "images", "seconds", spend],
+      fields: [period, "botId", "botName", "userId", "kind", "calls", "images", "seconds", spend, ...(unknown ? ["unknownCostCalls"] : [])],
       period
     };
     const keyOf = (row) => `${String(row[period]).slice(0, 10)} ${row.botId} ${row.userId}`;
@@ -233,19 +246,23 @@ export function createReports({ resources, systemContext, profiles, spend = "cos
         if (groups.at(-1)?.key === keyOf(row)) groups.at(-1).rows.push(row);
         else groups.push({ key: keyOf(row), rows: [row] });
       }
-      return groups.flatMap((group) => byKindName(group.rows)).map((row) => [
-        String(row[period]).slice(0, range.daysKept ? 10 : 7),
-        row.botName || (Number(row.botId) > 0 ? "A deleted bot" : "Not for a bot"),
-        Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : BOTS_OWN_WORK,
-        row.name,
-        Number(row.calls) || 0,
-        Number(row.images) || 0,
-        Number(row.seconds) || 0,
-        csvDollars(row.spent)
-      ].map(csvCell).join(",")).join("\r\n") + "\r\n";
+      return groups.flatMap((group) => byKindName(group.rows)).map((row) => {
+        const unknownCalls = Number(row.unknownCostCalls) || 0;
+        return [
+          String(row[period]).slice(0, range.daysKept ? 10 : 7),
+          row.botName || (Number(row.botId) > 0 ? "A deleted bot" : "Not for a bot"),
+          Number(row.userId) > 0 ? names.get(String(row.userId)) || "Someone who left" : BOTS_OWN_WORK,
+          row.name,
+          Number(row.calls) || 0,
+          Number(row.images) || 0,
+          Number(row.seconds) || 0,
+          unknown && unknownCalls > 0 && row.spent === 0n ? "" : csvDollars(row.spent),
+          ...(unknown ? [unknownCalls] : [])
+        ].map(csvCell).join(",");
+      }).join("\r\n") + "\r\n";
     }
     async function* lines() {
-      yield `${[range.daysKept ? "Day" : "Month", ...CSV_COLUMNS].map(csvCell).join(",")}\r\n`;
+      yield `${[range.daysKept ? "Day" : "Month", ...CSV_COLUMNS, ...(unknown ? [UNKNOWN_COLUMN] : [])].map(csvCell).join(",")}\r\n`;
       // The rows sort by their keys, so the last key of a page may go on in the next: it's held until it's whole.
       let held = [];
       for await (const page of rowPages(handle, params, options)) {

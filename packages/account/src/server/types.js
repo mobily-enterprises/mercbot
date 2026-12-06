@@ -48,7 +48,10 @@
  * the two add up to its time awake, and a crash loses at most one block. `pausedMessage`
  * is what a bot says instead of starting new work in a home (null: it starts), and `estimateNano` what some tokens of
  * an AI call would cost a home before any call is made, as the recorder would count them (a bot's Knowledge shows it,
- * D-107). `open` is given the reply length the call asks for (`mostOutput`) and whether it names one (`capsOutput`); a
+ * D-107). `open` is given the pictures a call asks for (`pictures`) and the size it names for them (`pictureSize`, such
+ * as "2K", or null when it names none: the provider's default), the reply length it asks for (`mostOutput`), whether
+ * it names one (`capsOutput`), and `sharedStart: true` when the call sent the start every home's bots share (meter.js
+ * `sendingSharedStart`, D-274: a warm-up is skipped only after such a call, warmUpLedger.js); a
  * recorder may answer a shorter one as the ticket's `mostOutput`, and the call then asks
  * the provider for no more. When the provider says that shorter limit stopped the reply, `finish` is told so
  * (`capReached: true` with the call's figures: what it wrote is recorded as ever), and the call then ends with the
@@ -68,7 +71,8 @@
  *   taskCosts: Spending["tasks"],
  *   spentSince: UsageRecorder["spentSince"],
  *   pausedMessage: UsageRecorder["pausedMessage"],
- *   estimateNano: UsageRecorder["estimateNano"]
+ *   estimateNano: UsageRecorder["estimateNano"],
+ *   warmUps: ReturnType<typeof import("./warmUpLedger.js").createWarmUpLedger>
  * }} Meter
  */
 

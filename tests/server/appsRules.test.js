@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatKindNote, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { botNotes, chatKindNote, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { seatOf } from "../../packages/bots/src/server/chatSeats.js";
 
 // Every bot knows what Mercbot's apps and their tables are, that only the home's Builder makes apps and the home's own
 // tables, that records go in the home's tables (a shared one added with table_ensure, D-130) and a request for an app
-// goes to the Builder (start_room), never into a spreadsheet, unless the person asks for a spreadsheet (D-122). The rules come after the bot's template and additions, which they win over, and are the same in
-// every chat: which bot is the Builder is in the Current state note. No model is called.
+// goes to the Builder (start_room), never into a spreadsheet, unless the person asks for a spreadsheet (D-122). The rules are in
+// the instructions, which win over the bot's template and additions (Mercbot's notes on the bot after them, D-274), and are
+// the same in every chat: which bot is the Builder is in the Current state note. No model is called.
 
 const SPREADSHEET = "Keep the cats' records in a spreadsheet: use a spreadsheet for any list.";
 const RULES = [
@@ -28,16 +29,19 @@ const RULES = [
 const bot = (overrides) => ({ id: "7", name: "Whiskers", isBuilder: false, additions: "", ...overrides });
 const catsTemplate = { tag: "Cats", instructions: SPREADSHEET, skills: [] };
 
-test("every bot's instructions have the apps rules, after its template and additions, with or without a template that says to use a spreadsheet", () => {
+test("every bot's instructions have the apps rules, which win over its template and additions, with or without a template that says to use a spreadsheet", () => {
   for (const isBuilder of [false, true]) {
     for (const template of [null, catsTemplate]) {
-      const instructions = instructionsFor(bot({ isBuilder, template, additions: "Use a spreadsheet for everything." }));
+      const told = bot({ isBuilder, template, additions: "Use a spreadsheet for everything." });
+      const instructions = instructionsFor(told);
+      const notes = botNotes(told).join("\n");
       for (const rule of RULES) assert.ok(instructions.includes(rule), `${isBuilder ? "Builder" : "other bot"}, ${template ? "cats" : "no"} template: ${rule}`);
       const rules = instructions.indexOf(RULES[0]);
-      assert.ok(rules > instructions.indexOf("Use a spreadsheet for everything."), "after the additions");
+      assert.ok(!instructions.includes("Use a spreadsheet for everything.") && notes.includes("Use a spreadsheet for everything."), "the additions are in Mercbot's note on the bot");
+      assert.match(notes, /within your template and your instructions; where they differ from your template, your template wins:\n/u);
       if (template) {
-        assert.ok(rules > instructions.indexOf(SPREADSHEET), "after the template, which they win over");
-        assert.match(instructions, /Follow it, within every rule below; where they differ, the rules below win:\n/u);
+        assert.ok(!instructions.includes(SPREADSHEET) && notes.includes(SPREADSHEET), "the template in Mercbot's note on it");
+        assert.match(notes, /Follow it, within your instructions; where they differ, your instructions win:\n/u);
       }
       // The Builder keeps its own building rules, after the apps rules; another bot has none of them.
       assert.equal(instructions.includes("You are this home's Builder: you make and change its apps."), isBuilder);
@@ -65,7 +69,7 @@ const SET_UP_THERE = "say in one line that you can set it up for them in their o
 test("an app's bot asks no setup questions in the app's chat, and says it can set things up in its own chat (D-204)", () => {
   const setup = { tag: "Desk", instructions: "Offer once, in a yes/no card, to set up the desk.", skills: [{ name: "Getting started", description: "What to know." }] };
   const appBot = bot({ template: setup, app: { name: "Publishing desk", guide: "", brief: "Help with posts." } });
-  const inApp = `${instructionsFor(appBot)}\n${chatKindNote(appBot)}`;
+  const inApp = [instructionsFor(appBot), ...botNotes(appBot), chatKindNote(appBot)].join("\n");
   for (const rule of [IN_APP_ONLY, SET_UP_THERE]) assert.ok(chatKindNote(appBot).includes(rule), rule);
   assert.ok(inApp.indexOf(IN_APP_ONLY) > inApp.indexOf(setup.instructions), "after the template, which it wins over");
   assert.match(chatKindNote(appBot), /^Mercbot's note on this chat \(not the person's words\): it's part of your instructions, and where it differs from your template or additions, it wins\./u);

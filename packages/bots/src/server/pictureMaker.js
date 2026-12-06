@@ -1,10 +1,20 @@
 import { aiFetch, aiKind, aiReady } from "@local/account/model";
 
 // Making pictures on the images kind of AI (D-72), whose provider's layer draws
-// them: portrait (3:4), and, given pictures to start from (an earlier picture, or a photo the person sent), edited
-// rather than drawn afresh. What the bot is told when there's no picture is said here. Images is optional: a copy
+// them at the size and shape asked for (D-273), and, given pictures to start from (an earlier picture, a photo the
+// person sent, or several to combine), edited rather than drawn afresh. What the bot is told when there's no picture
+// is said here. Images is optional: a copy
 // without it starts, and a bot asked for a picture says pictures aren't set up there. Each picture is recorded for the
 // work in progress through aiFetch, like every AI call (D-73).
+
+// The sizes and shapes a picture is made at (D-273): Gemini's imageSize and aspectRatio for gemini-3.1-flash-image, the
+// images kind's one model (aistudio.google.com/docs/image-generation, formerly ai.google.dev/gemini-api/docs/
+// image-generation, and the API reference's ImageConfig, read 2026-12-06). Its 512px size is left out: too small to
+// be worth asking for.
+export const PICTURE_SIZES = Object.freeze(["1K", "2K", "4K"]);
+export const PICTURE_SHAPES = Object.freeze(["1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"]);
+// The most pictures one picture is made from: Gemini's limit for the model, 10 objects and 4 people.
+export const MOST_SOURCES = 14;
 
 /** Why no picture was made: `message` for the bot, `forPerson` (when it differs) for the person who reads it themselves. */
 export class PictureError extends Error {
@@ -71,16 +81,26 @@ export function canMakePictures(env) {
 }
 
 /**
- * A picture made from a prompt and the pictures to start from.
+ * A picture made from a prompt and the pictures to start from, at `size` (1K unless asked) and `aspectRatio`: left
+ * out, a new picture is portrait (3:4) and an edited one keeps its own shape, as Gemini does with none named.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  * @param {string} prompt
  * @param {{ type: string, data: Buffer }[]} [sources]
+ * @param {{ size?: string, aspectRatio?: string }} [shape]
  * @returns {Promise<{ data: Buffer, type: string }>}
  */
-export async function makePicture(env, prompt, sources = []) {
+export async function makePicture(env, prompt, sources = [], { size = "1K", aspectRatio } = {}) {
   const images = aiKind(env, "images");
   if (!images?.apiKey) throw new PictureError(PICTURES_NOT_SET_UP, PICTURES_NOT_SET_UP_FOR_PERSON);
-  const made = await images.layer.makePicture({ baseURL: images.layer.baseURL, apiKey: images.apiKey, prompt, sources, fetch: aiFetch(env, "pictures") });
+  const made = await images.layer.makePicture({
+    baseURL: images.layer.baseURL,
+    apiKey: images.apiKey,
+    prompt,
+    sources,
+    size,
+    aspectRatio: aspectRatio || (sources.length ? undefined : "3:4"),
+    fetch: aiFetch(env, "pictures")
+  });
   if (made.picture) return made.picture;
   if (made.refused === "not-enabled") {
     throw new PictureError(

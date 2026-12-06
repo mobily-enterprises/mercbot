@@ -88,13 +88,23 @@ const DISCUSSION_WRAP = "(Wrap up the discussion of ";
 /** A message's words, whether its content is a string or a list of parts. */
 const textOf = (content) => (typeof content === "string" ? content : (content || []).map((part) => part.text || "").join(""));
 
+// Mercbot's notes on what a bot is (botAgent.js botNotes, D-274): its template's and its own, the chat's first messages,
+// after the tools. They're its instructions, as the system text is, never the person's words.
+const BOT_NOTES = ["Mercbot's note on your template (", "Mercbot's note on you ("];
+const isBotNote = (message) => message.role === "user" && BOT_NOTES.some((opening) => textOf(message.content).startsWith(opening));
+
+/** Everything a bot is told: the system text, then Mercbot's notes on what it is. */
+const instructionsOf = (request) =>
+  request.messages.filter((message) => message.role === "system" || isBotNote(message)).map((message) => textOf(message.content)).join("\n\n");
+
 /**
  * Where a request's conversation is: its current state notes, what the person said last (`words`), and how many tool
- * calls the bot has made since (`toolSteps`). The conversation is its messages without the notes or the system's.
+ * calls the bot has made since (`toolSteps`). The conversation is its messages without the notes, Mercbot's notes on
+ * the bot or the system's.
  */
 function latestTurn(request) {
   const notes = request.messages.filter((message) => message.role === "user" && textOf(message.content).startsWith(STATE_NOTE));
-  const conversation = request.messages.filter((message) => message.role !== "system" && !notes.includes(message));
+  const conversation = request.messages.filter((message) => message.role !== "system" && !notes.includes(message) && !isBotNote(message));
   const lastPerson = conversation.findLastIndex((message) => message.role === "user");
   const toolSteps = conversation.slice(lastPerson + 1).filter((message) => message.role === "assistant" && message.tool_calls?.length).length;
   return { notes, conversation, words: textOf(conversation[lastPerson]?.content), toolSteps };
@@ -166,9 +176,8 @@ function judgeStep(request) {
   return say(JSON.stringify({ workedOn: working >= 0, questionsBefore: questions.length, unneeded, why }));
 }
 
-// A bot's own additions in its system prompt (instructionsFor, botAgent.js), up to its template's skills or the next of
-// Mercbot's own rules.
-const OWN_ADDITIONS = /^Your additions, from the people you work for, for you alone\.[^\n]*\n([\s\S]*?)\n(?:Your template's skills |You can set up routines)/mu;
+// A bot's own additions in Mercbot's note on it (botNotes, botAgent.js), up to what it knows or the note's end.
+const OWN_ADDITIONS = /^Your additions, from the people you work for, for you alone\.[^\n]*\n([\s\S]*?)(?:\n\nWhat you know: |\n*$(?![\s\S]))/mu;
 
 /** A bot asked about its own additions, or told to change them in so many words; null for anything else. */
 function ownAdditionsStep(system, request) {
@@ -391,11 +400,12 @@ function answerFor(request, misbehave) {
   if (round) return say(Number(round[1]) > 1 ? "PASS" : "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
   const apps = appsStep(request);
   if (apps) return apps;
-  const own = ownAdditionsStep(system, request);
+  const instructions = instructionsOf(request);
+  const own = ownAdditionsStep(instructions, request);
   if (own) return own;
-  const knows = knowledgeStep(system, request);
+  const knows = knowledgeStep(instructions, request);
   if (knows) return knows;
-  const template = request.tools?.length ? GALLERY.find((entry) => system.includes(entry.instructions)) : null;
+  const template = request.tools?.length ? GALLERY.find((entry) => instructions.includes(entry.instructions)) : null;
   if (template) return botStep(template, request, misbehave[template.slug]);
   return say(request.tools?.length ? "This copy runs on a stand-in model, which only plays the bot templates' first steps." : "Done.");
 }

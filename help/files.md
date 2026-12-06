@@ -153,11 +153,13 @@ Bots chart real numbers only: the ones you give them, or ones they've found or w
 
 ## Pictures
 
-Bots can draw illustrations, invitations and artwork, and restyle photos you send.
+Bots can draw illustrations, invitations, posters and artwork, and restyle photos you send.
 
-- **Make a picture.** "Draw a birthday invitation with balloons and a space theme." The bot posts a short line at once, and the picture follows, usually within 20 to 60 seconds. Pictures are portrait.
+- **Make a picture.** "Draw a birthday invitation with balloons and a space theme." The bot posts a short line at once, and the picture follows, usually within 20 to 60 seconds. Pictures are portrait unless you ask for another shape.
+- **Make a poster.** "Make an A3 poster for our summer fair with the title 'Summer Fair'." Posters, prints and flyers are drawn large (4K) and portrait (2:3, the closest shape to A sizes), ready to print; put the words you want on it in quotes. Other pictures are 1K. Ask for a size ("in 2K") or a shape ("square", "16:9 for a slide") and the bot uses it.
 - **Change it.** "Make the background blue and add a banner that says Happy Birthday." The bot edits that picture, keeping everything you didn't ask to change. The earlier version stays in the chat.
-- **Restyle a photo.** Attach a photo and ask: "Turn this into a watercolour."
+- **Restyle a photo.** Attach a photo and ask: "Turn this into a watercolour." An edited photo keeps its shape.
+- **Combine pictures.** Attach several, up to 14, and say what each is for: "Put our logo on this photo of the stage."
 - **See options.** Ask for options or other styles and the bot makes two side by side, then talks about "the first" and "the second". Pick one and it carries on from that.
 
 The bot makes one picture, or one pair, per reply.

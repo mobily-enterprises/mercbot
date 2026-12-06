@@ -95,8 +95,8 @@ async function imported(kind, rows) {
 
 /** What the home's photo reads have cost so far: images, nano-dollars and calls, as numbers. */
 async function recorded() {
-  const row = await database("usage_daily").where({ workspace_id: home.id, kind: "images" }).first().sum({ images: "images", cost: "cost_nano", calls: "calls" });
-  return { images: Number(row.images ?? 0), cost: Number(row.cost ?? 0), calls: Number(row.calls ?? 0) };
+  const row = await database("usage_daily").where({ workspace_id: home.id, kind: "images" }).first().sum({ images: "images", cost: "cost_nano", calls: "calls", unknown: "unknown_cost_calls" });
+  return { images: Number(row.images ?? 0), cost: Number(row.cost ?? 0), calls: Number(row.calls ?? 0), unknown: Number(row.unknown ?? 0) };
 }
 
 /** console.warn's lines while the test runs, kept off the run's output; `heard(line)` resolves once that line is written. */
@@ -180,10 +180,13 @@ test("a photo goes to Gemini only when it's a picture, fills the form, saves not
   assert.deepEqual([read.status, read.body], [200, { fields: { fullName: "Ada Lovelace", email: "ada@example.com" } }]);
   assert.deepEqual(gemini.sent.slice(sentBefore).map((sent) => sent.contents[0].parts[0].inlineData), [{ mimeType: "image/png", data: PICTURE.toString("base64") }]);
   assert.deepEqual(await items(), itemsBefore, "reading a photo saves nothing");
-  // It's recorded for the home with what it cost, like any AI call (D-73): Gemini's figures, 300 tokens in and 20 out,
-  // at its reading model's list prices ($0.75 and $3.75 a million): $0.0003.
+  // It's recorded for the home like any AI call (D-73), with Gemini's figures; Gemini reports no cost and Mercbot keeps
+  // no price list (D-272), so its cost is unknown: counted apart, adding nothing to the cost.
   const cost = await recorded();
-  assert.deepEqual([cost.images - costBefore.images, cost.cost - costBefore.cost, cost.calls - costBefore.calls], [0, 300000, 1]);
+  assert.deepEqual(
+    [cost.images - costBefore.images, cost.cost - costBefore.cost, cost.calls - costBefore.calls, cost.unknown - costBefore.unknown],
+    [0, 0, 1, 1]
+  );
 });
 
 test("a photo Gemini fails to read is said in the person's words, logged, and recorded at no cost", async (t) => {

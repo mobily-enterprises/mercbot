@@ -279,6 +279,8 @@ export function createChatTurns({
     runRoutine: runs.runRoutine,
     runAppTask: runs.runAppTask,
     summaryOf,
+    // The start every home's bots' requests share, which a warm-up sends (D-274).
+    sharedStart: turns.sharedStart,
     // The routines and watches of some bots in chats paused, with a line in each chat (B's archive), and those of a
     // person who left the home (the bots service's homeChanged).
     pauseWork: workPause.pauseWork,

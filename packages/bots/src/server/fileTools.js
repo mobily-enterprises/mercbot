@@ -4,7 +4,7 @@ import { createTool, textPart } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { APPS } from "@local/files/office-apps";
 import { PICTURE_LIMIT, lookAtPicture, pictureType } from "./botAgent.js";
-import { PICTURES_NOT_SET_UP, PictureError, canMakePictures, makePicture, pictureRefusal } from "./pictureMaker.js";
+import { MOST_SOURCES, PICTURES_NOT_SET_UP, PICTURE_SHAPES, PICTURE_SIZES, PictureError, canMakePictures, makePicture, pictureRefusal } from "./pictureMaker.js";
 
 /** The files whose names are most like a missing one (send_files), by shared letter triples. */
 function closestFiles(wanted, paths, count = 3) {
@@ -85,8 +85,15 @@ const MAKE_PICTURE_INPUT = z.object({
   prompt: z.string().min(5).max(2000).describe("What to draw, or what to change, in plain words, including the style"),
   title: z.string().min(2).max(80).describe("A short descriptive title, for the Library"),
   caption: z.string().min(5).max(200).describe("One line describing the picture, shown when it's opened"),
-  from: z.array(z.string().min(8).max(500)).max(3).optional().describe("Paths of pictures to edit or restyle (/files/chat/…)"),
-  variants: z.number().int().min(1).max(2).optional().describe("2 to offer two takes side by side")
+  from: z.array(z.string().min(8).max(500)).max(MOST_SOURCES).optional().describe("Paths of pictures to edit, restyle or combine (/files/chat/…), the one to edit first"),
+  variants: z.number().int().min(1).max(2).optional().describe("2 to offer two takes side by side"),
+  // What the bot picks from the request (D-273): posters and prints large and portrait, the rest as before.
+  size: z.enum(PICTURE_SIZES).optional().describe(
+    "1K for ordinary pictures. 4K for a poster, a print, a flyer or anything printed or shown large. 2K when the person wants it sharper or bigger than usual. A size the person names always wins."
+  ),
+  aspectRatio: z.enum(PICTURE_SHAPES).optional().describe(
+    "Width:height. Left out, a new picture is portrait 3:4 and an edited one keeps its own shape. A poster or A-size print (A4, A3: 1:1.41) is 2:3, the closest portrait shape; a banner, slide or desktop wallpaper 16:9; a phone wallpaper or story 9:16; an icon or profile picture 1:1. A shape the person names always wins."
+  )
 });
 const SAVE_PAGE_INPUT = z.object({
   title: z.string().min(2).max(120),
@@ -338,12 +345,12 @@ export function buildFileTools({
     })
   );
 
-  // Pictures: made fresh, or edited from an earlier picture
-  // or a photo the person sent, and shown under the reply as their own block, a row when there
+  // Pictures: made fresh, or edited from an earlier picture, a photo the person sent or several combined, at the size
+  // and shape the bot picks (D-273), and shown under the reply as their own block, a row when there
   // are two. Each is kept in the chat's Pictures folder (/files/chat/Pictures) and listed in its Library. A copy without the
   // images kind of AI, which is optional (D-72), still offers the tool, which says pictures aren't set up. A copy that
   // checks pictures (D-90) checks what's asked for before anything is drawn, and each picture before it's kept or shown.
-  async function makePictureTool({ acknowledgement, prompt, title, caption, from = [], variants = 1 }) {
+  async function makePictureTool({ acknowledgement, prompt, title, caption, from = [], variants = 1, size, aspectRatio }) {
     if (!canMakePictures(env)) return { error: PICTURES_NOT_SET_UP };
     // One call per reply, so a request gets one picture, or two side by side.
     if (pictures.length) {
@@ -367,7 +374,7 @@ export function buildFileTools({
         sources.push({ type, data: await readFile(file.real) });
       }
       const slug = slugOf(title, 50, "picture");
-      const made = await inTime(Promise.all(Array.from({ length: variants }, () => makePicture(env, prompt, sources))), "Making the picture");
+      const made = await inTime(Promise.all(Array.from({ length: variants }, () => makePicture(env, prompt, sources, { size, aspectRatio }))), "Making the picture");
       const stamp = Date.now().toString(36);
       const pathOf = (index) => `/files/chat/Pictures/${slug}-${stamp}${index ? `-${index + 1}` : ""}.png`;
       const answers = await Promise.all(made.map((picture, index) => files.media.check({ bytes: picture.data, origin: "picture", ...whose, path: pathOf(index) })));
@@ -399,7 +406,7 @@ export function buildFileTools({
     Object.freeze({
       id: "make_picture",
       description:
-        "Make one picture (illustration, invitation, artwork) and show it under your message, portrait. Call it once per reply, without writing anything before it. To change a picture you made, or restyle a photo the person sent, pass its path in from: it edits that picture, keeping what wasn't asked to change. Only when the person asks for options or other styles, make two in this one call with variants 2. Never pictures of real, named people or copies of logos: make an original alternative in this same call instead, and say in one line that you don't make the original; don't ask first. For a person the alternative has no person in it at all, not even a made-up one: only objects and symbols that suggest them (for a singer: a microphone, a guitar, stage lights). For a logo, an original design in the same spirit.",
+        "Make one picture (illustration, invitation, poster, artwork) and show it under your message, at the size and shape that fit what it's for. Call it once per reply, without writing anything before it. To change a picture you made, or restyle a photo the person sent, pass its path in from: it edits that picture, keeping what wasn't asked to change. To combine pictures (this logo on that poster, this dog in that scene), pass them all in from, the one to edit first, and say in the prompt what each is for. For words in the picture (a poster's title, a date), write the exact words in quotes in the prompt, with their style and place; keep them short. Only when the person asks for options or other styles, make two in this one call with variants 2. Never pictures of real, named people or copies of logos: make an original alternative in this same call instead, and say in one line that you don't make the original; don't ask first. For a person the alternative has no person in it at all, not even a made-up one: only objects and symbols that suggest them (for a singer: a microphone, a guitar, stage lights). For a logo, an original design in the same spirit.",
       inputSchema: MAKE_PICTURE_INPUT,
       execute: (input, options) => makePictureTool(input, options)
     })

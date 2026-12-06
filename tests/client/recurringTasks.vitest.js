@@ -64,6 +64,14 @@ describe("the recurring tasks' words", () => {
     expect(spent).toBe(nanoMoney(300e6));
   });
 
+  it("count calls of unknown cost apart, never as $0 (D-272)", () => {
+    expect(costWords(task({ cost: { nano: 0, runs: 0, unknownCalls: 2 } }))).toBe("Unknown");
+    expect(costWords(task({ cost: { nano: 80e6, runs: 3, unknownCalls: 1 } }))).toBe(`${nanoMoney(80e6)} + unknown · 3 runs`);
+    expect(summaryParts({ tasks: TASKS, others: null, notListedNano: 0, notListedUnknownCalls: 4 }).spent).toBe(`${nanoMoney(280e6)} + unknown`);
+    expect(summaryParts({ tasks: TASKS, others: { count: 1, costNano: 0, unknownCalls: 1 }, notListedNano: 0 }).spent).toBe(`${nanoMoney(280e6)} + unknown`);
+    expect(summaryParts({ tasks: [], others: null, notListedNano: 0, notListedUnknownCalls: 0 }).spent).toBe(nanoMoney(0));
+  });
+
   it("group by bot, apps' jobs last; filter by kind or state; sort by cost", () => {
     expect(groupsOf(TASKS, { filter: "all", bot: "", sort: "bot" }).map((group) => [group.title, group.tasks.map((entry) => entry.name)])).toEqual([
       ["Ada", ["Digest"]],

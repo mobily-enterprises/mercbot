@@ -65,16 +65,19 @@ async function setup(context) {
   return { kit, prompts, brief, homeId, pat, kim, coach, otto, as, ask };
 }
 
+const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text || "").join(""));
+/** Mercbot's notes at the start of the chat (D-274): on the bot's template and on the bot (botNotes), then on the chat. */
+const notesOf = (prompt) => prompt.filter((message) => message.role === "user" && textOf(message).startsWith("Mercbot's note on "));
+
 /**
- * The part of a prompt the provider caches from turn to turn: the system part, the tools, and the chat's note on what
- * it is (its first message, chatKindNote).
+ * The part of a prompt the provider caches from turn to turn: the system part, the tools, and Mercbot's notes, the
+ * chat's on what it is last (chatKindNote).
  */
 const cachedStart = ({ prompt, tools }) => JSON.stringify({
   system: prompt.filter((message) => message.role === "system"),
   tools,
-  note: prompt.find((message) => message.role !== "system")
+  notes: notesOf(prompt)
 });
-const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text || "").join(""));
 
 test("a person's chat with an app's bot is theirs alone, made once, with the app's bot; another person gets their own", async (context) => {
   const { kit, pat, kim, coach, otto, as } = await setup(context);
@@ -145,9 +148,10 @@ test("an app chat's turns send the app's guide and brief in the same note every 
   // tools, then the chat's note: what it is, the guide, then the brief (R5).
   assert.equal(cachedStart(second), cachedStart(first));
   const system = first.prompt.filter((message) => message.role === "system").map(textOf).join("\n");
-  assert.ok(system.startsWith("You are Coach,"), "the bot's own instructions");
+  const notes = notesOf(first.prompt).map(textOf);
+  assert.ok(!system.includes("Coach") && notes.some((text) => text.startsWith("Mercbot's note on you (not the person's words): you are Coach.")), "the bot's own note names it");
   for (const app of [GUIDE, "Give hints before answers.", "Learn to program"]) assert.ok(!system.includes(app), `none of the app in them: ${app}`);
-  const note = textOf(first.prompt.find((message) => message.role !== "system"));
+  const note = notes.at(-1);
   const [what, guide, briefAt] = ["inside the app \"Learn to program\"", GUIDE, "Give hints before answers."].map((text) => note.indexOf(text));
   assert.ok(what > 0 && what < guide && guide < briefAt, `the chat's note: what it is, then the guide, then the brief: ${[what, guide, briefAt]}`);
   for (const perTurn of ["def double", "On their screen", "It's now", "FAILED"]) {

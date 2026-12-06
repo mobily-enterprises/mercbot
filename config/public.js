@@ -37,6 +37,11 @@ config.workspaceSettings = {
 // refused before it is reached. Or it turns WebDAV storage off (`enabled: false`): Settings → Files then doesn't offer it
 // and the server refuses it; a home already on it keeps its files there until it chooses another place.
 config.webdavStorage = { enabled: true, privateAddresses: true };
+// The AI providers' prompt caches kept warm (D-274): every 10 minutes, a one-token call to each provider bots' replies
+// run on, with the start every home's bots share, unless real work warmed it lately. Off here, as a copy of one's own
+// shouldn't spend by default; a copy that serves many homes turns it on in config/extensions.js (`aiWarmUp: { enabled:
+// true }`), and AI_WARMUP=off turns it off again. Only staging and production send it.
+config.aiWarmUp = { enabled: false };
 // An app each person reaches at their own address (D-265: a Vibe64 workspace) is given a whole address in Connect apps.
 // A copy built on Mercbot whose people all use one host may let them give only a name, by saying how an address is made
 // of it in config/extensions.js (`connectorAddresses: { vibe64: { fromName: "https://{name}.example.com/mcp", example } }`).

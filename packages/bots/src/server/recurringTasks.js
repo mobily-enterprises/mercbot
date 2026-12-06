@@ -41,8 +41,16 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
   /** A task's cost and runs, nothing for one that ran for nothing yet, or null when the person can't see its cost. */
   const costOf = (costs, kind, id, visible) => {
     const row = costs.get(`${kind}:${id}`);
-    if (row) return { nano: row.spentNano, runs: row.runs };
+    // A count of calls whose cost is unknown only when there are some (D-272).
+    if (row) return { nano: row.spentNano, runs: row.runs, ...(row.unknownCalls ? { unknownCalls: row.unknownCalls } : {}) };
     return visible ? { nano: 0, runs: 0 } : null;
+  };
+
+  /** What some tasks cost, and how many of their calls cost what's unknown (D-272) when there are some. */
+  const spentOf = (costs, keys) => {
+    const rows = keys.map((key) => costs.get(key)).filter(Boolean);
+    const unknownCalls = rows.reduce((total, row) => total + (row.unknownCalls || 0), 0);
+    return { costNano: rows.reduce((total, row) => total + (row.spentNano || 0), 0), ...(unknownCalls ? { unknownCalls } : {}) };
   };
 
   /**
@@ -54,9 +62,8 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
     const [routineIds, watchIds] = await Promise.all([records.work.routineIdsOfHome(system), apps.watches.idsOfHome(system)]);
     const all = new Set([...routineIds.map((id) => `routine:${id}`), ...watchIds.map((id) => `watch:${id}`)]);
     const hidden = [...all].filter((key) => !listed.has(key));
-    const sum = (keys) => keys.reduce((total, key) => total + (costs.get(key)?.spentNano || 0), 0);
     const removed = [...costs.keys()].filter((key) => !all.has(key));
-    return { count: hidden.length, costNano: sum(hidden), removedNano: sum(removed) };
+    return { count: hidden.length, ...spentOf(costs, hidden), removed: spentOf(costs, removed) };
   }
 
   /**
@@ -146,14 +153,17 @@ export function createRecurringTasks({ records, routines, apps, meter, systemCon
     const listed = new Set(tasks.filter((task) => task.kind !== "job").map((task) => `${task.kind}:${task.id}`));
     const others = reader.manages ? await unseen(homeId, listed, costs) : null;
     // What tasks no longer listed cost: removed ones, and for a member, their own in chats they can no longer open.
-    const notListedNano = others ? others.removedNano
-      : [...costs.entries()].filter(([key]) => !listed.has(key)).reduce((total, [, row]) => total + row.spentNano, 0);
+    const notListed = others ? others.removed : spentOf(costs, [...costs.keys()].filter((key) => !listed.has(key)));
     return {
       tasks,
       // What the person sees costs of: the whole home's, or only the tasks that run as them.
       costScope: reader.manages ? "home" : "own",
-      others: others && others.count ? { count: others.count, costNano: others.costNano } : null,
-      notListedNano
+      others: others && others.count
+        ? { count: others.count, costNano: others.costNano, ...(others.unknownCalls ? { unknownCalls: others.unknownCalls } : {}) }
+        : null,
+      notListedNano: notListed.costNano,
+      // Their calls whose cost is unknown (D-272), counted apart.
+      notListedUnknownCalls: notListed.unknownCalls || 0
     };
   }
 

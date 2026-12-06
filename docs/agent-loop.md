@@ -64,7 +64,7 @@ person's message
 | Mercbot's tools: `send_files`, `read_file` in parts, `read_command_output` | `packages/bots/src/server/fileTools.js`, `commandTools.js` |
 | The Builder's screen check after saving a draft | `packages/bots/src/server/builderTools.js` |
 | The chat model and reasoning settings | `packages/bots/src/server/model.js` |
-| Providers and their list prices, usage metering and what each call cost | `packages/account/src/server/providers/`, `meter.js`, `usage.js`, `cost.js` |
+| Providers, usage metering and what each call cost as its provider reported it | `packages/account/src/server/providers/`, `meter.js`, `usage.js`, `cost.js` |
 | The bots' command line, whole outputs as files | `packages/files/src/server/shell.js`, `fileStore.js` |
 | Evaluation runners and cases | `scripts/agent-evals-ours.mjs`, `scripts/agent-evals-dsh.mjs`, `tests/agent-evals/` |
 
@@ -109,7 +109,7 @@ person's message
 | Last resort | if summarising fails, the oldest messages give way, **and the bot is told** | past 600k |
 | Inside one turn | the oldest tool results become a one-line note ("run the tool again if you need it"), never the newest 20; once left out they stay out, so the cache keeps hitting | past **700k**, down to **500k** |
 | Each tool result | command output shows its first and last 8,000 characters; the **whole output is a file**, `/runs/<run>.log`; `read_file` reads in parts of about 30k tokens | whole outputs up to 16 MB, kept 7 days |
-| The prompt's start | instructions, then the tools every kind of chat has, then that kind's own; then a chat kind's note (an app's chat) and the summary as the chat's first messages, then history; the state note last (D-270) (D-57: anywhere earlier, its time reprices all that follows it on each turn's first call) | second turn's first call: 51,328 of 51,395 tokens cached |
+| The prompt's start | Mercbot's instructions, the same for every bot of every home (nothing of the bot, home, person or chat); then the tools every home's bots have in every kind of chat, then the home's own (a connected app's), the bot's own (searching its knowledge) and that kind of chat's; then Mercbot's notes on the bot as the chat's first messages (its template's text and skills, then its name, additions and knowledge, D-274), a chat kind's note (an app's chat) and the summary, then history; the state note last (D-270, D-274) (D-57: anywhere earlier, its time reprices all that follows it on each turn's first call) | second turn's first call: 51,328 of 51,395 tokens cached |
 
 ## 6. Keeping things in mind
 

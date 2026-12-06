@@ -1,6 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, ref, watch } from "vue";
-import { accountApi, nanoMoney, saidByServer } from "./accountApi.js";
+import { accountApi, saidByServer, spentWords } from "./accountApi.js";
 import { homeChanges } from "./homesApi.js";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
@@ -114,7 +114,7 @@ defineExpose({ load });
             <span class="mb-set-row__label">Total</span>
             <span class="mb-set-row__description">{{ totalNote }}</span>
           </span>
-          <span class="mb-report__figure" data-testid="report-total">{{ nanoMoney(report.totalNano) }}</span>
+          <span class="mb-report__figure" data-testid="report-total">{{ spentWords(report.totalNano, report.unknownCalls) }}</span>
         </div>
         <p v-if="!report.totalNano && !kinds.length" class="mb-set-row mb-report__hint">Nothing was spent in this period.</p>
         <template v-else>
@@ -126,20 +126,20 @@ defineExpose({ load });
           <div v-for="row in kinds" :key="row.name" class="mb-set-row mb-report__line">
             <span class="mb-report__name">{{ row.name }}</span>
             <span class="mb-report__detail">{{ kindAmount(row) }}</span>
-            <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
+            <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
           </div>
           <p class="mb-set-row mb-report__part">By bot</p>
           <div v-for="(row, index) in bots" :key="row.botId || 'none'" class="mb-set-row mb-report__line">
             <span class="mb-report__name">{{ row.name || (row.botId ? "A deleted bot" : "Not for a bot") }}</span>
             <span class="mb-report__bar"><span :style="{ width: `${botWidths[index]}%` }" /></span>
-            <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
+            <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
           </div>
           <template v-if="report.scope === 'home'">
             <p class="mb-set-row mb-report__part">By person</p>
             <div v-for="(row, index) in people" :key="row.userId || 'none'" class="mb-set-row mb-report__line" data-testid="report-person">
               <span class="mb-report__name">{{ row.name || (row.userId ? "Someone who left" : "Bots' own work") }}</span>
               <span class="mb-report__bar"><span :style="{ width: `${personWidths[index]}%` }" /></span>
-              <span class="mb-report__amount">{{ nanoMoney(row.spentNano) }}</span>
+              <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
             </div>
             <p v-if="people.some((row) => !row.userId)" class="mb-set-row mb-report__hint">Bots' own work is what nobody asked for at the time: the chats' computers, and bots tidying their memory.</p>
           </template>

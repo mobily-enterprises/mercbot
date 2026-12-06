@@ -1026,7 +1026,7 @@ test("pictures are made, edited from an earlier one, shown in a row and listed i
     const firstReply = run.after.filter((message) => message.kind === "pictures");
     run = fresh();
     assert.equal(two.paths.length, 2);
-    assert.deepEqual(requests[0].body.generationConfig.imageConfig, { aspectRatio: "3:4" });
+    assert.deepEqual(requests[0].body.generationConfig.imageConfig, { aspectRatio: "3:4", imageSize: "1K" });
     const edited = await run.tools.makePicture.execute({ acknowledgement: "On it.", prompt: "Make the cake purple; keep the balloons", title: "Purple cake", caption: "The same cake in purple", from: [two.paths[1]] });
     assert.equal(requests[2].body.contents[0].parts[0].inlineData.data, Buffer.from("png-2").toString("base64"));
     assert.equal(await readFile(path.join(dir, edited.paths[0]), "utf8"), "png-3");

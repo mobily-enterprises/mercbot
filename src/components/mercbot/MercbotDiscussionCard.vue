@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
-import { nanoMoney, saidByServer } from "./accountApi.js";
+import { nanoMoney, saidByServer, spentWords } from "./accountApi.js";
 import { botFace, discussionState } from "./chatView.js";
 import { chatsApi } from "./chatsApi.js";
 
@@ -70,10 +70,15 @@ const ENDED = {
   failed: () => "It stopped: a bot's turn didn't work."
 };
 const line = computed(() => {
-  const spent = `${nanoMoney(body.value.spentNano)} so far`;
+  // Calls whose cost is unknown are counted apart, never as $0 (D-272).
+  const spent = `${spentWords(body.value.spentNano, body.value.unknownCalls)} so far`;
   const what = body.value.wrapping ? "The wrap-up" : `Round ${body.value.round} of ${body.value.rounds}`;
   const next = mine.value ? "" : ` · waiting for ${body.value.for?.name || "its starter"}`;
-  if (state.value === "proposed") return choice.value ? `Up to about ${nanoMoney(choice.value.upToNano)}, as your work in this home.` : "";
+  if (state.value === "proposed") {
+    if (!choice.value) return "";
+    // Unknown where this copy's recorder knows no price (D-272).
+    return choice.value.upToNano === null ? "What it may cost isn't known here." : `Up to about ${nanoMoney(choice.value.upToNano)}, as your work in this home.`;
+  }
   if (state.value === "running") return `${body.value.wrapping ? "Wrapping up" : what} · ${spent}`;
   if (state.value === "waiting") return `${what} done · ${spent}${next}`;
   if (state.value === "interrupted") return `${what} was interrupted · ${spent}${next}`;

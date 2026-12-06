@@ -40,6 +40,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/botWriting.js`
 - `packages/bots/src/server/joiningIn.js`
 - `packages/bots/src/server/discussions.js`
+- `packages/bots/src/server/warmUp.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botRows.js`
 - `packages/bots/src/server/records/messageRepository.js`
@@ -224,12 +225,31 @@ one between two people, from any chat but itself, D-117) and the home's own thin
 asked. Every path that builds a model's input is one row of `modelInputs.js` (R12), whose reach is
 `reader`, `public` (as a Public chat reads, for a template draft) or `none`. Every kind of chat of a bot (its own chat,
 a room, a person's chat with it inside an app, a routine's run, a follow-up, a request, an app's task) starts its
-request the same, so the cached prefix is shared (R5, D-270): the bot's instructions, identical in every chat
-(`instructionsFor`), then its tools, those every kind of chat has first in one order and each kind's own after them
-(`botTools.js`: a person's turn's, the leader's, the command line, whose words differ in a private chat, then a
-routine's and an app's), since a provider renders the tool definitions right after the instructions; what a kind of
-chat adds to the instructions (an app's chat's part, D-147) is the chat's first message, after the tools
-(`chatKindNote`). The chat's own framing is in the state note the server writes before
+request the same, so the cached prefix is shared (R5, D-270), and so does every bot of every home (D-274): Mercbot's
+instructions, the same for every bot of every home and nothing of the bot, its template, home, person or chat in them
+(`instructionsFor`; the Builder's the same in every home), then the tools every home has in one order, then those only
+some homes or bots have (a connected app's, such as Sedna's, then searching the bot's knowledge) and each kind of
+chat's own after them (`botTools.js`: a person's turn's, the leader's, the command line, whose words differ in a
+private chat, then a routine's and an app's), since a provider renders the tool definitions right after the
+instructions. After the tools come Mercbot's notes on what the bot is, the chat's first messages (`botNotes`): its
+template's text and skills, then its name, additions and what it knows; then what a kind of chat adds (an app's
+chat's part, D-147, `chatKindNote`). A one-shot answer in the bot's voice has them all in its system text
+(`wholeInstructions`). Still not shared across homes: a home that switched actions off, whose tools differ from there;
+the Builder, whose reasoning renders before the system text; and a home's own template.
+
+**Keeping the shared start warm** (D-274, `warmUp.js`). On a server that claims shared work, every 10 minutes
+(`WARM_UP_MS`), each provider the fast and slow AI run on is sent the shared start (`sharedStart`: `instructionsFor` and
+`sharedStartTools`, as a reply sends them, at a reply's reasoning) with one short note, asking for one token, on the
+route the bots' replies that share it take: the fast AI as a chat reply (work `chat`), the slow AI as background work
+(work `background`, DeepInfra's Flex, as routines, watch runs and goal rounds go), never the Builder's own route
+(`build`). It is skipped while a call that sent the shared start was recorded on that kind of AI within the last 10
+minutes (`usage_events.shared_start`: `generateReply` runs a bot's reply's model calls through the meter's
+`sendingSharedStart`; the Builder's, an evaluation's variant, browser steps, pictures, a reply's checks and status lines
+and summaries don't send it, so never count); a provider's turn is claimed once across servers for 9 minutes (the
+meter's `warmUps`, the account's `warmUpLedger.js`). Each is recorded for no home, person or bot, as `warm_up` work
+(`usage_events.purpose`) that sent the shared start, which a skip never counts. It is off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
+off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and production send it: elsewhere it logs
+what it would send, unless its kind runs on the stand-in model. The chat's own framing is in the state note the server writes before
 the latest message each turn (D-14): which chat it is and its kind, who is in it, who the bot works for now and that
 only they answer its cards, the time zone, the chat's computer (for its leader, how it is and a pending hand-over; for
 any other bot, who leads and to @mention it, D-197), approvals and

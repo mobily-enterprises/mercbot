@@ -1,4 +1,7 @@
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+// Gemini 3.1 Flash Image, stable, draws pictures at 512px, 1K, 2K and 4K, in 14 shapes, from up to 14 pictures given
+// (aistudio.google.com/docs/models/gemini-3.1-flash-image and aistudio.google.com/docs/image-generation, formerly
+// ai.google.dev/gemini-api/docs/image-generation, read 2026-12-06; D-273).
 const MODEL = "gemini-3.1-flash-image";
 // Gemini's latest Flash model reads pictures well and cheaply.
 const READING_MODEL = "gemini-flash-latest";
@@ -10,15 +13,16 @@ const PICTURE_SAFETY = Object.freeze(
 );
 
 /**
- * A portrait (3:4) picture from a prompt and the pictures to start from, which it edits rather than drawing afresh:
+ * A picture from a prompt and the pictures to start from, which it edits rather than drawing afresh, at `size`
+ * (Gemini's imageSize: "1K", "2K" or "4K") and `aspectRatio` (left out, Gemini keeps the shape of the pictures given):
  * `{ picture: { data, type } }`, or `{ refused, detail }` saying why there's none: "not-enabled" (the project's
  * billing allows no picture requests), "busy" (at its limit), "blocked" (Gemini wouldn't draw it, with its reason) or
  * "failed" (Gemini's own message). It's sent to `baseURL`, the layer's own address as the caller has it (a test copy's
  * stand-in model has its own, D-83); readPicture's likewise.
- * @param {{ baseURL: string, apiKey: string, prompt: string, sources: { type: string, data: Buffer }[], fetch: typeof fetch }} request
+ * @param {{ baseURL: string, apiKey: string, prompt: string, sources: { type: string, data: Buffer }[], size: string, aspectRatio?: string, fetch: typeof fetch }} request
  * @returns {Promise<{ picture: { data: Buffer, type: string } } | { refused: "not-enabled" | "busy" | "blocked" | "failed", detail?: string }>}
  */
-async function makePicture({ baseURL, apiKey, prompt, sources, fetch: send }) {
+async function makePicture({ baseURL, apiKey, prompt, sources, size, aspectRatio, fetch: send }) {
   const response = await send(`${baseURL}/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
@@ -33,7 +37,13 @@ async function makePicture({ baseURL, apiKey, prompt, sources, fetch: send }) {
         }
       ],
       safetySettings: PICTURE_SAFETY,
-      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:4" } }
+      // An image alone, at the model's lowest thinking: it always thinks, and its thinking is billed whether it's shown
+      // or not (aistudio.google.com/docs/image-generation, "Controlling thinking levels": minimal or high; D-273).
+      generationConfig: {
+        responseModalities: ["IMAGE"],
+        thinkingConfig: { thinkingLevel: "minimal" },
+        imageConfig: { ...(aspectRatio ? { aspectRatio } : {}), imageSize: size }
+      }
     }),
     signal: AbortSignal.timeout(150000)
   });
@@ -84,16 +94,6 @@ export const gemini = Object.freeze({
   name: "Google Gemini",
   baseURL: BASE_URL,
   model: MODEL,
-  // The picture model's list prices in dollars per million tokens (D-73): what goes in (the prompt and any pictures to
-  // start from, $0.50) and what comes out ($60 a million picture tokens; a picture is about 1,290 tokens). Gemini 3.1
-  // Flash Image's Standard paid tier on Google's price list (ai.google.dev/gemini-api/docs/pricing, now
-  // aistudio.google.com/docs/pricing, read 2026-12-06), which prices its text and thinking out at $3; a call's output
-  // is all counted at the picture rate. What a picture costs at Google, never what a home pays.
-  prices: Object.freeze({ input: 0.5, output: 60 }),
-  // The reading model's, for its calls that make no picture: Gemini 3.8 Flash, the newest Flash model on Google's
-  // price list (2026-11-12, aistudio.google.com/docs/pricing; the same on 2026-12-06), output including its thinking.
-  // They double on 2027-01-01 (docs/next.md).
-  readingPrices: Object.freeze({ input: 0.75, output: 3.75 }),
   makePicture,
   readPicture
 });

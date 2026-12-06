@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nanoMoney, refusedWork, saidByServer, workRefusals } from "../../src/components/mercbot/accountApi.js";
+import { nanoMoney, refusedWork, saidByServer, spentWords, workRefusals } from "../../src/components/mercbot/accountApi.js";
 import {
   barWidths, daysKeptFrom, duration, kindAmount, kindRows, periodRange, rangeProblem, stepPeriod
 } from "../../src/components/mercbot/spendingView.js";
@@ -8,6 +8,13 @@ import {
 describe("spending in dollars", () => {
   it("shows nanodollars as dollars", () => {
     expect(nanoMoney(21_090_000_000)).toBe("$21.09");
+  });
+
+  it("counts uses of unknown cost apart, never as $0 (D-272)", () => {
+    expect(spentWords(21_090_000_000, 0)).toBe("$21.09");
+    expect(spentWords(21_090_000_000, 3)).toBe("$21.09 + unknown");
+    expect(spentWords(0, 3)).toBe("Unknown");
+    expect(spentWords(0)).toBe("$0.00");
   });
 });
 
@@ -51,6 +58,8 @@ describe("a month's spending", () => {
     expect(kindAmount({ kind: "computer", calls: 3 })).toBe("3 days");
     expect(kindAmount({ kind: "computer", calls: 1, seconds: 600 })).toBe("10 min awake, 1 day");
     expect(kindAmount({ kind: "computation", seconds: 42 })).toBe("42 s running");
+    // A kind with no calls of its own, which a copy's recorder may add later (D-274): no amount, never "0 AI calls".
+    expect(kindAmount({ kind: "shared", calls: 0, spentNano: 5 })).toBe("");
     expect(duration(3600)).toBe("1 h");
     expect(duration(150)).toBe("3 min");
   });

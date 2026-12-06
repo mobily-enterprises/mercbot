@@ -38,7 +38,7 @@ const neutral = {
   meter: () => ({
     ...createMeter({ recorder: FREE_RECORDER }),
     pausedMessage: async () => null,
-    // What some tokens would cost, at the provider's list prices, as Mercbot's own recorder answers (D-107).
+    // What some tokens cost, as Mercbot's own recorder answers: the provider's report, else unknown (D-107, D-272).
     estimateNano: estimateAtProvider,
     // A recurring task's runs and costs (D-132) are counted nowhere.
     countTaskRun: async () => true,

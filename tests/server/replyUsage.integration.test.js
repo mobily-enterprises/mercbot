@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 import { createServer } from "../../server.js";
-import { providerCostNano } from "../../packages/account/src/server/cost.js";
 import { THINKING, startStandInModel } from "../../tools/standInModel.mjs";
 import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -78,7 +77,7 @@ async function botAndChat(base) {
   return { bot, chatId: direct.body.chat.id, chat: `${base}/chats/${direct.body.chat.id}` };
 }
 
-test("a bot's reply records what each AI call cost at its provider, and however much the home has used, nothing is refused", async () => {
+test("a bot's reply records each AI call's cost as its provider reported it, else unknown, and however much the home has used, nothing is refused", async () => {
   const base = `/api/w/${person.home}`;
   const { bot, chat } = await botAndChat(base);
   const calls = () => knex("usage_events").where({ bot_id: bot.id }).orderBy("id");
@@ -93,11 +92,11 @@ test("a bot's reply records what each AI call cost at its provider, and however 
     const provider = String(call.served_by).split("/")[0];
     assert.ok(["together", "deepinfra"].includes(provider), `served by ${call.served_by}`);
     assert.ok(used.cacheMiss > 0 && used.output > 0, "with the provider's own figures");
-    assert.equal(Number(call.cost_nano), providerCostNano(used, provider), "at its provider's cost");
+    assert.equal(call.cost_nano, null, "the stand-in reports no cost: unknown, never $0 (D-272: Mercbot keeps no price list)");
   }
   const homeId = recorded[0].workspace_id;
-  const daily = await knex("usage_daily").where({ workspace_id: homeId, bot_id: bot.id }).sum({ cost: "cost_nano" }).first();
-  assert.equal(Number(daily.cost), recorded.reduce((total, call) => total + Number(call.cost_nano), 0), "and added to the day's totals");
+  const daily = await knex("usage_daily").where({ workspace_id: homeId, bot_id: bot.id }).sum({ cost: "cost_nano", unknown: "unknown_cost_calls" }).first();
+  assert.deepEqual([Number(daily.cost), Number(daily.unknown)], [0, 2], "and counted apart in the day's totals");
 
   // A home that has used a fortune this month: the next reply comes all the same, and Spending has nothing to act on.
   await knex("usage_monthly").insert({ workspace_id: homeId, month: `${new Date().toISOString().slice(0, 7)}-01`, bot_id: 0, user_id: 0, kind: "premium", calls: 1, cost_nano: 1e15 });

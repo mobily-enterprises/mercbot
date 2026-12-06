@@ -10183,3 +10183,155 @@ seen failing first.
 Proved by `homeInvitationsInApp.integration.test.js` (its accounts now confirm their address by link; declined, an
 unconfirmed account refused as another, a profile from before the column, expired not listed) and
 `homeInvitationNews.integration.test.js` (every `invitations` notice on the bus goes to the invited account alone).
+
+## D-272 — Mercbot keeps no price list: a call costs what its provider reported, else it's unknown (2026-12-06)
+
+*Amends D-73 (a call's cost at its provider's list prices), D-107 and D-115 (estimates at those prices).*
+
+Mercbot listed each provider's prices in its code (`prices`, `readingPrices`) and worked out a call's cost from its
+tokens at them whenever the provider reported none. Those lists went stale as providers changed their prices, and a
+figure worked out from them looked as certain as one a provider reported. Mercbot now keeps no price list:
+
+- **A call's cost (`usage_events.cost_nano`) is what its provider reported** (DeepInfra's `estimated_cost`), 0 for a
+  failed call, and otherwise null: unknown. Together's and Gemini's calls, and every estimate, are unknown.
+- **An unknown cost is never $0.** The totals (`usage_daily`, `usage_monthly`, `usage_tasks_daily`) add up the known
+  costs in `cost_nano` and count the calls of unknown cost apart in `unknown_cost_calls`; Spending, the report, the
+  account menu and a recurring task's cost show "$X + unknown", or "Unknown" (`spentWords`).
+- **Estimates before a call are unknown too:** a bot's Knowledge says what it adds isn't known, and a discussion's card
+  what it may cost; a discussion then has no cost limit, only its rounds.
+- **A copy built on Mercbot that knows its providers' prices** records its own figures through its own recorder
+  (`mercbot.usage-recorder`): the meter now opens each call with the `model` it asks for, beside its provider, so such
+  a recorder can tell one model's calls from another's.
+- **A picture request asks for no more output than its picture**, at the size it names, and 1,024 tokens for its
+  thinking and any text (`providers/pictureLimit.js`; Google's token counts for gemini-3.1-flash-image: 1,120 at 1K,
+  1,680 at 2K, 2,520 at 4K, read 2026-12-06; every picture call measured wrote 373 to 407 tokens beyond its picture),
+  so a reply can't run on and a picture is never cut off for its thinking.
+
+Proved by `cost.test.js` (no provider lists prices; a cost is the report or null; the picture limit), `meter.test.js`
+(the model; unknown costs counted apart), `usage.integration.test.js`, `replyUsage.integration.test.js`,
+`vault.integration.test.js` and `botKnowledge.integration.test.js`, each seen failing first.
+
+## D-273 — Pictures at the size and shape they are for: posters 4K and portrait 2:3 (2026-12-06)
+
+*Amends D-72's pictures (always portrait 3:4, at the model's default size).*
+
+People ask bots for posters and prints, which a 1K picture (896×1200) can't fill. Gemini 3.1 Flash Image
+(`gemini-3.1-flash-image`, stable), the images kind's model, draws at 512px, 1K, 2K and 4K, in 14 shapes (1:1, 1:4,
+1:8, 2:3, 3:2, 3:4, 4:1, 4:3, 4:5, 5:4, 8:1, 9:16, 16:9, 21:9), from up to 14 pictures given (10 objects and 4
+people), and renders legible text; with no shape named it keeps the shape of the pictures given
+(aistudio.google.com/docs/image-generation and /docs/models/gemini-3.1-flash-image, formerly ai.google.dev, and the
+API reference's ImageConfig, read 2026-12-06). So the model stays, and `make_picture` asks for what it can do:
+
+- **Size** (`size`: 1K, 2K or 4K, sent as `imageConfig.imageSize`): the bot picks it from the request, as the tool's
+  schema says: 4K for a poster, a print, a flyer or anything printed or shown large; 2K when the person wants it
+  sharper or bigger than usual; 1K otherwise, and when none is given. A size the person names always wins. 512px is
+  left out: too small to be worth asking for. The meter hands the size to the recorder as `pictureSize` (285f7cb8).
+- **Shape** (`aspectRatio`, Gemini's 14): a poster or A-size print is 2:3. A sizes are 1:√2 (1:1.414), which is
+  exactly between 3:4 and 2:3 in proportion (√2 is the geometric mean of 4/3 and 3/2), so either loses the same
+  share when trimmed to A; 2:3 is the nearer by width over height (0.667 against A's 0.707 and 3:4's 0.75) and is the
+  usual poster shape (24×36 in). Banners, slides and desktop wallpapers are 16:9, phone wallpapers 9:16, icons 1:1. A
+  shape the person names wins. Left out, a new picture is portrait 3:4, as before, and an edited one keeps its own
+  shape: no aspectRatio is sent, where before every edit was forced to 3:4.
+- **Combining pictures:** `from` takes up to 14 pictures, Gemini's limit, where it took 3; the tool tells the bot to
+  put the one to edit first and say in the prompt what each is for.
+- **Words in the picture:** the tool tells the bot to write them in quotes in the prompt, with their style and place,
+  and to keep them short.
+
+A picture is asked for at the model's lowest thinking, `thinkingConfig.thinkingLevel: "minimal"`, its default, named
+so a change of default can't raise what every picture writes: the model always thinks, and its thinking is billed
+whether it's shown or not (Google's image-generation guide, "Controlling thinking levels": minimal or high).
+
+Not added: Gemini's Google Search grounding for pictures (a picture of today's weather or a real event) and a
+picture's own resolution beyond the four sizes; they don't serve a poster, and grounding sends the request to search. Apps' picture jobs (`appAiWork.js`) are unchanged, 1K and 3:4: an app's script names no size. A picture over
+10 MB can't be given to edit (`PICTURE_LIMIT`); a 4K picture may be bigger than that, which isn't measured yet.
+
+Proved by `pictureSizes.test.js` (the schema's sizes and shapes, the rule the bot is told, the request's imageConfig,
+a named size kept, several pictures sent in order with an edit's shape left out, and the recorder's `pictureSize`,
+through the stand-in model), seen failing first; `resilience.integration.test.js` follows the request's new
+`imageSize`.
+
+## D-274 — One shared start for every home's bots, kept warm (2026-12-06)
+
+*Amends D-270 (where a bot's name, template, additions and knowledge go) and D-113's layout (R5).*
+
+On Staging, a home's bot from the Longhand template matched 53,632 of its 54,600 tokens in its provider's prompt cache;
+seven minutes later the same template's bot in a brand-new home matched none of 42,172 (Together, the fast AI). Together's
+serverless cache is shared across its fleet and lasts about an hour, so a start that is the same for every home is
+cached for all of them; but the first line of every request was `You are ${bot.name}`, and the bot's additions and
+knowledge followed in the same system text, before every tool. DeepSeek V4.1's chat template (deepseek-ai/
+DeepSeek-V4.1-Flash, `chat_template.jinja` on Hugging Face, revision 314113f8, read 2026-12-06: the model Together and
+DeepInfra serve) renders the first system message, then the tool definitions ("Top-level tools attach to a leading system
+message"), then the messages; a later system message is rendered where it is, as a user turn, and consecutive user
+messages merge into one turn. So anything of the bot in the first system message changes every token after it.
+Rendered as that template orders them (`tests/support/deepseekTemplate.mjs`), two homes' Longhand bots differed at
+character 130, in the system text: the bot's name. With the same name, they differed next at a bot's own knowledge
+search tools, which sat among the tools every bot has, and then at the tools only a home with Sedna connected has.
+
+- **The instructions are Mercbot's alone, the same for every bot of every home** (`instructionsFor`, the Builder's the
+  same in every home): nothing of the bot, its template, home, person or chat. They say that Mercbot's notes at the
+  start of the chat tell the bot what it is, and that its instructions win over its template, and the template over
+  its additions, as before.
+- **What the bot is comes after the tools, in Mercbot's notes** (`botNotes`, the chat's first messages, as D-270 did
+  for an app's chat): first its template's text and skills, the same for every bot of that template in every home,
+  then its own note: its name, additions (D-98) and what it knows (D-107). Then an app's chat's note, the summary and
+  the chat, as before. Nothing is dropped: the words are the same, moved. A one-shot answer in the bot's voice
+  (`answerAsBot`) still has them all in its system text (`wholeInstructions`).
+- **Tools only some homes or bots have come after the tools every home has** (`botTools.js`): Sedna's, which a home
+  connecting it brings (`connectedOnly`), then searching the bot's knowledge, then each kind of chat's own (D-270).
+- Rendered after the change, two homes' bots from the same template start with the same instructions and every tool
+  every home has (about 133,000 characters); with the same tools, the template's text too. Everything of the home,
+  person, bot, chat, date and notes comes after it.
+
+Still not shared: a home that switched actions off in Connect apps narrows or leaves out those tools where they are, so
+its start differs from there; the Builder reasons at "max" (D-191), which DeepSeek's template renders before the
+system text, so the Builder's start is shared only with other Builders; and a home's own template is its own.
+
+**Keeping the shared start warm.** A cache that lasts about an hour goes cold overnight and between homes' quiet
+spells. Every 10 minutes (Together's cache, measured, was still warm at 15.8 minutes and cold at 20.4), a warm-up (`warmUp.js`) sends each provider bots' replies run on the shared start, on the route those replies take: Together
+for the fast AI, as a chat reply (work `chat`), and DeepInfra for the slow one as background work (work `background`,
+its Flex tier), the route of the routines, watch runs and goal rounds whose requests share the start; the Builder's own
+route (`build`, at Standard) is never warmed, since the Builder's replies don't share it. The start is built by the
+same code as a reply's (`sharedStart`: `instructionsFor` and the tools `buildTools` marks as every home's,
+`sharedStartTools`), sent at a reply's reasoning, with one short note after it, asking for one token. It is skipped
+while a call that sent the shared start warmed it within the last 10 minutes (`warmUpLedger.js lastCallAt`: the latest
+call of that kind recorded with `usage_events.shared_start`, a warm-up's own aside, in a bounded recent range of
+`usage_events`, which is partitioned by day with a block range index on `created_at`), and claimed once across servers
+(`usage_jobs`, job `warm-up`, a claim per provider for 9 minutes). Its calls are recorded for no home, person or bot,
+for "warm_up" (`usage_events.purpose`): the install's own work, which a copy's recorder may count apart.
+
+- **Only a call that sent the shared start keeps it warm** (amended the same day). Counting any call of the kind let a
+  warm-up be skipped while the start went cold: the Builder's replies (its reasoning renders before the instructions),
+  browser steps, pictures, the checks and status lines a reply asks on the way and summaries all run as the same kinds
+  of work, and none sends the start. So a bot's reply's own model calls are recorded as sending it (`generateReply`
+  runs its model through the meter's `sendingSharedStart`, never the Builder's, an evaluation's variant or the tools
+  in between), as a warm-up's are; the recorder's `open` is told `sharedStart`, and Mercbot's keeps it in
+  `usage_events.shared_start` (`20270115120000_usage_events_shared_start.cjs`, false for every call before it). A
+  copy's own recorder that doesn't keep it never has a warm-up skipped: it spends a warm-up every 10 minutes, never a
+  cold start.
+
+- **Off unless configured:** a copy of one's own shouldn't spend by default, so Mercbot's configuration has
+  `aiWarmUp: { enabled: false }`; a copy serving many homes turns it on in `config/extensions.js`, and `AI_WARMUP=off`
+  turns it off again.
+- **Only staging and production send it** (APP_ENV): elsewhere it logs what it would send (JSKIT's `logSideEffect`)
+  and reads nothing, unless its kind runs on the stand-in model (D-83).
+- **A copy's recorder decides whose spending it is.** Mercbot's own records it for no home. A copy's recorder may add
+  it to the homes it serves later, as a kind of its own with no calls; Spending then shows that kind's line with no
+  amount of calls (`kindAmount`), never "0 AI calls".
+
+Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
+knowledge, time zones and connected apps, rendered as DeepSeek's template orders their request bodies: the same
+instructions and tools, each home's own after them; with the same tools, the template's text too; nothing of the bot
+lost), seen failing first at the system text's character 130; `warmUp.test.js` (one call to each provider, through the
+stand-in, starting as a reply does to its last shared tool, one token, recorded for no home as "warm_up" that sent the
+shared start; the slow AI's at Flex, the fast AI's at no tier; skipped after real work within 10 minutes; off without
+the configuration or with `AI_WARMUP=off`; logged, never sent, in development and test; every 10 minutes once started;
+a bot's reply recorded as sending the shared start, the Builder's not, nor a call beside the reply on the same model),
+seen failing on the purpose first, then on the Flex route and the record; `spending.vitest.js` (a kind with no calls
+says no amount), seen failing first; `warmUpLedger.integration.test.js` (the latest call that sent the shared start, a
+warm-up's and older ones aside: a bot's chat reply on the fast AI and its background work on the slow AI count, the
+Builder's calls, a browser step, a picture and a reply's other calls don't; one server's claim at a time), seen
+failing first on the Builder's, the browser step's and the other calls; and `usage.integration.test.js` (a call that
+sent the shared start is recorded so), seen failing first. `promptPrefix.test.js`, `instructionsPrompt.test.js`, `knowledgePrompt.test.js`, `appsRules.test.js`,
+`standInSteps.test.js`, `appBotChats.integration.test.js`, `appsCourseChats.integration.test.js` and
+`botKnowledge.integration.test.js` follow the parts to their new places; the stand-in model reads Mercbot's notes as
+the bot's instructions.
