@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { AccountError } from "./accountError.js";
 
 // Metering (D-56, D-73): every AI call, a computer's time and its commands' computation are recorded for the home,
@@ -495,6 +496,28 @@ const BODY_MODEL = /"model"\s*:\s*"([^"]{1,200})"/u;
 const ADDRESS_MODEL = /\/models\/([^/:?#]{1,200})[:?#]/u;
 
 /**
+ * A body that sends the shared start, with the key its provider routes such requests by (D-274): a provider's prompt
+ * cache only serves a prefix where the request lands, so Together and DeepInfra route requests with the same
+ * `prompt_cache_key` as one group. The key names the start (its model and system text, which every home's bots
+ * share): the same for every home and server, a new one when the start changes. A body that isn't a chat request with a
+ * system message, or names a key already, is sent as it is.
+ * @param {string} body
+ */
+function withSharedStartKey(body) {
+  let request;
+  try {
+    request = JSON.parse(body);
+  } catch {
+    return body;
+  }
+  const system = request?.messages?.[0];
+  if (system?.role !== "system" || request.prompt_cache_key) return body;
+  const text = typeof system.content === "string" ? system.content : JSON.stringify(system.content);
+  const digest = createHash("sha256").update(`${request.model || ""}\n${text}`).digest("hex").slice(0, 24);
+  return JSON.stringify({ ...request, prompt_cache_key: `mercbot-start-${digest}` });
+}
+
+/**
  * The model a request asks for, from its body or its address, or null when it names none.
  * @param {Parameters<typeof fetch>[0]} input
  * @param {string} body
@@ -525,7 +548,10 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     return response;
   }
   const { recorder, calls, sharedStart, ...who } = store;
-  const body = typeof init?.body === "string" ? init.body : "";
+  const sent = typeof init?.body === "string" ? init.body : "";
+  // A call sending the shared start asks to be routed with the others that do (D-274).
+  const body = sharedStart ? withSharedStartKey(sent) : sent;
+  if (body !== sent) init = { ...init, body };
   const asked = MOST_OUTPUT.exec(body);
   const asksForPictures = ASKS_FOR_PICTURES.test(body);
   // Opened first: if the recorder refuses it, or can't open it, the call doesn't go out.

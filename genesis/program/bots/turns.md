@@ -245,7 +245,10 @@ route the bots' replies that share it take: the fast AI as a chat reply (work `c
 (`build`). It is skipped while a call that sent the shared start was recorded on that kind of AI within the last 10
 minutes (`usage_events.shared_start`: `generateReply` runs a bot's reply's model calls through the meter's
 `sendingSharedStart`; the Builder's, an evaluation's variant, browser steps, pictures, a reply's checks and status lines
-and summaries don't send it, so never count); a provider's turn is claimed once across servers for 9 minutes (the
+and summaries don't send it, so never count). Every call that sends the shared start carries `prompt_cache_key`,
+`mercbot-start-` and a digest of its model and system text (the meter's `withSharedStartKey`), the key Together and
+DeepInfra route such requests by, so a home's first call lands where another home's left that start cached. A
+provider's turn is claimed once across servers for 9 minutes (the
 meter's `warmUps`, the account's `warmUpLedger.js`). Each is recorded for no home, person or bot, as `warm_up` work
 (`usage_events.purpose`) that sent the shared start, which a skip never counts. It is off unless the configuration turns it on (`aiWarmUp: { enabled: true }`,
 off in Mercbot's own), `AI_WARMUP=off` turns it off again, and only staging and production send it: elsewhere it logs

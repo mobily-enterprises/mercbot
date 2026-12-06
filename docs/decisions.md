@@ -10317,8 +10317,17 @@ for "warm_up" (`usage_events.purpose`): the install's own work, which a copy's r
 - **A copy's recorder decides whose spending it is.** Mercbot's own records it for no home. A copy's recorder may add
   it to the homes it serves later, as a kind of its own with no calls; Spending then shows that kind's line with no
   amount of calls (`kindAmount`), never "0 AI calls".
+- **Every call that sends the shared start asks to be routed with the others** (`prompt_cache_key`, the meter's
+  `withSharedStartKey`). Measured on Staging (2026-12-07): two homes' Longhand, 32 seconds apart, with the same start
+  byte for byte, had 0 tokens cached on the second's first call. A provider's prompt cache only serves a prefix where
+  the request lands, and Together routes requests with the same `prompt_cache_key` as one group ("Together uses the key
+  to route those requests as a group, which raises the chance that each one lands where its prefix is already cached",
+  docs.together.ai, Prompt caching); DeepInfra shares a cache between requests with the same key and model. The key
+  names the start (`mercbot-start-` and a digest of its model and system text): the same for every home, person and
+  server, a new one whenever the start changes. Warm-ups send the shared start, so they carry it too. Calls that don't
+  send it (the Builder's, browser steps, pictures, checks, summaries) carry none.
 
-Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
+Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to their messages, and carry the same routing key), `meter.test.js` (the key: the same for two homes' calls, new for a changed start, none for a call without it), Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
 knowledge, time zones and connected apps, rendered as DeepSeek's template orders their request bodies: the same
 instructions and tools, each home's own after them; with the same tools, the template's text too; nothing of the bot
 lost), seen failing first at the system text's character 130; `warmUp.test.js` (one call to each provider, through the

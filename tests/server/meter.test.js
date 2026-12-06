@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 import {
-  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, streamedUsageOf, untracked, usageOf
+  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingSharedStart, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
 import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
 
@@ -187,6 +187,34 @@ test("a call is opened with the model it asks for, from its body or, as Gemini n
     await createMeteredFetch({}, "together")("https://provider/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [] }) });
   });
   assert.deepEqual(recorder.calls.map(({ call }) => call.model), ["deepseek-ai/DeepSeek-V4.1-Flash", "gemini-3.1-flash-image", "gemini-flash-latest", null]);
+});
+
+// One shared start for every home (D-274): a provider's cache only serves a prefix where the request lands, so every
+// call that sends the shared start asks to be routed with the others (prompt_cache_key, which Together and DeepInfra
+// route by), under a key the start itself names: the same for every home and server, new when the start changes.
+test("a call that sends the shared start carries the key its provider routes such calls by; any other call carries none", async () => {
+  const recorder = keptCalls();
+  const sent = [];
+  globalThis.fetch = async (_input, init) => {
+    sent.push(JSON.parse(init.body));
+    return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  };
+  const call = (system, rest) => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
+    method: "POST",
+    body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: system }, ...rest.messages], tools: rest.tools })
+  });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await sendingSharedStart(() => call("Mercbot's rules.", { messages: [{ role: "user", content: "Home one's notes" }], tools: [{ type: "function", function: { name: "a" } }] }));
+    await sendingSharedStart(() => call("Mercbot's rules.", { messages: [{ role: "user", content: "Home two's notes" }], tools: [{ type: "function", function: { name: "b" } }] }));
+    await sendingSharedStart(() => call("Mercbot's rules, changed.", { messages: [], tools: [] }));
+    await call("Mercbot's rules.", { messages: [], tools: [] });
+  });
+  const keys = sent.map((body) => body.prompt_cache_key);
+  assert.match(keys[0], /^mercbot-start-[0-9a-f]{24}$/u);
+  assert.equal(keys[1], keys[0], "two homes' calls are routed as one group");
+  assert.notEqual(keys[2], keys[0], "a changed start is a group of its own");
+  assert.equal(keys[3], undefined, "a call that doesn't send the shared start asks for no group");
+  assert.deepEqual(sent[0].messages, [{ role: "system", content: "Mercbot's rules." }, { role: "user", content: "Home one's notes" }], "the rest is sent as it was");
 });
 
 // Mercbot keeps no price list (D-272): its own recorder counts a call at what its provider reported, else unknown.
