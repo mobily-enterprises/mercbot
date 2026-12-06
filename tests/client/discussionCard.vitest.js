@@ -67,6 +67,13 @@ describe("Discussion card", () => {
     expect((await shown(card({ ...lease, spentNano: 0, unknownCalls: 2 }))).line).toBe("Round 1 of 2 · Unknown so far");
   });
 
+  it("once ended, it says what it cost with the unknown calls apart, and never $0 when none was known (D-272)", async () => {
+    const ended = { status: "ended", ended: "wrapped", wrappedBy: "7" };
+    expect((await shown(card(ended))).line).toBe(`Ada wrapped it up. It cost ${spent}.`);
+    expect((await shown(card({ ...ended, unknownCalls: 1 }))).line).toBe(`Ada wrapped it up. It cost ${spent} + unknown.`);
+    expect((await shown(card({ ...ended, spentNano: 0, unknownCalls: 2 }))).line).toBe("Ada wrapped it up. What it cost isn't known.");
+  });
+
   it("once the lease has lapsed, it reads as interrupted and waits for its person's press", async () => {
     const lapsed = await shown(card({ status: "interrupted", leaseUntil: later(-1) }));
     expect(lapsed.status).toBe("Interrupted");

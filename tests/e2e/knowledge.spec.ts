@@ -61,15 +61,13 @@ test("Knowledge: short text is always in mind, a long guide is searched first, a
     await expect(known.locator(".mb-knowledge__sentence"), "no sentence once it knows something").toHaveCount(0);
     await expect(piece(page, bot, "Opening hours")).toContainText("57 characters · Always in mind");
     await expect(known.locator(".mb-knowledge__summary")).toContainText("Always in mind: 57 characters, read with every message.");
-    await expect(known.locator(".mb-knowledge__summary"), "57 characters cost less than money shows").toContainText("Adds less than $0.0001 to each message.");
+    // Mercbot keeps no price list (D-272): what Knowledge adds to a message isn't known, never a guess.
+    await expect(known.locator(".mb-knowledge__summary"), "its cost isn't known").toContainText("What it adds to each message isn't known here.");
 
     await addText(page, bot, "Shop guide", GUIDE);
     await expect(piece(page, bot, "Shop guide"), "got ready in the background, then searched").toContainText(`${GUIDE.length.toLocaleString("en")} characters · Searched first`);
     await expect(known.locator(".mb-knowledge__summary")).toContainText("Each message reads only the parts that match.");
-    const summary = (await known.locator(".mb-knowledge__summary").textContent()) || "";
-    const [, full, cached] = summary.match(/Adds about (\$0\.\d+) to each message(?:, or about (\$0\.\d+) while it's still cached from a recent one)?\./u) || [];
-    expect(full, "a search's parts go with each message").toBeTruthy();
-    expect(cached, "the cached figure is said only when it reads differently").not.toBe(full);
+    await expect(known.locator(".mb-knowledge__summary"), "a search's parts go with each message, at a cost not known").toContainText("What it adds to each message isn't known here.");
 
     // Opened, a piece shows its whole text, to change.
     await piece(page, bot, "Opening hours").getByRole("button").first().click();

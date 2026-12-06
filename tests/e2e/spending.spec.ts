@@ -1,5 +1,4 @@
 import { readFile } from "node:fs/promises";
-import { providerCostNano } from "../../packages/account/src/server/cost.js";
 import { connectTestDb, deleteBot, expect, homeApi, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
@@ -328,7 +327,7 @@ test("the person sees how much of the home's internet its bots' commands used to
   }
 });
 
-test("a bot's reply is recorded with its provider's cost, and nothing is held or refused", async ({ page }) => {
+test("a bot's reply whose provider reports no cost is recorded as unknown, never $0, and nothing is held or refused", async ({ page }) => {
   const home = await ownHome(page);
   await openShell(page, "", home);
   const api = await homeApi(page, home);
@@ -346,15 +345,17 @@ test("a bot's reply is recorded with its provider's cost, and nothing is held or
     const replies = messages.filter((message: { authorBotId?: string | null }) => String(message.authorBotId) === String(bot.id));
     expect(replies.some((message: { body?: { text?: string } }) => STAND_IN_REPLY.test(message.body?.text || "")), "the bot replied").toBe(true);
 
-    // Its one AI call (a bot of no template answers the stand-in in one step; its greeting was skipped), with what the
-    // stand-in's figures cost at its provider's list prices, in the day's totals as the reply ends.
+    // Its one AI call (a bot of no template answers the stand-in in one step; its greeting was skipped), in the day's
+    // totals as the reply ends. The stand-in reports no cost, and Mercbot keeps no price list (D-272): the call's cost is
+    // unknown, counted apart from the known costs, never as $0.
     const today = new Date().toISOString().slice(0, 10);
-    const totals = async () => (await knex("usage_daily").where({ bot_id: bot.id, day: today }).sum({ calls: "calls", cost: "cost_nano" }).first()) as { calls: string | null, cost: string | null };
+    const totals = async () => (await knex("usage_daily").where({ bot_id: bot.id, day: today })
+      .sum({ calls: "calls", cost: "cost_nano", unknown: "unknown_cost_calls" }).first()) as { calls: string | null, cost: string | null, unknown: string | null };
     await expect.poll(async () => Number((await totals()).calls)).toBe(1);
     const [call] = await knex("usage_events").where({ bot_id: bot.id });
     const used = { cacheHit: Number(call.cache_hit_tokens), cacheMiss: Number(call.cache_miss_tokens), output: Number(call.output_tokens) };
-    expect([call.state, used], "the stand-in's own figures").toEqual(["done", { cacheHit: 0, cacheMiss: 100, output: 20 }]);
-    expect(Number((await totals()).cost), "its provider's cost").toBe(providerCostNano(used, String(call.served_by).split("/")[0]));
+    expect([call.state, used, call.cost_nano], "the stand-in's own figures, and no cost").toEqual(["done", { cacheHit: 0, cacheMiss: 100, output: 20 }, null]);
+    expect([Number((await totals()).cost), Number((await totals()).unknown)], "no known cost, one call of unknown cost").toEqual([0, 1]);
 
     // Settings → Spending counts it under the bot.
     await openShell(page, "", home);

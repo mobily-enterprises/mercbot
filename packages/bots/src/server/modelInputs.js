@@ -26,6 +26,13 @@ export const MODEL_INPUTS = Object.freeze([
     reach: "reader"
   },
   {
+    file: "packages/bots/src/server/warmUp.js",
+    calls: { generateText: 1 },
+    path: "Keeping the shared start warm (D-274): a one-token call to each provider bots reply on, for no home, person or bot",
+    reads: "the shared start every bot's reply sends (the same instructions and tools) and a fixed note, nothing of any chat or person",
+    reach: "none"
+  },
+  {
     file: "packages/bots/src/server/joiningIn.js",
     calls: { generateOnce: 1 },
     path: "Bots joining in when useful (D-115, D-129): each bot's own decision whether to reply to a person's message that doesn't call it, in a chat of several people with the setting on",

@@ -132,10 +132,10 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
     await expect(card).toContainText("Should we repaint the kitchen now, or wait until spring?");
     await expect(card).toContainText("Chef, Shopper · started by you");
     await expect(card.getByRole("radio", { name: "2 rounds" })).toHaveAttribute("aria-checked", "true");
-    await expect(card.getByText(/^Up to about \$[\d.,]+, as your work in this home\.$/u)).toBeVisible();
-    const two = await card.getByText(/^Up to about/u).textContent();
+    // Mercbot keeps no price list (D-272): what a discussion may cost isn't known, whatever its rounds, never a guess.
+    await expect(card.getByText("What it may cost isn't known here.", { exact: true })).toBeVisible();
     await card.getByRole("radio", { name: "1 round" }).click();
-    expect(await card.getByText(/^Up to about/u).textContent(), "fewer rounds, less").not.toBe(two);
+    await expect(card.getByText("What it may cost isn't known here.", { exact: true }), "fewer rounds, still unknown").toBeVisible();
     await card.getByRole("radio", { name: "2 rounds" }).click();
     await shots(page, testInfo, "discuss-proposed", () => expect(card).toBeVisible());
 
@@ -143,13 +143,14 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
     await card.getByRole("button", { name: "Start" }).click();
     await expect(card.getByRole("button", { name: "Wrap up" })).toBeVisible({ timeout: 20_000 });
     await expect(card.getByRole("button", { name: "One more round" })).toBeVisible();
-    await expect(card.getByText(/^Round 1 of 2 done · \$[\d.,]+ so far$/u)).toBeVisible();
+    // The stand-in reports no cost (D-272): unknown, never $0.
+    await expect(card.getByText("Round 1 of 2 done · Unknown so far", { exact: true })).toBeVisible();
     await expect(shell.chat(page).getByText("One placeholder point", { exact: false })).toHaveCount(2);
     await shots(page, testInfo, "discuss-waiting", () => expect(card).toBeVisible());
 
     // Wrap up: Chef, the chat's first bot, sums it up, and it ends.
     await card.getByRole("button", { name: "Wrap up" }).click();
-    await expect(card.getByText(/^Chef wrapped it up\. It cost \$[\d.,]+\.$/u)).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText("Chef wrapped it up. What it cost isn't known.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(card.getByRole("button")).toHaveCount(0);
     await expect(shell.chat(page).getByText("To sum up:", { exact: false })).toBeVisible();
     const [{ body }] = await knex("messages").where({ conversation_id: chat.id, kind: "discussion" });

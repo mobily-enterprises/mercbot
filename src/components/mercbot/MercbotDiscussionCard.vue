@@ -82,7 +82,10 @@ const line = computed(() => {
   if (state.value === "running") return `${body.value.wrapping ? "Wrapping up" : what} · ${spent}`;
   if (state.value === "waiting") return `${what} done · ${spent}${next}`;
   if (state.value === "interrupted") return `${what} was interrupted · ${spent}${next}`;
-  return `${(ENDED[body.value.ended] || (() => "Ended."))()} It cost ${nanoMoney(body.value.spentNano)}.`;
+  // Calls of unknown cost are said apart; with none known, what it cost isn't known, never $0 (D-272).
+  const ended = (ENDED[body.value.ended] || (() => "Ended."))();
+  const cost = spentWords(body.value.spentNano, body.value.unknownCalls);
+  return cost === "Unknown" ? `${ended} What it cost isn't known.` : `${ended} It cost ${cost}.`;
 });
 const passedLine = computed(() => (state.value !== "proposed" && body.value.passed?.length ? `Passed: ${body.value.passed.map(botName).join(", ")}` : ""));
 
