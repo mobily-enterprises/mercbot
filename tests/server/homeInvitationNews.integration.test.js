@@ -22,7 +22,8 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be thi
 const appRoot = path.resolve(import.meta.dirname, "../..");
 const runtimeEnv = Object.freeze(testServerEnv({
   AUTH_LOCAL_SESSION_SECRET: "home-invitation-news-test-only-session-secret",
-  AUTH_LOCAL_EMAIL_CONFIRMATION: "false",
+  // A new account confirms its address by its link, as JSKIT lets only a confirmed one answer an invitation.
+  AUTH_LOCAL_EMAIL_CONFIRMATION: "true",
   DB_CLIENT: "pg",
   HOST: "127.0.0.1",
   NODE_ENV: "test",
@@ -41,6 +42,8 @@ let owner;
 let other;
 /** What each listened-to account's open pages heard, by user id. */
 const heard = new Map();
+/** Every notice on the bot events, whoever it was for: its key (the account it tells) and the notice. */
+const everyone = [];
 
 /** Mercbot as a copy with `extensions` as its config/extensions.js: a folder of the test's own to start a server in. */
 async function copyWith(extensions) {
@@ -70,13 +73,20 @@ async function serverIn(root, settings) {
 /** A JSON:API body of `type` with `attributes`, as JSKIT's clients send one. */
 const jsonApi = (type, attributes) => ({ json: { data: { type, attributes } }, headers: { "content-type": "application/vnd.api+json" } });
 
-/** A person who signs up with a password, signed in, whose open pages the test listens to: requests, email and id. */
+/**
+ * A person who signs up with a password and confirms their address by its link, signed in, whose open pages the test
+ * listens to: requests, email and id.
+ */
 async function signUp(name) {
   const request = browser(app);
   assert.equal((await request("GET", "/api/session")).status, 200);
   const email = `${name}-${randomUUID()}@example.test`;
-  const signedUp = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
-  assert.equal(signedUp.status, 201, JSON.stringify(signedUp.body));
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
+  assert.equal(registered.status, 201, JSON.stringify(registered.body));
+  // The link the confirmation email carries: with no sender installed, a test copy answers it to the registration.
+  const token = new URL(registered.body.confirmationUrl).searchParams.get("confirmation_token");
+  const confirmed = await request("POST", "/api/register/confirm", { json: { token, password: PASSWORD } });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
   const id = String((await knex("users").where({ email }).first("id")).id);
   heard.set(id, []);
   notices.subscribe("bots", id, (event) => heard.get(id).push(event));
@@ -113,6 +123,15 @@ async function invitationNewsSoFar(person) {
   return heard.get(person.id).filter((event) => event.type === "invitations");
 }
 
+/**
+ * The keys of every `invitations` notice sent since `start` (an index into `everyone`), to whichever account, once
+ * every notice the server sent before has come (as invitationNewsSoFar waits for them).
+ */
+async function toldSince(start) {
+  await invitationNewsSoFar(other);
+  return everyone.slice(start).filter(({ event }) => event.type === "invitations").map(({ key }) => key);
+}
+
 before(async () => {
   knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
@@ -128,20 +147,24 @@ before(async () => {
     await pause(50);
   }
   assert.ok(listening, "the test's listener hears notices");
+  notices.subscribeAll("bots", (event, key) => everyone.push({ key, event }));
   owner = await signUp("owner");
   other = await signUp("other");
 });
 
 test("an invitation made tells the invited account's open pages, and nobody else's", async () => {
   const invited = await signUp("invited");
+  const start = everyone.length;
   await invitationTo(invited.email);
   assert.deepEqual(await invitationNews(invited, 1), [{ type: "invitations" }]);
   assert.deepEqual(await invitationNewsSoFar(other), []);
   assert.deepEqual(await invitationNewsSoFar(owner), []);
+  assert.deepEqual(await toldSince(start), [invited.id], "no other key, such as the invitation's own id, is told");
 });
 
 test("an invitation withdrawn tells the invited account's open pages, and nobody else's", async () => {
   const invited = await signUp("invited");
+  const start = everyone.length;
   const invitation = await invitationTo(invited.email);
   await invitationNews(invited, 1);
   const withdrawn = await owner.request("DELETE", `/api/w/${invitation.slug}/invites/${invitation.id}`);
@@ -149,11 +172,13 @@ test("an invitation withdrawn tells the invited account's open pages, and nobody
   assert.deepEqual(await invitationNews(invited, 2), [{ type: "invitations" }, { type: "invitations" }]);
   assert.deepEqual(await invitationNewsSoFar(other), []);
   assert.deepEqual(await invitationNewsSoFar(owner), []);
+  assert.deepEqual(await toldSince(start), [invited.id, invited.id], "no other key, such as the invitation's own id, is told");
 });
 
 for (const decision of ["accept", "refuse"]) {
   test(`an invitation the invited account answers (${decision}) tells its other open pages, and nobody else's`, async () => {
     const invited = await signUp("invited");
+    const start = everyone.length;
     const invitation = await invitationTo(invited.email);
     await invitationNews(invited, 1);
     const answered = await invited.request("POST", "/api/workspace/invitations/redeem", jsonApi("workspace-invitation-decisions", { token: invitation.token, decision }));
@@ -161,11 +186,14 @@ for (const decision of ["accept", "refuse"]) {
     assert.deepEqual(await invitationNews(invited, 2), [{ type: "invitations" }, { type: "invitations" }]);
     assert.deepEqual(await invitationNewsSoFar(other), []);
     assert.deepEqual(await invitationNewsSoFar(owner), []);
+    assert.deepEqual(await toldSince(start), [invited.id, invited.id], "no other key, such as the invitation's own id, is told");
   });
 }
 
 test("an invitation to an address with no account tells nobody", async () => {
+  const start = everyone.length;
   await invitationTo(`nobody-${randomUUID()}@example.test`);
   assert.deepEqual(await invitationNewsSoFar(other), []);
   assert.deepEqual(await invitationNewsSoFar(owner), []);
+  assert.deepEqual(await toldSince(start), []);
 });

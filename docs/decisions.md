@@ -10154,10 +10154,32 @@ turns invitations on (`config/extensions.js`; Mercbot itself has them off, D-81)
 - **Waiting on JSKIT** (reported to its session 2026-12-06, with the owner's orchestrator coordinating the release):
   the list and the same-address answer don't yet require a confirmed address; a refusal reads `revoked`, as a withdrawal
   does, so the inviter can't see it declined; an invitation past its expiry stays listed until someone tries it. Each
-  comes with JSKIT's release, with its test.
+  comes with JSKIT's release, with its test. (All three came with catalog 0.2.177: see the amendment below.)
 
 Proved by `homeInvitationsInApp.integration.test.js` (Mercbot's real server as a copy with invitations on: only the
 invited account's list, accept with the role, refuse, another account and a made-up, used, withdrawn or expired
 invitation refused, link and app agreeing, none with invitations off), `homeInvitationNews.integration.test.js` (who
 hears) and `tests/client/homeInvitations.vitest.js` (the switcher, the line and dots, answers, refusals, focus), each
 seen failing first.
+
+**Amendment (2026-12-06): built on JSKIT catalog 0.2.177** (`@jskit-ai/workspaces-core` 0.2.102, `users-core` 0.2.102).
+- **Confirmed accounts only:** JSKIT lists invitations (bootstrap and `GET /api/workspace/invitations/pending`) only to
+  an account whose address is confirmed (users-core's new `users.email_verified`, synced from local sign-in's
+  `auth_local_users.email_verified_at`), and treats one holding the address unconfirmed as another account (403
+  `workspaces.invite.emailMismatchUser`, by the link too). A profile made before the column reads unconfirmed, but the
+  person's next request of any kind (not only a sign-in) brings it in step when their account is confirmed. An account
+  whose `email_verified_at` is empty stays unconfirmed: on a copy that keeps `AUTH_LOCAL_EMAIL_CONFIRMATION=false`
+  (Mercbot's staging and production default, `server/lib/runtimeEnv.js`) that is every account a password
+  registration made, except the first one and one registered from an invitation's link, and every account made
+  before JSKIT recorded confirmation at all; none of them is listed an invitation or may answer one.
+- **Declined:** a refusal reads `declined` (row and link page), apart from a withdrawal's `revoked`.
+- **Expired:** an invitation past its expiry is no longer listed, before anyone tries it.
+- **Named event:** `HomeChangesFeature.js` hears an invitation made or withdrawn by JSKIT's named event
+  (`workspace.invitations.received.changed`, an `invitation` created or deleted, whose id is the invitation's) and one
+  answered by `workspace.invitations.pending.changed` (whose id is the account that answered); the old recognition, the
+  only bootstrap change whose audience names users, is gone. Matching any `invitation` change, as before, took the new
+  event's invitation id for an account's and told that account (account 1 heard of invitation 1).
+
+Proved by `homeInvitationsInApp.integration.test.js` (its accounts now confirm their address by link; declined, an
+unconfirmed account refused as another, a profile from before the column, expired not listed) and
+`homeInvitationNews.integration.test.js` (every `invitations` notice on the bus goes to the invited account alone).

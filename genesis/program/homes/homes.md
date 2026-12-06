@@ -51,7 +51,9 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
   person (JSKIT's `GET /api/workspace/invitations/pending`, `homesApi.js` `useInvitations`) at the top of Your homes,
   with its role, Reject and Accept (named for the home, sent once on `POST /api/workspace/invitations/redeem` with the
   invitation's token; a refusal shows the server's words under it). Accept joins with the invited role and opens that
-  home; Reject declines it. Until each is answered a dot sits on the switcher's tile (expanded and rail) and on a phone's
+  home; Reject declines it (the invitation reads `declined`, apart from one the home withdrew, `revoked`). Only an
+  account that confirmed its address is listed its invitations or may answer them; another holding the address gets
+  another account's refusal. One past its expiry is no longer listed. Until each is answered a dot sits on the switcher's tile (expanded and rail) and on a phone's
   drawer button, and a line names the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the
   menu and in both buttons' accessible names or descriptions; never a popup. Accepting by the invitation's link comes to
   the same: the list is the server's. With invitations off nothing is read or shown.
@@ -77,7 +79,8 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
   notice on their bot events stream, from any server. A page open in that home
   starts again if the person's own role changed or they were removed (then it
   shows the not-yours card); otherwise the home list refreshes. In a copy with invitations on, when an invitation is
-  made, withdrawn, accepted or refused, the account it was sent to (found by its email as JSKIT finds an invitation's
+  made, withdrawn, accepted or refused (JSKIT's named events `workspace.invitations.received.changed` and
+  `workspace.invitations.pending.changed`), the account it was sent to (found by its email as JSKIT finds an invitation's
   recipient, `inviteRecipientUserIds`; nobody before that address has an account), and nobody else, gets an
   `invitations` notice the same way; its open pages read their invitations again, so the switcher's dot comes and goes
   without the menu being opened.
@@ -91,6 +94,7 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
 - `tests/client/homePeople.vitest.js`
 - `tests/client/homeInvitations.vitest.js`
 - `tests/server/homeInvitationNews.integration.test.js`
+- `tests/server/homeInvitationsInApp.integration.test.js`
 - `tests/e2e/home-rename.spec.ts`
 - `tests/e2e/new-home.spec.ts`
 - `tests/server/homes.integration.test.js`

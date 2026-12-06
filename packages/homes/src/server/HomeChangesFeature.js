@@ -3,11 +3,14 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 // What JSKIT reports when a home's people or invitations change.
 const HOME_ENTITIES = new Set(["member", "invite", "workspace"]);
 
-// An invitation's change, as JSKIT reports it (D-36), in a copy with invitations on: one accepted or refused is its
-// `invitation` change, whose id is the account that answered it; one made or withdrawn is the bootstrap change whose
-// audience is the invitation's recipient (it alone names users to tell), whose id is the invitation's.
-const answered = (event) => event.source === "workspace" && event.entity === "invitation";
-const sentOrWithdrawn = (event) => event.source === "users" && event.entity === "bootstrap" && Boolean(event.realtime?.audience?.audienceUsers);
+// An invitation's change, by the realtime event JSKIT names it with (D-36, D-271), in a copy with invitations on: one
+// made or withdrawn is `workspace.invitations.received.changed` (its `invitation` created or deleted), whose id is the
+// invitation's; one accepted or refused is `workspace.invitations.pending.changed`, whose id is the account that answered.
+const RECEIVED = "workspace.invitations.received.changed";
+const ANSWERED = "workspace.invitations.pending.changed";
+const invitationChange = (event) => event.source === "workspace" && event.entity === "invitation";
+const received = (event) => invitationChange(event) && event.realtime?.event === RECEIVED;
+const answered = (event) => invitationChange(event) && event.realtime?.event === ANSWERED;
 
 // When a home's people change, everyone who is or was in it hears, through notices so every
 // server does (D-15). Its own feature, apart from HomesFeature: it reads memberships, and
@@ -33,7 +36,7 @@ const HomeChangesFeature = defineFeature({
   async setup({ events, notices, memberships, workspaces }) {
     events.register({
       id: "mercbot.homes.invitations",
-      matches: (event) => event.type === "entity.changed" && (answered(event) || sentOrWithdrawn(event)),
+      matches: (event) => event.type === "entity.changed" && (received(event) || answered(event)),
       async handle(event) {
         // Who answered, or the account the invitation was sent to, found by its email as JSKIT finds it (none before that
         // address has an account), read on no request: invitations and accounts are deployment-wide (`public`) tables.

@@ -10,12 +10,12 @@ import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-// Invitations shown inside the app: what Mercbot builds on from JSKIT's workspaces-core (0.2.98) when a copy that serves
-// many people turns invitations on (config/public.js: `workspaceInvitations: { enabled: true }` in its
+// Invitations shown inside the app: what Mercbot builds on from JSKIT's workspaces-core (0.2.102, catalog 0.2.177) when
+// a copy that serves many people turns invitations on (config/public.js: `workspaceInvitations: { enabled: true }` in its
 // config/extensions.js) and starts without the single-user gate (`gate: false`, seam S1). A home's owner invites an
-// existing account by its address; that account finds the invitation in its bootstrap and its pending list, and accepts
-// or refuses it there (POST /api/workspace/invitations/redeem), or by the invitation's link, whose page resolves the
-// link's token and redeems it the same way. Mercbot's own configuration serves none of it.
+// existing account by its address; that account, once it confirmed the address, finds the invitation in its bootstrap
+// and its pending list, and accepts or refuses it there (POST /api/workspace/invitations/redeem), or by the invitation's
+// link, whose page resolves the link's token and redeems it the same way. Mercbot's own configuration serves none of it.
 //
 // The copy's configuration is read as its server reads it as it starts, from the folder it starts in: a folder of the
 // test's own holding Mercbot (each entry linked) with that copy's config/ (Mercbot's, and its own extensions.js). The
@@ -25,8 +25,8 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be thi
 const appRoot = path.resolve(import.meta.dirname, "../..");
 const runtimeEnv = Object.freeze(testServerEnv({
   AUTH_LOCAL_SESSION_SECRET: "home-invitations-test-only-session-secret",
-  // Signing up signs in at once here.
-  AUTH_LOCAL_EMAIL_CONFIRMATION: "false",
+  // A new account confirms its address by its link, as JSKIT lists and answers invitations only for a confirmed one.
+  AUTH_LOCAL_EMAIL_CONFIRMATION: "true",
   DB_CLIENT: "pg",
   HOST: "127.0.0.1",
   NODE_ENV: "test",
@@ -70,13 +70,17 @@ async function serverIn(root, settings) {
   }
 }
 
-/** A person who signs up on `server` with a password, signed in: their requests, email and id. */
+/** A person who signs up on `server` with a password and confirms their address by its link, signed in: their requests, email and id. */
 async function signUp(server, name) {
   const request = browser(server);
   assert.equal((await request("GET", "/api/session")).status, 200);
   const email = `${name}-${randomUUID()}@example.test`;
-  const signedUp = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
-  assert.equal(signedUp.status, 201, JSON.stringify(signedUp.body));
+  const registered = await request("POST", "/api/register", { json: { email, password: PASSWORD } });
+  assert.equal(registered.status, 201, JSON.stringify(registered.body));
+  // The link the confirmation email carries: with no sender installed, a test copy answers it to the registration.
+  const token = new URL(registered.body.confirmationUrl).searchParams.get("confirmation_token");
+  const confirmed = await request("POST", "/api/register/confirm", { json: { token, password: PASSWORD } });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
   const { id } = await knex("users").where({ email }).first("id");
   return { request, email, id: String(id) };
 }
@@ -153,6 +157,15 @@ async function homesOf(person) {
 /** The invitation's row: its status. */
 const statusOf = async (invitation) => (await knex("workspace_invites").where({ id: invitation.id }).first("status")).status;
 
+/** Whether `person`'s profile (users-core's `users` row) reads their address as confirmed. */
+const profileConfirmed = async (person) => (await knex("users").where({ id: person.id }).first("email_verified")).email_verified;
+
+/**
+ * `person`'s account as one whose address was never confirmed: one registered while a copy kept confirmation off
+ * (AUTH_LOCAL_EMAIL_CONFIRMATION=false), which local sign-in creates without `email_verified_at`.
+ */
+const neverConfirmed = (person) => knex("auth_local_users").where({ email: person.email }).update({ email_verified_at: null });
+
 /** The owner's own membership of a home they made. */
 const ownerMembership = () => ({ userId: owner.id, roleSid: "owner", status: "active" });
 
@@ -225,6 +238,44 @@ test("refusing in the app adds no membership, and the invitation leaves the list
   assert.deepEqual(await pendingOf(invited), []);
 });
 
+test("refusing records the invitation as declined, and its link page says declined", async (context) => {
+  const home = await newHome("Declining House");
+  const invitation = await invite(context, home, invited.email);
+  const refused = await redeem(invited, listed(home, invitation).token, "refuse");
+  assert.equal(refused.status, 200, JSON.stringify(refused.body));
+  assert.equal(await statusOf(invitation), "declined");
+  assert.equal((await linkPageOf(invited, invitation.linkToken)).status, "declined");
+});
+
+test("an account that never confirmed its address isn't listed its invitation, and answering it is refused as another account's is", async (context) => {
+  const home = await newHome("Unconfirmed House");
+  const unconfirmed = await signUp(app, "unconfirmed");
+  await neverConfirmed(unconfirmed);
+  const invitation = await invite(context, home, unconfirmed.email);
+  const { token } = listed(home, invitation);
+  assert.deepEqual(await pendingOf(unconfirmed), []);
+  assert.deepEqual(await refusalOf(unconfirmed, token, "accept"), REFUSALS.otherAccount);
+  assert.deepEqual(await refusalOf(unconfirmed, invitation.linkToken, "accept"), REFUSALS.otherAccount, "by the link's token too");
+  assert.deepEqual(await refusalOf(unconfirmed, token, "refuse"), REFUSALS.otherAccount);
+  assert.deepEqual(await refusalOf(unconfirmed, token, "accept"), await refusalOf(other, token, "accept"), "the same answer another account gets");
+  assert.deepEqual(await membersOf(home), [ownerMembership()]);
+  assert.equal(await statusOf(invitation), "pending");
+});
+
+test("a confirmed account whose profile predates JSKIT's confirmation column sees its invitation on its next request, and accepts it", async (context) => {
+  const home = await newHome("Earlier Profile House");
+  const earlier = await signUp(app, "earlier");
+  // As the migration users_core_profile_email_verified leaves every profile made before it.
+  await knex("users").where({ id: earlier.id }).update({ email_verified: false });
+  const invitation = await invite(context, home, earlier.email, "admin");
+  assert.equal(await profileConfirmed(earlier), false, "the invitation made changes nothing of the profile");
+  assert.deepEqual(await pendingOf(earlier), [listed(home, invitation)]);
+  assert.equal(await profileConfirmed(earlier), true, "the person's own request brought the profile in step");
+  const accepted = await redeem(earlier, listed(home, invitation).token, "accept");
+  assert.deepEqual([accepted.status, accepted.body.data?.attributes], [200, { decision: "accepted" }], JSON.stringify(accepted.body));
+  assert.deepEqual(await membersOf(home), [ownerMembership(), { userId: earlier.id, roleSid: "admin", status: "active" }]);
+});
+
 test("another account can neither accept nor refuse someone's invitation, and it stays theirs, pending", async (context) => {
   const home = await newHome("Other Account House");
   const invitation = await invite(context, home, invited.email);
@@ -286,6 +337,15 @@ test("an invitation past its expiry is refused as expired, adds no membership, a
   assert.deepEqual(await membersOf(home), [ownerMembership()]);
   assert.equal(Object.hasOwn(await homesOf(invited), home.slug), false);
   assert.deepEqual(await pendingOf(invited), []);
+});
+
+test("an invitation past its expiry is no longer listed, before anyone tries it", async (context) => {
+  const home = await newHome("Lapsed House");
+  const invitation = await invite(context, home, invited.email);
+  assert.deepEqual(await pendingOf(invited), [listed(home, invitation)]);
+  await knex("workspace_invites").where({ id: invitation.id }).update({ expires_at: new Date(Date.parse(invitation.expiresAt) - 8 * 24 * 60 * 60 * 1000) });
+  assert.deepEqual(await pendingOf(invited), []);
+  assert.equal(await statusOf(invitation), "pending", "nobody tried it");
 });
 
 test("accepted by its link first, the invitation is gone from the app's list, and accepting it there is refused", async (context) => {
