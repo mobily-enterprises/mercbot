@@ -53,6 +53,9 @@ const props = defineProps({
   bare: { type: Boolean, default: false },
   // On a phone, whether another chat has news (the drawer button's dot).
   otherNews: { type: Boolean, default: false },
+  // On a phone, the line naming the homes that invited the person ("" with none): the drawer, where the home switcher is,
+  // says it as its dot and in its name, as for news.
+  invited: { type: String, default: "" },
   status: { type: String, default: "" },
   statusMood: { type: String, default: "working" },
   placeholder: { type: String, default: "" },
@@ -88,6 +91,8 @@ const emit = defineEmits([
 ]);
 
 const chatId = computed(() => props.chat?.id || "");
+// The drawer button's name: all a screen reader reads of it, so the news and invitations its dot shows are in it too.
+const menuLabel = computed(() => ["Your chats", props.otherNews ? "new messages" : "", props.invited].filter(Boolean).join(", "));
 const title = computed(() => (props.chat ? chatTitle(props.chat, props.me) : ""));
 const writing = computed(() => Boolean(props.chat));
 // Its routines that won't run, as no bot is left to run them (D-197): what the notice above the composer says.
@@ -394,8 +399,8 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
     <!-- A phone's chat header (plan 4.6): the drawer, the chat's name and who's in it, and its details. -->
     <header v-if="phone && chat && !page" class="mb-chat__phone-head">
       <span class="mb-chat__menu">
-        <MercbotIconButton icon="$menu" :label="otherNews ? 'Your chats, new messages' : 'Your chats'" tone="surface" @click="emit('menu')" />
-        <span v-if="otherNews" class="mb-chat__menu-dot" aria-hidden="true" />
+        <MercbotIconButton icon="$menu" :label="menuLabel" tone="surface" @click="emit('menu')" />
+        <span v-if="otherNews || invited" class="mb-chat__menu-dot" aria-hidden="true" />
       </span>
       <button type="button" class="mb-chat__phone-title" :aria-label="`${title} details`" @click="emit('open-details')">
         <span class="mb-chat__phone-name">{{ title }}</span>

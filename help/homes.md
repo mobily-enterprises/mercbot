@@ -36,6 +36,16 @@ To create a home:
 
 The new home opens with Mercbot's welcome chat, which helps you add the bots you need, or use **+** beside **Bots** in the sidebar (see [Start with a ready-made set](#start-with-a-ready-made-set)). Since you've met Mercbot already, it doesn't ask for a name again or explain how it works: it welcomes you to the new home by name and asks only what's this home's own. You can rename it on its card.
 
+### When a home invites you
+
+Where your copy of Mercbot lets people join a home, a home that invites your email address shows up in Mercbot itself, as well as in the email with its link. A dot appears on the home's name at the top of the sidebar (on a phone, on the button that opens the sidebar), with a line such as "The Smiths invited you" at the top of the list of homes.
+
+1. Click the home's name at the top of the sidebar.
+2. Under the line, each home that invited you shows the role it offers you.
+3. Choose **Accept** to join it with that role; Mercbot opens the home. Choose **Reject** to decline it.
+
+The dot stays until you've answered every invitation. Accepting by the email's link does the same, and the invitation then leaves the list; an invitation the home withdrew, or one that ran out, leaves it too. Only your own account sees an invitation sent to your address.
+
 You're the owner of every home you create. The sidebar's rooms, people and bots, Connect apps and Apps all change to the home you're in. Each home keeps its own pinned chats, sections, folded sections and pinned apps for you.
 
 ## Start with a ready-made set

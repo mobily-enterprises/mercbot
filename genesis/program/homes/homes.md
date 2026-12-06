@@ -22,6 +22,9 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `server/lib/contentPolicy.js`
 - `src/components/mercbot/homesApi.js`
 - `src/components/mercbot/MercbotHomeName.vue`
+- `src/components/mercbot/MercbotHomeSwitcher.vue`
+- `src/components/mercbot/MercbotHomeInvitations.vue`
+- `src/components/mercbot/useChatEvents.js`
 
 ## Public contract
 
@@ -44,6 +47,14 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
 - **Invitations off:** `workspaceInvitations` is off, so JSKIT serves none of `/api/w/<home>/invites` or
   `/api/workspace/invitations/*` (404); a home's people (`/api/w/<home>/members`) and roles stay readable to its
   people. JSKIT still asks how long an invitation would last (`workspaceMembers.defaults.inviteExpiresInMs`).
+- **Invitations in the app (a copy with them on):** the home switcher lists each home that invited the signed-in
+  person (JSKIT's `GET /api/workspace/invitations/pending`, `homesApi.js` `useInvitations`) at the top of Your homes,
+  with its role, Reject and Accept (named for the home, sent once on `POST /api/workspace/invitations/redeem` with the
+  invitation's token; a refusal shows the server's words under it). Accept joins with the invited role and opens that
+  home; Reject declines it. Until each is answered a dot sits on the switcher's tile (expanded and rail) and on a phone's
+  drawer button, and a line names the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the
+  menu and in both buttons' accessible names or descriptions; never a popup. Accepting by the invitation's link comes to
+  the same: the list is the server's. With invitations off nothing is read or shown.
 - **Configuration extension:** `config/extensions.js`, empty here, is merged last into `config/public.js`,
   objects key by key, anything else replaced. A copy built on Mercbot replaces it whole.
 - **Content policy (D-266):** staging and production enforce `config/server.js`'s policy, Mercbot's own scripts and
@@ -65,7 +76,11 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
   membership row in it (including someone just removed) gets a `home-changed`
   notice on their bot events stream, from any server. A page open in that home
   starts again if the person's own role changed or they were removed (then it
-  shows the not-yours card); otherwise the home list refreshes.
+  shows the not-yours card); otherwise the home list refreshes. In a copy with invitations on, when an invitation is
+  made, withdrawn, accepted or refused, the account it was sent to (found by its email as JSKIT finds an invitation's
+  recipient, `inviteRecipientUserIds`; nobody before that address has an account), and nobody else, gets an
+  `invitations` notice the same way; its open pages read their invitations again, so the switcher's dot comes and goes
+  without the menu being opened.
 - **Isolation:** every bot, file and computer route is under `/api/w/<home>/`,
   and a request for something in another home answers not found.
 
@@ -74,6 +89,8 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
 - `tests/server/homeRename.integration.test.js`
 - `tests/client/homeName.vitest.js`
 - `tests/client/homePeople.vitest.js`
+- `tests/client/homeInvitations.vitest.js`
+- `tests/server/homeInvitationNews.integration.test.js`
 - `tests/e2e/home-rename.spec.ts`
 - `tests/e2e/new-home.spec.ts`
 - `tests/server/homes.integration.test.js`

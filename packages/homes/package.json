@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change, and the current home on each request.",
+  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change and an invited account when its invitations change, and the current home on each request.",
   "exports": {
     "./server/homeOf": "./src/server/homeOf.js",
     "./server/personName": "./src/server/personName.js"
@@ -21,7 +21,8 @@
       "requires": [
         "runtime.events",
         "mercbot.notices",
-        "workspaces.memberships"
+        "workspaces.memberships",
+        "workspaces.core"
       ]
     },
     "runtime": {

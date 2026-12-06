@@ -2,14 +2,14 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { openStream } from "./eventStream.js";
 import { chatsApi } from "./chatsApi.js";
 import { homePath } from "./homeApi.js";
-import { homeChanges, useHomes } from "./homesApi.js";
+import { homeChanges, loadInvitations, useHomes } from "./homesApi.js";
 import { sharedRead } from "./useTeam.js";
 import { heardTyping } from "./useChatTyping.js";
 
 /**
  * News from any server about this person's chats and their home (D-15, D-112): a chat's new messages, someone in it
  * typing (useChatTyping.js), its bots starting and finishing work, a change to the chat itself or its members, a person taking over or handing back a
- * chat's computer, the home's bots and people changing. `store` holds the chats and messages (useChatMessages), `work`
+ * chat's computer, the home's bots and people changing, and the person's invitations to homes changing. `store` holds the chats and messages (useChatMessages), `work`
  * the status lines and moods (useChatWork), `team` the home's members (useTeam).
  * @param {{
  *   store: import("../../types.js").ChatMessages,
@@ -178,6 +178,9 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
         const holding = store.chatsNow().filter((chat) => holds(chat) && !chat.archivedAt).map((chat) => chat.id);
         if (holding.length) readChats(holding).catch(() => {});
       },
+      // An invitation to this person made, withdrawn, accepted or refused, from any home (D-36): told only to the account it
+      // was sent to, whose invitations are read again, so the home switcher's dot and line come and go by themselves.
+      invitations: () => loadInvitations({ fresh: true }).catch(() => {}),
       // A home's people changed (D-36). If it changed this person's place in the home open here (removed, or a new role),
       // the page starts again so everything reflects it.
       "home-changed": async () => {

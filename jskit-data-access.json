@@ -83,6 +83,10 @@
     {
       "file": "packages/apps/src/server/dataUpgrades.js",
       "rule": "no-transaction-reader"
+    },
+    {
+      "file": "packages/files/src/server/filesImport.js",
+      "rule": "no-direct-knex"
     }
   ],
   "systemScopes": [

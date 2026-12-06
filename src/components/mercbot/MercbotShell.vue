@@ -29,7 +29,7 @@ import { showHomeShortcuts } from "./phoneShortcuts.js";
 import { showWidgetSummary, widgetSummary } from "./phoneWidget.js";
 import { runsInNativeApp } from "./nativeApp.js";
 import { followChatWork } from "./phoneActivities.js";
-import { useHomes } from "./homesApi.js";
+import { useHomes, useInvitations } from "./homesApi.js";
 import { DETAILS_MIN, DOCK_MIN } from "./shellGeometry.js";
 import { shellPreferences } from "./shellPreferences.js";
 import { MERCBOT_INITIALS_KEY, uploadedPicture } from "./shellInitials.js";
@@ -565,6 +565,9 @@ function selectChat(id) {
 
 // On a phone, a dot on the drawer's button says another chat has news (D-36 UX bar).
 const otherNews = computed(() => chats.value.some((chat) => chat.unread && !chat.archivedAt && !chat.visiting && chat.id !== currentChatId()));
+// And it names the homes that invited the person, whose invitations wait in the drawer's home switcher (which reads them).
+const { line: invitedLine } = useInvitations();
+const menuLabel = computed(() => ["Your chats", otherNews.value ? "new messages" : "", invitedLine.value].filter(Boolean).join(", "));
 
 function selectIndex(index) {
   const id = visualOrder.value[index];
@@ -726,8 +729,8 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       </MercbotDrawer>
       <!-- On a phone a chat's own header has the drawer's button (plan 4.6); an empty list shows this one. -->
       <div v-if="geometry.phone && !openPage && !currentChat" class="mb-shell__menu">
-        <MercbotIconButton icon="$menu" label="Your chats" tone="surface" @click="drawerOpen = true" />
-        <span v-if="otherNews" class="mb-shell__menu-dot" aria-hidden="true" />
+        <MercbotIconButton icon="$menu" :label="menuLabel" tone="surface" @click="drawerOpen = true" />
+        <span v-if="otherNews || invitedLine" class="mb-shell__menu-dot" aria-hidden="true" />
       </div>
       <!-- Right of the sidebar: the chat, the app kept beside it and the details in a row, and the bar of open apps at the
            foot, whose app on show covers the row (D-202). -->
@@ -747,6 +750,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :manages="manages"
             :phone="geometry.phone"
             :other-news="otherNews"
+            :invited="invitedLine"
             :has-older="Boolean(currentChat && olderByChat[currentChat.id])"
             :load-older="loadOlder"
             :find-older="findOlder"

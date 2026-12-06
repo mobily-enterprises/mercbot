@@ -3,24 +3,46 @@ import { defineFeature } from "@jskit-ai/kernel/server/features";
 // What JSKIT reports when a home's people or invitations change.
 const HOME_ENTITIES = new Set(["member", "invite", "workspace"]);
 
+// An invitation's change, as JSKIT reports it (D-36), in a copy with invitations on: one accepted or refused is its
+// `invitation` change, whose id is the account that answered it; one made or withdrawn is the bootstrap change whose
+// audience is the invitation's recipient (it alone names users to tell), whose id is the invitation's.
+const answered = (event) => event.source === "workspace" && event.entity === "invitation";
+const sentOrWithdrawn = (event) => event.source === "users" && event.entity === "bootstrap" && Boolean(event.realtime?.audience?.audienceUsers);
+
 // When a home's people change, everyone who is or was in it hears, through notices so every
 // server does (D-15). Its own feature, apart from HomesFeature: it reads memberships, and
-// WorkspacesFeature takes HomesFeature's first home's name.
+// WorkspacesFeature takes HomesFeature's first home's name. And when an invitation is made, withdrawn, accepted or
+// refused, the account it was sent to hears (`invitations`), and nobody else, so its open pages read their invitations
+// again (the home switcher, D-36).
 const HomeChangesFeature = defineFeature({
   id: "mercbot.homes.changes",
   domain: "homes",
   requires: {
     events: "runtime.events",
     notices: "mercbot.notices",
-    memberships: "workspaces.memberships"
+    memberships: "workspaces.memberships",
+    workspaces: "workspaces.core"
   },
   /**
    * @param {object} capabilities
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEvents} capabilities.events
    * @param {import("@local/notices/server/types").Notices} capabilities.notices
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesMemberships} capabilities.memberships
+   * @param {{ services: { members: import("@jskit-ai/workspaces-core/server/types").WorkspaceMembersService } }} capabilities.workspaces
    */
-  async setup({ events, notices, memberships }) {
+  async setup({ events, notices, memberships, workspaces }) {
+    events.register({
+      id: "mercbot.homes.invitations",
+      matches: (event) => event.type === "entity.changed" && (answered(event) || sentOrWithdrawn(event)),
+      async handle(event) {
+        // Who answered, or the account the invitation was sent to, found by its email as JSKIT finds it (none before that
+        // address has an account), read on no request: invitations and accounts are deployment-wide (`public`) tables.
+        const people = answered(event) ? [event.entityId] : await workspaces.services.members.inviteRecipientUserIds(event.entityId, {});
+        if (!people.length) return;
+        await notices.publishEach("bots", people.map(String), { type: "invitations" })
+          .catch((error) => console.warn("Telling someone of their invitation failed; they see it on their next read.", error));
+      }
+    });
     events.register({
       id: "mercbot.homes.changed",
       matches: (event) => event.type === "entity.changed" && event.source === "workspace" && HOME_ENTITIES.has(event.entity),

@@ -10128,3 +10128,36 @@ Proved by `promptPrefix.test.js` (each kind of chat of the Builder and of anothe
 it: the same instructions, the shared tools first in the same order, the app's part only in the chat's first message),
 seen failing first; `appsRules.test.js` and `appBotChats.integration.test.js` follow the app's part to its new place.
 
+## D-271 — A home's invitation shows in the home switcher, with Accept and Reject (2026-12-06)
+*The owner, 6 Dec 2026, through the orchestrator: a home that invites someone who already has an account only sent a
+link (on Staging, not even that: the invite screen offers Copy link), and nothing in the app told them. Where a copy
+turns invitations on (`config/extensions.js`; Mercbot itself has them off, D-81), the app tells them.*
+
+- **Built on JSKIT's invitations** (`@jskit-ai/workspaces-core` 0.2.98), never around them: the person's pending
+  invitations (`GET /api/workspace/invitations/pending`, matched by their account's email) and the answer
+  (`POST /api/workspace/invitations/redeem`, `{ token, decision: "accept" | "refuse" }`), with the pending entry's own
+  token; JSKIT refuses a wrong, used, withdrawn or expired invitation and another account's answer (403
+  `workspaces.invite.emailMismatchUser`, 404 `workspaces.invite.invitationNotFoundOrHandled`, 409
+  `workspaces.invite.expired`), and its words show under the invitation (`serverMessage()`).
+- **In the home switcher** (`MercbotHomeSwitcher.vue`, `MercbotHomeInvitations.vue`, `homesApi.js` `useInvitations`):
+  at the top of Your homes a line ("Tonymobily's home invited you", "2 homes invited you"), then each inviting home with
+  the role it offers, **Reject** and **Accept** (text buttons, Accept primary; named for the home). Accept joins with the
+  invited role, reads the person's homes again and opens that home (JSKIT's answer names none, so the entry's
+  `workspaceSlug`); Reject takes it off the list and leaves the menu open. A press can't be sent twice.
+- **Getting attention, never a popup:** a dot on the home's tile in the switcher, wide and in the rail, and on the
+  phone's button that opens the sidebar, and the line as their accessible description; it stays until every invitation
+  is answered.
+- **Live:** an invitation made, withdrawn, accepted or refused tells its invited account's open pages, and only them
+  (`HomeChangesFeature.js`, PostgreSQL notifications, D-15; the account found as JSKIT finds it,
+  `inviteRecipientUserIds`), which read the list again (`useChatEvents.js`). An address with no account tells nobody.
+- **The link still works:** accepting by link or in the app ends the same; the other then shows nothing.
+- **Waiting on JSKIT** (reported to its session 2026-12-06, with the owner's orchestrator coordinating the release):
+  the list and the same-address answer don't yet require a confirmed address; a refusal reads `revoked`, as a withdrawal
+  does, so the inviter can't see it declined; an invitation past its expiry stays listed until someone tries it. Each
+  comes with JSKIT's release, with its test.
+
+Proved by `homeInvitationsInApp.integration.test.js` (Mercbot's real server as a copy with invitations on: only the
+invited account's list, accept with the role, refuse, another account and a made-up, used, withdrawn or expired
+invitation refused, link and app agreeing, none with invitations off), `homeInvitationNews.integration.test.js` (who
+hears) and `tests/client/homeInvitations.vitest.js` (the switcher, the line and dots, answers, refusals, focus), each
+seen failing first.

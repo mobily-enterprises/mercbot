@@ -1,15 +1,20 @@
 <script setup>
-import { ref } from "vue";
+import { nextTick, onMounted, ref, useId, watch } from "vue";
 import { useRouter } from "vue-router";
 import { currentHome } from "./homeApi.js";
-import { switcherRole, useHomes } from "./homesApi.js";
+import { homeChanges, homeInitial as initial, homeTileStyle as tileStyle, switcherRole, useHomes, useInvitations } from "./homesApi.js";
+import MercbotHomeInvitations from "./MercbotHomeInvitations.vue";
 import MercbotNewHomeDialog from "./MercbotNewHomeDialog.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { HOME_TILES, ON_IDENTITY } from "@/theme/palettes.js";
 
 // The home switcher (D-36), top left of the sidebar: which home you're in, the others you belong to, and Create a home,
 // which opens New home (MercbotNewHomeDialog.vue: only the home's name, D-109). A home's tile is its initial in a colour
 // picked from its name, so the same home always looks the same.
+// In a copy with invitations on, the homes that invited the person head Your homes with Accept and Reject
+// (MercbotHomeInvitations.vue), and until each is answered the switcher says so: a dot on its tile, expanded and as a
+// rail, and a line naming the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the menu and as
+// the switcher's description. Never a popup: it waits until the person opens the menu. The invitations are read as the
+// switcher starts, each time it opens and whenever the person's homes change.
 const paths = usePaths();
 const props = defineProps({
   rail: { type: Boolean, default: false }
@@ -17,21 +22,47 @@ const props = defineProps({
 
 const router = useRouter();
 const { homes, current, load } = useHomes();
+const { invitations, line, answering, refusals, loadInvitations, answerInvitation } = useInvitations();
 const open = ref(false);
 const newHome = ref(false);
+// The ids of the switcher's own controls, which focus moves to as invitations are answered.
+const uid = useId();
 
-const tileColour = (home) => HOME_TILES[[...home.name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % HOME_TILES.length];
-const tileStyle = (home) => ({ background: home ? tileColour(home) : HOME_TILES[0], color: ON_IDENTITY });
-const initial = (home) => (home.name.trim()[0] || "H").toUpperCase();
+onMounted(() => loadInvitations().catch(() => {}));
+watch(homeChanges, () => loadInvitations().catch(() => {}));
 
 function setOpen(value) {
   open.value = value;
-  if (value) load({ fresh: true }).catch(() => {});
+  if (!value) return;
+  load({ fresh: true }).catch(() => {});
+  loadInvitations().catch(() => {});
 }
 
 function go(home) {
   open.value = false;
   if (home.slug !== currentHome()) router.push(paths.page("/", { params: { workspaceSlug: home.slug } }));
+}
+
+const focus = (id) => document.getElementById(id)?.focus();
+
+/**
+ * Accept or Reject pressed on an invitation. Accepted, the person goes to the home they joined, as choosing it in the
+ * list does, and focus goes back to the switcher as the menu closes. Rejected, the menu stays open, focus going to the
+ * next invitation's Accept, or to the first home once none is left. Refused, the server's words show under it.
+ * @param {{ id: string, token: string, slug: string }} invitation
+ * @param {"accept" | "refuse"} decision
+ */
+async function answer(invitation, decision) {
+  const at = invitations.value.findIndex((entry) => entry.token === invitation.token);
+  if (!(await answerInvitation(invitation, decision))) return;
+  if (decision === "accept") {
+    focus(`${uid}-activator`);
+    go(invitation);
+    return;
+  }
+  await nextTick();
+  const next = invitations.value[Math.min(at, invitations.value.length - 1)];
+  focus(next ? `${uid}-invitation-${next.id}-accept` : `${uid}-home-0`);
 }
 
 function startNewHome() {
@@ -55,21 +86,40 @@ function startNewHome() {
         type="button"
         class="mb-home"
         :class="{ 'mb-home--rail': props.rail }"
+        :id="`${uid}-activator`"
         :aria-label="current ? `Home: ${current.name}. Switch home` : 'Switch home'"
+        :aria-describedby="line ? `${uid}-invited` : undefined"
       >
-        <span class="mb-home__tile" :style="tileStyle(current)">{{ current ? initial(current) : "" }}</span>
+        <span class="mb-home__tile" :style="tileStyle(current)">
+          {{ current ? initial(current) : "" }}
+          <span v-if="line" class="mb-home__invited-dot" aria-hidden="true" />
+        </span>
         <template v-if="!props.rail">
           <span class="mb-home__name">{{ current?.name || "" }}</span>
           <v-icon icon="$expand" size="14" class="mb-home__chevron" />
         </template>
+        <span v-if="line" :id="`${uid}-invited`" class="mb-home__invited-words">{{ line }}</span>
       </button>
     </template>
 
     <div class="mb-home-menu">
+      <p v-if="line" class="mb-home-menu__invited">
+        <v-icon icon="$mail" size="16" />
+        <span>{{ line }}</span>
+      </p>
       <p class="mb-home-menu__label">Your homes</p>
+      <MercbotHomeInvitations
+        v-if="invitations.length"
+        :invitations="invitations"
+        :answering="answering"
+        :refusals="refusals"
+        :id-prefix="uid"
+        @answer="answer"
+      />
       <v-list density="compact" class="py-0">
         <v-list-item
-          v-for="home in homes || []"
+          v-for="(home, index) in homes || []"
+          :id="`${uid}-home-${index}`"
           :key="home.id"
           min-height="40"
           class="mb-home-menu__item px-3"
@@ -102,6 +152,7 @@ function startNewHome() {
 
 <style scoped>
 .mb-home {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -134,6 +185,7 @@ function startNewHome() {
 }
 
 .mb-home__tile {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -143,6 +195,29 @@ function startNewHome() {
   border-radius: 8px;
   font-size: 11px;
   font-weight: 600;
+}
+
+/* A pending invitation's dot on the switcher's tile, as the phone's drawer button has for news. */
+.mb-home__invited-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgb(var(--v-theme-surface-container-low));
+  border-radius: 50%;
+  background: rgb(var(--v-theme-link));
+  pointer-events: none;
+}
+
+/* The switcher's description, read by a screen reader and not drawn: the menu shows the same words. */
+.mb-home__invited-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .mb-home__tile--small {
@@ -168,6 +243,21 @@ function startNewHome() {
   width: 260px;
   padding: 6px 0;
   background: rgb(var(--v-theme-surface));
+}
+
+.mb-home-menu__invited {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 12px 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mb-home-menu__invited span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mb-home-menu__label {

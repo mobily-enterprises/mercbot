@@ -1,6 +1,10 @@
 import { computed, ref } from "vue";
+import { useJskitText } from "@jskit-ai/kernel/client";
+import { WORKSPACE_INVITE_REDEEM_TRANSPORT } from "@jskit-ai/workspaces-core/shared/jsonApiTransports";
 import { httpClient as client } from "./httpClient.js";
+import { config } from "../../../config/public.js";
 import { roleCatalog } from "../../../config/roles.js";
+import { HOME_TILES, ON_IDENTITY } from "../../theme/palettes.js";
 import { currentHome } from "./homeApi.js";
 
 // The person's homes (D-36), from JSKIT's workspace routes (JSON:API). Shared by the home's
@@ -12,6 +16,14 @@ const read = (url) => client.request(url, { headers: { accept: JSON_API.accept }
 export const roleLabel = (roleSid) => roleCatalog.roles[roleSid]?.label || roleCatalog.roles.member.label;
 /** A home's role in the home switcher: said only when the person's roles differ between their homes, else "". */
 export const switcherRole = (home, homes) => (new Set(homes.map((entry) => entry.role)).size > 1 ? roleLabel(home.role) : "");
+
+// A home's tile is its initial in a colour picked from its name, so the same home always looks the same, in the home
+// switcher and on an invitation to it alike.
+const tileColour = (home) => HOME_TILES[[...home.name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % HOME_TILES.length];
+/** @param {{ name: string } | null} home */
+export const homeTileStyle = (home) => ({ background: home ? tileColour(home) : HOME_TILES[0], color: ON_IDENTITY });
+/** @param {{ name: string }} home */
+export const homeInitial = (home) => (home.name.trim()[0] || "H").toUpperCase();
 
 const toHome = (entry) => ({
   id: String(entry.id),
@@ -45,14 +57,17 @@ export function homeNameProblem(name) {
   return wanted.length > HOME_NAME_MAX ? `A home's name has at most ${HOME_NAME_MAX} characters.` : "";
 }
 
+/** The person's homes, read once and shared; `fresh` reads them again. */
+async function loadHomes({ fresh = false } = {}) {
+  if (homes.value && !fresh) return homes.value;
+  loading ||= read("/api/workspaces")
+    .then((result) => { homes.value = (result?.data || []).map(toHome); return homes.value; })
+    .finally(() => { loading = null; });
+  return loading;
+}
+
 export function useHomes() {
-  async function load({ fresh = false } = {}) {
-    if (homes.value && !fresh) return homes.value;
-    loading ||= read("/api/workspaces")
-      .then((result) => { homes.value = (result?.data || []).map(toHome); return homes.value; })
-      .finally(() => { loading = null; });
-    return loading;
-  }
+  const load = loadHomes;
 
   async function create(name) {
     const result = await client.request("/api/workspaces", {
@@ -126,3 +141,98 @@ export async function homeList(slug, list) {
 export const peopleApi = {
   members: (slug) => homeList(slug, "members")
 };
+
+// Invitations into homes (D-36) the signed-in person hasn't answered, shown in the home switcher with Accept and Reject:
+// JSKIT lists them (GET /api/workspace/invitations/pending) and answers them (POST /api/workspace/invitations/redeem, the
+// invitation's token and "accept" or "refuse"). Only a copy that turns invitations on (config/extensions.js) serves those
+// routes; Mercbot itself has them off, so nothing is read and the list stays empty. Accepting by the invitation's link
+// or here comes to the same: the list is the server's, so one answered either way is gone at its next read.
+// readable-check: allow module-state - shared resource: the home switcher and a phone's drawer button show one list of the person's invitations
+const invitations = ref([]);
+// readable-check: allow module-state - shared resource: the switcher and the drawer button share the one read in flight
+let readingInvitations = null;
+// readable-check: allow module-state - shared resource: counts the reads, so an older one answering after a newer one changes nothing
+let invitationReads = 0;
+// readable-check: allow module-state - shared resource: one answer at a time, whichever switcher (expanded or rail) sends it
+const answering = ref(null);
+
+const toInvitation = (entry) => ({
+  id: String(entry.id),
+  token: String(entry.token || ""),
+  slug: String(entry.workspaceSlug || ""),
+  name: String(entry.workspaceName || entry.workspaceSlug || ""),
+  role: String(entry.roleSid || "member")
+});
+
+/**
+ * What the switcher says of the person's invitations: "Tonymobily's home invited you", "2 homes invited you", or ""
+ * with none.
+ * @param {{ name: string }[]} list
+ */
+export function invitedLine(list) {
+  if (!list.length) return "";
+  return list.length === 1 ? `${list[0].name} invited you` : `${list.length} homes invited you`;
+}
+
+function readInvitations() {
+  invitationReads += 1;
+  const turn = invitationReads;
+  const reading = read("/api/workspace/invitations/pending")
+    .then((result) => {
+      if (turn === invitationReads) invitations.value = (attributesOf(result).pendingInvites || []).map(toInvitation);
+      return invitations.value;
+    })
+    .finally(() => { if (readingInvitations === reading) readingInvitations = null; });
+  readingInvitations = reading;
+  return reading;
+}
+
+/**
+ * The person's pending invitations, read from the server (none, and nothing read, with invitations off). A read on its
+ * way is shared, unless `fresh` asks for one started now: the switcher reads them as it starts and opens, and the page
+ * again when the server says they changed (useChatEvents.js, `invitations`).
+ */
+export async function loadInvitations({ fresh = false } = {}) {
+  if (config.workspaceInvitations.enabled !== true) return invitations.value;
+  return (!fresh && readingInvitations) || readInvitations();
+}
+
+export function useInvitations() {
+  const { serverMessage } = useJskitText();
+  // The server's words for an answer it refused, by the invitation's token, shown beside that invitation.
+  const refusals = ref({});
+
+  /**
+   * Answers an invitation: "accept" joins its home with the role it was given (the person's homes are read again, so it
+   * is one of theirs before the page goes to it), "refuse" declines it; either way it leaves the list. One answer at a
+   * time: a press while one is on its way sends nothing. True once the server took it; false when it didn't, the
+   * server's words then in `refusals` under the invitation's token.
+   * @param {{ token: string }} invitation
+   * @param {"accept" | "refuse"} decision
+   */
+  async function answerInvitation(invitation, decision) {
+    if (answering.value) return false;
+    answering.value = { token: invitation.token, decision };
+    const { [invitation.token]: _before, ...others } = refusals.value;
+    refusals.value = others;
+    try {
+      await sendJsonApi("/api/workspace/invitations/redeem", "POST", WORKSPACE_INVITE_REDEEM_TRANSPORT.requestType, {
+        token: invitation.token,
+        decision
+      });
+      invitations.value = invitations.value.filter((entry) => entry.token !== invitation.token);
+      if (decision === "accept") await loadHomes({ fresh: true }).catch(() => {});
+      loadInvitations({ fresh: true }).catch(() => {});
+      return true;
+    } catch (error) {
+      refusals.value = { ...refusals.value, [invitation.token]: serverMessage(error, "That invitation couldn't be answered. Try again.") };
+      return false;
+    } finally {
+      answering.value = null;
+    }
+  }
+
+  const line = computed(() => invitedLine(invitations.value));
+
+  return { invitations, line, answering, refusals, loadInvitations, answerInvitation };
+}
