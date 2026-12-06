@@ -243,7 +243,8 @@ Every question was answered as recommended.
   it's for, its provider and the request's size) and finished with the provider's own figures before its answer is
   handed back; a stream when it ends. A call that fails used nothing; one cut short, or answered without figures, is
   recorded as an estimate from its sizes. A failure to record never fails the call. A call made outside tracked work
-  belongs to no one: it goes out unrecorded, with a warning in the server log.
+  belongs to no one: it goes out unrecorded, with one structured warning in the server log naming its caller, its kind
+  of AI, provider and work (`ai_call_untracked`, D-73 amended 6 Dec 2026).
 - **What a call cost** (`cost.js`): what its provider reports (DeepInfra's `estimated_cost`), or else its tokens at the
   provider's list prices (each provider's `prices` under `packages/account/src/server/providers/`), in whole
   nanodollars (a billionth of a dollar).

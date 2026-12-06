@@ -27,7 +27,8 @@ followed as it moves or goes in the home's files.
 
 `mercbot.websites` (`WebsitesFeature`) is the whole server side: its tables, its routes and its following of pages.
 It requires `mercbot.files` and `mercbot.account` (who runs the copy), and calls `files.pages.published` for a page's
-copy and `files.pages.follow` for its moves.
+copy and `files.pages.follow` for its moves. It reads the optional `mercbot.publish-check` (D-267) a copy built on
+Mercbot may provide.
 
 - **The website** (`save`, `describe`, `remove`): one `home_websites` row per home, its kind (`folder` or `s3`), its
   base URL (http or https, without a query or user, ending in `/`) and where it uploads, sealed with the vault key
@@ -41,7 +42,10 @@ copy and `files.pages.follow` for its moves.
   than one server sets `MERCBOT_WEBSITE_FOLDERS=off` (`websiteFoldersOn`): nobody is offered a folder there, and saving
   one, or publishing to one set up before, is refused (403 `websites_folders_off`), since its pages would be on one
   server alone.
-- **Publishing** (`publish`): refused without a website (409 `websites_not_set_up`) and, until the website's first
+- **Publishing** (`publish`): first asks a copy's publish check, when there is one (`kind: "publish"`, the home, the
+  page's bot as `subjectId`, its `path` and the person): refused, 403 `websites_publish_refused` in the check's own
+  words, else "Pages from this home can't be published right now.", before the website is read or anything uploaded.
+  Then refused without a website (409 `websites_not_set_up`) and, until the website's first
   publish, without `confirmed` (409 `websites_confirm_first`). The copy is `files.pages.published`: the page as it
   opens on its own (`withoutForbidden`, `withoutScripts`, the shell's look without its helper), the same policy in a
   meta tag, a no-referrer meta and a stamp; the files of its folder it loads at their own paths, SVG pictures inside
@@ -54,7 +58,8 @@ copy and `files.pages.follow` for its moves.
   `index.html` last, then the keys it no longer has are deleted. Afterwards Mercbot reads the address back
   (`checkAnswer`, 10 seconds) and answers `check`: ok, or why not (`websites_check_unreachable`,
   `websites_check_status`, `websites_check_other_page`).
-- **Unpublishing** (`unpublish`) takes the copy away when it still holds this publication's marker, then the row.
+- **Unpublishing** (`unpublish`) takes the copy away when it still holds this publication's marker, then the row;
+  the publish check is never asked, since taking a page off only narrows.
 - **Following the page** (`pageChanged`, through `files.pages.follow`, every page of one move at once, `moves`; one
   read, one patch and one delete however many; the old one-page shape is refused): a moved page keeps its publication
   and address;

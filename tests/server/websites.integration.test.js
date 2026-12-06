@@ -60,15 +60,17 @@ async function started(context, name) {
   pages.follow(websites.pageChanged);
   const { systemContext } = features["mercbot.websites"];
   const inHome = (id) => ({ context: systemContext("the websites test, as a person in the home").forWorkspace(String(id)) });
-  /** Writes a page and the files of its folder, as a bot's save leaves them. */
-  async function writePage(pagePath, html, files = {}) {
+  /** Writes a page and the files of its folder, as a bot's save leaves them, in `place` (the first home's bot's). */
+  async function writePage(pagePath, html, files = {}, place = home) {
     // The bot's own folder (a bot's place, { homeId, botId }), where its pages are.
-    const real = await store.resolve(home, pagePath);
+    const real = await store.resolve(place, pagePath);
     await fs.mkdir(path.join(path.dirname(real), path.basename(pagePath, ".html") + ".files"), { recursive: true });
     await fs.writeFile(real, html);
     for (const [file, content] of Object.entries(files)) await fs.writeFile(path.join(path.dirname(real), file), content);
   }
-  return { knex, dir, env, home, other, pages, websites, theirs, options: inHome(home.homeId), otherOptions: inHome(other.homeId), writePage };
+  // The websites of a copy that checks what homes publish (`mercbot.publish-check`, D-267), as its host's check answers.
+  const checkedBy = (publishCheck) => createWebsites({ ...features["mercbot.websites"], env, pages, runsThisCopy: async () => true, publishCheck });
+  return { knex, dir, env, home, other, pages, websites, theirs, checkedBy, options: inHome(home.homeId), otherOptions: inHome(other.homeId), writePage };
 }
 
 test("a folder website: a page published, published again, followed as it moves and goes, and unpublished", async (context) => {
@@ -169,6 +171,58 @@ test("a folder website: a page published, published again, followed as it moves 
   assert.deepEqual((await fs.readdir(siteDir)).sort(), ["fiesta"]);
   assert.deepEqual(await websites.remove(home.homeId, options), { website: null });
   assert.deepEqual(await websites.describe(options), { website: null });
+});
+
+test("a home the copy's publish check refuses publishes nothing, and is told why in the check's words; another home publishes", async (context) => {
+  const { knex, dir, home, other, checkedBy, options, otherOptions, writePage } = await started(context, "site-checked");
+  const asked = [];
+  const refusedHomes = new Set();
+  const websites = checkedBy({
+    async mayPublish(item) {
+      asked.push(item);
+      return refusedHomes.has(item.workspaceId) ? { ok: false, message: "This home was taken down for breaking the rules." } : { ok: true };
+    }
+  });
+  const siteOf = async (place, name) => {
+    const siteDir = path.join(dir, name);
+    await fs.mkdir(siteDir);
+    const web = await serveFolder(siteDir, { at: "/site/" });
+    context.after(web.close);
+    await websites.save({ kind: "folder", folder: siteDir, baseUrl: web.url }, place);
+    return { siteDir, url: web.url };
+  };
+  const { siteDir: homeSite } = await siteOf(options, "home-www");
+  const { siteDir: otherSite, url: otherUrl } = await siteOf(otherOptions, "other-www");
+  const page = { ...home, path: "/files/bot/Pages/party.html" };
+  const otherPage = { ...other, path: "/files/bot/Pages/party.html" };
+  await writePage(page.path, "<h1>Party</h1>");
+  await writePage(otherPage.path, "<h1>Picnic</h1>", {}, other);
+  await websites.publish({ ...page, confirmed: true }, options);
+  const publications = () => knex("page_publications").where({ workspace_id: home.homeId }).orderBy("id").select("slug", "published_at");
+  const kept = await publications();
+  const index = () => fs.readFile(path.join(homeSite, "party", "index.html"), "utf8");
+  const before = await index();
+
+  // Taken down: publishing again, or a new page, is refused before anything is read or written.
+  refusedHomes.add(home.homeId);
+  await writePage(page.path, "<h1>Party moved</h1>");
+  const takenDown = { status: 403, code: "websites_publish_refused", message: "This home was taken down for breaking the rules." };
+  assert.deepEqual(await refused(() => websites.publish(page, options)), takenDown);
+  await writePage("/files/bot/Pages/fiesta.html", "<h1>Fiesta</h1>");
+  assert.deepEqual(await refused(() => websites.publish({ ...home, path: "/files/bot/Pages/fiesta.html", confirmed: true }, options)), takenDown);
+  assert.deepEqual(await publications(), kept, "no publication made or changed");
+  assert.equal(await index(), before, "the page on the website is the one published before");
+  assert.deepEqual((await fs.readdir(homeSite)).sort(), ["party"]);
+
+  // The other home publishes as before; the refused home may still take its page off.
+  const picnic = await websites.publish({ ...otherPage, confirmed: true }, otherOptions);
+  assert.equal(picnic.publication.url, `${otherUrl}party/`);
+  assert.match(await fs.readFile(path.join(otherSite, "party", "index.html"), "utf8"), /<h1>Picnic<\/h1>/u);
+  await websites.unpublish(page, options);
+  assert.deepEqual(await fs.readdir(homeSite), []);
+
+  const item = (place, pagePath) => ({ kind: "publish", workspaceId: place.homeId, subjectId: place.botId, path: pagePath, userId: null });
+  assert.deepEqual(asked, [item(home, page.path), item(home, page.path), item(home, "/files/bot/Pages/fiesta.html"), item(other, otherPage.path)]);
 });
 
 test("a folder's published pages moving together follow it in the same statements at 2 pages and at 40", async (context) => {

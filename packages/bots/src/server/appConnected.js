@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { untracked } from "@local/account/meter";
 import { buildAccountTools } from "./accountTools.js";
 import { ACTIONS } from "./botActions.js";
 import { ConnectedAppError, appBusy, personWords, turnPerson } from "./connectedApps.js";
@@ -176,7 +177,10 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       if (mode !== "button") throw new AppConnectedError(READS_ONLY, "apps_connected_write_refused");
       const action = ACTIONS[actionId];
       const args = { ...input, ...(extra[actionId] || {}), personAsked: true };
-      const decision = action.alwaysAsks ? "ask" : await approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call);
+      // An app's button runs outside tracked work, so matching the person's rules to the change charges no home.
+      const decision = action.alwaysAsks
+        ? "ask"
+        : await untracked("bots.app-button-rules", () => approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call));
       if (decision === "ask") {
         outcome.waiting.push({ actionId, args, question: action.question(args) });
         return { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };

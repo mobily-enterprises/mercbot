@@ -69,7 +69,7 @@ test("a calendar's notice at the layers' address brings its turn forward, and Mi
   const handlers = new Map();
   const nudged = [];
   const layerSchedule = {
-    addressed: (token) => (token === "4.9.seal" ? { workspaceId: "4", calendarId: "9" } : null),
+    listening: async (token) => (token === "4.9.seal" ? { workspaceId: "4", calendarId: "9" } : null),
     notice: async (token) => (token === "4.9.seal" ? (nudged.push(token), true) : false)
   };
   registerRoutes({ router: { register: (method, path, _options, handler) => handlers.set(`${method} ${path}`, handler) } }, { appsRuntime: { layerSchedule }, notices: {}, streams: new Set(), catalogue: QUIET_CATALOGUE });
@@ -102,7 +102,7 @@ test("a calendar's notice at the layers' address brings its turn forward, and Mi
 // cause, which the server's log keeps; the provider tries again later.
 test("a calendar's notice the server fails to take is answered without its cause, which is logged", async () => {
   const lost = new Error("connection to the database lost at 10.0.0.4");
-  const layerSchedule = { addressed: () => ({ workspaceId: "4", calendarId: "9" }), notice: async () => { throw lost; } };
+  const layerSchedule = { listening: async () => ({ workspaceId: "4", calendarId: "9" }), notice: async () => { throw lost; } };
   const hook = appsRoutes({ layerSchedule }).get("POST /api/hooks/layers/:token").handler;
   const logged = [];
   const answered = await callRoute(hook, { params: { token: "4.9.seal" }, query: {}, headers: {}, body: "", log: { error: (...args) => logged.push(args) } });

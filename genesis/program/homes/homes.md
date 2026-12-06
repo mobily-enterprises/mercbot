@@ -19,6 +19,7 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `config/extensions.js`
 - `config/roles.js`
 - `config/server.js`
+- `server/lib/contentPolicy.js`
 - `src/components/mercbot/homesApi.js`
 - `src/components/mercbot/MercbotHomeName.vue`
 
@@ -45,6 +46,12 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
   people. JSKIT still asks how long an invitation would last (`workspaceMembers.defaults.inviteExpiresInMs`).
 - **Configuration extension:** `config/extensions.js`, empty here, is merged last into `config/public.js`,
   objects key by key, anything else replaced. A copy built on Mercbot replaces it whole.
+- **Content policy (D-266):** staging and production enforce `config/server.js`'s policy, Mercbot's own scripts and
+  frames only. A copy that shows another service, such as a human check, adds its https origins in
+  `config/extensions.js` (`contentPolicy: { scriptAndFrameSources: ["https://challenges.cloudflare.com"] }`, `[]` in
+  Mercbot): each goes into `script-src` and, beside `'self'`, into `frame-src` (`withScriptAndFrameSources`), and nothing
+  else changes. A source that isn't an https origin and nothing more (http, a wildcard, a path, a keyword such as
+  `'unsafe-inline'`), or sources that aren't a list, stop the start, saying how to write one.
 - **People in a home:** `homesApi.js` reads a home's whole list of people (JSKIT answers a page at a time; the page
   reads every page, 100 at a time, `peopleApi.members`) for the sidebar's People, Invite and Chat details
   (`useTeam.js`), read again when its people change (`homeChanges`), and offers the parts a copy's own people screen
@@ -70,3 +77,4 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
 - `tests/e2e/home-rename.spec.ts`
 - `tests/e2e/new-home.spec.ts`
 - `tests/server/homes.integration.test.js`
+- `tests/server/contentPolicy.test.js`

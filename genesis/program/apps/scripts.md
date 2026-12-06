@@ -190,7 +190,10 @@ everything they read or write goes through the data gate, audited as the script.
   one in the home. The address is `<APP_PUBLIC_URL>/api/hooks/<id>.<seal>`, the seal an HMAC of the id and generation
   under the copy's session secret, never stored. `POST /api/hooks/:token` (public, no CSRF token, body up to 257 KB) is
   answered by `receive`: 404 for an unknown, wrongly sealed, renewed or closed address, or one of an app removed (its
-  `appLive` filter; brought back, the app's addresses answer again, as it was), 413 past 256 KB, 429 at 60 calls
+  `appLive` filter; brought back, the app's addresses answer again, as it was), 403 `apps_webhook_refused` ("This
+  webhook isn't taking calls.", never the check's own words) for a home a copy's publish check refuses
+  (`mercbot.publish-check`, D-267, AppsFeature's optional capability, asked with `kind: "webhook"` and the app's id
+  before anything of the call is read or kept), 413 past 256 KB, 429 at 60 calls
   in the minute or 2,000 in the day before it (counted on `app_webhook_calls` by the server's clock, two counts a call
   however many came), 200 `{ received, repeat }` for a call already kept (by `x-goog-channel-id` and
   `x-goog-message-number`, else `x-request-id`, `x-github-delivery` or `x-delivery-id`, kept as given up to 190
@@ -206,7 +209,8 @@ everything they read or write goes through the data gate, audited as the script.
   call didn't go through. Try again."), never its cause's code, which the server logs. Microsoft Graph's check of an
   address (`?validationToken=`, D-246) is answered by `echoCheck` before anything else, and before the body-type hook:
   only an open address named `calendar_outlook` (an Outlook calendar's, `ECHOES_CHECK`) has the code back as it came, as
-  plain text; any other address, a wrong seal or a closed one is 404, an empty code or one past 1,024 characters 400
+  plain text; any other address, a wrong seal or a closed one is 404, a home the publish check refuses 403
+  `apps_webhook_refused`, an empty code or one past 1,024 characters 400
   `apps_webhook_check`, and a check is never recorded as a call. Nothing starts a bot or the AI: the app's watching job (D-131) takes the records. Calls are
   kept 30 days (`prune`, with old runs). A person's own copy answers only its own computer (D-81), so a service elsewhere
   reaches its webhooks only on a copy that serves many people.
@@ -243,4 +247,5 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsWebhookPlans.integration.test.js` (a call's reads and the 30 days' prune use their indexes beside
   thousands of calls)
 - `tests/server/appsMemberRoutes.test.js` and `tests/server/smoke.integration.test.js` (the webhook route)
+- `tests/server/appsPublishCheck.integration.test.js` (a home a copy's publish check refuses: no call or notice taken, D-267)
 - `tests/server/appsBackgroundWork.integration.test.js` (the background loop's two parts)

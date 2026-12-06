@@ -1,3 +1,6 @@
+import { withScriptAndFrameSources } from "../server/lib/contentPolicy.js";
+import { config as publicConfig } from "./public.js";
+
 export const config = {};
 
 // Links this copy makes point at its public address. What a first home is called is the homes package's
@@ -9,11 +12,13 @@ config.appPublicUrl = process.env.APP_PUBLIC_URL || "";
 // paints, by its hash. Changing that script changes its hash: tests/server/productionStart.integration.test.js says
 // the new one.
 // A page a bot writes opens in its own sealed frame under its own policy (packages/files/src/server/pageHeaders.js).
-config.securityHeaders = {
+// A copy built on Mercbot adds https origins to script-src and frame-src in config/extensions.js
+// (`contentPolicy: { scriptAndFrameSources }`, D-266); any other source stops the start, saying how to write one.
+config.securityHeaders = withScriptAndFrameSources({
   contentSecurityPolicy: {
     mode: "enforce",
     directives: {
       "script-src": ["'self'", "'wasm-unsafe-eval'", "'sha256-Ca6Fy0TPc3a7clfn1UiJEENeqGmJSkztgiFKZKGnfbM='"]
     }
   }
-};
+}, publicConfig.contentPolicy.scriptAndFrameSources);

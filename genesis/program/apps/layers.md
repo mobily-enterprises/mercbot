@@ -113,7 +113,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   contacts are theirs to keep; a new link's first turn is 15 minutes on, so another server's loop can't read it before
   the link's transaction ends and drop it. Provider notices at `POST /api/hooks/layers/<home>.<calendar>.<seal>` (202
   when sealed, else 404; Microsoft's `validationToken` echoed; a failure of the server's own 500
-  `apps_layer_hook_failed`, logged) bring its turn forward.
+  `apps_layer_hook_failed`, logged) bring its turn forward. Both are asked of `listening(token)` first: a home a copy's
+  publish check refuses (`mercbot.publish-check`, D-267, `kind: "layer-notice"`, the calendar's id) is 403
+  `apps_layer_hook_refused`, "This calendar isn't taking notices.", its turn left where it was.
 - Adopting (D-254, amended; `adopt`, `adoptDue`; `layer_homes`, filled once by its migration with the homes that had an
   old Calendar's `cal_calendars` or shared `calendars` or `address_books`): each look first claims up to five due homes (SKIP
   LOCKED, the next look an hour on) and puts every linked calendar and book with no `layer_links` row on the schedule,
@@ -158,3 +160,4 @@ linked calendar and book is the home's: everyone in it sees its events and conta
 - `tests/server/outsideWordsMarked.test.js`
 - `tests/server/calendarSeriesCounts.integration.test.js`, `tests/server/layerLinkRace.integration.test.js`
 - `tests/server/layerWriteCounts.integration.test.js`
+- `tests/server/appsPublishCheck.integration.test.js` (a refused home's notices, D-267)

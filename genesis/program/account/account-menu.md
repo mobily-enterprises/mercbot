@@ -19,6 +19,7 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/accountService.js`
 - `packages/account/src/server/registerRoutes.js`
 - `packages/account/src/server/mediaCheck.js`
+- `packages/account/src/server/publishCheck.js`
 - `packages/account/src/server/vaultEntry.js`
 - `packages/account/src/server/vaultPhoto.js`
 - `packages/account/src/shared/vault.js`
@@ -103,6 +104,14 @@ file) and `mediaRefusal(answer)` (422 `media_blocked` "This file can't be used."
 `notice` when it gave one). The account feature reads `mercbot.media-check` (`MediaCheck` in `types.js`) for the
 Vault's photos, and the files feature for the rest (`files/files.md`).
 
+Refusing what a home publishes beyond itself (D-267): `@local/account/publish-check` gives `PublishCheck`, the type of
+the optional `mercbot.publish-check` a copy built on Mercbot may provide (`mayPublish({ kind, workspaceId, subjectId,
+path, userId })`, `kind` one of `PUBLISH_KINDS`: `webhook`, `layer-notice`, `publish`), and `publishGate(check)`, how
+the apps and websites features ask it: `{ ok: true }` with no check; else the check's answer, anything but `ok: true`
+a refusal `{ ok: false, message }` with its sentence trimmed, or null; what it is given is frozen, ids as strings, and
+a throw is the caller's. The refusals are the apps' (`apps/scripts.md`, `apps/layers.md`) and the websites'
+(`websites/websites.md`).
+
 Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId, workspaceId })` from
 `@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Every AI
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
@@ -115,7 +124,14 @@ usage) and finishes the call before handing back its answer, a streamed reply wh
 nothing; a cut or figureless call is recorded as an estimate from its size (`callFigures`, which the recorder and
 `counting` share). Work run inside `meter.counting(calls, work)` also hears what each of its own AI calls used, once
 it ends, and nothing else the same person or bot does meanwhile: a discussion's cap counts its turns' calls so (D-115).
-A call made outside tracked work belongs to no one: it goes out unrecorded, with a warning. A computer's time is
+A call made outside tracked work belongs to no one: it goes out unrecorded, and each one logs one warning in the
+server's log (`fastify.log`, through `logUntrackedCalls`), `{ event: "ai_call_untracked", caller, kind, provider, work }`
+with the message "An AI call was made outside tracked work, so no home is charged for it.", never what it sent. Work
+done outside tracked work on purpose runs inside `untracked(caller, work)`, which names its caller and needs one (a
+call no site named logs `unnamed`), so a host can see whether each is legitimate before refusing them (D-73, amended 6
+Dec 2026): `bots.app-button-rules` (an app's button matching the person's approval rules to its change),
+`bots.answer-once` (`bots.answerOnce`, when a copy asks outside tracked work) and `tests.template-check-players` (the
+template check's AI-played person and judge); `tests/server/meter.test.js` lists them and fails on an unnamed one. A computer's time is
 opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), and one that can't
 start lets it go (`release`) and counts nothing; `computerTime.js` renews it before each block runs out while it's
 awake (frozen too, D-199), each renewal recording the whole seconds since the last record
@@ -484,6 +500,7 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/vaultHomeKeys.integration.test.js`
 - `tests/server/vaultKeys.test.js`
 - `tests/server/mediaCheck.test.js`
+- `tests/server/publishCheck.test.js`
 - `tests/server/publicAddresses.test.js`
 - `tests/server/addressRanges.test.js`
 - `tests/client/vaultImport.vitest.js`

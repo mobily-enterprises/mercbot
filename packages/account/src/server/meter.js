@@ -75,7 +75,8 @@ function once(listener) {
 // The process's one carrier of who the work in progress is for, and where it's recorded: each meter's track() puts
 // its own `recorder` there with the person, bot and home, and `recordError`, where the AI providers' failures go
 // (AccountFeature: `mercbot.provider-failures` when a feature provides it, else the server log). Work run with
-// counting() also has `calls` there, where each AI call made inside it adds what it used.
+// counting() also has `calls` there, where each AI call made inside it adds what it used, and work run with untracked()
+// its `caller`, who the warning for each of its calls names.
 const context = new AsyncLocalStorage();
 
 /**
@@ -86,7 +87,7 @@ const context = new AsyncLocalStorage();
 function currentWho() {
   const store = context.getStore();
   if (!store) return null;
-  const { recorder: _recorder, recordError: _recordError, calls: _calls, onWork: _onWork, ...who } = store;
+  const { recorder: _recorder, recordError: _recordError, calls: _calls, onWork: _onWork, caller: _caller, ...who } = store;
   return who;
 }
 
@@ -107,6 +108,35 @@ export function currentWork() {
 export function currentPerson() {
   const userId = context.getStore()?.userId;
   return userId == null ? null : String(userId);
+}
+
+/**
+ * Runs AI work that is done outside tracked work on purpose, named by its caller ("bots.answer-once"): each AI call made
+ * in it charges no home and logs a warning naming that caller (logUntrackedCalls), so a host can see whether each is
+ * legitimate. It changes nothing inside tracked work, which stays recorded for whom it's for.
+ * @template T
+ * @param {string} caller a stable name for the call site, never anything a person wrote
+ * @param {() => T} work
+ * @returns {T}
+ */
+export function untracked(caller, work) {
+  if (typeof caller !== "string" || !caller.trim()) throw new TypeError("untracked(caller, work) needs the caller's name.");
+  return context.run({ ...context.getStore(), caller }, work);
+}
+
+// Where the warning for each AI call outside tracked work goes: the server's log once the account feature hands it
+// over (fastify's, structured: fields, then the message), the console before that.
+let untrackedLog = { warn: (fields, message) => console.warn(message, fields) };
+
+/**
+ * Sends the warning for each AI call outside tracked work to `log` (fastify's, `warn(fields, message)`). Answers the
+ * log it replaces.
+ * @param {{ warn: (fields: object, message: string) => void }} log
+ */
+export function logUntrackedCalls(log) {
+  const before = untrackedLog;
+  untrackedLog = log;
+  return before;
 }
 
 /**
@@ -214,7 +244,7 @@ const network = (input, init) => fetch(input, init);
 /**
  * fetch for AI clients: each call is recorded through the meter tracking the work in progress. Every kind of AI's
  * requests come through here (providers/index.js, aiFetch). A call outside tracked work belongs to no one, so it goes
- * out unrecorded, with a warning.
+ * out unrecorded, with a warning in the server's log naming its caller (untracked).
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env The server's, for the development trace folder.
  * @param {string} provider which provider these calls go to (a provider layer's id)
  * @param {{ kind?: string, purpose?: string }} [recorded] the kind of AI they are recorded as, and what they're for
@@ -414,7 +444,11 @@ const PICTURES = /"candidateCount"\s*:\s*(\d+)/u;
 async function meteredFetch(traceDir, provider, recorded, send, input, init) {
   const store = context.getStore();
   if (!store?.recorder) {
-    console.warn(`An AI call to ${provider || "the provider"} was made outside tracked work, so it isn't recorded for anyone.`);
+    // One line per call: who made it (untracked's caller), its kind of AI, provider and work; nothing it sends.
+    untrackedLog.warn(
+      { event: "ai_call_untracked", caller: store?.caller || "unnamed", kind: recorded.kind ?? null, provider: provider ?? null, work: recorded.purpose ?? null },
+      "An AI call was made outside tracked work, so no home is charged for it."
+    );
     const response = await send(input, init);
     await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
     return response;

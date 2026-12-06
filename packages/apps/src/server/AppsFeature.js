@@ -34,7 +34,9 @@ const AppsFeature = defineFeature({
   },
   optional: {
     // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
-    config: "runtime.config"
+    config: "runtime.config",
+    // A copy's check of what a home publishes beyond itself (D-267): its apps' webhooks and its calendars' notices.
+    publishCheck: "mercbot.publish-check"
   },
   // Connected apps for scripts (D-136): the bots' tools for one person, from a feature that itself requires apps.
   late: {
@@ -53,10 +55,12 @@ const AppsFeature = defineFeature({
    * @param {import("@jskit-ai/uploads-runtime/server/types").RuntimeUploads} capabilities.uploads a record's file or picture, uploaded
    * @param {import("@jskit-ai/workspaces-core/server/types").WorkspacesRepository} capabilities.workspaces
    * @param {import("./types.js").AppConnected} capabilities.connectedApps late: read at call time, never here
+   * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
+   *   home publishes beyond itself (D-267); none in Mercbot itself
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces } = capabilities;
-    const { config = {} } = capabilities;
+    const { config = {}, publishCheck = null } = capabilities;
     // Each home's AnyAPI declares its runtime tables from the home's registry, whoever asks first.
     const anyapi = createAnyapi({
       knex: database.knex,
@@ -64,7 +68,7 @@ const AppsFeature = defineFeature({
       loadTables: (workspaceId) => loadTables(resources, { context: systemContext("build a home's runtime tables").forWorkspace(workspaceId) })
     });
     const connected = () => capabilities.connectedApps;
-    const apps = createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected });
+    const apps = createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck });
     const reports = createAppsRepository(resources);
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).

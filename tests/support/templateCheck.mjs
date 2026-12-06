@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chatModel, generateOnce } from "@jskit-ai/agent/server";
+import { untracked } from "../../packages/account/src/server/meter.js";
 import { AI_KINDS, aiKind, modelSettings } from "../../packages/account/src/server/providers/index.js";
 import { DONE, JUDGE, PERSON_PLAYER, openingOf } from "../../tools/standInModel.mjs";
 import { setupSkillOf } from "../../packages/bots/src/server/templates.js";
@@ -117,7 +118,9 @@ export function missingAiSettings(env) {
  */
 export function aiPlayers(env) {
   const model = chatModel(modelSettings(env, "build"));
-  const ask = (system, content) => generateOnce({ model, system, messages: [{ role: "user", content }], maxOutputTokens: 600 });
+  // The players are the check's own, done for no home.
+  const ask = (system, content) =>
+    untracked("tests.template-check-players", () => generateOnce({ model, system, messages: [{ role: "user", content }], maxOutputTokens: 600 }));
   const persona = (template) => [
     PERSON_PLAYER,
     `You just added the bot "${template.name}": ${template.description}`,

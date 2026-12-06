@@ -1,4 +1,4 @@
-import { refusalOf } from "@local/account/meter";
+import { refusalOf, untracked } from "@local/account/meter";
 import { findSkill, pickable } from "./skills.js";
 import { withMentions } from "./mentions.js";
 import { mayAnswerCard } from "./botCards.js";
@@ -304,7 +304,8 @@ export function createBotChat({ records, model, integrations, goals, replies, se
    */
   async function answerOnce(botId, { question, purpose }, options) {
     const bot = await records.bots.get(String(botId), options);
-    return answerAsBot(model, bot, question).catch((error) => {
+    // A copy may ask outside tracked work; then the answer charges no home.
+    return untracked("bots.answer-once", () => answerAsBot(model, bot, question)).catch((error) => {
       if (refusalOf(error)) throw error;
       if (isModelFailure(error)) console.warn(`Bot ${bot.id}'s ${purpose} wasn't written: ${modelFailure(error)}`);
       return "";

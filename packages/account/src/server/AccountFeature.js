@@ -4,7 +4,7 @@ import { VAULT_SEARCH, createAccountService } from "./accountService.js";
 import { createLocalKeeper } from "./localKeeper.js";
 import { VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
 import { createMediaGuard } from "./mediaCheck.js";
-import { createMeter, logAiFailure } from "./meter.js";
+import { createMeter, logAiFailure, logUntrackedCalls } from "./meter.js";
 import { registerRoutes } from "./registerRoutes.js";
 import { createReports } from "./reports.js";
 import { createRetention } from "./retention.js";
@@ -106,6 +106,8 @@ const AccountFeature = defineFeature({
     let filesSync = null;
     const retention = createRetention({ resources, systemContext, env, knex: database.knex, archivedColumns, filesSync: () => filesSync });
     const meter = createMeter({ recorder, recordError: aiFailures ? aiFailures.record : logAiFailure });
+    // Each AI call outside tracked work charges no home, and says so in the server's log, naming its caller.
+    logUntrackedCalls(fastify.log);
     // A recurring task's runs are counted here, whoever records what they use (D-132).
     const taskRuns = createTaskRuns({ resources, systemContext });
     registerRoutes(http, { account, spending, uploads, track: meter.track, media: createMediaGuard(mediaCheck) });

@@ -1390,6 +1390,15 @@ AI's work as one "AI" line, its cost and its AI calls; the stored kinds and D-72
 them. Pictures, Computer time and Commands stay their own lines. Proved by `tests/server/usage.integration.test.js` and
 `tests/client/spending.vitest.js`.*
 
+*Amended 2026-12-06 (the owner): an AI call made outside tracked work charges no home, and goes out as before, but each
+one logs one warning in the server's log, structured, `{ event: "ai_call_untracked", caller, kind, provider, work }`
+with the message "An AI call was made outside tracked work, so no home is charged for it.", and nothing it sent, no key
+and nothing of a person's, so a host can see whether any is legitimate before refusing them. The caller is the name the
+call site gives (`untracked(caller, work)` in `meter.js`, which refuses work without one); a call no site named logs
+`unnamed`. The sites today are an app's button matching the person's approval rules (`bots.app-button-rules`), a
+copy's `bots.answerOnce` asked outside tracked work (`bots.answer-once`) and the template check's AI players
+(`tests.template-check-players`). Proved by `tests/server/meter.test.js`, seen failing first.*
+
 ## D-74 — Pages are HTML with their own scripts, sealed, and the home's (2026-11-11)
 
 The answers to `docs/pages-design.md`, all as recommended. They amend D-40 and D-63; the design is built.
@@ -1999,6 +2008,10 @@ and unpublish. The design is `docs/pages-design.md`, "Publishing to your own web
   pages, a sign-in), with no sandbox, since a page can't set its own `sandbox` the way Mercbot's headers do.
   Recommendation: keep them off; if they're wanted later, only to a website on an address of its own (a subdomain only
   for pages), said plainly in Settings → Website.
+
+*Amended 2026-12-06 (D-267): a copy built on Mercbot may refuse a home's publishing (`mercbot.publish-check`): 403
+`websites_publish_refused` in the check's own words, else "Pages from this home can't be published right now.", asked
+before anything is read or uploaded. Unpublishing is never refused.*
 
 ## D-85 — A copy built on Mercbot may say where bots' computers run (2026-11-13)
 
@@ -8087,6 +8100,10 @@ message number, a request or delivery id) as given only up to 190 characters, an
 could choose a channel id of 300 characters and every call failed unrecorded, or two long ids sharing their first 190
 characters made the second a repeat and dropped it. Proved by `appsWebhookKeys.integration.test.js`, seen failing first.*
 
+*Amended 2026-12-06 (D-267): a copy built on Mercbot may refuse every call to a home's webhooks, Microsoft's check of an
+address included (`mercbot.publish-check`): 403 `apps_webhook_refused`, "This webhook isn't taking calls.", asked
+after the address is found and before anything of the call is read or kept.*
+
 ## D-214 — The Calendar app: your events and your Google calendars, changed in Google first (2026-12-02)
 *The owner, 2 Dec 2026: "each event could have an ID and be managed by an external calendar (e.g. Google). Or I could
 just add my own events locally. When I change a linked event, the linked calendar changes too (if that fails, our move
@@ -9356,6 +9373,10 @@ Proved by `calendarSync.test.js` ("a whole read marks and closes only the linked
 leaving older ones untouched"), `layerLinkRace.integration.test.js` (a calendar and an address book, two links at once:
 one made, read in once, the other told why) and `tests/client/appAddressBooks.vitest.js`, each seen failing first.
 
+*Amended 2026-12-06 (D-267): a copy built on Mercbot may refuse a home's calendar notices, Microsoft's check of the
+address included (`mercbot.publish-check`): 403 `apps_layer_hook_refused`, "This calendar isn't taking notices.", the
+calendar's turn left where it was.*
+
 ## D-255 — Bots work with the home's layers; Planner links calendars from the chat (2026-12-04)
 *The calendars plan's item 5 and item 11 (bots prefer the layers): a bot should use a linked calendar's events and
 contacts as the home's records, and a person should be able to link a calendar by asking, as easily as by picking.*
@@ -9898,3 +9919,55 @@ statements for 5 streams as for 200", "a workspace's registration stays while an
 address, written with its last slash or without", "finding whether other accounts still sign in at a removed account's
 workspace reads that workspace's accounts alone, at 5 other accounts as at 500", "a change in Connect apps answers the
 apps without the person's private skills, and reads none; the list's own read carries them"), each seen failing first.
+
+## D-266 — A copy built on Mercbot can add https origins to the content policy's scripts and frames (2026-12-06)
+*Builds on D-87.*
+
+Staging and production enforce Mercbot's content policy (`config/server.js`): its pages run only Mercbot's own scripts
+and frame only its own pages. A copy built on Mercbot that shows another service on them, such as a human check
+(Cloudflare Turnstile, which runs a script and shows a frame from `https://challenges.cloudflare.com`), needs that
+service let in (the owner, 6 Dec). It gets one seam for that.
+
+- **The seam:** `contentPolicy: { scriptAndFrameSources: [...] }` in `config/extensions.js`, merged into
+  `config/public.js` (`[]` in Mercbot), the seam a copy already uses for its configuration. `config/server.js` adds each
+  source to `script-src` and as `frame-src` beside `'self'` (`server/lib/contentPolicy.js` `withScriptAndFrameSources`);
+  nothing else in the policy changes.
+- **Only https origins.** Each source is an https origin and nothing more: http, a wildcard (`*`, `https://*.…`), a
+  scheme alone (`https:`), a path, credentials, or a keyword (`'unsafe-inline'`, `'unsafe-eval'`) stops the start,
+  "config/extensions.js contentPolicy.scriptAndFrameSources can't hold "<source>": give each source as an https origin
+  and nothing more, such as "https://challenges.cloudflare.com" (no path, wildcard or keyword such as 'unsafe-inline').",
+  so the seam can let in a named service but never weaken the policy as a whole.
+- **Without the seam** the policy is Mercbot's own, exactly as before, with no `frame-src` (it takes `default-src
+  'self'`).
+
+Proved by `tests/server/contentPolicy.test.js`, seen failing first.
+
+## D-267 — A copy built on Mercbot may refuse what a home publishes beyond itself (2026-12-06)
+*Asked by Mercbot Online (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
+pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why.*
+
+- **The seam:** an optional capability, `mercbot.publish-check` (`PublishCheck` in
+  `packages/account/src/server/publishCheck.js`, `@local/account/publish-check`), which the apps and websites features
+  read. `mayPublish(item)` gets `kind` (`webhook`, `layer-notice` or `publish`), the home (`workspaceId`), what it is
+  about (`subjectId`: the app's id, the calendar record's id, or the page's bot's id), a published page's `path` (else
+  null) and the person (`userId`, null for a call from another service). It answers `{ ok: true }` to let it through;
+  anything else refuses it, with `message`, when given, the sentence a person publishing sees in place of Mercbot's.
+  A throw is the server's own failure (500, and a sender tries again). This is the split plan's seam S7, kinds as here.
+- **Asked before the work, so a refusal does and keeps nothing:** an app's webhook (D-213), after its address is found:
+  403 `apps_webhook_refused`, "This webhook isn't taking calls.", nothing recorded; a linked calendar's notice (D-254):
+  403 `apps_layer_hook_refused`, "This calendar isn't taking notices.", its turn left where it was; Microsoft's check of
+  either address is refused the same. A sender is another service, so it is told only Mercbot's words, never the
+  host's. 403, not 410: a takedown can be lifted, and a 410 tells some senders to forget the address for good.
+- **Publishing a page** (D-84), after the route's own checks and before the website is read or anything uploaded: 403
+  `websites_publish_refused` with the check's sentence, else "Pages from this home can't be published right now.", shown
+  where the person pressed Publish. Unpublishing is never refused: taking a page off only narrows.
+- **Without the seam** nothing is asked and everything goes through as before; Mercbot itself has none.
+- Making an app public (D-66) and serving what is already public are not asked here: the host's own visitor routes
+  refuse those (the split plan's S7 names making an app public too, a later step if the host needs it).
+
+Proved by `appsPublishCheck.integration.test.js` (the apps feature started with a check refusing one home: its webhook
+call and Microsoft's check refused 403 with nothing kept, its notice refused with its turn unchanged, the other home's
+taken), `websites.integration.test.js` ("a home the copy's publish check refuses publishes nothing…": no publication
+made or changed, the website's copy unchanged, the other home publishes, unpublishing still works) and
+`publishCheck.test.js` (no check allows everything; what the check is given; an answer that isn't a yes refuses), each
+seen failing first.

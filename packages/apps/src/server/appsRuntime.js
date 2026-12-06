@@ -37,8 +37,11 @@ import { createWatches } from "./watches.js";
  * @param {{ lock: Function }} dependencies.homes JSKIT's workspaces repository: the apps hold a home's row (createApps)
  * @param {() => import("./types.js").AppConnected} dependencies.connected connected apps for scripts (D-136), the bots'
  *   late capability, read at call time only
+ * @param {import("@local/account/publish-check").PublishCheck | null} dependencies.publishCheck a copy's check of what a
+ *   home publishes beyond itself (`mercbot.publish-check`, D-267): asked before an app's webhook takes a call and before a
+ *   calendar's notice is taken; none takes every one
  */
-export function createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes, connected }) {
+export function createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck }) {
   const repository = createAppsRepository(resources);
   const registry = createRegistry({ resources, anyapi, notices, homes });
   const practices = createPractices({ resources, anyapi, systemContext });
@@ -111,8 +114,11 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   // Someone's role in the home is also a script's `people.me()`'s and a rule's actor's (D-140).
   const computer = () => programs;
   // Addresses apps' scripts open for other services (D-213): their calls become records, which jobs take.
-  const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
-  layerSchedule = createLayerSchedule({ resources, gate: layerGate, registry, connected, systemContext, webhooks, homes, homeZone });
+  // A copy's check of what a home publishes beyond itself (D-267) is asked before either takes a call or a notice.
+  const webhooks = createAppWebhooks({ resources, systemContext, gate, env, publishCheck });
+  layerSchedule = createLayerSchedule({
+    resources, gate: layerGate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck
+  });
   scripts = createScripts({
     resources,
     repository,

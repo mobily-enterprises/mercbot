@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, test } from "node:test";
-import { createMeter, createMeteredFetch, refusalOf, refuseWork, streamedUsageOf, usageOf } from "../../packages/account/src/server/meter.js";
+import {
+  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, streamedUsageOf, untracked, usageOf
+} from "../../packages/account/src/server/meter.js";
 
 // Metering every AI call (D-56, D-73): written down before it goes out, recorded with the provider's own figures
 // before the response is handed back, and as an estimate when it fails, is cut or comes back without them.
@@ -232,4 +236,79 @@ test("a computer's time and a command's computation are recorded for whom they n
     ["start time", { computerId: "6", botId: "5" }],
     ["release", "8"]
   ], "a computer that couldn't start is let go, never finished (D-206)");
+});
+
+// AI calls outside tracked work (D-73, amended 6 Dec 2026): they charge no home, so each one says so in the server's
+// log, naming who made it, for a host to see whether any are legitimate before refusing them.
+const UNTRACKED_MESSAGE = "An AI call was made outside tracked work, so no home is charged for it.";
+const PROMPT = "Write to alice@example.com about her overdraft";
+
+/** The log the untracked calls go to while `work` runs: each warning as [fields, message]. */
+async function untrackedWarnings(work) {
+  const warnings = [];
+  const before = logUntrackedCalls({ warn: (fields, message) => warnings.push([fields, message]) });
+  try {
+    await work();
+  } finally {
+    logUntrackedCalls(before);
+  }
+  return warnings;
+}
+
+test("an AI call outside tracked work logs one warning naming its caller, its kind and provider, and nothing it sent", async () => {
+  globalThis.fetch = async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } });
+  const call = () => createMeteredFetch({}, "gemini", { kind: "images", purpose: "photos" })("https://provider", {
+    method: "POST", headers: { authorization: "Bearer secret-key-1234" }, body: JSON.stringify({ prompt: PROMPT })
+  });
+  const warnings = await untrackedWarnings(() => untracked("tests.meter", call));
+  assert.deepEqual(warnings, [[{ event: "ai_call_untracked", caller: "tests.meter", kind: "images", provider: "gemini", work: "photos" }, UNTRACKED_MESSAGE]]);
+});
+
+test("an AI call outside tracked work that no call site named logs its caller as unnamed", async () => {
+  globalThis.fetch = async () => json({});
+  const warnings = await untrackedWarnings(() => send({}, "together"));
+  assert.deepEqual(warnings, [[{ event: "ai_call_untracked", caller: "unnamed", kind: null, provider: "together", work: null }, UNTRACKED_MESSAGE]]);
+});
+
+test("a tracked call logs no warning, named by an untracked caller or not, and is recorded", async () => {
+  const recorder = keptCalls();
+  const meter = createMeter({ recorder });
+  globalThis.fetch = async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } });
+  const warnings = await untrackedWarnings(async () => {
+    await meter.track({ userId: "1", workspaceId: "3" }, () => send());
+    await meter.track({ userId: "1", workspaceId: "3" }, () => untracked("tests.meter", () => send()));
+  });
+  assert.deepEqual(warnings, []);
+  assert.equal(recorder.calls.length, 2);
+});
+
+test("work can't be named untracked without its caller's name", () => {
+  for (const caller of [undefined, "", "  ", 7]) {
+    assert.throws(() => untracked(caller, () => {}), { name: "TypeError", message: "untracked(caller, work) needs the caller's name." });
+  }
+});
+
+// Every place that runs AI work outside tracked work names itself (untracked(caller, …)) with a literal name, and the
+// names are these: the ones a host reads in the log (genesis/program/account/account-menu.md lists them).
+const UNTRACKED_CALLERS = ["bots.answer-once", "bots.app-button-rules", "tests.template-check-players"];
+const SCANNED = ["packages", "server", "src/server", "tools", "scripts", "tests/support"];
+
+test("every untracked call site passes its caller's name, and these are all of them", () => {
+  const root = path.resolve(import.meta.dirname, "..", "..");
+  const files = SCANNED.flatMap((folder) => {
+    const at = path.join(root, folder);
+    return existsSync(at) ? readdirSync(at, { recursive: true }).map((file) => path.join(folder, String(file))) : [];
+  }).filter((file) => /\.(?:js|mjs|cjs)$/u.test(file) && !file.split(path.sep).includes("node_modules") && !file.endsWith(path.join("account", "src", "server", "meter.js")));
+  const named = [];
+  const unnamed = [];
+  for (const file of files) {
+    const code = readFileSync(path.join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//gu, "").replace(/^\s*\/\/.*$/gmu, "");
+    for (const [, args] of code.matchAll(/\buntracked\(\s*([^,)]*)/gu)) {
+      const literal = /^"([a-z]+(?:\.[a-z-]+)+)"$/u.exec(args.trim());
+      if (literal) named.push(literal[1]);
+      else unnamed.push(`${file}: untracked(${args.trim()}`);
+    }
+  }
+  assert.deepEqual(unnamed, [], "each untracked() names its caller with a literal name, such as \"bots.answer-once\"");
+  assert.deepEqual(named.toSorted(), UNTRACKED_CALLERS);
 });

@@ -16,7 +16,7 @@ export const WEBSITES_OWNS = Object.freeze([homeWebsiteResource, { resource: pag
 // A home's own website (D-84): a folder a web server already serves (unless MERCBOT_WEBSITE_FOLDERS=off), or
 // S3-compatible storage, and the address it is served at; the pages people publish there follow their files as they
 // move or go. The whole feature is this package, so a server composed without it has no website, its routes or its
-// tables.
+// tables. A copy built on Mercbot may refuse a home's publishing (`mercbot.publish-check`, D-267).
 const WebsitesFeature = defineFeature({
   id: "mercbot.websites",
   domain: "websites",
@@ -30,6 +30,10 @@ const WebsitesFeature = defineFeature({
     env: "runtime.env",
     files: "mercbot.files"
   },
+  optional: {
+    // A copy's check of what a home publishes beyond itself (D-267): a page published to its website.
+    publishCheck: "mercbot.publish-check"
+  },
   /**
    * @param {object} capabilities
    * @param {{ directory: object }} capabilities.records mercbot.bots.records
@@ -37,12 +41,14 @@ const WebsitesFeature = defineFeature({
    * @param {import("@jskit-ai/kernel/server/types").RuntimeHttp} capabilities.http
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
    * @param {import("@local/files/server/types").Files} capabilities.files mercbot.files: its pages
+   * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
+   *   home publishes beyond itself (D-267); none in Mercbot itself
    * @param {Record<string, any>} capabilities.resources this feature's handles
    * @param {(reason: string) => object} capabilities.systemContext
    */
-  setup({ records, account, http, env, files, resources, systemContext }) {
+  setup({ records, account, http, env, files, publishCheck = null, resources, systemContext }) {
     const runsThisCopy = (options) => account.runsThisCopy(resolveAuditActorId(options?.context), passedOn(options));
-    const websites = createWebsites({ resources, systemContext, env, pages: files.pages, runsThisCopy });
+    const websites = createWebsites({ resources, systemContext, env, pages: files.pages, runsThisCopy, publishCheck });
     files.pages.follow(websites.pageChanged);
     // A folder on this computer is offered only to whoever runs the copy, and only where the copy keeps websites in folders.
     const mayUseFolder = async (options) => websiteFoldersOn(env) && runsThisCopy(options);

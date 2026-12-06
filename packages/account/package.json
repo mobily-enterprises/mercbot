@@ -19,6 +19,7 @@
     "./manages-home": "./src/server/managesHome.js",
     "./manage-vault": "./src/server/accountService.js",
     "./media-check": "./src/server/mediaCheck.js",
+    "./publish-check": "./src/server/publishCheck.js",
     "./model": "./src/server/providers/index.js",
     "./public-address": "./src/server/publicAddress.js",
     "./mail-servers": "./src/server/mailServers.js",

@@ -101,16 +101,16 @@ const LAYER_HOOK_PATH = "/api/hooks/layers/:token";
 
 /**
  * A notice at a linked calendar's address (D-254): 202 once its turn is brought forward, 404 for an address the server
- * didn't seal; Microsoft Graph's check of the address answered with its code as plain text, nothing changed; a failure of
- * the server's own is 500 without its cause, which is logged.
- * @param {{ addressed: (token: string) => object | null, notice: (token: string) => Promise<boolean> }} schedule
+ * didn't seal, 403 for a home the copy's publish check refuses (D-267); Microsoft Graph's check of the address answered
+ * with its code as plain text, nothing changed; a failure of the server's own is 500 without its cause, which is logged.
+ * @param {{ listening: (token: string) => Promise<object | null>, notice: (token: string) => Promise<boolean> }} schedule
  */
 const answerLayerNotice = (schedule) => async (request, reply) => {
   const missing = { error: "There is no calendar at this address.", code: "apps_layer_hook_missing" };
   try {
     if (request.query?.validationToken !== undefined) {
       const code = String(request.query.validationToken ?? "");
-      if (!schedule.addressed(request.params.token) || !code || code.length > 1024) return reply.code(404).send(missing);
+      if (!(await schedule.listening(request.params.token)) || !code || code.length > 1024) return reply.code(404).send(missing);
       return reply.code(200).header("content-type", "text/plain; charset=utf-8").header("x-content-type-options", "nosniff").send(code);
     }
     return (await schedule.notice(request.params.token)) ? reply.code(202).send({}) : reply.code(404).send(missing);

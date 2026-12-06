@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { resolveLocalAuthConfig } from "@jskit-ai/auth-provider-local-core/server/lib/index";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { publishGate } from "@local/account/publish-check";
 import { accessOf, isPersonal } from "../shared/tableAccess.js";
 
 // Webhooks for apps (D-213, the owner, 2 Dec 2026: "a generic way to listen to webhook urls, an app can define its own
@@ -8,7 +9,8 @@ import { accessOf, isPersonal } from "../shared/tableAccess.js";
 // an address with webhooks.address(name, { table }) and hands it to another service; each call to it becomes one record
 // in that table of the home, which the app's watching job (D-131) takes in a batch. No call ever starts a bot or the
 // AI by itself, and calls past an address's limits, too large, repeated or to a closed address are answered without a
-// record.
+// record. A copy built on Mercbot may refuse every call to a home (`mercbot.publish-check`, D-267), as its host does for
+// a home it took down: 403 in Mercbot's own words, asked before anything of the call is read or kept.
 
 /** The most a call's body may hold. */
 export const WEBHOOK_BODY_LIMIT = 256 * 1024;
@@ -91,10 +93,13 @@ function keptHeaders(headers) {
  * @param {(why: string) => any} dependencies.systemContext
  * @param {import("./types.js").DataGate} dependencies.gate
  * @param {Record<string, any>} dependencies.env
+ * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
+ *   a home publishes beyond itself (D-267); none allows every call
  * @param {() => Date} [dependencies.now]
  */
-export function createAppWebhooks({ resources, systemContext, gate, env, now = () => new Date() }) {
+export function createAppWebhooks({ resources, systemContext, gate, env, publishCheck = null, now = () => new Date() }) {
   const { appWebhooks, appWebhookCalls } = resources;
+  const mayPublish = publishGate(publishCheck);
   let secret = null;
   // The key addresses are sealed with: the copy's AUTH_LOCAL_SESSION_SECRET, or on a development or test server the one
   // JSKIT's sign-in keeps, as pages' frames are (D-74).
@@ -171,6 +176,16 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     return expected.length === given.length && timingSafeEqual(expected, given) ? row : null;
   }
 
+  /**
+   * Refuses a call to an app of a home the copy's publish check refuses (D-267), in Mercbot's own words: its sender is
+   * another service, never told why.
+   * @param {{ workspaceId: string, appId: string }} row the address's
+   */
+  async function refuseUnpublished(row) {
+    const answer = await mayPublish({ kind: "webhook", workspaceId: row.workspaceId, subjectId: row.appId });
+    if (!answer.ok) throw new WebhookError(403, "This webhook isn't taking calls.", "apps_webhook_refused");
+  }
+
   /** Whether an address took as many calls as its limits allow, in the last minute or day. */
   async function overLimit(row, options) {
     const at = now().getTime();
@@ -192,6 +207,7 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
   async function echoCheck(token, code) {
     const row = await addressed(token, { context: systemContext("a service checks an app's webhook address") });
     if (!row || !ECHOES_CHECK.test(row.name)) throw new WebhookError(404, "There is no webhook at this address.", "apps_webhook_missing");
+    await refuseUnpublished(row);
     const text = String(code ?? "");
     if (!text || text.length > CHECK_MOST) throw new WebhookError(400, "That check's code isn't one a webhook answers.", "apps_webhook_check");
     return text;
@@ -206,6 +222,7 @@ export function createAppWebhooks({ resources, systemContext, gate, env, now = (
     const system = { context: systemContext("an app's webhook is called") };
     const row = await addressed(token, system);
     if (!row) throw new WebhookError(404, "There is no webhook at this address.", "apps_webhook_missing");
+    await refuseUnpublished(row);
     const home = { context: systemContext("an app's webhook is called").forWorkspace(row.workspaceId) };
     const text = body === undefined || body === null ? "" : typeof body === "string" ? body : JSON.stringify(body);
     if (Buffer.byteLength(text) > WEBHOOK_BODY_LIMIT) throw new WebhookError(413, "This call is too large for a webhook.", "apps_webhook_too_large");

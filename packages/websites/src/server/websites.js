@@ -1,11 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import path from "node:path";
+import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { isPrivateAddress, publicLookup } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { listInWords } from "@local/account/list-in-words";
+import { publishGate } from "@local/account/publish-check";
 import { checkAnswer } from "./answerCheck.js";
 import { createFolderSite } from "./folderSite.js";
 import { markerFile } from "./marker.js";
@@ -17,7 +19,9 @@ import { WebsiteError } from "./websiteError.js";
 // <base URL>/<slug>/; publishing again replaces it, and unpublishing takes it away. Where it uploads, keys included,
 // is sealed with the vault key and never shown again or logged, with whether it was saved by someone who runs the copy
 // (`setUpByRunner`): anyone else's is a bucket and an address on the internet, reached and read back only at public
-// internet addresses. The first publish to a new place is confirmed first, since it puts a page on the internet.
+// internet addresses. The first publish to a new place is confirmed first, since it puts a page on the internet. A copy
+// built on Mercbot may refuse a home's publishing (`mercbot.publish-check`, D-267), as its host does for a home it took
+// down: asked before anything is read or uploaded, and the person told why in the check's words.
 
 const WEBSITE_FIELDS = Object.freeze(["kind", "baseUrl", "settings", "confirmedAt"]);
 const PUBLICATION_FIELDS = Object.freeze(["id", "botId", "path", "slug", "marker", "publishedAt"]);
@@ -150,9 +154,12 @@ const foldersOff = () => new WebsiteError(403, "This copy of Mercbot runs on mor
  * @param {(options: object) => Promise<boolean>} dependencies.runsThisCopy whether the call's person runs this copy (D-59; a
  *   person's own copy's one person, D-81)
  * @param {typeof checkAnswer} [dependencies.check] reading a page back at its address
+ * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
+ *   a home publishes beyond itself (D-267); none allows every publish
  */
-export function createWebsites({ resources, systemContext, env, pages, runsThisCopy, check = checkAnswer }) {
+export function createWebsites({ resources, systemContext, env, pages, runsThisCopy, check = checkAnswer, publishCheck = null }) {
   const { homeWebsites, pagePublications } = resources;
+  const mayPublish = publishGate(publishCheck);
   /** The options of following a page's moves, which run after the files' own route already allowed them. */
   const inHome = (homeId) => ({ context: systemContext("follow a published page as it moves or goes in its home's files").forWorkspace(String(homeId)) });
 
@@ -298,6 +305,9 @@ export function createWebsites({ resources, systemContext, env, pages, runsThisC
    * Anything else already at its address stays and the publish is refused. Then its address is read back.
    */
   async function publish({ confirmed, ...page }, options) {
+    const userId = resolveAuditActorId(options?.context) ?? null;
+    const allowed = await mayPublish({ kind: "publish", workspaceId: page.homeId, subjectId: page.botId, path: page.path, userId });
+    if (!allowed.ok) throw new WebsiteError(403, allowed.message || "Pages from this home can't be published right now.", { code: "websites_publish_refused" });
     const found = await websiteOf(options);
     if (!found) throw new WebsiteError(409, "Set up your website first, in Settings → Website.", { code: "websites_not_set_up" });
     if (!found.confirmedAt && !confirmed) {

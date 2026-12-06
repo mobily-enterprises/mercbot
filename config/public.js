@@ -41,6 +41,11 @@ config.webdavStorage = { enabled: true, privateAddresses: true };
 // A copy built on Mercbot whose people all use one host may let them give only a name, by saying how an address is made
 // of it in config/extensions.js (`connectorAddresses: { vibe64: { fromName: "https://{name}.example.com/mcp", example } }`).
 config.connectorAddresses = {};
+// The pages run only Mercbot's own scripts and frame only its own pages (config/server.js). A copy built on Mercbot that
+// shows another service on them, such as a human check, names that service's https origins in config/extensions.js
+// (`contentPolicy: { scriptAndFrameSources: ["https://challenges.cloudflare.com"] }`, D-266): its scripts may run and its
+// frames show. Any other source (http, a wildcard, a path, a keyword such as 'unsafe-inline') stops the start.
+config.contentPolicy = { scriptAndFrameSources: [] };
 // Notifications on people's devices (D-133, D-262), through JSKIT's push-core and push-web: the kinds of news a person
 // turns on or off (the sweep's), Mercbot's own service worker, which loads JSKIT's (src/public/sw.js), and on an
 // Android phone one channel for each kind, which the phone's settings show by name.

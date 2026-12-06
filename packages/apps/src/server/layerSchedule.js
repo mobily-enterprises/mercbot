@@ -1,5 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
+import { publishGate } from "@local/account/publish-check";
+import { WebhookError } from "./appWebhooks.js";
 import { CALENDAR_PROVIDERS, createCalendarSync, everyRow, linkedWhere } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, createContactsSync } from "./contactsSync.js";
 import { NO_ZONE } from "./homeZone.js";
@@ -11,7 +13,9 @@ import { layerAsk, layerRecords } from "./layerAccess.js";
 // claimed with SKIP LOCKED and its next turn set before it is worked, then brings it up to date as the person who linked
 // it, with no app's job. Google's and Outlook's notices come to an address of the platform's own, one a calendar
 // (/api/hooks/layers/<home>.<calendar>.<seal>), which brings that calendar's turn forward to now; so does an app's or
-// a bot's nudge (`layers.refresh`). A calendar or book no longer linked, or gone, leaves the schedule at its turn.
+// a bot's nudge (`layers.refresh`). A calendar or book no longer linked, or gone, leaves the schedule at its turn. A copy
+// built on Mercbot may refuse a home's notices (`mercbot.publish-check`, D-267), as its host does for a home it took down:
+// 403, its turn left where it was.
 
 /** How often a linked calendar or book is brought up to date when no notice says it changed. */
 const EVERY_SECONDS = 15 * 60;
@@ -49,9 +53,14 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  *   and its public address
  * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
  *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
+ * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
+ *   a home publishes beyond itself (D-267), asked before a notice is taken; none takes every one
  */
-export function createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks, homes, homeZone = NO_ZONE }) {
+export function createLayerSchedule({
+  resources, gate, registry, connected, systemContext, webhooks, homes, homeZone = NO_ZONE, publishCheck = null
+}) {
   const { layerLinks, layerHomes } = resources;
+  const mayPublish = publishGate(publishCheck);
   const inHome = (workspaceId, reason) => ({ context: systemContext(reason).forWorkspace(String(workspaceId)) });
   const nextTurn = (seconds) => layerLinks.raw("now() + make_interval(secs => ?)", [Number(seconds)]);
 
@@ -176,11 +185,24 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
   const address = (workspaceId, calendarId) => `${webhooks.base()}/api/hooks/layers/${workspaceId}.${calendarId}.${sealOf(workspaceId, calendarId)}`;
 
   /**
+   * The home and calendar a notice's address names, when the server sealed it (null otherwise); refused 403, in
+   * Mercbot's own words, for a home the copy's publish check refuses (D-267). The notices route asks it of Microsoft's
+   * check of an address too.
+   */
+  async function listening(token) {
+    const named = addressed(token);
+    if (!named) return null;
+    const answer = await mayPublish({ kind: "layer-notice", workspaceId: named.workspaceId, subjectId: named.calendarId });
+    if (!answer.ok) throw new WebhookError(403, "This calendar isn't taking notices.", "apps_layer_hook_refused");
+    return named;
+  }
+
+  /**
    * A provider's notice at a calendar's address (POST /api/hooks/layers/:token): its calendar's turn brought forward,
-   * when the address is one the server sealed. Answers whether it was.
+   * when the address is one the server sealed and its home takes notices (listening). Answers whether it was.
    */
   async function notice(token) {
-    const named = addressed(token);
+    const named = await listening(token);
     if (named) await nudge(named.workspaceId, "calendars", named.calendarId);
     return Boolean(named);
   }
@@ -256,6 +278,7 @@ export function createLayerSchedule({ resources, gate, registry, connected, syst
     nudge,
     address,
     addressed,
+    listening,
     notice,
     runDue
   });
