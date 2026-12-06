@@ -258,6 +258,7 @@ export function createRemoteMounts({
   // Says a home's mount started renewing a key Drive turned down, to a page waiting to say why (`refusal`).
   const renewals = new EventEmitter().setMaxListeners(0);
   let origin = "";
+  let onSocket = false;
 
   /** What a Drive mount, or a transfer's Drive (`transfer`), knows of its keys. */
   const driveEntry = (homeId, settings) => ({ homeId: String(homeId), settings, key: null, until: 0, handed: "", renewing: null, refused: "", retryAt: 0, backoff: 0, blocked: false });
@@ -325,9 +326,23 @@ export function createRemoteMounts({
     }
   }
 
-  /** This server listens at `address`; its own rclone reaches it there for Drive keys. */
+  /**
+   * This server listens at `address`; its own rclone reaches it there for Drive keys. On a Unix socket (D-268), its
+   * path, there's no such address: rclone takes a key's address only over TCP, so a Drive can't be opened there.
+   */
   function listening(address) {
-    origin = ownOrigin(address, "http");
+    onSocket = typeof address === "string";
+    origin = onSocket ? "" : ownOrigin(address, "http");
+  }
+
+  /** Why a Drive can't be opened here now, or null. */
+  function driveUnreachable() {
+    if (onSocket) {
+      return new FilesError(503, "Google Drive storage can't be opened on this server: it listens on a Unix socket, and rclone asks it for Drive's keys over TCP.", {
+        code: "files_storage_drive_on_socket"
+      });
+    }
+    return origin ? null : new Error("This server isn't listening yet.");
   }
 
   /**
@@ -338,7 +353,7 @@ export function createRemoteMounts({
     const dir = path.join(dataDir, "mounts", String(userId));
     const socket = path.join(sockets, `${userId}.sock`);
     const drive = settings.kind === "drive";
-    if (drive && !origin) throw new Error("This server isn't listening yet.");
+    if (drive && driveUnreachable()) throw driveUnreachable();
     // What a copy here held before was pushed when it stopped, or is from a server that stopped without it.
     await fs.rm(dir, { recursive: true, force: true });
     await fs.rm(`${dir}.mbsync`, { recursive: true, force: true });
@@ -588,7 +603,7 @@ export function createRemoteMounts({
           Object.assign(variables, reached.variables);
           continue;
         }
-        if (!origin) throw new Error("This server isn't listening yet.");
+        if (driveUnreachable()) throw driveUnreachable();
         const key = randomBytes(32).toString("hex");
         driveMounts.set(key, driveEntry(homeId, settings));
         keys.push(key);

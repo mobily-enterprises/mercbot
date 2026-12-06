@@ -427,10 +427,15 @@ export function createComputers({
    */
   const register = (address) => (registering = registerHere(address));
   async function registerHere(address) {
-    const anyInterface = !address.address || address.address === "0.0.0.0" || address.address === "::";
-    const host = anyInterface ? privateAddress() : address.address;
+    // On a Unix socket (D-268) the address is its path: no address of this server's own reaches it from another.
+    const onSocket = typeof address === "string";
+    if (onSocket && !env.MERCBOT_SERVER_URL) {
+      throw new Error("A server listening on a Unix socket needs MERCBOT_SERVER_URL, where other servers reach it.");
+    }
+    const anyInterface = !onSocket && (!address.address || address.address === "0.0.0.0" || address.address === "::");
+    const host = onSocket ? "" : anyInterface ? privateAddress() : address.address;
     const url = env.MERCBOT_SERVER_URL || `http://${host.includes(":") ? `[${host}]` : host}:${address.port}`;
-    me = env.MERCBOT_SERVER_ID || `${os.hostname()}:${address.port}`;
+    me = env.MERCBOT_SERVER_ID || `${os.hostname()}:${onSocket ? address : address.port}`;
     cdp.listening(address);
     secret = placement.secret ?? await records.sharedSecret();
     if (stopping) return;

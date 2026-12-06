@@ -2,12 +2,14 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
 import { chromium } from "@playwright/test";
 import puppeteer from "puppeteer-core";
 import { createBrowserState } from "../../packages/computer/src/server/browserState.js";
+import { createCdpBridge } from "../../packages/computer/src/server/cdpBridge.js";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { program } from "../../packages/computer/src/server/desktop.js";
 import { freePort } from "./freePort.mjs";
@@ -58,8 +60,13 @@ export async function standInSite(context) {
   return `http://127.0.0.1:${site.address().port}`;
 }
 
-/** Servers that wake the bot's computer, sharing a volume and a saved browser's record; and the person's connection. */
-export async function servers(context) {
+/**
+ * Servers that wake the bot's computer, sharing a volume and a saved browser's record; and the person's connection.
+ * `onSocket`: as on a server listening on a Unix socket (D-268), Chrome's remote control is a Unix socket (as the
+ * sandbox's /io/cdp.sock is), reached through Mercbot's own bridge, and Stagehand's connection is Node's own WebSocket to
+ * the address the bridge gives, which asks the browser its version (`stagehandSaw`).
+ */
+export async function servers(context, { onSocket = false } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tabs-"));
   const volume = path.join(dir, "volume");
   await mkdir(volume);
@@ -99,11 +106,39 @@ export async function servers(context) {
   const ports = [];
   const managers = [];
   const people = [];
+  const forwards = [];
+  const stagehandSaw = [];
   context.after(async () => {
     for (const person of people) await person.disconnect().catch(() => {});
     await Promise.all(managers.map((manager) => manager.shutdown()));
+    await Promise.all(forwards.map((forward) => new Promise((resolve) => forward.close(resolve))));
     await rm(dir, { recursive: true, force: true });
   });
+  /** Chrome's remote control at `port`, offered as a Unix socket, as the computer's sandbox offers it. */
+  async function socketFor(port) {
+    const socketPath = path.join(dir, `cdp-${port}.sock`);
+    const forward = net.createServer((client) => {
+      const upstream = net.connect(port, "127.0.0.1");
+      for (const [from, to] of [[client, upstream], [upstream, client]]) {
+        from.on("error", () => to.destroy());
+        from.pipe(to);
+      }
+    });
+    await new Promise((resolve) => forward.listen(socketPath, resolve));
+    forwards.push(forward);
+    return socketPath;
+  }
+  /** Stagehand's connection, on a socket: Node's own WebSocket at the bridge's address, asked the browser's version. */
+  async function connectAsStagehand({ cdpUrl }) {
+    const ws = new globalThis.WebSocket(cdpUrl);
+    const version = await new Promise((resolve, reject) => {
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Browser.getVersion" }));
+      ws.onmessage = (event) => resolve(JSON.parse(String(event.data)).result?.product);
+      ws.onerror = () => reject(new Error("Stagehand's WebSocket didn't reach the browser."));
+    });
+    stagehandSaw.push(version);
+    return { close: async () => ws.close() };
+  }
   return {
     /** A server of its own, with its own folder for the computers it runs. */
     server(name) {
@@ -117,9 +152,9 @@ export async function servers(context) {
         browser: async () => {
           const port = await freePort();
           ports.push(port);
-          return { program: launcher, debugPort: port, cdpSocket: String(port) };
+          return { program: launcher, debugPort: port, cdpSocket: onSocket ? await socketFor(port) : String(port) };
         },
-        cdp: {
+        cdp: onSocket ? socketBridge() : {
           route: (port) => ({
             browserUrl: async () => (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl,
             close: () => {}
@@ -138,7 +173,7 @@ export async function servers(context) {
               observe: async (instruction) => ({ data: [{ selector: `xpath=//*[@aria-label=${JSON.stringify(instruction)}]` }] })
             })
           },
-          localBrowser: { connect: async () => ({ close: async () => {} }) },
+          localBrowser: { connect: onSocket ? connectAsStagehand : async () => ({ close: async () => {} }) },
           puppeteer
         })
       });
@@ -159,8 +194,16 @@ export async function servers(context) {
         resolve();
       });
     }),
-    folderOf: (name) => path.join(dir, name)
+    folderOf: (name) => path.join(dir, name),
+    stagehandSaw
   };
+}
+
+/** Mercbot's own bridge, on a server listening on a Unix socket (D-268). */
+function socketBridge() {
+  const bridge = createCdpBridge();
+  bridge.listening("/run/mercbot/mercbot.sock");
+  return bridge;
 }
 
 /**

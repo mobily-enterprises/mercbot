@@ -88,3 +88,23 @@ test("a move whose rclone can't start ends saying Mercbot couldn't start copying
   ]);
   assert.equal(ended.kind, "mercbot", "the home stays on its storage");
 });
+
+// D-268: a server on a Unix socket has no address its rclone could ask for a Google Drive's keys, so a Drive is refused
+// there in words, its mount and a move's alike, and no rclone starts; listening on the socket itself goes on.
+test("on a server listening on a Unix socket, a Google Drive is refused in words and no rclone starts", async (context) => {
+  const { mounts, said } = await withoutRclone(context);
+  mounts.listening("/run/mercbot/mercbot.sock");
+  const refusal = {
+    status: 503,
+    code: "files_storage_drive_on_socket",
+    message: "Google Drive storage can't be opened on this server: it listens on a Unix socket, and rclone asks it for Drive's keys over TCP."
+  };
+  const drive = { kind: "drive", folderId: "folder-1" };
+  for (const attempt of [mounts.folder("7", drive), mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: drive })]) {
+    await assert.rejects(attempt, (error) => {
+      assert.deepEqual({ status: error.status, code: error.code, message: error.message }, refusal);
+      return true;
+    });
+  }
+  assert.deepEqual(said(), [], "no rclone was started");
+});

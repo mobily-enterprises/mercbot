@@ -178,7 +178,13 @@ apps:
   any path but `/devtools/…`, a connection from another machine, and any request carrying proxy
   headers (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`; `@local/files/own-machine`, which a
   Google Drive mount's key route shares), so nothing that comes through the public proxy reaches a
-  browser. Stagehand's extension, which dials CDP from inside the sandbox
+  browser. On a server listening on a Unix socket (D-268), which has no port to come back in on,
+  each browser's address is a name no resolver answers, `ws://<key>.cdp.mercbot.invalid/devtools/…`,
+  which this process alone connects to the browser's own socket, nothing listening anywhere:
+  Stagehand's WebSocket (Node's own) through a process-wide undici dispatcher set the first time a
+  bridge is on a socket (every other request goes where it went before), with the Host Chrome takes,
+  an address; Puppeteer's as `ws+unix:<socket>:/devtools/…` (`puppeteerEndpoint`). Such a server
+  needs `MERCBOT_SERVER_URL`, where other servers reach it. Stagehand's extension, which dials CDP from inside the sandbox
   where the server's port can't be reached, gets Chrome's own address there (`extensionCdpUrl`). Its command line
   (`chromeArgs`) carries Stagehand's flags, which turn off most of Chrome's calls nobody asked for (background
   networking, component updates, sync, Translate), and Mercbot's own `NetworkTimeServiceQuerying` off, Chrome's clock
@@ -565,6 +571,7 @@ for Stagehand's AI.
 
 ## Proved by
 
+- `tests/server/cdpBridge.test.js`, `tests/server/cdpSocketChrome.test.js` (D-268: a browser on a socket-listening server)
 - `tests/server/signInChain.test.js`
 - `tests/server/onSite.test.js`
 - `tests/server/computerQueryCounts.integration.test.js`

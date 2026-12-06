@@ -18,11 +18,14 @@ export function fromThisMachine(socket, headers) {
 
 /**
  * Where this server's own connections reach it, `scheme://host:port`, from the address it listens at: 127.0.0.1 when
- * it listens on every interface.
+ * it listens on every interface. A server on a Unix socket (D-268), whose address is its path, has none: that throws.
  * @param {{ address?: string, port: number }} address
  * @param {"http" | "ws"} scheme
  */
 export function ownOrigin(address, scheme) {
+  if (typeof address?.port !== "number") {
+    throw new Error("This server listens on a Unix socket, not a TCP port, so its own connections can't reach it at an address.");
+  }
   const anyInterface = !address.address || address.address === "0.0.0.0" || address.address === "::";
   const host = anyInterface ? "127.0.0.1" : address.address;
   return `${scheme}://${host.includes(":") ? `[${host}]` : host}:${address.port}`;

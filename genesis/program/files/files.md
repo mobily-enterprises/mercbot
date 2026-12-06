@@ -218,7 +218,9 @@ files are kept.
   private, loopback or link-local one (400 `files_storage_webdav_private`) before it is reached; the copy's rclone
   resolves the name again when it connects, through a gateway of its own (`remoteMounts.js` `reach`): on loopback
   with a key, or, on a server listening on a Unix socket (D-268), a socket rclone dials in place of the storage
-  (`unix_socket`) that connects only to the storage's own host and port, so no TCP port is bound. It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
+  (`unix_socket`) that connects only to the storage's own host and port, so no TCP port is bound. A Google Drive
+  can't be opened there yet: its rclone asks this server for Drive's keys at a TCP address (`remoteMounts.js`
+  `driveUnreachable`, 503 `files_storage_drive_on_socket`). It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,
   choosing it is refused before its address is reached, and Settings → Files doesn't offer it; a home already on it
   keeps its files there, its bots using them, until it chooses another place, and Settings → Files shows it as its

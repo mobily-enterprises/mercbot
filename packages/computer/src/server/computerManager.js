@@ -4,6 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
+import { puppeteerEndpoint } from "./cdpBridge.js";
 import { actOnTabs, listTabs, liveBotTab, openInNewTab, readBotTab, toBotTab, wakeTabs, watchBotTab } from "./browserTabs.js";
 import { readApps, reopenApps } from "./openApps.js";
 import { createComputerFreezing } from "./computerFreezing.js";
@@ -293,7 +294,7 @@ export function createComputerManager({
       selfHeal: false,
       logging: { level: "off" }
     }), left(STEP_MS.stagehand), "Stagehand");
-    computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: cdpUrl, defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
+    computer.pptr = await within(puppeteer.connect({ browserWSEndpoint: puppeteerEndpoint(cdpUrl), defaultViewport: null }), left(STEP_MS.puppeteer), "Puppeteer");
     await within(wakeTabs(computer, saved, clock), left(STEP_MS.tabs), "its tabs");
     reopenApps(computer, apps, (argv) => openAgain(computer, argv));
     watchBotTab(computer, computer.page, changed);

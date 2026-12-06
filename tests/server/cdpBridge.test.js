@@ -8,7 +8,8 @@ import path from "node:path";
 import test from "node:test";
 import Fastify from "fastify";
 import WebSocket, { WebSocketServer } from "ws";
-import { createCdpBridge } from "../../packages/computer/src/server/cdpBridge.js";
+import { createCdpBridge, puppeteerEndpoint } from "../../packages/computer/src/server/cdpBridge.js";
+import { ownOrigin } from "../../packages/files/src/server/ownMachine.js";
 import { serveComputers } from "../../packages/computer/src/server/ComputerFeature.js";
 import { within } from "../support/within.mjs";
 
@@ -17,6 +18,7 @@ import { within } from "../support/within.mjs";
 /** A stand-in for Chrome's remote control on a Unix socket: /json/version and an echoing WebSocket. */
 async function fakeBrowser(socketPath) {
   const upgrades = [];
+  const hosts = [];
   const wss = new WebSocketServer({ noServer: true });
   const server = http.createServer((request, response) => {
     if (request.url !== "/json/version") return response.writeHead(404).end();
@@ -25,6 +27,7 @@ async function fakeBrowser(socketPath) {
   });
   server.on("upgrade", (request, socket, head) => {
     upgrades.push(request.url);
+    hosts.push(request.headers.host);
     wss.handleUpgrade(request, socket, head, (ws) => ws.on("message", (data) => ws.send(`echo ${data}`)));
   });
   // A listen that fails (a path past the 107 bytes a socket's may have) rejects here; with no "error" listener it
@@ -35,6 +38,7 @@ async function fakeBrowser(socketPath) {
   });
   return {
     upgrades,
+    hosts,
     close: () => new Promise((resolve) => {
       for (const client of wss.clients) client.terminate();
       server.close(resolve);
@@ -224,4 +228,50 @@ test("listening on every interface reaches the server through 127.0.0.1", async 
   assert.match(await bridge.route(socketPath).browserUrl(), /^ws:\/\/127\.0\.0\.1:3000\/api\/computer-cdp\//u);
   bridge.listening({ address: "::1", port: 3000 });
   assert.match(await bridge.route(socketPath).browserUrl(), /^ws:\/\/\[::1\]:3000\//u);
+});
+
+// D-268: on a server listening on a Unix socket there's no TCP port to come back in on. Stagehand opens the browser's
+// address with Node's own WebSocket, Puppeteer with the ws package (puppeteerEndpoint): both reach the browser's socket.
+test("on a server listening on a Unix socket, Stagehand's and Puppeteer's WebSockets reach the browser's socket, its Host an address", async (context) => {
+  const { socketPath, browser, remove } = await browserInFolder();
+  context.after(remove);
+  const bridge = createCdpBridge();
+  bridge.listening("/run/mercbot/mercbot.sock");
+  const route = bridge.route(socketPath);
+  const url = await route.browserUrl();
+  assert.match(url, /^ws:\/\/[0-9a-f]{64}\.cdp\.mercbot\.invalid\/devtools\/browser\/abc$/u);
+
+  // As Stagehand opens it: Node's own WebSocket.
+  const own = new globalThis.WebSocket(url);
+  const ownAnswer = await new Promise((resolve, reject) => {
+    own.onopen = () => own.send("hello");
+    own.onmessage = (event) => resolve(String(event.data));
+    own.onerror = () => reject(new Error("Node's WebSocket didn't connect."));
+  });
+  own.close();
+  assert.equal(ownAnswer, "echo hello");
+
+  // As Puppeteer opens it: the ws package, at its endpoint.
+  const endpoint = puppeteerEndpoint(url);
+  assert.equal(endpoint, `ws+unix:${socketPath}:/devtools/browser/abc`);
+  const { ws, status } = await open(endpoint);
+  assert.equal(status, 101);
+  const answer = new Promise((resolve) => ws.once("message", (data) => resolve(String(data))));
+  ws.send("again");
+  assert.equal(await answer, "echo again");
+  ws.close();
+
+  assert.deepEqual(browser.upgrades, ["/devtools/browser/abc", "/devtools/browser/abc"]);
+  assert.equal(browser.hosts[0], "127.0.0.1", "Chrome takes a Host that is an address, never a name");
+  // Any other address is left as it is, and a closed route reaches nothing.
+  assert.equal(puppeteerEndpoint("ws://127.0.0.1:9222/devtools/browser/abc"), "ws://127.0.0.1:9222/devtools/browser/abc");
+  route.close();
+  assert.equal(puppeteerEndpoint(url), url);
+});
+
+test("a server on a Unix socket has no TCP address of its own, and saying so beats building one", () => {
+  assert.throws(() => ownOrigin("/run/mercbot/mercbot.sock", "ws"), {
+    message: "This server listens on a Unix socket, not a TCP port, so its own connections can't reach it at an address."
+  });
+  assert.equal(ownOrigin({ address: "0.0.0.0", port: 3001 }, "http"), "http://127.0.0.1:3001");
 });

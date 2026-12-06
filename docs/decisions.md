@@ -10016,6 +10016,13 @@ socket. It amends D-65 and D-81, which say so.*
   redirect to another host reaches nothing. Unset, rclone keeps the loopback proxy with its key.
 - Nothing else on the host binds a TCP port: bots' computers already listen on none but their own (D-68), and the
   forwarder inside a sandbox binds in gVisor's own network, not the host's.
+- *Amended 2026-12-06, a defect found on Staging:* a bot's browser didn't start on such a server ("TypeError: Invalid
+  URL"): the browser bridge built `ws://127.0.0.1:undefined` from the socket's path. There Stagehand and Puppeteer now
+  reach each browser's own socket from this process, nothing listening (`cdpBridge.js`: Stagehand's Node WebSocket
+  through a process-wide undici dispatcher for `<key>.cdp.mercbot.invalid`, Puppeteer's ws as `ws+unix:`), and the
+  server needs `MERCBOT_SERVER_URL`, where other servers reach it. `ownOrigin` refuses a path in words. **A Google
+  Drive can't be opened there yet:** its rclone asks this server for Drive's keys at a TCP address, and rclone dials
+  none on a socket, so a Drive mount or move is refused, 503 `files_storage_drive_on_socket`, saying why.
 - Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
   returns); such a server sets `APP_PUBLIC_URL`, as a staging or production one does.
 
