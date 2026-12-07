@@ -107,9 +107,12 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   downloading or checking anything; only a missing or changed one is installed, and the store's
   other versions of it are removed (a release's own links keep the files it runs). An install
   counts only once its marker (`.done`, or the toolbox's stamp) is written, last; one cut short is
-  redone. The store is `MERCBOT_TOOLS_STORE`: `.tools/store` by default, and the home's
-  `$HOME/.cache/mercbot-tools` through `npm run deploy:prepare`, which on Vibe64 is the app
-  account's own home, kept across releases. One install runs at a time per store (`flock`).
+  redone. The store is `MERCBOT_TOOLS_STORE` when set (the home's `$HOME/.cache/mercbot-tools`
+  through `npm run deploy:prepare`, which on Vibe64 is the app account's own home, kept across
+  releases); else a Vibe64 Workspace setup step's `$VIBE64_SETUP_CACHE_DIR/tools/mercbot-tools`,
+  which Staging's releases and the project's sessions share, so there other versions stay and each
+  toolbox stamp has its own folder (`tools_toolbox_dir`); else `.tools/store`. One install runs at a
+  time per store (`flock`).
 - **Hosting script (D-68):** `HOSTING_SCRIPT` names it, relative to Mercbot's folder (default
   `scripts/hosting/vibe64.sh`); it is the only host-specific part: `host_check` (the host lets
   Mercbot make its own namespaces; nothing asks for FUSE since D-91), `host_display_programs` (finds `Xvfb`

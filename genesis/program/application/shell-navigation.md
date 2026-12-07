@@ -94,8 +94,8 @@ render across compact, medium, and expanded layouts.
   `swipeOpens`, D-207); choosing a chat closes it, and so does a swipe past a third of its width or a quick flick
   (`drawerSwipe.js`); anything less springs back.
 - Chat details, or a member's card, cover the chat.
-- Settings and Connect apps fill the screen. Settings shows one section with **All settings**
-  to the list; Connect apps shows one column of apps.
+- Settings and Connect apps fill the screen. Settings shows its list of sections (All settings, under a bar with
+  Close settings first) or one section with **All settings** back to the list; Connect apps shows one column of apps.
 - From 600 px up, the desktop layout applies (rail below 704 px). Crossing 600 px keeps the chat list mounted
   (`MercbotDrawer.vue` holds it in one element either way), so what it has open, such as New home and what was typed
   in it, stays open.
@@ -391,7 +391,13 @@ bot and Builder and its common knowledge are the home's, not a bot's (D-119), so
 card links there: its Details shows a "Main bot" or "Builder" chip when it is one and, for the home's owners and
 admins, "Change in Settings →" (or "Main bot and Builder in Settings →"); under its Rooms memory, "<Bot> also knows
 the home's common knowledge (N) →". Each opens Settings at its section (`open-settings`, the `openSettings` command
-with `section`, `useSidebarCommands.js`). A main bot chosen there reads the home's bots again (`bots-changed`), so the
+with `section`, `useSidebarCommands.js`). Opened without a section (the account menu's Settings, Ctrl+,, a bare
+`?settings` or one naming no section it has), Settings lands on All settings, its list of sections with none chosen
+(`useShellDialogs.js`, section `""`, the address `?settings`): on a phone the list alone under a bar with Close
+settings; on a computer the list beside a pane titled All settings that says to choose a section, Material 3's
+list-detail with nothing chosen, so both widths land on the same list. Escape, Close settings or a click outside close
+it from any screen (`settingsLanding.vitest.js`, `settingsAddress.vitest.js`, `tests/e2e/settings-landing.spec.ts`).
+A main bot chosen there reads the home's bots again (`bots-changed`), so the
 sidebar's order and each card's chip follow at once. A bot's Files tab lists this chat's folder and the bot's own; the home's
 folder is a "Home files →" link to the Files page, and Move to… still offers it.
 - **Apps kept open** (D-185, D-202). The home's open apps on this device (`useOpenApps.js`, localStorage
@@ -446,6 +452,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/e2e/app-exit.spec.ts`
 - `tests/e2e/startup.spec.ts`
 - `tests/client/commonKnowledgeSettings.vitest.js`
+- `tests/client/settingsLanding.vitest.js`
+- `tests/client/settingsAddress.vitest.js`
+- `tests/e2e/settings-landing.spec.ts`
 - `tests/e2e/instructions.spec.ts`
 - `tests/client/chatList.vitest.js`
 - `tests/client/chatEventsStream.vitest.js`

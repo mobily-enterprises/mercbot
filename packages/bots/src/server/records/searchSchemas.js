@@ -208,6 +208,15 @@ export const BOT_SEARCH = Object.freeze({
   homeTemplateIds: idList("homeTemplateId"),
   // The bots following some of Mercbot's templates (D-105): a team leaves out the ones the home has.
   libraryTemplates: Object.freeze({ type: "array", actualField: "libraryTemplate", filterOperator: "in", items: { type: "string" } }),
+  // The bots following none of these of Mercbot's templates (or none at all): the welcome chat leaves out the bots the
+  // starter apps come with (D-277).
+  notLibraryTemplates: Object.freeze({
+    type: "array",
+    items: { type: "string" },
+    applyFilter(query, slugs, { column }) {
+      query.where((either) => either.whereNull(column("libraryTemplate")).orWhereNotIn(column("libraryTemplate"), slugs.map(String)));
+    }
+  }),
   // The home's main bot: the one that is replaced when another becomes it.
   isMain: Object.freeze({ type: "boolean", actualField: "isMain" }),
   // Archived bots (D-108), or those that aren't: an archive or unarchive writes only a bot that isn't one yet.

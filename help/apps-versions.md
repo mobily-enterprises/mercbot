@@ -71,6 +71,8 @@ Above the trail you can narrow it by:
 - **Who**: a particular person or bot
 - **From** and **To** dates
 
+On a phone, press **Filters** to choose them, then **Apply**; the button shows how many filters are on, and **Clear** takes them all off.
+
 Filters work together, so you can ask, for example, "what did the Sales bot change in Deals last week?" The trail shows recent entries first; press **Show older** at the bottom to go further back.
 
 ### One app's activity

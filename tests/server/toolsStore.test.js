@@ -21,7 +21,7 @@ function withPlace(run) {
 
 // One install run, as scripts/install-tools.sh makes it: the release's .tools, the shared store and
 // a demo tool whose installer counts its runs and writes VERSION into bin/demo (and bin/extra,
-// unless NO_EXTRA is set), failing halfway when HALFWAY is set.
+// unless NO_EXTRA is set) and a program, bin/run, that says it, failing halfway when HALFWAY is set.
 function install(place, { release = "release-1", version = "1", env = {} } = {}) {
   const script = `
     set -euo pipefail
@@ -34,8 +34,10 @@ function install(place, { release = "release-1", version = "1", env = {} } = {})
       if [ -n "\${HALFWAY:-}" ]; then exit 1; fi
       echo "demo ${version}" > "$1/bin/demo"
       if [ -z "\${NO_EXTRA:-}" ]; then echo extra > "$1/bin/extra"; fi
+      printf '#!/bin/sh\\necho "demo ${version} runs"\\n' > "$1/bin/run"
+      chmod +x "$1/bin/run"
     }
-    tools_install demo "${version}" install_demo bin/demo bin/extra`;
+    tools_install demo "${version}" install_demo bin/demo bin/extra bin/run`;
   const result = spawnSync("bash", ["-c", script], {
     cwd: ROOT,
     encoding: "utf8",
@@ -88,14 +90,93 @@ test("a published Mercbot's Prepare keeps the store in its home's cache, which o
   for (const file of ["scripts/install-tools.sh", "scripts/build-toolbox.sh"]) {
     assert.ok(lines(file).includes('. "$ROOT/scripts/tools-store.sh"'), file);
   }
-  assert.ok(lines("scripts/tools-store.sh").includes('STORE="${MERCBOT_TOOLS_STORE:-$TOOLS/store}"'));
 });
+
+// Where the store is: MERCBOT_TOOLS_STORE when it's set, else the setup cache Vibe64 gives every Workspace setup step
+// (VIBE64_SETUP_CACHE_DIR, sessions and Staging), which outlives a Staging release's fresh source folder, else .tools/store.
+function storeOf(place, env) {
+  return spawnSync("bash", ["-c", 'TOOLS="$PLACE/release-1/.tools"; . scripts/tools-store.sh; printf %s "$STORE"'], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, PLACE: place, MERCBOT_TOOLS_STORE: "", VIBE64_SETUP_CACHE_DIR: "", ...env }
+  }).stdout;
+}
+
+test("with only Vibe64's setup cache set, the store is the cache's tools/mercbot-tools folder", () => withPlace((place) => {
+  assert.equal(storeOf(place, { VIBE64_SETUP_CACHE_DIR: path.join(place, "cache") }), path.join(place, "cache/tools/mercbot-tools"));
+}));
+
+test("MERCBOT_TOOLS_STORE wins over Vibe64's setup cache", () => withPlace((place) => {
+  assert.equal(storeOf(place, { MERCBOT_TOOLS_STORE: path.join(place, "store"), VIBE64_SETUP_CACHE_DIR: path.join(place, "cache") }), path.join(place, "store"));
+}));
+
+test("with neither MERCBOT_TOOLS_STORE nor Vibe64's setup cache set, the store is .tools/store", () => withPlace((place) => {
+  assert.equal(storeOf(place, {}), path.join(place, "release-1/.tools/store"));
+}));
+
+// An install whose store is the setup cache, as a Staging release's Prepare or a session's setup makes it.
+const inCache = (place) => ({ MERCBOT_TOOLS_STORE: "", VIBE64_SETUP_CACHE_DIR: path.join(place, "cache") });
+const CACHE_STORE = "cache/tools/mercbot-tools";
+
+test("in the setup cache, a new release's install reuses the store's tool without running its installer again", () => withPlace((place) => {
+  assert.equal(install(place, { env: inCache(place) }).status, 0);
+  assert.equal(install(place, { release: "release-2", env: inCache(place) }).status, 0);
+  assert.equal(runs(place), 1, "installed once");
+  assert.equal(statSync(path.join(place, "release-2/.tools/bin/demo")).ino, statSync(path.join(place, CACHE_STORE, "demo/1/bin/demo")).ino);
+}));
+
+// The setup cache is shared by Staging's releases and by the project's sessions, whose branches may pin different
+// versions: removing the others there would make each install the other's version again, so the cache keeps them (Vibe64
+// bounds it and empties it whole).
+test("in the setup cache, installing another version keeps the one already there, and going back to it installs nothing", () => withPlace((place) => {
+  assert.equal(install(place, { env: inCache(place) }).status, 0);
+  assert.equal(install(place, { release: "release-2", version: "2", env: inCache(place) }).status, 0);
+  assert.ok(existsSync(path.join(place, CACHE_STORE, "demo/1/.done")), "version 1 is still in the store");
+  assert.equal(install(place, { release: "release-3", env: inCache(place) }).status, 0);
+  assert.equal(runs(place), 2, "version 1 wasn't installed again");
+  assert.equal(read(place, "release-3/.tools/bin/demo"), "demo 1\n");
+  assert.equal(read(place, "release-2/.tools/bin/demo"), "demo 2\n");
+}));
+
+test("a release's .tools still runs its tool once the setup cache is emptied", () => withPlace((place) => {
+  assert.equal(install(place, { env: inCache(place) }).status, 0);
+  rmSync(path.join(place, "cache"), { recursive: true });
+  assert.equal(spawnSync(path.join(place, "release-1/.tools/bin/run"), { encoding: "utf8" }).stdout, "demo 1 runs\n");
+}));
+
+// The toolbox's folder for a stamp (build-toolbox.sh): one per store, replaced by a new build, except in the shared setup
+// cache, where each stamp keeps its own, as each tool's version does.
+function toolboxDir(place, env, stamp) {
+  return spawnSync("bash", ["-c", 'TOOLS="$PLACE/release-1/.tools"; . scripts/tools-store.sh; tools_toolbox_dir "$1"', "bash", stamp], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, PLACE: place, MERCBOT_TOOLS_STORE: "", VIBE64_SETUP_CACHE_DIR: "", ...env }
+  }).stdout.trim();
+}
+
+test("build-toolbox.sh builds the toolbox in the folder the store gives its stamp", () => {
+  const lines = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8").split("\n");
+  assert.ok(lines.findIndex((line) => line === 'BOX="$(tools_toolbox_dir "$STAMP")"') > lines.findIndex((line) => line.startsWith("STAMP=")));
+});
+
+test("outside the setup cache, every stamp's toolbox is the store's one toolbox folder", () => withPlace((place) => {
+  const env = { MERCBOT_TOOLS_STORE: path.join(place, "store") };
+  assert.equal(toolboxDir(place, env, "base r6 aaaa"), path.join(place, "store/toolbox"));
+  assert.equal(toolboxDir(place, env, "base r7 bbbb"), path.join(place, "store/toolbox"));
+}));
+
+test("in the setup cache, each stamp's toolbox has a folder of its own", () => withPlace((place) => {
+  const env = inCache(place);
+  const stampHash = (stamp) => spawnSync("bash", ["-c", 'printf %s "$1" | sha256sum | cut -c1-16', "bash", stamp], { encoding: "utf8" }).stdout.trim();
+  assert.equal(toolboxDir(place, env, "base r6 aaaa"), path.join(place, CACHE_STORE, "toolbox", stampHash("base r6 aaaa")));
+  assert.equal(toolboxDir(place, env, "base r7 bbbb"), path.join(place, CACHE_STORE, "toolbox", stampHash("base r7 bbbb")));
+}));
 
 // The toolbox runs its own programs from the store, which a file system mounted noexec refuses (a home folder often is),
 // so build-toolbox.sh keeps it in .tools' own store then. The store may not exist yet on a fresh machine, so the check
 // asks the nearest folder that does; findmnt, which fails for a missing path, is stood in for here: every existing
 // path is on a noexec file system.
-test("a store on a noexec file system is seen as one, even before its folder exists", () => withPlace((place) => {
+function noexecHome(place) {
   const bin = path.join(place, "bin");
   const home = path.join(place, "home");
   mkdirSync(bin);
@@ -106,6 +187,11 @@ target="\${@: -1}"
 [ -e "$target" ] || { echo "findmnt: nonexistent path" >&2; exit 1; }
 case "$target" in "${home}"*) echo rw,nosuid,nodev,noexec,relatime ;; *) echo rw,relatime ;; esac
 `, { mode: 0o755 });
+  return { bin, home };
+}
+
+test("a store on a noexec file system is seen as one, even before its folder exists", () => withPlace((place) => {
+  const { bin, home } = noexecHome(place);
   const allowed = (dir) => spawnSync("bash", ["-c", `TOOLS="${place}/.tools"; . scripts/tools-store.sh; tools_exec_allowed "${dir}" && echo yes || echo no`], {
     cwd: ROOT,
     encoding: "utf8",
@@ -114,6 +200,12 @@ case "$target" in "${home}"*) echo rw,nosuid,nodev,noexec,relatime ;; *) echo rw
   assert.equal(allowed(path.join(place, "store")), "yes");
   assert.equal(allowed(home), "no");
   assert.equal(allowed(path.join(home, ".cache", "mercbot-tools")), "no", "a store not made yet, on the home's file system");
+}));
+
+test("with the setup cache on a noexec file system, the toolbox is built in .tools' own store", () => withPlace((place) => {
+  const { bin, home } = noexecHome(place);
+  const env = { PATH: `${bin}:${process.env.PATH}`, VIBE64_SETUP_CACHE_DIR: path.join(home, "cache") };
+  assert.equal(toolboxDir(place, env, "base r6 aaaa"), path.join(place, "release-1/.tools/store/toolbox"));
 }));
 
 // The toolbox's stamp (scripts/build-toolbox.sh) says which package list a store's toolbox was built from. en_US.UTF-8

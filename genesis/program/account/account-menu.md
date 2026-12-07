@@ -57,6 +57,8 @@ D-76, docs/architecture.md §3.8).
 - `src/components/mercbot/useShellDialogs.js`
 - `src/components/mercbot/accountApi.js`
 - `src/components/mercbot/MercbotAccountMenu.vue`
+- `src/components/mercbot/MercbotSpendingBox.vue`
+- `src/components/mercbot/MercbotInlineSubmenu.vue`
 - `src/components/mercbot/MercbotAboutDialog.vue`
 - `src/components/help/HelpCentre.vue`
 - `src/components/help/helpGroups.js`
@@ -339,10 +341,15 @@ account feature's `recordError` is the `record` of `mercbot.provider-failures` w
 capability, `AiFailures` in `types.js`), and otherwise `logAiFailure`: one line in the server log, such as "The images
 AI's provider gemini failed with 500: Internal error". Mercbot keeps no table of them.
 
-The first account-menu line is **Spending**, with this month's figure; its hover panel adds the month, whose figure it
-is ("Everyone in this home" or "Your bots' work for you") or, in its place, the summary's `note` (shown as needing
-attention when `attention` says so), an item named by the summary's `action` when there is one, and See spending; both
-items open Settings → Spending (D-73). When the month's spending can't be read, the line says "Spending couldn't be
+The first account-menu line is **Spending**, with this month's figure; its box (`MercbotSpendingBox.vue`) adds the
+month, whose figure it is ("Everyone in this home" or "Your bots' work for you") or, in its place, the summary's `note`
+(shown as needing attention when `attention` says so), an item named by the summary's `action` when there is one, and
+See spending; both items open Settings → Spending (D-73). On a computer the box opens beside the line under the
+pointer. On a phone (under 600px, `usePhone.js`), which has no pointer to hover with, it sits in the menu under the line,
+in the same words; the menu is then as wide as the phone less 16px each side, its own items and the box's 48px tall
+and its words 14px. Help and support's items likewise open beside their line under the pointer on a computer, and on a
+phone under it, in the menu, each tap of the line (or Enter on it) opening or closing them while the menu stays open,
+each item 48px tall; there the arrow keys move among its items and the left arrow closes them, back on the line (`MercbotInlineSubmenu.vue`). When the month's spending can't be read, the line says "Spending couldn't be
 read just now. Open this menu again to retry." instead of checking forever, and opening the menu asks again. Above the composer the shell shows the parts a copy built on
 Mercbot adds there (`extensions.js` `shellParts` whose `place` is `notice`): each gets `pulse`, the open chat's
 message count, and may emit `open-settings` with a section's `value` to open it. Mercbot adds none. The shell opens a
@@ -570,3 +577,5 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/client/settingsSections.vitest.js`
 - `tests/e2e/settings-sections.spec.ts`
 - `tests/server/pausedHome.integration.test.js`
+- `tests/client/accountMenuSpending.vitest.js`, `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`
+- `tests/e2e/account-menu-spending.spec.ts`

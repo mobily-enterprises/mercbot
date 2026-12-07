@@ -5,6 +5,7 @@ import { PLAN_LIMITS } from "./botPlans.js";
 import { GENERAL, LIBRARY, forNewBots } from "./templates.js";
 import { teamById } from "./teams.js";
 import { createCallerReaders } from "./records/recordRows.js";
+import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
 
 /**
  * Teams (D-105): the first step towards a home that comes with help. A team is a few of Mercbot's templates for one
@@ -65,9 +66,9 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
    * meanwhile, so a library template its bots follow, read then, is never added twice (`skipped`); 409 when every one
    * is there already. None starts any AI work; each greets with its template's greeting when someone first opens a
    * chat with it. Answers the Team list after, the new bots' ids (`added`) and the welcome chat that introduces them
-   * (`chatId`).
+   * (`chatId`), none when `announce` is false.
    */
-  async function make(entries, options) {
+  async function make(entries, options, { announce = true } = {}) {
     // A new template's tag lost to a race runs the whole transaction again.
     const done = await retryLostInsertRace(options, () => chats.withTransaction(options, async (txOptions) => {
       await bots.lockHome(txOptions);
@@ -82,7 +83,7 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
         starts.push({ ...look, start: await templates.startOn({ choice, botName: look.name, firstName: "" }, txOptions) });
       }
       const made = await botList.makeBots(starts, txOptions);
-      const chatId = await onboarding.introduce(made, txOptions);
+      const chatId = announce ? await onboarding.introduce(made, txOptions) : null;
       const library = starts.map((entry) => entry.start.columns.library_template);
       return { made, chatId, skipped: slugs.filter((slug) => followed.has(slug)), library };
     }));
@@ -174,7 +175,10 @@ export function createBotTeams({ records, botList, templates, onboarding, notice
     const [had] = await newBots.onTemplate(template.slug, options);
     if (had) return had;
     // One made at the same moment by someone else: make refuses it (409), and that one is the app's.
-    const done = await make([{ choice: { library: template.slug }, look: lookOf(template) }], options).catch((error) => {
+    // A starter app's (D-277: Planner, the sample Calendar's) isn't announced in the welcome chat: the apps tour
+    // introduces it.
+    const announce = !STARTER_APP_BOTS.includes(template.slug);
+    const done = await make([{ choice: { library: template.slug }, look: lookOf(template) }], options, { announce }).catch((error) => {
       if (error?.code !== "bots_team_all_in_home") throw error;
       return null;
     });

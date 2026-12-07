@@ -392,10 +392,11 @@ test("scripts: a formula function, data worked out by a script, a button and a r
   await expect(promote.getByText("Off", { exact: true })).toHaveCount(0);
   await keepShot(page, testInfo.outputPath("logic-tab.png"));
 
-  // The Scripts tab: every script of the home, grouped by app, each with its key, its kind and its last run (D-202), and
-  // the addresses scripts may call.
+  // The Scripts tab: every script of the home, grouped by app, each app opened to list its scripts, each with its key, its
+  // kind and its last run (D-202), and the addresses scripts may call.
   await page.goto(`${HOME}/apps?tab=scripts`);
-  const promoteRow = page.getByRole("main").getByRole("region", { name: "Leads" }).getByRole("listitem").filter({ hasText: "Marks a lead as won" });
+  await page.getByRole("button", { name: "Leads 4 scripts" }).click();
+  const promoteRow = page.getByRole("main").getByRole("list", { name: "Scripts of Leads" }).getByRole("listitem").filter({ hasText: "Marks a lead as won" });
   await expect(promoteRow.getByRole("code")).toHaveText("promote");
   // What it does, its key, its kind and its last run's result, then how long ago that was.
   await expect(promoteRow).toHaveText(/^Marks a lead as won\s*promote\s*Button\s*OK · /u);

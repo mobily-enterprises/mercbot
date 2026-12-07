@@ -85,9 +85,30 @@ export function createMakerRepository({ bots, conversations, chatPeople }) {
     return Boolean(row);
   }
 
+  /**
+   * Whether a person's welcome is over, in any home the call's options reach: their welcome chat there (their direct
+   * chat with its main bot) has said all its script says, its step null (ended, or a greeting all along) or only the
+   * Gmail nudge left (`await-nudge`). The apps tour waits for it (D-278).
+   * @param {string} userId
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<boolean>}
+   */
+  // Knex: report - one of a person's direct chats with a main bot, its welcome over, in any home (ux_conversations_direct)
+  async function welcomeOver(userId, options) {
+    const mains = await bots.joinSource({ alias: "m" }, passedOn(options));
+    const { query } = await conversations.scopedQuery({ alias: "c" }, passedOn(options));
+    const row = await query
+      .where(chat("directUserId"), String(userId))
+      .where((step) => step.whereNull(chat("onboardingStep")).orWhere(chat("onboardingStep"), "await-nudge"))
+      .whereExists(mains.query.select(1).whereColumn(mains.column("id"), chat("directBotId")).where(mains.column("isMain"), true))
+      .first({ id: chat("id") });
+    return Boolean(row);
+  }
+
   return Object.freeze({
     botsMadeBy,
     chatsOf,
-    metMainBotElsewhere
+    metMainBotElsewhere,
+    welcomeOver
   });
 }

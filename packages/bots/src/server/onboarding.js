@@ -14,6 +14,7 @@ import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
 import { MAIN_BOT } from "./mainBot.js";
 import { DEFAULT_TONE, TONES, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
+import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
 
 export const DEFAULT_BOT_NAME = MAIN_BOT.name;
 const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
@@ -314,7 +315,10 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   }
 
   /** Whether the welcome chat should still ask what the home is for: while it has no bot but its main one. */
-  const offersBots = async (bot, options) => Boolean(bot.is_main) && !(await newBots.anyBesidesMain(options));
+  // The bots the starter apps come with (D-277: Planner, the sample Calendar's) are their apps', not the person's: they
+  // don't count.
+  const offersBots = async (bot, options) =>
+    Boolean(bot.is_main) && !(await newBots.anyBesidesMain(options, { besides: STARTER_APP_BOTS }));
   /** Whether it should still ask if anyone else will use the home: of an owner or admin, while it has no everyone chat. */
   const asksPeople = async (bot, options) => Boolean(bot.is_main) && managesHome(options?.context) && !(await store.everyoneChat(options));
   /** Whether it should ask the home's tone (D-276): of an owner, in the main bot's setup. */

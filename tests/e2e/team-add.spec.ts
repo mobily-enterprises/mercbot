@@ -4,8 +4,9 @@ import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, keep
 // Add bots' A ready-made set (D-105, D-109) as a person meets it, on the Test Preview target, in a home of the test's
 // own. Bots' + (Add bots) opens on its two ways to choose; A ready-made set lists the sets under For home and life and
 // For work; Small shop shows its five bots, all ticked, and adds the three left ticked to the home, in the set's order,
-// listed in the sidebar's Bots (all shown, with no chat yet). They make no chats of their own (D-112): the welcome
-// chat introduces them, and a [Message] there opens a bot's direct chat. Opened again, Small shop says which three are
+// listed in the sidebar's Bots beside Planner, the bot of the home's Calendar (D-277) (all shown, with no chat yet). They
+// make no chats of their own (D-112): the welcome chat introduces them, not Planner, and a [Message] there opens a bot's
+// direct chat. Opened again, Small shop says which three are
 // already in this home and adds only the other two. Screenshots
 // light, dark and phone. The test deletes the home it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/team-add.spec.ts
@@ -83,7 +84,7 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(page.getByText(addedNote(shopBody))).toBeVisible();
     // No chat with them yet, and still shown: a section of seven or fewer shows every entry, with no "N more" (4c94837).
     await expect(shell.section(page, "Bots").getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
-    await expect(await botNames(page), "Mercbot, then the three by name").toHaveText(["Mercbot", "Chorus", "Docket", "Restock"]);
+    await expect(await botNames(page), "Mercbot, then the three and Calendar's Planner by name").toHaveText(["Mercbot", "Chorus", "Docket", "Planner", "Restock"]);
     await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
     const chatsNow = async () => (await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id));
     expect(await chatsNow(), "they make no chats: only the welcome chat").toEqual([String(welcome.id)]);
@@ -117,12 +118,12 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     const restBody = await (await rest).json();
     expect([restBody.added.length, restBody.skipped]).toEqual([2, []]);
     await expect(page.getByText(addedNote(restBody))).toBeVisible();
-    await expect(await botNames(page)).toHaveCount(6);
-    for (const botName of SHOP) await expect((await botNames(page)).filter({ hasText: new RegExp(`^${botName}$`, "u") })).toHaveCount(1);
+    await expect(await botNames(page), "Mercbot, Planner and the set's five").toHaveCount(7);
+    for (const botName of [...SHOP, "Planner"]) await expect((await botNames(page)).filter({ hasText: new RegExp(`^${botName}$`, "u") })).toHaveCount(1);
 
     const kept = await knex("bots").where({ workspace_id: homeId, is_main: false }).select("id", "library_template");
-    expect(kept).toHaveLength(5);
-    expect(new Set(kept.map((row) => row.library_template)).size, "never two bots on one template").toBe(5);
+    expect(kept.map((row) => row.library_template).sort(), "the set's five and Calendar's Planner, never two bots on one template")
+      .toEqual(["customer-follow-up", "planner", "receipts-and-invoices", "review-replies", "shop-stock-keeper", "social-post-calendar"]);
     const directs = await knex("conversations").whereIn("direct_bot_id", kept.map((row) => row.id)).count("* as n").first();
     expect(Number(directs?.n), "a direct chat only for the bot someone messaged").toBe(1);
   } finally {

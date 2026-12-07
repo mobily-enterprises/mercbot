@@ -612,7 +612,19 @@ export async function newHome(page: Page, name: string) {
   return { slug, path: `/w/${slug}` };
 }
 
-/** A home of the test's own, made as New home makes it, with Ben Rossi a member and the owner's bot Chef. */
+/**
+ * The home's list of apps read once, as a page's first open reads it, so what that read makes is there before any page
+ * opens and no bot comes in while a spec watches the page: Calendar and Calendar's bot Planner (D-277), and the home's
+ * main bot when it has none (D-169). A home made for a spec calls it once its own bots are in.
+ */
+export async function homeOpened(page: Page, path: string) {
+  await (await homeApi(page, path)).get("/apps");
+}
+
+/**
+ * A home of the test's own, made as New home makes it, with Ben Rossi a member, the owner's bot Chef, and what its first
+ * open makes (homeOpened): its main bot Mercbot, and Calendar with Planner.
+ */
 export async function homeWithBen(page: Page, knex: Knex) {
   const stamp = Date.now().toString(36);
   const { slug } = await newHome(page, `Hilltop ${stamp}`);
@@ -625,6 +637,7 @@ export async function homeWithBen(page: Page, knex: Knex) {
   const benId = String(ben.id);
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: benId, role_sid: "member", status: "active" });
   const chef = String((await knex("bots").insert({ made_by: owner, workspace_id: homeId, name: "Chef", color: "#E65100", library_template: "general" }).returning("id"))[0].id);
+  await homeOpened(page, `/w/${slug}`);
   const remove = async () => {
     // Away from the home first, so the page reads nothing of it while it goes; a test that timed out has no page left.
     if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);

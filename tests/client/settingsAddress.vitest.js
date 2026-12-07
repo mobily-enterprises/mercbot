@@ -2,7 +2,7 @@ import { effectScope, nextTick, reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { useShellDialogs } from "../../src/components/mercbot/useShellDialogs.js";
 
-// Settings has an address: ?settings=<section> opens that section (a link in an email, back from another site, a
+// Settings has an address: ?settings=<section> opens that section, and a bare ?settings its list of sections, All settings (a link in an email, back from another site, a
 // reload), and stays in the address while Settings is open, so a reload or a shared link comes back to the same
 // section; choosing another section names it in place, and closing Settings takes it out. The route and router are
 // stand-ins recording each call.
@@ -65,10 +65,53 @@ describe("Settings' address", () => {
     shell.stop();
   });
 
-  it("opens General for a section it doesn't know, and names General", async () => {
+  it("opens All settings for a section it doesn't know, and names no section", async () => {
     const shell = shellAt({ settings: "nowhere" });
     await nextTick();
-    expect([shell.dialogs.settingsSection.value, shell.route.query]).toEqual(["general", { settings: "general" }]);
+    expect([shell.dialogs.settingsOpen.value, shell.dialogs.settingsSection.value, shell.route.query]).toEqual([true, "", { settings: null }]);
+    shell.stop();
+  });
+
+  // All settings, the list of sections, is where Settings lands when nothing names a section (the owner, 7 Dec).
+  it("opens All settings from an address naming no section (?settings), and keeps it there", async () => {
+    const shell = shellAt({ chat: "4", settings: null });
+    await nextTick();
+    expect([shell.dialogs.settingsOpen.value, shell.dialogs.settingsSection.value, shell.route.query]).toEqual([true, "", { chat: "4", settings: null }]);
+    shell.stop();
+  });
+
+  it("opens All settings from an address with an empty section (?settings=), and names no section", async () => {
+    const shell = shellAt({ settings: "" });
+    await nextTick();
+    expect([shell.dialogs.settingsOpen.value, shell.dialogs.settingsSection.value, shell.route.query]).toEqual([true, "", { settings: null }]);
+    shell.stop();
+  });
+
+  it("opens All settings when the app opens Settings without a section, naming no section in the address", async () => {
+    const shell = shellAt({ chat: "4" });
+    shell.dialogs.openSettings();
+    await nextTick();
+    expect([shell.dialogs.settingsSection.value, shell.route.query]).toEqual(["", { chat: "4", settings: null }]);
+    shell.dialogs.settingsSection.value = "usage";
+    await nextTick();
+    expect(shell.route.query).toEqual({ chat: "4", settings: "usage" });
+    shell.dialogs.settingsSection.value = "";
+    await nextTick();
+    expect(shell.route.query).toEqual({ chat: "4", settings: null });
+    shell.dialogs.settingsOpen.value = false;
+    await nextTick();
+    expect(shell.route.query).toEqual({ chat: "4" });
+    shell.stop();
+  });
+
+  it("opens All settings again after a section was shown and Settings closed", async () => {
+    const shell = shellAt({ settings: "vault" });
+    await nextTick();
+    shell.dialogs.settingsOpen.value = false;
+    await nextTick();
+    shell.dialogs.openSettings();
+    await nextTick();
+    expect([shell.dialogs.settingsSection.value, shell.route.query]).toEqual(["", { settings: null }]);
     shell.stop();
   });
 });

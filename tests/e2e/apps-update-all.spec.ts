@@ -1,8 +1,8 @@
 import { connectTestDb, expect, homeWithBen, test } from "./harness";
 
 // Update all (D-221), as an owner uses it: in a home of the test's own, removed afterwards even when it fails, its starter
-// apps (Contacts and To-dos, made from their templates, D-130) are set back to an older version of their template, so
-// each has an update. The test target never reads the BotApps repository (APP_ENV test), so the versions it shipped
+// apps (Contacts and To-dos, D-130, and the sample Calendar, D-277, made from their templates) are set back to an older
+// version of their template, so each has an update. The test target never reads the BotApps repository (APP_ENV test), so the versions it shipped
 // with are the ones offered.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-update-all.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
@@ -17,11 +17,11 @@ test("Update all takes each app's update, says how many, and goes once none is l
     await expect(page.getByText("Contacts", { exact: true }).first()).toBeVisible();
     await expect(button).toHaveCount(0);
     const behind = await knex("apps").where({ workspace_id: home.homeId }).whereNotNull("template_key").update({ template_version: "old" });
-    expect(behind).toBe(2);
+    expect(behind).toBe(3);
     await page.reload();
     await expect(button).toHaveText("Update all");
     await button.click();
-    await expect(page.locator(".v-snackbar__content")).toHaveText("2 apps are on their new versions.");
+    await expect(page.locator(".v-snackbar__content")).toHaveText("3 apps are on their new versions.");
     await expect(button).toHaveCount(0);
     expect(await knex("apps").where({ workspace_id: home.homeId, template_version: "old" }).count({ n: "*" }).first()).toEqual({ n: "0" });
   } finally {

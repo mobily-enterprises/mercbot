@@ -1,4 +1,4 @@
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
 
 // The owner's request of 2026-12-06: a Mercbot tab left open must not keep the browser busy. An idle chat's bot faces
 // keep glancing around (D-44), but nothing runs on a face between glances (a running animation, even one only the
@@ -38,6 +38,7 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     await page.clock.install();
     await openShell(page, `?chat=${chat.id}`, home.path);
     await expect(page.locator(".mb-message--bot .mb-bubble")).toHaveText("Yes, since six.");
+    await expect(shell.section(page, "Bots").locator(".mb-row__name"), "the home's bots").toHaveText(["Mercbot", "Chef", "Planner"]);
     await page.evaluate(() => document.fonts.ready);
 
     // Settled: nothing left of the screen's opening (its transitions and one-off animations) is still playing.
@@ -76,10 +77,10 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
       return () => page.evaluate(() => (window as unknown as { glancedFaces: Set<Element> }).glancedFaces.size);
     };
 
-    // Glancing: between glances nothing runs on a face, and every idle bot's irises (the sidebar's Chef and the
-    // Builder's among them) move.
+    // Glancing: between glances nothing runs on a face, and every idle bot's irises move: the sidebar's rows of the
+    // Builder (Mercbot), Chef and Planner, the faces on the screen that aren't still.
     const count = await faces.count();
-    expect(count, "idle bots' faces on the screen").toBeGreaterThanOrEqual(2);
+    expect(count, "idle bots' faces on the screen: the sidebar's Mercbot, Chef and Planner").toBe(3);
     const glancing = await glanced();
     const shown = await spentOver(GLANCING_MS);
     const endless = await playingInFaces(page, true);

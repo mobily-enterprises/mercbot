@@ -107,7 +107,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   audited or sent. An app without a draft still only reports what a button would do (`dryRun`).
 - Screens that make sense (D-167, `screenShape.js`, `listParts.js`): Material 3's `list` (one to three lines, a
   leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
-  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Off the main screens (the first screen and the everyday navigation's, `appNavigation.js` `mainScreens`, D-168) the
+  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Their words wrap and are never cut short (D-279): a
+  list item's lines and trailing text (`AppList.vue`, its leading badge and trailing part beside the first line), a
+  chip's label (`AppChips.vue`) and, in the app's area and its overlays, every menu's options and a field's chosen
+  option (`AppTheme.vue`); the Builder's skill says what stays on one line (tabs, buttons, labels, titles). Off the main screens (the first screen and the everyday navigation's, `appNavigation.js` `mainScreens`, D-168) the
   frame's one bar leads with the shell's Up (the app doesn't claim the page's close there, `useAppExit` `closes`) and
   shows the screen's `title` (`AppBarHeading.vue`); Up follows JSKIT's trail of the app's screens (a `go` pushes,
   `appNavigation.js` `MOVES`), else the route's parent, the app's first screen (`[slug]/[[...path]].vue`: `parent:

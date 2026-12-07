@@ -181,6 +181,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const templateFollow = createTemplateFollow({ resources, apps, updating, connected });
   const starterApps = createStarterApps({
     appSettings: resources.appSettings,
+    appRows: resources.apps,
     installTemplate: installTemplateFor,
     apps,
     ensureTable: (ctx, key) => catalog.ensureTable(ctx, key)

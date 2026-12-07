@@ -183,6 +183,7 @@ function appLabel(app) {
       class="mb-switcher__frame"
       allow="clipboard-read; clipboard-write; fullscreen"
       :data-testid="`switcher-frame-${app.slug}`"
+      :data-tour="`app-frame-${app.slug}`"
     />
   </div>
   <!-- While an app's icon is dragged on a computer: where to drop it to keep it beside the chats. -->
@@ -193,7 +194,7 @@ function appLabel(app) {
   <div v-if="dragging" class="mb-switcher__ghost" :style="{ left: `${dragging.x}px`, top: `${dragging.y}px` }" aria-hidden="true">
     <AppTile :icon="dragging.app.icon || 'apps'" :color="dragging.app.color || 'secondary'" :picture="dragging.app.picture || null" :size="32" />
   </div>
-  <nav v-if="apps.length" class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar>
+  <nav v-if="apps.length" class="mb-switcher" :class="{ 'mb-switcher--receiving': receiving }" aria-label="App switcher" data-app-bar data-tour="app-bar">
     <span v-if="receiving" class="mb-switcher__receive">Drop here to put it back in the bar</span>
     <MercbotTooltip text="Chats" location="top">
       <template #default="{ props: tip }">
@@ -224,6 +225,7 @@ function appLabel(app) {
           :aria-label="appLabel(app)"
           aria-keyshortcuts="Delete Shift+F10"
           :data-testid="`switcher-${app.slug}`"
+          :data-tour="`app-bar-${app.slug}`"
           :ref="keepButton(app.slug)"
           @pointerdown="pressDown(app, $event)"
           @pointermove="move"

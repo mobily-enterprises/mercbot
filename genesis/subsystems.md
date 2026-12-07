@@ -12,6 +12,7 @@ Owns the private home and adaptive navigation around authenticated features.
 
 - `genesis/program/application/home.md`
 - `genesis/program/application/shell-navigation.md`
+- `genesis/program/application/apps-tour.md`
 
 ### Data owned
 
@@ -339,7 +340,9 @@ own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the h
 guard and the sniffer of what a file is, D-90; the Vault's photos are checked here), the account menu, About and help
 pages that show them,
 and Settings' sections, the account menu, Settings → General and help, to which a copy built on Mercbot may add
-its own or, for a Settings section, put one in the place of Mercbot's (extensions.js).
+its own or, for a Settings section, put one in the place of Mercbot's (extensions.js), and the guided tours each person
+sees once (D-278: the apps tour, what's new for everyone there when it came, the welcome one for anyone after once
+their welcome chat is over, `person_tours`, by the tours feature, `mercbot.account.tours`).
 
 ### Source
 
@@ -349,6 +352,7 @@ its own or, for a Settings section, put one in the place of Mercbot's (extension
 
 - `genesis/program/account/account-menu.md`
 - `genesis/program/account/notifications.md`
+- `genesis/program/account/tours.md`
 
 ### Data owned
 
@@ -360,10 +364,12 @@ its own or, for a Settings section, put one in the place of Mercbot's (extension
 - Table `database` `default` `usage_jobs`
 - Table `database` `default` `vault_items`
 - Table `database` `default` `vault_home_keys`
+- Table `database` `default` `person_tours`
 
 ### Data used
 
 - Table `database` `default` `bots`
+- Table `database` `default` `conversations`
 - Table `database` `default` `users`
 - Table `database` `default` `workspaces`
 - Table `database` `default` `workspace_memberships`

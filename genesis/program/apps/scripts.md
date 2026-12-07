@@ -96,8 +96,11 @@ everything they read or write goes through the data gate, audited as the script.
 - App Center's Scripts tab (`AppsScripts.vue`, `scriptsList.js`, D-202): every published script of the home from
   `scripts.overview` (`GET /api/w/:slug/apps-scripts`, in its apps' name order, each with its app's slug, name, icon,
   colour and picture and its last run, never a removed app's scripts nor any script's code and tests, which the Logic
-  tab reads; found by its home through `ix_app_scripts_home`), as a list grouped by app, each app's heading opening it the one way an app
-  opens; a row says what the script does, its key, its kind as a chip and its last run from now ("OK · 2 h ago",
+  tab reads; found by its home through `ix_app_scripts_home`), as a list grouped by app (an app's id is required, so
+  every script has one): each app a closed expansion panel whose button (`aria-expanded`) shows its tile, name and how
+  many scripts it has ("1 script", "4 scripts", `scriptCount`), counted from that one answer, and "· N failed" in the error colour when any of its scripts' last runs failed
+  (`failedCount`, as its rows say Failed; never a formula function); opened, it lists exactly
+  that app's scripts under Open <app>, which opens the app the one way an app opens (2026-12-07); a row says what the script does, its key, its kind as a chip and its last run from now ("OK · 2 h ago",
   "Failed · 5 min ago" in the error colour with its icon, "Not run yet", "Runs in formulas"), the full time in its
   title; then the web addresses above. A list that doesn't load says why in the tab, with Try again.
 - Owners and admins switch a script off and on (`PUT /api/w/:slug/apps/:app/scripts/:key/enabled`, else 403

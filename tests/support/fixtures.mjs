@@ -37,6 +37,12 @@ try {
   const home = user && (await knex("workspaces").where({ owner_user_id: user.id, is_personal: true }).first());
   if (!home) throw new Error(`The fixtures' person, ${owner}, has no personal home.`);
   const workspaceId = home.id;
+  // Everyone here has seen the apps tour (D-278), so it never covers a spec's screens; the specs about it
+  // (apps-tour.spec.ts, chats-first-run.spec.ts) make it due for their own run and put this back.
+  await knex.raw(
+    "insert into person_tours (user_id, apps_due, apps_seen_at) select id, 'welcome', now() from users " +
+    "on conflict (user_id) do update set apps_seen_at = excluded.apps_seen_at"
+  );
 
   await knex.transaction(async (trx) => {
     await trx("app_jobs").where({ workspace_id: workspaceId }).del();

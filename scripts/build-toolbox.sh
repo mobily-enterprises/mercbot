@@ -16,10 +16,6 @@ TOOLS="$ROOT/.tools"
 . "$ROOT/scripts/tools-store.sh"
 # shellcheck source=toolbox-run.sh
 . "$ROOT/scripts/toolbox-run.sh"
-BOX="$STORE/toolbox"
-# The install runs the toolbox's own programs, which a file system mounted noexec refuses, so a store
-# there keeps the toolbox in .tools' own store instead.
-if ! tools_exec_allowed "$STORE"; then BOX="$TOOLS/store/toolbox"; fi
 RUNSC="$TOOLS/bin/runsc"
 
 BASE_RELEASE="https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
@@ -63,6 +59,9 @@ REVISION=6
 # Sorted bytewise (LC_ALL=C): the same list gets the same stamp whatever the locale, so a toolbox built from a terminal
 # (en_US.UTF-8, say) isn't built again by a Prepare or service without one (C), nor the other way round.
 STAMP="$BASE r$REVISION $(printf '%s\n' "${PACKAGES[@]}" "${WHEELS[@]}" "$NODE" "$CHROME" | LC_ALL=C sort | sha256sum | cut -c1-16)"
+# Where this stamp's toolbox is built (tools-store.sh): the store's toolbox folder, one per stamp in Vibe64's shared
+# setup cache, or .tools' own store when the store's file system won't run the toolbox's programs (noexec).
+BOX="$(tools_toolbox_dir "$STAMP")"
 # What depends on the host, how the packages are obtained among it, comes from the hosting script
 # (HOSTING_SCRIPT, D-68), which checks the host first: the toolbox is built inside gVisor, so a host
 # that refuses Mercbot its own sandboxes stops here, saying why.
@@ -114,9 +113,11 @@ STATE="$BOX/runsc-state"
 rm -rf "$NEW" "$APT" "$STATE"
 mkdir -p "$NEW" "$STATE"
 
-# Ubuntu's base system, checked against the sum pinned above
+# Ubuntu's base system, checked against the sum pinned above. What's unpacked here belongs to the builder
+# (--no-same-owner), even one running as root (a Workspace setup in rootless podman): gVisor maps only the builder, as
+# root, so the base's own owners (/etc/gshadow 0:42) would make its package scripts fail (fchownat EPERM).
 download "$BOX/downloads/$BASE" "$BASE_SHA" "$BASE_RELEASE/$BASE"
-tar -xzf "$BOX/downloads/$BASE" -C "$NEW" --exclude='./dev/*'
+tar -xzf "$BOX/downloads/$BASE" -C "$NEW" --exclude='./dev/*' --no-same-owner
 # Package scripts copy files keeping their permissions, which fails on access lists the toolbox's files inherit from
 # the host's folders (gVisor can't set them: "cp: preserving permissions … Operation not supported"), so the toolbox
 # folder has none: setfacl where the host has it, else Python.
@@ -147,7 +148,7 @@ say "Getting the toolbox's packages."
 host_toolbox_packages "$APT" "$NEW" "${PACKAGES[@]}"
 node_file="$BOX/downloads/$(basename "${NODE% *}")"
 download "$node_file" "${NODE#* }" "${NODE% *}"
-tar -xJf "$node_file" -C "$NEW/usr/local" --strip-components=1 --exclude='*/CHANGELOG.md' --exclude='*/README.md' --exclude='*/LICENSE'
+tar -xJf "$node_file" -C "$NEW/usr/local" --strip-components=1 --exclude='*/CHANGELOG.md' --exclude='*/README.md' --exclude='*/LICENSE' --no-same-owner
 chrome_file="$BOX/downloads/chrome-linux64-$(basename "$(dirname "$(dirname "${CHROME% *}")")").zip"
 download "$chrome_file" "${CHROME#* }" "${CHROME% *}"
 # Unpacked inside the sandbox below, by its own unzip, so the host needs no unzip or Python.
@@ -215,7 +216,7 @@ echo "$STAMP" > "$NEW/etc/mercbot-toolbox"
 rm -rf "$BOX/rootfs.old"
 if [ -d "$BOX/rootfs" ]; then mv "$BOX/rootfs" "$BOX/rootfs.old"; fi
 mv "$NEW" "$BOX/rootfs"
-# The store keeps only the toolbox in use; a running release keeps its own links to an older one.
+# The toolbox's folder keeps only the toolbox in use; a running release keeps its own links to an older one.
 rm -rf "$BOX/rootfs.old" "$BOX/downloads"
 use_toolbox
 echo "Toolbox built ($(du -sh "$BOX/rootfs" | cut -f1))"

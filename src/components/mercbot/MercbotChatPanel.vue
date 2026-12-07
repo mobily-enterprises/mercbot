@@ -657,7 +657,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         :home-name="homeName"
         @unarchive="emit('unarchive-bot', archivedBot.id)"
       />
-      <div v-else-if="writing" ref="composerBox" class="mb-composer" :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }">
+      <div v-else-if="writing" ref="composerBox" class="mb-composer" data-tour="composer" :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }">
         <div v-if="replyTarget" class="mb-composer__reply">
           <span class="mb-composer__reply-text">{{ replyTarget.text }}</span>
           <button type="button" class="mb-composer__remove" aria-label="Stop replying" @click="replyTarget = null">

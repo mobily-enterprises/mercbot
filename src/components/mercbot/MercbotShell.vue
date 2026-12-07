@@ -15,6 +15,7 @@ import MercbotDrawer from "./MercbotDrawer.vue";
 import MercbotNewChat from "./MercbotNewChat.vue";
 import MercbotAppDevice from "./MercbotAppDevice.vue";
 import MercbotInstallSection from "./MercbotInstallSection.vue";
+import MercbotAppsTour from "./tour/MercbotAppsTour.vue";
 import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
@@ -641,7 +642,7 @@ const ACTIONS = {
   newChat: beginNewChat,
   connectApps: () => { appsOpen.value = true; },
   skills: openSkills,
-  settings: () => openSettings("general"),
+  settings: () => openSettings(),
   shortcuts: () => { shortcutsOpen.value = !shortcutsOpen.value; },
   toggleCompact,
   toggleDetails: () => (detailsShown.value ? closeDetails() : showDetails()),
@@ -986,6 +987,18 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :busy="explainerBusy"
       :problem="explainerProblem"
       @continue="continueConnect"
+    />
+    <!-- The apps tour (D-278): once the person's welcome is over, or replayed from Help. -->
+    <MercbotAppsTour
+      :home="homeSlug"
+      :phone="geometry.phone"
+      :welcome-step="currentChat?.onboardingStep || ''"
+      :chat="currentChat"
+      :messages="currentMessages"
+      :me="me"
+      :bots="team.bots.value || []"
+      @drawer="drawerOpen = $event"
+      @suggest="currentDraft = $event; focusComposer()"
     />
   </div>
 </template>

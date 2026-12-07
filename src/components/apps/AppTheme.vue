@@ -128,6 +128,16 @@ const defaults = computed(() => {
 .v-overlay[class*="v-theme--app-"] .v-btn:not(.v-btn--icon) {
   border-radius: var(--v-app-corner);
 }
+/* Words in an app's menus and choices wrap and are never cut short (D-279): a choice field's options, a link's picks, a
+   board card's Move, a quick add's suggestions and a list's ⋮ menu, and the option chosen in its field. Vuetify's own
+   layer draws each on one line ending in "…"; this plain rule wins over any layer, here and in the app's overlays. */
+:is(.app-theme, .v-overlay[class*="v-theme--app-"]) :is(.v-list-item-title, .v-list-item-subtitle, .v-select__selection-text) {
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow-wrap: anywhere;
+}
 /* The focus ring (docs/ui-style.md, section 10) on every control, over Vuetify's 10% focus layer: 2px off the
    control, and inside a list's row, whose list would clip it. */
 :is(.app-theme, .v-overlay[class*="v-theme--app-"]) :is(.v-btn, .v-chip, a, button):focus-visible {

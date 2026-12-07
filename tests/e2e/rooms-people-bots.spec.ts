@@ -1,9 +1,10 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { answered, connectTestDb, expect, expectRefusal, homeApi, newHome, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, expectRefusal, homeApi, homeOpened, newHome, openShell, seedChat, seedMessage, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Rooms, People and Bots (D-117), on the Test Preview target, in a home of each test's own with a second person, Ben
-// Rossi, and two bots, Chef and Shopper. A person's own copy has one person who signs in (D-81), so Ben never opens a
+// Rossi, and two bots, Chef and Shopper, and what its first open makes (harness.ts homeOpened): Calendar with its bot
+// Planner (D-277), and a main bot when none of its own is. A person's own copy has one person who signs in (D-81), so Ben never opens a
 // page here: what he makes is seeded as the server writes it, and "another person" is the owner looking at Ben's.
 // A public room made with New room has its maker in it and its start line, and its maker can leave it, empty and faded;
 // Ben's public room is faded in the owner's Rooms until they open it, which joins them; Ben's chat with a bot and his chats with
@@ -50,6 +51,7 @@ async function homeWith(page: Page, knex: Knex, { people = 1, bots = 2, main = f
     }).returning("id");
     botIds.push(String(row.id));
   }
+  await homeOpened(page, `/w/${slug}`);
   const remove = async () => {
     if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
     await knex("conversations").where({ workspace_id: homeId }).del();
@@ -269,7 +271,8 @@ test("at 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of its
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-    home = await homeWith(page, knex, { people: 7, bots: 20, main: true });
+    // 19 of the owner's, and Planner, its Calendar's (D-277).
+    home = await homeWith(page, knex, { people: 7, bots: 19, main: true });
     const h = home;
     // Ten rooms the owner is in, one with unread news for them.
     const rooms: string[] = [];

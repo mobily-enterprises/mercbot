@@ -97,6 +97,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
         class="mb-dock__frame"
         allow="clipboard-read; clipboard-write; fullscreen"
         :data-testid="`dock-frame-${each.slug}`"
+        :data-tour="`app-frame-${each.slug}`"
       />
     </div>
     <div

@@ -58,12 +58,12 @@ describe("a bot card's link to the home's common knowledge", () => {
     expect(html).toMatch(/data-common-knowledge[^>]*>\s*Chef also knows the home's common knowledge \(50\+\) →\s*</u);
   });
 
-  it("opens Settings at that section; with none named, at General", async () => {
+  it("opens Settings at that section; with none named, at All settings", async () => {
     const opened = [];
     const { runCommand } = useSidebarCommands({ open: { settings: (section) => opened.push(section) }, reportFailure: () => {} });
     await runCommand({ name: "openSettings", args: { section: "common-knowledge" } });
     await runCommand({ name: "openSettings", args: { section: "main-bot" } });
     await runCommand({ name: "openSettings" });
-    expect(opened).toEqual(["common-knowledge", "main-bot", "general"]);
+    expect(opened).toEqual(["common-knowledge", "main-bot", ""]);
   });
 });

@@ -10,6 +10,11 @@ vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => 
   accountApi: { usage: () => new Promise((resolve, reject) => usage.asks.push({ resolve, reject })) }
 }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
+// A computer's window (the phone's menu is accountMenuSpendingPhone.vitest.js).
+vi.mock("vuetify", async () => {
+  const { ref } = await import("vue");
+  return { useDisplay: () => ({ width: ref(1280) }) };
+});
 
 const { default: MercbotAccountMenu } = await import("../../src/components/mercbot/MercbotAccountMenu.vue");
 const props = { displayName: "Ben Rossi", initials: "BR" };

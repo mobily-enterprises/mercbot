@@ -4,11 +4,12 @@ import { computed, onMounted, ref } from "vue";
 import AppTile from "./AppTile.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { SCRIPT_KIND, whenText } from "./appRuntime.js";
-import { lastRunLine, scriptGroups } from "./scriptsList.js";
+import { failedCount, lastRunLine, scriptCount, scriptGroups } from "./scriptsList.js";
 import { useOpenApp } from "./useOpenApps.js";
 
-// The Apps home's Scripts tab (D-35): every script in the home, grouped by its app (D-202: each app's name opens it),
-// with what it does, its kind and its last run, and the web addresses scripts may call. Owners and admins edit the
+// The Apps home's Scripts tab (D-35): every script in the home, grouped by its app, with what it does, its kind and its
+// last run, and the web addresses scripts may call. Each app is a closed expansion panel, its name and how many scripts
+// it has, and how many failed when they last ran (in the error colour), listing its scripts once opened, with Open <app> (D-202) above them; every app's scripts come in the one read. Owners and admins edit the
 // addresses and their secret headers (API keys); a stored secret is never shown again, only its name.
 const openApp = useOpenApp();
 const emit = defineEmits(["notify"]);
@@ -17,6 +18,8 @@ const scripts = ref(null);
 // The scripts didn't load: said in the tab, with Try again, rather than a skeleton that never ends.
 const problem = ref("");
 const groups = computed(() => scriptGroups(scripts.value || []));
+// The apps opened, by slug: none at first.
+const open = ref([]);
 const entries = ref([]);
 const canManage = ref(false);
 const saving = ref(false);
@@ -64,31 +67,38 @@ onMounted(load);
     </v-alert>
     <v-skeleton-loader v-else-if="!scripts" type="list-item-two-line@4" />
     <template v-else>
-      <section v-for="group in groups" :key="group.app.slug" class="apps-scripts__group" :aria-label="group.app.name">
-        <button type="button" class="apps-scripts__app" :data-testid="`scripts-app-${group.app.slug}`" @click="openApp(group.app)">
-          <AppTile :icon="group.app.icon || 'apps'" :color="group.app.color || 'secondary'" :picture="group.app.picture || null" :size="24" />
-          <span class="apps-scripts__app-name">{{ group.app.name }}</span>
-          <v-icon icon="$chevronRight" size="18" />
-        </button>
-        <ul class="apps-scripts__rows">
-          <li v-for="script in group.scripts" :key="script.id" class="apps-scripts__row">
-            <div class="apps-scripts__what">
-              <span class="apps-scripts__summary">{{ script.summary }}</span>
-              <code class="apps-scripts__key">{{ script.key }}</code>
-            </div>
-            <div class="apps-scripts__meta">
-              <v-chip size="small" variant="tonal">{{ SCRIPT_KIND[script.kind] }}</v-chip>
-              <span
-                class="apps-scripts__run"
-                :class="{ 'apps-scripts__run--failed': lastRunLine(script).failed }"
-                :title="script.lastRun ? whenText(script.lastRun.at) : undefined"
-              >
-                <v-icon v-if="lastRunLine(script).failed" icon="$error" size="16" />{{ lastRunLine(script).text }}
-              </span>
-            </div>
-          </li>
-        </ul>
-      </section>
+      <v-expansion-panels v-if="groups.length" v-model="open" multiple flat class="apps-scripts__apps">
+        <v-expansion-panel v-for="group in groups" :key="group.app.slug" :value="group.app.slug" class="apps-scripts__group">
+          <v-expansion-panel-title class="apps-scripts__app" :data-testid="`scripts-group-${group.app.slug}`">
+            <AppTile :icon="group.app.icon || 'apps'" :color="group.app.color || 'secondary'" :picture="group.app.picture || null" :size="24" />
+            <span class="apps-scripts__app-name">{{ group.app.name }}</span>
+            <span class="apps-scripts__count">
+              {{ scriptCount(group.scripts.length) }}<span v-if="failedCount(group.scripts)" class="apps-scripts__failed"> · {{ failedCount(group.scripts) }} failed</span>
+            </span>
+          </v-expansion-panel-title>
+          <v-expansion-panel-text>
+            <v-btn variant="text" size="small" append-icon="$chevronRight" :data-testid="`scripts-app-${group.app.slug}`" @click="openApp(group.app)">Open {{ group.app.name }}</v-btn>
+            <ul class="apps-scripts__rows" :aria-label="`Scripts of ${group.app.name}`">
+              <li v-for="script in group.scripts" :key="script.id" class="apps-scripts__row">
+                <div class="apps-scripts__what">
+                  <span class="apps-scripts__summary">{{ script.summary }}</span>
+                  <code class="apps-scripts__key">{{ script.key }}</code>
+                </div>
+                <div class="apps-scripts__meta">
+                  <v-chip size="small" variant="tonal">{{ SCRIPT_KIND[script.kind] }}</v-chip>
+                  <span
+                    class="apps-scripts__run"
+                    :class="{ 'apps-scripts__run--failed': lastRunLine(script).failed }"
+                    :title="script.lastRun ? whenText(script.lastRun.at) : undefined"
+                  >
+                    <v-icon v-if="lastRunLine(script).failed" icon="$error" size="16" />{{ lastRunLine(script).text }}
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
       <div v-if="!scripts.length" class="text-on-surface-variant mb-6">No scripts yet. Ask the Builder for logic that formulas can't express: it writes scripts with tests, and you'll find them here and in each app's Logic tab.</div>
 
       <h2 class="apps-scripts__heading mb-1">Web addresses scripts may call</h2>
@@ -124,32 +134,59 @@ onMounted(load);
   max-width: 960px;
 }
 
+/* The apps, one panel each on the page's surface, a line between two, as a list's rows are. */
+.apps-scripts__apps {
+  margin-bottom: 24px;
+}
+
 .apps-scripts__group {
-  margin-bottom: 20px;
+  background: transparent;
 }
 
-/* Each app's heading opens the app. */
+.apps-scripts__group + .apps-scripts__group {
+  border-top: 1px solid rgb(var(--v-theme-outline-variant));
+}
+
+/* Vuetify's own line between panels, in its border colour, gives way to the one above. */
+.apps-scripts__group::after {
+  display: none;
+}
+
+/* Each app's button: its tile, name and count on one 56px line, the panel's chevron at its end. */
 .apps-scripts__app {
-  display: flex;
   gap: 10px;
-  align-items: center;
-  min-height: 48px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 24px;
-  background: none;
-  color: rgb(var(--v-theme-on-surface));
-  font: inherit;
-  cursor: pointer;
-}
-
-.apps-scripts__app:hover {
-  background: rgba(var(--v-theme-on-surface), 0.08);
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: 12px;
 }
 
 .apps-scripts__app:focus-visible {
   outline: 2px solid rgb(var(--v-theme-secondary));
-  outline-offset: 2px;
+  outline-offset: -2px;
+}
+
+.apps-scripts__app-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apps-scripts__count {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-end: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* Scripts whose last run failed, counted on their app's button in the error colour, as their rows say Failed. */
+.apps-scripts__failed {
+  color: rgb(var(--v-theme-error));
+}
+
+.apps-scripts__group :deep(.v-expansion-panel-text__wrapper) {
+  padding: 0 0 16px;
 }
 
 /* An app's name heads its scripts, as a list's names are: 15px at 600 (docs/ui-style.md, section 2). */

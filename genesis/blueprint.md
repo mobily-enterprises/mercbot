@@ -24,7 +24,13 @@ onboarding conversation: a greeting by first name, a choice of the bot's name,
 a rename that shows everywhere at once, the home's general tone (its owner's choice of
 five, Neutral by default), an explanation of how it works and a
 suggestion to connect an app, with a single later reminder. Onboarding runs once
-and its messages stay as ordinary history.
+and its messages stay as ordinary history. Once it has said all it says, the apps
+tour walks the person over their real screens, once: what an app is, BotApp
+Center and the Builder, opening Calendar and the bar of open apps, asking Planner
+inside it, a suggested message they send from a chat that adds an event to
+Calendar, and closing it. Each step waits for them to do it, any step can be
+skipped, and it can be taken again from Help; people who were here before it
+came are asked first whether to take it.
 
 ## Homes
 
@@ -177,8 +183,9 @@ graphics and deals). A bot adds one the first time it needs it, saying so in a
 line, and asks before adding a field or a one-to-one extension, a table that
 holds more about each record of another, such as a contact's sales details.
 Nobody makes a second table for what a shared one is for, and bot templates
-declare the tables they keep. Every home starts with two apps on them, Contacts
-and To-dos, and the CRM template builds on Contacts. Fields can hold a person in
+declare the tables they keep. Every home starts with three apps on them, Contacts,
+To-dos and Calendar (with its bot Planner, a working sample of what an app is),
+and the CRM template builds on Contacts. Fields can hold a person in
 the home, tags, a web address, long notes, a date and time, and files and
 pictures. A record's files live in the home's Database files, which anyone can
 open and copy from but nobody can move, rename or delete. Each table shows what

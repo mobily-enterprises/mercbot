@@ -49,7 +49,8 @@ the error underneath; Mercbot never switches its computers off quietly. Check a 
 - **Vibe64** (`scripts/hosting/vibe64.sh`), for developing Mercbot in a Vibe64 session: Vibe64's machines have
   `Xvfb`, `x11vnc`, `openbox` and `apt-get`; the script uses only that and never works around Vibe64's rules. The
   first install on a host installs the tools and builds the toolbox (15–25 minutes); they are kept in the app's own
-  home (`$HOME/.cache/mercbot-tools`), so a later install reinstalls only a tool whose version changed (D-70).
+  home (`$HOME/.cache/mercbot-tools`), or a Workspace setup step's cache (`$VIBE64_SETUP_CACHE_DIR/tools/mercbot-tools`),
+  so a later install reinstalls only a tool whose version changed (D-70).
 - **A person's own computer** (`scripts/hosting/local.sh`, Ubuntu 24.04 or Debian 12 on x86_64; not yet
   proven on a fresh computer, docs/standalone-plan.md): the same checks, and each refusal names the
   command that fixes it (`sudo apt-get install xvfb x11vnc openbox`, or the

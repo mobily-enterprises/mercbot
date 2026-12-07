@@ -26,9 +26,9 @@ test("a view that couldn't be read for the server's own reason stays that failur
   await assert.rejects(missing.get("deals", {}), { statusCode: 404, code: "apps_view_not_found", message: "No view \"deals\"." });
 });
 
-test("starter apps whose next try couldn't be set say so in the log", async (context) => {
+test("starter apps and Calendar whose next try couldn't be set say so in the log", async (context) => {
   const warned = context.mock.method(console, "warn", () => {});
-  const settings = { id: "1", starterAppsAt: null };
+  const settings = { id: "1", starterAppsAt: null, sampleCalendarAt: null };
   const stuck = new Error("connection to the database lost at 10.0.0.4");
   const appSettings = {
     query: async () => ({ records: [settings] }),
@@ -36,11 +36,12 @@ test("starter apps whose next try couldn't be set say so in the log", async (con
     createMany: async () => {},
     lock: async () => settings,
     patch: async (_id, values) => {
-      if (values.starterAppsAt === null) throw stuck;
+      if (Object.values(values).includes(null)) throw stuck;
     }
   };
   const starters = createStarterApps({
     appSettings,
+    appRows: { query: async () => ({ records: [] }), queryAll: async () => [] },
     installTemplate: async () => { throw new Error("the template couldn't be read"); },
     apps: { list: async () => ({ apps: [] }), publish: async () => {} },
     ensureTable: async () => {}
@@ -48,7 +49,9 @@ test("starter apps whose next try couldn't be set say so in the log", async (con
   await starters.ensure({});
   assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [
     ["Adding a home's starter apps failed; they're tried again at its next open: the template couldn't be read"],
-    ["A home's starter apps couldn't be set to be tried again; they won't be added until it's cleared.", stuck]
+    ["A home's starter apps couldn't be set to be tried again; they won't be added until it's cleared.", stuck],
+    ["Adding a home's Calendar failed; it's tried again at its next open: the template couldn't be read"],
+    ["A home's Calendar couldn't be set to be tried again; it won't be added until it's cleared.", stuck]
   ]);
 });
 

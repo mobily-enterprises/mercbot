@@ -48,7 +48,7 @@ Opening BotApp Center shows these tabs:
 - **Get BotApps**: ready-made apps to start from.
 - **My data**: every table in the home.
 - **Activity**: every change to the home's data and apps.
-- **Scripts**: every script in the home, grouped by its app, with what it does, its kind and when it last ran; and the web addresses scripts may call.
+- **Scripts**: every script in the home, grouped by its app, each app showing how many scripts it has; open an app to see what each script does, its kind and when it last ran. Below them, the web addresses scripts may call.
 - **Look**: the colours, font and logo your apps use.
 
 You make an app by talking to your Builder: there's nothing to set up in BotApp Center. The **Create an app** tile explains this, with examples, and its **Talk to** button opens your chat with the Builder, the one **Message** opens on its card, with "I'd like an app for" ready for you to finish. Once you've read it on a device, the tile goes; while your home has no apps, it stays. After that, a smaller **Create an app** button above your apps opens the same chat straight away.
@@ -150,6 +150,7 @@ No. Each home has its own apps and its own data. See [Homes: Mercbot for familie
 
 ## Related pages
 
+- [The apps tour](/help/apps-tour): a one-minute walk over your own screens, which you can take again from **Help and support** → **Take the apps tour** in the account menu
 - [Views: live figures from your home's data](/help/views)
 - [Build an app with the Builder](/help/apps-builder)
 - [Your data: tables, fields and records](/help/apps-data)

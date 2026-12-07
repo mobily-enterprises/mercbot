@@ -176,13 +176,13 @@ describe("an app's controls on keyboard focus", () => {
 });
 
 describe("a list's items", () => {
-  it("are 56, 72 and 88 high with one, two and three lines, a two-line item's supporting text taking a second line as it wraps", () => {
+  // Taller as long words wrap, never cut (D-279: tests/client/appChoicesWrap.vitest.js).
+  it("are 56, 72 and 88 high with one, two and three lines", () => {
     const css = styleOf("AppList.vue");
     expect(rule(css, ".app-list__item.v-list-item--one-line")).toEqual({ "min-height": "56px", "padding-block": "8px" });
     expect(rule(css, ".app-list__item.v-list-item--two-line")).toEqual({ "min-height": "72px", "padding-block": "12px" });
     expect(rule(css, ".app-list__item.v-list-item--three-line")).toEqual({ "min-height": "88px", "padding-block": "12px" });
     expect(rule(css, ".app-list__supporting")).toEqual({ "font-size": "14px", "line-height": "20px" });
-    expect(rule(css, ".v-list-item--two-line .app-list__supporting")).toEqual({ "-webkit-line-clamp": "2", "line-clamp": "2", "white-space": "normal" });
   });
 
   it("keep their words on the screen's keyline: a list without a leading control keeps its slot when another list on the screen has one", async () => {

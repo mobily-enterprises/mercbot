@@ -185,7 +185,23 @@ export const usageJobResource = defineTableResource({
   schema: usageJobSchema
 });
 
-/** Every table resource this feature owns, in table order. */
+/** person_tours
+ * The guided tours each person sees once (D-278), owned by the tours feature (ToursFeature.js): appsDue is the apps tour
+ * due to them ("whats_new" for everyone there when the table came, "welcome" once a newer person has seen theirs),
+ * appsSeenAt when they last saw or skipped it, null while it's due. One row per person (ux_person_tours_key).
+ */
+export const personTourResource = defineTableResource({
+  name: "personTours",
+  tableName: "person_tours",
+  ownership: "user",
+  schema: {
+    appsDue: { type: "string", maxLength: 16, noTrim: true, nullable: true },
+    appsSeenAt: { type: "dateTime", nullable: true },
+    userId: { type: "id", hidden: true, search: true }
+  }
+});
+
+/** Every table resource the account feature owns (AccountFeature.js), in table order: person_tours is the tours feature's. */
 export const TABLE_RESOURCES = Object.freeze([
   vaultItemResource,
   vaultHomeKeyResource,

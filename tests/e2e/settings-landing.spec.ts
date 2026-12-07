@@ -1,0 +1,90 @@
+import { expect, openShell, test, type Page } from "./harness";
+
+// Where Settings lands and how it closes (the owner's phone testing, 7 Dec): opened without naming a section (the
+// account menu's Settings, a bare ?settings) it shows All settings, its list of sections with none chosen, and closes
+// from there with Close settings or Escape; a link that names a section (See spending) opens that section. At a phone's
+// width and a computer's.
+
+const WIDTHS = [
+  { at: "a phone", phone: true, viewport: { width: 390, height: 844 } },
+  { at: "a computer", phone: false, viewport: { width: 1280, height: 800 } }
+];
+
+/** The account menu, opened from the sidebar's account button (on a phone, in the drawer "Your chats" opens). */
+async function accountMenu(page: Page, phone: boolean) {
+  const account = page.locator(".mb-account:visible");
+  if (phone && !(await account.isVisible())) await page.getByRole("button", { name: /^Your chats/u }).click();
+  await account.click();
+}
+
+/** Whether the address names Settings, and the section it names ("" for a bare ?settings). */
+const addressed = (page: Page) => {
+  const query = new URL(page.url()).searchParams;
+  return query.has("settings") ? query.get("settings") : null;
+};
+
+for (const { at, phone, viewport } of WIDTHS) {
+  test.describe(`on ${at}`, () => {
+    test.use({ viewport });
+
+    test("the account menu's Settings opens All settings, which Close settings and Escape close", async ({ page }) => {
+      await openShell(page);
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      const sections = settings.getByRole("navigation", { name: "Settings sections" });
+
+      await accountMenu(page, phone);
+      await page.getByText("Settings", { exact: true }).click();
+      await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
+      await expect(sections.getByRole("button")).toHaveCount(14);
+      await expect(sections.locator("[aria-current]")).toHaveCount(0);
+      await expect(settings.getByRole("heading", { name: "General", exact: true })).toHaveCount(0);
+      expect(addressed(page)).toBe("");
+
+      await settings.getByRole("button", { name: "Close settings" }).click();
+      await expect(settings).toBeHidden();
+      expect(addressed(page)).toBeNull();
+
+      await accountMenu(page, phone);
+      await page.getByText("Settings", { exact: true }).click();
+      await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
+      expect(addressed(page)).toBeNull();
+    });
+
+    test("See spending opens Spending, and Escape closes Settings from a section", async ({ page }) => {
+      await openShell(page);
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await accountMenu(page, phone);
+      // See spending is in the Spending row's box: beside the row under the pointer, or in the menu on a phone.
+      const row = page.getByText("Spending", { exact: true });
+      const see = page.locator(".mb-spending").getByText("See spending", { exact: true });
+      await row.hover();
+      await see.click();
+      await expect(settings.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
+      expect(addressed(page)).toBe("usage");
+      if (phone) {
+        // A phone shows the section alone; All settings goes back to the list, the main screen with its own close.
+        await expect(settings.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
+        await settings.getByRole("button", { name: "All settings" }).click();
+        await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
+        expect(addressed(page)).toBe("");
+        await settings.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Spending", exact: true }).click();
+        await expect(settings.getByRole("heading", { name: "Spending", exact: true })).toBeVisible();
+      } else {
+        await expect(settings.getByRole("navigation", { name: "Settings sections" }).locator("[aria-current='page']")).toHaveText("Spending");
+      }
+      await page.keyboard.press("Escape");
+      await expect(settings).toBeHidden();
+    });
+
+    test("an address naming no section opens All settings, and one naming General opens General", async ({ page }) => {
+      const settings = page.getByRole("dialog", { name: "Settings" });
+      await openShell(page, "?settings");
+      await expect(settings.getByRole("heading", { name: "All settings", exact: true })).toBeVisible();
+      await openShell(page, "?settings=general");
+      await expect(settings.getByRole("heading", { name: "General", exact: true })).toBeVisible();
+      expect(addressed(page)).toBe("general");
+    });
+  });
+}

@@ -1316,6 +1316,25 @@ Every Vibe64 Publish builds in a fresh source folder, so Prepare installed every
 - **Only what's in use:** installing a version removes the store's other versions of that tool. A running release
   keeps its hard links, so its files stay until Vibe64 tidies the release; a restored release's Prepare links or
   reinstalls its own versions.
+- **Amended 2026-12-07 (Vibe64's setup cache):** Mercbot Online's Staging Prepare runs `npm run tools:install` without
+  `MERCBOT_TOOLS_STORE`, so its store was `.tools/store` in each release's fresh folder and every publish rebuilt the
+  toolbox (11 min 57 s on 6 Dec). With `MERCBOT_TOOLS_STORE` unset, a Vibe64 Workspace setup step's
+  `VIBE64_SETUP_CACHE_DIR` (sessions and Staging) now holds the store, in `tools/mercbot-tools`; `MERCBOT_TOOLS_STORE`
+  still wins, and with neither the store is `.tools/store`. That cache is shared by Staging's releases and every
+  session of the project, whose branches may pin other versions, so there the store keeps a tool's other versions and
+  a toolbox per stamp (`toolbox/<stamp hash>`) instead of removing them: removing them would make installs take turns
+  reinstalling each other's versions (the toolbox for 12–40 minutes), and Vibe64 already bounds the cache and empties
+  it whole. Other stores still keep only what's in use. One install runs at a time per store (`.lock`), so across
+  releases and sessions too, and nothing is replaced under another install. A release never runs from the cache:
+  `.tools` holds hard links or copies, so emptying it leaves `.tools` working; a cache mounted `noexec` builds the
+  toolbox in `.tools/store` as before.
+- **Amended 2026-12-07 (a builder running as root):** what `build-toolbox.sh` unpacks into the toolbox outside gVisor
+  (Ubuntu's base and Node.js) is unpacked with `--no-same-owner`, so it belongs to the builder even when that is uid 0
+  (a Workspace setup in rootless podman): GNU tar as root kept the base's owners (`/etc/gshadow` 0:42, `/var/log/wtmp`
+  0:43), which `runsc --rootless`, mapping only the builder, refused, so package scripts failed (fchownat EPERM,
+  `useradd` unable to write `/etc/shadow`). The stamp is unchanged (it hashes the package list, pins and `REVISION`,
+  not the script) and `REVISION` isn't raised: a toolbox built as root never finished, and one built as an ordinary
+  user already has only the builder's files, the same as now.
 
 ## D-71 — A draft's preview works on practice data, and the Builder tries it (2026-11-11)
 
@@ -4601,6 +4620,10 @@ skill or its setup interview says otherwise; and a person's message naming files
 as asking for a spreadsheet. Then, the person: a bot makes a file of any kind only when the person explicitly asks for
 one, or a routine they said yes to does; its notes document stays the one exception ("don't risk the notes documents").*
 
+*Amended by D-277 (2026-12-07, the owner): Calendar, with its bot Planner, is a starter app too, added the same way
+(`app_settings.sample_calendar_at`), and to a home that had its starter apps before, at its next open, unless it has or
+removed one.*
+
 Bots kept their records in spreadsheets and documents: 34 of the 48 bot templates told the bot to make one, so a home
 filled with files nobody could search, link or keep up to date. The owner: bots must not make spreadsheets of data but
 neat shared tables; tables start common and small, are composable and reusable, and are extended with fields or
@@ -6748,6 +6771,9 @@ and 1400 px, light and dark.
 recently, so something opened yesterday shows among the longest-kept; Pantry's answer is the 100 that go off soonest
 and a more row.*
 
+*Amended 2026-12-07 (D-279): a life list's second line is no longer kept to one line ending in an ellipsis; its life
+words still lead it, and the rest wraps with them, the row growing.*
+
 ## D-172 — Stop on a bot's working line ends its work on the server (2026-11-30)
 
 A bot's reply could not be stopped: the help said "There's no stop button", and the only way to stop one was to write
@@ -7897,6 +7923,11 @@ new window and Open full screen.
   query values stay (`?tab=templates`, `?tab=data`) so links keep working. The sidebar's Apps heading has a + to Get apps.
 - **Scripts** (`AppsScripts.vue`, `scriptsList.js`): a list grouped by app, each heading opening the app, each row what
   the script does, its key, its kind as a chip and its last run from now; `scripts.overview` gives each app's look.
+  *Amended 2026-12-07 (the owner's phone test, "collapse the scripts per app"): each app is a closed expansion panel,
+  its button its name and how many scripts it has; opened, it lists that app's scripts under Open <app>, which is now
+  how the tab opens the app, its heading opening and closing the panel. So a failing script isn't hidden by the fold, an
+  app whose scripts' last runs failed adds "· 1 failed" ("· N failed") to its button, in the error colour and in the
+  button's name (the recommended answer, taken 2026-12-07).*
 
 Checked in Preview at 1280 and 390, light: opening from the sidebar and an App Center tile, dragging beside and back by
 the header and by the button, the menu's Keep beside the chats, the Get apps +, the tabs, Scripts at both widths and the
@@ -10775,3 +10806,158 @@ answer and its line), `toneChatOnly.test.js` (every text ends with the chat-only
 Neutral; inside an app at most Neutral; an app's batch, the script writer and a one-shot answer in a bot's voice send
 no tone) and `botTurnsStart.test.js` (the line in the note, read with the others, no round trip of its own): each seen
 failing first, before the change or with the rule taken out (`.git/genesis/passes/online-gap/logs/tone-red*.log`).
+
+## D-277 — Calendar, the sample app, in every home, with its bot Planner (the owner, 2026-12-07)
+
+Nine of ten beta testers didn't know what an app was. A guided tour walks people over a real app, so every home must
+have one to walk over: Calendar (template `calendar`), with Planner, the bot it comes with (D-144), as installing the
+template brings it. *Amends D-130.*
+
+- **New homes** get it with their starter apps (D-130), the first time the home is opened (its list of apps, which the
+  sidebar reads): installed and published as Mercbot, empty, its bot Planner, so the app's chat button asks Planner. A
+  home whose own tables clash keeps it as a draft for its Builder, as a starter app does.
+- **Homes made before** (their `starter_apps_at` set) get it once, at their next open, unless they have or had one: an
+  app named Calendar in any case, or one from its template under any name, live or removed. A removed app keeps its
+  row (D-149), so a removal made before this change is found and never undone.
+- **Once, never again**: `app_settings.sample_calendar_at` (migration `20270119120000_app_settings_sample_calendar.cjs`,
+  add-only) says when the home got it or found it had one, claimed with `starter_apps_at` in one transaction under the
+  settings row's lock, so two pages on two servers make one (D-15). A Calendar removed after it came never comes back.
+  The home's open with everything there stays one read.
+- **A failure never stops the home opening**: it's logged ("Adding a home's Calendar failed; it's tried again at its
+  next open: …"), its note is cleared and it's tried again at the next open, on its own: Contacts and To-dos are kept.
+- **Planner is the app's, not the person's** (the owner, same day): made through the bots' `appBot` as installing it
+  does, but the main bot doesn't announce it ("Your home's new bots are here"), in a new home or an older one, as the
+  apps tour introduces it; and the welcome chat still asks what the home is for, the starter apps' bots not counting as
+  bots besides the main one (`newBots.anyBesidesMain`'s `besides`). Both go by the library template the starter apps'
+  templates bring (`STARTER_APP_BOTS`, starterApps.js), as an app's bot is the home's bot on that template (D-144). A
+  Planner the person adds in a team is announced as any bot is. Proved by `welcomeStarterBot.integration.test.js`
+  (Planner: still asked, not announced; Coach, another app's bot: not asked, announced), seen failing first
+  (`sample-welcome-red.log`).
+
+Proved by `appsSampleCalendarServers.integration.test.js` (two real servers on one database, a new home's two first
+opens at once: Calendar, Contacts and To-dos, Calendar live, one Calendar, one Planner, the app's bot, its chat button
+answering Planner), `appsSampleCalendar.integration.test.js` (a home before Calendar gets it once with two opens at once,
+then pays one read; its own "calendar" app, a Calendar template app renamed, a removed template Calendar and a removed
+own "Calendar" each keep it away; one removed after it came stays removed; a failure is logged, cleared and added at the
+next open; a new home's Calendar failing keeps Contacts and To-dos), `appsStarter.integration.test.js` (the first open's
+three apps and their tables) and `appsQuietFailures.test.js` (both parts' stuck retries logged), each seen failing first
+(`.git/genesis/passes/apps-tour/logs/sample-red.log`, `sample-quiet-red.log`, `sample-rule-red2.log`).
+
+## D-278 — The apps tour: once per person, after their welcome, or as what's new (the owner, 2026-12-07)
+
+Nine of ten beta testers didn't know what an app was (D-277). A guided tour of the apps shows each person once: the
+welcome version to someone new, as soon as their welcome chat is over, and a short what's new to everyone who was
+already here, on their next visit. Where they've seen it is the server's, so it's once on any device, in any home and
+from any server (D-15).
+
+- **The server says which** (`GET /api/tours/apps`, the signed-in person's, in no home): `{ show: "welcome" |
+  "whats_new" | null }`. `POST /api/tours/apps/seen` records that they saw or skipped it, the same thing, and answers
+  `{ show: null }`, again and again. Signed out, both are JSKIT's 401. Replaying it from Help is the page's alone and
+  changes nothing.
+- **Everyone already here is due what's new**: the migration that makes `person_tours`
+  (`20270119140000_person_tours.cjs`, add-only) gives every person there a row due `whats_new`, in one statement that
+  skips anyone with a row. They see it on their next visit whatever their welcome chat's step: they've been here.
+- **Anyone after sees the welcome version once their welcome is over**, never before nor before their welcome chat is
+  opened. Over is the welcome chat's own script's: their direct chat with a home's main bot, in any home, at step null
+  (ended, or they typed before its greeting) or `await-nudge` (all it says is said; only the Gmail reminder three
+  minutes later is left), the bots' `records.makers.welcomeOver`, one statement. Someone who joins another person's home
+  by invitation has the same signal: their chat with that home's main bot (a greeting and a first question) ends at
+  null, and their own home's welcome counts the same way, whichever ends first. A chat with any other bot never counts.
+- **Once per person**: seen or skipped sets `apps_seen_at` on the person's one row (`ux_person_tours_key`), keeping the
+  tour that was due (`welcome` for a row it makes). Nothing shows them an apps tour again. The row is the person's own
+  (ownership `user`) and goes with them.
+- **Cheap to ask**: a person with a row is answered in one statement; only someone newer who hasn't seen it is read
+  twice, their row and then their welcome chats.
+- **Owned by** the account subsystem, which owns people's own menus, settings and help: its tours feature
+  (`ToursFeature.js`, `mercbot.account.tours`), `tours.js`, `tourRoutes.js`.
+
+Proved by `appsTour.integration.test.js` (on a real server, through the routes: nothing before or during a new person's
+welcome, `welcome` once it ended or only the nudge is left, nothing once seen, seen twice, another person's seen
+changing nothing, the signed-out 401), `appsTourBackfill.integration.test.js` (the migration's `up` run again on the
+file's copy: every person there due what's new, shown with their welcome chat unopened and not once seen, a person who
+had seen the welcome tour left as they were), `toursReads.integration.test.js` (one statement with a row, two without;
+the check, one row per person and the cascade) and `welcomeOver.integration.test.js` (over at null and `await-nudge`,
+not at an earlier step nor with no chat, not by another person's chat nor a chat with a bot that isn't the main one, one
+statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/tourstate-*-red.log`).
+
+**Client** (the tour's steps; `src/components/mercbot/tour/`):
+
+- **A walk over the real screens, not slides**: a coach-mark card beside a spotlight on the real control (on a phone a
+  bottom card, above a control in the lower half such as the bar), in this order (`appsTourSteps.js`): 1. what an app
+  is (the sidebar's Apps, else BotApp Center's row); 2. one of many (BotApp Center: Get BotApps, and the Builder makes
+  new ones); 3. open Calendar (the home's live one from the Calendar template, D-277), from the sidebar or the card's
+  **Open Calendar**, the one way an app opens (`useOpenApps`), then the bar at the foot it waits in; 4. **Ask Planner**,
+  pressed inside Calendar's frame (same origin, D-185: its button's `aria-expanded`); 5. from an ordinary chat: the
+  tour shows the chats and puts "Add lunch with Sam to my calendar for tomorrow at 1pm" in the open chat's box, the
+  person sends it, its bot adds the event, and the tour shows it in Calendar; 6. closing Calendar from the bar, the bar
+  going with the last app. Its words are Mercbot's and short; a step's count says "Step N of 6".
+- **Each step waits for the real thing, with a fallback**: Calendar on show in the bar; Ask Planner's chat open, or
+  "Calendar didn't open" if its button isn't there 20 s on; the person's own message sent, then an event named as it in
+  Calendar's events (`/app-data/tables/events/records?search=`) that wasn't there as the step began, read after each bot
+  message and every 5 s, with "Nothing in Calendar yet" 90 s after the message (still watching); no chat with a bot
+  says so; the bar gone. A home without Calendar says "No Calendar here" with **Open BotApp Center** (seen, then there)
+  or **Skip this step**, which passes every step that needs it; the home's apps are read again as the step opens and
+  every 5 s while it says so, as the open that adds the sample Calendar may still be adding it (concurrent first reads
+  see none until it's in). It looks every 250 ms while it runs and stops when it ends.
+- **No AI call of its own**: the person's message in step 5 is the only one the tour causes, sent by them. Step 5's card
+  has **Go to the message** (its main button, so Enter on the card too), which moves the focus to the chat's message
+  box, its text kept and the caret at its end (`tourAnchors.js focusMessageBox`), so the keyboard needn't find it.
+- **Replayed from the help page** too: `help/apps-tour.md` links `/?tour=apps`, which `tests/server/helpPages.test.js`
+  allows among Mercbot's own paths (both settled 2026-12-07 by the owner's standing rule: the recommended answers).
+- **Skippable everywhere; seen once**: **Skip tour** (and Escape) on every card, **Skip this step** on a waiting one,
+  **Done** at the end; each tells the server once (`POST .../seen`); what's new asks first ("New: apps. A 1-minute
+  tour?", **Take the tour** / **Not now**, which is seen). **Replayed from Help** (the account menu's **Help and
+  support** → **Take the apps tour**, or `?tour=apps` in the home's address, which it takes out) it never calls the
+  server.
+- **When the shell asks**: as it opens, and again each time the open chat's welcome script ends (its step gone, or only
+  `await-nudge` left, as the server counts it), until it has run once that visit; never while that script runs.
+- **Keyboard and screen readers**: the card is a dialog named by its title and described by its words, not modal, so the
+  page and the control it shows stay usable (the dimming takes no click; Tab reaches the page); it takes the focus at
+  each card; Enter on it presses its main button; a polite live region says each card. Reduced motion stops the
+  spotlight's move and the card's fade (only transform and opacity move). On a phone it opens the sidebar for the cards
+  that point into it and closes it after.
+- **Anchors** are `data-tour` names on the shell's parts (`apps`, `app-<slug>`, `botapp-center`, `app-bar`,
+  `app-bar-<slug>`, `app-frame-<slug>`, `composer`) and the app's `app-ask-bot`.
+- **Tests never meet it unasked**: the browser fixtures mark every prepared person's tour seen
+  (`tests/support/fixtures.mjs`); `apps-tour.spec.ts` and `chats-first-run.spec.ts` make it due and put it back. The
+  stand-in model answers the suggested message with `data_create` on `events`, 1 to 2pm tomorrow in the person's time
+  zone (`tools/standInModel.mjs`).
+
+Proved by `appsTourSteps.vitest.js` (order, every card's words and buttons, anchors, placement, keys),
+`appsTour.vitest.js` (each wait and fallback at its real length on a moved clock, skip at every step and finish told
+once, what's new, replay told nothing, phone drawer, focus and announcements), `appsTourShown.vitest.js` (when it's
+asked and shown), `appsTourCard.vitest.js` (the dialog's names, not modal, live region, place), `appsTourReplay.vitest.js`
+(the account menu's item), `standInCalendar.test.js` and `tests/e2e/apps-tour.spec.ts` at 390 and 1280 px, each seen
+failing first (`.git/genesis/passes/apps-tour/logs/tour-*-red.log`).
+
+## D-279 — An app's choices, options and list items wrap, never truncate (the owner, 2026-12-07)
+
+*Amends D-171 (a life list's second line) and D-167's list items; an exception, inside an app's screens, to
+docs/ui-style.md section 2's "one-line labels truncate".*
+
+The owner, testing on a phone: a Study quiz's answer read "B Right Speech, Right Action and Right Live…", so the person
+couldn't read what they were choosing. Fixed in the platform, so every app has it, never in one app's definition.
+
+- **Words wrap; nothing in an app's choosing is cut short.** Vuetify draws a list item's title on one line ending in
+  "…", clamps its supporting text to the item's lines and keeps a chip and a select's options on one line, all in its own
+  CSS layer; plain rules win over any layer, so the app's parts say otherwise: a list item's overline, title, supporting
+  text and life words (`AppList.vue`), a filter chip's label (`AppChips.vue`, growing from 32px a line at a time), and,
+  in the app's area and every overlay in its theme, each menu's options and a field's chosen option (`AppTheme.vue`: a
+  choice field's, a link's picks, a board card's Move, a quick add's suggestions, a list's ⋮ menu). A word longer than
+  the line breaks (`overflow-wrap: anywhere`) rather than being clipped by the item's hidden overflow.
+- **A trailing figure stays short:** a list's trailing text wraps in its own 12em column, ending where the row does,
+  rather than being cut or pushing the row off the screen.
+- **The letter stays by the first line.** A one-line item's leading and trailing parts sit at its top in a 40px box,
+  its words 8px down, so the first line's middle is the 40px badge's; a two-line item's parts sit in its top 48px; drawn
+  on its own lines an item is as before (56, 72, 88px, everything centred).
+- **What the platform can't make wrap is the Builder's to keep short** (`packages/bots/skills/building-apps.md`, "Long
+  words"): a tab's title, a button's label, a navigation label, a screen's title, a status chip and a table's cells stay
+  on one line, so each is a few words, never a sentence, and long words go in a list item, a choice or a text.
+
+Proved by `tests/client/appChoicesWrap.vitest.js` (a 120-character title, supporting text and chip label shown whole;
+the list's, chips' and theme's rules wrap with no ellipsis or clamp; the badge's box; the Builder's words), red before
+the change (`.git/genesis/passes/apps-tour/logs/wrap-client-red.log`), and `tests/e2e/app-choices-wrap.spec.ts` (Study's
+quiz with a 120-character answer at 390 and 1280px: each choice's words whole in its box, not nowrap or ellipsis, four
+lines on the phone and two on the computer, its letter's middle on the first line's, nothing sideways), red on the old
+code (`wrap-e2e-red.log`: one line, cut) and green after (`wrap-e2e-green.log`). `appParts.vitest.js` and
+`appLife.vitest.js` no longer hold the old clamp and ellipsis.

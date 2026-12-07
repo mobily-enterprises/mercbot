@@ -47,7 +47,8 @@ under the chat's lock), and a paused home (D-73) gets the steps' own words with 
   is. Chats inside apps stay calm: never more playful than Neutral.", with the `home-for` or `home-people` card after it
   as they apply. Typing instead leaves the home Neutral. A returning person who owns the new home gets the same card
   after their short greeting.
-- While the home has no bot but its main one, a `home-for` card: "What's this home for? I can suggest a few bots to
+- While the home has no bot but its main one (the starter apps' bots, Planner of the sample Calendar, not counting:
+  D-277), a `home-for` card: "What's this home for? I can suggest a few bots to
   help with it." with "Describe what I need", "Show me ready-made sets" and "Not now" ("You see them before anything
   is added, or just type to skip."). Answering it answers `addBots` (`describe`, `teams`, or null), which opens Add
   bots on the page (`useChatActions.js`); nothing is added until the person says so there, and the teams are never
@@ -79,7 +80,8 @@ has already asked for something.
 
 **Bots added together** (a team, or Add bots' batch, D-105, D-109) are introduced in the person's welcome chat by the
 main bot as one message, "Your home's new bots are here: <names>. Start a chat with one of them whenever you like."
-(with "it" for a single bot), with a Message for each (`team`); they open no chats of their own.
+(with "it" for a single bot), with a Message for each (`team`); they open no chats of their own. A starter app's bot
+made as its app comes (Planner, D-277: `botTeams.js` `appBot`) isn't announced; the apps tour introduces it.
 
 **On the page** (`src/pages/w/[workspaceSlug]/index.vue`, `MercbotIntro.vue`, `useOnboarding.js`): a person's first
 visit to a home with no chats yet makes their welcome chat, shows the intro slides, then opens the shell on it; opening

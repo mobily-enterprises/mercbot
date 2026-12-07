@@ -44,6 +44,18 @@ const tap = (record) => run("do", record);
 </template>
 
 <style scoped>
+/* A chip is 32px on one line; a long label (a long name, an answer) grows it a line at a time rather than ending in "…"
+   (D-279), its words starting where they would. Vuetify's own layer keeps a chip on one line; these plain rules win. */
+.app-chips__chip {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow-wrap: anywhere;
+}
 .app-chips__row {
   display: flex;
   flex-wrap: wrap;

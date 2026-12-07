@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test, { after, before } from "node:test";
+import { startStandInModel } from "../../tools/standInModel.mjs";
+
+// The stand-in model plays a bot asked, in an ordinary chat, to add an event to the calendar, as the apps tour suggests
+// (D-278): "Add lunch with Sam to my calendar for tomorrow at 1pm" adds it to Calendar's events through data_create,
+// at 1pm tomorrow in the person's time zone (the state note's), for an hour; then the bot says it's there. Through its
+// HTTP API, as the app calls it.
+
+let standIn;
+before(async () => {
+  standIn = await startStandInModel();
+});
+after(() => standIn?.stop());
+
+const TOOLS = ["data_tables", "data_query", "data_create"].map((name) => ({ type: "function", function: { name, parameters: { type: "object" } } }));
+const WORDS = "Add lunch with Sam to my calendar for tomorrow at 1pm";
+const state = (zone) => ({ role: "user", content: `Current state, from the system. It is the truth; earlier messages may be out of date:\n- Their time zone: ${zone}. It's now Monday 7 December at 10:00 GMT there.` });
+
+/** One step of the stand-in's reply, with what came after the person's words. */
+async function step(zone, afterWords = [], words = WORDS) {
+  const response = await fetch(`${standIn.url}/premium/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: "stand-in", tools: TOOLS, messages: [{ role: "system", content: "You are Mercbot." }, { role: "user", content: words }, ...afterWords, state(zone)] })
+  });
+  assert.equal(response.status, 200);
+  return (await response.json()).choices[0].message;
+}
+const called = (message) => message.tool_calls?.map((toolCall) => [toolCall.function.name, JSON.parse(toolCall.function.arguments)]) ?? [];
+
+/** A moment as a wall clock in `zone`: "YYYY-MM-DD HH:MM". */
+const wallClock = (moment, zone) => new Intl.DateTimeFormat("en-CA", {
+  timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+}).format(new Date(moment)).replace(", ", " ");
+/** Tomorrow's date in `zone`, read off the real clock as the stand-in reads it. */
+const tomorrowIn = (zone) => wallClock(Date.now() + 24 * 60 * 60 * 1000, zone).slice(0, 10);
+
+test("asked to add lunch with Sam for tomorrow at 1pm, a bot adds it to Calendar's events, 1pm to 2pm in the person's time zone", async () => {
+  const [[tool, args]] = called(await step("Europe/London"));
+  assert.deepEqual([tool, args.table, args.values.title], ["data_create", "events", "Lunch with Sam"]);
+  const day = tomorrowIn("Europe/London");
+  assert.deepEqual([wallClock(args.values.starts, "Europe/London"), wallClock(args.values.ends, "Europe/London")], [`${day} 13:00`, `${day} 14:00`]);
+});
+
+test("it reads the person's words as a chat hands them, after their name", async () => {
+  const [[tool, args]] = called(await step("Europe/London", [], `Pat: ${WORDS}`));
+  assert.deepEqual([tool, args.values.title], ["data_create", "Lunch with Sam"]);
+});
+
+test("in another time zone, it's 1pm there", async () => {
+  const [[, args]] = called(await step("Australia/Sydney"));
+  assert.equal(wallClock(args.values.starts, "Australia/Sydney"), `${tomorrowIn("Australia/Sydney")} 13:00`);
+});
+
+test("once the event is added, the bot says it's in the calendar", async () => {
+  const first = await step("Europe/London");
+  const added = [{ role: "assistant", content: "", tool_calls: first.tool_calls }, { role: "tool", tool_call_id: first.tool_calls[0].id, content: "{\"status\":\"added\"}" }];
+  const then = await step("Europe/London", added);
+  assert.deepEqual([called(then), then.content], [[], "Done: Lunch with Sam is in your calendar for tomorrow at 1pm."]);
+});

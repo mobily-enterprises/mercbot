@@ -22,6 +22,8 @@ defineProps({
     class="app-ask-bot"
     :class="{ 'app-ask-bot--phone': phone }"
     :active="open"
+    :aria-expanded="open ? 'true' : 'false'"
+    data-tour="app-ask-bot"
     :aria-label="`Ask ${bot.name}${unread ? ': something new' : ''}`"
     @click="open = !open"
   >

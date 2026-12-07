@@ -16,6 +16,7 @@
     "./server/calendarSync": "./src/server/calendarSync.js",
     "./server/registerRoutes": "./src/server/registerRoutes.js",
     "./server/registry": "./src/server/registry.js",
+    "./server/starterApps": "./src/server/starterApps.js",
     "./server/tableCatalog": "./src/server/tableCatalog.js",
     "./server/validate": "./src/server/validate.js",
     "./server/visitorAccess": "./src/server/visitorAccess.js"

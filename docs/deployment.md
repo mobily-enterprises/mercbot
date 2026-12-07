@@ -52,8 +52,9 @@ starts Mercbot's server without the single-user gate (`gate: false`), gives each
 - **Tools kept between releases (D-70):** each tool is installed once per pinned version into a
   store and hard-linked into the release's `.tools/` (`scripts/tools-store.sh`), so a release adds
   no disk of its own. `deploy:prepare` and `mercbot upgrade` keep the store in `$HOME/.cache/mercbot-tools`
-  (`MERCBOT_TOOLS_STORE` chooses another folder; a checkout's `npm run tools:install` uses
-  `.tools/store`), which outlives the releases, so only the first install puts everything there (15–25 minutes); a
+  (`MERCBOT_TOOLS_STORE` chooses another folder; without it, `npm run tools:install` in a Vibe64 Workspace setup step
+  uses its `$VIBE64_SETUP_CACHE_DIR/tools/mercbot-tools`, which keeps other versions as sessions and Staging share it,
+  and elsewhere `.tools/store`), which outlives the releases, so only the first install puts everything there (15–25 minutes); a
   later release reinstalls only a tool whose version changed, and otherwise just links them, in about 2 seconds (a
   test machine, 2026-11-11), without downloading or checking anything again. An install cut short is redone: a tool
   counts as installed only once the marker written after it is there, and the toolbox only once its stamp is. The
@@ -281,7 +282,8 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   (as root for root's): until then a sandbox given a folder at a point it lacks is refused, and the refusal names that
   command.
 - `MERCBOT_TOOLS_STORE`: where `npm run tools:install` keeps each tool's installed versions (D-70;
-  default `.tools/store`, and `$HOME/.cache/mercbot-tools` through `npm run deploy:prepare`).
+  default `$VIBE64_SETUP_CACHE_DIR/tools/mercbot-tools` in a Vibe64 Workspace setup step, else `.tools/store`, and
+  `$HOME/.cache/mercbot-tools` through `npm run deploy:prepare`).
 - `HOSTING_SCRIPT`'s default is `scripts/hosting/vibe64.sh`, for development in Vibe64. The hosting
   script, relative to Mercbot's folder, checks the host, finds `Xvfb` and `x11vnc` (it sets
   `MERCBOT_XVFB` and `MERCBOT_X11VNC` for the server) and obtains the toolbox's packages (D-68). A

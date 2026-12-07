@@ -82,11 +82,14 @@ export function createNewBotRepository({ resources, homeTemplates }) {
 
   /**
    * Whether the home has a bot besides its main one: a new home's first chat offers a team only while it hasn't
-   * (D-105). One read of at most one row.
+   * (D-105). The bots following one of the library templates `besides` don't count (D-277: the starter apps' own). One
+   * read of at most one row.
    * @param {CallOptions} options
+   * @param {{ besides?: readonly string[] }} [leftOut]
    */
-  async function anyBesidesMain(options) {
-    const { records } = await bots.query({ filters: { isMain: false }, page: { size: 1 } }, passedOn(options));
+  async function anyBesidesMain(options, { besides = [] } = {}) {
+    const filters = { isMain: false, ...(besides.length ? { notLibraryTemplates: [...besides] } : {}) };
+    const { records } = await bots.query({ filters, page: { size: 1 } }, passedOn(options));
     return records.length > 0;
   }
 

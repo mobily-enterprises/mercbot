@@ -68,7 +68,8 @@ in a UI pass.
 - **Weights:** 400 regular and 600 for emphasis. 700 only for headings inside a bot's reply (`.mb-rich h1..h4`,
   14px/700, the same size as its text). No 500.
 - **Overflow:** names and one-line labels truncate with an ellipsis (`overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap`), never wrap, in rows, chips, menus and headers.
+  white-space: nowrap`), never wrap, in rows, chips, menus and headers. Inside an app's screens it is the other way
+  round for its list items, choices, options and filter chips: their words wrap and are never cut (D-279, section 6).
 
 ## 3. Spacing and density
 
@@ -179,8 +180,9 @@ in a UI pass.
     leading control keeps the leading slot (24px) when another list in the same section of the same pane has one (a
     section title starts a section), so their words line up.
   - **List** (`AppList.vue`): Vuetify's `v-list` with one, two or three lines an item, 56, 72 and 88px high (title
-    15px/24px; supporting text Material 3's body-medium, 14px/20px `on-surface-variant`, which a two-line item lets
-    wrap to a second line, making it an 88px three-line item; overline 12px), `v-list-subheader` headings in Material 3's
+    15px/24px; supporting text Material 3's body-medium, 14px/20px `on-surface-variant`; every line of an item wraps,
+    never ending in "…", the item growing with it, its leading badge and trailing part beside the first line, and a
+    trailing text wraps in its own 12em column (D-279); overline 12px), `v-list-subheader` headings in Material 3's
     title-small (14px/20px/600, `on-surface-variant`; a table's group headings the same, `.app-subheader`), a leading
     `v-checkbox-btn`, 24px icon or 40px avatar (`secondary-container`), the words 16px after it (Vuetify's spacer: 72px
     from the item's edge after an avatar or ring, 56px after an icon), and trailing 12px text, an icon button named with
@@ -210,7 +212,7 @@ in a UI pass.
   - **Focus**: every control in an app's parts and its overlays takes section 10's ring on `:focus-visible` (buttons,
     chips, links, a checkbox's 40px target), and a list's row the inset one (`AppTheme.vue`).
   - **Filter chips** (`AppChips.vue`): `v-chip`, outlined when off, filled `secondary-container` with `$check` when on,
-    with `aria-pressed`; 32px with 48px targets, rows of them 16px apart (8px across), so the targets meet and never
+    with `aria-pressed`; 32px (taller, a line at a time, for a long label, D-279) with 48px targets, rows of them 16px apart (8px across), so the targets meet and never
     overlap. The suggested questions in an app's chat are 32px chips spaced the same way.
   - **FAB**: `v-fab extended` in `primary-container`, 16px from the bottom right of the window, above a phone's bottom
     bar (80px) and clear of the open chat, in the frame's layer outside the app's area (section 7); at most one a

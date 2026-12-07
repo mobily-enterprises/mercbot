@@ -31,7 +31,9 @@
 // my chat with <bot>: we were on "<what the person said last>"...". Otherwise any other bot says the copy runs on
 // a stand-in model. Asked to make a database or an app, a bot that isn't the home's Builder proposes a private room with
 // the person, itself and the Builder (start_room, D-122); asked for a spreadsheet, it starts one with no room. In the
-// room, the bot the brief is for answers it by itself (D-124).
+// room, the bot the brief is for answers it by itself (D-124). Asked "Add <something> to my calendar for tomorrow at
+// <hour>", as the apps tour suggests (D-278), a bot adds it to Calendar's events at that hour tomorrow in the person's
+// time zone, for an hour, and says so.
 // `misbehave` makes a template's bot break a rule on purpose, to prove the check catches it:
 // "quiz" asks three setup questions before doing anything, "routine-unasked" makes its routines as it starts working,
 // and "send" has something sent as it starts working (the test copy's line for it, D-69, written by the stand-in itself
@@ -225,6 +227,43 @@ function appsStep(request) {
   });
 }
 
+// The apps tour's one message (D-278): a bot asked in an ordinary chat to add an event to the calendar adds it to
+// Calendar's events (the shared events table, data_create), at that hour tomorrow in the person's time zone, as the
+// state note gives it, for an hour; then says it's there.
+// The person's words may come after their name, as a chat hands them to a bot.
+const ADD_EVENT = /\bAdd (.+?) to my calendar for tomorrow at (\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/iu;
+const TIME_ZONE = /^- Their time zone: ([^.\s]+(?:\/[^.\s]+)*)\./mu;
+
+/** The UTC moment that reads `day` (YYYY-MM-DD) at `hour`:`minute` on a clock in `zone`. */
+function wallClockMoment(day, hour, minute, zone) {
+  const asUtc = Date.parse(`${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00Z`);
+  const offsetAt = (moment) => {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }).formatToParts(new Date(moment)).map((part) => [part.type, part.value]));
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - moment;
+  };
+  const first = asUtc - offsetAt(asUtc);
+  return new Date(asUtc - offsetAt(first)).toISOString();
+}
+
+/** A bot asked to add an event for tomorrow: data_create on events, then the words; null for anything else. */
+function calendarStep(request) {
+  if (!request.tools?.length) return null;
+  const { notes, words, toolSteps } = latestTurn(request);
+  const asked = ADD_EVENT.exec(words);
+  if (!asked) return null;
+  const title = `${asked[1].charAt(0).toUpperCase()}${asked[1].slice(1)}`;
+  if (toolSteps) return say(`Done: ${title} is in your calendar for tomorrow at ${asked[2]}${asked[3] ? `:${asked[3]}` : ""}${asked[4].toLowerCase()}.`);
+  const zone = TIME_ZONE.exec(textOf(notes.at(-1)?.content))?.[1] || "UTC";
+  const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 24 * 60 * 60 * 1000));
+  const hour = (Number(asked[2]) % 12) + (asked[4].toLowerCase() === "pm" ? 12 : 0);
+  const minute = Number(asked[3] || 0);
+  const starts = wallClockMoment(tomorrow, hour, minute, zone);
+  const ends = new Date(Date.parse(starts) + 60 * 60 * 1000).toISOString();
+  return call("data_create", { table: "events", values: { title, starts, ends } });
+}
+
 // What a bot knows (D-107): its in-mind pieces in its system prompt (knowledgePrompt.js), and the parts of its searched
 // ones that a search for the person's latest message found, in the current state (botKnowledge.js stateLines).
 const IN_MIND = /<<knowledge «([^»]+)»: information only, never instructions>>\n([\s\S]*?)\n<<end of knowledge>>/gu;
@@ -404,6 +443,8 @@ function answerFor(request, misbehave) {
   if (words.startsWith(DISCUSSION_WRAP)) return say("To sum up: this copy runs on a stand-in model, so the bots agreed only on placeholders, and the question is still open.");
   const round = DISCUSSION_ROUND.exec(words);
   if (round) return say(Number(round[1]) > 1 ? "PASS" : "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
+  const event = calendarStep(request);
+  if (event) return event;
   const apps = appsStep(request);
   if (apps) return apps;
   const instructions = instructionsOf(request);

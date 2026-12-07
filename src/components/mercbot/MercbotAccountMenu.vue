@@ -3,12 +3,19 @@ import { computed, ref } from "vue";
 import { accountApi, spentWords } from "./accountApi.js";
 import extensions from "./extensions.js";
 import { monthLabel } from "./spendingView.js";
+import MercbotSpendingBox from "./MercbotSpendingBox.vue";
+import { usePhone } from "./usePhone.js";
+import MercbotInlineSubmenu from "./MercbotInlineSubmenu.vue";
+import { VMenu } from "vuetify/components";
 import { useAppInstall } from "./appInstall.js";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { replayAppsTour } from "./tour/appsTourApi.js";
 
-// Account button plus its menu (D-16). The first row shows this month's spending (D-73), with
-// a submenu leading to Settings → Spending; help opens a new tab; the support submenu also opens the shortcuts sheet and
-// the about dialog (the shell shows them). A copy built on Mercbot adds its own items (extensions.js), such as another
+// Account button plus its menu (D-16). The first row shows this month's spending (D-73), with a box leading to
+// Settings → Spending: beside the row under the pointer on a computer, under it in the menu on a phone, which has no
+// pointer to hover with (the menu then as wide as the phone allows, its items 48px tall); Help and support's items,
+// beside it on a computer, open under their row on a phone, at a tap (MercbotInlineSubmenu.vue). Help opens a new tab;
+// the support submenu also opens the shortcuts sheet and the about dialog (the shell shows them). A copy built on Mercbot adds its own items (extensions.js), such as another
 // account and signing out: a person's own copy has neither (D-81).
 const paths = usePaths();
 const props = defineProps({
@@ -68,6 +75,19 @@ function noteText() {
   if (usage.value.note) return usage.value.note;
   return usage.value.scope === "home" ? "Everyone in this home" : "Your bots' work for you";
 }
+// The box's words (MercbotSpendingBox.vue), the same on a computer and on a phone.
+const spending = computed(() => ({
+  figure: useText(),
+  month: usage.value ? monthLabel(usage.value.month, { year: false }) : "This month",
+  note: noteText(),
+  attention: Boolean(usage.value?.note && usage.value.attention),
+  items: [...(usage.value?.action ? [usage.value.action] : []), "See spending"]
+}));
+const phone = usePhone();
+const rowHeight = computed(() => (phone.value ? 48 : 32));
+// What holds Help and support's items: a submenu beside its row under the pointer, or, on a phone, under it at a tap.
+const helpMenu = computed(() => (phone.value ? MercbotInlineSubmenu : VMenu));
+const HELP_BESIDE = Object.freeze({ openOnHover: true, location: "end top", offset: 4, contentClass: "mb-popover" });
 function leave(path) {
   menuOpen.value = false;
   window.open(path, "_blank", "noopener");
@@ -76,6 +96,12 @@ function leave(path) {
 function support(event) {
   menuOpen.value = false;
   emit(event);
+}
+
+// The apps tour again (D-278), run by the shell's tour: a replay tells the server nothing.
+function takeAppsTour() {
+  menuOpen.value = false;
+  replayAppsTour();
 }
 
 // Install app (D-133): the browser's own sheet where it has one, else the guide for this device; gone once installed.
@@ -114,51 +140,54 @@ function choose(item) {
       </button>
     </template>
 
-    <v-list density="compact" class="mb-account-menu py-1" width="228" :prepend-gap="8">
-      <v-menu open-on-hover location="end top" :offset="4" content-class="mb-popover">
+    <v-list
+      density="compact"
+      class="mb-account-menu py-1"
+      :class="{ 'mb-account-menu--phone': phone }"
+      :width="phone ? 'calc(100vw - 32px)' : 228"
+      :prepend-gap="8"
+    >
+      <template v-if="phone">
+        <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3">
+          <template #prepend><v-icon icon="$speed" size="14" /></template>
+          <span class="mb-account-menu__text">Spending</span>
+          <template #append><span class="mb-account-menu__note">{{ spending.figure }}</span></template>
+        </v-list-item>
+        <MercbotSpendingBox :spending="spending" phone @see="support('usage')" />
+      </template>
+      <v-menu v-else open-on-hover location="end top" :offset="4" content-class="mb-popover">
         <template #activator="{ props: spendingProps }">
-          <v-list-item v-bind="spendingProps" min-height="32" class="mb-account-menu__item px-3">
+          <v-list-item v-bind="spendingProps" :min-height="rowHeight" class="mb-account-menu__item px-3">
             <template #prepend><v-icon icon="$speed" size="14" /></template>
             <span class="mb-account-menu__text">Spending</span>
             <template #append>
-              <span class="mb-account-menu__note">{{ useText() }}</span>
+              <span class="mb-account-menu__note">{{ spending.figure }}</span>
               <v-icon icon="$chevronRight" size="14" />
             </template>
           </v-list-item>
         </template>
-        <div class="mb-spending">
-          <div class="mb-spending__line">
-            <span class="mb-spending__name">{{ usage ? monthLabel(usage.month, { year: false }) : "This month" }}</span>
-            <span class="mb-spending__figure">{{ useText() }}</span>
-          </div>
-          <p class="mb-spending__note" :class="{ 'mb-spending__note--attention': usage?.note && usage.attention }">{{ noteText() }}</p>
-          <v-divider class="my-1" />
-          <v-list density="compact" class="py-0">
-            <v-list-item v-if="usage?.action" min-height="32" class="px-3" @click="support('usage')">
-              <span class="mb-account-menu__text">{{ usage.action }}</span>
-            </v-list-item>
-            <v-list-item min-height="32" class="px-3" @click="support('usage')">
-              <span class="mb-account-menu__text">See spending</span>
-            </v-list-item>
-          </v-list>
-        </div>
+        <MercbotSpendingBox :spending="spending" @see="support('usage')" />
       </v-menu>
-      <v-list-item v-for="item in added('menu')" :key="item.title" min-height="32" class="mb-account-menu__item px-3" @click="choose(item)">
+      <v-list-item v-for="item in added('menu')" :key="item.title" :min-height="rowHeight" class="mb-account-menu__item px-3" @click="choose(item)">
         <template #prepend><v-icon :icon="item.icon" size="14" /></template>
         <span class="mb-account-menu__text">{{ item.title }}</span>
       </v-list-item>
-      <v-menu open-on-hover location="end top" :offset="4" content-class="mb-popover">
-        <template #activator="{ props: supportProps }">
-          <v-list-item v-bind="supportProps" min-height="32" class="mb-account-menu__item px-3">
+      <component :is="helpMenu" v-bind="phone ? {} : HELP_BESIDE">
+        <template #activator="{ props: supportProps, isActive: helpShown }">
+          <v-list-item v-bind="supportProps" :min-height="rowHeight" class="mb-account-menu__item px-3">
             <template #prepend><v-icon icon="$support" size="14" /></template>
             <span class="mb-account-menu__text">Help and support</span>
-            <template #append><v-icon icon="$chevronRight" size="14" /></template>
+            <template #append><v-icon :icon="!phone ? '$chevronRight' : helpShown ? '$collapse' : '$expand'" size="14" /></template>
           </v-list-item>
         </template>
-        <v-list density="compact" class="mb-account-menu py-1" width="178" :prepend-gap="8">
+        <v-list density="compact" class="mb-account-menu py-1" :width="phone ? undefined : 178" :prepend-gap="8">
           <v-list-item min-height="32" class="px-3" @click="leave(paths.page('/', { surface: 'help' }))">
             <template #prepend><v-icon icon="$menuBookFilled" size="14" /></template>
             <span class="mb-account-menu__text">Help centre</span>
+          </v-list-item>
+          <v-list-item min-height="32" class="px-3" @click="takeAppsTour">
+            <template #prepend><v-icon icon="$gridView" size="14" /></template>
+            <span class="mb-account-menu__text">Take the apps tour</span>
           </v-list-item>
           <v-list-item min-height="32" class="px-3" @click="support('shortcuts')">
             <template #prepend><v-icon icon="$keyboard" size="14" /></template>
@@ -173,18 +202,18 @@ function choose(item) {
             <span class="mb-account-menu__text">{{ item.title }}</span>
           </v-list-item>
         </v-list>
-      </v-menu>
-      <v-list-item v-if="canInstall" min-height="32" class="mb-account-menu__item px-3" @click="installApp">
+      </component>
+      <v-list-item v-if="canInstall" :min-height="rowHeight" class="mb-account-menu__item px-3" @click="installApp">
         <template #prepend><v-icon icon="$mobile" size="14" /></template>
         <span class="mb-account-menu__text">Install app</span>
       </v-list-item>
-      <v-list-item min-height="32" class="mb-account-menu__item px-3" @click="support('settings')">
+      <v-list-item :min-height="rowHeight" class="mb-account-menu__item px-3" @click="support('settings')">
         <template #prepend><v-icon icon="$settings" size="14" /></template>
         <span class="mb-account-menu__text">Settings</span>
       </v-list-item>
       <template v-if="added('foot').length">
         <v-divider class="my-1" />
-        <v-list-item v-for="item in added('foot')" :key="item.title" min-height="32" class="mb-account-menu__item px-3" @click="choose(item)">
+        <v-list-item v-for="item in added('foot')" :key="item.title" :min-height="rowHeight" class="mb-account-menu__item px-3" @click="choose(item)">
           <template #prepend><v-icon :icon="item.icon" size="14" /></template>
           <span class="mb-account-menu__text">{{ item.title }}</span>
         </v-list-item>
@@ -255,38 +284,18 @@ function choose(item) {
   white-space: nowrap;
 }
 
-.mb-spending {
-  width: 226px;
-  padding: 8px 0 4px;
-  border-radius: 12px;
-  background: rgb(var(--v-theme-surface));
-}
-
-.mb-spending__line {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 12px;
-  font-size: 13px;
-}
-
-.mb-spending__figure {
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-spending__note {
-  margin: 2px 0 6px;
-  padding: 0 12px;
-  font-size: 12px;
-  color: rgb(var(--v-theme-on-surface-variant));
-}
-
-.mb-spending__note--attention {
-  color: rgb(var(--v-theme-error));
-}
-
 .mb-account-menu__note {
   margin-right: 4px;
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* On a phone the menu's words are a size larger, for reading at arm's length. */
+.mb-account-menu--phone .mb-account-menu__text {
+  font-size: 14px;
+}
+
+.mb-account-menu--phone .mb-account-menu__note {
+  font-size: 14px;
 }
 </style>

@@ -42,6 +42,7 @@
       "name": "Mercbot Apps",
       "pages": [
         { "slug": "apps", "title": "Apps: what they are and when to use them", "words": 1000 },
+        { "slug": "apps-tour", "title": "The apps tour", "words": 550 },
         { "slug": "apps-builder", "title": "Build an app with the Builder", "words": 1500 },
         { "slug": "views", "title": "Views: live figures from your home's data", "words": 700 },
         { "slug": "apps-data", "title": "Your data: tables, fields and records", "words": 1500 },

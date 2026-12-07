@@ -7,7 +7,8 @@ import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newH
 // name, tag and job it was given. A shop's request shows Kindly and Restock from the library, each with why, and a new
 // Rota, its template written meanwhile, with what it learns as it works and all of it on Read it all; Not quite right? adds a
 // Payroll, keeping Rota's template; Add 3 bots makes Restock, Rota and Payroll, in the order suggested, new templates
-// with them, listed in the sidebar's Bots, with no chats of their own (D-112): the welcome chat introduces them. Opened again, the home is asked
+// with them, listed in the sidebar's Bots beside Planner, the bot of the home's Calendar (D-277), with no chats of their
+// own (D-112): the welcome chat introduces them, and not Planner. Opened again, the home is asked
 // what's missing and Restock says it's already there. A request too short to plan from gets a question. Screenshots
 // light, dark and phone. The test deletes the home it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/add-bots-describe.spec.ts
@@ -86,9 +87,11 @@ test("Describe what you need suggests library and new bots, checked before Add m
     expect([answer.added.length, answer.skipped]).toEqual([3, []]);
     await expect(dialog).toBeHidden();
     await expect(page.getByText(addedNote(answer))).toBeVisible();
-    // A section of seven or fewer shows every entry, with none under "N more" (4c94837).
+    // A section of seven or fewer shows every entry, with none under "N more" (4c94837). Planner came with the home's
+    // Calendar as the page first opened it (D-277).
     const bots = shell.section(page, "Bots");
-    await expect(bots.locator(".mb-row__name"), "Mercbot, then the three by name").toHaveText(["Mercbot", "Payroll", "Restock", "Rota"]);
+    await expect(bots.locator(".mb-row__name"), "Mercbot, then the three and Calendar's Planner by name")
+      .toHaveText(["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
     await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
     expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)), "they make no chats")

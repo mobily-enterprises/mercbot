@@ -2,7 +2,8 @@ import type { Knex } from "knex";
 import { answered, connectTestDb, expect, expectRefusal, homeApi, homeWithShopper, openShell, seedChat, seedMessages, shell, shots, sidebarEntry, test, type Page } from "./harness";
 
 // Chats with people in them (D-112), on the Test Preview target, in a home of each test's own with a second person, Ben
-// Rossi, and two bots, Chef and Shopper, besides its main bot, Mercbot, made by its first Team list (D-169). A person's own copy has one person who signs in (D-81), so Ben is a member of the
+// Rossi, and two bots, Chef and Shopper, besides its main bot, Mercbot, and Planner, the bot of the home's Calendar
+// (D-277), both made by its first open (harness.ts homeOpened, D-169). A person's own copy has one person who signs in (D-81), so Ben is a member of the
 // home who never opens a page here: what he may open is checked from the owner's side, as the person a chat of his
 // isn't shared with, and through the server (the server's tests read it as him, chatMembers.integration.test.js and
 // chatVisibility.integration.test.js). The home's everyone chat is the first row under Rooms for everyone in it, with a pin
@@ -284,21 +285,23 @@ test("Invite puts the home's people and bots into a public room its people are i
     await expect(notice).toHaveCount(0);
     await expect(shell.composer(page)).toHaveAttribute("placeholder", `Everyone in ${home.name} can read this · Chef remembers it`);
     await expect(chip(page, title)).toContainText("Public · You and Chef");
+    // The home's bots as Invite reads them, Planner, its Calendar's (D-277), among them.
+    await expect(shell.section(page, "Bots").locator(".mb-row__name")).toHaveText(["Mercbot", "Chef", "Planner", "Shopper"]);
 
     // Invite, for its people (8ccf7bd): everyone in the home can open the room already, and whoever is invited joins it,
-    // so it offers the home's people and bots not in it: Ben, then the main bot, made with the home's first Team list as
-    // its Builder (D-169), and Shopper.
+    // so it offers the home's people and bots not in it: Ben, then the bots by name: the main bot, the home's Builder
+    // (D-169), Planner, and Shopper.
     await expect(inviteButton(page)).toHaveAccessibleName("Invite");
     await inviteButton(page).click();
     const inviting = page.getByRole("dialog", { name: "Invite", exact: true });
     await expect(inviting.getByText(`Everyone in the home can open “${title}” already. Whoever you invite joins it, so it's in their list; a bot answers here.`)).toBeVisible();
     await inviting.getByRole("combobox", { name: "People and bots" }).click();
-    await expect(page.getByRole("option")).toHaveText([/Ben Rossi/u, /Mercbot/u, /Shopper/u]);
+    await expect(page.getByRole("option")).toHaveText([/Ben Rossi/u, /Mercbot/u, /Planner/u, /Shopper/u]);
     await invite(page, inviting, "People and bots", ["Shopper"]);
     await expect(chip(page, title)).toContainText("Public · You, Chef and Shopper");
 
-    // Its maker leaves it, so they read it from outside: Invite a bot, which offers bots only, never a person: Mercbot,
-    // the one not in it. Once it's in, every bot is.
+    // Its maker leaves it, so they read it from outside: Invite a bot, which offers bots only, never a person: Mercbot and
+    // Planner, the ones not in it. Once they're in, every bot is.
     await shell.chat(page).getByRole("button", { name: "Leave room", exact: true }).click();
     await shell.question(page).getByRole("button", { name: "Leave", exact: true }).click();
     await expect(inviteButton(page)).toHaveAccessibleName("Invite a bot");
@@ -306,8 +309,8 @@ test("Invite puts the home's people and bots into a public room its people are i
     const fromOutside = page.getByRole("dialog", { name: "Invite a bot" });
     await expect(fromOutside.getByText(`Everyone in the home can open “${title}” already. A bot you invite answers here, and can be taken out again.`)).toBeVisible();
     await fromOutside.getByRole("combobox", { name: "Bots" }).click();
-    await expect(page.getByRole("option")).toHaveText([/Mercbot/u]);
-    await invite(page, fromOutside, "Bots", ["Mercbot"]);
+    await expect(page.getByRole("option")).toHaveText([/Mercbot/u, /Planner/u]);
+    await invite(page, fromOutside, "Bots", ["Mercbot", "Planner"]);
     await inviteButton(page).click();
     await fromOutside.getByRole("combobox", { name: "Bots" }).click();
     await expect(page.getByText("Every bot is in this room already.")).toBeVisible();
@@ -317,8 +320,9 @@ test("Invite puts the home's people and bots into a public room its people are i
 
     expect(await knex("chat_people").where({ conversation_id: plans.id }).pluck("user_id").then((ids) => ids.map(String))).toEqual([]);
     const main = await knex("bots").where({ workspace_id: home.homeId, is_main: true }).first("id");
+    const planner = await knex("bots").where({ workspace_id: home.homeId, library_template: "planner" }).first("id");
     expect(await knex("chat_bots").where({ conversation_id: plans.id }).orderBy("position").pluck("bot_id").then((ids) => ids.map(String)))
-      .toEqual([home.chef, home.shopper, String(main.id)]);
+      .toEqual([home.chef, home.shopper, String(main.id), String(planner.id)]);
   } finally {
     await home?.remove();
     await knex.destroy();
@@ -333,13 +337,13 @@ test("People and Bots list the home's other people and its bots; each opens the 
     const everyone = await everyoneChat(knex, home);
     await openShell(page, "", home.path);
 
-    // People: Ben; Bots: the home's main bot first, made by this first read of its Team as its Builder (D-169), then Chef
-    // and Shopper, by name. The two haven't talked, and still each section shows every entry, with
+    // People: Ben; Bots: the home's main bot first, its Builder (D-169), then Chef, Planner (its Calendar's, D-277) and
+    // Shopper, by name. The two haven't talked, and still each section shows every entry, with
     // none under "N more", as it has seven or fewer (4c94837). The person themselves isn't listed.
     const people = shell.section(page, "People");
     await expect(people.locator(".mb-row__name")).toHaveText(["Ben Rossi"]);
     const bots = shell.section(page, "Bots");
-    await expect(bots.locator(".mb-row__name")).toHaveText(["Mercbot", "Chef", "Shopper"]);
+    await expect(bots.locator(".mb-row__name")).toHaveText(["Mercbot", "Chef", "Planner", "Shopper"]);
     for (const section of [people, bots]) await expect(section.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true })).toBeVisible();
     await shots(page, testInfo, "people-and-bots", async () => {

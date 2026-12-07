@@ -90,7 +90,7 @@ A home's owners and admins see **Turn off** on each script. Use it when a script
 
 ## Every script in the home
 
-The **Scripts** tab in **BotApp Center** lists every script in the home, with its app, its kind and its last run (**OK**, **Failed** or **Not yet**). Formula functions say **Runs in formulas**. It's the quickest place to spot a failing script.
+The **Scripts** tab in **BotApp Center** lists every app that has scripts, with how many it has, and in red how many of them failed the last time they ran. Open an app to see each of its scripts, its kind and its last run (**OK**, **Failed** or **Not run yet**), and **Open** the app itself. Formula functions say **Runs in formulas**. It's the quickest place to spot a failing script.
 
 ## Safety limits
 

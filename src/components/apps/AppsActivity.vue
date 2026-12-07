@@ -1,6 +1,8 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
+import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotPill from "../mercbot/MercbotPill.vue";
 import { appsApi } from "./appsApi.js";
 import { actorName, showValue, whenText as when } from "./appRuntime.js";
 
@@ -25,6 +27,7 @@ const filterFrom = ref("");
 const filterTo = ref("");
 const actors = ref([]);
 
+const liveTables = computed(() => tables.value.filter((table) => !table.obsolete));
 const tableById = computed(() => new Map(tables.value.map((table) => [table.id, table])));
 const appById = computed(() => new Map(apps.value.map((app) => [app.id, app])));
 
@@ -69,8 +72,15 @@ onMounted(() => {
 watch([filterTable, filterApp, filterActor, filterFrom, filterTo], () => load());
 
 // With a filter of the person's own on, nothing found is nothing matching it, which offers to clear the filters; the
-// filters an app's or a table's own trail comes with aren't the person's.
-const filtered = computed(() => Boolean((filterTable.value && filterTable.value !== (props.table || null)) || (filterApp.value && filterApp.value !== (props.app || null)) || filterActor.value || filterFrom.value || filterTo.value));
+// filters an app's or a table's own trail comes with aren't the person's. A phone's Filters button counts them.
+const filterCount = computed(() => [
+  filterTable.value && filterTable.value !== (props.table || null),
+  filterApp.value && filterApp.value !== (props.app || null),
+  filterActor.value,
+  filterFrom.value,
+  filterTo.value
+].filter(Boolean).length);
+const filtered = computed(() => filterCount.value > 0);
 const emptyText = computed(() => (filtered.value ? "No changes match these filters." : "No changes yet."));
 function clearFilters() {
   filterTable.value = props.table || null;
@@ -78,6 +88,28 @@ function clearFilters() {
   filterActor.value = null;
   filterFrom.value = "";
   filterTo.value = "";
+}
+
+// A phone's filters (under 600px, the 599px rule below): one Filters button opening a sheet of the same five fields,
+// filled in there and applied together with Apply, so the list is read once with all of them; closed without Apply,
+// the filters stay as they were. Clear is Clear filters.
+const filtersOpen = ref(false);
+const draft = reactive({ table: null, app: null, actor: null, from: "", to: "" });
+function openFilters() {
+  Object.assign(draft, { table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value });
+  filtersOpen.value = true;
+}
+function applyFilters() {
+  filterTable.value = draft.table;
+  filterApp.value = draft.app;
+  filterActor.value = draft.actor;
+  filterFrom.value = draft.from;
+  filterTo.value = draft.to;
+  filtersOpen.value = false;
+}
+function clearFromSheet() {
+  clearFilters();
+  filtersOpen.value = false;
 }
 
 const who = (event) => actorName(event.actor);
@@ -157,13 +189,40 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
 
 <template>
   <div class="d-flex flex-column ga-3">
-    <div v-if="!compact" class="d-flex flex-wrap ga-3">
-      <SelectField v-model="filterTable" :items="tables.filter((table) => !table.obsolete)" :loading="listsLoading" item-title="label" item-value="id" label="Table" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
-      <SelectField v-model="filterApp" :items="apps" :loading="listsLoading" item-title="name" item-value="id" label="App" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
-      <SelectField v-model="filterActor" :items="actors" :loading="loading" item-title="title" item-value="id" label="Who" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
-      <v-text-field v-model="filterFrom" type="date" label="From" density="compact" variant="outlined" hide-details class="activity-date" />
-      <v-text-field v-model="filterTo" type="date" label="To" density="compact" variant="outlined" hide-details class="activity-date" />
-    </div>
+    <template v-if="!compact">
+      <div class="activity-filters">
+        <SelectField v-model="filterTable" :items="liveTables" :loading="listsLoading" item-title="label" item-value="id" label="Table" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
+        <SelectField v-model="filterApp" :items="apps" :loading="listsLoading" item-title="name" item-value="id" label="App" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
+        <SelectField v-model="filterActor" :items="actors" :loading="loading" item-title="title" item-value="id" label="Who" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
+        <v-text-field v-model="filterFrom" type="date" label="From" density="compact" variant="outlined" hide-details class="activity-date" />
+        <v-text-field v-model="filterTo" type="date" label="To" density="compact" variant="outlined" hide-details class="activity-date" />
+      </div>
+      <div class="activity-filters-bar">
+        <button
+          type="button"
+          class="mb-filter-chip activity-filters-button"
+          :class="{ 'mb-filter-chip--chosen': filterCount }"
+          aria-haspopup="dialog"
+          :aria-label="filterCount ? `Filters: ${filterCount} on` : undefined"
+          @click="openFilters"
+        >
+          <v-icon icon="$tune" size="18" aria-hidden="true" />Filters<span v-if="filterCount" class="activity-filters-count">{{ filterCount }}</span>
+        </button>
+      </div>
+      <MercbotDialogFrame :open="filtersOpen" title="Filters" :width="480" :frame="{ 'data-testid': 'activity-filters-sheet' }" @close="filtersOpen = false">
+        <div class="activity-sheet">
+          <SelectField v-model="draft.table" :items="liveTables" :loading="listsLoading" item-title="label" item-value="id" label="Table" clearable variant="outlined" hide-details />
+          <SelectField v-model="draft.app" :items="apps" :loading="listsLoading" item-title="name" item-value="id" label="App" clearable variant="outlined" hide-details />
+          <SelectField v-model="draft.actor" :items="actors" :loading="loading" item-title="title" item-value="id" label="Who" clearable variant="outlined" hide-details />
+          <v-text-field v-model="draft.from" type="date" label="From" variant="outlined" hide-details />
+          <v-text-field v-model="draft.to" type="date" label="To" variant="outlined" hide-details />
+        </div>
+        <template #actions>
+          <v-btn variant="text" @click="clearFromSheet">Clear</v-btn>
+          <MercbotPill tone="dark" @click="applyFilters">Apply</MercbotPill>
+        </template>
+      </MercbotDialogFrame>
+    </template>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact">
       {{ problem }}
       <template #append><v-btn variant="text" size="small" @click="load()">Try again</v-btn></template>
@@ -175,8 +234,8 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
       {{ emptyText }}
       <v-btn v-if="filtered" variant="text" size="small" @click="clearFilters">Clear filters</v-btn>
     </div>
-    <v-card v-for="event in events" :key="event.id" flat class="pa-3">
-      <div>
+    <v-card v-for="event in events" :key="event.id" flat class="pa-3 activity-event">
+      <div class="activity-event__what">
         <strong>{{ who(event) }}</strong> {{ summary(event) }}
       </div>
       <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
@@ -191,10 +250,62 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
 </template>
 
 <style scoped>
+/* A computer's filters: a row of the five fields that wraps onto another line rather than squeeze a field narrower than
+   its label. */
+.activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
 .activity-filter {
-  max-width: 220px;
+  flex: 1 1 180px;
+  min-width: 180px;
+  max-width: 240px;
 }
 .activity-date {
-  max-width: 170px;
+  flex: 1 1 160px;
+  min-width: 160px;
+  max-width: 190px;
+}
+
+/* A phone's: one Filters button (docs/ui-style.md's filter chip, chosen while a filter is on) opening the sheet. */
+.activity-filters-bar {
+  display: none;
+}
+.activity-filters-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-inline-start: 2px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgb(var(--v-theme-on-secondary-container));
+  color: rgb(var(--v-theme-secondary-container));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.activity-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (max-width: 599px) {
+  .activity-filters {
+    display: none;
+  }
+  .activity-filters-bar {
+    display: flex;
+  }
+}
+
+/* A change's description is shown whole at every width: its words wrap, and a word longer than the line breaks. */
+.activity-event {
+  min-width: 0;
+}
+.activity-event__what {
+  overflow-wrap: anywhere;
 }
 </style>

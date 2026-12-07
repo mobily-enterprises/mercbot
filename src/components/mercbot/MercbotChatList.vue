@@ -374,7 +374,7 @@ const SECTIONS = computed(() => [
 
     <!-- The person's pinned apps, and the apps whose bot they talk to (D-147): each opens the app, its chat too when that
          has news or put it here. Pressed, its page starts loading before the click (usePinnedApps' press). -->
-    <section v-if="apps.length" class="mb-section" aria-label="Apps">
+    <section v-if="apps.length" class="mb-section" aria-label="Apps" data-tour="apps">
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
           <span class="mb-section__label">Apps</span>
@@ -387,6 +387,7 @@ const SECTIONS = computed(() => [
         <li v-for="app in apps" :key="app.id" v-memo="[app]">
           <MercbotSidebarRow
             :label="app.name"
+            :data-tour="`app-${app.slug}`"
             :name="app.name"
             :unread="app.unread"
             :selected="app.selected"

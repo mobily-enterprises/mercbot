@@ -7,7 +7,9 @@ import { addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, o
 // sound (the home's tone, D-276: Neutral is kept and said back), then asks what the home is for:
 // Show me ready-made sets opens Add bots on its sets, and Small shop's three bots ticked join the home, introduced in the
 // welcome chat, with no chats of their own; then whether anyone else will use the home: Just me makes no everyone chat.
-// The sidebar's Bots lists the main bot, then the three, all shown as a section of seven or fewer is, and People isn't there
+// Planner, the bot of the sample Calendar every new home gets at its first open (D-277), is there from the start, unannounced,
+// and the welcome chat still asks what the home is for.
+// The sidebar's Bots lists the main bot, then the others, all shown as a section of seven or fewer is, and People isn't there
 // (the person is the home's only one); a bot's row there opens the person's direct chat with it, Private. The
 // test deletes the home it makes. Screenshots light, dark and phone of the welcome, Mercbot asking to be named, are the
 // output.
@@ -56,18 +58,24 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
       .where({ "c.direct_user_id": home.owner, "b.is_main": true }).whereNot("c.workspace_id", home.homeId)
       .select("c.id", "c.onboarding_step");
     await knex("conversations").whereIn("id", met.map((chat) => chat.id)).update({ onboarding_step: "start" });
+    // And they haven't seen the apps tour (D-278), which the browser fixtures mark seen for everyone: it starts once this
+    // welcome has said all it says.
+    await knex("person_tours").where({ user_id: home.owner }).del();
     const api = await homeApi(page, home.path);
     await page.clock.install();
 
     // The first visit makes the welcome chat: the person's direct chat with Mercbot, made with it, and the only chat.
     const welcomed = answered(page, "POST", new RegExp(`^/api${home.path}/chats/welcome$`, "u"));
+    // The home's first read of its apps adds its starter apps, the sample Calendar with its bot Planner among them (D-277).
+    const appsListed = answered(page, "GET", new RegExp(`^/api${home.path}/apps$`, "u"));
     await openShell(page, "", home.path);
     const { chat: welcome } = await (await welcomed).json();
+    await appsListed;
     expect([welcome.kind, welcome.onboardingStep, welcome.title, welcome.people.map((person: { userId: string }) => String(person.userId))])
       .toEqual(["private", "start", null, [home.owner]]);
-    const main = await knex("bots").where({ workspace_id: home.homeId }).select("id", "name", "is_main");
-    expect(main.map((bot) => [bot.name, bot.is_main])).toEqual([["Mercbot", true]]);
-    const mainId = String(main[0].id);
+    const made = await knex("bots").where({ workspace_id: home.homeId }).orderBy("name").select("id", "name", "is_main");
+    expect(made.map((bot) => [bot.name, bot.is_main])).toEqual([["Mercbot", true], ["Planner", false]]);
+    const mainId = String(made[0].id);
     expect(welcome.directBotId).toBe(mainId);
     expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id))).toEqual([String(welcome.id)]);
     await expect(shell.chatRow(page, "Mercbot")).toBeVisible();
@@ -110,7 +118,7 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await homeFor.options.filter({ hasText: "Show me ready-made sets" }).click();
     const dialog = page.getByRole("dialog", { name: "Add bots" });
     await expect(dialog.getByRole("heading", { name: "A ready-made set" })).toBeVisible();
-    expect(await knex("bots").where({ workspace_id: home.homeId }).count({ count: "*" }).first()).toEqual({ count: "1" });
+    expect(await knex("bots").where({ workspace_id: home.homeId }).count({ count: "*" }).first()).toEqual({ count: "2" });
     const appsRead = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/apps-templates"));
     await dialog.getByRole("button", { name: /^Small shop/u }).click();
     await appsRead;
@@ -139,11 +147,22 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await skipPause(page, 2000, () => expect(shell.chat(page).getByText("A bit about how I work:")).toBeVisible({ timeout: 1_000 }));
     expect(await knex("conversations").where({ workspace_id: home.homeId, everyone: true }).first()).toBeUndefined();
 
+    // Once the welcome has said all it says (connect, 2.5 s, then settle, 2.5 s), the apps tour starts on its first card
+    // (D-278), which the person skips here (apps-tour.spec.ts walks it): it's seen.
+    const tour = page.getByRole("dialog", { name: "What an app is", exact: true });
+    await skipPause(page, 2500, () => expect(tour).toBeVisible({ timeout: 1_000 }));
+    await expect(tour.locator(".mb-tour-card__body"))
+      .toHaveText("An app is a small program in your home, like Calendar. You open it to see and change things, and your bots can use it for you.");
+    const tourSeen = answered(page, "POST", "/api/tours/apps/seen");
+    await tour.getByRole("button", { name: "Skip tour" }).click();
+    expect(await (await tourSeen).json()).toEqual({ show: null });
+    await expect(tour).toHaveCount(0);
+
     // Bots: the main bot, then the three by name, with no chat with them yet and none under "N more", as a section of
     // seven or fewer shows every entry (4c94837); no People, as the person is the home's only one.
     await expect(shell.section(page, "People")).toHaveCount(0);
     const bots = shell.section(page, "Bots");
-    await expect(bots.locator(".mb-row__name")).toHaveText([name, "Chorus", "Docket", "Restock"]);
+    await expect(bots.locator(".mb-row__name")).toHaveText([name, "Chorus", "Docket", "Planner", "Restock"]);
     await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
 
     // Restock's row: the person's direct chat with it, made now, Private, open and listed.
@@ -159,6 +178,9 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     const row = await knex("conversations").where({ id: chat.id }).first();
     expect([String(row.direct_bot_id), String(row.direct_user_id)]).toEqual([restock, home.owner]);
   } finally {
+    if (home) {
+      await knex.raw("insert into person_tours (user_id, apps_due, apps_seen_at) values (?, 'welcome', now()) on conflict (user_id) do update set apps_seen_at = now()", [home.owner]);
+    }
     await home?.remove();
     for (const chat of met) await knex("conversations").where({ id: chat.id }).update({ onboarding_step: chat.onboarding_step });
     await knex.destroy();

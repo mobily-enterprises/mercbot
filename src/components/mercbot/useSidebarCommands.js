@@ -183,8 +183,8 @@ export function useSidebarCommands({
     openAbout: () => {
       open.about.value = true;
     },
-    // Settings, at a section when one is named (a bot card's link to the home's common knowledge), else General.
-    openSettings: ({ section, bot } = {}) => open.settings(section || "general", { bot }),
+    // Settings, at a section when one is named (a bot card's link to the home's common knowledge), else All settings.
+    openSettings: ({ section, bot } = {}) => open.settings(section || "", { bot }),
     openUsage: () => open.settings("usage")
   };
 

@@ -372,8 +372,8 @@ function undoLast() {
 .app-list--bleed {
   margin-inline: -16px;
 }
-/* Material 3's list items: 56, 72 and 88 high with one, two and three lines. A two-line item's supporting text takes a
-   second line when it wraps, which makes the item 88, a three-line one; it is body-medium, 14/20. */
+/* Material 3's list items: 56, 72 and 88 high with one, two and three lines, and taller as long words wrap (D-279). The
+   supporting text is body-medium, 14/20. */
 .app-list__item.v-list-item--one-line {
   min-height: 56px;
   padding-block: 8px;
@@ -398,30 +398,51 @@ function undoLast() {
 .app-life__words {
   font-weight: 600;
 }
-.v-list-item--two-line .app-list__supporting {
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-}
-/* Its rows keep one height (Material 3's two-line item): the life words lead the second line and always show, and the
-   rest ends in an ellipsis rather than wrapping beside a phone's buttons. */
-.v-list-item--two-line .app-list__supporting--life {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .app-list__item--done .app-list__title {
   color: rgb(var(--v-theme-on-surface-variant));
   text-decoration: line-through;
 }
+/* An item's words wrap and are never cut short (D-279): a quiz's long answer, a long name, the supporting text and the
+   life words take as many lines as they need, the item growing with them. Vuetify's own layer draws a title on one line
+   ending in "…" and clamps the supporting text to the item's lines; these plain rules win over any layer. A word longer
+   than the line (a link) breaks rather than being clipped by the item's hidden overflow. */
 .app-list__overline,
 .app-list__title,
+.app-list__supporting {
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow-wrap: anywhere;
+}
+/* A trailing figure is short ("2", "Tue"); a long one wraps in its own narrow column, ending where the row does, rather
+   than being cut or pushing the row off the screen. */
 .app-list__trailing-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-inline-size: 12em;
+  text-align: end;
+  white-space: normal;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  overflow-wrap: anywhere;
+}
+/* The leading badge stays beside the first line however many lines the words take (D-279): a one-line item's leading
+   and trailing parts sit at its top in a 40px box, centred in it, and its words 8px down, so the first line's middle is
+   the badge's; drawn on one line the item is Material 3's 56px with everything centred, as before. A two-line item's
+   parts sit in the top 48px, where its two lines are; a three-line item's are already at its top (Vuetify). */
+.app-list__item.v-list-item--one-line :deep(.v-list-item__prepend),
+.app-list__item.v-list-item--one-line :deep(.v-list-item__append) {
+  align-self: start;
+  min-height: 40px;
+}
+.app-list__item.v-list-item--one-line :deep(.v-list-item__content) {
+  align-self: start;
+  padding-block: 8px;
+}
+.app-list__item.v-list-item--two-line :deep(.v-list-item__prepend),
+.app-list__item.v-list-item--two-line :deep(.v-list-item__append) {
+  align-self: start;
+  min-height: 48px;
 }
 /* Material 3's leading checkbox: its box lines up with the item's 16 px edge and the words start 16 px after it; the
    40 px target reaches past the box on both sides. A list without one, beside a list with one, keeps its room. */

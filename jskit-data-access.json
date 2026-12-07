@@ -111,6 +111,10 @@
       "systemScope": "record what every piece of work uses for whoever's bot and home it was, add up a home's and a goal's spending, archive and drop old usage, and read a person's Vault logins for a bot's turn acting for them"
     },
     {
+      "feature": "mercbot.account.tours",
+      "systemScope": "see whether a person's welcome chat is over in any of their homes, before their apps tour"
+    },
+    {
       "feature": "mercbot.files",
       "systemScope": "open each home's own file storage for its bots, move a home's files to the storage it chose and sweep the moves whose server stopped, start, beat, finish and sweep the bots' command runs, count and limit the internet they use by home and day and by bot and minute, and keep the versions of the pages bots save, which run on no request, in any home; reach the Google Drive account a home keeps its files in, as the person it belongs to; queue and check the pictures and videos bots save and their computers' screenshots, in every home, and tell a chat when one a bot saved there is removed; keep which files key a new files bucket uses, for every server"
     },

@@ -260,12 +260,11 @@ describe("a list item's life indicator", () => {
     expect(wide).toMatch(/<button[^>]*class="v-btn v-btn--icon[^"]*"[^>]*aria-label="Opened: Long-life milk"/u);
   });
 
-  // Rows keep one height (Material 3's two-line item): the life words lead the second line and always show; the rest of
-  // it ends in an ellipsis rather than wrapping into a taller row beside a phone's buttons.
-  it("keeps its second line to one line, its life words first", async () => {
+  // The life words lead the second line and always show; the rest of it wraps with them rather than ending in an
+  // ellipsis (D-279, amending D-171's one-line second line: tests/client/appChoicesWrap.vitest.js).
+  it("starts its second line with its life words, with no clamp of its own", async () => {
     const source = await listSource();
-    expect(/\.v-list-item--two-line \.app-list__supporting--life \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim()).toBe("-webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;");
-    expect(source.indexOf(".v-list-item--two-line .app-list__supporting--life {")).toBeGreaterThan(source.indexOf(".v-list-item--two-line .app-list__supporting {"));
+    expect(source).not.toContain(".app-list__supporting--life {");
     const [milk] = items((await render()).html);
     expect(milk).toMatch(/class="v-list-item-subtitle app-list__supporting app-list__supporting--life"/u);
   });

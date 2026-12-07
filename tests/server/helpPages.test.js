@@ -21,8 +21,9 @@ const headingIds = (text) => new Set([...text.matchAll(/^#{2,6} (.+)$/gmu)].map(
 /** Every Markdown link's target in a page. */
 const linksOf = (text) => [...text.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/gu)].map(([, target]) => target);
 
-// Paths of Mercbot itself, outside the help centre, that a page may link to.
-const APP_PATHS = new Set(["/templates"]);
+// Paths of Mercbot itself, outside the help centre, that a page may link to: the template gallery, and the apps tour
+// replayed in the person's home (D-278).
+const APP_PATHS = new Set(["/templates", "/?tour=apps"]);
 
 test("every page help/index.json lists is in help/ under its title, once, and every page in help/ is listed", () => {
   assert.equal(new Set(listed.map((page) => page.slug)).size, listed.length, "no page is listed twice");

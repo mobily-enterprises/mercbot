@@ -51,6 +51,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/shared/calculated.js`
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261125120000_app_settings_starter_apps.cjs`
+- `migrations/20270119120000_app_settings_sample_calendar.cjs`
 - `src/components/apps/AppsTable.vue`
 - `src/components/apps/RecordDialog.vue`
 - `src/components/apps/RecordFileField.vue`
@@ -154,7 +155,11 @@ home, with every change audited and nothing ever deleted (D-35).
   reads as it opens) first installs Contacts and To-dos, empty and published, and makes the shared List items table
   (`STARTER_TABLES`, D-141), once per home
   (`app_settings.starter_apps_at`, claimed under a row lock; cleared and retried at the next open
-  after a failure). A home with an app of that name keeps its own. One read when they're there.
+  after a failure). A home with an app of that name keeps its own. Calendar, the sample app (D-277), comes the same
+  way, with Planner, the bot its template brings (D-144), as its bot: to a new home with the others, to a home that had
+  them before at its next open (`app_settings.sample_calendar_at`, claimed in the same transaction, cleared and retried
+  on its own). A home with an app named Calendar or one from its template, live or removed (a removed app keeps its
+  row, D-149), gets none; the note keeps one removed from coming back. One read when they're all there.
 - Every write goes through the data gate (`create`, `update`, `markObsolete`, `restore`): values
   are checked by type, links must point to existing records, removed fields are refused, and an
   `audit_events` row (actor, via, field old → new) is written in the same transaction. A write
@@ -237,7 +242,12 @@ home, with every change audited and nothing ever deleted (D-35).
   answer for a table, page, search or filter left meanwhile is never shown over the next one's, and another table opens
   at its first page in its own order. Activity's failed read says "The changes couldn't load. Try again." with Try
   again, never "No changes yet"; with a filter of the person's own on, nothing found says "No changes match these
-  filters." with Clear filters. The Data tab's failed read says why (the server's words for a refusal, such as a
+  filters." with Clear filters. Activity's filters (Table, App, Who, From, To) are a row of outlined fields that wraps
+  rather than squeezes a label; under 600px they are one Filters button, `$tune`, chosen and counting the person's own
+  filters while any is on ("Filters: 2 on"), opening a sheet (the shared dialog frame, full screen on a phone) of the
+  same fields, each with its whole label: Apply sets them together, so the trail is read once; Clear is Clear filters;
+  closed otherwise, they stay as they were. A change's description wraps at any width, a word longer than its line
+  breaking, never cut (2026-12-07). The Data tab's failed read says why (the server's words for a refusal, such as a
   private table) with Try again; a search that finds nothing says "Nothing matches that search." with Clear search; a
   record's history that couldn't load says so in its drawer with Try again, never "No changes recorded."
 - Calculated fields (D-78): a field whose `options.formula` is a CEL formula over the same record's

@@ -6,11 +6,11 @@ import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { SETTINGS_SECTIONS, helpFor, listedSections } from "./settingsSections.js";
+import { helpFor, listedSections } from "./settingsSections.js";
 import { useReturnFocus } from "./useReturnFocus.js";
 import { usePhone } from "./usePhone.js";
 
-// General, which Settings opens on, comes with it; each other section loads the first time it shows (Speed pass).
+// General, the first section, comes with it; each other section loads the first time it shows (Speed pass).
 const MercbotSettingsAbout = defineAsyncComponent(() => import("./MercbotSettingsAbout.vue"));
 const MercbotSettingsCommonKnowledge = defineAsyncComponent(() => import("./MercbotSettingsCommonKnowledge.vue"));
 const MercbotSettingsComputer = defineAsyncComponent(() => import("./MercbotSettingsComputer.vue"));
@@ -27,10 +27,12 @@ const MercbotSettingsVault = defineAsyncComponent(() => import("./MercbotSetting
 // Settings: a window over the app with a section list on the left and the
 // chosen section's cards on the right. Every control applies at once; ×, Escape or a click
 // outside closes it.
-// On a phone it fills the screen and shows one thing at a time: the chosen section, with a back
-// arrow to the list of sections (D-36 UX bar).
+// On a phone it fills the screen and shows one thing at a time: the chosen section, with All settings back to the list
+// of sections (D-36 UX bar).
+// Opened without a section (`section` ""), it shows All settings, its main screen (the owner, 7 Dec): on a phone the list
+// alone, under a bar with Close settings; on a computer the list with none chosen, beside a line saying to choose one,
+// as Material 3's list-detail leaves its detail pane until an item is chosen, so both widths land on the same list.
 const phone = usePhone();
-const listing = ref(false);
 const open = defineModel({ type: Boolean, default: false });
 useReturnFocus(open);
 // The sections a copy built on Mercbot adds (extensions.js): each one not for everyone is asked whether the person sees
@@ -42,7 +44,6 @@ watch(
   open,
   (value) => {
     if (!value) return;
-    listing.value = false;
     for (const entry of extensions.settingsSections) {
       if (!entry.visible || asked.has(entry.value)) continue;
       asked.add(entry.value);
@@ -58,11 +59,7 @@ watch(
 );
 const sections = computed(() => listedSections(extensions.settingsSections, shown.value));
 
-const section = defineModel("section", { type: String, default: "general" });
-function choose(value) {
-  section.value = value;
-  listing.value = false;
-}
+const section = defineModel("section", { type: String, default: "" });
 defineProps({
   theme: { type: String, default: "system" },
   displayName: { type: String, default: "" },
@@ -106,11 +103,12 @@ function keepMenuFocus() {
     if (held.isConnected && document.activeElement !== held) held.focus({ preventScroll: true });
   });
 }
-const current = computed(() => sections.value.find((entry) => entry.value === section.value) || SETTINGS_SECTIONS[0]);
-// The section's help, a tab of its own, as the account menu's Help opens.
+// The section shown, or null for All settings.
+const current = computed(() => sections.value.find((entry) => entry.value === section.value) || null);
+// The section's help (All settings': the help's Settings page), a tab of its own, as the account menu's Help opens.
 const paths = usePaths();
 const helpLink = computed(() => {
-  const [page, heading] = helpFor(current.value.value).split("#");
+  const [page, heading] = helpFor(current.value?.value || "").split("#");
   return `${paths.page(`/${page}`, { surface: "help" })}${heading ? `#${heading}` : ""}`;
 });
 </script>
@@ -118,7 +116,12 @@ const helpLink = computed(() => {
 <template>
   <v-dialog v-model="open" width="900" scrim="scrim" :opacity="0.5" :fullscreen="phone" @after-enter="keepMenuFocus">
     <div class="mb-settings" :class="{ 'mb-settings--phone': phone }" role="dialog" aria-label="Settings">
-      <nav v-if="!phone || listing" class="mb-settings__nav" aria-label="Settings sections">
+      <!-- A phone's All settings: Material 3's full-screen dialog bar, Close first, over the list. -->
+      <div v-if="phone && !current" class="mb-settings__bar">
+        <MercbotIconButton icon="$close" label="Close settings" tone="bare" :icon-size="18" @click="open = false" />
+        <h2 class="mb-settings__title">All settings</h2>
+      </div>
+      <nav v-if="!phone || !current" class="mb-settings__nav" aria-label="Settings sections">
         <button
           v-for="entry in sections"
           :key="entry.value"
@@ -126,20 +129,20 @@ const helpLink = computed(() => {
           class="mb-settings__nav-row"
           :class="{ 'mb-settings__nav-row--selected': section === entry.value }"
           :aria-current="section === entry.value ? 'page' : undefined"
-          @click="choose(entry.value)"
+          @click="section = entry.value"
         >
           <v-icon :icon="entry.icon" size="16" />
           {{ entry.title }}
         </button>
       </nav>
-      <div v-if="!phone || !listing" class="mb-settings__main">
+      <div v-if="!phone || current" class="mb-settings__main">
         <div class="mb-settings__head">
-          <v-btn v-if="phone" variant="text" @click="listing = true">All settings</v-btn>
-          <h2 class="mb-settings__title">{{ current.title }}</h2>
-          <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current.title}`">
+          <v-btn v-if="phone" variant="text" @click="section = ''">All settings</v-btn>
+          <h2 class="mb-settings__title">{{ current ? current.title : "All settings" }}</h2>
+          <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current ? current.title : 'Settings'}`">
             <v-icon icon="$help" size="16" /><span class="mb-settings__help-words">Help</span>
           </a>
-          <v-menu v-if="section === 'vault' && !current.component && manages" ref="newItemMenu" location="bottom end" :offset="4" content-class="mb-popover">
+          <v-menu v-if="section === 'vault' && current && !current.component && manages" ref="newItemMenu" location="bottom end" :offset="4" content-class="mb-popover">
             <template #activator="{ props: newProps }">
               <MercbotPill v-bind="newProps" tone="dark">New item <v-icon icon="$expand" size="14" /></MercbotPill>
             </template>
@@ -155,7 +158,8 @@ const helpLink = computed(() => {
         </div>
         <span class="mb-settings__close"><MercbotIconButton icon="$close" label="Close settings" tone="bare" size="small" :icon-size="18" @click="open = false" /></span>
         <div class="mb-settings__content">
-          <component :is="current.component" v-if="current.component" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
+          <p v-if="!current" class="mb-settings__choose">Choose a section to see and change its settings.</p>
+          <component :is="current.component" v-else-if="current.component" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
           <MercbotSettingsGeneral
             v-else-if="section === 'general'"
             :theme="theme"
@@ -314,16 +318,36 @@ const helpLink = computed(() => {
   overflow-y: auto;
 }
 
-/* Phone: the whole screen, one column; a row's control goes under its words. */
+/* All settings on a computer: the detail pane's one line until a section is chosen. */
+.mb-settings__choose {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* Phone: the whole screen, one column; a row's control goes under its words. All settings is its bar, Close first, over
+   the list. */
 .mb-settings--phone {
+  flex-direction: column;
   height: 100%;
   border-radius: 0;
+}
+
+.mb-settings__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 0 16px 0 4px;
 }
 
 .mb-settings--phone .mb-settings__nav {
   flex: 1;
   width: auto;
-  padding: 56px 16px 16px;
+  padding: 0 16px 16px;
+  overflow-y: auto;
   border-right: 0;
 }
 
@@ -343,6 +367,10 @@ const helpLink = computed(() => {
 
 .mb-settings--phone .mb-settings__help-words {
   display: none;
+}
+
+.mb-settings--phone .mb-settings__main {
+  min-height: 0;
 }
 
 .mb-settings--phone .mb-settings__content {

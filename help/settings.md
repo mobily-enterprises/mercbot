@@ -4,11 +4,11 @@ Settings is where you choose how Mercbot looks and behaves for you, manage your 
 
 ## Open and close Settings
 
-- Open the account menu and choose **Settings**, or press **Ctrl+,**.
+- Open the account menu and choose **Settings**, or press **Ctrl+,**. Settings opens on **All settings**, the list of its sections, for you to choose one.
 - In the search palette (**Ctrl+K**), type "Settings" to jump straight to a section, such as **Settings: Vault**, or what you're looking for, such as "notifications" or "passwords".
-- **See spending** in the account menu opens **Spending**.
+- **See spending** in the account menu opens **Spending**. Any other link to a section opens that section.
 
-Settings opens over the app, with the sections listed on the left: **General**, **Notifications**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. Close it with **×**, **Escape** or a click outside. On a phone, Settings fills the screen and shows one section at a time; **All settings** at the top returns to the list. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
+Settings opens over the app. Its sections are **General**, **Notifications**, **Computer**, **Permissions**, **Files**, **Website**, **Templates**, **Main bot and Builder**, **Bots' common knowledge**, **Recurring tasks**, **Vault**, **Spending**, **Mercbot account** and **About**. On a computer they're listed on the left, beside the section you choose. On a phone, Settings fills the screen and shows the list or one section; **All settings** at the top of a section returns to the list. Close Settings with **×** (**Close settings**), on the list or in any section, with **Escape**, or with a click outside. The section open is in the page's address, so reloading or going back to it opens the same section. **Help** beside each section's title (on a phone, its **?** icon) opens its part of this page in a new tab.
 
 Most controls apply as soon as you change them. The exceptions say so: forms in **Files** and the **Vault** have their own **Save** button.
 
@@ -148,7 +148,7 @@ The home's saved logins, cards, secrets and contact info, with tabs and search. 
 - **Internet today:** how much the home's bot commands have downloaded and uploaded today (UTC), of the most they may in a day, and when it starts again; and what one command and one bot may use. Everyone in the home sees it, as the day's limit is the home's.
 - **How spending is counted:** what the figures are, as below.
 
-The account menu's first row, **Spending**, shows this month's figure; hover over it for whose figure it is and **See spending**, which opens this section.
+The account menu's first row, **Spending**, shows this month's figure; on a computer, hover over it for whose figure it is and **See spending**, which opens this section; on a phone they're right under it.
 
 ### How spending is worked out
 

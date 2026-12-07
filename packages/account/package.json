@@ -47,7 +47,8 @@
       "provides": [
         "mercbot.account",
         "mercbot.meter",
-        "mercbot.account.sweeps"
+        "mercbot.account.sweeps",
+        "mercbot.account.tours"
       ],
       "requires": [
         "runtime.http",
@@ -66,6 +67,10 @@
           {
             "entrypoint": "src/server/AccountFeature.js",
             "export": "AccountFeature"
+          },
+          {
+            "entrypoint": "src/server/ToursFeature.js",
+            "export": "ToursFeature"
           }
         ]
       },
