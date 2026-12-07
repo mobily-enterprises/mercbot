@@ -87,6 +87,11 @@ async function backend(root, request, body) {
   const child = spawn("git", [service.slice(4), "--stateless-rpc", ...(advertise ? ["--advertise-refs"] : []), "."], { cwd: repository });
   const out = [];
   child.stdout.on("data", (chunk) => out.push(chunk));
+  // git may finish before it reads all it was sent (a refused or empty exchange): the rest of the write then fails with
+  // EPIPE, which git's own exit says better, so it isn't an error of the run's (it was one, uncaught, after a run ended).
+  child.stdin.on("error", (error) => {
+    if (error.code !== "EPIPE") throw error;
+  });
   child.stdin.end(advertise ? "" : input);
   await new Promise((resolve, reject) => child.on("error", reject).on("close", resolve));
   // An advertisement starts with the service's own line, then a flush, as git http-backend sends it.
