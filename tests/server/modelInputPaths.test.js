@@ -47,7 +47,7 @@ function callsIn(source) {
     .join("\n");
   const counts = {};
   for (const call of MODEL_CALLS) {
-    const pattern = call.includes("/")
+    const pattern = call.includes("/") || call.startsWith(":")
       ? new RegExp(call.replace(/[/]/gu, "\\/"), "gu")
       : new RegExp(`\\b${call}\\s*\\(`, "gu");
     const found = code.match(pattern)?.length ?? 0;
@@ -89,12 +89,50 @@ test("every model call site in the server source has its row in modelInputs.js, 
   assert.deepEqual(mismatches(scanned(), MODEL_INPUTS), []);
 });
 
-test("every row says what its path reads and a reach the model's reader decides", () => {
+test("every row says what its path reads, a reach the model's reader decides, and whether it sends the shared start", () => {
   for (const row of MODEL_INPUTS) {
     assert.ok(REACHES.has(row.reach), `${row.file}: reach "${row.reach}" is none of ${[...REACHES].join(", ")}`);
     assert.ok(row.path.trim() && row.reads.trim(), `${row.file} names its path and what it reads`);
+    assert.ok(row.start === "shared" || /^[a-z]+(?:-[a-z]+)*$/u.test(row.start?.own ?? "") || row.start?.none?.trim(),
+      `${row.file}: start is "shared", { own: "key name" } or { none: "why" }, not ${JSON.stringify(row.start)}`);
   }
   assert.equal(new Set(MODEL_INPUTS.map((row) => row.file)).size, MODEL_INPUTS.length, "one row per file");
+});
+
+// The paths that send the shared start (D-274), each proved by rendering its real requests against the warm-up's: a new
+// "shared" row needs its proof here first.
+const SHARED_PROOFS = Object.freeze({
+  "packages/bots/src/server/botAgent.js": "tests/server/sharedStartAcrossHomes.integration.test.js",
+  "packages/bots/src/server/warmUp.js": "tests/server/warmUp.test.js"
+});
+
+// The paths whose calls carry a fixed start's key of their own, each proved by its own test.
+const OWN_START_PROOFS = Object.freeze({
+  "packages/computer/src/server/stagehandModel.js": "tests/server/stagehandModel.test.js",
+  "packages/bots/src/server/scriptWriter.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/chatTurns.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/templateDrafts.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/joiningIn.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/handOverNotes.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/botWriting.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/appAiWork.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/roomsMemory.js": "tests/server/roomsMemoryRefresh.integration.test.js",
+  "packages/bots/src/server/botHistory.js": "tests/server/compaction.test.js"
+});
+
+test("every path with a fixed start of its own sends it under its key, and has a test that says so", () => {
+  const own = MODEL_INPUTS.filter((row) => row.start?.own);
+  assert.deepEqual(own.map((row) => row.file).sort(), Object.keys(OWN_START_PROOFS).sort());
+  for (const row of own) {
+    assert.match(readFileSync(path.join(ROOT, row.file), "utf8"), new RegExp(`sendingFixedStart\\("${row.start.own}"`, "u"), row.file);
+    assert.match(readFileSync(path.join(ROOT, OWN_START_PROOFS[row.file]), "utf8"), new RegExp(`mercbot-${row.start.own}-`, "u"), OWN_START_PROOFS[row.file]);
+  }
+});
+
+test("every path that sends the shared start has a test that renders its requests against the warm-up's", () => {
+  const shared = MODEL_INPUTS.filter((row) => row.start === "shared").map((row) => row.file);
+  assert.deepEqual(shared.sort(), Object.keys(SHARED_PROOFS).sort());
+  for (const proof of Object.values(SHARED_PROOFS)) assert.match(readFileSync(path.join(ROOT, proof), "utf8"), /warmUp/u, proof);
 });
 
 test("a new model call, or one in a file with no row, fails the guard by name", () => {

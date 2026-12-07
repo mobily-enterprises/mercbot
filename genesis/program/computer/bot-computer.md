@@ -460,7 +460,8 @@ sleep and a sign-in's start, page check and end (`startSignIn`, `signInPage`,
 wake or claim one) to the owner through `POST /api/internal/computer`, signed with a secret
 kept in `mercbot_settings`; a refusal made there comes back with its status, code and params, so the server that asked
 refuses the same way. Each carries whom its work is for (the meter's person, bot, home, recurring task and kind of
-work), and runs there for all of them; one asked outside anyone's work runs outside tracked work there too, never
+work, and its chat, the chat's kind, app and the person's message whose turn it is, D-73), and runs there for all of
+them, so a browser step's calls there are recorded in that turn; one asked outside anyone's work runs outside tracked work there too, never
 tracked for no one (D-269). When Xvfb or x11vnc fails before it is ready, what it said is logged,
 and the computer's screen says only "The computer's desktop didn't start." A computer wakes again on its last server while that
 server is alive; otherwise the server that needs it claims it in one statement
@@ -577,7 +578,7 @@ for Stagehand's AI.
 ## Proved by
 
 - `tests/server/browserStepsMeteredChrome.test.js`, `tests/server/chatComputers.integration.test.js` (D-269: a browser
-  step's model call is the step's, and a forwarded operation carries whom its work is for)
+  step's model call is the step's, and a forwarded operation carries whom its work is for, its chat and turn too)
 - `tests/server/cdpBridge.test.js`, `tests/server/cdpSocketChrome.test.js` (D-268: a browser on a socket-listening server)
 - `tests/server/signInChain.test.js`
 - `tests/server/onSite.test.js`

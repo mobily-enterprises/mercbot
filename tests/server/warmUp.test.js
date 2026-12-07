@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { REASONING, chatModel } from "@jskit-ai/agent/server";
 import { generateText } from "ai";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
-import { generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { SHARED_STARTS, generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
@@ -68,8 +68,9 @@ const requestsSince = (from) => standIn.requests.slice(from).map(({ kind, ...bod
 const SEAT = Object.freeze({ id: "13", workspace_id: "11", name: "Inkwell", made_by: "12", additions: "", user_id: "12", chat_id: "14", chat_bot_id: "140", chat: { id: "14", kind: "private" } });
 const ASKED = Object.freeze([{ id: "1", kind: "text", role: "user", authorUserId: "12", body: { text: "Hello", authorName: "Ottavia" } }]);
 
-/** A provider's answer to any request: a short reply. */
-const answered = () => Response.json({ id: "1", object: "chat.completion", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content: "Done." }, finish_reason: "stop" }] });
+/** A provider's answer to any request: a short reply, or `content` (empty: a reply that ended with nothing written). */
+const answered = (content = "Done.") =>
+  Response.json({ id: "1", object: "chat.completion", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 
 /** A model whose requests go to `send`, as a provider's would. */
 const modelSending = (send) => chatModel({ apiKey: "stand-in", model: "deepseek-ai/DeepSeek-V4.1-Flash", baseURL: "https://provider.invalid/v1", fetch: send });
@@ -98,8 +99,7 @@ function botTools({ isBuilder = false, routineRun = false } = {}) {
  * A bot's reply in its own chat, as generateReply makes it with `languageModel`, the Builder's when `isBuilder`, a
  * routine's run when `routineRun`.
  */
-function reply(languageModel, { isBuilder = false, routineRun = false } = {}) {
-  const tools = botTools({ isBuilder, routineRun });
+function reply(languageModel, { isBuilder = false, routineRun = false, tools = botTools({ isBuilder, routineRun }) } = {}) {
   return generateReply({ ...SEAT, isBuilder, template: null, knowledge: null, app: null }, ASKED, tools, "It's now 10:00.", "", { languageModel, reasoning: REASONING.on });
 }
 
@@ -124,12 +124,12 @@ function messagesStart(body) {
  * What the meter's recorder is told of each call `work` makes on a fast-AI chat model, metered as a reply's are, inside
  * a bot's tracked work: its work, and whether it sent the shared start.
  */
-async function recordedCalls(work) {
+async function recordedCalls(work, answer = answered, route = "chat") {
   const opened = [];
   const recorder = { open: async (call) => (opened.push(call), { id: String(opened.length) }), finish: async () => {} };
   const meter = createMeter({ recorder });
-  const languageModel = modelSending(createMeteredFetch({}, "together", { kind: "premium", purpose: "chat" }, async () => answered()));
-  await meter.track({ workspaceId: "11", userId: "12", botId: "13" }, () => work(languageModel));
+  const languageModel = modelSending(createMeteredFetch({}, "together", { kind: "premium", purpose: "chat" }, async () => answer()));
+  await meter.track({ workspaceId: "11", userId: "12", botId: "13", work: route }, () => work(languageModel));
   return opened.map(({ work: recordedWork, sharedStart }) => ({ work: recordedWork, sharedStart }));
 }
 
@@ -176,8 +176,47 @@ test("a bot's reply is recorded as sending the shared start", async () => {
   assert.deepEqual(await recordedCalls((model) => reply(model)), [{ work: "chat", sharedStart: true }]);
 });
 
-test("the Builder's reply, at its own reasoning, isn't recorded as sending the shared start", async () => {
-  assert.deepEqual(await recordedCalls((model) => reply(model, { isBuilder: true })), [{ work: "chat", sharedStart: undefined }]);
+test("the Builder's reply is recorded as sending the shared start, asking the same reasoning as every bot's", async () => {
+  assert.deepEqual(await recordedCalls((model) => reply(model, { isBuilder: true })), [{ work: "chat", sharedStart: true }]);
+  const efforts = [];
+  for (const isBuilder of [true, false]) {
+    await reply(modelSending(async (_url, init) => (efforts.push(JSON.parse(init.body).reasoning_effort), answered())), { isBuilder });
+  }
+  assert.deepEqual(efforts, ["high", "high"]);
+});
+
+/** A turn's tools with the names of the tools each route's warm-up sends first, as botTurns.js turnTools gives them. */
+function withStarts(tools) {
+  const starts = { chat: Object.keys(sharedStart("chat").tools), background: Object.keys(sharedStart("background").tools) };
+  return Object.defineProperty(tools, SHARED_STARTS, { value: starts });
+}
+
+test("a reply is recorded as sending the shared start only when it begins with its route's whole warm-up start", async () => {
+  // The owner, 7 Dec: a warm-up is held back only by a call that sent what it warms. A person's turn and a routine's run
+  // send their route's warm-up's start; an app's task (fast AI) and a goal round (slow AI) share only its beginning.
+  const appTask = () => withStarts(buildTools(turnDoubles({ seat: SEAT, leadsChat: true, appsVia: { kind: "task" }, files: SHELL,
+    roomsMemoryTools: roomsMemoryToolsFor({ records: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: true, tells: false, timeZone: "Europe/Rome" }, call: {} }),
+    commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: false, home: "" }, withoutSecrets: async (text) => text }) })).tools);
+  const recorded = async (tools, route) => (await recordedCalls((model) => reply(model, { tools }), answered, route))[0].sharedStart;
+  assert.deepEqual(
+    [
+      await recorded(withStarts(botTools()), "chat"),
+      await recorded(withStarts(botTools({ routineRun: true })), "background"),
+      await recorded(appTask(), "chat"),
+      await recorded(withStarts(botTools()), "background")
+    ],
+    [true, true, undefined, undefined]
+  );
+});
+
+test("a reply without tools, as the report after an approval is, isn't recorded as sending the shared start", async () => {
+  assert.deepEqual(await recordedCalls((model) => reply(model, { tools: {} })), [{ work: "chat", sharedStart: undefined }]);
+});
+
+test("the closing account of a reply that ended with nothing written isn't recorded as sending the shared start", async () => {
+  // The engine's account (jskit's runLoop sumUp) goes on the reply's model, with a system text of its own.
+  const calls = await recordedCalls((model) => reply(model), () => answered(""));
+  assert.deepEqual(calls, [{ work: "chat", sharedStart: true }, { work: "chat", sharedStart: undefined }]);
 });
 
 test("a call a bot's work makes beside its reply, on the same model, isn't recorded as sending the shared start", async () => {

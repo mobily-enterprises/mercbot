@@ -1,9 +1,110 @@
+<script>
+// An idle face's glances and the Builder's pondering, each where in the rhythm it starts (`at`), where the irises go, in
+// the face's units, and how much of the rhythm it takes; the gaze holds between them (D-44).
+const LOOK_AROUND = Object.freeze([[0.14, -3, 0], [0.3, 0, 0], [0.44, 3, 0], [0.58, 1, -3], [0.7, 0, 0], [0.82, 0, 2.5], [0.93, 0, 0]]
+  .map(([at, x, y]) => Object.freeze({ at, x, y, takes: 0.04 })));
+// A face rests a minute after the last input in the tab, and the inputs that wake it.
+const REST_MS = 60000;
+const INPUTS = Object.freeze(["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll", "focusin"]);
+const PONDER = Object.freeze([Object.freeze({ at: 0.38, x: 3, y: -3.5, takes: 0.12 }), Object.freeze({ at: 0.88, x: -3, y: -3, takes: 0.12 })]);
+
+// Where a twinkling sparkle grows from: the middle of its own box (SVG's fill-box, without its stroke), as the face's
+// units. A path's box is measured along its curves and arcs.
+const STEPS = 24;
+
+function arcPoints([x0, y0], [rxIn, ryIn, rotation, large, sweep, x, y]) {
+  const phi = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
+  const dx = (x0 - x) / 2;
+  const dy = (y0 - y) / 2;
+  const x1 = cos * dx + sin * dy;
+  const y1 = -sin * dx + cos * dy;
+  const grow = Math.sqrt(Math.max(1, (x1 * x1) / (rxIn * rxIn) + (y1 * y1) / (ryIn * ryIn)));
+  const [rx, ry] = [Math.abs(rxIn) * grow, Math.abs(ryIn) * grow];
+  const spare = (rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1) / (rx * rx * y1 * y1 + ry * ry * x1 * x1);
+  const coef = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, spare));
+  const [cxp, cyp] = [(coef * rx * y1) / ry, (-coef * ry * x1) / rx];
+  const [cx, cy] = [cos * cxp - sin * cyp + (x0 + x) / 2, sin * cxp + cos * cyp + (y0 + y) / 2];
+  const angle = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const start = angle(1, 0, (x1 - cxp) / rx, (y1 - cyp) / ry);
+  let turn = angle((x1 - cxp) / rx, (y1 - cyp) / ry, (-x1 - cxp) / rx, (-y1 - cyp) / ry);
+  if (!sweep && turn > 0) turn -= 2 * Math.PI;
+  if (sweep && turn < 0) turn += 2 * Math.PI;
+  return Array.from({ length: STEPS }, (_, step) => {
+    const theta = start + (turn * (step + 1)) / STEPS;
+    return [cx + rx * Math.cos(theta) * cos - ry * Math.sin(theta) * sin, cy + rx * Math.cos(theta) * sin + ry * Math.sin(theta) * cos];
+  });
+}
+
+function pathPoints(d) {
+  const tokens = d.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/giu) || [];
+  const points = [];
+  let [at, command, x, y, startX, startY] = [0, "M", 0, 0, 0, 0];
+  const bezier = (controls) => {
+    for (let step = 1; step <= STEPS; step += 1) {
+      const t = step / STEPS;
+      const weights = controls.length === 3 ? [(1 - t) ** 2, 2 * (1 - t) * t, t * t] : [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
+      points.push([0, 1].map((axis) => weights.reduce((sum, weight, index) => sum + weight * controls[index][axis], 0)));
+    }
+  };
+  while (at < tokens.length) {
+    if (/[a-z]/iu.test(tokens[at])) command = tokens[at++];
+    const upper = command.toUpperCase();
+    if (upper === "Z") {
+      [x, y] = [startX, startY];
+      if (at < tokens.length && !/[a-z]/iu.test(tokens[at])) break;
+      continue;
+    }
+    const [ox, oy] = command === upper ? [0, 0] : [x, y];
+    const take = (count) => tokens.slice(at, (at += count)).map(Number);
+    const point = ([px, py]) => [px + ox, py + oy];
+    if (upper === "M" || upper === "L") {
+      [x, y] = point(take(2));
+      points.push([x, y]);
+      if (upper === "M") {
+        [startX, startY] = [x, y];
+        command = command === "M" ? "L" : "l";
+      }
+    } else if (upper === "H") {
+      x = take(1)[0] + ox;
+      points.push([x, y]);
+    } else if (upper === "V") {
+      y = take(1)[0] + oy;
+      points.push([x, y]);
+    } else if (upper === "Q" || upper === "C") {
+      const values = take(upper === "Q" ? 4 : 6);
+      const controls = [[x, y]];
+      for (let index = 0; index < values.length; index += 2) controls.push(point(values.slice(index, index + 2)));
+      bezier(controls);
+      [x, y] = controls.at(-1);
+    } else if (upper === "A") {
+      const values = take(7);
+      [values[5], values[6]] = point(values.slice(5, 7));
+      points.push(...arcPoints([x, y], values));
+      [x, y] = [values[5], values[6]];
+    } else {
+      break;
+    }
+  }
+  return points;
+}
+
+function partCentre({ tag, attrs }) {
+  if (tag === "circle" || tag === "ellipse") return [Number(attrs.cx), Number(attrs.cy)];
+  if (tag === "rect") return [Number(attrs.x) + Number(attrs.width) / 2, Number(attrs.y) + Number(attrs.height) / 2];
+  const points = pathPoints(String(attrs.d || ""));
+  const span = (axis) => [Math.min(...points.map((entry) => entry[axis])), Math.max(...points.map((entry) => entry[axis]))];
+  return [0, 1].map((axis) => (span(axis)[0] + span(axis)[1]) / 2);
+}
+</script>
+
 <script setup>
-import { computed, useId } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 import { useTheme } from "vuetify";
+import { pageMatchesMedia } from "@/browser.js";
 import { AVATAR_BLUSH, AVATAR_INK, AVATAR_TEAR, ON_IDENTITY } from "@/theme/palettes.js";
 import { isBlack, resolveBotColor } from "./accent.js";
-import { HAT, builderLid, eyeParts, shapeById } from "./avatarShapes.js";
+import { HAT, builderLid, eyeParts, n, shapeById } from "./avatarShapes.js";
 import { builderBotId } from "./builderBot.js";
 import { useFaceTricks } from "./thinkingMotion.js";
 
@@ -18,6 +119,12 @@ import { useFaceTricks } from "./thinkingMotion.js";
 // "z"). `still` holds the eyes centred (the header chip, pickers). The home's Builder alone wears a
 // propeller beanie and keeps a pondering face: a raised brow over one narrowed eye, its gaze turning
 // slowly from one side to the other.
+//
+// Cheap to keep moving (2026-12-06, the owner's request): a still face is one drawing; a face that moves is a stack of
+// layers, and every moving part is a layer of its own that the browser moves without drawing it again (transform and
+// opacity only): the cloud; per eye its white, its iris (clipped to the white, once) and what lies over it; the happy
+// face; the Builder's brow and hat; the "z". The face's box contains its paint, so nothing moving in it repaints the
+// page around it, and while the tab is hidden nothing moves at all.
 const props = defineProps({
   bot: { type: Object, required: true },
   size: { type: Number, default: 22 },
@@ -26,6 +133,9 @@ const props = defineProps({
 });
 
 const EYE_X = [36, 64];
+// The box that contains the face's paint reaches BLEED units past the face all round, so the blowing cloud's wind and
+// the "z" at the top of its float are drawn whole, as before.
+const BLEED = 4;
 const uid = useId().replace(/[^\w-]/gu, "");
 
 const theme = useTheme();
@@ -37,14 +147,63 @@ const shape = computed(() => shapeById(props.bot.shape));
 const eyeShift = computed(() => `translate(0 ${(shape.value.eyeY || 46) - 46})`);
 const thinker = computed(() => Boolean(builderBotId.value) && String(props.bot.id) === String(builderBotId.value));
 const trick = useFaceTricks(() => !props.still && (props.state === "thinking" || props.state === "working"));
+// Resting (2026-12-06, the owner's request): a minute after the last input in the tab (pointer, key, touch, scroll,
+// focus) an idle face rests, its eyes gliding to the centre (the Builder's up to one side, as its still face holds them)
+// and an asleep face's "z" holding still, so a tab nobody is using draws nothing; the next input wakes it. A bot doing
+// something (thinking, working, asking for attention) keeps its motion.
+const resting = ref(false);
 const classes = computed(() => [
   "mb-face",
   `mb-face--${mood.value}`,
   ...(props.still ? ["mb-face--still"] : []),
   ...(thinker.value ? ["mb-face--builder"] : []),
+  ...(resting.value && (mood.value === "idle" || mood.value === "asleep") ? ["mb-face--resting"] : []),
   ...(trick.value ? [`mb-face--trick-${trick.value}`] : [])
 ]);
-const eyes = computed(() => EYE_X.map((x) => ({ x, ...eyeParts(x, shape.value.eyes), clipId: `${uid}-eye-${x}` })));
+
+// The face at `size` px: the Builder's is drawn smaller in the same box (a 120-unit view), to fit the hat. The moving
+// parts are placed and moved in percent of the face's 100-unit square (`stage`); every drawing covers the face's own box
+// from its own corner with the face's view, so each lands on whole pixels as the one drawing did, and the box containing
+// the paint reaches whole pixels past it.
+const frame = computed(() => {
+  const [left, top, view] = thinker.value ? [10, 14, 120] : [0, 0, 100];
+  const unit = props.size / view;
+  const bleed = Math.ceil(BLEED * unit);
+  const px = (value) => `${Math.round(value * 1000) / 1000}px`;
+  return {
+    face: { width: `${props.size}px`, height: `${props.size}px`, "--mb-face-size": `${props.size}px`, "--mb-face-x": px(-left * unit), "--mb-face-y": px(-top * unit) },
+    box: { inset: `-${bleed}px` },
+    stage: { left: px(bleed + left * unit), top: px(bleed + top * unit), width: px(100 * unit), height: px(100 * unit) },
+    view: thinker.value ? "-10 -14 120 120" : "0 0 100 100"
+  };
+});
+
+// An iris's parts in drawing order: while the sparkles twinkle, each sparkle is a layer of its own growing from its middle.
+function irisRuns(pupil, shift) {
+  if (mood.value !== "attention") return [{ parts: pupil }];
+  return pupil.reduce((runs, part) => {
+    if (part.shine) {
+      const [x, y] = partCentre(part);
+      runs.push({ shine: part, origin: `${n(x)}% ${n(y + shift)}%` });
+    } else if (runs.at(-1)?.parts) {
+      runs.at(-1).parts.push(part);
+    } else {
+      runs.push({ parts: [part] });
+    }
+    return runs;
+  }, []);
+}
+
+const eyes = computed(() => EYE_X.map((x) => {
+  const parts = eyeParts(x, shape.value.eyes);
+  return {
+    x,
+    ...parts,
+    over: thinker.value && x > 50 ? [...parts.over, ...builderLid(x)] : parts.over,
+    runs: irisRuns(parts.pupil, (shape.value.eyeY || 46) - 46),
+    clipId: `${uid}-eye-${x}`
+  };
+}));
 const hat = computed(() => {
   const [x, y, tilt] = shape.value.hat || [50, 16, 0];
   return `translate(${x} ${y}) rotate(${tilt})`;
@@ -64,117 +223,265 @@ function bodyPaint(part) {
   return part.line ? { fill: "none", stroke: color, "stroke-linecap": "round", "stroke-linejoin": "round" } : { fill: color };
 }
 
-// Each bot glances on its own rhythm.
+/** Parts of the drawing, each in its paint: an eye's (`paint`), the cloud's (`body`) or their own colours (`own`). */
+const Parts = (drawn) => drawn.parts.map((part, index) => h(part.tag, {
+  key: index,
+  ...part.attrs,
+  ...(drawn.body ? bodyPaint(part) : drawn.own ? {} : paint(part))
+}));
+Parts.props = { parts: { type: Array, required: true }, body: Boolean, own: Boolean };
+
+// Idle glances (D-44, 2026-12-06): the gaze holds still between glances with nothing running, so the page draws no
+// frames then (a running animation, even one only the compositor moves, has the browser draw every frame, still parts
+// and all); each glance is one transition of the irises, timed as the glances always were. An idle face looks around on
+// its own rhythm, 11 to 17 seconds, out of step from bot to bot: a glance left, back, right, up to one side, back, down
+// and back, each taking 4% of the rhythm. The Builder ponders every 8 seconds: gaze up to one side, turning slowly
+// (12% of the rhythm) to the other and back. None with `still` or reduced motion, and none while the tab is hidden.
 const rhythm = computed(() => {
   const key = String(props.bot.id ?? props.bot.name ?? "");
   const hash = [...key].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7);
-  return { "--mb-gaze-delay": `-${hash % 13}s`, "--mb-gaze-duration": `${11 + (hash % 7)}s` };
+  return thinker.value ? { glances: PONDER, length: 8000, from: 0 } : { glances: LOOK_AROUND, length: (11 + (hash % 7)) * 1000, from: (hash % 13) * 1000 };
+});
+const gaze = ref(null);
+const glancing = computed(() => mood.value === "idle" && !props.still);
+const gazeStyle = computed(() => (glancing.value && gaze.value
+  ? { transform: `translate(${gaze.value.x}%, ${gaze.value.y}%)`, transition: gaze.value.takes ? `transform ${gaze.value.takes}ms ease-in-out` : "none" }
+  : undefined));
+let glanceTimer = null;
+let startedAt = 0;
+function stopGlances() {
+  clearTimeout(glanceTimer);
+  glanceTimer = null;
+}
+/**
+ * The glance under way or last made at this moment of the rhythm, and when the next one starts (ms from now). Moments are
+ * whole milliseconds, so a clock standing on one (a test's, or a timer firing on time) never waits a fraction of one.
+ */
+function gazeAt(elapsed) {
+  const { glances, length } = rhythm.value;
+  const into = Math.round(elapsed) % length;
+  const when = (glance) => Math.round(glance.at * length);
+  const last = [...glances].reverse().find((glance) => when(glance) <= into) || glances.at(-1);
+  const next = glances.find((glance) => when(glance) > into);
+  return { last, wait: next ? when(next) - into : length - into + when(glances[0]), next: next || glances[0] };
+}
+function glance() {
+  stopGlances();
+  if (!glancing.value || resting.value || pageMatchesMedia("(prefers-reduced-motion: reduce)") || document.visibilityState === "hidden") return;
+  const { wait, next } = gazeAt(Date.now() - startedAt);
+  glanceTimer = setTimeout(() => {
+    gaze.value = { x: next.x, y: next.y, takes: next.takes * rhythm.value.length };
+    glance();
+  }, wait);
+}
+/** The gaze where the rhythm has it now, at once, and the glances on from there. */
+function resumeGlances() {
+  if (typeof document === "undefined" || resting.value) return;
+  const { last } = gazeAt(Date.now() - startedAt);
+  gaze.value = { x: last.x, y: last.y, takes: 0 };
+  glance();
+}
+watch([glancing, rhythm], () => {
+  if (!startedAt) return;
+  startedAt = Date.now() - rhythm.value.from;
+  resumeGlances();
+});
+
+let lastInput = 0;
+let restTimer = null;
+/** Rests once a minute has passed since the last input, looking again `ms` from now. */
+function restIn(ms) {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => {
+    const quiet = Date.now() - lastInput;
+    if (quiet < REST_MS) {
+      restIn(REST_MS - quiet);
+      return;
+    }
+    restTimer = null;
+    resting.value = true;
+    stopGlances();
+    const home = rhythm.value.glances.at(-1);
+    gaze.value = { x: home.x, y: home.y, takes: home.takes * rhythm.value.length };
+  }, ms);
+}
+/** An input in the tab: the rest is a minute off again, and a resting face glides to where its rhythm is and glances on. */
+function onInput() {
+  lastInput = Date.now();
+  if (!resting.value) return;
+  resting.value = false;
+  restIn(REST_MS);
+  const { last } = gazeAt(Date.now() - startedAt);
+  gaze.value = { x: last.x, y: last.y, takes: last.takes * rhythm.value.length };
+  glance();
+}
+
+// A tab that is hidden moves nothing (2026-12-06): no glances, and the page's root takes `mb-motion-paused`, which
+// pauses every animation on the page (src/styles/mercbot.css), the faces' among them. Every face keeps the root's class
+// in step with the tab; the last one gone while the tab is hidden still clears it when the tab shows again.
+const onVisibility = () => {
+  document.documentElement.classList.toggle("mb-motion-paused", document.visibilityState === "hidden");
+  resumeGlances();
+};
+onMounted(() => {
+  if (typeof document === "undefined") return;
+  startedAt = Date.now() - rhythm.value.from;
+  lastInput = Date.now();
+  restIn(REST_MS);
+  for (const type of INPUTS) window.addEventListener(type, onInput, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", onVisibility);
+  onVisibility();
+});
+onBeforeUnmount(() => {
+  stopGlances();
+  clearTimeout(restTimer);
+  if (typeof document === "undefined") return;
+  for (const type of INPUTS) window.removeEventListener(type, onInput, { capture: true });
+  document.removeEventListener("visibilitychange", onVisibility);
+  if (document.visibilityState === "hidden") document.addEventListener("visibilitychange", onVisibility, { once: true });
 });
 </script>
 
 <template>
-  <svg
-    :class="classes"
-    :style="rhythm"
-    :width="size"
-    :height="size"
-    :viewBox="thinker ? '-10 -14 120 120' : '0 0 100 100'"
-    aria-hidden="true"
-  >
-    <defs>
-      <clipPath v-for="eye in eyes.filter((entry) => entry.clip)" :id="eye.clipId" :key="eye.clipId">
-        <component :is="eye.clip.tag" v-bind="eye.clip.attrs" />
-      </clipPath>
-    </defs>
-    <g class="mb-face__body">
-      <component :is="part.tag" v-for="(part, index) in shape.parts" :key="index" v-bind="{ ...part.attrs, ...bodyPaint(part) }" />
-      <g class="mb-face__eyes" :transform="eyeShift">
-        <ellipse v-for="x in EYE_X" :key="`blush-${x}`" class="mb-face__blush" :cx="x < 50 ? 25 : 75" cy="61" rx="6.5" ry="3.6" :fill="AVATAR_BLUSH" />
-        <g v-for="eye in eyes" :key="eye.x" class="mb-face__eye">
-          <component :is="part.tag" v-for="(part, index) in eye.under" :key="`u${index}`" v-bind="{ ...part.attrs, ...paint(part) }" />
-          <g :clip-path="eye.clip ? `url(#${eye.clipId})` : undefined">
-            <g class="mb-face__pupil">
-              <component
-                :is="part.tag"
-                v-for="(part, index) in eye.pupil"
-                :key="`p${index}`"
-                :class="{ 'mb-face__shine': part.shine }"
-                v-bind="{ ...part.attrs, ...paint(part) }"
-              />
+  <span :class="classes" :style="frame.face" aria-hidden="true">
+    <span class="mb-face__box" :style="frame.box">
+      <span class="mb-face__stage" :style="frame.stage">
+        <!-- A still face: one drawing, its eyes centred (the Builder's turned up to one side). -->
+        <svg v-if="still" class="mb-face__layer" :viewBox="frame.view">
+          <defs>
+            <clipPath v-for="eye in eyes.filter((entry) => entry.clip)" :id="eye.clipId" :key="eye.clipId">
+              <component :is="eye.clip.tag" v-bind="eye.clip.attrs" />
+            </clipPath>
+          </defs>
+          <Parts :parts="shape.parts" body />
+          <g :transform="eyeShift">
+            <g v-for="eye in eyes" :key="eye.x">
+              <Parts :parts="eye.under" />
+              <g :clip-path="eye.clip ? `url(#${eye.clipId})` : undefined">
+                <g :transform="thinker ? 'translate(-3 -3)' : undefined"><Parts :parts="eye.pupil" /></g>
+              </g>
+              <Parts :parts="eye.over" />
             </g>
+            <path v-if="thinker" d="M54 25 Q64 18 74 23" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
           </g>
-          <component :is="part.tag" v-for="(part, index) in eye.over" :key="`o${index}`" v-bind="{ ...part.attrs, ...paint(part) }" />
-          <template v-if="thinker && eye.x > 50">
-            <component :is="part.tag" v-for="(part, index) in builderLid(eye.x)" :key="`b${index}`" v-bind="{ ...part.attrs, ...paint(part) }" />
-          </template>
-        </g>
-        <path class="mb-face__smile" d="M27 50 Q36 37 45 50 M55 50 Q64 37 73 50" fill="none" :stroke="line" stroke-width="5.5" stroke-linecap="round" />
-        <path v-if="thinker" class="mb-face__brow" d="M54 25 Q64 18 74 23" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
-      </g>
-    </g>
-    <g v-if="thinker" class="mb-face__hat" :transform="hat">
-      <component :is="part.tag" v-for="(part, index) in HAT" :key="index" v-bind="part.attrs" />
-    </g>
-    <text v-if="mood === 'asleep'" class="mb-face__zz" x="80" y="18" :fill="colors.primary">z</text>
-  </svg>
+          <g v-if="thinker" :transform="hat"><Parts :parts="HAT" own /></g>
+        </svg>
+        <template v-else>
+          <span class="mb-face__layer mb-face__body">
+            <svg class="mb-face__layer" :viewBox="frame.view"><Parts :parts="shape.parts" body /></svg>
+            <span v-for="eye in eyes" :key="eye.x" class="mb-face__layer mb-face__eye">
+              <svg class="mb-face__layer" :viewBox="frame.view">
+                <clipPath v-if="eye.clip" :id="eye.clipId" clipPathUnits="objectBoundingBox">
+                  <component :is="eye.clip.tag" v-bind="eye.clip.attrs" :transform="`scale(0.01) ${eyeShift}`" />
+                </clipPath>
+                <g :transform="eyeShift"><Parts :parts="eye.under" /></g>
+              </svg>
+              <span class="mb-face__layer" :style="eye.clip ? { clipPath: `url(#${eye.clipId})` } : undefined">
+                <span class="mb-face__layer mb-face__pupil" :style="gazeStyle">
+                  <template v-for="(run, index) in eye.runs" :key="index">
+                    <span v-if="run.shine" class="mb-face__layer mb-face__shine" :style="{ transformOrigin: run.origin }">
+                      <svg class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="[run.shine]" /></g></svg>
+                    </span>
+                    <svg v-else class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="run.parts" /></g></svg>
+                  </template>
+                </span>
+              </span>
+              <svg v-if="eye.over.length" class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="eye.over" /></g></svg>
+            </span>
+            <span class="mb-face__layer mb-face__happy">
+              <svg class="mb-face__layer" :viewBox="frame.view">
+                <g :transform="eyeShift">
+                  <ellipse v-for="x in [25, 75]" :key="x" :cx="x" cy="61" rx="6.5" ry="3.6" :fill="AVATAR_BLUSH" opacity="0.55" />
+                  <path d="M27 50 Q36 37 45 50 M55 50 Q64 37 73 50" fill="none" :stroke="line" stroke-width="5.5" stroke-linecap="round" />
+                </g>
+              </svg>
+            </span>
+            <svg v-if="thinker" class="mb-face__layer" :viewBox="frame.view">
+              <path :transform="eyeShift" d="M54 25 Q64 18 74 23" fill="none" :stroke="line" stroke-width="5" stroke-linecap="round" />
+            </svg>
+          </span>
+          <svg v-if="thinker" class="mb-face__layer" :viewBox="frame.view"><g :transform="hat"><Parts :parts="HAT" own /></g></svg>
+          <span v-if="mood === 'asleep'" class="mb-face__layer mb-face__zz">
+            <svg class="mb-face__layer" :viewBox="frame.view"><text x="80" y="18" :fill="colors.primary">z</text></svg>
+          </span>
+        </template>
+      </span>
+    </span>
+  </span>
 </template>
 
 <style scoped>
 .mb-face {
+  position: relative;
+  display: inline-block;
   flex: none;
+}
+
+/* The face's paint stays in its box: nothing moving in it ever repaints the page around it. */
+.mb-face__box {
+  position: absolute;
+  contain: strict;
+}
+
+.mb-face__stage {
+  position: absolute;
+}
+
+.mb-face__layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
   overflow: visible;
 }
 
-/* The irises move; the whites of the eyes, lids and lashes never move within the cloud. */
-.mb-face__pupil {
-  transition: transform 0.35s ease;
+svg.mb-face__layer {
+  inset: auto;
+  top: var(--mb-face-y);
+  left: var(--mb-face-x);
+  width: var(--mb-face-size);
+  height: var(--mb-face-size);
 }
 
-.mb-face__shine {
-  transform-box: fill-box;
-  transform-origin: center;
+/* The irises move, each its own layer, in percent of the face (one percent is one of its units); the whites of the
+   eyes, lids and lashes never move within the cloud. */
+.mb-face__pupil {
+  transition: transform 0.35s ease;
+  will-change: transform;
 }
 
 .mb-face__eye,
-.mb-face__smile,
-.mb-face__blush {
+.mb-face__happy {
   transition: opacity 0.25s ease;
 }
 
-.mb-face__smile,
-.mb-face__blush {
+.mb-face__happy {
   opacity: 0;
 }
 
-/* Idle: now and then a glance left, right, up or down, with pauses in between. */
-.mb-face--idle:not(.mb-face--still) .mb-face__pupil {
-  animation: mb-look-around var(--mb-gaze-duration, 13s) ease-in-out infinite;
-  animation-delay: var(--mb-gaze-delay, 0s);
-}
-
-/* The Builder ponders: gaze up to one side, turning slowly to the other. */
+/* Idle: now and then a glance left, right, up or down, with pauses in between; the Builder ponders, gaze up to one side,
+   turning slowly to the other. Each glance is a transition the face starts (`gazeStyle`); the Builder's gaze rests up to
+   one side. */
 .mb-face--builder.mb-face--idle .mb-face__pupil {
-  transform: translate(-3px, -3px);
-}
-
-.mb-face--builder.mb-face--idle:not(.mb-face--still) .mb-face__pupil {
-  animation: mb-ponder 8s ease-in-out infinite;
+  transform: translate(-3%, -3%);
 }
 
 /* Hover and settled: looking at you. */
 .mb-face--hover .mb-face__pupil,
 .mb-face--settled .mb-face__pupil {
-  transform: translate(0, 0.5px);
+  transform: translate(0, 0.5%);
 }
 
-/* Attention: the sparkles twinkle. */
+/* Attention: the sparkles twinkle, each growing from its own middle. */
 .mb-face--attention .mb-face__shine {
   animation: mb-twinkle 1.4s ease-in-out infinite;
+  will-change: transform;
 }
 
 /* Thinking: looking up, wondering from side to side. */
 .mb-face--thinking .mb-face__pupil {
-  transform: translate(-2.5px, -3px);
+  transform: translate(-2.5%, -3%);
   animation: mb-wonder 2.6s ease-in-out infinite;
 }
 
@@ -185,7 +492,7 @@ const rhythm = computed(() => {
 
 /* Concentrating: looking down at the work. */
 .mb-face--concentrating .mb-face__pupil {
-  transform: translate(0, 3px);
+  transform: translate(0, 3%);
 }
 
 /* Happy: ^ ^ eyes and rosy cheeks, held while happy. */
@@ -193,12 +500,8 @@ const rhythm = computed(() => {
   opacity: 0;
 }
 
-.mb-face--happy .mb-face__smile {
+.mb-face--happy .mb-face__happy {
   opacity: 1;
-}
-
-.mb-face--happy .mb-face__blush {
-  opacity: 0.55;
 }
 
 /* Asleep: the cloud dimmed, eyes looking down, a small "z". */
@@ -207,12 +510,20 @@ const rhythm = computed(() => {
 }
 
 .mb-face--asleep .mb-face__pupil {
-  transform: translate(0, 3px);
+  transform: translate(0, 3%);
 }
 
 .mb-face__zz {
-  font: 700 26px var(--v-font-body);
   animation: mb-float 2.4s ease-in-out infinite;
+}
+
+/* Resting, while nobody uses the tab: the "z" holds still, as with less motion. */
+.mb-face--resting .mb-face__zz {
+  animation: none;
+}
+
+.mb-face__zz text {
+  font: 700 26px var(--v-font-body);
 }
 
 /* Tricks while thinking (D-228): the whole face moves, transforms only, so nothing around it shifts. */
@@ -262,31 +573,14 @@ const rhythm = computed(() => {
   70% { transform: translateY(-6%) rotate(4deg); }
 }
 
-@keyframes mb-look-around {
-  0%, 14% { transform: translate(0, 0); }
-  18%, 30% { transform: translate(-3px, 0); }
-  34%, 44% { transform: translate(0, 0); }
-  48%, 58% { transform: translate(3px, 0); }
-  62%, 70% { transform: translate(1px, -3px); }
-  74%, 82% { transform: translate(0, 0); }
-  86%, 93% { transform: translate(0, 2.5px); }
-  97%, 100% { transform: translate(0, 0); }
-}
-
-@keyframes mb-ponder {
-  0%, 38% { transform: translate(-3px, -3px); }
-  50%, 88% { transform: translate(3px, -3.5px); }
-  100% { transform: translate(-3px, -3px); }
-}
-
 @keyframes mb-wonder {
-  0%, 100% { transform: translate(-2.5px, -3px); }
-  50% { transform: translate(2.5px, -3.5px); }
+  0%, 100% { transform: translate(-2.5%, -3%); }
+  50% { transform: translate(2.5%, -3.5%); }
 }
 
 @keyframes mb-glance {
-  0%, 100% { transform: translate(-3px, 0); }
-  50% { transform: translate(3px, 0); }
+  0%, 100% { transform: translate(-3%, 0); }
+  50% { transform: translate(3%, 0); }
 }
 
 @keyframes mb-twinkle {
@@ -296,7 +590,7 @@ const rhythm = computed(() => {
 
 @keyframes mb-float {
   0%, 100% { transform: translateY(0); opacity: 0.5; }
-  50% { transform: translateY(-6px); opacity: 1; }
+  50% { transform: translateY(-6%); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

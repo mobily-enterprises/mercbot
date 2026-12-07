@@ -11,6 +11,7 @@ import { languageName } from "./botWriting.js";
 import { plainMentions } from "./mentions.js";
 import { validTimeZone } from "./routineSchedule.js";
 import { signedInId } from "./records/recordRows.js";
+import { meteredAs } from "./botPicks.js";
 
 // Discuss (D-115, plan 4.5): the bots of a chat with two or more of them talk a question over, in rounds, as the person
 // who started it asks. A discussion is a card in the chat (a message of kind "discussion", written by that person),
@@ -553,7 +554,8 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     await seats.working(seat, true, null, call);
     try {
       const posted = await meter.counting(calls, () => meter.track(
-        { userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id, work: "chat" },
+        // A person's press started it, not a message: in the chat, in no message's turn (D-73).
+        { ...meteredAs(seat, { purpose: "discussion" }), work: "chat" },
         () => replies.respond(seat, { ...where, prompt, present, discussion, call })
       ));
       if (posted.length) await seats.tell(seat.chat_id, { type: "messages" }, call);

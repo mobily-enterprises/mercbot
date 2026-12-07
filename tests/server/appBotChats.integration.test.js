@@ -71,7 +71,7 @@ const notesOf = (prompt) => prompt.filter((message) => message.role === "user" &
 
 /**
  * The part of a prompt the provider caches from turn to turn: the system part, the tools, and Mercbot's notes, the
- * chat's on what it is last (chatKindNote).
+ * chat's on what it is first (chatKindNote, the same in every home with the app, D-274), then the bot's.
  */
 const cachedStart = ({ prompt, tools }) => JSON.stringify({
   system: prompt.filter((message) => message.role === "system"),
@@ -145,13 +145,14 @@ test("an app chat's turns send the app's guide and brief in the same note every 
   assert.equal(brief.asked, 2, "the app's side is asked once a turn");
 
   // The cached start: byte for byte the same in both turns, with the bot's own instructions as in its every chat, its
-  // tools, then the chat's note: what it is, the guide, then the brief (R5).
+  // tools, then the chat's note (what it is, the guide, then the brief) before the bot's own notes (R5, D-274).
   assert.equal(cachedStart(second), cachedStart(first));
   const system = first.prompt.filter((message) => message.role === "system").map(textOf).join("\n");
   const notes = notesOf(first.prompt).map(textOf);
   assert.ok(!system.includes("Coach") && notes.some((text) => text.startsWith("Mercbot's note on you (not the person's words): you are Coach.")), "the bot's own note names it");
   for (const app of [GUIDE, "Give hints before answers.", "Learn to program"]) assert.ok(!system.includes(app), `none of the app in them: ${app}`);
-  const note = notes.at(-1);
+  const note = notes[0];
+  assert.match(note, /^Mercbot's note on this chat /u, "the chat's note first, before the bot's");
   const [what, guide, briefAt] = ["inside the app \"Learn to program\"", GUIDE, "Give hints before answers."].map((text) => note.indexOf(text));
   assert.ok(what > 0 && what < guide && guide < briefAt, `the chat's note: what it is, then the guide, then the brief: ${[what, guide, briefAt]}`);
   for (const perTurn of ["def double", "On their screen", "It's now", "FAILED"]) {
@@ -202,7 +203,8 @@ test("what's on screen is kept only on a message to an app's bot from its chat",
   const { chat: room } = await kit.chats.create({ title: "Homework", bots: [coach] }, as(pat));
   const sent = await kit.turns.chat.sendMessage(room.id, { text: "Hello", snapshot: onScreen(CODE) }, as(pat));
   const row = await kit.knex("messages").where({ id: sent.messages.at(-1).id }).first("body");
-  assert.deepEqual(row.body, { text: "Hello", authorName: "Pat" }, "a room's message carries none");
+  // (Coach's reaction comes with it, D-155: a room's message to its one bot.)
+  assert.deepEqual(row.body, { text: "Hello", reactions: { [`bot:${coach}`]: "👀" }, authorName: "Pat" }, "a room's message carries none");
   const chat = await kit.records.chats.appBotChat({ appId: "a_learn", botId: coach, title: "Learn to program" }, as(pat));
   const fromApp = await kit.turns.chat.sendMessage(chat.id, { text: "Hello", snapshot: onScreen(CODE) }, as(pat));
   assert.equal((await kit.knex("messages").where({ id: fromApp.messages.at(-1).id }).first("body")).body.snapshot.forms[0].fields[0].value, CODE);

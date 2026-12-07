@@ -46,6 +46,7 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20270110140100_vault_items_home_id_index.cjs`
 - `migrations/20270114120000_usage_unknown_cost.cjs`
 - `migrations/20270115120000_usage_events_shared_start.cjs`
+- `migrations/20270116120000_usage_events_chat_turn.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -117,7 +118,15 @@ a throw is the caller's. The refusals are the apps' (`apps/scripts.md`, `apps/la
 (`websites/websites.md`).
 
 Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId, workspaceId })` from
-`@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Every AI
+`@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Which AI
+path its calls are on (D-73, amended 7 Dec 2026) is named there too, once: `chatId`, `chatKind` (`direct`, `room` or
+`app`, `CHAT_KINDS`) and `appId` for an app's chat, a chat as a whole (naming another chat in nested work sets all
+three), and `turnId`, the id of the person's message whose turn it is; every call made inside the work, nested work
+included, carries them, `null` takes one away, and `track` refuses a value it doesn't know (TypeError) before the work
+runs. `purpose` (up to 20 of a-z, 0-9, `_`, `-`) names what calls on the work's own model are for; a call on another
+path (browser steps, pictures, a warm-up) keeps the purpose its client gives. The recorder's `open` gets them, and each
+AI call's `usage_events` row keeps `chat_id`, `chat_kind`, `app_id` and `turn_id` (`pathOf` in `usage.js`: none of a
+chat it can't name whole; `ck_usage_events_chat_kind` and `ck_usage_events_chat` in the database), null for none. Every AI
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
 `aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose }, send)` records it
 as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, the longest
@@ -552,6 +561,7 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/server/meter.test.js`
 - `tests/server/computerTime.test.js`
 - `tests/server/usage.integration.test.js`
+- `tests/server/usageChatTurn.integration.test.js`
 - `tests/client/spending.vitest.js`
 - `tests/client/helpGroups.vitest.js`
 - `tests/client/settingsSections.vitest.js`

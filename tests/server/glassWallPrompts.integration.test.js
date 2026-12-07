@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUMMARY_LIMITS } from "@jskit-ai/agent/server";
+import { HISTORY_LIMITS } from "../../packages/bots/src/server/botHistory.js";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
@@ -101,8 +101,8 @@ test("every model input a chat's turns make holds only what D12 grants that chat
     await kit.drain();
   }
   // The chat's summary, which every bot in it reads from then on. Ben's third line is past what a summary keeps word for
-  // word (SUMMARY_LIMITS.keepTokens, four characters a token), so it folds in everything before his last line.
-  const longer = " The week's plans, day by day.".repeat(Math.ceil((SUMMARY_LIMITS.keepTokens * 4) / 30) + 100);
+  // word (HISTORY_LIMITS.keepTokens, D-275, four characters a token), so it folds in everything before his last line.
+  const longer = " The week's plans, day by day.".repeat(Math.ceil((HISTORY_LIMITS.keepTokens * 4) / 30) + 100);
   for (let index = 0; index < 4; index += 1) {
     await seedMessage(kit.knex, { homeId, chatId: chats.plans.id, userId: ben, body: { text: `Ben's line ${index}${index === 2 ? longer : ""}` } });
   }

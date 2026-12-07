@@ -3,21 +3,22 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { toolSchema } from "@jskit-ai/agent/server";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
-import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { wholeInstructions } from "../../packages/bots/src/server/botAgent.js";
 import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.js";
 import { SCRIPT_GUIDE } from "../../packages/bots/src/server/scriptWriter.js";
 import { field } from "../support/appFields.mjs";
 
-// What the model is given, read once: the Builder's instructions and another bot's, the Builder's skill, and the
-// Builder's tools as the model is shown each (its description and input schema).
-const BUILDER = instructionsFor({ id: "1", name: "Bea", isBuilder: true });
-const OTHER = instructionsFor({ id: "2", name: "Otto" });
+// What the model is given, read once: the Builder's instructions and another bot's, with Mercbot's notes on each (the
+// Builder's on its work, D-274), the Builder's skill, and the Builder's tools as the model is shown each (its
+// description and input schema).
+const BUILDER = wholeInstructions({ id: "1", name: "Bea", isBuilder: true });
+const OTHER = wholeInstructions({ id: "2", name: "Otto" });
 const SKILL = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
 const TOOLS = buildBuilderTools({ apps: {}, call: {}, actor: async () => null, ctx: async () => null, failed: (error) => ({ error }), after: [], scriptModel: null });
 const shown = (tool) => `${tool.description}\n${JSON.stringify(toolSchema(tool.inputSchema))}`;
 
-// The Builder's script abilities live in its instructions, so a long chat never drops them (owner,
-// 2026-10-29); other bots don't get them.
+// The Builder's script abilities live in its instructions (Mercbot's note on its work, which every turn of it sends), so
+// a long chat never drops them (owner, 2026-10-29); other bots don't get them.
 test("only the Builder's instructions describe scripts", () => {
   for (const phrase of ["script_write", "script_save", "- rule:", "- function:", "- job:", "- source:", "- action:", "BotApp Center → Scripts"]) assert.ok(BUILDER.includes(phrase), phrase);
   assert.ok(!OTHER.includes("script_write"));

@@ -160,21 +160,36 @@
   flex: none;
 }
 
-/* A message opened from the search palette is marked for a moment. */
-.mb-timeline__item--found .mb-bubble {
+/* A message opened from the search palette is marked for a moment: a 2px ring round its bubble, drawn once and faded
+   by its opacity alone (2026-12-06), so the fade never repaints the chat. */
+.mb-timeline__item--found .mb-bubble::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px rgb(var(--v-theme-outline));
+  pointer-events: none;
   animation: mb-found-ring 1.9s ease forwards;
 }
 
 @keyframes mb-found-ring {
-  0%, 63% { box-shadow: 0 0 0 2px rgba(var(--v-theme-outline), 1); }
-  100% { box-shadow: 0 0 0 2px rgba(var(--v-theme-outline), 0); }
+  0%, 63% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 /* With reduced motion the ring doesn't fade: it shows for the same moment and then is gone (docs/ui-style.md, section 8). */
 @media (prefers-reduced-motion: reduce) {
-  .mb-timeline__item--found .mb-bubble {
+  .mb-timeline__item--found .mb-bubble::after {
     animation-timing-function: step-end;
   }
+}
+
+/* A tab that is hidden moves nothing (D-44, 2026-12-06): while it is hidden the page's root takes this class
+   (MercbotAvatar.vue), and every animation holds where it is until the tab shows again. */
+.mb-motion-paused *,
+.mb-motion-paused *::before,
+.mb-motion-paused *::after {
+  animation-play-state: paused !important;
 }
 
 /* Settings sections: a grey group label, then a white card of rows. */

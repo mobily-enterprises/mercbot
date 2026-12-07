@@ -42,7 +42,7 @@ evaluations is `docs/agent-loop.md`.
   its key, with the schema rewritten by `toolSchema` as DeepSeek models were always shown it (string,
   number and array limits as "constraints: …" in the description), and input checked against the
   original schema.
-- Context: `withinBudget` (cut past 600k tokens, saying so), `summaryNote`, `estimateTokens`,
+- Context: `withinBudget` (cut past 600k tokens by default, saying so; Mercbot passes 120k, D-275), `summaryNote`, `estimateTokens`,
   `textPart` (long text in parts of about 30k tokens, very long lines split).
 - Checks: `stoppedShort`, `LEAKED_MARKUP` / `withoutMarkup`, `reportsActions` / `toolRecord` /
   `unsupportedClaims`, `withoutClosingWords`, and `checkTexts(app)`, the notes a reply is sent back
@@ -59,7 +59,8 @@ evaluations is `docs/agent-loop.md`.
   for a reply that ran out of steps or time.
 - Summaries: `createSummaries({ knex, model, app, history, track, tables, channel })` summarises a
   conversation in the background past 450k tokens (`consider`, `start`), or before a reply past 550k
-  (`ensureWithin`); a reply reads `current(conversationId)`.
+  (`ensureWithin`), by default; Mercbot passes its own `limits` (D-275: 80k, 40k and 64 turns kept, 100k); a reply
+  reads `current(conversationId)`.
 - Planning: `planningTools({ knex, conversationId, post, tables })` gives `keep_notes` and, with
   `post`, `update_todos` (a to-do card in the chat); `planningNotes` puts both in the state note.
 - Turn wrappers: `hearWhileWorking(tool, inbox)` hands the model what the person wrote mid-reply with

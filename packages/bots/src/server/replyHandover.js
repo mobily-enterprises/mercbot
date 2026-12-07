@@ -24,7 +24,8 @@ const resumable = (query) => query.whereRaw("(input->>'human')::boolean");
  * @param {import("@local/account/server/types").Meter} dependencies.meter
  * @param {import("@local/notices/server/types").Notices} dependencies.notices how a stopping server's handed-over
  *   replies are told to the other servers, and heard
- * @param {(seat: object) => object} dependencies.meteredAs who pays for a seat's turn
+ * @param {(seat: object, turn?: { asked?: number | string | null }) => object} dependencies.meteredAs who pays for a
+ *   seat's turn, and the person's message it answers
  * @param {Function} dependencies.replyOnRun botReplies' reply on its claimed run, with how a stop reaches it
  */
 export function createReplyHandover({ records, systemContext, seats, chatHistory, background, meter, notices, meteredAs, replyOnRun }) {
@@ -43,7 +44,8 @@ export function createReplyHandover({ records, systemContext, seats, chatHistory
     const found = place && await seats.backgroundSeat({ chatBotId: place.chatBotId, homeId: place.workspaceId, userId: run.user_id }, "reply resumer");
     if (!found) return chatHistory.runs.release(run.conversation_id);
     const { seat, call } = found;
-    background.add(meter.track(meteredAs(seat), () => runReply(seat, { resume: run.input }, call)));
+    // Carried on in the turn of the person's message it answers, as it started (D-73).
+    background.add(meter.track(meteredAs(seat, { asked: run.input?.answers }), () => runReply(seat, { resume: run.input }, call)));
   }
 
   async function resumeStalled() {

@@ -39,7 +39,6 @@ test("each route that starts billed AI work refuses a client's 61st request in a
   const routes = [
     `${chatUrl}/messages`,
     `${chatUrl}/reply`,
-    `${chatUrl}/messages/1/activity`,
     `${chatUrl}/hand-over-note`,
     `${chatUrl}/discussions`,
     `${chatUrl}/discussions/1/start`,

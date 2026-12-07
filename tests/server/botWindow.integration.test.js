@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SUMMARY_LIMITS as LIMITS } from "@jskit-ai/agent/server";
+import { HISTORY_LIMITS as LIMITS } from "../../packages/bots/src/server/botHistory.js";
 import { seedMessages } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
@@ -14,8 +14,8 @@ import { memberOptions } from "../support/botRecords.mjs";
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-// A long room's lines: 2,000 of them, read from its beginning, are past the summaries' summariseNowAt (JSKIT's
-// SUMMARY_LIMITS, four characters a token), so a reply reading them would need a summary first.
+// A long room's lines: 2,000 of them, read from its beginning, are past the summaries' summariseNowAt (Mercbot's
+// HISTORY_LIMITS, D-275, four characters a token), so a reply reading them would need a summary first.
 const LONG_LINE = ` ${"About the garden and the week ahead. ".repeat(Math.ceil((LIMITS.summariseNowAt * 4) / 2000 / 37))}`;
 const JOINED = "Ada joined. It reads the last 30 messages; ask it to read further back.";
 /** What read_further_back answers when it moved a bot's start back `moved` messages, then what's left. */

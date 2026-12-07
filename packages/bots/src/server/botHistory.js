@@ -1,8 +1,36 @@
+import { SUMMARY_LIMITS, writeSummary } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { toModelHistory } from "./botAgent.js";
 import { toHistoryMessage } from "./botRows.js";
+import { chatPlace } from "./botPicks.js";
 
 const ROUTINE_RUNS_READ = 3;
 const RECENT_MESSAGES_READ = 6;
+
+/**
+ * How much of a chat a bot carries (D-275, the owner's choice; JSKIT's own are sized for a whole 1M window): past 80,000
+ * tokens since its last summary, a chat is summarised in the background, keeping its latest turns word for word, at
+ * most 64 of them within 40,000; a reply that finds it past 100,000 summarises first. A returning person's first message
+ * finds the provider's cache cold, so every token carried is paid in full then. The last-resort cut, at 120,000, is
+ * the reply's own (botAgent.js HISTORY_CUT_TOKENS). The rest are JSKIT's.
+ */
+export const HISTORY_LIMITS = Object.freeze({
+  ...SUMMARY_LIMITS,
+  compactAt: 80000,
+  keepTokens: 40000,
+  keepTurns: 64,
+  summariseNowAt: 100000
+});
+
+/**
+ * What the summariser reads of a chat, without the state notes (D-275): each reply's stored steps start with the note
+ * they were written after, which the model reads in its place, but it is the system's view of that moment, not
+ * something said. In the summariser's text a note runs from its first line to the bot's first step after it.
+ * @param {string} text transcriptText's
+ */
+function withoutStateNotes(text) {
+  return text.replace(/^(?:Person: )?Current state, from the system\.[^\n]*(?:\n(?!Bot: |Bot used )[^\n]*)*\n?/gmu, "");
+}
 
 /**
  * What a bot reads before replying in a chat (D-48, R5): the chat's messages after its latest summary, each under its
@@ -94,11 +122,14 @@ export function createBotHistory({ records, systemContext, model, meter, notices
 
   // Summaries between turns (@jskit-ai/agent-runtime), one per chat: every message under its author's name, as the
   // chat's bots read it (summarised's reader).
+  const summarizing = summarize ?? ((input) => writeSummary({ model, app: "Mercbot", ...input, limits: HISTORY_LIMITS }));
   const compaction = records.agent.createSummaries({
     notices,
     model,
     app: "Mercbot",
-    summarize,
+    limits: HISTORY_LIMITS,
+    // Its system text is the same in every home, so its calls are routed together (D-274); it reads no state note.
+    summarize: (input) => sendingFixedStart("chat-summary", () => summarizing({ ...input, text: withoutStateNotes(input.text) })),
     async history(chatId, { after }) {
       const found = await summarised(chatId);
       const from = found ? Math.max(Number(after) || 0, found.before - 1) : 0;
@@ -106,10 +137,14 @@ export function createBotHistory({ records, systemContext, model, meter, notices
       const toModel = async (given) => toModelHistory(given, { botId: found?.reader ?? null });
       return { messages: list, inherited: [], named: true, toModel };
     },
-    // Metered to the chat's home and one of its bots, with no person: nobody asked for it and nobody waits on it (R8, D-59).
+    // Metered to the chat's home and one of its bots, with no person: nobody asked for it and nobody waits on it (R8, D-59);
+    // in the chat it sums up, for no person's message (D-73).
     async track(chatId, work) {
       const found = await summarised(chatId);
-      return meter.track({ userId: null, botId: found?.place.botId ?? null, workspaceId: found?.place.workspaceId ?? null, work: "background" }, work);
+      const chat = found ? await records.chats.find(String(chatId), found.options) : null;
+      const place = chat ? chatPlace(chat) : {};
+      const who = { userId: null, botId: found?.place.botId ?? null, workspaceId: found?.place.workspaceId ?? null, work: "background" };
+      return meter.track({ ...who, ...place, turnId: null, purpose: "summary" }, work);
     }
   });
   // Background work, so a drain or a server shutting down waits for the check as for the reply that started it.

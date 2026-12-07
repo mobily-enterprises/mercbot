@@ -83,7 +83,7 @@ const KINDS = {
   "another bot's request, in the chat (D-46)": { chat: { kind: "public" }, leadsChat: false, viaBot: true, requestTools: ASKS },
   "another bot's request, from outside the chat (O22)": { chat: { kind: "public" }, seated: null, leadsChat: false, viaBot: true, requestTools: ASKS },
   "an app's task or watch": { chat: { kind: "private", bot_app_id: "5" }, leadsChat: true, appsVia: { kind: "task" }, remembers: true },
-  "a held computer's warning turn (D-153)": { chat: { kind: "private" }, leadsChat: true, ...PERSON, toolSwitches: { skip: {}, removed: ["ask_for_help"], connected: [] } }
+  "a held computer's warning turn (D-153)": { chat: { kind: "private" }, leadsChat: true, ...PERSON, handsOver: false }
 };
 
 /**
@@ -125,20 +125,35 @@ async function requestIn(kind, isBuilder, summary = "") {
 
 const rendered = (request) => [request.system, ...request.tools, ...request.messages].join("\n");
 
-for (const [who, isBuilder, shared] of [["the home's Builder", true, 104], ["another bot", false, 79]]) {
-  test(`every kind of chat of ${who} starts its request with its own chat's instructions and shared tools, its own part after them`, async () => {
-    const requests = Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async (kind) => [kind, await requestIn(kind, isBuilder)])));
-    const own = requests["its own chat"];
-    // The tools offered the same, word for word, in every kind of chat; each kind's own come after them.
-    const everywhere = own.tools.filter((tool) => Object.values(requests).every((request) => request.tools.includes(tool)));
-    assert.equal(everywhere.length, shared, "the tools every kind of chat has");
-    const start = [own.system, ...everywhere].join("\n");
+// The tools every kind of chat of every bot has, first in each, in the same order (D-270, D-274).
+const SHARED_TOOLS = 79;
+
+/** Each kind of chat's request, of the home's Builder when `isBuilder`, else of another bot. */
+const requestsOf = async (isBuilder) => Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async (kind) => [kind, await requestIn(kind, isBuilder)])));
+
+for (const [who, isBuilder] of [["the home's Builder", true], ["another bot", false]]) {
+  test(`every kind of chat of ${who} starts its request with every bot's instructions and shared tools, its own part after them`, async () => {
+    const [requests, others] = await Promise.all([requestsOf(isBuilder), requestsOf(false)]);
+    const own = others["its own chat"];
+    // The tools offered the same, word for word, first in every kind of chat of every bot; each kind's own come after them.
+    const shared = own.tools.slice(0, SHARED_TOOLS);
+    assert.ok(shared.every((tool) => Object.values(requests).every((request) => request.tools.includes(tool))), "every kind of chat has them");
+    assert.ok(!Object.values(others).every((request) => request.tools.includes(own.tools[SHARED_TOOLS])), "and the next is a kind's own");
+    const start = [own.system, ...shared].join("\n");
     for (const [kind, request] of Object.entries(requests)) {
-      assert.equal(request.system, own.system, `${kind}: the same instructions`);
-      assert.deepEqual(request.tools.slice(0, shared), everywhere, `${kind}: the shared tools first, in the same order`);
-      assert.ok(rendered(request).startsWith(start), `${kind}: starts with its own chat's whole shared part`);
+      assert.equal(request.system, own.system, `${kind}: every bot's instructions`);
+      assert.deepEqual(request.tools.slice(0, SHARED_TOOLS), shared, `${kind}: the shared tools first, in the same order`);
+      assert.ok(rendered(request).startsWith(start), `${kind}: starts with every bot's whole shared part`);
+      // The Builder's own tools (D-274, the bot's layer) come after every tool another bot has in that kind of chat, but
+      // the app's (app_call, the app's layer).
+      const theirs = others[kind].tools;
+      const builderOnly = request.tools.filter((tool) => !theirs.includes(tool));
+      assert.equal(builderOnly.length > 0, isBuilder, `${kind}: the Builder's own tools, only the Builder's`);
+      assert.deepEqual(request.tools.filter((tool) => !builderOnly.includes(tool)), theirs, `${kind}: another bot's tools, in their order`);
+      const appLayer = theirs.filter((tool) => tool.startsWith('{"name":"appCall"'));
+      assert.deepEqual(request.tools.slice(theirs.length - appLayer.length), [...builderOnly, ...appLayer], `${kind}: the Builder's, then the app's`);
     }
-    // The app's part (D-147) is the app chat's own: after every tool, ahead of the chat, the same every turn.
+    // The app's part (D-147) is the app chat's own: after every tool, the chat's first message, the same every turn.
     const inApp = requests["a person's chat with it inside an app (D-147)"];
     for (const part of [APP.guide, APP.brief, "inside the app \"Contacts\""]) {
       assert.ok(!inApp.system.includes(part) && !inApp.tools.some((tool) => tool.includes(part)), `not in the shared part: ${part}`);
@@ -157,8 +172,8 @@ test("a chat with a summary starts its request as one without, the instructions 
     assert.deepEqual(summed.tools, plain.tools, `${kind}: the same tools`);
     assert.ok(!summed.system.includes(summary), `${kind}: no summary in the system text`);
     const at = summed.messages.findIndex((message) => message.includes(summary));
-    // After Mercbot's notes on the bot, its template's and its own (D-274), and an app's note.
-    assert.equal(at, kind === "its own chat" ? 2 : 3, `${kind}: the summary starts the chat, after Mercbot's notes`);
+    // After an app's note and Mercbot's notes on the Builder, the Builder's on its work, its template's and its own (D-274).
+    assert.equal(at, kind === "its own chat" ? 3 : 4, `${kind}: the summary starts the chat, after Mercbot's notes`);
     assert.deepEqual(summed.messages.slice(at + 1), plain.messages.slice(at), `${kind}: then the chat as before`);
   }
 });

@@ -20,7 +20,8 @@ for one person with no chat, and the runner that does the AI work scripts queue.
   accounts; every rule of the bots' tools holds (whose accounts, Sedna's confirmed person, hidden sign-in codes,
   switched-off actions, pacing, test copies logging changes). Chat-only actions and those that use a bot's files are not
   for apps (`apps_connected_no_action`). In `"button"` mode a change goes through the person's approval rules
-  (`approvals.decide`): made, or kept in `outcome.waiting` with its question; `"read"` refuses any change
+  (`approvals.decide`, an AI call recorded for the home and the person who pressed, purpose `button_rules`, D-73):
+  made, or kept in `outcome.waiting` with its question; `"read"` refuses any change
   (`apps_connected_write_refused`). A script's input is parsed by the tool's input schema before the tool runs (400-like
   `apps_connected_input_invalid`, "<App>'s <action> doesn't take that input: <field>: <why>.", the app never asked), and
   an MCP app's action gets `use <action>` as its words of what it does. Every call passes `script: true` to the

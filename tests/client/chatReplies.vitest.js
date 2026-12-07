@@ -7,9 +7,9 @@ import { nextTurn } from "./settle.js";
 
 // How a chat's bots answer what's written (R3, D-112), as the page has it: in a chat of one person every bot answers,
 // so the page shows them working at once; with several people only the bots called answer, and maybe none, so the page
-// shows a bot working, and asks what it's doing, only once the server says one started; a reply with nothing in it shows
-// nothing; a chat of people only asks for no reply; and the reply after a card's answer says so. The chat routes are
-// stand-ins that record each call.
+// shows a bot working only once the server says one started; a reply with nothing in it shows nothing; a chat of people
+// only asks for no reply; and the reply after a card's answer says so. The bot's reaction comes with the sent message:
+// the page asks for nothing more (D-155). The chat routes are stand-ins that record each call.
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -46,12 +46,11 @@ describe("a reply in a chat where only the bots called answer", () => {
     try {
       const { work, appended, updated } = pageWith();
       chatsApi.reply.mockResolvedValue({ chat: { id: "7", lastActivityAt: "now" }, messages: [] });
-      const onStart = vi.fn();
-      const done = work.requestReply("7", { untilStarted: true, onStart });
+      const done = work.requestReply("7", { untilStarted: true });
       await vi.advanceTimersByTimeAsync(1000);
       await done;
       expect(chatsApi.reply).toHaveBeenCalledWith("7", "100", { afterCard: false });
-      expect([work.moodByChat.value[7], work.workByChat.value[7], onStart.mock.calls.length]).toEqual([undefined, undefined, 0]);
+      expect([work.moodByChat.value[7], work.workByChat.value[7]]).toEqual([undefined, undefined]);
       expect(appended).toEqual([]);
       expect(updated).toEqual([{ id: "7", lastActivityAt: "now" }]);
     } finally {
@@ -65,16 +64,13 @@ describe("a reply in a chat where only the bots called answer", () => {
       const { work, appended } = pageWith();
       let answer;
       chatsApi.reply.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-      const onStart = vi.fn();
-      const done = work.requestReply("7", { untilStarted: true, onStart });
+      const done = work.requestReply("7", { untilStarted: true });
       await vi.advanceTimersByTimeAsync(1000);
       expect([work.moodByChat.value[7], work.workByChat.value[7]], "nothing yet").toEqual([undefined, undefined]);
       work.workStarted("7");
-      expect([work.moodByChat.value[7], onStart.mock.calls.length]).toEqual(["attention", 1]);
+      expect(work.moodByChat.value[7]).toBe("attention");
       await vi.advanceTimersByTimeAsync(300);
       expect(work.workByChat.value[7]).toBe("Thinking it over");
-      work.workStarted("7");
-      expect(onStart.mock.calls.length, "once").toBe(1);
       answer({ chat: { id: "7" }, messages: [{ id: "101", kind: "text", role: "bot", authorUserId: null, authorBotId: "b1", body: { text: "The shop opens at 10." } }] });
       await vi.advanceTimersByTimeAsync(1000);
       await done;
@@ -103,11 +99,9 @@ describe("a reply in a chat where only the bots called answer", () => {
 /** The open chat's actions, its work a stand-in that records what it was asked. */
 function actionsFor(chat) {
   const asked = [];
-  const described = [];
   const work = {
     playMood: () => {},
-    requestReply: async (chatId, options) => asked.push([chatId, options]),
-    describeWork: (chatId, messageId) => described.push([chatId, messageId])
+    requestReply: async (chatId, options) => asked.push([chatId, options])
   };
   const store = {
     messagesByChat: ref({}),
@@ -120,37 +114,53 @@ function actionsFor(chat) {
     currentChat: ref(chat), store, work,
     reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
   });
-  return { actions, asked, described };
+  return { actions, asked };
 }
 
 const sent = { messages: [{ id: "101", kind: "text", role: "user", authorUserId: "1", authorBotId: null, body: { text: "Hi" } }] };
 
 describe("sending", () => {
-  it("with several people in the chat, asks what the bot is doing only once one started", async () => {
+  it("with several people in the chat, asks for the reply until a bot starts", async () => {
     chatsApi.send.mockResolvedValue(sent);
-    const { actions, asked, described } = actionsFor(chatOf());
+    const { actions, asked } = actionsFor(chatOf());
     await actions.send({ text: "Hi" });
     expect(chatsApi.send.mock.calls[0][0]).toBe("7");
     expect(asked.map(([chatId, options]) => [chatId, options.untilStarted])).toEqual([["7", true]]);
-    expect(described, "not yet").toEqual([]);
-    asked[0][1].onStart();
-    expect(described).toEqual([["7", "101"]]);
   });
 
-  it("with one person, asks every bot at once, says what one bot is doing straight away, and asks a chat of people only for nothing", async () => {
+  it("with one person, asks every bot at once, and asks a chat of people only for nothing", async () => {
     chatsApi.send.mockResolvedValue(sent);
     const alone = actionsFor(chatOf({ people: [KIM] }));
     await alone.actions.send({ text: "Hi" });
-    expect([alone.asked, alone.described]).toEqual([[["7", undefined]], [["7", "101"]]]);
-
+    expect(alone.asked).toEqual([["7", undefined]]);
     const twoBots = actionsFor(chatOf({ people: [KIM], bots: [OTTO, VERA] }));
     await twoBots.actions.send({ text: "Hi" });
-    expect([twoBots.asked, twoBots.described]).toEqual([[["7", undefined]], []]);
+    expect(twoBots.asked).toEqual([["7", undefined]]);
 
     for (const bots of [[], [member("b3", "Pip", { archived: true })]]) {
       const people = actionsFor(chatOf({ bots }));
       await people.actions.send({ text: "Hi" });
-      expect([people.asked, people.described], "no bot to answer").toEqual([[], []]);
+      expect(people.asked, "no bot to answer").toEqual([]);
+    }
+  });
+
+  // D-155, amended 7 Dec 2026: the bot's reaction is picked on the server as the message is kept, with no AI call, and
+  // comes back with it; the page asks for nothing more.
+  it("makes no call for the bot's reaction: it comes with the sent message, and shows on it", async () => {
+    const reacted = { messages: [{ ...sent.messages[0], body: { text: "Otto, find the train times", reactions: { "bot:b1": "👀" } } }] };
+    chatsApi.send.mockResolvedValue(reacted);
+    for (const chat of [chatOf({ people: [KIM] }), chatOf()]) {
+      const { work } = pageWith();
+      const shown = [];
+      const store = { messagesByChat: ref({}), updateChat: () => {}, appendMessages: (_chatId, messages) => shown.push(...messages), replaceMessage: () => {}, removeMessage: () => {} };
+      const actions = useChatActions({
+        currentChat: ref(chat), store, work: { ...work, requestReply: async () => {} },
+        reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
+      });
+      await actions.send({ text: "Otto, find the train times" });
+      await nextTurn();
+      expect(chatsApi.activity).not.toHaveBeenCalled();
+      expect(shown.map((message) => message.body.reactions)).toEqual([{ "bot:b1": "👀" }]);
     }
   });
 
@@ -181,7 +191,7 @@ describe("a card answered just before another chat opens", () => {
     const actions = useChatActions({
       currentChat,
       store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
-      work: { playMood: () => {}, requestReply: async (chatId, options) => asked.push([chatId, options]), describeWork: () => {} },
+      work: { playMood: () => {}, requestReply: async (chatId, options) => asked.push([chatId, options]) },
       reportFailure: () => {}, notify: () => {}, openAddBots: () => {}, me: () => "1"
     });
     const answering = actions.answerChoice({ message: { id: "91" }, selected: ["Otto"] });

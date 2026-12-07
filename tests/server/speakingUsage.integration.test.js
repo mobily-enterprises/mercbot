@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { currentWork } from "../../packages/account/src/server/meter.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { claimedWork } from "../support/botRecords.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
@@ -14,8 +15,8 @@ test("a reply is metered to whoever asked, never the bot's maker, and a routine'
   const meter = { current: null };
   const kit = await startChatTurns(context, {
     reply: async (_bot, _history, _tools, _state, prompt) => {
-      const { userId, botId, workspaceId, work } = meter.current.currentMeter();
-      metered.push({ userId, botId, workspaceId, work });
+      const { userId, botId, workspaceId } = meter.current.currentMeter();
+      metered.push({ userId, botId, workspaceId, work: currentWork() });
       return { text: prompt ? "Here's this morning's summary." : "On it.", transcript: [] };
     }
   });

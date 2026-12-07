@@ -1,14 +1,13 @@
 import { unsupportedClaims } from "@jskit-ai/agent/server";
-import { currentWork } from "@local/account/meter";
+import { currentWork, sendingFixedStart } from "@local/account/meter";
 import { generateReply } from "./botAgent.js";
 import { NO_THOUGHTS, keepsThoughts } from "./records/thoughtRepository.js";
-import { describeActivity } from "./botWriting.js";
 import { createBotRequests } from "./botRequests.js";
 import { createBotHistory } from "./botHistory.js";
 import { createBotCards } from "./botCards.js";
 import { createBotTurns } from "./botTurns.js";
 import { createBotReplies } from "./botReplies.js";
-import { openQuestion } from "./botPicks.js";
+import { chatPlace, openQuestion } from "./botPicks.js";
 import { createBotChat } from "./botChat.js";
 import { createBackgroundRuns } from "./backgroundRuns.js";
 import { createConnectFollowUps } from "./connectFollowUps.js";
@@ -18,6 +17,16 @@ import { createWorkPause } from "./workPause.js";
 import { createJoiningIn } from "./joiningIn.js";
 import { createDiscussions } from "./discussions.js";
 import { createWorkStops } from "./workStops.js";
+
+/**
+ * The final-reply check (jskit's unsupportedClaims), within the reply's turn and chat, recorded as what it is (D-73).
+ * Its system text is jskit's, the same in every home, so its calls are routed together under a key of their own (D-274).
+ * @param {import("./types.js").ChatModel} model
+ * @param {import("@local/account/server/types").Meter} meter
+ * @returns {(text: string, record: string) => Promise<string[]>}
+ */
+export const claimsCheckWith = (model, meter) => (text, record) =>
+  meter.track({ purpose: "claims_check" }, () => sendingFixedStart("claims-check", () => unsupportedClaims({ model, reply: text, record })));
 
 /**
  * The turns of the bots in chats (D-112, step 2's A): who speaks (R3), what each bot reads (D12, R5) and may use (R4),
@@ -50,8 +59,6 @@ import { createWorkStops } from "./workStops.js";
  * @param {{ beforeMessage: Function, afterMessage: Function, choiceAnswered: Function }} dependencies.onboarding the welcome chat's steps (B)
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
- * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} [dependencies.activity]
- *   the status line and the bot's reaction
  * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
  */
 export function createChatTurns({
@@ -75,8 +82,7 @@ export function createChatTurns({
   background,
   onboarding,
   reply = generateReply,
-  checkClaims = reply === generateReply ? (text, record) => unsupportedClaims({ model, reply: text, record }) : null,
-  activity = (bot, userMessage) => describeActivity(model, bot, userMessage),
+  checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
   summarize
 }) {
   const seats = createChatSeats({ records, systemContext, notices });
@@ -118,8 +124,8 @@ export function createChatTurns({
       const seat = await goalSeat(goal);
       return seat && !(await openQuestion(records.turns, seat, seats.readerOf(seat))) ? seat : null;
     },
-    // Late-bound, a cycle: the replies below run goals, and a goal round replies through them.
-    respond: (seat, options) => replies.respond(seat, { ...options, call: seats.readerOf(seat) }),
+    // Late-bound, a cycle: the replies below run goals, and a goal round replies through them, in its chat (D-73).
+    respond: (seat, options) => meter.track(chatPlace(seat.chat), () => replies.respond(seat, { ...options, call: seats.readerOf(seat) })),
     // A goal round is its person's to stop (D-172).
     claim: (seat) => chatHistory.claimReply(seat, { stoppable: true }),
     record: (seat, { text, detail }) => seats.say(seat, [{ kind: "event", role: "system", body: { text, icon: "goal", detail } }], seats.readerOf(seat)),
@@ -135,7 +141,9 @@ export function createChatTurns({
         { context: systemContext("goal rounds").forWorkspaceUser(String(goal.workspace_id), String(goal.user_id), { actorId: String(goal.user_id) }) }
       )) || 0,
     track: (goal, run) =>
-      meter.track({ userId: String(goal.user_id), botId: String(goal.bot_id), workspaceId: String(goal.workspace_id), work: "background" }, run),
+      meter.track({
+        userId: String(goal.user_id), botId: String(goal.bot_id), workspaceId: String(goal.workspace_id), work: "background", purpose: "goal_round", turnId: null
+      }, run),
     background: background.add
   });
 
@@ -163,6 +171,7 @@ export function createChatTurns({
     account,
     env,
     model,
+    meter,
     approvals,
     computer,
     integrations,
@@ -184,10 +193,12 @@ export function createChatTurns({
     requests,
     goals,
     turns,
-    // The Builder making apps runs as "build" (D-59), unless it's already background work.
-    reply: (bot, timeline, tools, state, prompt, options) =>
-      meter.track({ work: bot.isBuilder && currentWork() === "chat" ? "build" : currentWork() }, () =>
-        reply(bot, timeline, tools, state, prompt, { ...options, languageModel: model })),
+    // The Builder making apps in its own one-to-one chat runs as "build" (D-59, `builds`: botReplies.js), unless it's
+    // already background work; every other turn of it runs on the chat route as any bot's, so it shares the start (D-274).
+    reply: (bot, timeline, tools, state, prompt, { builds = false, ...options }) => {
+      const run = () => reply(bot, timeline, tools, state, prompt, { ...options, languageModel: model });
+      return builds && currentWork() === "chat" ? meter.track({ work: "build", purpose: "build" }, run) : run();
+    },
     checkClaims,
     // Late-bound, a cycle: a follow-up replies through the replies, and a reply's end starts a waiting follow-up.
     followUps: () => connectFollowUps,
@@ -229,7 +240,7 @@ export function createChatTurns({
   const runs = createBackgroundRuns({
     records, systemContext, meter, seats, jobs: apps?.jobs ?? null, watches: apps?.watches ?? null, respond: replies.respond
   });
-  const chat = createBotChat({ records, model, integrations, goals, replies, seats, chats, activity, onboarding, roomsMemory });
+  const chat = createBotChat({ records, model, integrations, goals, replies, seats, chats, onboarding, roomsMemory });
 
   /** A chat's newest summary, "" for none (templateDrafts.js). */
   async function summaryOf(chatId) {
@@ -243,7 +254,6 @@ export function createChatTurns({
       findOlder: chat.findOlder,
       sendMessage: chat.sendMessage,
       reply: chat.reply,
-      describeWork: chat.describeWork,
       react: chat.react,
       answerChoice: cards.answerChoice,
       settleHandover: cards.settleHandover,

@@ -205,7 +205,7 @@ test("the Canary app: new mail read as the job's person, judged by the main bot 
   const systemCount = (prompt) => prompt.filter((message) => message.role === "system").length;
   assert.deepEqual(prompts.map(systemCount), [1, 1, 1], "the task once, at the start of the one session");
   assert.match(JSON.stringify(prompts[2]), /Server down.*URGENT: it needs someone today.*Weekly newsletter.*NOT: it can wait.*Invoice overdue/su, "each item a turn after the ones before");
-  assert.deepEqual(metered, [{ userId, botId: ottoId, workspaceId, work: "background" }], "through the meter as the person");
+  assert.deepEqual(metered, [{ userId, botId: ottoId, workspaceId, work: "background", turnId: null, purpose: "app_ai" }], "through the meter as the person");
 
   // ---- The screen shows only the urgent ones; a second run keeps no email twice ----
   const urgent = await scripts.runNamed("source", appId, "urgent", {}, { kind: "screen" }, null, options);

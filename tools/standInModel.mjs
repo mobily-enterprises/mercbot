@@ -287,14 +287,17 @@ function botPlan(asked) {
   };
 }
 
+// The line of a drafting call's first message that lists the tags taken (templateDrafts.js withTakenTags).
+const TAKEN_TAGS = /\n\nTags already taken, which the new template's tag may not be: ([^\n]*)\.$/u;
+
 /**
- * A home's template, drafted (templateDrafts.js): its tag made free of the ones the instructions list as taken, a new
+ * A home's template, drafted (templateDrafts.js): its tag made free of the ones its first message lists as taken, a new
  * one's parts from its sentence, a bot's from its template, and a change as asked.
- * @param {string} system
- * @param {string} asked the user message
+ * @param {string} first the first user message: what to write, then the tags taken
  */
-function templateDraft(system, asked) {
-  const taken = new Set((/Not one of: ([^\n]*)\.\n/u.exec(system)?.[1] || "").split(", "));
+function templateDraft(first) {
+  const taken = new Set((TAKEN_TAGS.exec(first)?.[1] || "").split(", "));
+  const asked = first.replace(TAKEN_TAGS, "");
   const jsonAfter = (label) => {
     try {
       return JSON.parse(new RegExp(`^${label}(\\{.*\\})$`, "mu").exec(asked)?.[1] || "null");
@@ -347,12 +350,13 @@ function templateDraft(system, asked) {
 }
 
 /**
- * A hand-over note for Continue with others (D-114): the bot's name from the instructions, then what the person said
- * last in the chat it was given.
+ * A hand-over note for Continue with others (D-114): the bot's name from how the message says the note starts, then
+ * what the person said last in the chat it was given.
  */
-function handOverNote(system, chat) {
-  const bot = /Continuing from my chat with (.+?):"/u.exec(system)?.[1] || "the bot";
-  const said = chat.split("\n").slice(1).filter((line) => line && !line.startsWith(`${bot}: `));
+function handOverNote(asked) {
+  const bot = /Continuing from my chat with (.+?):"/u.exec(asked)?.[1] || "the bot";
+  const chat = asked.split("\nThe chat:\n")[1] || "";
+  const said = chat.split("\n").filter((line) => line && !line.startsWith(`${bot}: `));
   const last = said.at(-1)?.replace(/^[^:]+: /u, "") || "nothing yet";
   return `Continuing from my chat with ${bot}: we were on "${last}". Can you all help from here?`;
 }
@@ -373,8 +377,10 @@ function answerFor(request, misbehave) {
   if (system.includes(FIRST_QUESTION)) return say(JSON.stringify({ question: "What should I help with first?", options: ["Plan a trip", "Watch a price", "Sort out my email"] }));
   if (system.includes(ACTIVITY)) return say(JSON.stringify({ status: "Thinking it over", emoji: null }));
   if (system.includes(RULE_MATCHER)) return say(JSON.stringify({ matches: [] }));
-  if (system.startsWith(TEMPLATE_WRITER)) return say(JSON.stringify(templateDraft(system, textOf(request.messages.at(-1)?.content))));
-  if (system.startsWith(NOTE_WRITER)) return say(handOverNote(system, textOf(request.messages.at(-1)?.content)));
+  if (system.startsWith(TEMPLATE_WRITER)) {
+    return say(JSON.stringify(templateDraft(textOf(request.messages.find((message) => message.role === "user")?.content))));
+  }
+  if (system.startsWith(NOTE_WRITER)) return say(handOverNote(textOf(request.messages.at(-1)?.content)));
   // A bot's memory: the earlier memory's lines and each chat's heading and new lines, as they were handed.
   if (system.startsWith(DIGEST_WRITER)) {
     const handed = textOf(request.messages.at(-1)?.content).split("\n").filter((line) => /^(## |\[|- )/u.test(line));

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { utimes, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { stoppedShort } from "@jskit-ai/agent/server";
+import { CHECKS, ONLY_WHAT_WAS_ASKED } from "../../packages/bots/src/server/replyChecks.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -60,7 +61,9 @@ test("a reply that stops short carries on from its own steps", async (context) =
   assert.deepEqual(sofar.body.transcript.map((message) => message.role), ["assistant", "tool"], "the second pass has the first one's steps, without its announcement");
   const stored = await said();
   assert.equal(stored.body.text, "You have one file, notes.txt.");
-  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "assistant"], "every step is kept");
+  // Every step is kept, with the words the second pass read between (D-190): the next turn replays them as they were.
+  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "user", "assistant"], "every step is kept");
+  assert.equal(stored.body.transcript[2].content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`);
 });
 
 test("a reply the provider cut off part-way is written again, whole, once, and only the whole one is posted", async (context) => {
@@ -101,7 +104,8 @@ test("in a chat with other bots too, a reply that stops short carries on from it
   const stored = await said();
   assert.equal(String(stored.author_bot_id), helper);
   assert.equal(stored.body.text, "There are no files yet.");
-  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "assistant"]);
+  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "user", "assistant"]);
+  assert.equal(stored.body.transcript[2].content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`);
 });
 
 // The engine's fallback account of a reply that failed after some work ends "…and I'll pick it up…",
@@ -151,11 +155,10 @@ test("a reply that claims files it didn't attach is sent back, and the person ge
   const store = await fileStore(context, "mb-claims-");
   const kit = await setup(context, {
     files: { store, apps: { session: () => ({ close() {} }) } },
-    // No computer to hand over here: ask_for_help is switched off, so "card below" is about files only.
-    integrations: { toolSwitches: async () => ({ skip: {}, removed: ["ask_for_help"], turnedOff: [], connected: [] }) },
     reply: async (_bot, _history, tools, _state, prompt) => {
       passes.push(prompt);
-      if (passes.length === 1) return { text: "Here they are again: /files/chat/week-plan-page-2.pdf, attached as a file card below.", transcript: [] };
+      // "Attached as a file card", never "card below", which a bot with a computer may mean of its hand-over (D-153).
+      if (passes.length === 1) return { text: "Here they are again: /files/chat/week-plan-page-2.pdf, attached as a file card.", transcript: [] };
       await tools.sendFiles.execute({ paths: ["/files/chat/week-plan-page-2.pdf"] });
       return { text: "Here's /files/chat/week-plan-page-2.pdf again.", transcript: [] };
     }

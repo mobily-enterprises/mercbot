@@ -99,17 +99,16 @@ export function useChatWork({ store }) {
   /**
    * Asks the chat's bots for their reply and shows them working meanwhile.
    * @param {string} chatId
-   * @param {{ untilStarted?: boolean, onStart?: () => void, afterCard?: boolean }} [options] `untilStarted`: show
-   *   nothing until the server says a bot started, then run `onStart` too; `afterCard`: the reply follows a card's answer
+   * @param {{ untilStarted?: boolean, afterCard?: boolean }} [options] `untilStarted`: show nothing until the server says
+   *   a bot started; `afterCard`: the reply follows a card's answer
    */
-  async function requestReply(chatId, { untilStarted = false, onStart = () => {}, afterCard = false } = {}) {
+  async function requestReply(chatId, { untilStarted = false, afterCard = false } = {}) {
     let thinking = null;
     let started = false;
     const start = () => {
       started = true;
       playMood(chatId, [["attention", 500], ["thinking", 1000], ["working", Infinity]]);
       thinking = setTimeout(() => setWork(chatId, workByChat.value[chatId] || "Thinking it over"), 300);
-      onStart();
     };
     if (untilStarted) starts.set(chatId, start);
     else start();
@@ -152,17 +151,6 @@ export function useChatWork({ store }) {
       // the server refused says why (a limit reached, a bot archived).
       const text = saidByServer(error, "Couldn't get a reply.");
       store.appendMessages(chatId, [{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text }, ...(afterCard ? { afterCard } : {}) }]);
-    }
-  }
-
-  // The bot's reaction to the message. The status line says the step its run is on, as the server tells every page of
-  // the chat (the "working" events, chatFromServer), never words a model guessed for this page alone.
-  async function describeWork(chatId, messageId) {
-    try {
-      const result = await chatsApi.activity(chatId, messageId);
-      for (const message of result.messages) store.replaceMessage(chatId, message);
-    } catch {
-      // No reaction.
     }
   }
 
@@ -209,7 +197,6 @@ export function useChatWork({ store }) {
     replyNews,
     workStarted,
     requestReply,
-    describeWork,
     chatFromServer
   };
 }

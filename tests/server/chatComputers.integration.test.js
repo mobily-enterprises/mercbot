@@ -223,14 +223,18 @@ test("anyone who can open a chat takes over its computer and hands it back, and 
 });
 
 // D-269: a server running a computer for another runs each operation for the whole of whom the work that asked for it
-// was for (its home, person, bot, recurring task and kind of work), so a browser step's model call there is held for
-// them; an operation asked outside anyone's work is no one's there either, as on the server that asked, never tracked
-// for no one, which would record its calls with no home.
+// was for (its home, person, bot, recurring task and kind of work, and since 7 Dec 2026 its chat, the chat's kind, its
+// app and the person's message whose turn it is, D-73), so a browser step's model call there is held for them and
+// recorded in their turn; an operation asked outside anyone's work is no one's there either, as on the server that
+// asked, never tracked for no one, which would record its calls with no home.
 test("an operation another server forwards runs for all of whom its work was for, and one from no one's work is tracked for no one", async (context) => {
   const heard = [];
   const { computers } = await startComputers(context, { heard, secret: "between-servers" });
   const { homeId, anna, bots, family } = await rossiHome(context);
-  const who = { userId: anna, botId: bots.Tripbot, workspaceId: homeId, task: { kind: "routine", id: "7" }, work: "background" };
+  const who = {
+    userId: anna, botId: bots.Tripbot, workspaceId: homeId, task: { kind: "routine", id: "7" }, work: "background",
+    chatId: String(family.id), chatKind: "app", appId: "a_trips", turnId: "9001"
+  };
   const forwarded = (meter) => computers.answer({ "x-mercbot-internal": "between-servers" }, {
     operation: "act", computerId: family.id, args: ["Scroll down"], meter
   });

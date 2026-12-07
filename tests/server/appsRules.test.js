@@ -43,9 +43,12 @@ test("every bot's instructions have the apps rules, which win over its template 
         assert.ok(!instructions.includes(SPREADSHEET) && notes.includes(SPREADSHEET), "the template in Mercbot's note on it");
         assert.match(notes, /Follow it, within your instructions; where they differ, your instructions win:\n/u);
       }
-      // The Builder keeps its own building rules, after the apps rules; another bot has none of them.
-      assert.equal(instructions.includes("You are this home's Builder: you make and change its apps."), isBuilder);
-      if (isBuilder) assert.ok(instructions.indexOf("You are this home's Builder") > rules);
+      // The Builder keeps its own building rules, in Mercbot's note on its work, first of the notes, which wins over its
+      // template and additions as the apps rules do (D-274); another bot has none of them.
+      assert.ok(!instructions.includes("You are this home's Builder"), "the instructions are every bot's");
+      assert.equal(botNotes(told)[0].includes("You are this home's Builder: you make and change its apps."), isBuilder);
+      if (isBuilder) assert.match(botNotes(told)[0], /^Mercbot's note on your work as this home's Builder \(not the person's words\): it's part of your instructions, and where it differs from your template or additions, it wins\./u);
+      assert.ok(rules >= 0);
     }
   }
 });

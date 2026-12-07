@@ -1,3 +1,5 @@
+import { meteredAs } from "./botPicks.js";
+
 // A held computer's warning (D-153): a hand-over holds its computer awake for an hour at most, and 5 minutes before that
 // ends its bot gets a turn of its own in its chat to keep what's on its screen before the computer sleeps.
 
@@ -32,7 +34,8 @@ export function createHoldWarning({ records, systemContext, seats, chatHistory, 
     const { seat, call } = found;
     if (!(await chatHistory.claimReply(seat, { stoppable: true }))) return false;
     await meter.track(
-      { userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id },
+      // The computer's clock started it, not a message: in the chat, in no message's turn (D-73).
+      meteredAs(seat, { purpose: "hold_warning" }),
       () => runReply(seat, { holdEnding: seat.waiting_task }, call)
     );
     return true;

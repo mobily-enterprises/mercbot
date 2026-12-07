@@ -3,7 +3,7 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { buildTools, sharedStartTools } from "./botTools.js";
 import { vaultPasswords } from "./vaultLogins.js";
 import { describeRun, validTimeZone } from "./routineSchedule.js";
-import { PICTURE_LIMIT, instructionsFor, pictureType } from "./botAgent.js";
+import { PICTURE_LIMIT, instructionsFor, knowSharedStarts, pictureType } from "./botAgent.js";
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
@@ -114,6 +114,8 @@ function elsewhereLine(leader, seat) {
  * @param {import("@local/account/server/types").Account} dependencies.account the account capability (vault logins)
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {import("./types.js").ChatModel} dependencies.model
+ * @param {import("@local/account/server/types").Meter} dependencies.meter what a turn's own paths are recorded with (a
+ *   script's writing rounds)
  * @param {import("./types.js").Approvals} dependencies.approvals
  * @param {import("@local/computer/server/types").Computer} dependencies.computer
  * @param {import("@local/integrations/server/types").Integrations} dependencies.integrations
@@ -131,6 +133,7 @@ export function createBotTurns({
   account,
   env,
   model,
+  meter,
   approvals,
   computer,
   integrations,
@@ -493,8 +496,6 @@ export function createBotTurns({
       present ? leaderIn(present.bots, seat.chat.lead_chat_bot_id) : records.directory.leaderOf(seat.chat_id, call),
       tells ? roomsMemory.homeName(seat.workspace_id, call) : ""
     ]);
-    // A held computer's warning turn (D-153) can't hand its screen over again, which would hold it for another hour.
-    const switches = handsOver ? toolSwitches : { ...toolSwitches, removed: [...toolSwitches.removed, "ask_for_help"] };
     const isBuilder = builder?.id === String(seat.id);
     const run = buildTools({
       call,
@@ -503,6 +504,7 @@ export function createBotTurns({
       account,
       env,
       model,
+      meter,
       approvals,
       computer,
       files,
@@ -518,7 +520,9 @@ export function createBotTurns({
       builderId: builder?.id ?? null,
       integrations,
       place: place || filePlace(seat),
-      toolSwitches: switches,
+      toolSwitches,
+      // A held computer's warning turn (D-153) can't hand its screen over again, which would hold it for another hour.
+      handsOver,
       settleDraft: (messageId, input) => cards.settleDraft(seat.chat_id, messageId, input, call),
       // Requests between bots (D-46): the one this bot is working on here, and the one it asked
       // and owes an answer to. A turn the runner started for a bot is viaBot.
@@ -537,7 +541,17 @@ export function createBotTurns({
         withoutSecrets: (text) => secrets.text(text)
       })
     });
+    // Which tools each route's warm-up sends first, so a reply's calls are recorded as sending the shared start only
+    // when they begin with all of them (botAgent.js).
+    knowSharedStarts(startNames());
     return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app };
+  }
+
+  /** The names of the tools each route's warm-up sends, in order: the same for every turn of this copy, read once. */
+  let starts = null;
+  function startNames() {
+    starts ??= Object.freeze({ chat: Object.keys(sharedStart("chat").tools), background: Object.keys(sharedStart("background").tools) });
+    return starts;
   }
 
   /**
@@ -556,16 +570,16 @@ export function createBotTurns({
   }
 
   /**
-   * The start every home's bots' (but the Builder's) turns of `work` share (D-274), everything before their messages:
-   * Mercbot's instructions and every tool such a turn offers in a home without tools of its own and with a bot that has no
-   * knowledge to search, in order (sharedStartTools): a person's own chat's for "chat" work, a routine run's for
-   * "background" work. A warm-up sends it to keep a provider's prompt cache warm.
+   * The start every home's bots' turns of `work` share (D-274), the Builder's too: Mercbot's instructions and the tools
+   * such a turn offers first, in order, before any that only some bots, a home or a bot have (sharedStartTools): a
+   * person's own chat's for "chat" work, a routine run's for "background" work. A warm-up sends it to keep a provider's
+   * prompt cache warm.
    * @param {"chat" | "background"} work
    */
   function sharedStart(work) {
     const collaborators = { call: {}, records, roomsMemory, profiles, account, env, model, approvals, computer, files, integrations, apps };
     const tools = sharedStartTools(collaborators, work);
-    return { instructions: instructionsFor({ isBuilder: false }), tools };
+    return { instructions: instructionsFor(), tools };
   }
 
   return Object.freeze({

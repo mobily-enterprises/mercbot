@@ -245,6 +245,16 @@ Every question was answered as recommended.
   recorded as an estimate from its sizes. A failure to record never fails the call. A call made outside tracked work
   belongs to no one: it goes out unrecorded, with one structured warning in the server log naming its caller, its kind
   of AI, provider and work (`ai_call_untracked`, D-73 amended 6 Dec 2026).
+- **Which AI path a call was on** (D-73, amended 7 Dec 2026; `20270116120000_usage_events_chat_turn.cjs`): each
+  AI call's row keeps `chat_id`, `chat_kind` (`direct`, a person's one-to-one chat with a bot; `room`; `app`, an app's
+  own chat), `app_id` (for an app's chat) and `turn_id` (the id of the person's message whose turn caused it: the
+  reply, its tool loop, pictures, the computer's browser steps and any check before the reply share it), each null for
+  none and on every row before them. A call site names them once, in `track({ chatId, chatKind, appId, turnId })`, and
+  every call made inside that work, nested work included, carries them; nested work that names another chat sets all
+  three, and `turnId: null` takes the turn away. `track({ purpose })` names what the calls on the work's own model are
+  for (`usage_events.purpose`); a call on another path (browser steps, pictures, a warm-up) keeps its own. Two checks,
+  added NOT VALID, keep a kind Mercbot knows, a chat with its kind and an app only for an app's chat; the recorder
+  writes none of a chat it can't name whole (`pathOf`). No index: nothing reads by chat or turn yet.
 - **What a call cost** (`cost.js`): what its provider reports (DeepInfra's `estimated_cost`), in whole nanodollars (a
   billionth of a dollar), or else unknown, null, counted apart in the totals (D-272: Mercbot keeps no price list).
 - **Mercbot's own recorder** (`usage.js`) adds each finished piece of work to its day's and its month's totals

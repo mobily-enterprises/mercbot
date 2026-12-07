@@ -1,6 +1,6 @@
 import { personName } from "@local/homes/server/personName";
 import { createAppAiWork } from "./appAiWork.js";
-import { describeActivity, writeSkillFromDemo } from "./botWriting.js";
+import { writeSkillFromDemo } from "./botWriting.js";
 import { createBackgroundWork } from "./backgroundWork.js";
 import { createChatMembers } from "./chatMembers.js";
 import { createOnboarding } from "./onboarding.js";
@@ -49,8 +49,6 @@ import { createBotTeaching } from "./botTeaching.js";
  *   (`mercbot.template-links`, or NO_TEMPLATE_LINKS)
  * @param {typeof import("./botAgent.js").generateReply} [dependencies.reply] a bot's reply in a chat (the turns')
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check, or null
- * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} [dependencies.activity] the status line
- *   and the bot's reaction
  * @param {(lines: string[]) => Promise<object>} [dependencies.writeSkill] the skill a demonstration teaches
  * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string>} [dependencies.writeTemplate]
  *   the model's answer to one call drafting a template
@@ -79,7 +77,6 @@ export function createBotsService({
   templateLinks,
   reply,
   checkClaims,
-  activity = (bot, userMessage) => describeActivity(model, bot, userMessage),
   writeSkill = (lines) => writeSkillFromDemo(model, lines),
   writeTemplate = writeWith(model),
   writePlan = writeWith(model),
@@ -142,7 +139,6 @@ export function createBotsService({
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
     checkClaims,
-    activity,
     summarize
   });
   // A sign-in finishing on this server marks the connect follow-ups it reaches, as it is saved, and starts them here.

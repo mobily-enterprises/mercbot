@@ -90,7 +90,7 @@ test("a message is sent and answered; a reply that can't be had offers Try again
   // A refused reply says the server's own words (D-220), here the stand-in's.
   const failure = shell.chat(page).getByRole("alert").filter({ hasText: "Pinned failure" });
   await expect(failure).toBeVisible();
-  expect(sent(calls)).toEqual(["POST /chats/:id/messages", "POST /chats/:id/messages/:id/activity", "POST /chats/:id/reply"]);
+  expect(sent(calls)).toEqual(["POST /chats/:id/messages", "POST /chats/:id/reply"]);
   calls.length = 0;
   await failure.getByRole("button", { name: "Try again" }).click();
   await expect(failure).toBeHidden();
@@ -156,7 +156,7 @@ test("a message that doesn't send stays with Try again, which sends it", async (
   await retry.click();
   await expect(retry).toBeHidden();
   await expect(shell.chat(page).getByText(text)).toHaveCount(1);
-  await expect.poll(() => sent(calls)).toEqual(["POST /chats/:id/messages", "POST /chats/:id/messages", "POST /chats/:id/messages/:id/activity", "POST /chats/:id/reply"]);
+  await expect.poll(() => sent(calls)).toEqual(["POST /chats/:id/messages", "POST /chats/:id/messages", "POST /chats/:id/reply"]);
   // Its answer arrives, so no reply is still on its way when the next test starts.
   await expect.poll(() => standInReplies(page)).toBe(repliedBefore + 1);
 });

@@ -32,14 +32,16 @@ const answering = (chat) => {
  */
 export function useChatActions({ currentChat, store, work, reportFailure, notify, openAddBots, me, drafts = null }) {
   const { messagesByChat, updateChat, appendMessages, replaceMessage, removeMessage } = store;
-  const { playMood, requestReply, describeWork } = work;
+  const { playMood, requestReply } = work;
 
-  /** The bots' reply to what the person just wrote, as R3 has them answer. */
-  function replyTo(chat, userMessage) {
+  /**
+   * The bots' reply to what the person just wrote, as R3 has them answer. The bot's reaction to it came with the message
+   * as it was sent, picked on the server with no AI call (D-155, amended 7 Dec 2026): nothing more is asked for it.
+   */
+  function replyTo(chat) {
     const how = answering(chat);
     if (how === "none") return null;
-    if (how === "called") return requestReply(chat.id, { untilStarted: true, onStart: () => userMessage && describeWork(chat.id, userMessage.id) });
-    if (userMessage && chat.bots.length === 1) describeWork(chat.id, userMessage.id);
+    if (how === "called") return requestReply(chat.id, { untilStarted: true });
     return requestReply(chat.id);
   }
 
@@ -62,7 +64,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
     removeMessage(chat.id, pending.id);
     appendMessages(chat.id, result.messages);
     if (result.chat) updateChat(result.chat);
-    await replyTo(chat, result.messages[result.messages.length - 1]);
+    await replyTo(chat);
   }
 
   function retry(message) {
@@ -72,7 +74,7 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       removeMessage(chat.id, message.id);
       // The reply to a card's answer is asked for as one again (D-204).
       if (message.afterCard) requestReply(chat.id, { afterCard: true });
-      else replyTo(chat, null);
+      else replyTo(chat);
     } else if (message.failed) {
       send(message.payload, message);
     }

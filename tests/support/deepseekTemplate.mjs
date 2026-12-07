@@ -7,8 +7,9 @@
 // - a later system message counts as a user turn, rendered where it is: only the first system text is before the tools;
 // - consecutive user messages (and tool results) merge into one user turn, their texts joined by a blank line;
 // - in thinking mode, the default, the system turn starts with the reasoning effort ("high" 75, "max" 100).
-// Each part is labelled, so a test can name where two requests first differ. Assistant turns' reasoning and tool calls
-// are left out: the requests compared here end before the model's first step.
+// - an assistant turn is its reasoning in <think>, its words, then its tool calls as a "<｜DSML｜ calls>" block, each
+//   parameter as the model wrote it (a string as is, anything else as JSON); a tool's result is a user turn's text.
+// Each part is labelled, so a test can name where two requests first differ.
 
 const BOS = "<｜begin▁of▁sentence｜>";
 const EFFORT = Object.freeze({ low: 50, medium: 62, high: 75, max: 100 });
@@ -28,6 +29,18 @@ export function toJson(value) {
     return `{${Object.entries(value).filter(([, entry]) => entry !== undefined).map(([key, entry]) => `${JSON.stringify(key)}: ${toJson(entry)}`).join(", ")}}`;
   }
   return JSON.stringify(value);
+}
+
+/** An assistant turn's tool calls as the template writes them, each parameter in the order of the model's arguments. */
+function dsmlCalls(calls) {
+  if (!calls?.length) return "";
+  const invoke = (call) => {
+    const parameters = Object.entries(JSON.parse(call.function.arguments || "{}")).map(([name, value]) => (typeof value === "string"
+      ? `<｜DSML｜ parameter name="${name}" string="true">${value}</｜DSML｜ parameter>`
+      : `<｜DSML｜ parameter name="${name}" string="false">${toJson(value)}</｜DSML｜ parameter>`));
+    return `<｜DSML｜ invoke name="${call.function.name}">\n${parameters.join("\n")}\n</｜DSML｜ invoke>`;
+  };
+  return `\n\n<｜DSML｜ calls>\n${calls.map(invoke).join("\n")}\n</｜DSML｜ calls>`;
 }
 
 /** A message's words: its text, or its parts' texts joined by a blank line. */
@@ -65,7 +78,8 @@ export function renderedParts(body) {
       parts.push({ label, text: `<｜System｜>${words}` });
       previous = "system";
     } else {
-      parts.push({ label, text: `<｜Assistant｜></think>${words}<｜end▁of▁sentence｜>` });
+      const thought = message.reasoning_content ? `<think>${message.reasoning_content}</think>` : "</think>";
+      parts.push({ label, text: `<｜Assistant｜>${thought}${words}${dsmlCalls(message.tool_calls)}<｜end▁of▁sentence｜>` });
       previous = "assistant";
     }
   });

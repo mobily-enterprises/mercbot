@@ -32,6 +32,42 @@ const STEP_MS = 2 * 60 * 1000;
 // Cards other than a file's, which a reply may call "the card below".
 const REPLY_CARDS = new Set(["handover", "choice", "secure_form", "connect", "draft", "app_draft", "view", "vault_item"]);
 
+// What a bot is told when it calls an action its home switched off, or a command on a server without the command line.
+const SWITCHED_OFF = "is switched off for this home in Connect apps, so it wasn't done. Say so, and that an owner or admin can switch it back on there.";
+const NO_COMMAND_LINE = "This server has no command line right now, so the command wasn't run. Say so in a line, and do the job another way if there is one.";
+
+/**
+ * Whether this copy offers its bots the command line (D-47): a setting of the whole copy (MERCBOT_COMMAND_LINE, "off"
+ * for none), never whether this server has the toolbox, so every server builds the same tools and the same shared
+ * start (D-274). A server without it refuses each command, in words (refusingWithoutCommandLine).
+ * @param {Record<string, unknown> | undefined} env
+ */
+export function commandLineOffered(env) {
+  return String(env?.MERCBOT_COMMAND_LINE ?? "").trim().toLowerCase() !== "off";
+}
+
+/**
+ * A tool that refuses, in words, a call of what the home switched off in Connect apps (`removed`: tool ids, or a
+ * grouped tool's actions as "tool.action"), which stays in its words, the same in every home (D-274).
+ * @param {{ id: string, execute: Function }} tool
+ * @param {string[]} removed
+ */
+function refusingSwitchedOff(tool, removed) {
+  if (!removed.length) return;
+  const run = tool.execute;
+  tool.execute = (input, ...rest) => {
+    const action = typeof input?.action === "string" ? input.action : "";
+    const off = removed.includes(tool.id) ? tool.id : action && removed.includes(`${tool.id}.${action}`) ? `${tool.id} ${action}` : "";
+    return off ? { error: `${off} ${SWITCHED_OFF}` } : run(input, ...rest);
+  };
+}
+
+/** A command-line tool that refuses, in words, on a server without the command line installed. */
+function refusingWithoutCommandLine(tool, files) {
+  const run = tool.execute;
+  tool.execute = (...args) => (files.shell.available() ? run(...args) : { error: NO_COMMAND_LINE });
+}
+
 export function inTime(work, what) {
   let timer;
   const stillGoing = () => Object.assign(
@@ -63,6 +99,7 @@ const NOTHING_NEW_INPUT = z.object({});
  * @param {import("@local/account/server/types").Account} options.account the account capability (vault logins)
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} options.env
  * @param {import("./types.js").ChatModel} options.model
+ * @param {import("@local/account/server/types").Meter} options.meter what a script's writing rounds are recorded with
  * @param {import("./types.js").Approvals} options.approvals
  * @param {import("@local/computer/server/types").Computer} options.computer
  * @param {import("@local/files/server/types").Files} options.files
@@ -95,7 +132,10 @@ const NOTHING_NEW_INPUT = z.object({});
  *   routine this run is for, whose events-feed positions it reads and moves on (D-94)
  * @param {import("./types.js").Place} options.place
  * @param {{ skip: Record<string, string[]>, removed: string[], connected: string[] }} [options.toolSwitches] `connected`:
- *   the apps the call reaches a connected account of
+ *   the apps the call reaches a connected account of; `removed`, what the home switched off for every one of them, which
+ *   is offered and refused when called
+ * @param {boolean} [options.handsOver] false for a held computer's warning turn, which can't hand its screen over again
+ *   (D-153): it has no ask_for_help
  * @param {(text: string) => Promise<string>} [options.withoutSecrets] a status line with the Vault's values blanked (D-263),
  *   "" when they can't be read: the line then isn't posted (botTurns.js withoutSecrets)
  */
@@ -106,6 +146,7 @@ export function buildTools({
   account,
   env,
   model,
+  meter,
   approvals,
   computer,
   files,
@@ -129,6 +170,7 @@ export function buildTools({
   routine = null,
   place,
   toolSwitches = { skip: {}, removed: [], connected: [] },
+  handsOver = true,
   withoutSecrets = async (text) => text,
   knowledgeTools = {},
   roomsMemoryTools,
@@ -347,8 +389,9 @@ export function buildTools({
   });
   Object.assign(tools, skillTools);
 
-  // What only this home has (D-274): the tools a connected app brings (Sedna's), after the tools every home has, which a
-  // provider's prompt cache shares across homes. (Actions a home switched off narrow or take out a tool where it is.)
+  // What only this home has (D-274): the tools a connected app brings (Sedna's), after every tool other homes' turns of
+  // this kind have, which a provider's prompt cache shares across homes. (Actions a home switched off narrow or take out
+  // a tool where it is.)
   const homeTools = {};
   const routineRunTools = {};
   if (routineRun) {
@@ -402,7 +445,8 @@ export function buildTools({
       place,
       office,
       saved,
-      removed: toolSwitches.removed,
+      // Switched-off actions stay in the tools' words, every home's the same, and are refused when called (below).
+      removed: [],
       connectedApps: toolSwitches.connected,
       routineRun,
       routineFeed,
@@ -478,7 +522,7 @@ export function buildTools({
   );
   // The command line (D-47), where this server has it, for a bot seated in this chat: its runs are its seat's. What its
   // folders allow depends on the chat (private, or work another bot asked for), so it's the chat's own.
-  const commandTools = seated && files.shell.available()
+  const commandTools = seated && commandLineOffered(env)
     ? buildCommandTools({
       call,
       files,
@@ -601,7 +645,8 @@ export function buildTools({
   }
 
   // Apps (D-35): records for every bot, apps and tables for the home's Builder. app_call is the Builder's in every chat,
-  // another bot's only in a person's chat with it inside its app (D-164).
+  // another bot's only in a person's chat with it inside its app (D-164). The Builder's own tools are kept apart.
+  const builderTools = {};
   const { appCall, ...appTools } = buildAppTools({
     apps,
     skillsRead,
@@ -629,35 +674,45 @@ export function buildTools({
     drewPicture: (wanted) => pictures.some((images) => images.some((image) => image.path === wanted)),
     postLead,
     attempt,
-    scriptModel: (prompt) => writeScriptRound(model, prompt),
+    scriptModel: (prompt) => writeScriptRound(model, prompt, meter),
     // Everyone who can open this chat reads what the bot writes in it, so it uses only the private tables they all may (D-112).
-    chatReaders: readersOfChat
+    chatReaders: readersOfChat,
+    builderOnly: builderTools
   });
-  Object.assign(tools, appTools, isBuilder && appCall ? { appCall } : {});
-  // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then the home's own,
-  // the bot's own (searching what it knows that's too long to keep in mind, D-107), and this kind of chat's own, in one
-  // fixed order, those most kinds have first: a person's turn's (memory, planning, change_additions, start_room, goals),
-  // the leader's (routines, the computer, sign-ins and coding), the command line (its words differ in a private chat),
-  // then a routine's and an app's own. A warm-up sends all of a person's turn's, or a routine's run's (sharedStartTools).
+  Object.assign(tools, appTools);
+  // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
+  // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
+  // line (its words differ in a private chat), which a person's turn, a routine's run, an app's task and a goal round all
+  // have; then a person's turn's (memory, planning, change_additions, start_room, goals, sign-ins and coding); then a
+  // routine's own. A warm-up sends all of a person's turn's, or a routine's run's (sharedStartTools), so every turn on
+  // either route shares its route's warm-up through the command line. Then, from most shared to least (D-274): the
+  // bot's layer, the same for that bot in every home (the Builder's own tools); the app's, the same in every home with
+  // the app (app_call, an app's bot's in its chat inside the app, and the Builder's in every chat); last what only this
+  // home or bot has: the home's own (a connected app's) and the bot's own (searching what it knows that's too long to
+  // keep in mind, D-107). So a request starts with everything other homes' requests of its kind send, byte for byte,
+  // whatever its home has, and on whichever server builds it.
   Object.assign(
     tools,
-    homeTools,
-    knowledgeTools,
+    routineTools,
+    webTools,
+    commandTools,
     memoryTools,
     planning,
     changeAdditions ? { changeAdditions } : {},
     roomTools,
     requestWork,
-    routineTools,
-    webTools,
     signInTools,
-    commandTools,
     routineRunTools,
-    !isBuilder && appCall ? { appCall } : {}
+    builderTools,
+    appCall ? { appCall } : {},
+    homeTools,
+    knowledgeTools
   );
-  // Actions switched off for every connected app that offers them aren't offered at all.
-  for (const [key, tool] of Object.entries(tools)) if (toolSwitches.removed.includes(tool.id)) delete tools[key];
+  // A held computer's warning turn can't hand its screen over again (D-153).
+  if (!handsOver) for (const [key, tool] of Object.entries(tools)) if (tool.id === "ask_for_help") delete tools[key];
   for (const tool of Object.values(tools)) {
+    refusingSwitchedOff(tool, toolSwitches.removed);
+    if (Object.values(commandTools).includes(tool)) refusingWithoutCommandLine(tool, files);
     remindOnRepeat(tool, repeats);
     if (inbox) hearWhileWorking(tool, inbox);
   }
@@ -700,9 +755,10 @@ const SHARED_TURNS = Object.freeze({
 });
 
 /**
- * The tools a turn of `work` sends in every home without tools of its own (a connected app's, D-274) and with a bot that
- * has no knowledge to search (D-107), in their order, word for word as such a turn offers them (botTurns.js turnTools):
- * all of a request's start after the instructions, which a warm-up sends to keep a provider's prompt cache warm. For
+ * The tools a turn of `work` sends first in every home, in their order, word for word as such a turn offers them
+ * (botTurns.js turnTools): all of a request's start after the instructions, which a warm-up sends to keep a provider's
+ * prompt cache warm. What only some bots have (app_call, the Builder's own) and what only a home or a bot has (a
+ * connected app's, D-274; searching its knowledge, D-107) come after them. For
  * "chat" work, a person's own turn in their private chat with the bot, which leads it; for "background" work, a routine's
  * run there. Built for no one, in no chat, with the bots' collaborators, since a tool's words may depend on what this
  * copy has (the apps it connects to, pictures, the command line); nothing of a home, a person or a chat is in them.

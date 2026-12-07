@@ -50,7 +50,8 @@ describe("Stop on the working line", () => {
     expect(html, "the row itself isn't read out").toMatch(/^<div class="mb-status mb-timeline__item mb-timeline__item--turn">/u);
     expect(html).toMatch(/<span class="mb-status__line" role="status">/u);
     expect(html.match(/role="status"/gu)).toHaveLength(1);
-    expect(html.replaceAll("<!---->", "")).toMatch(/Opening facebook\.com…<\/span><\/span><button/u);
+    // After the words, only the shimmer's glint (hidden from screen readers), then the line ends and the button follows.
+    expect(html.replaceAll("<!---->", "")).toMatch(/Opening facebook\.com…<span class="mb-status__glint" data-words="Opening facebook\.com…" aria-hidden="true"><\/span><\/span><\/span><button/u);
   });
 
   it("names every bot it stops", async () => {
@@ -91,7 +92,7 @@ describe("pressing Stop", () => {
     const made = useChatActions({
       currentChat: ref(KITCHEN),
       store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
-      work: { playMood: () => {}, requestReply: async () => {}, describeWork: () => {} },
+      work: { playMood: () => {}, requestReply: async () => {} },
       reportFailure: (text) => said.failures.push(text),
       notify: (text) => said.notices.push(text),
       openAddBots: () => {},

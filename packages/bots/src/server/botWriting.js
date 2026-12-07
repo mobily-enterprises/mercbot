@@ -1,38 +1,30 @@
 import { generateOnce } from "@jskit-ai/agent/server";
-import { contentOf, wholeInstructions } from "./botAgent.js";
-import { modelFailure } from "./modelFailures.js";
+import { sendingFixedStart } from "@local/account/meter";
+import { botNotes, instructionsFor } from "./botAgent.js";
 
-// A Mercbot bot's one-shot writing jobs, outside its replies: the status line and reaction for a
-// message, a new bot's welcome and first question, one answer for another feature, and a taught skill.
+// A Mercbot bot's one-shot writing jobs, outside its replies: a new bot's welcome and first question, one answer for
+// another feature, and a taught skill; and, with no model, its reaction to a person's message.
 
-const ACTIVITY_INSTRUCTIONS = [
-  "You label what an assistant is about to do for a user's message.",
-  "Reply with JSON only: {\"status\": string, \"emoji\": string or null}.",
-  "status: 2 to 5 words in present continuous describing the work, e.g. \"Looking up train times\". No trailing dot.",
-  "emoji: one emoji reacting warmly to the message (one of 👍 ❤️ 😂 🎉 🙌 👀), or null if none fits."
-].join("\n");
+// A bot's reaction to a person's message for it (D-155, amended 7 Dec 2026), picked from what the message says, in this
+// order: thanks, good news, a laugh, praise, a short yes; anything else it looks into.
+const REACTIONS = Object.freeze([
+  ["❤️", /\b(?:thanks?|thank you|thx|ty|cheers|grazie|merci|gracias|danke|love (?:it|you|this))\b/iu],
+  ["🎉", /🎉|🥳|\b(?:congrat\w*|hooray|hurray|yay+|woo+hoo+|we did it|i did it|we got|i got (?:the|my|in)|got the job|passed|promoted|engaged|happy birthday|anniversary)\b/iu],
+  ["😂", /😂|🤣|\b(?:(?:ha){2,}h?|lol|lmao|rofl|he(?:he)+)\b/iu],
+  ["🙌", /\b(?:awesome|amazing|brilliant|fantastic|excellent|great (?:job|work)|well done|nailed it|let'?s go)\b/iu],
+  ["👍", /^\s*(?:ok(?:ay)?|sure|yes|yep|yeah|sounds good|great|good|fine|got it|noted|done|deal|perfect)\b[\s.!]*$/iu]
+]);
 
 /**
- * A short label for the status line and an optional reaction to the user's message.
- * It's only a label: a model that doesn't answer, or answers in another shape, leaves the status line
- * its general wording. (A failed model call would otherwise answer the page with the model's own
- * status, such as 401 for a refused key, as if the page weren't signed in.) A failed call is logged in
- * one line with its message and status only: the error also carries the request, the message included.
- * @param {import("./types.js").ChatModel} model
- * @param {{ id: string }} bot
- * @param {object} userMessage
+ * The reaction of the bot a person's message is for: one of 👍 ❤️ 😂 🎉 🙌 👀, from the message's words, or null for a
+ * message with no words and nothing attached. No model is asked: the same words always get the same reaction.
+ * @param {{ text?: string, attachments?: unknown[] }} body the message's body
+ * @returns {string | null}
  */
-export async function describeActivity(model, bot, userMessage) {
-  try {
-    const parsed = await askJson(model, ACTIVITY_INSTRUCTIONS, contentOf(userMessage).slice(0, 2000));
-    const status = String(parsed?.status || "").trim().slice(0, 60);
-    const emoji = typeof parsed?.emoji === "string" && parsed.emoji.trim() ? parsed.emoji.trim().slice(0, 8) : null;
-    return { status, emoji };
-  } catch (error) {
-    // JSON.parse's SyntaxError is an answer in another shape; anything else is the model call failing.
-    if (!(error instanceof SyntaxError)) console.warn(`Bot ${bot.id}'s status line has no label: ${modelFailure(error)}`);
-    return { status: "", emoji: null };
-  }
+export function reactionTo(body) {
+  const text = String(body?.text || "").replace(/<@[^>]+>/gu, " ").trim();
+  if (!text) return body?.attachments?.length ? "👀" : null;
+  return REACTIONS.find(([, words]) => words.test(text))?.[0] ?? "👀";
 }
 
 async function askJson(model, instructions, prompt) {
@@ -93,13 +85,16 @@ export async function writeFirstQuestion(model, bot, { multi }) {
 }
 
 /**
- * A bot's one answer to `question`, in its own voice and kept nowhere: for a feature that shows it somewhere else.
+ * A bot's one answer to `question`, in its own voice and kept nowhere: for a feature that shows it somewhere else. As in
+ * its chats (D-274), Mercbot's instructions, the same for every bot of every home, are its system text, under a key of
+ * their own; what the bot is (Mercbot's notes: its template, name, additions and knowledge) comes first in the messages.
  * @param {import("./types.js").ChatModel} model
  * @param {object} bot
  * @param {string} question
  */
 export async function answerAsBot(model, bot, question) {
-  const text = await generateOnce({ model, system: wholeInstructions(bot), messages: [{ role: "user", content: question }] });
+  const messages = [...botNotes(bot), question].map((content) => ({ role: "user", content }));
+  const text = await sendingFixedStart("answer-as-bot", () => generateOnce({ model, system: instructionsFor(), messages }));
   return String(text || "").trim();
 }
 

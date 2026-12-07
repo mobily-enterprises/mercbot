@@ -49,7 +49,7 @@ for (const width of [1280, 390]) {
       await expect(page.locator(".mb-mention-chip svg.mb-tiny-cloud ellipse[rx='14']")).toHaveCount(2);
 
       // Thinking it over: the face plays a trick within a few seconds; the words roll.
-      const face = page.locator(".mb-status__line svg.mb-face");
+      const face = page.locator(".mb-status__line .mb-face");
       await expect(face).toHaveClass(/mb-face--trick-/u, { timeout: 4000 });
       await shot(page, testInfo, `thinking-trick-${width}.png`);
       await expect(page.locator(".mb-status__word--shown")).not.toHaveText("Thinking it over…", { timeout: 4000 });

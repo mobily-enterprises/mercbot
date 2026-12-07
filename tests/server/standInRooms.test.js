@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { askedByBotPrompt } from "../../packages/bots/src/server/botTalk.js";
-import { decidedConversation, decidingInstructions } from "../../packages/bots/src/server/joiningIn.js";
+import { decidedConversation, decidingBot, decidingInstructions } from "../../packages/bots/src/server/joiningIn.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 
 // The stand-in model plays a bot asked for a database or a spreadsheet (D-122), so the flow can be tried in a Preview:
@@ -66,13 +66,13 @@ test("a request that names a spreadsheet gets a spreadsheet, and no room", async
 });
 
 test("asked whether a bot replies to a message it isn't called in (D-129), the stand-in replies to an unanswered question and passes otherwise", async () => {
-  const system = decidingInstructions({ name: "Chef", job: "Plans meals." });
+  const system = decidingInstructions();
   const bots = [{ id: "7", name: "Chef" }, { id: "9", name: "Shopper" }];
   const decide = async (messages, decidedId) => {
     const response = await fetch(`${standIn.url}/economy/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "stand-in", messages: [{ role: "system", content: system }, { role: "user", content: decidedConversation({ botId: "7", decidedId, bots }, messages) }] })
+      body: JSON.stringify({ model: "stand-in", messages: [{ role: "system", content: system }, { role: "user", content: `${decidingBot({ name: "Chef", job: "Plans meals." })}\n\n${decidedConversation({ botId: "7", decidedId, bots }, messages)}` }] })
     });
     assert.equal(response.status, 200);
     return (await response.json()).choices[0].message.content;

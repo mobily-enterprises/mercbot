@@ -135,7 +135,8 @@ function togetherDoubles(inputs) {
         const system = options.prompt.filter((message) => message.role === "system").map((message) => message.content).join("\n");
         const user = options.prompt.filter((message) => message.role === "user").flatMap((message) => message.content).map((part) => part.text || "").join("");
         const deciding = system.startsWith("You decide whether you reply ");
-        if (deciding) inputs.push({ path: "decision", bot: /^You are (.+?), one of the bots in it\./mu.exec(system)?.[1], text: `${system}\n${user}` });
+        // Who decides is said in the first user message, after the instructions every bot shares (D-274).
+        if (deciding) inputs.push({ path: "decision", bot: /^You are (.+?), one of the bots in it\./mu.exec(user)?.[1], text: `${system}\n${user}` });
         return {
           content: [{ type: "text", text: deciding ? "PASS" : "{\"bot\": null}" }],
           finishReason: { unified: "stop", raw: "stop" },

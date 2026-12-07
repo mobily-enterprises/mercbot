@@ -1,4 +1,5 @@
 import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
@@ -149,13 +150,16 @@ function sendingNoteFor(app) {
 }
 
 /**
- * One round: the model's { summary, code, tests } as JSON.
+ * One round: the model's { summary, code, tests } as JSON. Its call is recorded as `script_writer`, in the turn and
+ * chat of the Builder's work that asked for it (D-73).
  * @param {import("./types.js").ChatModel} model
  * @param {string} prompt
+ * @param {import("@local/account/server/types").Meter} meter
  */
-export async function writeScriptRound(model, prompt) {
-  // Writing code is building work, so it reasons (D-48).
-  const text = await generateOnce({
+export async function writeScriptRound(model, prompt, meter) {
+  // Writing code is building work, so it reasons (D-48). Its system text is the same in every home, so its rounds are
+  // routed together under a key of their own (D-274).
+  const text = await meter.track({ purpose: "script_writer" }, () => sendingFixedStart("script-writer", () => generateOnce({
     model,
     system:
       `You write small, correct scripts for Mercbot apps, with tests that check them.\n${SCRIPT_GUIDE}\nReply with JSON only: ` +
@@ -164,7 +168,7 @@ export async function writeScriptRound(model, prompt) {
     messages: [{ role: "user", content: prompt }],
     reasoning: REASONING.on,
     maxOutputTokens: LOOP_OUTPUT_TOKENS
-  });
+  })));
   return JSON.parse(String(text || "").replace(/^\s*```(?:json)?|```\s*$/gu, "").trim());
 }
 

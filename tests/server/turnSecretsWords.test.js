@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
+import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
 // D-263: every card and line a bot's turn posts has the Vault's values blanked out of its words (botTurns.js
@@ -24,7 +25,7 @@ function turnsWith(openSecrets, files = undefined) {
     ...doubles,
     account: { openSecrets },
     knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
-    roomsMemory: {},
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS },
     commonKnowledge: {},
     requests: { ask: async () => ({}) },
     cards: {}

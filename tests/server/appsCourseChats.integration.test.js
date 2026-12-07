@@ -32,7 +32,6 @@ async function courseChat(context, key, answer) {
   const kit = await startChatTurns(context, {
     reply: (bot, timeline, tools, state, prompt, options) => generateReply(bot, timeline, tools, state, prompt, { ...options, languageModel: model }),
     checkClaims: null,
-    activity: async () => ({ status: "", emoji: null }),
     // The apps' side of the bot's turn, the real one in the course's home, as its person.
     apps: { appBots: { forTurn: (appId) => home.apps.appBots.forTurn(appId, home.options) } }
   });

@@ -1,6 +1,6 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { estimateAtProvider, kindOf, reportedCostNano } from "./cost.js";
-import { callFigures } from "./meter.js";
+import { CHAT_KINDS, callFigures } from "./meter.js";
 
 // Mercbot's own recorder (D-56, D-73): every AI call, a computer's time awake and its commands' computation are counted
 // for their home, person and bot, with what the call cost as its provider reported it, else as unknown (D-272: Mercbot
@@ -151,6 +151,21 @@ export function measuresOf(event) {
 }
 
 /**
+ * Which AI path a call was on (D-73, amended 7 Dec 2026), as its row keeps it: its chat (id, kind, and app for an app's
+ * chat) when the meter names a whole one Mercbot knows, else none, and the turn of the person's message that caused it,
+ * or none. A copy's meter, or one forwarded from another server, never makes a call's row fail.
+ * @param {{ chatId?: unknown, chatKind?: unknown, appId?: unknown, turnId?: unknown }} call
+ * @returns {{ chatId: string | null, chatKind: import("./meter.js").ChatKind | null, appId: string | null, turnId: string | null }}
+ */
+export function pathOf({ chatId, chatKind, appId, turnId }) {
+  const chat = idOf(chatId);
+  const kind = CHAT_KINDS.includes(/** @type {any} */ (chatKind)) ? /** @type {import("./meter.js").ChatKind} */ (chatKind) : null;
+  const app = kind === "app" && /^[\w-]{1,24}$/u.test(String(appId ?? "")) ? String(appId) : null;
+  const whole = chat !== null && kind !== null && (kind !== "app" || app !== null);
+  return { chatId: whole ? chat : null, chatKind: whole ? kind : null, appId: whole ? app : null, turnId: idOf(turnId) };
+}
+
+/**
  * The fields of a piece of work's own row (an AI call, or a time a computer was awake).
  * @param {Record<string, any>} event
  */
@@ -166,6 +181,8 @@ export function eventRow(event) {
     servedBy: event.servedBy || null,
     // The call sent the start every home's bots share (D-274).
     sharedStart: event.sharedStart === true,
+    // Which AI path it was on: its chat and the person's message whose turn caused it, or none.
+    ...pathOf(event),
     cacheHitTokens: event.cacheHit || 0,
     cacheMissTokens: event.cacheMiss || 0,
     outputTokens: event.output || 0,
@@ -277,8 +294,9 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   const counted = (event) => inTransaction("count a piece of work in its home's usage", (txOptions) => count(event, txOptions)).then(() => true);
 
   /**
-   * Opens an AI call before it goes out, for the person, bot and home it's for, and the recurring task it runs for.
-   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, model?: string | null, requestChars?: number, pictures?: number, sharedStart?: boolean }} call
+   * Opens an AI call before it goes out, for the person, bot and home it's for, the recurring task it runs for, and the
+   * chat and turn it's on (pathOf).
+   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, model?: string | null, requestChars?: number, pictures?: number, sharedStart?: boolean, chatId?: string | null, chatKind?: string | null, appId?: string | null, turnId?: string | null }} call
    */
   async function open(call) {
     const who = await whoFor(call);
@@ -291,7 +309,8 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
       sharedStart: call.sharedStart === true,
       requestChars: Math.max(0, Math.round(call.requestChars || 0)),
       pictures: Math.max(0, Math.round(call.pictures || 0)),
-      task: taskOf(call.task)
+      task: taskOf(call.task),
+      ...pathOf(call)
     };
   }
 

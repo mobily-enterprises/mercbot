@@ -64,7 +64,7 @@ async function setup(context, { realTurns = false } = {}) {
       const call = callOf(options, meter);
       let text;
       if (call.system.startsWith(DECIDING)) {
-        const bot = /^You are (.+?), one of the bots in it\./mu.exec(call.system)?.[1];
+        const bot = /^You are (.+?), one of the bots in it\./u.exec(call.user)?.[1];
         calls.decisions.push({ ...call, bot });
         const answer = await steer.decide(bot, call.user);
         if (answer instanceof Error) throw answer;
@@ -302,7 +302,7 @@ test("on, every bot reads a message in turn, after the ones before it spoke; one
 });
 
 test("on, people chatting: every bot reads it and passes, nothing is posted or shown, and no judge is asked", async (context) => {
-  const { homeId, pat, kim, studio, chorus, calls, turns, news, chatOf, say, botTexts } = await setup(context);
+  const { knex, homeId, pat, kim, studio, chorus, calls, turns, news, chatOf, say, botTexts } = await setup(context);
   const chat = await chatOf([pat, kim]);
   news.length = 0;
   assert.deepEqual(await say(chat, kim, "Pat, lunch at one?"), []);
@@ -314,15 +314,20 @@ test("on, people chatting: every bot reads it and passes, nothing is posted or s
 
   // Each decision is one call of that bot's own: Kim's chat work for it, no tools, a word or two out, no reasoning.
   const [first, second] = calls.decisions;
-  assert.deepEqual(first.who, { userId: kim, botId: studio, workspaceId: homeId, work: "chat" });
-  assert.deepEqual(second.who, { userId: kim, botId: chorus, workspaceId: homeId, work: "chat" });
+  // In the chat, in the turn of Kim's message, as joining in (D-73).
+  const asked = String((await knex("messages").where({ conversation_id: chat, role: "user" }).orderBy("id", "desc").first("id")).id);
+  const place = { chatId: String(chat), chatKind: "room", appId: null, turnId: asked, purpose: "joining_in" };
+  assert.deepEqual(first.who, { userId: kim, botId: studio, workspaceId: homeId, ...place, work: "chat" });
+  assert.deepEqual(second.who, { userId: kim, botId: chorus, workspaceId: homeId, ...place, work: "chat" });
   assert.deepEqual(first.tools, []);
   assert.equal(first.maxOutputTokens, 10, "a word out");
   assert.equal(first.providerOptions?.deepseek?.thinking?.type, "disabled", "without reasoning");
-  assert.match(first.system, /^You decide whether you reply to a message in a chat that several people share\.\nYou are Studio, one of the bots in it\. Your job: An all-round helper/u);
+  assert.match(first.system, /^You decide whether you reply to a message in a chat that several people share\.\nThe first message says which of its bots you are, and your job\.\n/u);
   assert.match(first.system, /Above all, reply when the message answers a question you asked/u);
   assert.match(first.system, /Answer with one word: REPLY or PASS\.$/u);
   assert.deepEqual(first.user.split("\n"), [
+    "You are Studio, one of the bots in it. Your job: An all-round helper with no particular job, for whatever you ask.",
+    "",
     "The conversation, oldest first. Decide on the message marked \">>\"; anything after it was said since.",
     ">> [Kim]: Pat, lunch at one?"
   ]);

@@ -104,9 +104,9 @@ person's message
 
 | Where | What happens | Numbers |
 |---|---|---|
-| Between turns | the conversation is summarised in the background, recall first, keeping the newest part word for word | summarise past **450k** tokens, keep **125k** (up to 200 turns), summary up to 8,000 tokens |
-| Before a reply | if summarising fell behind, the reply **summarises first** instead of cutting | past **550k** |
-| Last resort | if summarising fails, the oldest messages give way, **and the bot is told** | past 600k |
+| Between turns | the conversation is summarised in the background, recall first, keeping the newest part word for word | summarise past **80k** tokens, keep **40k** (up to 64 turns), summary up to 8,000 tokens (the owner's, D-275; JSKIT's own are 450k, 125k and 200) |
+| Before a reply | if summarising fell behind, the reply **summarises first** instead of cutting | past **100k** (D-275) |
+| Last resort | if summarising fails, the oldest messages give way, **and the bot is told** | past 120k (D-275) |
 | Inside one turn | the oldest tool results become a one-line note ("run the tool again if you need it"), never the newest 20; once left out they stay out, so the cache keeps hitting | past **700k**, down to **500k** |
 | Each tool result | command output shows its first and last 8,000 characters; the **whole output is a file**, `/runs/<run>.log`; `read_file` reads in parts of about 30k tokens | whole outputs up to 16 MB, kept 7 days |
 | The prompt's start | Mercbot's instructions, the same for every bot of every home (nothing of the bot, home, person or chat); then the tools every home's bots have in every kind of chat, then the home's own (a connected app's), the bot's own (searching its knowledge) and that kind of chat's; then Mercbot's notes on the bot as the chat's first messages (its template's text and skills, then its name, additions and knowledge, D-274), a chat kind's note (an app's chat) and the summary, then history; the state note last (D-270, D-274) (D-57: anywhere earlier, its time reprices all that follows it on each turn's first call) | second turn's first call: 51,328 of 51,395 tokens cached |

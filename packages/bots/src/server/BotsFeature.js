@@ -156,7 +156,7 @@ const BotsFeature = defineFeature({
     registerRoutes(http, { bots, approvals, notices, meter: botMeter, records, streams });
     // Apps' scripts use connected apps through the bots' tools (D-136), and their jobs and public forms send (D-137).
     const appConnected = Object.freeze({
-      ...createAppConnected({ integrations, profiles, env, records, apps, approvals }),
+      ...createAppConnected({ integrations, profiles, env, records, apps, approvals, meter: botMeter }),
       ...createAppMessages({ records, integrations, env, systemContext, notices }),
       // The bot a ready-made app comes with (D-144), made in the home or the one it has.
       appBot: bots.appBot,

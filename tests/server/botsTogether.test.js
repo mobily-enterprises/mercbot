@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import { DISCUSSION_LIMITS, discussionTokens, roundPrompt, wrapPrompt } from "../../packages/bots/src/server/discussions.js";
-import { DECIDED_CHARACTERS, DECIDED_MESSAGES, DECIDING, decidedConversation, decidingInstructions, decisionOf } from "../../packages/bots/src/server/joiningIn.js";
+import { DECIDED_CHARACTERS, DECIDED_MESSAGES, DECIDING, decidedConversation, decidingBot, decidingInstructions, decisionOf } from "../../packages/bots/src/server/joiningIn.js";
 
 // Bots together (D-115, D-129): what a bot the message doesn't call reads to decide whether to reply, and how its answer
 // is read, and what a discussion may cost, in tokens, for each choice of rounds.
@@ -27,8 +27,10 @@ test("a decision reads the latest messages under their authors' names, its own a
   assert.equal(lines.at(-2).length, ">> [Kim]: ".length + DECIDED_CHARACTERS, "each clipped");
   assert.equal(lines.at(-1), "[Someone]: who's free on Saturday?", "said since; spaces folded; no name is Someone");
 
-  const instructions = decidingInstructions({ name: "Ada", job: "Plans trips." });
-  assert.ok(instructions.startsWith(`${DECIDING}\nYou are Ada, one of the bots in it. Your job: Plans trips.\n`));
+  // The same instructions for every bot of every home (D-274): which bot decides, and its job, start its message.
+  const instructions = decidingInstructions();
+  assert.ok(instructions.startsWith(`${DECIDING}\nThe first message says which of its bots you are, and your job.\n`));
+  assert.equal(decidingBot({ name: "Ada", job: "Plans trips." }), "You are Ada, one of the bots in it. Your job: Plans trips.");
   assert.match(instructions, /Above all, reply when the message answers a question you asked/u);
   assert.match(instructions, /Pass when you'd add nothing: people talking to each other/u);
   assert.match(instructions, /Answer with one word: REPLY or PASS\.$/u);

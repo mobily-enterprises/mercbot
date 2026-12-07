@@ -41,7 +41,7 @@ async function setup(context) {
     doGenerate: async (options) => {
       const system = options.prompt.filter((message) => message.role === "system").map((message) => message.content).join("\n");
       const user = options.prompt.filter((message) => message.role === "user").flatMap((message) => message.content).map((part) => part.text || "").join("");
-      const bot = system.startsWith("You decide whether you reply ") ? /^You are (.+?), one of the bots in it\./mu.exec(system)?.[1] : null;
+      const bot = system.startsWith("You decide whether you reply ") ? /^You are (.+?), one of the bots in it\./u.exec(user)?.[1] : null;
       if (bot) deciding.calls.push({ bot, system, user });
       return {
         content: [{ type: "text", text: bot ? deciding.answer(bot) : "Noted." }],

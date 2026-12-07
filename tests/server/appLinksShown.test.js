@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
+import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { CONNECTOR_ACTIONS } from "../../packages/bots/src/server/connectorTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
@@ -58,7 +59,7 @@ async function turnWithTasks() {
     ...turnDoubles({ integrations }),
     approvals: { decide: async () => "allow" },
     knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
-    roomsMemory: {},
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS },
     commonKnowledge: {},
     requests: { ask: async () => ({}) },
     cards: {}

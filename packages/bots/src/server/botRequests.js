@@ -4,6 +4,7 @@ import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributo
 import { settledWithin } from "./backgroundWork.js";
 import { OPEN_REQUESTS } from "./records/workRepository.js";
 import { HAND_OVER_MS, RunTakenOver, tellHandedOver } from "./runLease.js";
+import { chatPlace } from "./botPicks.js";
 
 // Bots asking bots (D-46, O22). A bot in a chat sends another bot of the home a brief for the person it works for.
 // The asked bot works on the brief alone, with its own steps on the request: it never reads the asking chat. What it
@@ -409,7 +410,10 @@ export function createBotRequests({
           return;
         }
         const prompt = targetPrompt({ ...working, reply: request.reply }, { asker: fromBot.name, person });
-        const payer = { userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId };
+        // In the asking chat, for no person's message of its own: the request was asked in a bot's turn (D-73).
+        const payer = {
+          userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: null, purpose: "bot_request"
+        };
         const appended = await meter.track(payer, () =>
           respond(seat, {
             timeZone: request.timeZone,
@@ -438,7 +442,8 @@ export function createBotRequests({
         }
       } else {
         const parent = request.parentId ? await work.request(request.parentId, options, { statuses: [...OPEN_REQUESTS] }) : null;
-        await meter.track({ userId: request.userId, botId: seat.id, workspaceId: request.workspaceId }, () =>
+        const asker = { userId: request.userId, botId: seat.id, workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: null, purpose: "request_answer" };
+        await meter.track(asker, () =>
           respond(seat, {
             timeZone: request.timeZone,
             language: request.language,

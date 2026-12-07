@@ -101,10 +101,8 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   theirs. It moves the welcome chat's steps on (`genesis/program/bots/onboarding.md`), resumes a goal a bot paused to
   wait for them, for the bots the message is for, marks the chat unread for its other people and tells open pages.
   Answers `{ messages, chat }`.
-- `POST …/messages/:messageId/activity`: the reaction of the first bot the message is for (none when no bot is, or the
-  model doesn't answer), with a few words the page no longer shows: the status line says the run's own step (D-155). It's
-  an AI call, so only the message's own author asks it; anyone else, a reader of a public room too, and any bot's message
-  is a 403 (`bots_activity_not_yours`). `PUT …/messages/:messageId/reaction {emoji}`: one
+- The first bot a person's message is for reacts as it's kept, picked in code with no AI call (`reactionTo`, D-155):
+  ❤️ 🎉 😂 🙌 👍, else 👀; it comes back on the sent message. `PUT …/messages/:messageId/reaction {emoji}`: one
   reaction per person or bot on a message (`body.reactions`, keyed `user:ID` or `bot:ID`), a person's on a bot's or
   another person's text message, never their own, Mercbot's lines or a card such as a discussion or a bot's question
   (400 `bots_reaction_not_allowed`, as the page offers React on text messages alone, `messageAuthors.js` `mayReact`),
@@ -226,16 +224,21 @@ asked. Every path that builds a model's input is one row of `modelInputs.js` (R1
 `reader`, `public` (as a Public chat reads, for a template draft) or `none`. Every kind of chat of a bot (its own chat,
 a room, a person's chat with it inside an app, a routine's run, a follow-up, a request, an app's task) starts its
 request the same, so the cached prefix is shared (R5, D-270), and so does every bot of every home (D-274): Mercbot's
-instructions, the same for every bot of every home and nothing of the bot, its template, home, person or chat in them
-(`instructionsFor`; the Builder's the same in every home), then the tools every home has in one order, then those only
-some homes or bots have (a connected app's, such as Sedna's, then searching the bot's knowledge) and each kind of
-chat's own after them (`botTools.js`: a person's turn's, the leader's, the command line, whose words differ in a
-private chat, then a routine's and an app's), since a provider renders the tool definitions right after the
-instructions. After the tools come Mercbot's notes on what the bot is, the chat's first messages (`botNotes`): its
-template's text and skills, then its name, additions and what it knows; then what a kind of chat adds (an app's
-chat's part, D-147, `chatKindNote`). A one-shot answer in the bot's voice has them all in its system text
-(`wholeInstructions`). Still not shared across homes: a home that switched actions off, whose tools differ from there;
-the Builder, whose reasoning renders before the system text; and a home's own template.
+instructions, the same for every bot of every home, the Builder's too, and nothing of the bot, its template, home,
+person or chat in them (`instructionsFor`), then the tools every home has in one order and each kind of chat's own
+after them (`botTools.js`: the leader's and the command line, whose words differ in a private chat, which a person's
+turn, a routine's run, an app's task and a goal round all have; then a person's turn's; then a routine's), the warm-up's
+whole start (the global layer); then the bot's layer, the same for that bot in every home (the
+Builder's own tools); then the app's (`app_call`, an app's bot's in its chat and the Builder's); last the home's (a
+connected app's, such as Sedna's, then searching the bot's knowledge), since a provider renders the tool definitions
+right after the instructions and its cache matches from the start. After the tools come the chat's first messages, in
+the same layers (D-274): Mercbot's notes on what the bot is (`botNotes`), the Builder's on its work (its building
+rules) and its template's text and skills; an app's chat's note (D-147, `chatKindNote`), the same in every home with
+the app; then the bot's own note, its name, additions and what it knows; then the chat. The Builder reasons as every bot does (D-274 amends D-191). A one-shot answer in the
+bot's voice (`answerAsBot`) sends the same instructions as its system text and Mercbot's notes as its first messages. The tools are the same on every server and in
+every home: the command line is offered wherever the copy offers it (`MERCBOT_COMMAND_LINE`, `commandLineOffered`) and
+a server without the toolbox refuses each command in words; an action a home switched off in Connect apps stays in its
+tool's words and is refused in words when called. Still not shared across homes: a home's own template.
 
 **Keeping the shared start warm** (D-274, `warmUp.js`). On a server that claims shared work, each provider the fast
 and slow AI run on is sent the whole start a real call of its work sends (`sharedStart(work)`: `instructionsFor` and
@@ -249,8 +252,17 @@ provider's warm-up is sent once the latest finished call that sent the shared st
 included, is over 9 minutes old (`DUE_MS`), so the gap between two never passes 10 minutes (`WARM_UP_MS`): on
 Staging, Together's cache was cold 18 minutes after a real call while a fixed 10-minute clock skipped
 (`usage_events.shared_start` with `state` "done": `generateReply` runs a bot's reply's model calls through the meter's
-`sendingSharedStart`; the Builder's, an evaluation's variant, browser steps, pictures, a reply's checks and status lines
-and summaries don't send it, so never count). Every call that sends the shared start carries `prompt_cache_key`,
+`sendingSharedStart`; an evaluation's variant, browser steps, pictures, a reply's checks and status lines
+and summaries don't send it, so never count; a reply's call whose system text is the instructions and which has tools
+is routed with the shared start, and recorded as sending it only when its tools begin with all its route's warm-up
+sends (`sendingSharedStart(call, warms)`, `knowSharedStarts`), never the engine's closing account of a reply that
+stopped early or a reply without tools). A path whose system text is fixed in every home has a key of its own
+(`sendingFixedStart`): Stagehand's browser steps (`browser-step`), the script writer (`script-writer`), the claims check
+(`claims-check`), rooms memory digests (`rooms-memory`), Add bots' plans (`bot-plan`), template drafts
+(`template-draft`, the home's taken tags in the first message), joining in (`joining-in`), hand-over notes
+(`hand-over-note`), one-shot answers (`answer-as-bot`), app batches (`app-batch`, the bot's voice and task first in the
+session) and chat summaries (`chat-summary`). Whatever is a home's or a bot's goes in the first user message. None is
+ever recorded as sending the shared start. Every call that sends the shared start carries `prompt_cache_key`,
 `mercbot-start-` and a digest of its model and system text (the meter's `withSharedStartKey`), the key Together and
 DeepInfra route such requests by, so a home's first call lands where another home's left that start cached, and a
 warm-up, whose system text is the same, carries the key of the calls it warms. A provider's warm-up is claimed once
@@ -266,9 +278,14 @@ secure form, the other bots of the home, which bot is the home's Builder ("This 
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122), the home's connected accounts and who connected each, the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
 leader runs routines there). History replays each reply's stored
-transcript (tool calls, results and text, results over 6,000 characters cut the same way every time), every message
-under its author's name. Each turn is metered to the asker and the speaking bot (R8); the Builder's own replies as
-`build` work; summaries to the chat's home and one of its bots with no person.
+transcript verbatim, in order (D-275): the state note it was written after, its reasoning, its tool calls with the
+model's own arguments in its order (kept as the text it wrote, `inputJson`, since `jsonb` reorders keys) and its
+results whole, as sent (`storedSteps`, `replayedStep`), so a turn's request begins with the last turn's last request
+and its output; every message under its author's name. A chat carries at most what D-275 sets (`botHistory.js`
+`HISTORY_LIMITS`): summarised in the background past 80,000 tokens, its latest turns kept word for word, at most 64
+within 40,000; a reply summarises first past 100,000, and past 120,000 (`HISTORY_CUT_TOKENS`) the oldest messages give
+way, the bot told. The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
+key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns in its own one-to-one chat, the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
 
 **Cards** (only the person a card is for answers it, R4: 403 `bots_waiting_for_other` "This is waiting for <name>'s
 OK."; a card whose bot left the chat 409 `bots_card_closed`): `POST …/choices/:messageId {picks}` answers a question

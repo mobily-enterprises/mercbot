@@ -25,7 +25,7 @@ function actions() {
   const made = useChatActions({
     currentChat: ref(KITCHEN),
     store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
-    work: { playMood: () => {}, requestReply: async () => {}, describeWork: () => {} },
+    work: { playMood: () => {}, requestReply: async () => {} },
     reportFailure: (text) => failures.push(text),
     notify: () => {},
     openAddBots: () => {},

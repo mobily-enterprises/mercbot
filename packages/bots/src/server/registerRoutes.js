@@ -233,11 +233,6 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
     bots.chat.sendMessage(request.params.chatId, body(request), options, guarded.chat)));
   router.register("POST", `${chat}/reply`, aiWork, handle(async (request, user, options, guarded) =>
     bots.chat.reply(request.params.chatId, body(request), user.displayName, options, guarded.chat)));
-  // The status line is an AI call of its own: a paused home's reply says why instead.
-  router.register("POST", `${chat}/messages/:messageId/activity`, aiWork, handle(async (request, _user, options) =>
-    (await meter.pausedMessage(request.workspace.id))
-      ? { status: "", messages: [] }
-      : bots.chat.describeWork(request.params.chatId, request.params.messageId, options)));
   router.register("PUT", `${chat}/messages/:messageId/reaction`, auth, handle(async (request, _user, options) =>
     bots.chat.react(request.params.chatId, request.params.messageId, request.body?.emoji, options)));
   // A GitHub card's answer may name another of the person's repositories, chosen on it (D-128).

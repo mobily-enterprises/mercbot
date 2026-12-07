@@ -1,8 +1,10 @@
 import { generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { templateChipOf } from "./botTemplate.js";
 import { plainMentions } from "./mentions.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { GENERAL } from "./templates.js";
+import { meteredAs } from "./botPicks.js";
 
 // Bots join in when useful (D-115, as D-129 changes it). In a chat with several people and the chat's switch on
 // (`conversations.bots_join_in`, on by default), every live bot reads every person's message, one after another in the
@@ -31,14 +33,14 @@ export const UNCALLED =
   "If, with the whole chat in front of you, there's nothing useful to add after all, reply with exactly PASS.";
 
 /**
- * A bot's instructions for deciding: fixed for the bot, so the provider caches them. They say what makes a reply
- * useful, and it decides how chatty a room feels.
- * @param {{ name: string, job: string }} bot
+ * The instructions for deciding: the same for every bot of every home (D-274), so the provider caches them and routes
+ * the decisions together under a key of their own; which bot decides, and its job, are in the first message
+ * (decidingBot). They say what makes a reply useful, and it decides how chatty a room feels.
  */
-export function decidingInstructions({ name, job }) {
+export function decidingInstructions() {
   return [
     DECIDING,
-    `You are ${name}, one of the bots in it. Your job: ${job}`,
+    "The first message says which of its bots you are, and your job.",
     "You read every message here, also the ones that don't call you by name, so people can carry on with you without " +
       "naming you every time.",
     "Reply when you have something useful to say: an answer, a correction, or something that settles one of your own " +
@@ -49,6 +51,12 @@ export function decidingInstructions({ name, job }) {
     "Answer with one word: REPLY or PASS."
   ].join("\n");
 }
+
+/**
+ * Which bot decides, at the start of the decision's message: its name and its job.
+ * @param {{ name: string, job: string }} bot
+ */
+export const decidingBot = ({ name, job }) => `You are ${name}, one of the bots in it. Your job: ${job}`;
 
 /**
  * What a decision reads: the chat's latest text messages, oldest first, each on one line named by its author as the chat
@@ -109,12 +117,13 @@ export function createJoiningIn({ records, meter, model }) {
     if (!recent.some((message) => String(message.id) === String(messageId))) return false;
     const job = (row && templateChipOf(row)?.description) || GENERAL.description;
     const members = bots.map((bot) => ({ id: String(bot.bot_id), name: bot.name }));
-    const system = decidingInstructions({ name: seat.name, job });
-    const prompt = decidedConversation({ botId: seat.id, decidedId: messageId, bots: members }, [...recent].reverse());
+    const system = decidingInstructions();
+    const prompt = `${decidingBot({ name: seat.name, job })}\n\n${decidedConversation({ botId: seat.id, decidedId: messageId, bots: members }, [...recent].reverse())}`;
     try {
-      const who = { userId: String(seat.user_id), botId: String(seat.id), workspaceId: String(seat.workspace_id), work: "chat" };
-      const text = await meter.track(who, () =>
-        generateOnce({ model, system, messages: [{ role: "user", content: prompt }], maxOutputTokens: DECISION_OUTPUT_TOKENS }));
+      // In the turn of the person's message it decides on (D-73).
+      const who = { ...meteredAs(seat, { asked: messageId, purpose: "joining_in" }), work: "chat" };
+      const text = await meter.track(who, () => sendingFixedStart("joining-in", () =>
+        generateOnce({ model, system, messages: [{ role: "user", content: prompt }], maxOutputTokens: DECISION_OUTPUT_TOKENS })));
       const decided = decisionOf(text);
       if (decided === undefined) console.warn(`Bot ${seat.id} stayed quiet in chat ${seat.chat_id}: its decision came back in another shape.`);
       return decided === true;

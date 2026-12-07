@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeDraftPrompt, draftSystem, fromBotPrompt, newDraftPrompt, readDraft } from "../../packages/bots/src/server/templateDrafts.js";
+import { changeDraftPrompt, draftSystem, fromBotPrompt, newDraftPrompt, readDraft, withTakenTags } from "../../packages/bots/src/server/templateDrafts.js";
 import { LIBRARY, LIBRARY_TAGS } from "../../packages/bots/src/server/templates.js";
 import { templateProblems } from "../../packages/bots/src/shared/templateBody.js";
 
@@ -15,10 +15,12 @@ const SUMMARY = "Pat plans vegetarian dinners for four, shops on Saturdays and a
 const ROUTINES = [{ name: "Weekly plan", schedule: "Sundays at 5pm (Europe/London)" }, { name: "Shopping list", schedule: "Saturdays at 8am (Europe/London)" }];
 
 test("the three drafting prompts, assembled from fixtures, and their sizes", (context) => {
-  const system = draftSystem(new Set([...LIBRARY_TAGS, ...HOME_TAGS]));
+  const system = draftSystem();
+  const taken = new Set([...LIBRARY_TAGS, ...HOME_TAGS]);
   const prompts = {
     system,
     new: newDraftPrompt("keep track of our garden: what to water, when to feed the plants and what needs doing each season"),
+    "new, with the tags taken": withTakenTags(newDraftPrompt("keep track of our garden"), taken),
     "from-bot": fromBotPrompt({ name: "Kitchen", template: PANTRY, summary: SUMMARY, routines: ROUTINES }),
     "from-bot, 20,000 characters of additions folded in": fromBotPrompt({ name: "Kitchen", template: PANTRY, summary: SUMMARY, routines: ROUTINES, additions: "a".repeat(20000) }),
     change: changeDraftPrompt(PANTRY, "Make it plan lunches too, and keep the shopping list by aisle.")
@@ -26,8 +28,10 @@ test("the three drafting prompts, assembled from fixtures, and their sizes", (co
   const sizes = Object.fromEntries(Object.entries(prompts).map(([name, text]) => [name, text.length]));
   for (const [name, size] of Object.entries(sizes)) context.diagnostic(`${name}: ${size.toLocaleString("en")} characters (about ${Math.round(size / 4).toLocaleString("en")} tokens)`);
 
-  // The system prompt names every taken tag and shows one of Mercbot's templates whole.
-  for (const tag of [...LIBRARY_TAGS, ...HOME_TAGS]) assert.match(system, new RegExp(`[ ,]${tag}[,.]`, "u"), tag);
+  // The system prompt is every home's (D-274) and shows one of Mercbot's templates whole; the first message names every
+  // taken tag, the library's and the home's.
+  for (const tag of HOME_TAGS) assert.doesNotMatch(system, new RegExp(`[ ,]${tag}[,.]`, "u"), tag);
+  for (const tag of [...LIBRARY_TAGS, ...HOME_TAGS]) assert.match(prompts["new, with the tags taken"], new RegExp(`[ ,]${tag}[,.]`, "u"), tag);
   assert.ok(system.includes(JSON.stringify(LIBRARY.get("blog-article-desk").instructions)), "the example's instructions");
   // A new template's message is its sentence; a bot's carries its template, summary and routines; a change, the draft.
   assert.ok(sizes.new < 200);
@@ -64,7 +68,7 @@ test("an answer is read as a draft: its JSON, wherever it is in the answer, and 
 // one kept an "Artwork briefs" sheet): the writer is told so, and a draft naming a spreadsheet is written again.
 test("a drafted template keeps its records in the home's tables, never a sheet", () => {
   const taken = new Set(LIBRARY_TAGS);
-  assert.match(draftSystem(taken), /go in the home's tables, never in a spreadsheet, a sheet or a document/u);
+  assert.match(draftSystem(), /go in the home's tables, never in a spreadsheet, a sheet or a document/u);
   const body = { tag: "artwork", description: "Keeps the artwork moving.", greeting: "Hi {firstName}.", instructions: "You keep the artwork moving.",
     skills: [{ name: "Setup interview", description: "What to ask.", instructions: "1. Ask what pieces are due.\n2. Save the pieces in the \"Artwork briefs\" sheet." }] };
   assert.deepEqual(readDraft(JSON.stringify(body), taken).problems, [
@@ -78,7 +82,7 @@ test("a drafted template keeps its records in the home's tables, never a sheet",
 // no interview, a must-know fact asked just before the task that needs it, and a routine offered once, after a first
 // good result.
 test("the drafting call is told to write a bot that introduces itself and gets to work, with no interview", () => {
-  const system = draftSystem(new Set(LIBRARY_TAGS));
+  const system = draftSystem();
   for (const rule of [
     "who it is and what it does in a sentence or two, then two or three quoted examples of what to say to it. It asks nothing.",
     "The first is named \"Getting started\": what the bot needs to know and when it asks, since it never interviews a new person",

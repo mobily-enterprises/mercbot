@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
+import { sendingFixedStart } from "@local/account/meter";
 import { BotsError } from "./botsError.js";
 import { BOT_PALETTE } from "./botPalette.js";
 import { CLOUD_SHAPES } from "./botRows.js";
@@ -357,8 +358,9 @@ export function createBotPlans({ records, workspaces, meter, write }) {
     const change = input.change == null || input.change === "" ? "" : typed(input.change, PLAN_LIMITS.change, "change", "Say what to change.");
     const home = await homeOf(options);
     const user = planPrompt({ ...home, describe, before: change ? planBefore(input.plan) : "", change });
-    // Someone is waiting on it, so it's the chat kind of work, as a reply is (D-59).
-    const plan = await meter.track({ work: "chat" }, () => planned(user, home));
+    // Someone is waiting on it, so it's the chat kind of work, as a reply is (D-59); its system text is every home's, so
+    // its calls are routed together under a key of their own (D-274).
+    const plan = await meter.track({ work: "chat" }, () => sendingFixedStart("bot-plan", () => planned(user, home)));
     return { plan: await shown(plan, home, options) };
   }
 

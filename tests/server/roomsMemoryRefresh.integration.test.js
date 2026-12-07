@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { generateOnce } from "@jskit-ai/agent/server";
+import { createChatModel } from "../../packages/bots/src/server/model.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // When a bot's rooms memory is refreshed, and how (D-113; B2's test 3): soon once a public chat's new words pass the
 // threshold, else a day after the last; one server at a time, whose lease is renewed while it writes; never over a
@@ -280,4 +283,37 @@ test("an archived bot keeps what it remembers, and remembers nothing new until i
   assert.equal(writes, 1, "and nothing is written");
   assert.equal(await f.row(), undefined, "nor asked again");
   assert.equal((await f.digest()).text, "## Garden\n- remembered", "what it remembered is kept");
+});
+
+// A digest's rules are the same for every bot of every home (D-274): two homes' refreshes start with the same system text,
+// byte for byte, and ask to be routed together under the rooms memory's own key. The digest's writer is the bots' own
+// model, on a stand-in provider (a fetch that keeps each request body).
+test("two homes' digests are written under one key of their own, after the same system text", async (context) => {
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  context.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  globalThis.fetch = async (_input, init) => {
+    sent.push(JSON.parse(init.body));
+    const content = `## Garden\n- [Garden · Anna] digest ${sent.length}`;
+    return Response.json({ id: `stand-in-${sent.length}`, object: "chat.completion", created: 1, model: "stand-in", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+  };
+  const model = createChatModel(testServerEnv({ AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "stand-in-key" }));
+  const write = (system, content) => generateOnce({ model, system, messages: [{ role: "user", content }] });
+  for (const words of ["Tomatoes on the fourteenth", "The beans a week later"]) {
+    const f = await gardenHome(context, write);
+    await f.say(words);
+    await f.due();
+    assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
+    assert.match((await f.digest()).text, /^## Garden\n- \[Garden · Anna\] digest \d$/u);
+  }
+  assert.equal(sent.length, 2, "one digest for each home");
+  const [first, second] = sent;
+  assert.equal(first.messages[0].role, "system", "the digest's rules come first");
+  assert.equal(second.messages[0].content, first.messages[0].content, "the same system text for both homes, byte for byte");
+  assert.match(first.prompt_cache_key, /^mercbot-rooms-memory-[0-9a-f]{24}$/u);
+  assert.equal(second.prompt_cache_key, first.prompt_cache_key, "one key for both homes");
+  assert.match(JSON.stringify(first.messages.slice(1)), /Tomatoes on the fourteenth/u);
+  assert.match(JSON.stringify(second.messages.slice(1)), /The beans a week later/u);
 });

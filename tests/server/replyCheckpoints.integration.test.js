@@ -3,6 +3,7 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { RUN_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
+import { CHECKS } from "../../packages/bots/src/server/replyChecks.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { testBot } from "./testHome.js";
@@ -74,7 +75,9 @@ test("a reply a stopped server left part-way carries on from its saved steps", a
   assert.deepEqual(passes[0].history.at(-1).body.transcript.map((message) => message.role), ["assistant", "tool"], "it sees its saved steps");
   const stored = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id", "desc").first();
   assert.equal(stored.body.text, "You have notes.txt.");
-  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "assistant"], "the saved steps stay in its transcript");
+  // The saved steps stay, then the words the resumed pass read (D-190), so the next turn replays them as they were.
+  assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "user", "assistant"], "the saved steps stay in its transcript");
+  assert.equal(stored.body.transcript[2].content, CHECKS.resumed);
   assert.equal(await knex("agent_runs").where({ conversation_id: seatId }).first(), undefined);
   await service.resumeStalled();
   assert.equal(passes.length, 1, "nothing left to resume");

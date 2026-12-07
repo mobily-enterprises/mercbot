@@ -1,7 +1,9 @@
 import { generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { plainText, previewOf } from "./botRows.js";
 import { signedInId } from "./records/recordRows.js";
+import { chatPlace } from "./botPicks.js";
 
 // "Continue with others…" (D-114, B3): a direct chat goes on in a new chat with more people and bots. The direct chat's
 // bot writes a hand-over note from what was said there, the person reads and changes it in New chat's composer, and
@@ -17,20 +19,27 @@ export const NOTE_WRITER = "You write a short hand-over note that carries a chat
 /** The most a note's input and answer hold: each line of the chat, and the note itself. */
 const NOTE_LIMITS = Object.freeze({ line: 1500, note: 4000 });
 
-/** The note writer's instructions, for the direct chat's bot. @param {string} botName */
-function noteSystem(botName) {
-  return [
-    NOTE_WRITER,
-    `The chat so far is between the person and ${botName}, a bot. The person is taking it on into a new chat with other ` +
-      "people and bots, who haven't seen it. Write the person's first message there, in the first person, as the person: " +
-      `start with "Continuing from my chat with ${botName}:", then say in a few short lines what it's about, what was ` +
-      "decided and what is still open. Under 150 words, plain text, no greeting or sign-off.",
-    "Use only what the chat below says. The person reads and changes the note before sending it."
-  ].join("\n");
-}
+/**
+ * The note writer's instructions: the same for every bot of every home (D-274), so its calls are routed together under a
+ * key of their own; the bot's name is in the user message (notePrompt).
+ */
+const NOTE_SYSTEM = [
+  NOTE_WRITER,
+  "The chat so far is between the person and a bot, which the message names. The person is taking it on into a new chat " +
+    "with other people and bots, who haven't seen it. Write the person's first message there, in the first person, as the " +
+    "person: start as the message says, then say in a few short lines what it's about, what was decided and what is still " +
+    "open. Under 150 words, plain text, no greeting or sign-off.",
+  "Use only what the chat below says. The person reads and changes the note before sending it."
+].join("\n");
 
-/** The user message: the chat, one line per message, oldest first. @param {string[]} lines */
-const notePrompt = (lines) => `The chat:\n${lines.join("\n")}`;
+/**
+ * The user message: who the chat is with and how the note starts, then the chat, one line per message, oldest first.
+ * @param {string} botName
+ * @param {string[]} lines
+ */
+const notePrompt = (botName, lines) =>
+  `The chat so far is between the person and ${botName}, a bot: start the note with "Continuing from my chat with ${botName}:".\n` +
+  `The chat:\n${lines.join("\n")}`;
 
 /**
  * One message as the note reads it: its author's name and what people see of it, or "" for Mercbot's own lines. A
@@ -94,8 +103,9 @@ export function createHandOverNotes({ records, meter, write }) {
     const { messages } = await records.messages.timeline(String(chat.id), {}, reader);
     const lines = messages.map((message) => noteLine(message, bot.name)).filter(Boolean);
     if (!lines.length) return { note: "" };
-    const text = await meter.track({ botId: String(bot.id), work: "chat" }, () =>
-      write(noteSystem(bot.name), [{ role: "user", content: notePrompt(lines) }]));
+    // In the direct chat it continues, for no person's message: the person pressed for it (D-73).
+    const text = await meter.track({ botId: String(bot.id), work: "chat", ...chatPlace(chat), turnId: null, purpose: "handover_note" }, () =>
+      sendingFixedStart("hand-over-note", () => write(NOTE_SYSTEM, [{ role: "user", content: notePrompt(bot.name, lines) }])));
     return { note: String(text || "").trim().slice(0, NOTE_LIMITS.note) };
   }
 

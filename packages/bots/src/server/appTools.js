@@ -167,6 +167,9 @@ const APP_CALL_INPUT = z.object({
  * @param {() => Promise<Array<{ person: string, role: string }> | null>} [turn.chatReaders] everyone who can open the bot's
  *   chat: every gate call of the turn (its data, app_call, app_try, views) reaches a private table only when every one
  *   of them may read it (D-112, bulkData.js botGateCtx)
+ * @param {Record<string, object>} [turn.builderOnly] where the Builder's own tools go, apart from the tools every bot has
+ *   (D-274: a provider's prompt cache shares the start of the Builder's requests with every other bot's only when its
+ *   own come after them); in the tools answered when not given
  */
 export function buildAppTools({
   apps,
@@ -188,7 +191,8 @@ export function buildAppTools({
   postLead,
   attempt,
   scriptModel,
-  chatReaders = null
+  chatReaders = null,
+  builderOnly = null
 }) {
   const { gate, watches } = apps;
   const { actor, ctx } = botGateCtx({ directory, call, botId, via, chatReaders });
@@ -550,9 +554,11 @@ export function buildAppTools({
   Object.assign(tools, buildLayerTools({ apps, call, userId, actor, failed, attempt }));
   Object.assign(tools, buildViewTools({ views: apps.views, call, botId, userId, isBuilder, ctx, failed, after }));
   if (isBuilder) {
-    Object.assign(tools, buildBuilderTools({
+    const builderTools = buildBuilderTools({
       apps, call, actor, ctx, failed, after, scriptModel, fileAt, privateChat, drewPicture, skillsRead
-    }));
+    });
+    if (builderOnly) Object.assign(builderOnly, tracked(builderTools));
+    else Object.assign(tools, builderTools);
   }
   return tracked(tools);
 

@@ -8,8 +8,8 @@ import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 // each keep theirs. Nobody reacts to their own message, to Mercbot's lines or to a card (a discussion's, a bot's
 // question, as the page offers React on text messages alone), with a reaction that isn't one of the
 // quick ones, to a message of another chat, or in a chat they aren't in (the chat routes' guard answers a chat the
-// caller can't open with a 404 first, botsRouteGuard.test.js). A bot's own reaction, with the status line, is asked for
-// by the message's author alone (describeWork). Against the disposable test database.
+// caller can't open with a 404 first, botsRouteGuard.test.js). A bot's own reaction comes with a person's message for it
+// as it's sent, picked from what the message says without any AI call (D-275). Against the disposable test database.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -36,7 +36,7 @@ test("people react to each other's messages, one reaction each, and none is lost
   assert.equal((await reactionsOf(asked))[`user:${ben}`], "😂");
   const taken = await react(ben, asked, null);
   assert.deepEqual(taken.messages[0].body.reactions, { [`user:${carla}`]: "❤️", [`user:${dario}`]: "🎉", [`user:${eva}`]: "👀" });
-  // A bot's own reaction (describeWork's) stays beside the people's; and Anna reacts to Chef's answer as before.
+  // A bot's own reaction stays beside the people's; and Anna reacts to Chef's answer as before.
   await knex("messages").where({ id: asked }).update({ body: knex.raw("jsonb_set(body, array['reactions', ?]::text[], to_jsonb(?::text))", [`bot:${chef}`, "🔥"]) });
   await react(carla, asked, "🙌");
   assert.deepEqual([(await reactionsOf(asked))[`bot:${chef}`], (await reactionsOf(asked))[`user:${carla}`]], ["🔥", "🙌"]);
@@ -82,37 +82,34 @@ test("nobody reacts to their own message, to Mercbot's, to a card, with another 
   assert.deepEqual((await react(ben, kitchen, mine, "👍")).messages[0].body.reactions, { [`user:${ben}`]: "👍" });
 });
 
-test("only a message's own author asks what the bots are doing with it, so nobody else makes Mercbot describe it", async (context) => {
-  // The status line (describeWork) is an AI call of its own: a stand-in for it counts each ask.
-  const asked = [];
+test("a person's message gets its bot's reaction as it's sent, picked without any AI call", async (context) => {
+  // The model every bot call uses (chatTurns' `model`): a stand-in that counts each call made on it.
+  const calls = [];
+  const refused = async () => {
+    calls.push(1);
+    throw new Error("No AI call is made for a reaction.");
+  };
   const kit = await startChatTurns(context, {
-    activity: async (bot, message) => {
-      asked.push([bot.id, message.id]);
-      return { status: "Weighing the woods", emoji: "👀" };
-    }
+    model: { specificationVersion: "v3", provider: "stand-in", modelId: "stand-in", supportedUrls: {}, doGenerate: refused, doStream: refused }
   });
   const { knex, turns } = kit;
-  const { homeId, people: [anna, ben, carla] } = await homeOfPeople(kit, ["Anna", "Ben", "Carla"]);
+  const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
   const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
   const as = (person) => kit.as(person, homeId);
   const kitchen = (await seedChat(knex, { homeId, kind: "public", title: "Kitchen", people: [anna, ben], bots: [chef] })).id;
-  const annas = await seedMessage(knex, { homeId, chatId: kitchen, userId: anna, body: { text: "Chef, oak or walnut?", authorName: "Anna" } });
-  const chefs = await seedMessage(knex, { homeId, chatId: kitchen, botId: chef, body: { text: "Oak.", authorName: "Chef" } });
-  const describe = (person, messageId) => turns.chat.describeWork(kitchen, messageId, as(person));
+  const send = async (person, text) => (await turns.chat.sendMessage(kitchen, { text }, as(person))).messages.at(-1);
+  const kept = async (messageId) => (await knex("messages").where({ id: messageId }).first("body")).body.reactions ?? null;
 
-  const refused = [
-    [() => describe(ben, annas), "Ben, in the chat, on Anna's message"],
-    [() => describe(anna, chefs), "Anna, on Chef's message"],
-    [() => describe(carla, annas), "Carla, reading the public room she isn't in"]
-  ];
-  for (const [attempt, why] of refused) {
-    await assert.rejects(attempt(), { statusCode: 403, code: "bots_activity_not_yours" }, why);
-  }
-  assert.deepEqual(asked, [], "no AI call was made for them");
-  assert.equal((await knex("messages").where({ id: annas }).first("body")).body.reactions ?? null, null, "and no reaction kept");
-  // Anna asks about her own message: Chef's status and reaction.
-  const answer = await describe(anna, annas);
-  assert.equal(answer.status, "Weighing the woods");
-  assert.deepEqual(answer.messages.map((message) => message.body.reactions), [{ [`bot:${chef}`]: "👀" }]);
-  assert.deepEqual(asked, [[chef, annas]]);
+  // A message for Chef: Chef's reaction comes back with it and is kept, from what the message says.
+  const asked = await send(anna, "Chef, oak or walnut for the shelves?");
+  assert.deepEqual(asked.body.reactions, { [`bot:${chef}`]: "👀" });
+  assert.deepEqual(await kept(asked.id), { [`bot:${chef}`]: "👀" });
+  assert.deepEqual((await send(anna, "Thanks Chef, that's perfect")).body.reactions, { [`bot:${chef}`]: "❤️" });
+  assert.deepEqual((await send(anna, "Chef, we got the house!")).body.reactions, { [`bot:${chef}`]: "🎉" });
+  assert.deepEqual((await send(anna, "Haha Chef, fair enough")).body.reactions, { [`bot:${chef}`]: "😂" });
+  // With two people in the chat, a message that calls no bot is the people's: no bot reacts.
+  const toBen = await send(anna, "Ben, are you home tonight?");
+  assert.equal(toBen.body.reactions ?? null, null);
+  assert.equal(await kept(toBen.id), null);
+  assert.deepEqual(calls, [], "no AI call was made");
 });

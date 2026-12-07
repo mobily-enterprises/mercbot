@@ -176,6 +176,9 @@ const refusal = (status, code, title, meta) => [status, { errors: [{ code, ...(m
 const REFUSALS = {
   notFound: refusal(404, "workspaces.invite.invitationNotFoundOrHandled", "Invitation not found or already handled."),
   otherAccount: refusal(403, "workspaces.invite.emailMismatchUser", "Invitation email does not match authenticated user."),
+  // JSKIT 0.2.179: the account holding the invited address, unconfirmed, is told to confirm it first.
+  unconfirmed: refusal(403, "workspaces.invite.addressUnconfirmed",
+    "Confirm your email address to accept this invitation: your account settings' Security section sends you a confirmation link."),
   expired: refusal(409, "workspaces.invite.expired", "Invitation has expired."),
   // The try that finds it past its expiry marks it expired, and says that much was kept.
   expiring: refusal(409, "workspaces.invite.expired", "Invitation has expired.", { transactionOutcome: "committed" })
@@ -247,17 +250,17 @@ test("refusing records the invitation as declined, and its link page says declin
   assert.equal((await linkPageOf(invited, invitation.linkToken)).status, "declined");
 });
 
-test("an account that never confirmed its address isn't listed its invitation, and answering it is refused as another account's is", async (context) => {
+test("an account that never confirmed its address isn't listed its invitation, and answering it is refused until it confirms the address", async (context) => {
   const home = await newHome("Unconfirmed House");
   const unconfirmed = await signUp(app, "unconfirmed");
   await neverConfirmed(unconfirmed);
   const invitation = await invite(context, home, unconfirmed.email);
   const { token } = listed(home, invitation);
   assert.deepEqual(await pendingOf(unconfirmed), []);
-  assert.deepEqual(await refusalOf(unconfirmed, token, "accept"), REFUSALS.otherAccount);
-  assert.deepEqual(await refusalOf(unconfirmed, invitation.linkToken, "accept"), REFUSALS.otherAccount, "by the link's token too");
-  assert.deepEqual(await refusalOf(unconfirmed, token, "refuse"), REFUSALS.otherAccount);
-  assert.deepEqual(await refusalOf(unconfirmed, token, "accept"), await refusalOf(other, token, "accept"), "the same answer another account gets");
+  assert.deepEqual(await refusalOf(unconfirmed, token, "accept"), REFUSALS.unconfirmed);
+  assert.deepEqual(await refusalOf(unconfirmed, invitation.linkToken, "accept"), REFUSALS.unconfirmed, "by the link's token too");
+  assert.deepEqual(await refusalOf(unconfirmed, token, "refuse"), REFUSALS.unconfirmed);
+  assert.deepEqual(await refusalOf(other, token, "accept"), REFUSALS.otherAccount, "another account still learns nothing more");
   assert.deepEqual(await membersOf(home), [ownerMembership()]);
   assert.equal(await statusOf(invitation), "pending");
 });

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { settledWithin } from "./backgroundWork.js";
 import { botNotFound } from "./botsError.js";
@@ -44,7 +45,10 @@ export const ROOMS_MEMORY_LIMITS = Object.freeze({
 // How often each serving server's loop looks for due refreshes.
 const REFRESH_EVERY_MS = 60000;
 
-/** How the background model is asked to write a digest (D-113): the same every time, so only the input changes. */
+/**
+ * How the background model is asked to write a digest (D-113): the same every time, for every bot of every home, so only
+ * the input changes, and its calls are routed together under a key of their own (D-274).
+ */
 const DIGEST_RULES = [
   "You keep a bot's memory of the public rooms it is in, in one home: notes for the bot itself, read before it answers in any chat.",
   "Write one section per chat, newest activity first, each starting with a line \"## <the chat's name>\" and a line with who is in it. " +
@@ -329,8 +333,9 @@ export function createRoomsMemory({ records, systemContext, workspaces, model, m
     ]);
     const { content, read } = digestInput({ bot, home: homeTitle, previous, chats, linesOf, people, bots, named });
     const written = await meter.track(
-      { userId: null, botId: run.botId, workspaceId: run.workspaceId, work: "background" },
-      () => writeDigest(DIGEST_RULES, content)
+      // Read across the bot's rooms, so for no one chat, and no person's message (D-73).
+      { userId: null, botId: run.botId, workspaceId: run.workspaceId, work: "background", turnId: null, purpose: "rooms_memory" },
+      () => sendingFixedStart("rooms-memory", () => writeDigest(DIGEST_RULES, content))
     );
     if (signal.aborted) throw signal.reason;
     const text = withinCeiling(written);

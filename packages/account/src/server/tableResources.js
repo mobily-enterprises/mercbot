@@ -59,14 +59,19 @@ const USED = Object.freeze({
 /** usage_events
  * One AI call or computer day (D-56, D-73), kept 14 days for disputes and debugging in daily partitions: what it used
  * and what the provider charged for it (costNano, in nanodollars; null when that's unknown, D-272), and whether an AI
- * call sent the start every home's bots share (sharedStart, D-274). Written and read only through the account
+ * call sent the start every home's bots share (sharedStart, D-274). Which AI path an AI call was on (D-73, amended
+ * 7 Dec 2026): the chat it was for (chatId, chatKind: "direct", "room" or "app", and appId for an app's chat) and the
+ * person's message whose turn caused it (turnId), each null for none. Written and read only through the account
  * feature's own methods.
  */
 export const usageEventSchema = Object.freeze({
+  appId: { type: "string", maxLength: 24, noTrim: true, nullable: true },
   botId: { type: "id", nullable: true, search: true },
   botName: { type: "string", maxLength: 80, noTrim: true, nullable: true },
   cacheHitTokens: { type: "integer" },
   cacheMissTokens: { type: "integer" },
+  chatId: { type: "id", nullable: true },
+  chatKind: { type: "string", maxLength: 8, noTrim: true, nullable: true },
   costNano: { type: "integer", nullable: true },
   createdAt: { type: "dateTime" },
   images: { type: "integer" },
@@ -78,6 +83,7 @@ export const usageEventSchema = Object.freeze({
   // Whether the call sent the start every home's bots' requests share (D-274): what keeps it in a provider's cache.
   sharedStart: { type: "boolean", search: true },
   state: { type: "string", maxLength: 12, noTrim: true, search: true },
+  turnId: { type: "id", nullable: true },
   userId: { type: "id", nullable: true, search: true },
   workspaceId: { type: "integer", search: true }
 });

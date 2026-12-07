@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
+import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
 // D-263: a login's or secret's value a bot reads is blanked out of its reply (botTurns.js withoutSecrets, which
@@ -11,7 +12,7 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 /** The turns with `account` as the home's Vault. */
 function turnsWith(account) {
   const doubles = turnDoubles({});
-  return createBotTurns({ ...doubles, account, knowledge: {}, roomsMemory: {}, commonKnowledge: {}, requests: {}, cards: {} });
+  return createBotTurns({ ...doubles, account, knowledge: {}, roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, commonKnowledge: {}, requests: {}, cards: {} });
 }
 
 const refusing = (code, message) => async () => {
@@ -58,7 +59,7 @@ async function statusTools(account) {
     account,
     approvals: { decide: async () => "ask" },
     knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
-    roomsMemory: {},
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS },
     commonKnowledge: {},
     requests: { ask: async () => ({}) },
     cards: {}

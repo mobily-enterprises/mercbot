@@ -199,19 +199,7 @@ export function createBotReplies({
     // What a person writes while this reply works reaches it with its next tool result (D-48), when it's for this bot
     // (R3); heard.upTo is the newest message it has seen, so that one isn't answered again afterwards.
     const heard = { upTo: Infinity };
-    const inbox =
-      (human || goalTurn) && !routineRun && !requestTurn
-        ? async () => {
-          if (!Number.isFinite(heard.upTo)) return [];
-          const fresh = await records.turns.messages(seat.chat_id, { role: "user", kind: "text", ...newerThan(heard.upTo) }, {}, call);
-          if (!fresh.length) return [];
-          heard.upTo = Number(fresh.at(-1).id);
-          const people = present?.people ?? await records.chats.people(seat.chat_id, call);
-          return fresh
-            .filter((message) => addressedBots(message, { people, bots: chatBots }).some((bot) => String(bot.bot_id) === seat.id))
-            .map((message) => peopleNamed(message.body.text, message.body.mentionedPeople).slice(0, 2000));
-        }
-        : null;
+    const inbox = (human || goalTurn) && !routineRun && !requestTurn ? inboxOf(records, { seat, heard, present, chatBots, call }) : null;
     // A person's chat remembers the bot's other chats; a routine's or a request's run reads less (R5, D-113), and a
     // discussion's turn reads none of it, so the card's cap covers what it reads (D-115). Only the person's own turn
     // may ask to tell everyone in the home.
@@ -238,6 +226,7 @@ export function createBotReplies({
       post: (messages) => postNow({ secrets, say, tell, posted }, seat, messages, call),
       secrets
     }, call);
+    const builds = buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussion });
     const line = createStepLine(showOnRun({ seats, runs: chatHistory.runs, seat, replyRun, routineRun, call }));
     const shownTools = line.wrap(run.tools);
     const bot = { ...seat, isBuilder, template, additions: seat.additions || "", knowledge: known, app };
@@ -358,7 +347,8 @@ export function createBotReplies({
           throwIf,
           signal: stops.signal ?? discussion?.signal,
           ...discussion?.model,
-          onReasoning
+          onReasoning,
+          builds
         }
       ));
       // A follow-up with nothing to add stays quiet (R3): nothing is posted, and nothing it made is shown.
@@ -371,7 +361,8 @@ export function createBotReplies({
           [...history].reverse().find((message) => message.role === "user" && message.kind === "text")?.body.text || "the person's request";
         await goals.openFor(seat, request, { timeZone, language });
       }
-      transcript = [...resumed, ...transcript];
+      // A reply carried on from a stopped server's steps keeps the note it read there, so it replays as it was (D-190).
+      transcript = [...resumed, ...(resumed.length ? [{ role: "user", content: CHECKS.resumed }] : []), ...transcript];
       /**
        * A check sends the reply back once, carrying on from where it got to (D-48): the second pass
        * sees the first one's steps, so it neither redoes them nor says they didn't happen, and
@@ -380,9 +371,11 @@ export function createBotReplies({
       const again = async (check) => {
         const steps = withoutClosingWords(transcript);
         const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: replyText, transcript: steps, ...(prompt ? { trigger: prompt } : {}) } };
-        const next = await reply(bot, [...seen, sofar], stops.tools, state, `${check}\n\n${ONLY_WHAT_WAS_ASKED}`, { summary, signal: stops.signal, onReasoning });
+        const asked = `${check}\n\n${ONLY_WHAT_WAS_ASKED}`;
+        const next = await reply(bot, [...seen, sofar], stops.tools, state, asked, { summary, signal: stops.signal, onReasoning, builds });
         await line.writing();
-        return { ...next, transcript: [...steps, ...next.transcript] };
+        // The words the second pass read are kept where it read them, so the next turn replays it as it was (D-190).
+        return { ...next, transcript: [...steps, { role: "user", content: asked }, ...next.transcript] };
       };
       // Cut off by the provider: written again, whole, once. Then each claim its tools don't back sends it back once.
       if (!decided && cut) ({ text: replyText, transcript, account = "" } = await again(CUT_CHECK));
@@ -561,7 +554,7 @@ export function createBotReplies({
       }
       const waiting = input.afterCard || followUp ? "" : await arrivedWhileBusy(records.turns, seat, input.asked, call);
       const asked = { followUp, botAsked: entry.botAsked ?? null, brief: Boolean(entry.brief), mayPass: Boolean(entry.mayPass) };
-      const out = await meter.track(meteredAs(seat), () =>
+      const out = await meter.track(meteredAs(seat, { asked: input.asked }), () =>
         handover.runReply(seat, { ...input, ...asked, ...(waiting ? { waiting } : {}) }, call, null, present));
       posted.push(...out.messages);
       // A paused home starts nothing more, and nor does the person's Stop (D-172): the bots after it don't start.
@@ -703,7 +696,7 @@ export function createBotReplies({
     // The waiting message is what it answers, not the connected app it followed up (connectFollowUps.js) nor a card.
     const turn = { ...input, connected: null, afterCard: false, waiting: waitingWords(latest), asked: Number(latest.id) };
     const reply = () => handover.runReply(fresh, { ...turn, mayPass: Boolean(entry.mayPass) }, seats.readerOf(fresh), null, present);
-    await meter.track(meteredAs(fresh), reply);
+    await meter.track(meteredAs(fresh, { asked: latest.id }), reply);
   }
 
   /** A bot freed by a discussion (D-115) answers a message for it newer than `since`, as after a reply of its own. */
@@ -786,6 +779,33 @@ async function askerOf(records, seat, present, call) {
   const name = present?.people.find((person) => person.user_id === seat.user_id)?.name
     ?? (await records.chats.names([seat.user_id], call)).get(seat.user_id);
   return { id: seat.user_id, name: name || "the person" };
+}
+
+/**
+ * What a person writes while a reply works, for this bot (R3), as its next tool result brings it (D-48): the messages
+ * newer than `heard.upTo`, which moves on to the newest read, so none is answered again afterwards.
+ */
+function inboxOf(records, { seat, heard, present, chatBots, call }) {
+  return async () => {
+    if (!Number.isFinite(heard.upTo)) return [];
+    const fresh = await records.turns.messages(seat.chat_id, { role: "user", kind: "text", ...newerThan(heard.upTo) }, {}, call);
+    if (!fresh.length) return [];
+    heard.upTo = Number(fresh.at(-1).id);
+    const people = present?.people ?? await records.chats.people(seat.chat_id, call);
+    return fresh
+      .filter((message) => addressedBots(message, { people, bots: chatBots }).some((bot) => String(bot.bot_id) === seat.id))
+      .map((message) => peopleNamed(message.body.text, message.body.mentionedPeople).slice(0, 2000));
+  };
+}
+
+/**
+ * Whether a turn is the Builder making apps in its own one-to-one chat (D-59, amended 7 Dec 2026), which runs as
+ * "build": a person's turn there, the welcome over. Its other turns (a room, an app's chat, a request, a button's
+ * hand-off, the welcome chat) are any bot's, on the chat route.
+ */
+function buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussion }) {
+  return Boolean(isBuilder && human && !routineRun && !requestTurn && !discussion && !seat.chat?.onboarding_step &&
+    String(seat.chat?.direct_bot_id ?? "") === seat.id);
 }
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */

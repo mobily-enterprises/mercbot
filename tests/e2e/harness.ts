@@ -243,7 +243,8 @@ const ANIMATIONS_BOUND_MS = 10_000;
 /**
  * Waits until no finite animation or transition runs, or waits for its delay, on the element, its ancestors, its
  * descendants or anything drawn at it: read part way, a text fading in or a dialog still opening has colours it never
- * keeps. An infinite one (a progress bar's slide) never ends and isn't waited for. Past ANIMATIONS_BOUND_MS it throws,
+ * keeps. An infinite one (a progress bar's slide) never ends and isn't waited for, nor is a bot face's glance (its
+ * irises' transform, one of an idle face's glances that never end, D-44), which changes no colour. Past ANIMATIONS_BOUND_MS it throws,
  * naming each still running. It polls from the test, so a page whose clock a test holds (page.clock) still settles.
  */
 async function settledAnimations(target: Locator) {
@@ -259,6 +260,7 @@ async function settledAnimations(target: Locator) {
         const node = effect?.target;
         if (!node || !related(node) || effect.getComputedTiming().endTime === Infinity) return [];
         if (animation.playState !== "running" && !animation.pending) return [];
+        if (animation instanceof CSSTransition && animation.transitionProperty === "transform" && node.classList.contains("mb-face__pupil")) return [];
         const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "animation";
         return [`${what} on ${name(node)}`];
       });

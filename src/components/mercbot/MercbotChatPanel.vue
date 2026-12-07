@@ -834,22 +834,25 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
               </span>
             </template>
           </MercbotTooltip>
-          <MercbotIconButton
-            icon="$mic"
-            :label="dictating ? 'Stop dictating' : 'Dictate'"
-            tooltip="Click to dictate, or hold to talk"
-            :tooltip-keys="['Ctrl', 'D']"
-            :tone="filledMic ? 'primary' : 'secondary'"
-            size="small"
-            tooltip-location="top"
-            :aria-pressed="dictating"
-            class="mb-composer__mic"
-            :class="{ 'mb-composer__mic--listening': dictating }"
-            @pointerdown="dictationPress"
-            @pointerup="dictationRelease"
-            @keydown.enter.prevent="toggleDictation"
-            @keydown.space.prevent="toggleDictation"
-          />
+          <!-- The mic's pulse while it listens is a ring of its own behind it (MercbotChatPanel.css). -->
+          <span class="mb-composer__pulse" :class="{ 'mb-composer__pulse--on': dictating }">
+            <MercbotIconButton
+              icon="$mic"
+              :label="dictating ? 'Stop dictating' : 'Dictate'"
+              tooltip="Click to dictate, or hold to talk"
+              :tooltip-keys="['Ctrl', 'D']"
+              :tone="filledMic ? 'primary' : 'secondary'"
+              size="small"
+              tooltip-location="top"
+              :aria-pressed="dictating"
+              class="mb-composer__mic"
+              :class="{ 'mb-composer__mic--listening': dictating }"
+              @pointerdown="dictationPress"
+              @pointerup="dictationRelease"
+              @keydown.enter.prevent="toggleDictation"
+              @keydown.space.prevent="toggleDictation"
+            />
+          </span>
           <MercbotIconButton
             v-if="hasContent"
             icon="$arrowup"

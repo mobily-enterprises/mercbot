@@ -33,7 +33,8 @@ const CATALOGUE = Object.freeze([
 // each account's key names it. No provider is called.
 const CONNECTIONS = Object.freeze({
   lacksAccess: (row) => row.label === "old-access@example.com",
-  github: { shown: () => null },
+  // No GitHub app here: commands sign in to nothing (commandTools.js), and Connect apps shows no GitHub app.
+  github: { shown: () => null, ready: () => false },
   accessToken: async (accountId) => accessOf(`key-${accountId}`)
 });
 

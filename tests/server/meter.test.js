@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, test } from "node:test";
 import {
-  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingSharedStart, streamedUsageOf, untracked, usageOf
+  createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingFixedStart, sendingSharedStart, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
 import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
 
@@ -74,8 +74,8 @@ test("each call is written down before it goes out and recorded before its answe
   await meter.track({ userId: "1", botId: "2", workspaceId: "3", work: "build" }, () => send({}, "deepinfra"));
   assert.deepEqual(order, ["sent after 1 written down"]);
   assert.deepEqual(recorder.calls[0].call, {
-    userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", kind: undefined, provider: "deepinfra", model: null,
-    requestChars: 400, mostOutput: undefined, capsOutput: false, pictures: 0, pictureSize: null
+    userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", chatId: null, chatKind: null, appId: null, turnId: null,
+    kind: undefined, provider: "deepinfra", model: null, requestChars: 400, mostOutput: undefined, capsOutput: false, pictures: 0, pictureSize: null
   });
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 100, output: 10 });
 });
@@ -215,6 +215,56 @@ test("a call that sends the shared start carries the key its provider routes suc
   assert.notEqual(keys[2], keys[0], "a changed start is a group of its own");
   assert.equal(keys[3], undefined, "a call that doesn't send the shared start asks for no group");
   assert.deepEqual(sent[0].messages, [{ role: "system", content: "Mercbot's rules." }, { role: "user", content: "Home one's notes" }], "the rest is sent as it was");
+});
+
+// The owner, 7 Dec: a warm-up is held back only by a call that sent all of what it warms. A call that begins with the
+// shared start but goes on otherwise (an app's task on the fast AI, a goal round on the slow one) is still routed with
+// the others, as it shares their beginning, but isn't recorded as sending the shared start.
+test("a call that shares only the shared start's beginning is routed with it, and isn't recorded as sending it", async () => {
+  const recorder = keptCalls();
+  const sent = [];
+  globalThis.fetch = async (_input, init) => {
+    sent.push(JSON.parse(init.body));
+    return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  };
+  const call = () => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
+    method: "POST",
+    body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: "Mercbot's rules." }] })
+  });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await sendingSharedStart(call);
+    await sendingSharedStart(call, false);
+  });
+  assert.equal(sent[1].prompt_cache_key, sent[0].prompt_cache_key, "one group");
+  assert.deepEqual(recorder.calls.map(({ call: opened }) => opened.sharedStart), [true, undefined]);
+});
+
+// A path whose system text is fixed (Stagehand's browser steps, the script writer, summaries…) is the same in every home
+// too, so its calls ask to be routed together, under a key of their own (D-274): never the bots' shared start's, and
+// never recorded as sending it, so they never hold its warm-up back.
+test("a call that sends a fixed start of its own carries a key of its own, and isn't recorded as sending the shared start", async () => {
+  const recorder = keptCalls();
+  const sent = [];
+  globalThis.fetch = async (_input, init) => {
+    sent.push(JSON.parse(init.body));
+    return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  };
+  const call = (system, words) => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
+    method: "POST",
+    body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: system }, { role: "user", content: words }] })
+  });
+  await createMeter({ recorder }).track({ userId: "1" }, async () => {
+    await sendingFixedStart("browser-step", () => call("Stagehand's act prompt.", "Click Send on home one's page"));
+    await sendingFixedStart("browser-step", () => call("Stagehand's act prompt.", "Click Send on home two's page"));
+    await sendingFixedStart("browser-step", () => call("Stagehand's extract prompt.", "Read the price"));
+    await sendingSharedStart(() => call("Stagehand's act prompt.", "The same text, as the bots' start"));
+  });
+  const keys = sent.map((body) => body.prompt_cache_key);
+  assert.match(keys[0], /^mercbot-browser-step-[0-9a-f]{24}$/u);
+  assert.equal(keys[1], keys[0], "two homes' steps are routed as one group");
+  assert.notEqual(keys[2], keys[0], "another fixed text is a group of its own");
+  assert.match(keys[3], /^mercbot-start-/u, "the bots' shared start keeps its own name");
+  assert.deepEqual(recorder.calls.map(({ call: opened }) => opened.sharedStart), [undefined, undefined, undefined, true]);
 });
 
 // Mercbot keeps no price list (D-272): its own recorder counts a call at what its provider reported, else unknown.
@@ -464,7 +514,7 @@ test("work can't be named untracked without its caller's name", () => {
 
 // Every place that runs AI work outside tracked work names itself (untracked(caller, …)) with a literal name, and the
 // names are these: the ones a host reads in the log (genesis/program/account/account-menu.md lists them).
-const UNTRACKED_CALLERS = ["bots.answer-once", "bots.app-button-rules", "tests.template-check-players"];
+const UNTRACKED_CALLERS = ["bots.answer-once", "tests.template-check-players"];
 const SCANNED = ["packages", "server", "src/server", "tools", "scripts", "tests/support"];
 
 test("every untracked call site passes its caller's name, and these are all of them", () => {

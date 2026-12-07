@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import test from "node:test";
+import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
 import * as imap from "../../packages/bots/src/server/imapApps.js";
 import { MAIL } from "../../packages/bots/src/server/mailTools.js";
@@ -8,6 +9,7 @@ import { accessOf } from "../support/appKey.mjs";
 import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { fakeMailbox } from "../support/fakeImap.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
+import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import email from "../../plugins/email/plugin.json" with { type: "json" };
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
@@ -71,8 +73,10 @@ const rules = (decision, decided = []) => ({
 const READS_ONLY = { code: "apps_connected_write_refused", message: "Only a button someone presses can change anything in a connected app; a job or a screen only reads." };
 /** The refusal of an action an app doesn't offer apps. */
 const noAction = (app, action) => ({ code: "apps_connected_no_action", message: `${app} has no action "${action}" that apps can use.` });
-const connectedApps = (integrations = fakeIntegrations(), approvals = rules("allow")) =>
-  createAppConnected({ integrations, profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps: null, approvals });
+/** A meter whose recorder keeps what each AI call was opened with, in `opened`. */
+const meterOf = (opened = []) => createMeter({ recorder: { ...FREE_RECORDER, open: async (what) => (opened.push(what), { id: "1" }) } });
+const connectedApps = (integrations = fakeIntegrations(), approvals = rules("allow"), meter = meterOf()) =>
+  createAppConnected({ integrations, profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps: null, approvals, meter });
 
 test("a read reaches only the app the script names, though another app offers the same tool", async (context) => {
   const calls = fakeApi(context);
@@ -170,7 +174,7 @@ test("Sedna sends only as the Sedna user of the person who pressed, whatever the
   const send = { app: "sedna", action: "sedna_mail.send", input: { to: "kim@brokers.example", subject: "Hello", text: "Hi", fromUser: "203" } };
   const live = (who) => createAppConnected({
     integrations: integrations(who), profiles, env: { APP_ENV: "production" }, records: { work: null, bots: null, turns: null }, apps: null,
-    approvals: rules("allow")
+    approvals: rules("allow"), meter: meterOf()
   });
 
   await assert.rejects(live({ person: pat, via: "email" }).run(call, send, "read"), READS_ONLY);
@@ -216,6 +220,25 @@ test("a pressed button's change goes through the person's approval rules: one th
     noAction("Gmail", "connected_app_change"),
     "a connector's change belongs to the app it was asked for"
   );
+});
+
+// D-73, amended 7 Dec 2026: matching the person's approval rules to a pressed button's change is an AI call (the rules
+// matcher), recorded for the home and the person who pressed, as "button_rules", never outside tracked work.
+test("a pressed button's rules match is recorded for its home and the person who pressed, as button_rules", async (context) => {
+  fakeApi(context);
+  const opened = [];
+  // The person's rules matched by the model: one call through the meter, as approvals.js makes it.
+  const answer = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 2 } }), { headers: { "content-type": "application/json" } });
+  const matcher = {
+    decide: async () => {
+      await createMeteredFetch({}, "together", { kind: "premium", purpose: "chat" }, answer)("https://stand-in.invalid/v1/chat/completions", { method: "POST", body: "{}" });
+      return "allow";
+    }
+  };
+  const pressed = { context: { actor: { id: "7" }, workspace: { id: "12" } } };
+  const draft = { app: "gmail", action: "mail_drafts.create", input: { to: ["sam@example.com"], subject: "Hi", text: "Hello" } };
+  assert.equal((await connectedApps(fakeIntegrations(), matcher, meterOf(opened)).run(pressed, draft, "button")).status, "done");
+  assert.deepEqual(opened.map(({ workspaceId, userId, work }) => ({ workspaceId, userId, work })), [{ workspaceId: "12", userId: "7", work: "button_rules" }]);
 });
 
 test("the Builder's guide: each allowed, connected app's actions apps may use, with their inputs", async () => {
@@ -363,7 +386,7 @@ test("an app's mail draft carries its records' files, read through the gate as t
     return new Response(JSON.stringify({ id: "d1" }), { status: 200 });
   });
   context.after(() => { globalThis.fetch = original; });
-  const connected = createAppConnected({ integrations: fakeIntegrations(), profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow") });
+  const connected = createAppConnected({ integrations: fakeIntegrations(), profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow"), meter: meterOf() });
   const attach = [{ table: "invoices", id: "42", field: "pdf" }];
   const draft = (app) => ({ app, action: "mail_drafts.create", input: { to: ["sam@example.com"], subject: "Your invoice", text: "Attached.", attach } });
 
@@ -419,7 +442,7 @@ test("an Email account's draft made by an app's script carries its record's file
       (pluginIds.includes("email") ? [{ id: "5", pluginId: "email", name: "", label: "pat@shop.example", status: "connected", userId: "7" }] : []),
     connections: { accessToken: async () => ({ accessToken: JSON.stringify(settings) }) }
   };
-  const connected = createAppConnected({ integrations, profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow") });
+  const connected = createAppConnected({ integrations, profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow"), meter: meterOf() });
   const input = { to: ["sam@example.com"], subject: "Your invoice", text: "Attached.", attach: [{ table: "invoices", id: "42", field: "pdf" }] };
 
   assert.deepEqual(await connected.run(call, { app: "email", action: "mail_drafts.create", input }, "button"), { status: "done", result: { id: "1@Drafts" } });

@@ -135,7 +135,8 @@ test("the note's input reads one page of the direct chat, whatever its history",
   const rows = Array.from({ length: 140 }, (_, index) => ({ userId: anna, body: { text: `Line ${index}`, authorName: "Anna" } }));
   await seedMessages(kit.knex, { homeId, chatId: chats.direct, rows });
   await notes.handOverNote(chats.direct, kit.as(anna, homeId));
-  const lines = notes.calls[0].text.split("\n").slice(1);
+  // After who the chat is with and how the note starts (D-274: the bot's name is the message's, not the system text's).
+  const lines = notes.calls[0].text.split("\nThe chat:\n")[1].split("\n");
   assert.equal(lines.length, 100, "the newest page");
   assert.deepEqual([lines[0], lines.at(-1)], ["Anna: Line 40", "Anna: Line 139"], "oldest first, up to the latest");
   assert.ok(!notes.calls[0].text.includes("CANARY"), "older lines past the page aren't read");

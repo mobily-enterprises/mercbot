@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { untracked } from "@local/account/meter";
 import { buildAccountTools } from "./accountTools.js";
 import { ACTIONS } from "./botActions.js";
 import { ConnectedAppError, appBusy, personWords, turnPerson } from "./connectedApps.js";
 import { buildConnectorTools } from "./connectorTools.js";
 import { inTime } from "./botTools.js";
 import { ATTACH_MAX } from "./mailTools.js";
+import { createCallerReaders } from "./records/recordRows.js";
 
 // Connected apps for apps' scripts (D-136): the very tools a bot uses, built for one person with no chat, so every rule
 // they keep holds here too: the accounts the call's person reaches (D-111), Sedna only as their confirmed Sedna user
@@ -97,8 +97,10 @@ const takesAttach = (appId, actionId) =>
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {{ decide: (action: string, how: { reversible?: boolean }, options: object) => Promise<"ask" | "allow"> }}
  *   dependencies.approvals the person's approval rules (approvals.js), as a bot's changes go through them
+ * @param {import("@local/account/server/types").Meter} dependencies.meter what matching those rules uses is recorded with
  */
-export function createAppConnected({ integrations, profiles, env, records, apps, approvals }) {
+export function createAppConnected({ integrations, profiles, env, records, apps, approvals, meter }) {
+  const { homeOf } = createCallerReaders();
   /** Whether an app of the catalogue is one apps' scripts can use: it has actions for apps, or brings its own. */
   function usable(appId) {
     const entry = integrations.app(String(appId || ""));
@@ -177,10 +179,11 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
       if (mode !== "button") throw new AppConnectedError(READS_ONLY, "apps_connected_write_refused");
       const action = ACTIONS[actionId];
       const args = { ...input, ...(extra[actionId] || {}), personAsked: true };
-      // An app's button runs outside tracked work, so matching the person's rules to the change charges no home.
+      // Matching the person's rules to the change is an AI call, for the home and the person who pressed (D-73).
       const decision = action.alwaysAsks
         ? "ask"
-        : await untracked("bots.app-button-rules", () => approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call));
+        : await meter.track({ userId: turnPerson(call), workspaceId: homeOf(call), turnId: null, purpose: "button_rules" }, () =>
+          approvals.decide(action.describe(args), { reversible: action.reversible(args) }, call));
       if (decision === "ask") {
         outcome.waiting.push({ actionId, args, question: action.question(args) });
         return { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };

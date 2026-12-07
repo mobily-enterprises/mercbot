@@ -1,3 +1,4 @@
+import { sendingFixedStart } from "@local/account/meter";
 import { modelSettings } from "@local/account/model";
 
 const asArray = (content) => (Array.isArray(content) ? content : [content]);
@@ -72,11 +73,12 @@ export function createStagehandModel(env, inStep) {
       }));
       if (params.toolChoice?.mode) body.tool_choice = params.toolChoice.mode;
     }
-    const response = await send(`${settings.baseURL}/chat/completions`, {
+    // Stagehand's prompt for a kind of step is the same in every home: its steps are routed together (D-274).
+    const response = await sendingFixedStart("browser-step", () => send(`${settings.baseURL}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body)
-    });
+    }));
     if (!response.ok) throw new Error(`${settings.name} request failed (${response.status}): ${(await response.text()).slice(0, 300)}`);
     const data = await response.json();
     const choice = data.choices?.[0] || {};

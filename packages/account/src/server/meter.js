@@ -64,6 +64,47 @@ export function refusalOf(error) {
 
 const NOTHING = () => {};
 
+/** @typedef {"direct" | "room" | "app"} ChatKind */
+
+/**
+ * The kinds of chat a call can be for (usage_events.chat_kind): a person's one-to-one chat with a bot, a room, and an
+ * app's own chat.
+ * @type {ReadonlyArray<ChatKind>}
+ */
+export const CHAT_KINDS = Object.freeze(["direct", "room", "app"]);
+// An id as the tables keep a chat's and a message's (bigint), an app's id (apps.id) and a purpose (usage_events.purpose).
+const ROW_ID = /^[1-9]\d{0,18}$/u;
+const APP_ID = /^[\w-]{1,24}$/u;
+const PURPOSE = /^[a-z][a-z0-9_-]{0,19}$/u;
+
+/**
+ * The chat, turn and purpose track() is given, checked: each named one as it is, a chat named as a whole (its kind,
+ * and its app for an app's chat), ids as strings. A value it doesn't know is a call site's mistake, refused before
+ * any work runs.
+ * @param {Record<string, unknown>} who
+ */
+function placeOf(who) {
+  const has = (field) => Object.hasOwn(who, field);
+  const optional = (field, pattern) => {
+    const value = who[field] ?? null;
+    if (value !== null && !pattern.test(String(value))) throw new TypeError(`track() was given a ${field} it doesn't know: ${JSON.stringify(value)}.`);
+    return value === null ? null : String(value);
+  };
+  const placed = {};
+  if (has("purpose")) placed.purpose = optional("purpose", PURPOSE);
+  if (has("turnId")) placed.turnId = optional("turnId", ROW_ID);
+  if (has("chatId") || has("chatKind") || has("appId")) {
+    const chatId = optional("chatId", ROW_ID);
+    const chatKind = who.chatKind ?? null;
+    const appId = optional("appId", APP_ID);
+    if (chatKind !== null && !CHAT_KINDS.includes(chatKind)) throw new TypeError(`track() was given a chatKind it doesn't know: ${JSON.stringify(chatKind)}.`);
+    if ((chatId === null) !== (chatKind === null)) throw new TypeError("track() names a chat by its chatId and its chatKind together.");
+    if ((appId === null) !== (chatKind !== "app")) throw new TypeError("track() names an appId for an app's chat, and only for one.");
+    Object.assign(placed, { chatId, chatKind, appId });
+  }
+  return placed;
+}
+
 /** `listener`, called the first time only. */
 function once(listener) {
   let heard = false;
@@ -78,19 +119,20 @@ function once(listener) {
 // its own `recorder` there with the person, bot and home, and `recordError`, where the AI providers' failures go
 // (AccountFeature: `mercbot.provider-failures` when a feature provides it, else the server log). Work run with
 // counting() also has `calls` there, where each AI call made inside it adds what it used, work run with untracked()
-// its `caller`, who the warning for each of its calls names, and a call run with sendingSharedStart() `sharedStart`.
+// its `caller`, who the warning for each of its calls names, a call run with sendingSharedStart() `sharedStart`, and
+// one run with sendingFixedStart() `fixedStart`, its path's name.
 const context = new AsyncLocalStorage();
 
 /**
- * Who the work in progress is for: the person, bot, home, recurring task and kind of work track() was given, without
- * where things go.
- * @returns {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string } | null}
+ * Who the work in progress is for: the person, bot, home, recurring task, kind of work, purpose, chat and turn track()
+ * was given, without where things go.
+ * @returns {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, purpose?: string, chatId?: string | null, chatKind?: ChatKind | null, appId?: string | null, turnId?: string | null } | null}
  */
 function currentWho() {
   const store = context.getStore();
   if (!store) return null;
   const { recorder: _recorder, recordError: _recordError, calls: _calls, onWork: _onWork, caller: _caller, ...rest } = store;
-  const { sharedStart: _sharedStart, ...who } = rest;
+  const { sharedStart: _sharedStart, fixedStart: _fixedStart, ...who } = rest;
   return who;
 }
 
@@ -128,15 +170,36 @@ export function untracked(caller, work) {
 }
 
 /**
- * Runs one AI call that sends the start every home's bots' requests share (D-274): the call is recorded as having sent
- * it (`sharedStart` in the recorder's `open`), which is what keeps that start in a provider's prompt cache. Only the
- * model call itself: what the work does around it is recorded as it is.
+ * Runs one AI call that sends the start every home's bots' requests share (D-274): it asks to be routed with the others
+ * (`prompt_cache_key`), and, when it sent all of what its route's warm-up warms (`warms`), is recorded as having sent
+ * it (`sharedStart` in the recorder's `open`), which is what holds that warm-up back. A call that shares only the
+ * start's beginning is routed with it but not recorded so. Only the model call itself: what the work does around it is
+ * recorded as it is.
  * @template T
+ * @param {() => T} call
+ * @param {boolean} [warms]
+ * @returns {T}
+ */
+export function sendingSharedStart(call, warms = true) {
+  return context.run({ ...context.getStore(), sharedStart: warms ? "warms" : "routed" }, call);
+}
+
+// A fixed start's name: a few lowercase words joined by dashes, part of the key its calls are routed by.
+const FIXED_START_NAME = /^[a-z]+(?:-[a-z]+){0,4}$/u;
+
+/**
+ * Runs one AI call of a path whose system text is fixed, the same in every home (Stagehand's browser steps, the script
+ * writer, a chat's summary…), so its provider routes the path's calls together, as the shared start's are (D-274):
+ * `prompt_cache_key` is `mercbot-<name>-` and a digest of the model and system text, a new key whenever the text
+ * changes. It is never recorded as sending the bots' shared start, so it never holds that start's warm-up back.
+ * @template T
+ * @param {string} name the path, such as "browser-step"
  * @param {() => T} call
  * @returns {T}
  */
-export function sendingSharedStart(call) {
-  return context.run({ ...context.getStore(), sharedStart: true }, call);
+export function sendingFixedStart(name, call) {
+  if (!FIXED_START_NAME.test(String(name))) throw new TypeError(`sendingFixedStart(name, call) needs a short dashed name, not ${JSON.stringify(name)}.`);
+  return context.run({ ...context.getStore(), fixedStart: name }, call);
 }
 
 // Where the warning for each AI call outside tracked work goes: the server's log once the account feature hands it
@@ -168,16 +231,29 @@ export function createMeter({ recorder, recordError }) {
    * (`task`, a routine's or a watch's run, D-132), which work it starts inside carries on counting for. `onWork` hears,
    * once, that the work has started: when its first AI call goes out, the recorder having let it (a recurring task's
    * run counts from there, D-132). Work in a paused home, or whose first call is refused, never starts.
+   *
+   * Which AI path its calls are on (D-73, amended 7 Dec 2026): `chatId`, `chatKind` and `appId` name the chat the work
+   * is for, as a whole (naming `chatId` or `chatKind` sets all three: an app only for an app's chat), and `turnId` the
+   * person's message whose turn it is, shared by every call that message causes (the reply, its tool loop, pictures,
+   * the computer's browser steps, a check before the reply). `purpose` names what its calls are for (usage_events.purpose,
+   * up to 20 lowercase letters, digits, "_" or "-"), on the work's own model only: a call on another path (browser steps,
+   * pictures, a warm-up) keeps the purpose its client gives. Each is carried to every call made inside the work, nested
+   * work included, unless that work names its own; null takes it away (a call no message caused).
    * @template T
-   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: "routine" | "watch", id: string }, work?: "chat" | "build" | "background", onWork?: () => void }} who
+   * @param {{
+   *   userId?: string, botId?: string, workspaceId?: string, task?: { kind: "routine" | "watch", id: string },
+   *   work?: "chat" | "build" | "background", onWork?: () => void, purpose?: string | null,
+   *   chatId?: string | null, chatKind?: ChatKind | null, appId?: string | null, turnId?: string | null
+   * }} who
    * @param {() => T} work
    * @returns {T}
    */
   function track({ onWork, ...who }, work) {
     const outer = context.getStore();
+    const placed = { ...who, ...placeOf(who) };
     // Work tracked inside other work hears its start too: it's that work's.
     const heard = onWork ? once(onWork) : outer?.onWork || NOTHING;
-    return context.run({ ...outer, ...who, onWork: heard, recorder, ...(recordError ? { recordError } : {}) }, work);
+    return context.run({ ...outer, ...placed, onWork: heard, recorder, ...(recordError ? { recordError } : {}) }, work);
   }
 
   /**
@@ -496,14 +572,15 @@ const BODY_MODEL = /"model"\s*:\s*"([^"]{1,200})"/u;
 const ADDRESS_MODEL = /\/models\/([^/:?#]{1,200})[:?#]/u;
 
 /**
- * A body that sends the shared start, with the key its provider routes such requests by (D-274): a provider's prompt
- * cache only serves a prefix where the request lands, so Together and DeepInfra route requests with the same
- * `prompt_cache_key` as one group. The key names the start (its model and system text, which every home's bots
- * share): the same for every home and server, a new one when the start changes. A body that isn't a chat request with a
- * system message, or names a key already, is sent as it is.
+ * A body that sends the shared start (`name` "start") or a path's fixed start (sendingFixedStart), with the key its
+ * provider routes such requests by (D-274): a provider's prompt cache only serves a prefix where the request lands, so
+ * Together and DeepInfra route requests with the same `prompt_cache_key` as one group. The key names the start (its
+ * model and system text, which every home's calls share): the same for every home and server, a new one when the start
+ * changes. A body that isn't a chat request with a system message, or names a key already, is sent as it is.
  * @param {string} body
+ * @param {string} name
  */
-function withSharedStartKey(body) {
+function withStartKey(body, name) {
   let request;
   try {
     request = JSON.parse(body);
@@ -514,7 +591,7 @@ function withSharedStartKey(body) {
   if (system?.role !== "system" || request.prompt_cache_key) return body;
   const text = typeof system.content === "string" ? system.content : JSON.stringify(system.content);
   const digest = createHash("sha256").update(`${request.model || ""}\n${text}`).digest("hex").slice(0, 24);
-  return JSON.stringify({ ...request, prompt_cache_key: `mercbot-start-${digest}` });
+  return JSON.stringify({ ...request, prompt_cache_key: `mercbot-${name}-${digest}` });
 }
 
 /**
@@ -547,10 +624,14 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     await trace(traceDir, init, response).catch((error) => console.warn("Tracing a model request failed; the request carries on.", error));
     return response;
   }
-  const { recorder, calls, sharedStart, ...who } = store;
+  const { recorder, calls, sharedStart, fixedStart, ...who } = store;
+  // A call site's purpose names the calls on the work's own model (its client recorded as that work); a call on
+  // another path, or a warm-up, keeps its own.
+  const ownWork = who.work || "chat";
+  const purpose = (recorded.purpose === ownWork || !recorded.purpose) && who.purpose ? who.purpose : recorded.purpose || ownWork;
   const sent = typeof init?.body === "string" ? init.body : "";
-  // A call sending the shared start asks to be routed with the others that do (D-274).
-  const body = sharedStart ? withSharedStartKey(sent) : sent;
+  // A call sending the shared start, or a path's fixed start, asks to be routed with the others that do (D-274).
+  const body = sharedStart ? withStartKey(sent, "start") : fixedStart ? withStartKey(sent, fixedStart) : sent;
   if (body !== sent) init = { ...init, body };
   const asked = MOST_OUTPUT.exec(body);
   const asksForPictures = ASKS_FOR_PICTURES.test(body);
@@ -560,11 +641,16 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     botId: who.botId,
     workspaceId: who.workspaceId,
     task: who.task,
-    work: recorded.purpose || who.work,
+    work: purpose,
+    // Which AI path it's on (track()'s chat and turn): null for none.
+    chatId: who.chatId ?? null,
+    chatKind: who.chatKind ?? null,
+    appId: who.appId ?? null,
+    turnId: who.turnId ?? null,
     kind: recorded.kind,
     provider,
     // It sent the start every home's bots share (sendingSharedStart, D-274).
-    ...(sharedStart ? { sharedStart: true } : {}),
+    ...(sharedStart === "warms" ? { sharedStart: true } : {}),
     // The model the call asks its provider for, so a recorder can tell one model's calls from another's.
     model: modelOf(input, body),
     requestChars: body.length,

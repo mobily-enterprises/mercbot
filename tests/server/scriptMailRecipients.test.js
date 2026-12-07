@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createAppConnected } from "../../packages/bots/src/server/appConnected.js";
+import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { createScriptMail } from "../../packages/apps/src/server/scriptMail.js";
 import { accessOf } from "../support/appKey.mjs";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
@@ -63,7 +65,8 @@ test("a Gmail draft a pressed button saves carries only the headers the interfac
     connectors: { apps: () => [] }
   };
   const approvals = { decide: async () => "allow" };
-  const connected = createAppConnected({ integrations, profiles: { findById: async () => ({}) }, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps: null, approvals });
+  const connected = createAppConnected({ integrations, profiles: { findById: async () => ({}) }, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps: null, approvals,
+    meter: createMeter({ recorder: FREE_RECORDER }) });
   const call = { context: { actor: { id: "7" } } };
   // The run's connected calls as scriptConnected.js makes a pressed button's: the person's, through the bots' tools.
   const connectedApps = { forRun: () => (_name, [app, action, input, account]) => connected.run(call, { app, action, input, account }, "button") };

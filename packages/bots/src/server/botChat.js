@@ -4,7 +4,7 @@ import { withMentions } from "./mentions.js";
 import { mayAnswerCard } from "./botCards.js";
 import { BotsError } from "./botsError.js";
 import { messageBody, toMessage } from "./botRows.js";
-import { answerAsBot } from "./botWriting.js";
+import { answerAsBot, reactionTo } from "./botWriting.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { addressedBots } from "./addressedBots.js";
 import { isDirect } from "./records/chatRepository.js";
@@ -22,8 +22,8 @@ const isMessageId = (value) => typeof value === "string" && /^[1-9]\d{0,17}$/u.t
 const FIND_LIMIT = 200;
 
 /**
- * A person's side of a chat (D-112): its messages listed and found, a message sent, the bots' replies asked for, the
- * status line, reactions, voice calls, and one answer a bot writes for another feature. The routes have opened the
+ * A person's side of a chat (D-112): its messages listed and found, a message sent, the bots' replies asked for,
+ * reactions, voice calls, and one answer a bot writes for another feature. The routes have opened the
  * chat for the caller (a private chat they aren't in is a 404) and refused writes to an archived one. Every method
  * takes the call's options: the person and the home are its context. Listing, finding, sending and asking for the
  * reply also take `known`, the chat's row as the route's guard read it for this request, and start from it.
@@ -35,13 +35,12 @@ const FIND_LIMIT = 200;
  * @param {import("./types.js").BotReplies} dependencies.replies
  * @param {import("./chatSeats.js").ChatSeats} dependencies.seats
  * @param {{ get: (chatId: string, options: object) => Promise<{ chat: object }> }} dependencies.chats chatMembers, for the chat's row
- * @param {(bot: object, userMessage: object) => Promise<{ status: string, emoji: string | null }>} dependencies.activity
  * @param {{ beforeMessage: (chat: object, name: string, txOptions: object) => Promise<object[]>, afterMessage: (chat: object, txOptions: object) => Promise<object> }} dependencies.onboarding the
  *   welcome chat's steps (B), told of a message in a chat with an onboarding step, before and after it is written
  * @param {{ noticedLater: (homeId: string, chatId: string) => void }} dependencies.roomsMemory the bots' rooms memory (D-113), told
  *   of a message in a public chat
  */
-export function createBotChat({ records, model, integrations, goals, replies, seats, chats, activity, onboarding, roomsMemory }) {
+export function createBotChat({ records, model, integrations, goals, replies, seats, chats, onboarding, roomsMemory }) {
   const { messages: history } = records;
   // Blocking people in the home (D-227, personBlocks.js).
   const blocking = createPersonBlocks({ records });
@@ -199,13 +198,17 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     if (resent) return { messages: [toMessage(sent)], chat: await chatOf(chat.id, options) };
     // The person writing again resumes a goal its bot paused to wait for them (D-48), for the bots it's for.
     const present = { people: joining ? [...people, { user_id: me, name: body.authorName }] : people, bots: chatBots };
-    await goals.resume(addressedBots(sent, present).map((bot) => bot.chat_bot_id));
+    const addressed = addressedBots(sent, present);
+    await goals.resume(addressed.map((bot) => bot.chat_bot_id));
+    // The first bot it's for reacts to it as it's kept, from its words, with no AI call (D-155, amended 7 Dec 2026).
+    const emoji = addressed.length ? reactionTo(sent.body) : null;
+    const shown = emoji ? await history.setReaction(sent.id, `bot:${addressed[0].bot_id}`, emoji, options) : sent;
     // Someone who joined by writing is one of its people now: everyone in it hears, the writer too.
     if (joining) await seats.tell(chat.id, { type: "chat", change: "members" }, options);
     await seats.tell(chat.id, { type: "messages" }, options);
     // What's said in a public chat is for its bots' memories (D-113).
     if (chat.kind === "public") roomsMemory.noticedLater(String(chat.workspace_id), chat.id);
-    return { messages: [...changed, sent], chat: await chatOf(chat.id, options) };
+    return { messages: [...changed, shown], chat: await chatOf(chat.id, options) };
   }
 
   /**
@@ -275,29 +278,6 @@ export function createBotChat({ records, model, integrations, goals, replies, se
   }
 
   /**
-   * A few words for the status line, and the reaction of the first bot the message is for (R3). A message no bot of the
-   * chat is for has neither. It's an AI call, so only the message's own author asks it (the page asks right after they
-   * send it): anyone else, a reader of a public room too, is refused, as is a bot's message.
-   */
-  async function describeWork(chatId, messageId, options) {
-    const me = signedInId(options);
-    const message = isMessageId(String(messageId)) ? await history.messageIn(String(chatId), String(messageId), options) : null;
-    if (!message) throw new BotsError(404, "Message not found.", { code: "bots_message_not_found" });
-    if (!me || message.role !== "user" || String(message.author_user_id) !== me) {
-      throw new BotsError(403, "Only the person who wrote a message can ask what the bots are doing with it.", { code: "bots_activity_not_yours" });
-    }
-    const [people, bots] = await Promise.all([records.chats.people(String(chatId), options), records.chats.bots(String(chatId), options)]);
-    const present = { people, bots };
-    const [first] = addressedBots(message, present);
-    if (!first) return { status: "", messages: [] };
-    const bot = await records.bots.get(String(first.bot_id), options);
-    const result = await activity(bot, toMessage(message));
-    const messages = result.emoji ? [await history.setReaction(message.id, `bot:${bot.id}`, result.emoji, options)] : [];
-    if (messages.length) await seats.tell(String(chatId), { type: "messages" }, options);
-    return { status: result.status, messages };
-  }
-
-  /**
    * One answer a bot writes in its own voice to `question`, kept nowhere, for a feature that shows it somewhere else
    * (`purpose` says what it is, in the log). Refused (meter.js refuseWork), it's the refusal (D-73); any other failure
    * answers "", and a model call's failure is logged in one line.
@@ -340,7 +320,6 @@ export function createBotChat({ records, model, integrations, goals, replies, se
     reply,
     skillsFor,
     recordVoiceCall,
-    describeWork,
     answerOnce,
     react
   });

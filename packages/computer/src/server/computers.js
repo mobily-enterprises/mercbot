@@ -43,8 +43,9 @@ const DRIVER = /^control-(\d+)-[0-9a-f]+$/u;
 const SCREENSHOT_NAME = /^\d+-[0-9a-f]{16}\.jpg$/u;
 
 // What a forwarded operation carries of whom its work is for (meter.currentMeter): all of it, the recurring task and kind
-// of work included (D-269).
-const WHO_FIELDS = Object.freeze(["userId", "botId", "workspaceId", "task", "work"]);
+// of work included (D-269), and its chat and the person's message whose turn it is, so a browser step's calls there
+// are recorded in that turn (D-73, amended 7 Dec 2026).
+const WHO_FIELDS = Object.freeze(["userId", "botId", "workspaceId", "task", "work", "chatId", "chatKind", "appId", "turnId"]);
 
 /** Whom a forwarded operation's work is for, as the asking server's meter said, or null for no one's work. */
 function forwardedWho(sent) {

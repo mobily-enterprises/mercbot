@@ -142,7 +142,6 @@ export const chatsApi = {
   // return the reply already made instead of a second one; `afterCard` says it follows the person answering a card.
   reply: (chatId, afterMessageId = null, { afterCard = false } = {}) =>
     retrying(() => post(chat(chatId, "/reply"), { ...where(), afterMessageId, afterCard })),
-  activity: (chatId, messageId) => post(chat(chatId, `/messages/${messageId}/activity`)),
   // Stop on the working line (D-172): the person's bots' work in the chat ends → { stopped }, how many runs it reached.
   stopWork: (chatId) => post(chat(chatId, "/stop")),
   react: (chatId, messageId, emoji) => request(chat(chatId, `/messages/${messageId}/reaction`), { method: "PUT", body: { emoji } }),

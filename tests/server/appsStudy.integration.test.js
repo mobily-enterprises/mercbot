@@ -66,7 +66,8 @@ const lessonFor = (title) => [
 function studyModel(prompts) {
   return new MockLanguageModelV4({
     doGenerate: async ({ prompt }) => {
-      const system = String(prompt[0].content);
+      // The task comes in the session's first message, after the fixed rules every home's batches share (D-274).
+      const system = `${String(prompt[0].content)}\n${JSON.stringify(prompt[1] ?? "")}`;
       const item = JSON.stringify(prompt.at(-1));
       prompts.push({ system, item });
       let text;

@@ -25,6 +25,8 @@ const draftOf = (tag, extra = {}) => ({
   skills: [{ name: "Setup interview", description: "What to ask a new person first.", instructions: "1. Ask which plants they have." }],
   ...extra
 });
+/** A drafting call's first message without the tags taken, which end it (D-274: the system text is every home's). */
+const withoutTags = (text) => text.replace(/\n\nTags already taken, which the new template's tag may not be: [^\n]*\.$/u, "");
 /** A tag no other test's template has: a letter, then letters and digits. */
 const freshTag = (letter = "g") => `${letter}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -108,9 +110,10 @@ test("a new template is drafted in one call, metered to the person and home like
   assert.equal(writes.length, 1, "one call");
   const [{ system, messages }] = writes;
   assert.ok(system.startsWith("You write bot templates for Mercbot."));
-  assert.match(system, /Not one of: [^\n]*\bmeals\b/u, "the library's tags are taken");
   assert.match(system, /"tag":"blog"/u, "Mercbot's blog-article-desk is the example");
-  assert.deepEqual(messages, [{ role: "user", content: "Write a template for bots that will: keep our garden watered" }]);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].content, /^Write a template for bots that will: keep our garden watered\n\nTags already taken, which the new template's tag may not be: [^\n]*\bmeals\b[^\n]*\.$/u,
+    "the library's tags are taken, in the first message");
   assert.deepEqual(tracked, [{ work: "chat" }], "the chat kind of work, for the request's person and home");
   assert.equal(await count("home_templates", { workspace_id: homeId }), before, "nothing is kept");
   await assert.rejects(bots.draftTemplate({ purpose: "new", describe: "  " }, as(pat)), { statusCode: 400, code: "bots_template_draft_describe_missing" });
@@ -137,7 +140,7 @@ test("a bot's draft reads its template, the person's own newest summary and its 
   });
 
   await bots.draftTemplate({ purpose: "from-bot", botId: String(kitchen.id) }, as(pat));
-  const asked = writes.at(-1).messages[0].content;
+  const asked = withoutTags(writes.at(-1).messages[0].content);
   assert.match(asked, /^Write a template from this bot, Kitchen, for every bot that does the same job\.\nIts template now: \{"tag":"meals",/u);
   assert.match(asked, /\nHow it has been used: Pat plans vegetarian dinners for four\.\n/u, "the newest summary of Pat's own chat");
   assert.match(asked, /\nIts routines: Weekly plan \(Sundays at 5pm\)$/u);
@@ -145,7 +148,7 @@ test("a bot's draft reads its template, the person's own newest summary and its 
   assert.deepEqual(tracked.at(-1), { botId: String(kitchen.id), work: "chat" }, "metered to the bot too");
 
   await bots.draftTemplate({ purpose: "from-bot", botId: String(kitchen.id), foldAdditions: true }, as(pat));
-  assert.match(writes.at(-1).messages[0].content, /\nIts additions, to fold into the template: We're vegetarian\.$/u);
+  assert.match(withoutTags(writes.at(-1).messages[0].content), /\nIts additions, to fold into the template: We're vegetarian\.$/u);
   assert.equal((await knex("bots").where({ id: kitchen.id }).first()).additions, "We're vegetarian.", "drafting keeps nothing");
 });
 
@@ -155,11 +158,12 @@ test("a change sends the whole draft and the request; a template being edited ke
   const own = await homeTemplate();
   await bots.draftTemplate({ purpose: "change", draft: { ...draftOf(tag), slug: "ignored" }, request: "Also water on Fridays." }, as(pat));
   const { system, messages } = writes.at(-1);
-  assert.equal(messages[0].content, `Here is a template: ${JSON.stringify(draftOf(tag))}\nChange it as asked, keeping everything else exactly as it is, and answer with the whole template:\nAlso water on Fridays.`);
-  const taken = (text) => /Not one of: ([^\n]*)\.\n/u.exec(text)[1].split(", ");
-  assert.ok(taken(system).includes(own.tag), "a new template can't take a home template's tag");
+  assert.equal(withoutTags(messages[0].content), `Here is a template: ${JSON.stringify(draftOf(tag))}\nChange it as asked, keeping everything else exactly as it is, and answer with the whole template:\nAlso water on Fridays.`);
+  const taken = (text) => /\n\nTags already taken, which the new template's tag may not be: ([^\n]*)\.$/u.exec(text)[1].split(", ");
+  assert.ok(taken(messages[0].content).includes(own.tag), "a new template can't take a home template's tag");
+  assert.ok(!system.includes(own.tag), "nor is any home's tag in the system text");
   await bots.draftTemplate({ purpose: "change", templateId: String(own.id), draft: draftOf(own.tag), request: "Shorter." }, as(pat, { manages: true }));
-  assert.ok(!taken(writes.at(-1).system).includes(own.tag), "the template being edited keeps its own");
+  assert.ok(!taken(writes.at(-1).messages[0].content).includes(own.tag), "the template being edited keeps its own");
   await assert.rejects(bots.draftTemplate({ purpose: "change", templateId: String(own.id), draft: draftOf(own.tag), request: "Shorter." }, as(pat)), {
     statusCode: 403, code: "bots_template_manage_forbidden"
   });
@@ -173,7 +177,7 @@ test("an answer that isn't a whole template is asked for once more with its prob
   const answer = await bots.draftTemplate({ purpose: "new", describe: "keep our garden watered" }, as(pat));
   assert.equal(answer.draft.tag, tag);
   assert.equal(writes.length, 2, "asked once more");
-  assert.deepEqual(writes[1].messages.slice(0, 2), [
+  assert.deepEqual(writes[1].messages.slice(0, 2).map((message) => ({ ...message, content: withoutTags(message.content) })), [
     { role: "user", content: "Write a template for bots that will: keep our garden watered" },
     { role: "assistant", content: "Sure! Here's a template for you." }
   ]);

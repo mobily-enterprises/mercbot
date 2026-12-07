@@ -23,7 +23,7 @@ function actions() {
   const made = useChatActions({
     currentChat: chat,
     store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: () => {}, removeMessage: () => {} },
-    work: { playMood: () => {}, requestReply: async () => { answered.replies += 1; }, describeWork: () => {} },
+    work: { playMood: () => {}, requestReply: async () => { answered.replies += 1; } },
     reportFailure: (text, error) => { throw error || new Error(text); },
     notify: () => {},
     openAddBots: (screen) => opened.push(screen),

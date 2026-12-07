@@ -1,6 +1,7 @@
 import { BotsError, archivedBotRefusal } from "./botsError.js";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { RunTakenOver, givenUpError, jobCheckpoint, routineCheckpoint } from "./runLease.js";
+import { meteredAs } from "./botPicks.js";
 
 /**
  * A bot's background runs (D-35, D-59): a scheduled routine's run and a task Apps queued, each an ordinary reply
@@ -46,8 +47,9 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
     const { seat, call } = found;
     const task = { kind: "routine", id: String(routine.id) };
     const ran = () => records.work.changeRoutine(routine.id, { lastRunAt: new Date().toISOString() }, call);
+    // In its chat, for no person's message: the schedule started it (D-73).
     await meter.track(
-      { userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id, task, work: "background", ...runOf(task, seat, routine.runAttempts, ran) },
+      { ...meteredAs(seat, { purpose: "routine" }), task, work: "background", ...runOf(task, seat, routine.runAttempts, ran) },
       () => runRoutineFor(seat, routine, call, signal)
     );
   }
@@ -222,10 +224,9 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
     const work = job.kind === "watch" || job.kind === "shell" ? "background" : "chat";
     // A watch's run is a recurring task's (D-132), counted as a routine's is, and one of the watch's runs in the hour.
     const task = job.kind === "watch" ? { kind: "watch", id: String(job.watchId) } : null;
+    // In its chat, for no person's message (D-73): a watch's run, a finished command's report, or a button's hand-off.
     const who = {
-      userId: seat.user_id,
-      botId: seat.id,
-      workspaceId: seat.workspace_id,
+      ...meteredAs(seat, { purpose: TASK_PURPOSES[job.kind] ?? "app_task" }),
       work,
       ...(task ? { task, ...runOf(task, seat, job.attempts, async () => watches?.ran(task.id, asRunner)) } : {})
     };
@@ -292,6 +293,9 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
     runAppTask
   });
 }
+
+// What a task Apps queued is for (usage_events.purpose): a watch's run, a finished command's report, a button's hand-off.
+const TASK_PURPOSES = Object.freeze({ watch: "watch_run", shell: "command_done", task: "app_task" });
 
 function routinePrompt(routine) {
   return [

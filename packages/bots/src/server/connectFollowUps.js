@@ -6,6 +6,7 @@ import { toMessage } from "./botRows.js";
 import { CONNECT_WAITS } from "./cardTools.js";
 import { RUN_LEASE, followUpCheckpoint, handOverRuns, keepLease, tellHandedOver } from "./runLease.js";
 import { signedInId } from "./records/recordRows.js";
+import { meteredAs } from "./botPicks.js";
 
 /** What a stopping server says once it has handed its connect follow-ups over, and every server's sweeper listens to. */
 const FOLLOW_UPS_HANDED_OVER = "connect-follow-ups";
@@ -184,7 +185,8 @@ export function createConnectFollowUps({
     const input = { ...card.body.page, connected: { app: card.body.app, task: card.body.task } };
     const job = Promise.resolve()
       .then(() => meter.track(
-        { userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id },
+        // A sign-in finishing started it, not a message: in the chat, in no message's turn (D-73).
+        meteredAs(seat, { purpose: "connect_follow_up" }),
         () => runReply(seat, input, call, checkpoint)
       ))
       .catch((error) => console.warn(`Connect follow-up ${run.id} failed: ${error?.message || error}`))

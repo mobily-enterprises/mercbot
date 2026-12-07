@@ -391,8 +391,7 @@ of them and the cross-skill rules. The person's own skills (`user_skills`, their
 bot) are read only by them, and by a bot only in a Private chat whose one person they are (`personalRule`).
 `read_skill` opens either kind by name (Mercbot's, then the person's, read alone by name: `integrations.skillNamed`,
 then the template's), and notes it read in the reply (`skillsRead`); a skill read in an earlier
-reply stays whole in the history that later replies read, where other long results are cut to 6,000 characters
-(`botAgent.js` `clippedButSkills`, D-190). The Builder's `app_create` and `app_save_draft` refuse until "Building
+reply stays whole in the history that later replies read, as every result does (D-190, amended by D-275). The Builder's `app_create` and `app_save_draft` refuse until "Building
 apps" was read in the same reply (`builderTools.js` `GUIDE_FIRST`). `save_skill` and `delete_skill` change the
 person's own (found by name the same way), only with their agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>&q=<typed>&limit=<n>`
 lists up to `limit` (at most and by default 5) of what the "/" picker offers in that chat that the typed text finds (one

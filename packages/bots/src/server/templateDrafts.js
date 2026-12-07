@@ -1,4 +1,5 @@
 import { generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { managesHome } from "@local/account/manages-home";
 import { BotsError, botNotFound } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
@@ -39,16 +40,16 @@ export const TEMPLATE_WRITER = "You write bot templates for Mercbot.";
 const ASKS_FIRST = /\b(?:ask before anything leaves this chat|nothing leaves this chat without (?:the person's|a) yes)\b/iu;
 
 /**
- * The drafting call's system prompt: the same for every call in a home while its tags stay the same, so the provider
- * caches it between calls.
- * @param {Iterable<string>} taken the tags a new template may not take, the library's and the home's
+ * The drafting call's system prompt: the same for every call in every home (D-274), so the provider caches it between
+ * calls and routes them together under a key of their own. The tags a new template may not take are the home's, so they
+ * are in the first user message (withTakenTags).
  */
-export function draftSystem(taken) {
+export function draftSystem() {
   return [
     `${TEMPLATE_WRITER} A template is the job a bot does: every bot that uses it follows it, and each bot may add its own ` +
       "additions after it. Answer with one JSON object and nothing else, with exactly these fields:",
     "- \"tag\": one lowercase word naming the job, 2 to 10 letters or digits, starting with a letter (like meals, capt, " +
-      `travel). Not one of: ${[...taken].sort().join(", ")}.`,
+      "travel). Not one of the tags already taken, which the first message lists.",
     "- \"description\": one line of at most 120 characters: what a bot with this template does.",
     "- \"greeting\": the bot's first message to a new person, at most 600 characters, containing {firstName}: who it is and " +
       "what it does in a sentence or two, then two or three quoted examples of what to say to it. It asks nothing.",
@@ -75,6 +76,15 @@ export function draftSystem(taken) {
     asJson(LIBRARY.get(EXAMPLE))
   ].join("\n");
 }
+
+/**
+ * A drafting call's first user message: what to write, then the tags a new template may not take, the library's and the
+ * home's.
+ * @param {string} user
+ * @param {Iterable<string>} taken
+ */
+export const withTakenTags = (user, taken) =>
+  `${user}\n\nTags already taken, which the new template's tag may not be: ${[...taken].sort().join(", ")}.`;
 
 /** The user message for a new template, from what bots with it will do. @param {string} describe */
 export const newDraftPrompt = (describe) => `Write a template for bots that will: ${describe}`;
@@ -297,7 +307,7 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
 
   /** The model's draft, asked again once with its problems. */
   async function written(system, user, taken, rules) {
-    const asked = [{ role: "user", content: user }];
+    const asked = [{ role: "user", content: withTakenTags(user, taken) }];
     const first = await write(system, asked);
     const read = readDraft(first, taken, rules);
     if (!read.problems.length) return read;
@@ -317,8 +327,9 @@ export function createTemplateDrafts({ records, meter, summaryOf, write }) {
     const purpose = PURPOSES[String(input.purpose || "")];
     if (!purpose) throw new BotsError(400, "Say whether this is a new template, one from a bot or a change.", { code: "bots_template_draft_purpose" });
     const { user, taken, botId, rules = {} } = await purpose(input, options);
-    // Someone is waiting on it, so it's the chat kind of work, as a reply is (D-59).
-    const { draft, problems } = await meter.track({ ...(botId ? { botId } : {}), work: "chat" }, () => written(draftSystem(taken), user, taken, rules));
+    // Someone is waiting on it, so it's the chat kind of work, as a reply is (D-59); its system text is every home's.
+    const { draft, problems } = await meter.track({ ...(botId ? { botId } : {}), work: "chat" }, () =>
+      sendingFixedStart("template-draft", () => written(draftSystem(), user, taken, rules)));
     return { draft, problems };
   }
 

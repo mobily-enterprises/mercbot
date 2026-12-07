@@ -18,8 +18,42 @@ export async function presentIn({ chats, turns }, chatId, joinIn, call) {
 /** The messages after a message id; every one when there is none yet (0: nothing read or answered). */
 export const newerThan = (id) => (Number(id) > 0 ? { afterId: String(id) } : {});
 
-/** Who pays for a seat's turn (R8): the person it works for, in its home. */
-export const meteredAs = (seat) => ({ userId: seat.user_id, botId: seat.id, workspaceId: seat.workspace_id });
+/**
+ * The chat a call is for, as the meter records it (D-73, amended 7 Dec 2026): its id, its kind ("app" for an app's
+ * chat, the Builder's for the app or a person's inside it; "direct" for a person's one-to-one chat with a bot; "room"
+ * otherwise) and, for an app's chat, its app.
+ * @param {{ id: string | number, app_id?: string | null, bot_app_id?: string | null, direct_bot_id?: string | null }} chat
+ */
+export function chatPlace(chat) {
+  const appId = chat.app_id ?? chat.bot_app_id ?? null;
+  const chatKind = appId != null ? "app" : chat.direct_bot_id != null ? "direct" : "room";
+  return { chatId: String(chat.id), chatKind, appId: appId == null ? null : String(appId) };
+}
+
+// What a person's reply is for (usage_events.purpose), by its kind of chat.
+const REPLY_PURPOSES = Object.freeze({ direct: "reply", room: "room_reply", app: "app_chat" });
+
+/** The person's message a turn answers as the meter names it (turnId), or null for none (0). */
+export const turnOf = (asked) => (Number(asked) > 0 ? String(Number(asked)) : null);
+
+/**
+ * Who pays for a seat's turn (R8): the person it works for, in its home; its chat, and the person's message whose turn
+ * it is (`asked`, 0 for none), which every call the turn makes carries (D-73). `purpose` names what it is for, a
+ * person's reply by its kind of chat unless given.
+ * @param {object} seat
+ * @param {{ asked?: number | string | null, purpose?: string }} [turn]
+ */
+export function meteredAs(seat, { asked = 0, purpose } = {}) {
+  const place = chatPlace({ ...seat.chat, id: seat.chat_id });
+  return {
+    userId: seat.user_id,
+    botId: seat.id,
+    workspaceId: seat.workspace_id,
+    ...place,
+    turnId: turnOf(asked),
+    purpose: purpose ?? REPLY_PURPOSES[place.chatKind]
+  };
+}
 
 /**
  * The bot's own question card in its chat (ask_with_options) still waiting for its person's pick, or null. While one is
@@ -60,6 +94,6 @@ export function createPickAnswers({ records, seats, chatHistory, goals, meter, h
     await goals.resume(fresh.chat_bot_id);
     const present = await presentIn(records, seat.chat_id, seat.chat?.bots_join_in, call);
     const turn = { ...input, connected: null, waiting: "", holdEnding: "", afterCard: true, asked: Number(latest?.id) || 0 };
-    await meter.track(meteredAs(fresh), () => handover.runReply(fresh, turn, seats.readerOf(fresh), null, present));
+    await meter.track(meteredAs(fresh, { asked: turn.asked }), () => handover.runReply(fresh, turn, seats.readerOf(fresh), null, present));
   };
 }

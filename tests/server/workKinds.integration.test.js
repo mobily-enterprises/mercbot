@@ -5,6 +5,7 @@ import { createBotsService } from "../../packages/bots/src/server/botsService.js
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { claimedWork, memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testBot } from "./testHome.js";
 
@@ -66,4 +67,49 @@ test("chats, the Builder and background work each run as their own kind", async 
   assert.equal(await ranAs(() => bots.runAppTask(job("shell"))), "background");
   assert.equal(await ranAs(() => bots.runAppTask(job("task"))), "chat", "someone just pressed the button");
   assert.equal(currentWork(), "chat", "nothing leaks out");
+});
+
+// D-59 (amended 7 Dec 2026): only the Builder's own one-to-one chat, where it makes apps, runs as "build"; its turns in a
+// room, in an app's chat inside the app (D-147) and in the welcome chat (its onboarding still under way) are chat work,
+// on the chat route every bot's turns take, so they share the start (D-274).
+test("the Builder builds only in its own one-to-one chat; in a room, an app's chat and the welcome chat it runs as chat", async (context) => {
+  const knex = await connectTestDatabase();
+  const userId = (await knex("users").first())?.id;
+  const builder = await testBot(knex, userId, { name: `Builder ${Date.now().toString(36)}` });
+  const homeId = builder.workspace_id;
+  const room = await seedChat(knex, { homeId, kind: "public", title: "Plans", people: [userId], bots: [builder.id] });
+  const appChat = await seedChat(knex, { homeId, kind: "private", people: [userId], bots: [builder.id], madeBy: userId });
+  await knex("conversations").where({ id: appChat.id }).update({ bot_app_id: "app-42", title: "Deals" });
+  const cleanup = cleanupStack(context);
+  cleanup.after(async () => {
+    await knex("conversations").whereIn("id", [room.id, appChat.id]).del();
+    await knex("bots").where({ id: builder.id }).del();
+    await knex.destroy();
+  });
+  const seen = [];
+  const parts = await startBotParts(knex, cleanup);
+  const as = memberOptions({ userId, homeId });
+  const bots = createBotsService(serviceDoubles({
+    knex,
+    ...parts,
+    approvals: { decide: async () => "allow" },
+    apps: { apps: { builder: async () => ({ id: String(builder.id) }), queueTask: async () => {} }, appBots: { forTurn: async () => null } },
+    reply: async () => {
+      seen.push(currentWork());
+      return { text: "Done.", transcript: [{ role: "assistant", content: "Done." }] };
+    }
+  }));
+  const ranIn = async (chatId) => {
+    seen.length = 0;
+    const sent = await bots.chat.sendMessage(chatId, { text: "Hello", clientId: `b-${Date.now()}-${chatId}` }, as);
+    await bots.chat.reply(chatId, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
+    await bots.drain(10000);
+    return seen[0];
+  };
+
+  assert.equal(await ranIn(builder.conversation_id), "build", "its own chat, where it makes apps");
+  assert.equal(await ranIn(room.id), "chat", "a room");
+  assert.equal(await ranIn(appChat.id), "chat", "an app's chat inside the app");
+  await knex("conversations").where({ id: builder.conversation_id }).update({ onboarding_step: "about" });
+  assert.equal(await ranIn(builder.conversation_id), "chat", "the welcome chat, its onboarding under way");
 });

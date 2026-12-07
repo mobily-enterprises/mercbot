@@ -33,14 +33,14 @@ const stopLabel = computed(() => {
         </span>
       </span>
       <MercbotAvatar v-else-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
-      <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}</span>
+      <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}<span class="mb-status__glint" :data-words="status" aria-hidden="true" /></span>
       <span v-if="rolling" class="mb-status__roll" aria-hidden="true">
         <span
           v-for="(thought, at) in words"
           :key="thought"
           class="mb-status__word"
           :class="{ 'mb-status__word--shown': thought === word, 'mb-status__word--gone': at === (index + words.length - 1) % words.length }"
-        >{{ thought }}</span>
+        >{{ thought }}<span class="mb-status__glint" :data-words="thought" /></span>
       </span>
     </span>
     <MercbotPill v-if="stoppable" class="mb-status__stop" :aria-label="stopLabel" @click="emit('stop')">Stop</MercbotPill>
@@ -78,25 +78,47 @@ const stopLabel = computed(() => {
 
 .mb-status__text,
 .mb-status__word {
+  position: relative;
   font-size: 14px;
   line-height: 22px;
-  background: linear-gradient(
-    90deg,
-    rgb(var(--v-theme-on-surface-variant)) 0%,
-    rgb(var(--v-theme-on-surface-variant)) 35%,
-    rgb(var(--v-theme-on-surface)) 50%,
-    rgb(var(--v-theme-on-surface-variant)) 65%,
-    rgb(var(--v-theme-on-surface-variant)) 100%
-  );
-  background-size: 300% 100%;
-  background-clip: text;
-  color: transparent;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* The shimmer: a band 0.9 of the words' width, on-surface at its middle and on-surface-variant at its edges, sweeps across
+   them from half their width before them to half their width past them every 1.8 s. It is a brighter copy of the words
+   seen through a soft window, the window and the copy moved against each other by transform alone, so the words stand
+   still and nothing is restyled or repainted while it sweeps (2026-12-06). */
+.mb-status__glint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 5%, rgb(var(--v-theme-on-surface)) 50%, transparent 95%);
   animation: mb-shimmer 1.8s linear infinite;
+  will-change: transform;
+}
+
+.mb-status__glint::before {
+  content: attr(data-words);
+  position: absolute;
+  inset: 0;
+  color: rgb(var(--v-theme-on-surface));
+  white-space: nowrap;
+  animation: mb-shimmer-words 1.8s linear infinite;
+}
+
+.mb-status__text .mb-status__glint::before {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @keyframes mb-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0 0; }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes mb-shimmer-words {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
 }
 
 /* The thinking words, each in the same place: the shown one rolls up into view as the one before rolls away. */
@@ -127,9 +149,11 @@ const stopLabel = computed(() => {
     transition: none;
   }
 
+  .mb-status__glint {
+    display: none;
+  }
+
   .mb-status__text {
-    animation: none;
-    background: none;
     color: rgb(var(--v-theme-on-surface));
   }
 }

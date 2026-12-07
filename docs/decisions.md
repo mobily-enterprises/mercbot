@@ -530,6 +530,12 @@ app the Builder makes, "external app" a connected outside service).
 *Amended by D-112 (2026-11-22): a summary is by chat, one for a chat several bots share, and the Builder's
 conversation for an app is a Public chat of its own (`conversations.app_id`).*
 
+*Amended by D-48 (2026-10-30): the sizes below became JSKIT's, for a 1-million-token window: a summary past 450,000
+tokens, up to 200 turns within 125,000 kept word for word, a reply summarising first past 550,000 and its last-resort
+cut at 600,000. Amended by D-275 (2026-12-07): the owner's sizes, a summary past 80,000, at most 64 turns within
+40,000 kept word for word, a reply summarising first past 100,000 and the cut at 120,000; and earlier results are no
+longer cut.*
+
 Real compaction, done properly, in the background. A reply reads the conversation's latest summary
 and everything after it word for word, instead of only the last 60 model messages. When the part
 since the summary grows too long, one server summarises all but the latest turns in the
@@ -612,7 +618,30 @@ fruit-like special shape, and every expression that moved the body or closed the
   glancing side to side; concentrating: looking down), happy ^ ^ eyes with rosy cheeks, and a
   sleeping computer's dimmed cloud with a "z". *Since D-228 the cloud moves while its bot thinks or works on a reply:
   it plays tricks (a backflip, a spin, a bounce, a wobble, a twirl, a hop), none with `still` or reduced motion. Since
-  D-229 a mark too small for a bot's own face is a tiny cloud with big manga eyes.*
+  D-229 a mark too small for a bot's own face is a tiny cloud with big manga eyes.* *Amended 2026-12-06 (the owner: a
+  Mercbot tab used about 10% of a laptop's CPU while idle, from the irises' six endless animations): every motion stays
+  and looks the same, but is **compositor-only**: a face that moves is a stack of layers (the cloud; per eye its white,
+  its iris clipped once to the white, and what lies over it; the happy face; the Builder's brow and hat; the "z"), and
+  each moving part (an iris, a twinkling sparkle, the "z", the whole face's tricks) is a layer of its own moved by
+  `transform` or `opacity` alone, in percent of the face. Nothing animates SVG geometry, filters, shadows, colours or
+  sizes; a still face stays one drawing. The face's box is **paint contained** (`contain: strict`, whole pixels larger
+  than the face so nothing of it is cut). **Nothing runs between glances:** measured, current Chrome already moved the
+  old irises off the main thread, and the CPU went on the frames it draws while any animation runs, the long holds
+  between glances included; so an idle face's glances and the Builder's pondering are no longer endless animations but
+  one transition per glance, started by the face on its own rhythm, timed and eased as the keyframes were (each glance
+  4% of 11 to 17 seconds, the pondering turn 12% of 8). Motion is **paused while the tab is hidden** (no glances, and
+  the page's root takes `mb-motion-paused`, `src/styles/mercbot.css`), and none plays with `still` or reduced motion, as
+  before. The chat's other indicators follow the same rule (D-228). What still costs is the frames drawn while an iris
+  moves: about 28% of each idle face's rhythm, 24% of the Builder's. So **faces rest when nobody is there** (the owner,
+  the same day): a minute after the last input in the tab (pointer, key, touch, scroll, focus) an idle face's eyes glide
+  to the centre (the Builder's up to one side, as its still face holds them) and an asleep face's "z" holds still, with
+  nothing moving; the next input sets them glancing again from where their rhythm is. A bot doing something (thinking,
+  working, asking for attention) keeps its motion. Glances fall on whole milliseconds, so a clock standing on one never
+  waits a fraction of one. Proved by `tests/client/avatarGlances.vitest.js` (the glances' places, timings and pauses, and
+  the rest's minute, on a clock the test moves) and `tests/e2e/idle-cpu.spec.ts`: no endless animation on an idle face;
+  over five rested seconds, after the minute passes on the page's clock, Chrome counts 0 style recalculations and 0
+  layouts, 0.03 s of main-thread work and 0.03 to 0.05 s of renderer CPU (27, 0, 0.094 s and 0.37 s before); a mouse
+  move sets every face glancing again; nothing restyles or lays out while the tab is hidden.*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -703,6 +732,9 @@ A feature designed here (D-18). Bots get a real command line, safely.
 
 ## D-48 — One agent loop, built properly (2026-10-30)
 
+*Amended by D-275 (2026-12-07): the history's sizes are the owner's, no longer the 1M window's: summarise past 80k
+tokens, keep at most 64 turns within 40k word for word, summarise first past 100k, cut at 120k.*
+
 The full account of the loop, every decision and the evaluations is in
 [docs/agent-loop.md](agent-loop.md); keep it current.
 
@@ -745,7 +777,7 @@ Findings so far (the evaluations in `scripts/agent-evals-ours.mjs`, results in `
 What changed: DeepSeek's own API is called in the Anthropic format (`MERCBOT_MODEL_PROVIDER=
 deepseek`); every loop step reasons adaptively, replacing D-47's rule; one-shot side calls don't
 reason, except the script writer, which builds; compaction is sized for the 1M window (summarise
-past 450k tokens, keep 125k word for word, history cut at 600k); a reply that stops at "I'll…"
+past 450k tokens, keep 125k word for word, history cut at 600k; *since D-275, 80k, 40k and 64 turns, 120k*); a reply that stops at "I'll…"
 carries on once from its own steps, for any bot with tools. *Since D-72 DeepSeek's own API is no
 longer one of Mercbot's providers.*
 
@@ -985,6 +1017,20 @@ DeepInfra too, since people expect to wait. Flex runs every routine.
 - **One place to change it:** `WORK` in `packages/account/src/server/providers/index.js` (D-72).
 - **Known limit then:** a routine or watch run still in progress when its server stops is lost until next time, as before,
   and these runs can now last longer. *D-77 lifts it.*
+- *Amended 2026-12-07 (D-274): each route's prompt-cache warm-up sends the start of the turns that run on it most: a
+  person's own turn on Together, a routine's run on Flex. The turns that run on a route with another kind's tools (an
+  app's button task on Together, a goal round on Flex) keep their tools; their tools are ordered so they share their
+  route's warm-up through the leader's tools and the command line, all but the turn's own tail (D-274, "Every server,
+  every route").*
+- *Amended 2026-12-07 (the owner; online-gap inventory #1): "The Builder's replies" meant its own app work, but the code
+  sent every chat turn the Builder took on `build` (DeepInfra Standard, which no warm-up keeps and no other bot
+  shares): its rooms, a person's chat with an app's bot inside the app (D-147), requests between bots, a button's
+  hand-off and the welcome chat with the main bot, which is the Builder until another is chosen. Now only a person's
+  turn in the Builder's own one-to-one chat, the welcome over (`onboarding_step` empty), runs as `build`
+  (`botReplies.js buildsApps`, the reply's `builds`, which `chatTurns.js` turns into the work and the `build` purpose);
+  every other turn of the Builder is chat work on the chat route like any bot's, so it sends the shared start (D-274).
+  Its routines and goal rounds stay background work. Proved by `workKinds.integration.test.js` (the Builder in its own
+  chat, a room, an app's chat and the welcome chat), seen failing first in the room.*
 
 ## D-60 — Background follow-ups read less, and the Builder's views start home-wide (2026-11-06)
 
@@ -1400,6 +1446,40 @@ call site gives (`untracked(caller, work)` in `meter.js`, which refuses work wit
 `unnamed`. The sites today are an app's button matching the person's approval rules (`bots.app-button-rules`), a
 copy's `bots.answerOnce` asked outside tracked work (`bots.answer-once`) and the template check's AI players
 (`tests.template-check-players`). Proved by `tests/server/meter.test.js`, seen failing first.*
+
+*Amended 2026-12-07 (the owner; online-gap inventory #8): an app's button matching the person's approval rules is
+tracked work now, for the home and the person who pressed, purpose `button_rules` (`appConnected.js`); it is no longer
+an untracked site, which leaves `bots.answer-once` and `tests.template-check-players`. Proved by
+`appConnected.test.js`, seen failing first.*
+
+*Amended 2026-12-07 (the bots' paths, with the chat-and-turn columns below): every bots call site names its chat, its
+kind and app, and the person's message whose turn it is where one caused it (`botPicks.js meteredAs`, `chatPlace`): a
+reply and everything inside it (its tool loop, checks, pictures, a browser step, forwarded to another server too,
+`computers.js`), a follow-up of a bot another bot mentioned (the person's message that began the round) and a reply
+carried on after its server stopped (its run's `answers`). Work no message caused names its chat and no turn: a goal
+round, a routine, a task from Apps, a discussion's turn, a connect follow-up, a held computer's warning, a request
+between bots (its row keeps no message), a summary and a hand-over note; the rooms memory and an app's AI batch name
+no chat. Each path's purpose: `reply`, `room_reply`, `app_chat` (a person's reply in a direct chat, a room and an
+app's chat), `build` (the Builder's own chat, D-59), `claims_check`, `joining_in`, `goal_round`, `routine`,
+`watch_run`, `command_done`, `app_task`, `bot_request`, `request_answer`, `discussion`, `connect_follow_up`,
+`hold_warning`, `summary`, `rooms_memory`, `handover_note`, `app_ai`, `button_rules`, and `script_writer` (a round of
+the Builder's script writing, `scriptWriter.js writeScriptRound`, in the Builder's turn and chat). Proved by
+`chatTurnUsage.integration.test.js` (one message's reply, its tool loop and a browser step in the same turn, chat and
+kind; a room's and an app's chat's kinds), `chatComputers.integration.test.js` (a forwarded operation's chat and turn)
+and `scriptWriterUsage.test.js` (a script round as `script_writer` in the turn), each seen failing first.*
+
+*Amended 2026-12-07 (the owner): usage_events couldn't tell AI paths apart: no chat, no kind of chat, no link to the
+person's message that caused a call, and every chat's call was `purpose = chat`. Each AI call's row now keeps its chat
+(`chat_id`), its kind (`chat_kind`: `direct`, a person's one-to-one chat with a bot; `room`; `app`, an app's own chat),
+the app for an app's chat (`app_id`) and its turn (`turn_id`: the id of the person's message that caused it, shared by
+every call that message causes: the reply, its tool loop, pictures, the computer's browser steps, any check before
+it), each null for none (`20270116120000_usage_events_chat_turn.cjs`: nullable columns, a catalog-only change, and two
+checks added NOT VALID, each step's lock a moment's, under a 5 s lock_timeout; rows before stay valid with none). A call
+site names them once in the meter's `track()`, and every call inside that work, nested work included, carries them,
+as the person, bot and home are carried; `track({ purpose })` names what calls on the work's own model are for, and a
+call on another path (browser steps, pictures, a warm-up) keeps its own. Purposes recorded before stay as they were.
+No index: nothing reads by chat or turn yet. Proved by `tests/server/usageChatTurn.integration.test.js`, seen failing
+first.*
 
 ## D-74 — Pages are HTML with their own scripts, sealed, and the home's (2026-11-11)
 
@@ -2571,6 +2651,11 @@ review's 3.2.2).
 gone, but its skills, its chat's summary, the corrected-twice offer and, for a template, its "<job> notes" document in
 the chat's folder (/files/chat); a changed template's line and greeting go to the direct chat with the bot of the person who changed it.*
 
+*Amended 2026-12-07 (the owner): "a charge of twice that", in the cost of a template draft below, is out of date.
+Prices are a hand-set list a copy keeps, and Mercbot keeps none (D-272); the owner picks numbers about 20% over cost
+(for example the fast AI at $0.36 / $0.0072 / $1.44 per million tokens in, cached and out), and the code never knows a
+markup. The table's figures, at twice the list prices, stay as they were estimated.*
+
 *Accepted by the owner on 20 November ("yes to all"). It supersedes D-43's copy of a template into a
 bot (the gallery itself, its curation, its preview before adding and its Tested badge stay), D-95's single
 instructions text (its rules for who changes them and for the card stay, for the additions), and the free bot label
@@ -2764,7 +2849,8 @@ fixtures and reports their sizes: the system prompt 7,371 characters (about 1,84
 134, a bot's 6,799 with Pantry as its template and a 1,500-character summary, or 26,842 with 20,000 characters of
 additions folded in, and a change's 5,251 with Pantry as the draft. With an answer of about
 1,600 tokens (a whole template), at the Premium AI provider's list prices (`packages/account/src/server/providers`:
-$0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice that:
+$0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice that (*out of date: see the note
+at the top of D-98*):
 
 | Call | Tokens in | Tokens out | Charged at 2× |
 | --- | --- | --- | --- |
@@ -5664,6 +5750,15 @@ live events said so.
   newer step or a stop the page heard after the read was sent; the reconnect's list also stops a bot whose end the page
   missed.
 - **The activity call stays for the bot's reaction to the message** only; the page doesn't show its words.
+  *Changed 2026-12-07 (the owner: drop the activity label's model call): there is no activity call. The bot's reaction
+  is picked in code as the person's message is kept (`botChat.js sendMessage`, `botWriting.js reactionTo`), for the
+  first bot the message is for, from its words in this order: thanks ❤️, good news 🎉, a laugh 😂, praise 🙌, a short
+  yes 👍, anything else 👀 (none for a message with no words and nothing attached); it comes back with the message and
+  every page hears of it with the message. The page asks for nothing more: the route `POST …/messages/:id/activity`,
+  `describeWork`, `describeActivity` and the page's request are gone. A premium AI call per message, about 137 tokens
+  with no cache, is saved. Proved by `chatReactions.integration.test.js` (the reaction kept, no AI call) and
+  `chatReplies.vitest.js` (no call for it, the reaction shown with the sent message), each seen failing first, and
+  `botActivity.test.js` (each reaction's words).*
 - **Not kept: a routine's or an Apps task's step**, whose run isn't the seat's: those pages show it live only.
 
 Proved by `tests/server/stepLine.test.js` (the words, the waits, side by side, nothing after the turn, a failure
@@ -7407,6 +7502,10 @@ before. The chips' hover card went with them. Proved by `tests/client/chatList.v
 
 ## D-190 — The Builder builds from its whole guide, read in the same reply (2026-12-01)
 
+*Amended by D-275 (2026-12-07): no earlier result is cut any more (JSKIT 0.2.179 removed `clipOldResult`), so every
+result is replayed whole and `clippedButSkills` is gone; a skill stays whole as every result does. The guide is still
+read in the reply that builds.*
+
 *The owner, on an app the Builder made in four minutes: "how did mercbot come up with an uglyass app like this? … did
 it read no guidance, nothing? … It breaks ALL OF THE RULES!!! … It MUST get the full guide, MUST … I don't care if it's
 lots of tokens gone in context, it needs to be all there."*
@@ -7442,7 +7541,9 @@ whole in the history beside a cut file).
   fixed states; a list people will add to or change (the sites they post to, venues, categories) is a linked table
   edited on a Settings screen, and the whole-app checklist asks for it.
 - **The Builder's thinking** (`botAgent.js` `BUILDER_REASONING`): DeepSeek's `reasoningEffort` "max" for the home's
-  Builder; every other bot keeps JSKIT's "high".
+  Builder; every other bot keeps JSKIT's "high". *Changed by D-274 (2026-12-07): the Builder is asked "high", as every
+  bot is, so its requests start as theirs do; the Builder builds on DeepInfra, whose layer asks "high" of every call
+  (`deepinfra.js`), so "max" had never reached the model.*
 
 Proved by `tests/server/builderInstructions.test.js` and `tests/server/builderGuide.test.js`.
 
@@ -8509,7 +8610,13 @@ thinking rotating, etc." It changes D-44's "the cloud never moves" for this one 
   "Thinking it over", said once. A step the run names shows as it is.
 - **Smooth, and off for less motion.** Only transforms and opacity move, so nothing around the face or the words shifts.
   With reduced motion no trick starts and the words hold "Thinking it over" (checked before each trick and word), and
-  the CSS stops anything already playing.
+  the CSS stops anything already playing. *Amended 2026-12-06 (D-44's amendment): the tricks move a face that is
+  itself a stack of composited layers, and the status line's shimmer is no longer a gradient sliding behind the words
+  (`background-position`, restyled and repainted every frame) but a brighter copy of the words seen through a soft
+  window, the window and the copy moved against each other by `transform` alone, drawing the same band; the composer's
+  listening mic pulses with a ring behind it that grows and fades by `transform` and `opacity` rather than by its
+  `box-shadow`, and a message opened from search fades its ring by `opacity`. All of it pauses while the tab is
+  hidden.*
 - Proved by `tests/client/thinkingTricks.vitest.js` and `tests/e2e/tiny-bots.spec.ts`.
 
 ## D-229 — A tiny bot is a cloud with big manga eyes (2026-12-03)
@@ -10275,7 +10382,9 @@ search tools, which sat among the tools every bot has, and then at the tools onl
   for an app's chat): first its template's text and skills, the same for every bot of that template in every home,
   then its own note: its name, additions (D-98) and what it knows (D-107). Then an app's chat's note, the summary and
   the chat, as before. Nothing is dropped: the words are the same, moved. A one-shot answer in the bot's voice
-  (`answerAsBot`) still has them all in its system text (`wholeInstructions`).
+  (`answerAsBot`) still has them all in its system text (`wholeInstructions`). *Amended 2026-12-07: `answerAsBot`
+  sends the same instructions as its system text and Mercbot's notes as its first messages, under a fixed start of its
+  own (`answer-as-bot`); `wholeInstructions` is only read by tests.*
 - **Tools only some homes or bots have come after the tools every home has** (`botTools.js`): Sedna's, which a home
   connecting it brings (`connectedOnly`), then searching the bot's knowledge, then each kind of chat's own (D-270).
 - Rendered after the change, two homes' bots from the same template start with the same instructions and every tool
@@ -10283,8 +10392,8 @@ search tools, which sat among the tools every bot has, and then at the tools onl
   person, bot, chat, date and notes comes after it.
 
 Still not shared: a home that switched actions off in Connect apps narrows or leaves out those tools where they are, so
-its start differs from there; the Builder reasons at "max" (D-191), which DeepSeek's template renders before the
-system text, so the Builder's start is shared only with other Builders; and a home's own template is its own.
+its start differs from there; and a home's own template is its own. *(Until 2026-12-07 the Builder's wasn't either:
+see "Shared first, then the kind's, then the home's", below.)*
 
 **Keeping the shared start warm.** A cache that lasts about an hour goes cold overnight and between homes' quiet
 spells. A warm-up (`warmUp.js`) sends each provider bots' replies run on the shared start, on the route those replies
@@ -10351,6 +10460,101 @@ install's own work, which a copy's recorder may count apart.
   names the start (`mercbot-start-` and a digest of its model and system text): the same for every home, person and
   server, a new one whenever the start changes. Warm-ups send the shared start, so they carry it too. Calls that don't
   send it (the Builder's, browser steps, pictures, checks, summaries) carry none.
+- **Shared first, then the kind's, then the home's** (amended 2026-12-07; asked 2026-12-06). Staging rows on 123f81da
+  (Perth): home 0's fast warm-up had 34,944 of 41,471 tokens cached (07:38:43); home 1's Longhand, in a private chat,
+  in a home with the Contacts app, none of 56,983 (07:44:54); home 2's, with no apps, 42,112 of 42,778 (07:45:37).
+  Rendered on a real server as DeepSeek's template orders them, a home with the Contacts app (installed, the starter
+  apps listed, another bot added) sends the warm-up's start byte for byte: they first differ at character 160,925, in
+  the first message, after the whole 160,902-character start, under the same key. An app brings no tools to a bot
+  outside its chat. So home 1's row is not its request's order; like the two homes measured above, a request with the
+  shared start and key can still land where it isn't cached, and a home 1 bot that is its Builder sends a start of its
+  own (below). What did break the start, found on the way: a bot with knowledge to search (D-107) differed from the
+  warm-up at character 135,873 of its 160,803 characters of instructions and tools, where `search_knowledge` came
+  before `recall`; a home's own tools (Sedna's) the same; and every chat inside an app (D-147), whose bot is the home's
+  main bot, the Builder until another is chosen, differed at character 28,005, in the system text (the Builder's rules),
+  with no key, and two homes' app chats differed at the bot's own note (its name), before the app's note. Now every
+  request is ordered from most shared to least (the owner, 7 Dec: "There will be different people on different
+  workspaces, all using different apps and different bots"), in five layers, nothing of a later layer inside an
+  earlier one:
+  1. **The global start**, the same for every home, bot and app, one key, warmed: the instructions, the same for every
+     bot, the Builder's too (`instructionsFor` takes no bot), then the tools every turn of its kind has, in one order,
+     the warm-up's whole start (`sharedStartTools`; no home name, no home's switches, nothing of the server in them).
+  2. **The bot's layer**, the same for that bot in every home: the Builder's own tools (`appTools.js builderOnly`), and,
+     after every tool, its note on its work as the Builder (`botNotes`: the rules that were in its system text, which
+     win over its template and additions as they did) and its library template's text and skills. A template brings
+     no tools of its own.
+  3. **The app's layer** (a chat inside an app, D-147), the same in every home with that version of the app: `app_call`
+     (the Builder's in every chat), and, after the bot's notes, the app's note (`chatKindNote`).
+  4. **The home's layer**: a connected app's tools (Sedna's), searching the bot's knowledge (`botTools.js`), and the
+     bot's own note (its name, additions and knowledge, a home's own template's text being the home's).
+  5. **The chat**: the summary, the history, the new message and the state note.
+
+  A reply's tools are the same as before; only their order changed. Tools are matched by name, never by position, so
+  no bot depends on it. DeepSeek's template renders every tool before any message, so the tools of layers 2 to 4 come
+  before the notes of layers 2 to 4: two homes with the same bot and app share layers 1 to 3 through the app's note
+  when neither has tools of its own (layer 4's), as most homes don't. The instructions' last paragraph says the notes'
+  order.
+  - **The Builder shares the start** (amends D-191): it is asked to reason as every bot is. DeepSeek's template renders
+    the effort before the instructions, so "max" would split its start from every other bot's; and the Builder builds
+    on DeepInfra (`build`, and its routines on `background`), whose layer asks "high" of every call whatever was asked
+    (`deepinfra.js`), so "max" never reached the model: what the model gets is unchanged.
+  - **Only calls that begin with the start are recorded and keyed as sending it** (`botAgent.js sharingStart`): a call
+    on a reply's model whose system text is the instructions and which has tools. The engine's closing account of a
+    reply that stopped early (JSKIT's `sumUp`, its own system text with the bot's name) and a reply without tools (the
+    report after an approval) were recorded as sending it, which could hold a warm-up back; they no longer are.
+  - `modelInputs.js` says of every path whether it sends the shared start (`start`), and why not where it doesn't;
+    `modelInputPaths.test.js` checks each row says so, and that each path that does has a test rendering its requests
+    against the warm-up's. Pictures and Vault photos (`gemini.js`) are counted now.
+
+  Proved by `sharedStartAcrossHomes.integration.test.js` (a home with the Contacts app sends the warm-up's whole start;
+  Longhand with knowledge to search begins with it, seen failing first at character 135,873; two homes' chats inside the
+  Contacts app, one bot renamed with additions, begin with it, under the key of the warm-up of the AI they run on, and
+  are the same through the app's note, seen failing first at character 28,005; three homes, A and B with the Contacts
+  app's bot inside it, A's renamed with additions, C with Longhand and a Gmail action switched off, all begin with the
+  warm-up's start, and A's request has its layers in order (the Builder's tools, `app_call`, the Builder's note, the
+  template's, the app's note, its own note), A and B the same until A's own note: seen failing first on the order,
+  `app_call` before the Builder's tools and the app's note before the Builder's and the template's; two homes' rooms are the same through
+  their last tool, under the warm-up's key) and `warmUp.test.js` (the Builder's reply recorded as sending the shared
+  start, asking "high" as every bot does; a reply without tools and a closing account not recorded so: each seen
+  failing first); `promptPrefix.test.js`, `appsRules.test.js`, `builderInstructions.test.js`,
+  `appBotChats.integration.test.js` and `modelInputPaths.test.js` follow the parts to their new places.
+- **Every server, every route, every home's switches** (amended 2026-12-07, after an audit of every AI path):
+  - **The command line is the copy's, not the server's** (D-47): its tools are offered wherever the copy offers it
+    (`MERCBOT_COMMAND_LINE`, "off" for none; `botTools.js commandLineOffered`), never by whether this server has the
+    toolbox, so a server without it builds the same start as one with it (D-15: servers may differ); there each command
+    is refused in words ("This server has no command line right now…"). Before, a web server without the toolbox left
+    the command line's tools out and its whole start differed from the warm-up's.
+  - **Switched-off actions stay in the tools' words** (D-42): a home's switches in Connect apps
+    (`integrations.toolSwitches().removed`) no longer narrow a tool's actions or leave a tool out, which made that home's
+    start its own from that tool on; the tool refuses the call in words ("… is switched off for this home in Connect
+    apps, so it wasn't done…"), and the state note still lists what's off (`turnedOff`). A held computer's warning turn
+    leaves out `ask_for_help` as before (`buildTools handsOver`), which is that turn's, not the home's.
+  - **Each route's warm-up warms its own turns' start, and the others share most of it** (amends D-59). The fast AI's
+    warm-up sends a person's own turn's start, the slow AI's a routine's run's: what each route runs most. An app's
+    button task on the fast AI and a goal round on the slow AI keep their tools; the kinds' own tools are now ordered
+    the leader's (routines, the computer) and the command line first, which every one of these turns has, then a
+    person's turn's (memory, planning, `change_additions`, rooms, goals, sign-ins and coding), then a routine's
+    `nothing_new`, so they share their route's warm-up through the command line (90 of the slow AI's warm-up's 91 tools),
+    where before they shared only the tools every kind of chat has.
+  - **Only a call that sent all its route's warm-up warms is recorded as sending the shared start** (the owner, 7 Dec):
+    every reply call that begins with the instructions and tools is routed with the shared start (its key), but the
+    meter's `sendingSharedStart(call, warms)` records it as sending the start only when its tools begin with all of
+    its route's warm-up's (`botAgent.js`: the copy's warm-up tools by route, `knowSharedStarts`, read by `botTurns.js`
+    once), so an app's task or a goal round never holds a warm-up back that it didn't keep warm.
+  - **A fixed system text has a key of its own** (`sendingFixedStart(name, call)`, `meter.js`): `mercbot-<name>-` and a
+    digest of the model and system text, never recorded as sending the bots' shared start. Stagehand's browser steps use
+    it (`browser-step`), so a kind of step in every home is routed together. The script writer, the reply's claims
+    check, a chat's summary, rooms memory and Add bots' plans have fixed system texts too and can use it where they
+    call their model (`modelInputs.js` names each path's `start`: "shared", `{ own }` or `{ none }`).
+
+  Proved by `sharedStartTools.test.js` (a server with and without the toolbox build the same start, command line
+  included; without it a command is refused in words; a home with an action switched off offers the same tools and
+  refuses that action; an app's task and a goal round share their route's warm-up through the command line: each seen
+  failing first), `warmUp.test.js` (a reply recorded as sending the shared start only when it begins with its route's
+  whole warm-up start, seen failing first), `meter.test.js` (a call that shares only the start's beginning routed
+  with it and not recorded so; a fixed start's own key: each seen failing first), `stagehandModel.test.js` (browser
+  steps of one kind under one key of their own, seen failing first) and `sharedStartAcrossHomes.integration.test.js`
+  (two homes' in-app replies recorded as sending the shared start exactly when they sent all their AI's warm-up warms).
 
 Proved by `sharedStartAcrossHomes.integration.test.js` (two homes made through the routes on a real server, one lived in, each with Longhand: their first requests are the same, byte for byte as DeepSeek's template renders them, up to their messages, and carry the same routing key; the server's own warm-ups, built with its `sharedStart` and meter, send the fast AI the whole of a new home's Longhand reply's start and the slow AI the whole of its routine's run's start, run by the server, byte for byte and under the same key: seen failing first, each at the tools' ending, character 135,863 of the warm-up's 135,961, where the real calls go on with `recall` and `createRoutine`), `meter.test.js` (the key: the same for two homes' calls, new for a changed start, none for a call without it), Proved by `sharedStart.test.js` (two homes' bots from the Longhand template, with different names, people, additions,
 knowledge, time zones and connected apps, rendered as DeepSeek's template orders their request bodies: the same
@@ -10373,3 +10577,66 @@ sent the shared start is recorded so), seen failing first. `promptPrefix.test.js
 `standInSteps.test.js`, `appBotChats.integration.test.js`, `appsCourseChats.integration.test.js` and
 `botKnowledge.integration.test.js` follow the parts to their new places; the stand-in model reads Mercbot's notes as
 the bot's instructions.
+
+## D-275 — A bot carries 80K of history before summarising, 40K word for word (the owner, 7 Dec 2026)
+
+*Supersedes D-48's sizes (summarise past 450,000 tokens, keep 125,000 word for word, cut at 600,000), which were
+JSKIT's, sized for a whole 1-million-token window; amends D-41 and D-190.*
+
+The owner chose how much of a chat a bot carries, set in Mercbot (`botHistory.js` `HISTORY_LIMITS`, passed to the
+summaries as their `limits`; `botAgent.js` `HISTORY_CUT_TOKENS`, passed to `withinBudget`), not left to JSKIT's
+defaults:
+
+| What | Size |
+| --- | --- |
+| A chat is summarised in the background once the part since its last summary passes | 80,000 tokens |
+| The latest turns kept word for word, within | 40,000 tokens |
+| ...and at most | 64 turns (JSKIT's 200 × 40/125) |
+| A reply that finds the chat past this summarises first (it waits) | 100,000 tokens |
+| The last-resort cut, oldest messages first, saying so | 120,000 tokens |
+
+JSKIT's own room inside one long reply (`TURN_LIMITS`: past 700,000 tokens, older tool results of that reply give way
+until 500,000) is unchanged, as are its other summary settings (3,000 tokens at least, 500,000 read at once).
+
+**Why.** A provider's prompt cache goes cold about 20 minutes after a chat's last call (D-274: Together's was warm at
+15.8 minutes and cold at 20.4), so a person coming back to a chat pays for everything the bot carries in full on their
+first message. At Together's prices ($0.30 per million tokens in, $0.006 cached, $1.20 out), a cold first message
+costs about $0.025 or less at 80,000 tokens of history, against up to $0.137 at 450,000. A warm turn's cached history
+is cheap either way; the cold one is what people meet.
+
+**What it costs.** Summaries come sooner and are smaller, so there are more of them; each new summary changes the
+start of the next request after the shared start, so the next turn misses the cache once. Details older than the last
+40,000 tokens live only in the summary, or are found again with recall and read_chat.
+
+**The same day: a turn begins where the last one ended.** JSKIT 0.2.179's `runLoop` returns a reply's transcript as
+the model read and wrote it: the state note it was written after (a user message, in its place), its reasoning with
+its provider's options, each tool call with the model's own arguments in the model's own order, and its results as
+sent. Mercbot stores it and replays it verbatim, in order (`botAgent.js` `toModelHistory`), so a turn's request begins
+with the last turn's last request and that request's output, which the provider has cached:
+
+- **No earlier result is cut** (JSKIT removed `clipOldResult`): every result is replayed whole. D-190's exception for
+  skills (`clippedButSkills`) is gone with the rule it excepted. The sizes above still bound the history.
+- **Stored in the order it was sent** (`storedSteps`, `replayedStep`): a message's body is PostgreSQL `jsonb`, which
+  keeps an object's keys in an order of its own (`{"acknowledgement","name"}` came back `{"name","acknowledgement"}`).
+  A tool call keeps its arguments also as the text the model wrote (`inputJson`), read back in that order; a JSON
+  result is kept as the text the provider was sent (`text`, which the OpenAI-style request sends byte for byte as it
+  sent the JSON). A reply's saved steps (D-48) are kept the same way.
+- **A turn started by Mercbot's "(It's your turn again.)" keeps that line** at the start of its steps, where it was
+  sent.
+- **The summariser reads no state note** (`botHistory.js` `withoutStateNotes`): stored history now holds each reply's
+  note, which counts against the sizes above as the model reads it, but it is the system's view of a moment, not
+  something said; in the summariser's text a note runs from its first line to the bot's first step after it.
+- **Each summary is routed under a fixed start of its own** (`sendingFixedStart("chat-summary")`, D-274): its system
+  text is the same in every home.
+- Not yet: a reply that a check sends back (D-48: cut short, a claim its tools don't support, "let me…", files it
+  says are attached, markup) stores the first pass's steps and the second's, but not the check's words the second pass
+  read between them, nor "carry on" after a server stopped (`botReplies.js`): the next turn's request differs there.
+
+Proved by `turnReplay.integration.test.js` (two turns through the routes on the stand-in model: the second's first
+request begins with the first turn's last request and its output, byte for byte as the body's messages and as
+DeepSeek's template renders them, under the same key; seen failing first on the tool call's arguments in jsonb's
+order), `compaction.integration.test.js` (a chat past 80,000 summarised, its latest turns within 40,000 kept and the
+next reply reading only them and the summary; at most 64 turns kept; a reply summarising first past 100,000; the
+summariser reading the steps without the note: each seen failing first on JSKIT's sizes or the note),
+`compaction.test.js` (a transcript replayed as stored; a reply reading at most 120,000, seen failing first on JSKIT's
+600,000; two chats' summaries under one `mercbot-chat-summary-` key, seen failing first) and `builderGuide.test.js`.

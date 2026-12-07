@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { REASONING } from "@jskit-ai/agent/server";
-import { BUILDER_REASONING, toModelHistory } from "../../packages/bots/src/server/botAgent.js";
+import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 import { buildBuilderTools } from "../../packages/bots/src/server/builderTools.js";
 import { buildSkillTools } from "../../packages/bots/src/server/skillTools.js";
 
 // D-190: the Builder builds an app only from its guide read in full in the same reply. In production (1 Dec) it built
 // an app that broke the guide's rules: it had read "Building apps" in an earlier reply, and later replies see only the
 // first 6,000 of that read's 69,000 characters, so it worked from the start of the guide and took it for all of it.
+// Since D-275 no earlier result is cut.
 
 function builder() {
   const made = [];
@@ -47,7 +47,7 @@ test("the Builder can't make or save an app until it has read its guide in this 
   assert.deepEqual(await tools.appCreate.execute({ name: "Social posting queue" }), { status: "created", slug: "queue" });
 });
 
-test("a skill read in an earlier reply stays whole in the history; other long results are still cut", () => {
+test("a skill read in an earlier reply stays whole in the history, as every result does (D-275)", () => {
   const long = "x".repeat(20000);
   const reply = {
     id: "570", role: "bot", kind: "text", authorBotId: "35",
@@ -64,12 +64,5 @@ test("a skill read in an earlier reply stays whole in the history; other long re
   };
   const [{ content: [skill, file] }] = toModelHistory([reply], { botId: "35" });
   assert.equal(skill.output.value.instructions, long, "the guide, all of it");
-  assert.equal(file.output.value, `${"x".repeat(6000)}… [the rest of this result is no longer shown]`);
-});
-
-// D-191: the Builder thinks with DeepSeek's most effort; every other bot keeps JSKIT's.
-test("the Builder thinks at DeepSeek's max, and other bots at JSKIT's high", () => {
-  assert.equal(BUILDER_REASONING.deepseek.reasoningEffort, "max");
-  assert.equal(REASONING.on.deepseek.reasoningEffort, "high");
-  assert.deepEqual(BUILDER_REASONING.anthropic, REASONING.on.anthropic);
+  assert.equal(file.output.value, long, "a file's too: no earlier result is cut");
 });
