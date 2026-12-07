@@ -26,6 +26,8 @@ export const botResource = defineTableResource({
     shape: { type: "string", maxLength: 24, noTrim: true },
     // When it started to point at its template: the template's changes after it are what changed.
     templateSince: { type: "dateTime", nullable: true },
+    // Its own tone (D-276): one of the five levels, null to follow its home's.
+    tone: { type: "string", maxLength: 16, noTrim: true, nullable: true },
     updatedAt: { type: "dateTime" },
     workspaceId: { type: "id", hidden: true, search: true }
   }

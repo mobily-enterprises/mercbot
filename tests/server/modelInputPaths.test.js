@@ -116,6 +116,7 @@ const OWN_START_PROOFS = Object.freeze({
   "packages/bots/src/server/handOverNotes.js": "tests/server/fixedStarts.test.js",
   "packages/bots/src/server/botWriting.js": "tests/server/fixedStarts.test.js",
   "packages/bots/src/server/appAiWork.js": "tests/server/fixedStarts.test.js",
+  "packages/bots/src/server/approvals.js": "tests/server/fixedStarts.test.js",
   "packages/bots/src/server/roomsMemory.js": "tests/server/roomsMemoryRefresh.integration.test.js",
   "packages/bots/src/server/botHistory.js": "tests/server/compaction.test.js"
 });

@@ -45,6 +45,7 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {import("@local/integrations/server/types").Integrations} dependencies.integrations
  * @param {import("@local/files/server/types").Files} dependencies.files
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
+ * @param {import("./types.js").HomeTones} dependencies.tones the home's tone (D-276)
  * @param {import("./types.js").TemplateLinks} dependencies.templateLinks the templates links open
  *   (`mercbot.template-links`, or NO_TEMPLATE_LINKS)
  * @param {typeof import("./botAgent.js").generateReply} [dependencies.reply] a bot's reply in a chat (the turns')
@@ -74,6 +75,7 @@ export function createBotsService({
   integrations,
   files,
   apps,
+  tones,
   templateLinks,
   reply,
   checkClaims,
@@ -111,7 +113,7 @@ export function createBotsService({
   // The home's common knowledge (D-113): every bot reads it in every turn; Settings lists it.
   const commonKnowledge = createCommonKnowledge({ records });
   // The welcome chat's steps and a new bot's greeting (B): the turns tell it of messages and answers in such a chat.
-  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext });
+  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones });
   // What each bot knows (D-107): its Details section, and what its turns keep in mind and search.
   const knowledge = createBotKnowledge({ records, files, meter, env, systemContext });
   // AI work apps' scripts queue (D-136): batches for a bot and pictures, done as their person, through the meter.
@@ -136,6 +138,7 @@ export function createBotsService({
     chats,
     background,
     onboarding,
+    tones,
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
     checkClaims,
@@ -145,7 +148,7 @@ export function createBotsService({
   integrations.connections.whenConnected(turns.connectFollowUps.connected);
 
   // The Team page: the home's bots, made from templates or described, changed, archived, in teams, and what they made.
-  const botList = createBotList({ records, apps, notices });
+  const botList = createBotList({ records, apps, notices, tones });
   const templates = createBotTemplates({ records, profiles, integrations, env, templateLinks, botList, apps });
   const settings = createBotSettings({ records, computer, notices, tellHome: botList.tellHome, listedBot: botList.listedBot });
   const archive = createBotArchive({

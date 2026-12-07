@@ -5,6 +5,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotBlockedPeople from "./MercbotBlockedPeople.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotHomeName from "./MercbotHomeName.vue";
+import MercbotHomeTone from "./MercbotHomeTone.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
@@ -16,7 +17,8 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import extensions from "./extensions.js";
 
 // Settings → General: the account, appearance, the microphone, notifications (D-133), the
-// bots' time zone with asking-first rules, and the home: its name, which its owners and admins change (D-103). Everything
+// bots' time zone with asking-first rules, and the home: its name, which its owners and admins change (D-103), and its
+// bots' tone, which its owners choose. Everything
 // applies as soon as it's changed; a name, when it's saved.
 const paths = usePaths();
 const props = defineProps({
@@ -198,6 +200,8 @@ onMounted(async () => {
       <div class="mb-set-card">
         <MercbotHomeName :home="home" :manages="manages" @failure="emit('failure', $event)" @notify="emit('notify', $event)" />
       </div>
+      <!-- How the home's bots talk, which its owners choose. -->
+      <MercbotHomeTone @notify="emit('notify', $event)" />
     </template>
 
     <p class="mb-set-group">Bots</p>

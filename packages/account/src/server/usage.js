@@ -166,6 +166,15 @@ export function pathOf({ chatId, chatKind, appId, turnId }) {
 }
 
 /**
+ * The key an AI call asked to be routed by (D-274), as its row keeps it: `prompt_cache_key` as the call sent it (the
+ * shared start's `mercbot-start-…`, a fixed start's `mercbot-<path>-…`, or one its client named), or null for none or
+ * one the column can't keep whole. A copy's meter, or one forwarded from another server, never makes a call's row fail.
+ * @param {unknown} key
+ * @returns {string | null}
+ */
+export const startKeyOf = (key) => (typeof key === "string" && /^[\x21-\x7e]{1,80}$/u.test(key) ? key : null);
+
+/**
  * The fields of a piece of work's own row (an AI call, or a time a computer was awake).
  * @param {Record<string, any>} event
  */
@@ -181,6 +190,8 @@ export function eventRow(event) {
     servedBy: event.servedBy || null,
     // The call sent the start every home's bots share (D-274).
     sharedStart: event.sharedStart === true,
+    // The key it asked to be routed by: which start it sent (D-274).
+    startKey: startKeyOf(event.startKey),
     // Which AI path it was on: its chat and the person's message whose turn caused it, or none.
     ...pathOf(event),
     cacheHitTokens: event.cacheHit || 0,
@@ -294,9 +305,9 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
   const counted = (event) => inTransaction("count a piece of work in its home's usage", (txOptions) => count(event, txOptions)).then(() => true);
 
   /**
-   * Opens an AI call before it goes out, for the person, bot and home it's for, the recurring task it runs for, and the
-   * chat and turn it's on (pathOf).
-   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, model?: string | null, requestChars?: number, pictures?: number, sharedStart?: boolean, chatId?: string | null, chatKind?: string | null, appId?: string | null, turnId?: string | null }} call
+   * Opens an AI call before it goes out, for the person, bot and home it's for, the recurring task it runs for, the
+   * chat and turn it's on (pathOf), and the key it asks to be routed by (startKeyOf).
+   * @param {{ userId?: string, botId?: string, workspaceId?: string, task?: { kind: string, id: string }, work?: string, kind?: string, provider?: string, model?: string | null, requestChars?: number, pictures?: number, sharedStart?: boolean, startKey?: string | null, chatId?: string | null, chatKind?: string | null, appId?: string | null, turnId?: string | null }} call
    */
   async function open(call) {
     const who = await whoFor(call);
@@ -307,6 +318,7 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
       purpose: call.work || "chat",
       provider: call.provider || null,
       sharedStart: call.sharedStart === true,
+      startKey: startKeyOf(call.startKey),
       requestChars: Math.max(0, Math.round(call.requestChars || 0)),
       pictures: Math.max(0, Math.round(call.pictures || 0)),
       task: taskOf(call.task),

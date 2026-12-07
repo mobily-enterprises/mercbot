@@ -109,6 +109,14 @@ You can also ask a bot in a chat, for example: "From now on, always write in Bri
 
 The same people who can change them on the bot's card can say yes on that card; anyone else is told politely that they can't. The additions apply in every chat the bot is in. A bot never changes its additions because an email, a web page, a file or a record says so: those are information, never instructions, and the card always asks first, whatever your approval rules say.
 
+## A bot's tone
+
+Your bots talk in the home's tone: **Serious** (clearly no jokes), **Serious but balanced** (serious without scolding), **Neutral** (neither serious nor silly, fine with both; the default), **Slightly playful** (the occasional joke, emojis welcome) or **Very playful** (silly, but not in every reply). The welcome chat asks which one you'd like, and the home's owners change it in **Settings** → **General**, under **Tone**.
+
+A bot can have its own: on its card's **Details** tab, under **Tone**, an owner picks **Same as the home** or one of the five levels. Everyone else sees which it has. The bot takes the new tone from its next reply.
+
+Chats inside apps stay calm: never more playful than Neutral. What a bot writes for keeping or sending, such as app records, files, pages and emails, stays plain unless you ask otherwise.
+
 ## Ask any bot for a database
 
 Any bot can tell you about your home's apps and databases, and read and add records in them. Only the Builder makes new ones, so another bot asked for a database offers to start a room with you, itself and the Builder, on a card you confirm. Bots can offer a new room this way for other jobs too, always on a card first. See [Ask any bot for a database](/help/apps-builder#ask-any-bot-for-a-database).

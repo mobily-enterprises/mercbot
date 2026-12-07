@@ -2,12 +2,14 @@
 
 A person's first visit to a home opens their welcome chat with the home's main bot, and every bot's first chat with a
 person opens with its greeting (D-10, D-109, D-112). In a new home the main bot is made here and named by the person,
-then asks what the home is for and whether anyone else will use it, which makes the home's everyone chat.
+then asks its owner the home's tone (D-276), what the home is for and whether anyone else will use it, which makes the
+home's everyone chat.
 
 ## Sources
 
 - Main: `packages/bots/src/server/onboarding.js`
 - `packages/bots/src/server/mainBot.js`
+- `packages/homes/src/shared/tones.js`
 - `packages/bots/src/server/botWriting.js`
 - `packages/bots/src/server/botTeams.js`
 - `packages/bots/src/server/botList.js`
@@ -28,7 +30,7 @@ chat list shows it. In a home with no bot yet, the main bot comes with it ("Merc
 general template, `mainBot.js` `MAIN_BOT`: never archived or removed, and the home's Builder until another is chosen) and the chat's script starts at `start`; in a home that has one, a newcomer is greeted at
 `intro-greet`. The chat's `onboarding_step` names where the script is.
 
-**The script** (`ONBOARDING_STEPS`): each step appends messages and names the next; the page waits the step's delay (`chatsApi.js` `ONBOARDING_TIMING`: 1.5 s before each short step, 2.5 s before the two explaining ones, so a line arrives as a person reads, never more),
+**The script** (`ONBOARDING_STEPS`): each step appends messages and names the next; the page waits the step's delay (`chatsApi.js` `ONBOARDING_TIMING`: 1.5 s before each short step, 2.5 s before the two explaining ones, so a line arrives as a person reads, never more; `tone-set`, after the home's tone card is answered, 1.5 s with "Typing", while the card's own step waits on the person),
 then asks `POST …/chats/:chatId/onboarding/advance {step}`, which runs only while the chat is still at that step
 (another page may have moved it on). A card answered just before the person switched chats still lets the welcome
 chat carry on: the page reads that chat's step, not the chat now open. Each step's words come first, outside the transaction (a model call is never held
@@ -38,6 +40,13 @@ under the chat's lock), and a paused home (D-73) gets the steps' own words with 
   ideas; `POST …/onboarding/name {name}` answers it (409 `bots_choice_closed` once it isn't open), then `confirm`
   ("<Name> it is. Nice to meet you properly, <first name>!") and `rename`, which renames the bot for everyone in the
   home with a "Renamed to <Name>" line.
+- For the home's owners (`homes.tone.change`, D-276), straight after the rename, a `home-tone` card: "How should the
+  bots in this home sound in chats?" with "Serious", "Serious but balanced", "Neutral", "Slightly playful" and "Very
+  playful" ("Neutral if you're not sure. You can change it, and each bot's own, any time."). Answering it saves the
+  home's tone (`mercbot.homes.tones` `changeHomeTone`, in the answer's transaction) and moves to `tone-set`: "<Level> it
+  is. Chats inside apps stay calm: never more playful than Neutral.", with the `home-for` or `home-people` card after it
+  as they apply. Typing instead leaves the home Neutral. A returning person who owns the new home gets the same card
+  after their short greeting.
 - While the home has no bot but its main one, a `home-for` card: "What's this home for? I can suggest a few bots to
   help with it." with "Describe what I need", "Show me ready-made sets" and "Not now" ("You see them before anything
   is added, or just type to skip."). Answering it answers `addBots` (`describe`, `teams`, or null), which opens Add
@@ -50,7 +59,7 @@ under the chat's lock), and a paused home (D-73) gets the steps' own words with 
 - `about` ("A bit about how I work:" and the offer to connect email), `connect` (a Gmail Connect card) and, once the
   person has done nothing more, `await-nudge` ("Whenever you're ready, the Gmail card above is still there to
   connect.").
-- Typing at a step waiting on a card (`ask-name`, `home-for`, `home-people`) passes the card over and moves on to
+- Typing at a step waiting on a card (`ask-name`, `home-tone`, `home-for`, `home-people`) passes the card over and moves on to
   `about`, without a rename, bots offered or the everyone chat; typing makes the Gmail nudge unneeded.
 - Writing at `start`, before the greeting came, has the greeting written above the person's message, in the message's
   transaction (`beforeMessage`), and ends the script: its cards would arrive after the bot's answer (D-238).
@@ -82,6 +91,7 @@ they come, and Previous back to the first slide gives its focus to Next (`genesi
 ## Proved by
 
 - `tests/server/welcomeChat.integration.test.js`
+- `tests/server/homeTones.integration.test.js`
 - `tests/server/onboarding.test.js`
 - `tests/server/firstUse.integration.test.js`
 - `tests/client/welcomeAnswers.vitest.js`

@@ -4,10 +4,32 @@ import { cleanName } from "./botRows.js";
 import { additionsChange, changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { leadershipPasses, tellLeadChanges } from "./chatLeader.js";
+import { HOME_TONE, TONES, TONE_LABELS, isTone, mayChangeTone } from "@local/homes/tones";
 
 /**
- * A bot's settings, the home's for everyone in it (D-112): its name, its additions (D-98) and whether it's the home's
- * main bot; and a bot deleted. Every method takes the call's options last.
+ * The column a change of a bot's tone writes (D-276): a level, or null to follow its home's ("home"). Only the home's
+ * owners change it (403 for anyone else, its maker and the home's admins too); any other value is refused (400).
+ * @param {{ name: string }} bot
+ * @param {unknown} value
+ * @param {object} options the call's
+ */
+function toneChange(bot, value, options) {
+  if (!mayChangeTone(options?.context)) {
+    throw new BotsError(403, `Only the home's owners can change ${bot.name}'s tone.`, { code: "bots_tone_forbidden" });
+  }
+  if (value !== HOME_TONE && !isTone(value)) {
+    const levels = TONES.map((tone) => `${TONE_LABELS[tone]} (${tone})`).join(", ");
+    throw new BotsError(400, `Choose the home's tone (${HOME_TONE}) or one of the tones: ${levels}.`, {
+      code: "bots_tone_invalid",
+      params: { tones: [HOME_TONE, ...TONES] }
+    });
+  }
+  return { tone: value === HOME_TONE ? null : value };
+}
+
+/**
+ * A bot's settings, the home's for everyone in it (D-112): its name, its additions (D-98), its tone (D-276) and whether
+ * it's the home's main bot; and a bot deleted. Every method takes the call's options last.
  * @param {object} dependencies
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("@local/computer/server/types").Computer} dependencies.computer a deleted bot's direct chats' computers go with them
@@ -22,9 +44,10 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
 
   /**
    * Changes a bot: its name and its additions (its maker and the home's owners and admins, as Team offers them: 403 for
-   * anyone else) and, with `main`, makes it the home's main bot, the one that's never deleted or archived (the route lets
-   * only owners and admins). An archived bot is refused (409): unarchive it first. Answers the bot as Team lists it.
-   * @param {{ name?: unknown, additions?: unknown, main?: unknown }} patch
+   * anyone else), its tone ("home" to follow the home's, or a level: the home's owners only, D-276) and, with `main`,
+   * makes it the home's main bot, the one that's never deleted or archived (the route lets only owners and admins). An
+   * archived bot is refused (409): unarchive it first. Answers the bot as Team lists it.
+   * @param {{ name?: unknown, additions?: unknown, tone?: unknown, main?: unknown }} patch
    */
   async function updateBot(botId, patch = {}, options) {
     const changed = await retryLostInsertRace(options, () => chats.withTransaction(options, async (txOptions) => {
@@ -44,6 +67,7 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
         if (!mayChange) throw new BotsError(403, changeRefusal(bot.name), { code: "bots_additions_forbidden" });
         Object.assign(columns, additionsChange(patch.additions));
       }
+      if (patch.tone !== undefined) Object.assign(columns, toneChange(bot, patch.tone, txOptions));
       if (patch.main === true && !bot.is_main) {
         await bots.clearMain(txOptions);
         columns.is_main = true;

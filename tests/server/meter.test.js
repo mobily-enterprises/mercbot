@@ -75,7 +75,7 @@ test("each call is written down before it goes out and recorded before its answe
   assert.deepEqual(order, ["sent after 1 written down"]);
   assert.deepEqual(recorder.calls[0].call, {
     userId: "1", botId: "2", workspaceId: "3", task: undefined, work: "build", chatId: null, chatKind: null, appId: null, turnId: null,
-    kind: undefined, provider: "deepinfra", model: null, requestChars: 400, mostOutput: undefined, capsOutput: false, pictures: 0, pictureSize: null
+    kind: undefined, provider: "deepinfra", startKey: null, model: null, requestChars: 400, mostOutput: undefined, capsOutput: false, pictures: 0, pictureSize: null
   });
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 100, output: 10 });
 });

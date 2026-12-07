@@ -261,7 +261,8 @@ stopped early or a reply without tools). A path whose system text is fixed in ev
 (`claims-check`), rooms memory digests (`rooms-memory`), Add bots' plans (`bot-plan`), template drafts
 (`template-draft`, the home's taken tags in the first message), joining in (`joining-in`), hand-over notes
 (`hand-over-note`), one-shot answers (`answer-as-bot`), app batches (`app-batch`, the bot's voice and task first in the
-session) and chat summaries (`chat-summary`). Whatever is a home's or a bot's goes in the first user message. None is
+session), chat summaries (`chat-summary`) and the approvals rule matcher (`approval-rules`, recorded as
+`approval_rules`, the person's rules in the first message). Whatever is a home's or a bot's goes in the first user message. None is
 ever recorded as sending the shared start. Every call that sends the shared start carries `prompt_cache_key`,
 `mercbot-start-` and a digest of its model and system text (the meter's `withSharedStartKey`), the key Together and
 DeepInfra route such requests by, so a home's first call lands where another home's left that start cached, and a
@@ -277,7 +278,13 @@ any other bot, who leads and to @mention it, D-197), approvals and
 secure form, the other bots of the home, which bot is the home's Builder ("This home's Builder: <name>", "You are
 this home's Builder." or "This home has no Builder set", from the read the turn's tools already make, D-122), the home's connected accounts and who connected each, the asker's own
 skills, the bot's folders and recent files, and its routines in this chat (the leader's; another bot is told only the
-leader runs routines there). History replays each reply's stored
+leader runs routines there). Its tone (D-276) is one line there, "- Your tone: <the level's fixed text>"
+(`@local/homes/tones` `toneLine`, `turnTone`): the bot's own, else its home's (`mercbot.homes.tones`, read with the
+note's other reads), and in a chat inside an app (the chat's `app_id` or `bot_app_id`) never more playful than Neutral;
+the Builder's chats follow it like any bot's. It is never in the instructions, the tools or the notes (D-274's layers 1
+to 3), so homes and bots on different tones share those byte for byte and a change applies on the next reply. Paths
+that aren't a chat reply (an app's batch, the script writer, a one-shot answer in a bot's voice, a summary, a check)
+send no tone. History replays each reply's stored
 transcript verbatim, in order (D-275): the state note it was written after, its reasoning, its tool calls with the
 model's own arguments in its order (kept as the text it wrote, `inputJson`, since `jsonb` reorders keys) and its
 results whole, as sent (`storedSteps`, `replayedStep`), so a turn's request begins with the last turn's last request
@@ -528,6 +535,8 @@ chat (`chatId`).
 
 ## Proved by
 
+- `tests/server/toneLayers.integration.test.js`
+- `tests/server/toneChatOnly.test.js`
 - `tests/client/vaultCard.vitest.js`
 - `tests/client/secureForm.vitest.js`
 - `tests/server/leftoversCheck.test.js`

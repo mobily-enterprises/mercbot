@@ -33,7 +33,9 @@ const BotsFeature = defineFeature({
     meter: "mercbot.meter",
     account: "mercbot.account",
     push: "push.core",
-    env: "runtime.env"
+    env: "runtime.env",
+    // The home's tone (D-276): every chat turn's state note says it, the welcome chat sets it, Team shows each bot's.
+    tones: "mercbot.homes.tones"
   },
   // The templates links open, beside Mercbot's own, and skills beside Mercbot's: a copy built on Mercbot may keep them
   // and add them (types.js TemplateLinks and AddedSkill).
@@ -71,6 +73,7 @@ const BotsFeature = defineFeature({
    * @param {import("@local/apps/server/types").Apps} capabilities.apps
    * @param {import("@local/account/server/types").Meter} capabilities.meter
    * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} capabilities.env
+   * @param {import("./types.js").HomeTones} capabilities.tones the home's tone (D-276)
    * @param {import("./types.js").TemplateLinks | null} capabilities.templateLinks
    * @param {ReadonlyArray<import("./types.js").AddedSkill> | null} capabilities.addedSkills
    * @param {{ aiWarmUp?: { enabled?: boolean } } | null} capabilities.config the app's configuration
@@ -92,6 +95,7 @@ const BotsFeature = defineFeature({
     apps,
     meter,
     env,
+    tones,
     templateLinks,
     addedSkills,
     config
@@ -100,7 +104,7 @@ const BotsFeature = defineFeature({
     const model = createChatModel(env);
     // A copy whose AI isn't set up starts no bot work, and each bot says why (botsMeter).
     const botMeter = botsMeter(meter, env);
-    const approvals = createApprovals({ policies: records.policies, match: (rules, action) => matchRules(model, rules, action) });
+    const approvals = createApprovals({ policies: records.policies, match: (rules, action) => matchRules(model, rules, action, botMeter) });
     const bots = createBotsService({
       records,
       systemContext,
@@ -116,6 +120,7 @@ const BotsFeature = defineFeature({
       integrations,
       files,
       apps,
+      tones,
       templateLinks: templateLinks ?? NO_TEMPLATE_LINKS
     });
     const botLoops = createBotLoops({ records, systemContext, notices, files, apps, computer, bots, push, workspaces });

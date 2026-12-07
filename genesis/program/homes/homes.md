@@ -15,6 +15,12 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `packages/homes/src/server/firstHomeName.js`
 - `packages/homes/src/server/personName.js`
 - `packages/homes/src/server/homeOf.js`
+- `packages/homes/src/server/HomeTonesFeature.js`
+- `packages/homes/src/server/homeTones.js`
+- `packages/homes/src/server/homeToneRoutes.js`
+- `packages/homes/src/server/tableResources.js`
+- `packages/homes/src/shared/tones.js`
+- `migrations/20270118120000_home_tones.cjs`
 - `config/public.js`
 - `config/extensions.js`
 - `config/roles.js`
@@ -22,6 +28,8 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - `server/lib/contentPolicy.js`
 - `src/components/mercbot/homesApi.js`
 - `src/components/mercbot/MercbotHomeName.vue`
+- `src/components/mercbot/MercbotHomeTone.vue`
+- `src/components/mercbot/homeTone.js`
 - `src/components/mercbot/MercbotHomeSwitcher.vue`
 - `src/components/mercbot/MercbotHomeInvitations.vue`
 - `src/components/mercbot/useChatEvents.js`
@@ -39,6 +47,27 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
   and an empty name or one over 160 characters 400 (`homesApi.js` `HOME_NAME_MAX`, `homeNameProblem`). Save is pending while it saves, and sent once. `rename` keeps the name the server answered in the list of homes, so the sidebar
   and the switcher show it at once; JSKIT reports the change, so everyone else in the home gets `home-changed` (Live
   changes). Signing in again never renames a first home.
+- **Tone:** how a home's bots talk, one of five levels (`homeTone.js` `TONES`: Serious, Serious but balanced, Neutral,
+  Slightly playful, Very playful), Neutral by default. Settings → General shows it under Tone, after Home
+  (`MercbotHomeTone.vue`), from `GET /api/w/<home>/home-tone` (`{ tone, canChange }`): for the home's owners a radio
+  group named by that title, each level with what it means and Neutral marked "Default", kept as soon as one is chosen
+  (`PATCH …/home-tone {tone}`); while it saves the group is read-only and busy with "Saving…", and a choice meanwhile
+  sends nothing; a refusal (403 `homes_tone_forbidden`, 400 `homes_tone_invalid`) shows the server's words under it,
+  the level before still chosen. Everyone else reads the level and "Only the home's owners change it." Both say "Chats
+  inside apps stay calm: never more playful than Neutral." The tone read is shared on the page (`useHomeTone`), so a
+  bot's card names the home's level as Settings changes it (`genesis/program/bots/team.md`).
+- **Tone, on the server (D-276):** `HomeTonesFeature` owns `home_tones` (one row a home, `workspace_id` unique, the
+  level checked; no row is Neutral) and provides `mercbot.homes.tones` (`homeTone(options)`, `changeHomeTone(tone,
+  options)`). `GET /api/w/<home>/home-tone` answers `{ tone, canChange }` to anyone in the home, `canChange` for its
+  owners only; `PATCH` with `{ tone }` answers `{ tone }` for an owner, 403 `homes_tone_forbidden` ("Only the home's
+  owners can change its tone.") for an admin or member, 400 `homes_tone_invalid` naming the five for any other level,
+  and someone outside the home gets JSKIT's 404, as for any home they aren't in. Owners are whoever holds
+  `homes.tone.change` (`tones.js mayChangeTone`), a custom permission only the owner's `*` grants (`config/roles.js`).
+  `tones.js` holds the five levels, their names and the one fixed text each (each ending: "This is for your chat
+  replies only: anything you write that is kept or sent (app records, files, pages, documents, emails, messages to
+  other people, drafts, cards) stays plain unless the person asks for a style."), a bot's effective tone (its own,
+  else the home's) and a turn's (in a chat inside an app, never more playful than Neutral), which every chat turn's
+  state note says (`genesis/program/bots/turns.md`).
 - **People's names:** where the others in a home see someone (who added a home's
   account, who wrote in a chat, who made a bot, a template's maker), they're named by their display name, else their
   email's first part; a chat keeps the name someone wrote under once they've left (R2).
@@ -90,6 +119,8 @@ else "That home couldn't be made. Try again.") and opens it on the person's welc
 ## Proved by
 
 - `tests/server/homeRename.integration.test.js`
+- `tests/server/homeTones.integration.test.js`
+- `tests/server/toneChatOnly.test.js`
 - `tests/client/homeName.vitest.js`
 - `tests/client/homePeople.vitest.js`
 - `tests/client/homeInvitations.vitest.js`

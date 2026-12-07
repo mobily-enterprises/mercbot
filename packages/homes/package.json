@@ -4,25 +4,31 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change and an invited account when its invitations change, and the current home on each request.",
+  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change and an invited account when its invitations change, the current home on each request, and the home's tone (D-276).",
   "exports": {
     "./server/homeOf": "./src/server/homeOf.js",
-    "./server/personName": "./src/server/personName.js"
+    "./server/personName": "./src/server/personName.js",
+    "./tones": "./src/shared/tones.js"
   },
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.51"
+    "@jskit-ai/kernel": "0.2.51",
+    "@jskit-ai/resource-core": "0.1.242",
+    "@jskit-ai/resource-runtime": "0.2.78"
   },
   "jskit": {
     "kind": "runtime",
     "capabilities": {
       "provides": [
-        "workspaces.personal-workspace-name"
+        "workspaces.personal-workspace-name",
+        "mercbot.homes.tones"
       ],
       "requires": [
         "runtime.events",
         "mercbot.notices",
         "workspaces.memberships",
-        "workspaces.core"
+        "workspaces.core",
+        "runtime.http",
+        "runtime.resources"
       ]
     },
     "runtime": {
@@ -35,6 +41,10 @@
           {
             "entrypoint": "src/server/HomeChangesFeature.js",
             "export": "HomeChangesFeature"
+          },
+          {
+            "entrypoint": "src/server/HomeTonesFeature.js",
+            "export": "HomeTonesFeature"
           }
         ]
       },

@@ -1,6 +1,6 @@
 // A person's welcome chat (D-10, D-112), and a bot's first chat with a person: a script of steps, each appending messages
 // and naming the next; the page waits the step's delay, then asks the server to advance. A step waiting on a card
-// (ask-name, home-for, home-people) moves when it's answered, or on when the person types instead.
+// (ask-name, home-tone, home-for, home-people) moves when it's answered, or on when the person types instead.
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { managesHome } from "@local/account/manages-home";
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
@@ -13,6 +13,7 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { createCallerReaders } from "./records/recordRows.js";
 import { GENERAL } from "./templates.js";
 import { MAIN_BOT } from "./mainBot.js";
+import { DEFAULT_TONE, TONES, TONE_LABELS, mayChangeTone } from "@local/homes/tones";
 
 export const DEFAULT_BOT_NAME = MAIN_BOT.name;
 const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
@@ -53,6 +54,23 @@ const homeForCard = () => ({
   }
 });
 
+// Once the main bot is named, for the home's owners (D-276): how the home's bots should sound in chats, its five levels
+// most serious first, Neutral (the default) if they type instead. The answer is the home's tone.
+const toneCard = () => ({
+  kind: "choice",
+  role: "bot",
+  body: {
+    purpose: "home-tone",
+    question: "How should the bots in this home sound in chats?",
+    options: TONES.map((tone) => TONE_LABELS[tone]),
+    subline: `${TONE_LABELS[DEFAULT_TONE]} if you're not sure. You can change it, and each bot's own, any time.`,
+    chosen: null
+  }
+});
+
+/** The level a tone card's answer names, or null for none of them. @param {unknown} label */
+const toneNamed = (label) => TONES.find((tone) => TONE_LABELS[tone] === label) ?? null;
+
 // Then, for the home's owners and admins while it has no everyone chat: whether anyone else will use it. WITH_OTHERS
 // makes the home's everyone chat (public, every member in it, the main bot too, pinned for each person: O9); JUST_ME
 // makes nothing, and the chat can still come when someone joins.
@@ -82,14 +100,14 @@ const greetingFor = ({ firstName, returning = false, homeName = "", botName = DE
 // step -> (context) => { messages, next, rename? }
 export const ONBOARDING_STEPS = {
   // A person who has met a main bot in another home (`returning`) isn't asked to name this one or told again how bots
-  // work: this home's greeting, then only its own questions (D-238).
-  start: ({ firstName, returning = false, homeName = "", bot, offerBots = false, askPeople = false }) => {
+  // work: this home's greeting, then only its own questions (D-238), its tone first for an owner (D-276).
+  start: ({ firstName, returning = false, homeName = "", bot, offerBots = false, askPeople = false, askTone = false }) => {
     if (returning) {
       return {
-        next: offerBots ? "home-for" : askPeople ? "home-people" : null,
+        next: askTone ? "home-tone" : offerBots ? "home-for" : askPeople ? "home-people" : null,
         messages: [
           text({ text: greetingFor({ firstName, returning, homeName, botName: bot?.name }) }),
-          ...(offerBots ? [homeForCard()] : askPeople ? [peopleCard()] : [])
+          ...(askTone ? [toneCard()] : offerBots ? [homeForCard()] : askPeople ? [peopleCard()] : [])
         ]
       };
     }
@@ -114,13 +132,24 @@ export const ONBOARDING_STEPS = {
     next: "rename",
     messages: [text({ text: `${chosenName} it is. Nice to meet you properly, ${firstName}!` })]
   }),
-  // Named, the main bot asks what the home is for while it has no other bot (`offerBots`), else whether anyone else will
-  // use it (`askPeople`), each card waiting at its own step for the answer (onboarding.choiceAnswered).
-  rename: ({ chosenName, offerBots = false, askPeople = false }) => ({
-    next: offerBots ? "home-for" : askPeople ? "home-people" : "about",
+  // Named, the main bot asks an owner the home's tone (`askTone`, D-276), then what the home is for while it has no other
+  // bot (`offerBots`), else whether anyone else will use it (`askPeople`), each card waiting at its own step for the
+  // answer (onboarding.choiceAnswered).
+  rename: ({ chosenName, offerBots = false, askPeople = false, askTone = false }) => ({
+    next: askTone ? "home-tone" : offerBots ? "home-for" : askPeople ? "home-people" : "about",
     rename: chosenName,
     messages: [
       { kind: "event", role: "system", body: { text: `Renamed to ${chosenName}` } },
+      ...(askTone ? [toneCard()] : offerBots ? [homeForCard()] : askPeople ? [peopleCard()] : [])
+    ]
+  }),
+  // The home's tone chosen (D-276): said back in a line, with the one place it doesn't reach, then the questions after it.
+  "tone-set": ({ chosenTone = "", offerBots = false, askPeople = false }) => ({
+    next: offerBots ? "home-for" : askPeople ? "home-people" : "about",
+    messages: [
+      text({
+        text: `${TONE_LABELS[toneNamed(chosenTone) ?? DEFAULT_TONE]} it is. Chats inside apps stay calm: never more playful than Neutral.`
+      }),
       ...(offerBots ? [homeForCard()] : askPeople ? [peopleCard()] : [])
     ]
   }),
@@ -216,7 +245,7 @@ export const ONBOARDING_STEPS = {
 };
 
 // Steps waiting on a card, which typing instead moves on to "about".
-const WAITING = new Set(["ask-name", "home-for", "home-people"]);
+const WAITING = new Set(["ask-name", "home-tone", "home-for", "home-people"]);
 
 /**
  * The welcome chat and every bot's first chat with a person (D-10, D-112): the person's direct chat with the home's main
@@ -237,8 +266,9 @@ const WAITING = new Set(["ask-name", "home-for", "home-people"]);
  *   the home's name, which its everyone chat takes and a returning person's welcome says
  * @param {(reason: string) => object} dependencies.systemContext the bots' system context: whether a person has met a
  *   main bot in another home (D-238) is read across homes
+ * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which an owner's welcome sets (D-276)
  */
-export function createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext }) {
+export function createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones }) {
   const { bots, chats: store, messages, newBots } = records;
   const { homeOf, personOf } = createCallerReaders();
   const tell = (people, event) => notices.publishEach("bots", people.map(String), event)
@@ -287,6 +317,8 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   const offersBots = async (bot, options) => Boolean(bot.is_main) && !(await newBots.anyBesidesMain(options));
   /** Whether it should still ask if anyone else will use the home: of an owner or admin, while it has no everyone chat. */
   const asksPeople = async (bot, options) => Boolean(bot.is_main) && managesHome(options?.context) && !(await store.everyoneChat(options));
+  /** Whether it should ask the home's tone (D-276): of an owner, in the main bot's setup. */
+  const asksTone = (bot, options) => Boolean(bot.is_main) && mayChangeTone(options?.context);
   /** Whether the person has met a main bot in another home, so this home's welcome is the short one (D-238). */
   const returning = (bot, options) => (bot.is_main
     ? records.makers.metMainBotElsewhere(personOf(options), homeOf(options), {
@@ -309,18 +341,23 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
     if (!bot || !step || step !== expectedStep || !Object.hasOwn(ONBOARDING_STEPS, step)) {
       return { messages: [], ...(await chats.get(before.id, options)) };
     }
+    // The latest card's answer: the bot's name at "confirm" and "rename", the home's tone at "tone-set".
     const chosenName = (await messages.latestOfKind(before.id, "choice", options))?.body?.chosen;
     const firstName = firstNameOf(user?.displayName);
     const back = (step === "start" || step === "about") && (await returning(bot, options));
-    const offerBots = (step === "rename" || (back && step === "start")) && (await offersBots(bot, options));
-    const askPeople = (step === "rename" || step === "people-offer" || (back && step === "start")) && (await asksPeople(bot, options));
+    const setup = step === "rename" || (back && step === "start");
+    const askTone = setup && asksTone(bot, options);
+    const offerBots = (setup || step === "tone-set") && (await offersBots(bot, options));
+    const askPeople = (setup || step === "people-offer" || step === "tone-set") && (await asksPeople(bot, options));
     // A paused home (D-73) gets the steps' own words, with no AI call.
     const paused = await meter.pausedMessage(String(bot.workspace_id));
     const result = await meter.track({ botId: String(bot.id) }, async () => ONBOARDING_STEPS[step]({
       firstName,
       chosenName,
+      chosenTone: chosenName,
       offerBots,
       askPeople,
+      askTone,
       returning: back,
       homeName: back && step === "start" ? await homeNameOf(options) : "",
       templateGreeting: step === "intro-greet" ? await templateGreeting(bot, firstName, options) : "",
@@ -398,7 +435,8 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
   }
 
   /**
-   * A card of the script answered (chatTurns.js answerChoice, in its transaction, the card's chosen already set): what
+   * A card of the script answered (chatTurns.js answerChoice, in its transaction, the card's chosen already set): the
+   * home's tone is saved as the home's (D-276: its owners', so anyone else is refused) and moves on to say so; what
    * the home is for opens Add bots on the page (`addBots`: "describe" or "teams", null for not now) and moves on to
    * whether anyone else will use it; that answer makes the home's everyone chat with the main bot in it, for an owner
    * or admin, and moves on to "about". Any other card adds nothing.
@@ -408,6 +446,12 @@ export function createOnboarding({ records, chats, model, meter, notices, worksp
    */
   async function choiceAnswered(chat, choice, picks, txOptions) {
     const purpose = choice?.body?.purpose;
+    if (purpose === "home-tone") {
+      const tone = toneNamed(picks[0]);
+      if (tone) await tones.changeHomeTone(tone, txOptions);
+      if (chat.onboarding_step === "home-tone") await store.moveOnboarding(chat.id, "home-tone", "tone-set", txOptions);
+      return {};
+    }
     if (purpose === "home-for") {
       if (chat.onboarding_step === "home-for") await store.moveOnboarding(chat.id, "home-for", "people-offer", txOptions);
       return { addBots: ADD_BOTS[picks[0]] ?? null };

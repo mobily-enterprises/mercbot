@@ -49,7 +49,7 @@ const seatsOf = async (knex, chatId) => (await knex("chat_bots").where({ convers
  * `cost(bot, prompt)` nanodollars, which the recorder adds up per person and bot (the meter's spentSince, which a
  * discussion must not count by). Every turn is kept in `turns`.
  */
-async function setup(context, { notices, estimateNano = null } = {}) {
+async function setup(context, { notices, estimateNano = null, servers = notices ? 2 : 1 } = {}) {
   const spent = new Map();
   const estimates = [];
   const meter = {
@@ -81,7 +81,7 @@ async function setup(context, { notices, estimateNano = null } = {}) {
     }
   });
   const kit = await serve("A");
-  const other = notices ? await serve("B") : null;
+  const other = servers > 1 ? await serve("B") : null;
   const { homeId, people: [pat, kim, lee] } = await homeOfPeople(kit, ["Pat", "Kim", "Lee"]);
   const [ada, bo, cy] = await botsOf(kit, homeId, pat, ["Ada", "Bo", "Cy"]);
   const owner = memberOptions({ userId: pat, homeId, role: "owner", permissions: MANAGE });
@@ -218,6 +218,44 @@ test("a round in which every bot passes ends it; Wrap up has one bot sum it up, 
   assert.equal(wrap[0].options.followUp, false, "a summary doesn't pass");
   assert.equal(wrap[0].options.modelSettings.maxOutputTokens, DISCUSSION_LIMITS.wrapOutputTokens);
   assert.equal((await said(kitchen)).at(-1).round, "wrap");
+});
+
+/**
+ * A page of `person`'s as useChatEvents.js keeps it, hearing the bots' news: a "working" event shows or stops its bot,
+ * and a "messages" event reads the chat again at once (chats.get), which shows each bot the read finds working
+ * (useChatWork.js chatFromServer, the read sent after every stop heard so far). `working()` is the bots it shows working.
+ */
+function pageOf() {
+  const page = { shows: new Map(), read: null };
+  page.notices = {
+    publishEach: async (_topic, people, event) => {
+      if (!page.read || ![...people].map(String).includes(page.person)) return;
+      if (event.type === "working") page.shows.set(String(event.botId), Boolean(event.working));
+      if (event.type !== "messages" || String(event.chatId) !== page.chatId) return;
+      const { chat } = await page.read();
+      for (const bot of chat.bots) if (bot.working) page.shows.set(String(bot.botId), true);
+    }
+  };
+  page.open = (chats, chatId, person, options) => {
+    Object.assign(page, { chatId: String(chatId), person: String(person), read: () => chats.get(chatId, options) });
+  };
+  page.working = () => [...page.shows].filter(([, working]) => working).map(([botId]) => botId);
+  return page;
+}
+
+test("a round in which every bot passes leaves no bot working, on a page that reads the chat again at each piece of news or on a new read", async (context) => {
+  const page = pageOf();
+  const { pat, ada, cy, chats, steer, as, chatOf, propose, cardOf, press } = await setup(context, { notices: page.notices, servers: 1 });
+  const kitchen = await chatOf([ada, cy]);
+  const card = await propose(kitchen, pat, "New fridge?");
+  page.open(chats, kitchen, pat, as(pat));
+  steer.script = () => "PASS";
+  await press("start", kitchen, card.id, pat, { rounds: 1 });
+  const body = await cardOf(card.id);
+  assert.deepEqual([body.status, body.ended, body.passed], ["ended", "passed", [ada, cy]], "no bot had anything new to add");
+  assert.deepEqual(page.working(), [], "the open page shows no bot working, without a reload");
+  const { chat: read } = await chats.get(kitchen, as(pat));
+  assert.deepEqual(read.bots.map((bot) => [bot.botId, bot.working]), [[ada, null], [cy, null]], "nor does the chat read again");
 });
 
 test("the server's cap stops it mid-round, before a turn that could pass it", async (context) => {

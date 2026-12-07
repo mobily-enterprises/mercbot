@@ -17,11 +17,11 @@ import { testServerEnv } from "./testEnv.mjs";
 
 // A bot's computer woken on servers of its own with a real Chromium (D-19, the restoredTabsChrome tests): each server is
 // a computer manager waking it as on a server (a real Xvfb, x11vnc and Chromium drawing on its display, in place of the
-// gVisor sandbox; Stagehand, which needs AI, is a stand-in that finds an element by its label, and whose act asks its model
-// as Stagehand's extension does, over the connection the wake opened), and they share one volume and one record of the saved
-// browser (browserState.js, as the computers' records keep it). The person opens tabs through a connection of their
-// own to Chrome, as the live view's keyboard and mouse would. x11vnc is MERCBOT_X11VNC's, else the one on PATH or in
-// the tools.
+// gVisor sandbox; Stagehand, which needs AI, is a stand-in that finds an element by its label, and whose act asks its
+// model, its fixed prompt first, as Stagehand's extension does, over the connection the wake opened), and they share one
+// volume and one record of the saved browser (browserState.js, as the computers' records keep it). The person opens
+// tabs through a connection of their own to Chrome, as the live view's keyboard and mouse would. x11vnc is
+// MERCBOT_X11VNC's, else the one on PATH or in the tools.
 
 const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb");
 const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc");
@@ -81,6 +81,10 @@ async function extensionConnection() {
   };
 }
 
+// The fixed prompt Stagehand's act sends its model before the step, the same in every home (stagehandModel.js routes its
+// steps under a key of their own by it, D-274).
+const STAGEHAND_ACT = "You are helping the user automate the browser by finding elements based on what action the user wants to take on the page.";
+
 /**
  * Stagehand, standing in: `observe` finds the element whose label is the instruction, and `act` has the extension ask
  * Stagehand's model for the step, over the browser's connection (extensionConnection), as Stagehand v4 does; the step
@@ -98,7 +102,7 @@ function standInStagehand({ browser, model }) {
       const settle = waiting.get(id);
       waiting.delete(id);
       Promise.resolve()
-        .then(() => model.generate({ messages: [{ role: "user", content: [{ type: "text", text: instruction }] }] }))
+        .then(() => model.generate({ systemPrompt: STAGEHAND_ACT, messages: [{ role: "user", content: [{ type: "text", text: instruction }] }] }))
         .then((answer) => settle.resolve({ success: true, message: answer.content.map((block) => block.text || "").join("") }), settle.reject);
     }
   });

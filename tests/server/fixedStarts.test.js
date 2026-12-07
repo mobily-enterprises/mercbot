@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
+import { matchRules } from "../../packages/bots/src/server/approvals.js";
 import { createBotPlans } from "../../packages/bots/src/server/botPlans.js";
 import { answerAsBot } from "../../packages/bots/src/server/botWriting.js";
 import * as chatTurns from "../../packages/bots/src/server/chatTurns.js";
@@ -14,11 +15,11 @@ import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // The one-shot paths whose system text is the same in every home (D-274): the script writer, the claims check, Add bots'
-// plans, template drafts, a bot's decision to join in, a hand-over note, a one-shot answer in a bot's voice and an app's
-// batch. Each sends its fixed rules first, the same byte for byte for two homes and two bots, with whatever is a home's
-// or a bot's (its name, job, template, additions, a home's taken tags, an app's task) in the first user message, and
-// asks to be routed with that path's other calls under a key of its own (`mercbot-<path>-<digest>`), never as sending
-// the bots' shared start. The providers are a stand-in fetch that keeps each request body; the model is the bots' own.
+// plans, template drafts, a bot's decision to join in, a hand-over note, a one-shot answer in a bot's voice, an app's
+// batch and the approvals rule matcher. Each sends its fixed rules first, the same byte for byte for two homes and two
+// bots, with whatever is a home's, a bot's or a person's (its name, job, template, additions, a home's taken tags, an
+// app's task, a person's rules) in the first user message, and asks to be routed with that path's other calls under a
+// key of its own (`mercbot-<path>-<digest>`), never as sending the bots' shared start. The providers are a stand-in fetch that keeps each request body; the model is the bots' own.
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -213,4 +214,23 @@ test("two homes' app batches carry one key of their own, the bot's voice and the
   assert.doesNotMatch(first.messages[0].content, /Chef|Otto|URGENT|SALES/u, "nothing of the bot or the task in the system text");
   assert.match(userText(first), /^You are Chef, an assistant bot in Mercbot\.\nYour additions, from the people you work for:\nBe brief\.\n\nThe task:\n<<task>>\nIs it urgent\? URGENT or NOT\.\n<<end of task>>/u);
   assert.match(userText(second), /^You are Otto, an assistant bot in Mercbot\.\n\nThe task:\n<<task>>\nWhich team\? SALES or SUPPORT\.\n<<end of task>>/u);
+});
+
+test("the approvals rule matcher in two homes carries one key of its own, recorded as approval_rules, each person's rules in the first message", async () => {
+  const stand = provider("{\"matches\": [1]}");
+  const rules = {
+    1: [{ id: "r1", action: "send an email", behaviour: "ask" }],
+    2: [{ id: "r2", action: "book a table", behaviour: "allow" }, { id: "r3", action: "pay an invoice", behaviour: "ask" }]
+  };
+  const matched = [];
+  for (const [home, action] of [["1", "on a web page: Send the email"], ["2", "on a web page: Book for two"]]) {
+    // Inside a person's turn, whose purpose names its own calls: the matcher's are its own.
+    const turn = { userId: "7", workspaceId: home, chatId: `4${home}`, chatKind: "direct", turnId: `9${home}`, purpose: "reply" };
+    matched.push(await stand.meter.track(turn, () => matchRules(stand.model, rules[home], action, stand.meter)));
+  }
+  assert.deepEqual(matched.map((found) => found.map((rule) => rule.id)), [["r1"], ["r2"]]);
+  const [first, second] = sameStart(stand, /^mercbot-approval-rules-[0-9a-f]{24}$/u);
+  assert.deepEqual(stand.opened.map((call) => [call.work, call.chatId, call.turnId]), [["approval_rules", "41", "91"], ["approval_rules", "42", "92"]]);
+  assert.equal(userText(first), "Action: on a web page: Send the email\nRules:\n1. When the bot wants to send an email");
+  assert.equal(userText(second), "Action: on a web page: Book for two\nRules:\n1. When the bot wants to book a table\n2. When the bot wants to pay an invoice");
 });

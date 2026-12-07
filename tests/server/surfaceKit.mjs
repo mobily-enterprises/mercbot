@@ -76,8 +76,8 @@ export async function startSurfaces(knex, context, {
 
   // A deleted public chat's bots forget it (roomsMemory.js); the surfaces' tests read no memory.
   const chats = createChatMembers({ records, notices, computer, systemContext, pauseWork, forget: async () => {} });
-  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext });
-  const botList = createBotList({ records, apps, notices });
+  const onboarding = createOnboarding({ records, chats, model, meter, notices, workspaces, systemContext, tones: parts.tones });
+  const botList = createBotList({ records, apps, notices, tones: parts.tones });
   const templates = createBotTemplates({ records, profiles, integrations, env: testFeatureEnv, templateLinks, botList, apps });
   const settings = createBotSettings({ records, computer, notices, tellHome: botList.tellHome, listedBot: botList.listedBot });
   const archive = createBotArchive({ records, apps, notices, pauseWork, tellHome: botList.tellHome, listedBot: botList.listedBot });

@@ -21,7 +21,8 @@ and notification choices.
 The first time the person opens Mercbot they see three intro slides, then a short
 transition, then their first bot (named Mercbot, black) runs a scripted
 onboarding conversation: a greeting by first name, a choice of the bot's name,
-a rename that shows everywhere at once, an explanation of how it works and a
+a rename that shows everywhere at once, the home's general tone (its owner's choice of
+five, Neutral by default), an explanation of how it works and a
 suggestion to connect an app, with a single later reminder. Onboarding runs once
 and its messages stay as ordinary history.
 
@@ -87,6 +88,12 @@ the person until they're on or the person says not to remind them on that device
 apps can share photos, files and links into a chat of the person's choosing.
 
 ## Bots and chat
+
+A home has a tone, how its bots sound in chats (D-276): Serious, Serious but balanced, Neutral (the
+default), Slightly playful or Very playful, chosen by its owners in the welcome chat or Settings; each bot
+follows it unless an owner gives it its own. A tone shapes chat replies only: what a bot writes that is
+kept or sent (app records, files, pages, emails, drafts, cards) stays plain unless the person asks for a
+style, and a chat inside an app is never more playful than Neutral.
 
 An open home is the Mercbot shell: a dense, resizable sidebar (or compact rail)
 with pinned chats, then Rooms (the person's own, grouped into their sections and

@@ -3,7 +3,8 @@ import { addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, o
 
 // A person's first visit to a new home (plan 4.1, D4, D-109, D-112), on the Test Preview target, in a home of the test's
 // own. Their welcome chat is made at once: their direct chat with the home's main bot, Mercbot, made with it, Private,
-// and nothing else in the list. Mercbot greets them, asks to be named and is renamed, then asks what the home is for:
+// and nothing else in the list. Mercbot greets them, asks to be named and is renamed, asks how the home's bots should
+// sound (the home's tone, D-276: Neutral is kept and said back), then asks what the home is for:
 // Show me ready-made sets opens Add bots on its sets, and Small shop's three bots ticked join the home, introduced in the
 // welcome chat, with no chats of their own; then whether anyone else will use the home: Just me makes no everyone chat.
 // The sidebar's Bots lists the main bot, then the three, all shown as a section of seven or fewer is, and People isn't there
@@ -83,15 +84,25 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await shots(page, testInfo, "first-run-welcome", () => expect(naming.options.last()).toBeVisible());
     await naming.options.first().click();
 
-    // It takes the name (confirm, 3 s), is renamed everywhere (rename, 5 s), and asks what the home is for.
+    // It takes the name (confirm, 3 s), is renamed everywhere (rename, 5 s), and asks how the home's bots should sound.
     const taken = shell.chat(page).getByText(new RegExp(`^${name} it is\\. Nice to meet you properly, .+!$`, "u"));
     await skipPause(page, 3000, () => expect(taken).toBeVisible({ timeout: 1_000 }));
     const renamed = shell.chat(page).getByText(`Renamed to ${name}`, { exact: true });
     await skipPause(page, 5000, () => expect(renamed).toBeVisible({ timeout: 1_000 }));
     await expect(shell.chatRow(page, name)).toBeVisible();
     expect((await knex("bots").where({ id: mainId }).first()).name).toBe(name);
+    // The home's tone, asked with the rename itself (onboarding.js's rename step): its five levels, Neutral if unsure.
+    const tone = card(page, "How should the bots in this home sound in chats?");
+    await expect(tone.options).toHaveText([/^A\s*Serious$/u, /^B\s*Serious but balanced$/u, /^C\s*Neutral$/u, /^D\s*Slightly playful$/u, /^E\s*Very playful$/u]);
+    await expect(tone.card.locator(".mb-choice__subline")).toHaveText("Neutral if you're not sure. You can change it, and each bot's own, any time.");
+    const toneSaid = shell.chat(page).getByText("Neutral it is. Chats inside apps stay calm: never more playful than Neutral.", { exact: true });
+    await tone.options.filter({ hasText: /Neutral$/u }).click();
+    // Said back after its pause (tone-set, 1.5 s), and kept as the home's.
+    await skipPause(page, 1500, () => expect(toneSaid).toBeVisible({ timeout: 1_000 }));
+    expect(await api.get("/home-tone")).toEqual({ tone: "neutral", canChange: true });
+
+    // Then what the home is for, with the tone's line.
     const homeFor = card(page, "What's this home for? I can suggest a few bots to help with it.");
-    // Asked with the rename itself (onboarding.js's rename step).
     await expect(homeFor.options).toHaveText([/Describe what I need$/u, /Show me ready-made sets$/u, /Not now$/u]);
     await expect(homeFor.card.locator(".mb-choice__subline")).toHaveText("You see them before anything is added, or just type to skip.");
 

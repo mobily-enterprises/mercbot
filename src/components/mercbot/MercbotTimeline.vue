@@ -367,7 +367,8 @@ const statusFaces = computed(() => {
 // card.
 const liveCards = computed(() => liveHandovers(props.messages, Boolean(props.status)));
 
-const LETTERS = ["A", "B", "C", "D", "E"];
+// A card has at most five options, and its own answer ("Something else") after them: six letters.
+const LETTERS = ["A", "B", "C", "D", "E", "F"];
 const GAP_MS = 20 * 60 * 1000;
 const dayTime = new Intl.DateTimeFormat(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" });
 const todayTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });

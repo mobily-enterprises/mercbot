@@ -11,6 +11,7 @@ import { templateOf } from "./botTemplate.js";
 import { commonKnowledgeToolsFor } from "./commonKnowledge.js";
 import { roomsMemoryToolsFor } from "./roomsMemoryTools.js";
 import { leaderIn } from "./records/leader.js";
+import { toneLine, turnTone } from "@local/homes/tones";
 
 /**
  * The state note's line naming the home's Builder (D-122): the bot itself, or another bot by name. A home always has one
@@ -123,6 +124,7 @@ function elsewhereLine(leader, seat) {
  * @param {import("@local/apps/server/types").Apps} dependencies.apps
  * @param {import("./types.js").BotRequests} dependencies.requests
  * @param {ReturnType<typeof import("./botCards.js").createBotCards>} dependencies.cards
+ * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which the state note says (D-276)
  */
 export function createBotTurns({
   records,
@@ -140,7 +142,8 @@ export function createBotTurns({
   files,
   apps,
   requests,
-  cards
+  cards,
+  tones
 }) {
   /**
    * Passwords and secrets' values from the home's vault, blanked out of a reply (D-263): a bot may read one on a page or
@@ -323,7 +326,8 @@ export function createBotTurns({
       planning,
       knownLines,
       commonLines,
-      memoryLines
+      memoryLines,
+      homeTone
     ] = await Promise.all([
       leading,
       integrations.skillNames(call, { limit: SKILLS_SHOWN }),
@@ -345,7 +349,9 @@ export function createBotTurns({
       knowledge.stateLines(seat, known, latest, call),
       // Last: the home's common knowledge, and the bot's rooms memory of its other chats (D-113).
       commonKnowledge.stateLines(call),
-      roomsMemory.stateLines(seat, { timeZone, remembers }, call)
+      roomsMemory.stateLines(seat, { timeZone, remembers }, call),
+      // How the bot sounds in its chat replies (D-276): its own tone, else its home's.
+      tones.homeTone(call)
     ]);
     // An archived bot (D-108) isn't offered: it takes no requests.
     const otherBots = homeBots.filter((bot) => String(bot.id) !== String(seat.id) && !bot.archived);
@@ -364,6 +370,9 @@ export function createBotTurns({
       ...windowSaid,
       `- Their time zone: ${timeZone}. It's now ${describeRun(new Date(), timeZone)} there.`,
       ...(language ? [`- Their language: ${language}. Reply in it unless they write to you in another language.`] : []),
+      // Here at the end of the request, never in the instructions or tools (D-274's layers 1–3), so a change costs nothing
+      // cached and applies on the next reply; a chat inside an app is never more playful than Neutral (D-276).
+      toneLine(turnTone({ homeTone, botTone: seat.tone, inApp: Boolean(seat.chat.app_id || seat.chat.bot_app_id) })),
       ...(chatApp ? [`- This chat is for the app "${chatApp.name}" (slug ${chatApp.slug}); work on that app here.`] : []),
       ...(leads ? computerLines(status, seat) : [elsewhereLine(lead, seat)]),
       `- Waiting for their approval: ${approvals.length ? approvals.join("; ") : "nothing"}.`,

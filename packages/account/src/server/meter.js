@@ -569,6 +569,8 @@ const PICTURE_SIZE = /"imageSize"\s*:\s*"([^"]+)"/u;
 // The model a request asks for: the OpenAI and Anthropic forms name it in the body, Gemini's in its address
 // (".../models/<model>:generateContent").
 const BODY_MODEL = /"model"\s*:\s*"([^"]{1,200})"/u;
+// The key a request asks its provider to route it by (D-274): the shared start's, a path's own, or one its client named.
+const START_KEY = /"prompt_cache_key"\s*:\s*"([^"]{1,200})"/u;
 const ADDRESS_MODEL = /\/models\/([^/:?#]{1,200})[:?#]/u;
 
 /**
@@ -651,6 +653,8 @@ async function meteredFetch(traceDir, provider, recorded, send, input, init) {
     provider,
     // It sent the start every home's bots share (sendingSharedStart, D-274).
     ...(sharedStart === "warms" ? { sharedStart: true } : {}),
+    // The key it asks to be routed by, or null: which start it sent, so a cold call can be told from a different start.
+    startKey: START_KEY.exec(body)?.[1] ?? null,
     // The model the call asks its provider for, so a recorder can tell one model's calls from another's.
     model: modelOf(input, body),
     requestChars: body.length,

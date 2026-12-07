@@ -210,7 +210,9 @@ export function createBotReplies({
       language,
       turn,
       remembers,
-      tells: remembers && !turn.viaBot && !appsVia,
+      // Offered in work another bot asked for too, so its start is the person's own turn's (D-274); refused there
+      // (botTools.js refusingInBotsWork).
+      tells: remembers && !appsVia,
       routineRun,
       routine,
       appsVia,

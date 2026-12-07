@@ -1,4 +1,5 @@
 import { generateOnce } from "@jskit-ai/agent/server";
+import { sendingFixedStart } from "@local/account/meter";
 import { BotsError } from "./botsError.js";
 
 const RULE_MATCHER = [
@@ -7,16 +8,20 @@ const RULE_MATCHER = [
 ].join("\n");
 
 /**
- * The person's rules that clearly apply to an action, as the model judges them.
+ * The person's rules that clearly apply to an action, as the model judges them. Its calls are recorded as
+ * `approval_rules` in the turn that asked (D-73), and its system text is the same in every home, so they're routed
+ * together under a key of their own (D-274); the action and the person's rules are in the first user message.
  * @param {import("./types.js").ChatModel} model
  * @param {{ id: string, action: string, behaviour: string }[]} rules
  * @param {string} action
+ * @param {Pick<import("@local/account/server/types").Meter, "track">} meter
  */
-export async function matchRules(model, rules, action) {
+export async function matchRules(model, rules, action, meter) {
   if (!rules.length) return [];
   const listed = rules.map((rule, index) => `${index + 1}. When the bot wants to ${rule.action}`).join("\n");
   const prompt = `Action: ${action}\nRules:\n${listed}`;
-  const text = await generateOnce({ model, system: RULE_MATCHER, messages: [{ role: "user", content: prompt }] });
+  const text = await meter.track({ purpose: "approval_rules" }, () =>
+    sendingFixedStart("approval-rules", () => generateOnce({ model, system: RULE_MATCHER, messages: [{ role: "user", content: prompt }] })));
   try {
     const parsed = JSON.parse(String(text || "").replace(/^```(json)?|```$/gu, "").trim());
     return (parsed.matches || []).map((number) => rules[Number(number) - 1]).filter(Boolean);
@@ -36,7 +41,7 @@ export async function matchRules(model, rules, action) {
  * @param {object} dependencies
  * @param {import("./types.js").PolicyRepository} dependencies.policies
  * @param {(rules: { id: string, action: string, behaviour: string }[], action: string) => Promise<object[]>} dependencies.match
- *   which rules apply to an action (matchRules with the chat model; tests pass their own)
+ *   which rules apply to an action (matchRules with the chat model and the bots' meter; tests pass their own)
  */
 export function createApprovals({ policies, match }) {
   /** @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options */

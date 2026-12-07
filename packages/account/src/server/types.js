@@ -53,7 +53,8 @@
  * it names one (`capsOutput`), and `sharedStart: true` when the call sent the start every home's bots share (meter.js
  * `sendingSharedStart`, D-274: a warm-up is skipped only after such a call, warmUpLedger.js), and which AI path the
  * call is on, each null for none (track()'s `chatId`, `chatKind`: "direct", "room" or "app", `appId` for an app's
- * chat, and `turnId`, the person's message whose turn caused it; D-73, amended 7 Dec 2026); a
+ * chat, and `turnId`, the person's message whose turn caused it; D-73, amended 7 Dec 2026), and `startKey`, the
+ * `prompt_cache_key` the call asks its provider to route it by, or null for none (D-274); a
  * recorder may answer a shorter one as the ticket's `mostOutput`, and the call then asks
  * the provider for no more. When the provider says that shorter limit stopped the reply, `finish` is told so
  * (`capReached: true` with the call's figures: what it wrote is recorded as ever), and the call then ends with the

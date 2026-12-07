@@ -47,6 +47,7 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20270114120000_usage_unknown_cost.cjs`
 - `migrations/20270115120000_usage_events_shared_start.cjs`
 - `migrations/20270116120000_usage_events_chat_turn.cjs`
+- `migrations/20270117120000_usage_events_start_key.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -126,7 +127,9 @@ included, carries them, `null` takes one away, and `track` refuses a value it do
 runs. `purpose` (up to 20 of a-z, 0-9, `_`, `-`) names what calls on the work's own model are for; a call on another
 path (browser steps, pictures, a warm-up) keeps the purpose its client gives. The recorder's `open` gets them, and each
 AI call's `usage_events` row keeps `chat_id`, `chat_kind`, `app_id` and `turn_id` (`pathOf` in `usage.js`: none of a
-chat it can't name whole; `ck_usage_events_chat_kind` and `ck_usage_events_chat` in the database), null for none. Every AI
+chat it can't name whole; `ck_usage_events_chat_kind` and `ck_usage_events_chat` in the database), null for none, and
+`start_key`, the `prompt_cache_key` the call went out with (the shared start's, a fixed start's, or null: `startKeyOf`;
+D-73 amended, D-274 noted, 7 Dec 2026), so a cold call under the start's key is told from a different start. Every AI
 request (bot replies, rules, status lines, compaction, scripts, Stagehand, pictures and the Vault's photos) goes through
 `aiFetch(env, work)` (`@local/account/model`), whose `createMeteredFetch(env, provider, { kind, purpose }, send)` records it
 as the kind of AI its work runs on, once, around the provider layer's own sending (`send`): the meter's recorder opens the call before it goes out (with its size, the longest

@@ -11,7 +11,8 @@ import { connectTestDb, expect, homeWithShopper, openShell, seedChat, shell, sho
 //   passes; chatter to Ben gets no answer, and a call to Chef after it gets Chef's.
 // - Discuss with the bots, from the composer's +, puts a card in the chat that says what it may cost, and the question
 //   leaves that chat's composer though the person opened another chat before the card came; Start runs round 1, the
-//   card waits for One more round or Wrap up, and Wrap up has one bot sum it up and ends it.
+//   card waits for One more round or Wrap up, and Wrap up has one bot sum it up and ends it; once each round is over, no
+//   bot shows working on the page, without a reload.
 // Screenshots light, dark and phone (390 by 844): the switch in Chat details, the chat with Chef joining in, and the
 // discussion card proposed, waiting and ended. Each test deletes the home and the person it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chats-together.spec.ts
@@ -146,6 +147,8 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
     // The stand-in reports no cost (D-272): unknown, never $0.
     await expect(card.getByText("Round 1 of 2 done · Unknown so far", { exact: true })).toBeVisible();
     await expect(shell.chat(page).getByText("One placeholder point", { exact: false })).toHaveCount(2);
+    // The round over, no bot shows working, without a reload: the page read the chat again at the card's news.
+    await expect(page.locator(".mb-status__text"), "no working line once the round is done").toHaveCount(0);
     await shots(page, testInfo, "discuss-waiting", () => expect(card).toBeVisible());
 
     // Wrap up: Chef, the chat's first bot, sums it up, and it ends.
@@ -153,6 +156,7 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
     await expect(card.getByText("Chef wrapped it up. What it cost isn't known.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(card.getByRole("button")).toHaveCount(0);
     await expect(shell.chat(page).getByText("To sum up:", { exact: false })).toBeVisible();
+    await expect(page.locator(".mb-status__text"), "no working line once it's wrapped up").toHaveCount(0);
     const [{ body }] = await knex("messages").where({ conversation_id: chat.id, kind: "discussion" });
     expect([body.status, body.ended, body.round, String(body.wrappedBy)]).toEqual(["ended", "wrapped", 1, home.chef]);
     await shots(page, testInfo, "discuss-ended", () => expect(card).toBeVisible());

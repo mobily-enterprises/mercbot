@@ -174,7 +174,7 @@ export const chatsApi = {
 };
 
 // Delay before each step of the welcome chat (and of a bot's first chat with a person) runs, and the status line shown
-// while waiting: only long enough for each line to arrive as a person reads (UX pass: 24 s of them became 11 s); the steps waiting on the person's answer (ask-name, home-for, home-people) have none (onboarding.js).
+// while waiting: only long enough for each line to arrive as a person reads (UX pass: 24 s of them became 11 s); the steps waiting on the person's answer (ask-name, home-for, home-people, home-tone) have none (onboarding.js).
 export const ONBOARDING_TIMING = {
   start: { delay: 1500, status: "Getting things started" },
   confirm: { delay: 1500, status: "Thinking it over" },
@@ -185,5 +185,7 @@ export const ONBOARDING_TIMING = {
   "await-nudge": { delay: 180000, status: "" },
   "intro-greet": { delay: 2500, status: "Typing" },
   "intro-ask": { delay: 1500, status: "Typing" },
-  "people-offer": { delay: 1500, status: "Typing" }
+  "people-offer": { delay: 1500, status: "Typing" },
+  // After the home's tone is chosen on its card (purpose "home-tone"), the bot answers in it.
+  "tone-set": { delay: 1500, status: "Typing" }
 };

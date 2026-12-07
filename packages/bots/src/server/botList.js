@@ -3,6 +3,7 @@ import { BotsError } from "./botsError.js";
 import { mayChangeBot } from "./botAdditions.js";
 import { cleanName, cloudShape, toBot } from "./botRows.js";
 import { createCallerReaders } from "./records/recordRows.js";
+import { effectiveTone, isTone } from "@local/homes/tones";
 
 const BRAND_SHAPE = "mercbot";
 
@@ -33,16 +34,18 @@ export function lookOf(input) {
  * @param {import("./types.js").BotRecords} dependencies.records mercbot.bots.records
  * @param {import("@local/apps/server/types").Apps} dependencies.apps which bot builds the home's apps
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
+ * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which a bot without its own follows (D-276)
  */
-export function createBotList({ records, apps, notices }) {
+export function createBotList({ records, apps, notices, tones }) {
   const { bots, chats, messages, newBots } = records;
   const { personOf } = createCallerReaders();
 
   /**
    * The home's bots, archived ones too, each with who made it and, when it's archived, who did (D-108, "you" for the
    * person), whether it builds the home's apps and whether the person may archive and unarchive it: its maker and the
-   * home's owners and admins (the main bot and the Builder aren't archived either way; the page says why). With
-   * `botId`, just that bot, or a 404. Three reads, whatever the number of bots. The Builder is read first: in a home
+   * home's owners and admins (the main bot and the Builder aren't archived either way; the page says why), and its tone
+   * (D-276): its own (`tone`, null when it follows the home's) and the one its chats follow (`toneEffective`). With
+   * `botId`, just that bot, or a 404. Four reads, whatever the number of bots. The Builder is read first: in a home
    * nobody has opened, reading it makes the home's main bot (appBuilder.js), which the list then has.
    * @param {import("./types.js").CallOptions} options
    * @param {{ botId?: string }} [only]
@@ -50,7 +53,10 @@ export function createBotList({ records, apps, notices }) {
   async function listBots(options, { botId } = {}) {
     const person = personOf(options);
     const builder = await apps.apps.builder(options);
-    const rows = botId === undefined ? await bots.list(options) : [await bots.get(botId, options)];
+    const [rows, homeTone] = await Promise.all([
+      botId === undefined ? bots.list(options) : bots.get(botId, options).then((row) => [row]),
+      tones.homeTone(options)
+    ]);
     const others = rows.flatMap((row) => [row.made_by, row.archived_by]).filter((id) => id != null && String(id) !== person);
     const names = await chats.names(others, options);
     const nameOf = (id) => (id == null ? null : String(id) === person ? "you" : names.get(String(id)) || "Someone");
@@ -60,7 +66,9 @@ export function createBotList({ records, apps, notices }) {
         isBuilder: String(builder?.id) === String(row.id),
         madeByName: nameOf(row.made_by),
         archivedBy: row.archived_at ? nameOf(row.archived_by) : null,
-        canArchive: mayChangeBot(row.made_by, person, options)
+        canArchive: mayChangeBot(row.made_by, person, options),
+        tone: isTone(row.tone) ? row.tone : null,
+        toneEffective: effectiveTone(homeTone, row.tone)
       }))
     };
   }

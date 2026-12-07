@@ -397,8 +397,9 @@ JSKIT's local accounts for a copy built on Mercbot while Mercbot's one person ne
 
 ## `homes` Homes
 
-Owns homes (D-36): the JSKIT workspaces every bot, file and computer belongs to, their memberships and roles, and the
-first home's name. Nobody is invited into a home here: invitations are off, and a copy built on Mercbot turns them on
+Owns homes (D-36): the JSKIT workspaces every bot, file and computer belongs to, their memberships and roles, the
+first home's name, and the home's tone (D-276), which its owners choose and every bot's chat turn reads
+(`mercbot.homes.tones`). Nobody is invited into a home here: invitations are off, and a copy built on Mercbot turns them on
 in `config/extensions.js`. Other subsystems scope their routes to `/api/w/<home>/` and store the home's id on
 their rows.
 
@@ -416,6 +417,7 @@ their rows.
 - Table `database` `default` `workspace_memberships`
 - Table `database` `default` `workspace_settings`
 - Table `database` `default` `workspace_invites`
+- Table `database` `default` `home_tones`
 
 ### Data used
 

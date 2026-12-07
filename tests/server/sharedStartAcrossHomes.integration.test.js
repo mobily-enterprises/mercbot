@@ -393,3 +393,156 @@ test("two homes' rooms with Longhand send the same start, byte for byte, through
   assert.equal(premium.prompt_cache_key, one.prompt_cache_key, "the warm-up's key");
   assert.match(firstDifference(premium, one).left, /^tool /u, "the warm-up's start is shared through the instructions into the tools");
 });
+
+/**
+ * Staging's home A, as its person made it (6–7 Dec): the main bot "Mercbot" (the welcome chat's), Longhand and Planner
+ * from the library; the apps Contacts, installed and then updated to its template's new version, Calendar and To-dos; a
+ * second person who joined; a public room "Cost test room" with both people and Longhand; the person's private chat
+ * with Longhand. Made once, for every test here; each variant's test adds to it what one of Staging's rehearsals had
+ * besides, after the one before.
+ */
+let madeHomeA = null;
+function homeA() {
+  madeHomeA ??= (async () => {
+    const email = `home-a-${randomUUID()}@example.test`;
+    const person = { ...await signUpPerson(app, { email }), email };
+    const base = `/api/w/${person.home}`;
+    const [homeId] = await knex("workspaces").where({ slug: person.home }).pluck("id");
+    const owner = await knex("users").where({ email }).first();
+    done(await person.request("POST", `${base}/chats/welcome`), "the welcome chat, with the main bot");
+    const added = async (slug) => {
+      const made = await person.request("POST", `${base}/bots/from-template`, { json: { slug } });
+      done(made, `adding ${slug}`);
+      return String(made.body.bot.id);
+    };
+    const longhand = await added(LONGHAND);
+    const planner = await added("planner");
+    const listed = await person.request("GET", `${base}/apps`);
+    done(listed, "the home's apps");
+    for (const key of ["contacts", "calendar", "todos"]) {
+      if (listed.body.apps.some((one) => one.templateKey === key)) continue;
+      done(await person.request("POST", `${base}/apps-templates/${key}/install`, { json: {} }), `installing ${key}`);
+    }
+    // Contacts' template has a new version since it was installed, which the person takes (Has updates).
+    await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).update({ template_version: "older" });
+    const [contacts] = await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).pluck("slug");
+    const updated = await person.request("POST", `${base}/apps/${contacts}/template-update`, { json: {} });
+    done(updated, "updating Contacts");
+    assert.equal(updated.body.updated, true, JSON.stringify(updated.body));
+    // The second person, who joined the home.
+    const stamp = randomUUID().slice(0, 8);
+    const [second] = await knex("users").insert({
+      auth_provider: "test", auth_provider_user_sid: `home-a-${stamp}`, email: `home-a-second-${stamp}@example.test`, username: `homea${stamp}`, display_name: "Sam"
+    }).returning("id");
+    await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: second.id, role_sid: "member", status: "active" });
+    done(await person.request("POST", `${base}/chats`, { json: { kind: "public", title: "Cost test room", people: [String(second.id)], bots: [longhand] } }), "the room");
+    const direct = await person.request("POST", `${base}/bots/${longhand}/direct`);
+    done(direct, "Longhand's private chat");
+    return { person, base, homeId, owner, longhand, planner, chatId: String(direct.body.chat.id) };
+  })();
+  return madeHomeA;
+}
+
+/** That a route answered with no error, saying what it was for. */
+const done = (answer, what) => assert.ok(answer.status < 300, `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);
+
+/**
+ * The first request with tools of Longhand's reply in home A's private chat, and of Planner's turn on a request Longhand
+ * asks it there (a bot request, as Longhand's ask_bot makes it: botRequests.js ask), which the server runs.
+ */
+async function homeARequests({ person, base, homeId, owner, longhand, planner, chatId }) {
+  const longhandRequest = await replyRequest(person, `${base}/chats/${chatId}`, "Please draft a short post about our spring opening.", "");
+  const seat = await knex("chat_bots").where({ conversation_id: chatId, bot_id: longhand }).first();
+  const [asked] = await knex("bot_requests").insert({
+    workspace_id: homeId, user_id: owner.id, kind: "ask", from_chat_bot_id: seat.id, conversation_id: chatId, to_bot_id: planner,
+    chain: JSON.stringify([longhand]), brief: "Plan when each spring post goes out.", status: "queued", next_step: "target_turn"
+  }).returning("id");
+  const from = standIn.requests.length;
+  let plannerRequest = null;
+  for (const until = Date.now() + REPLY_BOUND_MS; !plannerRequest;) {
+    await server.bots.requests.runDue();
+    plannerRequest = standIn.requests.slice(from).find((asked) => asked.tools?.length) ?? null;
+    if (plannerRequest) break;
+    assert.ok(Date.now() < until, "Planner took the request within a minute");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  // The person stops it from its card, so the next is asked afresh (one open request between two bots at a time), and
+  // Longhand's turn on hearing so ends before anything else is asked.
+  const heard = standIn.requests.length;
+  done(await person.request("POST", `${base}/bot-requests/${asked.id}/cancel`), "stopping Planner's request");
+  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
+    await server.bots.requests.runDue();
+    const row = await knex("bot_requests").where({ id: asked.id }).first();
+    if (row.next_step === null && row.lease_until === null) break;
+    assert.ok(Date.now() < until, "Longhand heard of the stop within a minute");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  // Longhand's own turn on hearing back from its request (request_answer), as a turn another bot's work started.
+  const answering = standIn.requests.slice(heard).find((one) => one.tools?.length);
+  assert.ok(answering, "Longhand heard back, asking its AI with tools");
+  return { longhand: longhandRequest, planner: plannerRequest, answering };
+}
+
+/**
+ * Where the tools every kind of turn has end in a warm-up's rendered prompt (botTools.js buildTools: those of every
+ * kind of chat, then the leader's, which begin with create_routine): what a turn with none of the leader's tools, the
+ * computer's or the command line (a request's bot not in the chat) shares of it.
+ */
+const everyTurnsToolsEnd = (warmUp) => partAt(warmUp, (label) => label === "tool createRoutine").start;
+
+/** That `real` renders the same as a warm-up up to `end`, and is routed by the warm-up's key (`keyed`'s) for its AI. */
+function assertSharesWarmUpThrough(warmUp, real, what, end, keyed) {
+  const difference = firstDifference(warmUp, real);
+  assert.ok(
+    difference.shared >= end,
+    `the warm-up and ${what} first differ at character ${difference.shared}, before ${end}, in the warm-up's ` +
+      `${difference.left} and ${what}'s ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
+  );
+  assert.ok(real.prompt_cache_key, `${what} carries the key its provider routes shared starts by`);
+  assert.equal(keyed.prompt_cache_key, real.prompt_cache_key, `the warm-up carries ${what}'s key`);
+}
+
+/** That a request thinks at effort "high", as DeepSeek's template renders it first: the warm-up's, which it shares. */
+function assertHighEffort(request, what) {
+  const opening = renderedParts(request)[1].text;
+  assert.ok(opening.startsWith("<｜System｜>Reasoning Effort: 75 "), `${what} thinks at "high": ${JSON.stringify(opening.slice(0, 60))}`);
+}
+
+// Each adds to home A what one of Staging's rehearsals had besides, after the one before.
+const HOME_A_VARIANTS = Object.freeze([
+  ["as Staging had it", async () => {}],
+  ["with Longhand its Builder", async ({ person, base, longhand }) => {
+    done(await person.request("PUT", `${base}/apps/builder`, { json: { botId: longhand } }), "choosing Longhand as the Builder");
+  }],
+  ["with a Google account connected, one of its actions off", async ({ person, base, homeId, owner }) => {
+    for (const plugin of ["gmail", "google-calendar"]) {
+      await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: owner.id, plugin_id: plugin, name: "", status: "connected", label: person.email });
+    }
+    done(await person.request("PUT", `${base}/plugins/gmail/actions/organise_email.spam`, { json: { enabled: false } }), "switching an action off");
+  }],
+  ["with Sedna connected", async ({ homeId, owner }) => {
+    await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: owner.id, plugin_id: "sedna", name: "", status: "connected", label: "Sedna" });
+  }]
+]);
+
+for (const [name, vary] of HOME_A_VARIANTS) {
+  test(`Staging's home A ${name}: Longhand's reply, Planner's request and Longhand hearing back send the warm-up's start through the shared tools, under its key, at "high"`, async () => {
+    // Staging, 7 Dec: home A's Longhand and Planner calls had less cached than a new home's. Whatever is A's own (its
+    // apps, an updated one, a second person, a room, the Builder, connected apps) comes after the start every home shares.
+    const a = await homeA();
+    await vary(a);
+    const requests = await homeARequests(a);
+    const warmUps = await warmUpRequests();
+    // Longhand's reply in its person's private chat sends all of the warm-up's instructions and tools.
+    assertBeginsWithWarmUp(warmUps.premium, requests.longhand, "A's Longhand reply", warmUps[requests.longhand.kind]);
+    // Planner, asked from a chat it isn't in, has no seat there: none of the leader's tools, the computer's or the
+    // command line. It sends the warm-up's instructions and every tool every turn has, as every home's Planner does.
+    assertSharesWarmUpThrough(warmUps.premium, requests.planner, "Planner's request", everyTurnsToolsEnd(warmUps.premium), warmUps[requests.planner.kind]);
+    // Longhand hearing back from Planner sends all of it too: the command line's words are the same in work another bot
+    // started, which refuses mercbot-data when it's asked for instead (commandTools.js).
+    assertBeginsWithWarmUp(warmUps.premium, requests.answering, "Longhand hearing back from Planner", warmUps[requests.answering.kind]);
+    for (const [what, request] of [["A's Longhand reply", requests.longhand], ["Planner's request", requests.planner], ["Longhand hearing back", requests.answering]]) {
+      assertHighEffort(request, what);
+    }
+  });
+}

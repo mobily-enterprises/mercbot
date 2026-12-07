@@ -51,10 +51,12 @@ function turn(options = {}) {
   return { ...built, saved };
 }
 
-test("change_additions is offered only when a person's own message started the turn, and never changes its template", () => {
+test("change_additions is offered in the person's turn and in work another bot asked for (refused there), never in a routine's run or an app's, and never changes its template", () => {
   assert.ok(turn().tools.changeAdditions, "in the person's chat");
   assert.equal(turn({ turn: { routineRun: true } }).tools.changeAdditions, undefined, "never in a routine's run");
-  assert.equal(turn({ turn: { viaBot: true } }).tools.changeAdditions, undefined, "never for work another bot asked for");
+  // Offered word for word in work another bot asked for, so its start is the person's turn's (D-274), and refused
+  // there when it runs (botsWorkRefusals.test.js).
+  assert.equal(turn({ turn: { viaBot: true } }).tools.changeAdditions.description, turn().tools.changeAdditions.description, "offered alike for work another bot asked for");
   assert.equal(turn({ turn: { appsVia: { kind: "watch" } } }).tools.changeAdditions, undefined, "never in a watch's run or an app's task");
   assert.equal(turn().tools.changeInstructions, undefined, "D-95's tool is gone");
   const { description } = turn().tools.changeAdditions;

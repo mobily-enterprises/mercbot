@@ -1481,6 +1481,22 @@ call on another path (browser steps, pictures, a warm-up) keeps its own. Purpose
 No index: nothing reads by chat or turn yet. Proved by `tests/server/usageChatTurn.integration.test.js`, seen failing
 first.*
 
+*Amended 2026-12-07 (start keys, and two paths' rows): each AI call's row keeps the key it asked its provider to route
+it by (`start_key`, its `prompt_cache_key`: `mercbot-start-…` for the bots' shared start, `mercbot-<path>-…` for a
+path's own fixed start, or null for none), which the meter reads from the body it sends, so a rehearsal tells a call
+that sent a different start (another key, or none) from one that landed where nothing of the same start was cached
+(D-274) (`20270117120000_usage_events_start_key.cjs`: one nullable column, a catalog-only change under a 5 s
+lock_timeout; rows before keep none; no index). The approvals rule matcher's calls are `approval_rules`, in the turn
+that asked (`approvals.js matchRules`), added to the purposes above. A browser step that has Stagehand act on the page
+(use_web_page: a click, typing into a field, attaching a file) is a `browser` row of its own, with the bot, person,
+chat, kind of chat and turn of the person's message, under `mercbot-browser-step-…`. Opening a page or switching tabs
+(open_web_page, browser_tabs) reads the page's text with no model call, so it has no row of its own: the text it read
+is in the reply's next call, and what it costs is billed in the turn's chat rows. Proved by
+`usageStartKey.integration.test.js` (a shared-start call, a fixed start's and a keyless one keep their keys exactly,
+seen failing first), `fixedStarts.test.js` (the matcher's purpose and key, seen failing first) and
+`browserUsageChrome.integration.test.js` (a turn with a Stagehand step and one that only opens a page and switches
+tabs, each with a real Chromium).*
+
 ## D-74 — Pages are HTML with their own scripts, sealed, and the home's (2026-11-11)
 
 The answers to `docs/pages-design.md`, all as recommended. They amend D-40 and D-63; the design is built.
@@ -4012,6 +4028,14 @@ talks, and approvals stay with people.
     (`answerWaiting`). Stop ends the card at once; a running round sees it at its next heartbeat (every 15 seconds) or
     turn, stops the turn in progress and lets go. A press while one of the bots is still answering something else is
     refused (409, `bots_discussion_busy`).
+    *Changed (2026-12-07, Staging: "Thinking it over… Stop" stayed under a card that said no bot had anything new to
+    add, until a reload): a turn's step words stay on the run the round holds, and a turn that passes posts nothing, so
+    nothing cleared them; the page, reading the chat again at the card's next news, found them and showed the bot
+    working again after it had heard it stop, and letting go of the runs told no page. Now each turn clears its step
+    words from the run before the chat hears it stop (`discussions.js` `turn`), and once the round lets go of the runs
+    the chat hears each of its bots stop (R9). Proved by `discuss.integration.test.js` (a page that reads the chat at
+    each piece of news shows no bot working after a round of passes) and `tests/e2e/chats-together.spec.ts` (no working
+    line once a round is done, or wrapped up), each seen failing first.*
   - **A round's card is leased.** Starting a round sets `leaseUntil`, and each heartbeat renews it while the card says
     that round runs: 75 seconds, a heartbeat past the 60 seconds after which its runs are stale. If the server running
     it stops, the lease lapses and the card reads as `interrupted` (`botRows.js` `discussionNow`, for every page's read
@@ -10487,7 +10511,9 @@ install's own work, which a copy's recorder may count apart.
      (the Builder's in every chat), and, after the bot's notes, the app's note (`chatKindNote`).
   4. **The home's layer**: a connected app's tools (Sedna's), searching the bot's knowledge (`botTools.js`), and the
      bot's own note (its name, additions and knowledge, a home's own template's text being the home's).
-  5. **The chat**: the summary, the history, the new message and the state note.
+  5. **The chat**: the summary, the history, the new message and the state note. *Amended 2026-12-07 (D-276): a home's
+     tone and a bot's own are one line of the state note, here at the very end, never in layers 1 to 3, so homes and
+     bots on different tones share those byte for byte.*
 
   A reply's tools are the same as before; only their order changed. Tools are matched by name, never by position, so
   no bot depends on it. DeepSeek's template renders every tool before any message, so the tools of layers 2 to 4 come
@@ -10578,6 +10604,41 @@ sent the shared start is recorded so), seen failing first. `promptPrefix.test.js
 `botKnowledge.integration.test.js` follow the parts to their new places; the stand-in model reads Mercbot's notes as
 the bot's instructions.
 
+*Noted 2026-12-07 (Staging's rehearsal of 7 Dec, homes A and B):*
+- **Together caches in 128-token blocks**: every cached count in the rehearsal is a multiple of 128, so a call has
+  cached at most its shared prefix rounded down to a block. The fast warm-up's start, 41,471 tokens, caches at most
+  41,344.
+- **Home B's 42,112 cached tokens** are that and 768 more: the start of Longhand's template note, cached by another
+  home's Longhand call. No shared warm-up covers it: a template's layer is kept warm only by its bots' own calls.
+- **Routing and retention aren't guaranteed even inside 10 minutes**: one fast warm-up (01:20:43 UTC, row 369) was
+  fully cold 9 min 50 s after home B's shared-start calls, under the same key. A cold call under the start's key is
+  the provider's doing, not a different start, which each call's row now says (`usage_events.start_key`, D-73 amended
+  the same day).
+- **Home A reproduced** (`sharedStartAcrossHomes.integration.test.js`: the main bot, Longhand and Planner; Contacts
+  installed and updated to a new version, Calendar and To-dos; a second person; a room with both and Longhand; then
+  Longhand as the Builder, a Google account with an action off, Sedna): Longhand's reply in its private chat sends the
+  whole warm-up start, and Planner, asked by Longhand from a chat it isn't in, the warm-up's instructions and every tool
+  every turn has (136,035 of its 160,965 characters: a bot with no seat in the chat has none of the leader's tools,
+  the computer's or the command line), the same in every home, under the warm-up's key, at effort "high". It passed at
+  a29a4911: nothing of the home's comes before those tools.
+- **Work another bot asked for sends the person's own turn's start** (changed the same day): Longhand's turn on
+  hearing back from its request (`request_answer`, viaBot, D-46) left the warm-up's start at character 146,433 of
+  160,965: `run_command` without its mercbot-data sentence and `tables` field; then without `read_further_back` and
+  `share_common_knowledge`, `change_additions`, `start_room`, the goals, sign-ins and coding, which only the person's
+  own turn may use. Now `run_command`'s words and input depend only on whether the
+  bot has its tables (`commandTools.js`), such work offers every person's-own-turn tool word for word
+  (`botTools.js PERSONS_OWN_TOOLS`, `botReplies.js tells`) and refuses each in plain words, doing nothing ("<tool>
+  isn't available in work another bot asked for: only the person's own turn can use it. Do the job without it, or say
+  what's needed."; a command asking for the tables keeps its own refusal), and a request's own tools (`answer_request`,
+  `ask_back`, `answer_bot`), which sat among the person's turn's, now come after them. An app's task and a routine's run are as they were. Proved
+  by `sharedStartAcrossHomes.integration.test.js` (Longhand hearing back sends the whole warm-up start in all four of
+  home A's variants, seen failing first at 146,433, then at 150,520 and 153,343), `botsWorkRefusals.test.js` (each
+  tool offered as in the person's own turn, and refused with nothing done; without the refusal all but `get_goal` and
+  `update_goal`, whose stand-in operations answer it too, failed), `signInCodes.test.js` (sign-ins and coding offered in
+  such work) and `commandTables.test.js` (the tables refused in such work, nothing run).
+- **The approvals rule matcher has a fixed start of its own** (`sendingFixedStart("approval-rules")`, `approvals.js`):
+  its system text is the same in every home, the action and the person's rules in the first user message.
+
 ## D-275 — A bot carries 80K of history before summarising, 40K word for word (the owner, 7 Dec 2026)
 
 *Supersedes D-48's sizes (summarise past 450,000 tokens, keep 125,000 word for word, cut at 600,000), which were
@@ -10628,15 +10689,89 @@ with the last turn's last request and that request's output, which the provider 
   something said; in the summariser's text a note runs from its first line to the bot's first step after it.
 - **Each summary is routed under a fixed start of its own** (`sendingFixedStart("chat-summary")`, D-274): its system
   text is the same in every home.
-- Not yet: a reply that a check sends back (D-48: cut short, a claim its tools don't support, "let me…", files it
-  says are attached, markup) stores the first pass's steps and the second's, but not the check's words the second pass
-  read between them, nor "carry on" after a server stopped (`botReplies.js`): the next turn's request differs there.
+- **A reply a check sends back** (D-48: cut short, a claim its tools don't support, "let me…", files it says are
+  attached, markup) stores the first pass's steps, the check's words the second pass read and the second pass's steps,
+  and a reply carried on after its server stopped keeps the "carry on" note it read (`botReplies.js`), so the next
+  turn begins with the second pass's last request and its output.
+  *Changed (2026-12-07): the second pass begins with the first pass's last request, through its last tool result,
+  byte for byte, then reads the check: the first answer's closing words are left out, with the reasoning that wrote
+  them. JSKIT's `withoutClosingWords` kept a closing step that has a reasoning part (every step has one since 0.2.179
+  keeps reasoning), so the second pass read its first answer again; patched in `patches/@jskit-ai+agent+0.1.10.patch`
+  until JSKIT's release has the fix, which was reported to JSKIT.*
 
 Proved by `turnReplay.integration.test.js` (two turns through the routes on the stand-in model: the second's first
 request begins with the first turn's last request and its output, byte for byte as the body's messages and as
 DeepSeek's template renders them, under the same key; seen failing first on the tool call's arguments in jsonb's
-order), `compaction.integration.test.js` (a chat past 80,000 summarised, its latest turns within 40,000 kept and the
+order; a reply sent back at "let me…" or by the claims check carries on from its first pass's last request without its
+closing words, and the next turn begins with the second pass's last request and its output: seen failing first on the
+closing words), `compaction.integration.test.js` (a chat past 80,000 summarised, its latest turns within 40,000 kept and the
 next reply reading only them and the summary; at most 64 turns kept; a reply summarising first past 100,000; the
 summariser reading the steps without the note: each seen failing first on JSKIT's sizes or the note),
 `compaction.test.js` (a transcript replayed as stored; a reply reading at most 120,000, seen failing first on JSKIT's
 600,000; two chats' summaries under one `mercbot-chat-summary-` key, seen failing first) and `builderGuide.test.js`.
+
+## D-276 — A home's tone: five levels, the owners', one line at the end of each chat reply's request (2026-12-07)
+
+*Amends D-274 (layer 5, the chat); adds a question to D-10's welcome chat; follows D-112 (a home's owners).*
+
+The owner, 7 Dec 2026, chose five levels for how a home's bots sound, the home's set by its owners and each bot's own
+beside it, and where the tone goes: never in the cached start. The same day the owner settled where it applies: "a
+tone shapes CHAT REPLIES only", what a bot writes that is kept or sent stays plain, the Builder's chats follow the tone
+like any other, and a chat inside an app is at most Neutral (an earlier draft kept building and in-app chats always
+Neutral).
+
+- **Five levels, one fixed text each** (`packages/homes/src/shared/tones.js` `TONE_TEXTS`), most serious first:
+  - `serious`, Serious: "Serious: be businesslike and to the point. Joking isn't welcome here, so don't joke, tease or
+    use emojis."
+  - `balanced`, Serious but balanced: "Serious but balanced: stay serious and focused, in a warm way, never stiff; when
+    someone jokes, don't scold them, just carry on."
+  - `neutral`, Neutral: "Neutral: neither serious nor silly. Be plain and friendly, and take a joke or a serious word in
+    the same easy way."
+  - `playful`, Slightly playful: "Slightly playful: be friendly and light, with the occasional joke where it fits; an
+    emoji now and then is fine."
+  - `very_playful`, Very playful: "Very playful: have fun, be silly and joke, emojis welcome, but not in every reply, and
+    never at the cost of getting things right."
+
+  Each ends with the same sentence (`CHAT_ONLY`): "This is for your chat replies only: anything you write that is kept
+  or sent (app records, files, pages, documents, emails, messages to other people, drafts, cards) stays plain unless
+  the person asks for a style."
+- **Defaults.** A home is Neutral until its owners choose (`home_tones`, one row a home, none for Neutral); a bot follows
+  its home's (`bots.tone` null) until it's given its own. Migration `20270118120000_home_tones.cjs`, add-only: the
+  table, and the nullable column with its check added NOT VALID and validated after, so the release before keeps
+  writing `bots` meanwhile.
+- **Only the home's owners change either** (`homes.tone.change`, a custom permission only the owner's `*` grants,
+  `config/roles.js`; `tones.js mayChangeTone`): `PATCH /api/w/<home>/home-tone {tone}` (403 `homes_tone_forbidden`,
+  "Only the home's owners can change its tone.", 400 `homes_tone_invalid`) and the bot's update with `tone: "home" |
+  level` (403 `bots_tone_forbidden`, admins and the bot's maker included, 400 `bots_tone_invalid`). Anyone in the home
+  reads it (`GET …/home-tone`, `{ tone, canChange }`), and Team lists each bot's `tone` and `toneEffective`. A
+  tone is how the home talks, which its owners decide, as they decide who is in it; an admin manages people and rules.
+- **The welcome chat asks the owner**, straight after naming the main bot: a `home-tone` card with the five, Neutral if
+  they type instead; the answer is the home's tone, and the next line says "<Level> it is. Chats inside apps stay calm:
+  never more playful than Neutral."
+- **A tone shapes chat replies only.** It reaches the model only in a chat turn's state note; what isn't a chat reply
+  (an app's batch or picture, `ai_batch`/`app_ai`, the script writer, a one-shot answer in a bot's voice, summaries,
+  checks and every other fixed-text call) carries no tone line at all. Because every text says so, what a bot keeps or
+  sends (an app's records, a file, an email draft) stays plain, the Builder's apps too.
+- **The Builder follows the tone like any bot**: no special case for building (its chats on `build`, a room, an app's
+  chat with it).
+- **A chat inside an app is at most Neutral** (`turnTone`): in a chat whose `app_id` or `bot_app_id` is set (Ask
+  Builder, an app's own bot), Slightly playful and Very playful become Neutral; Serious and Serious but balanced keep
+  their own. Decided on the server from the chat the turn runs in, never from anything the page sends.
+- **Where it goes: one line at the very end** (D-274's layer 5). The state note, the last message of every chat turn's
+  request, says "- Your tone: <the level's text>" (`botTurns.js currentState`, read with the note's other reads). Never
+  the system text, no tool of its own, nothing in the bot's, app's or home's notes: a change costs nothing cached,
+  homes and bots on different tones share layers 1 to 3 byte for byte, and it applies on the next reply. An earlier
+  turn's note, replayed with its steps (D-275), keeps the tone it was sent with.
+
+Proved by `toneLayers.integration.test.js` (on a real server, through the routes: a Serious home's Longhand, a Very
+playful home's and a Neutral home's with its own Serious but balanced send the same request through the template's
+note, each with its own tone line, and no tone outside state notes; a change applies on the next reply with nothing
+before the first reply's state note changed; a direct chat and a room follow the home's, then the bot's own; the
+Builder's own chat follows the home's Very playful; the Contacts app's bot is told Neutral in a Very playful home and
+Serious in a Serious one), `homeTones.integration.test.js` (Neutral by default, read by everyone, `canChange` for the
+owner only; an owner changes the home's and a bot's, back to the home's; an admin, a member, an admin who made the bot
+and another home's owner refused with the codes and words; unknown levels refused; the welcome chat's card, its saved
+answer and its line), `toneChatOnly.test.js` (every text ends with the chat-only sentence; own, else the home's, else
+Neutral; inside an app at most Neutral; an app's batch, the script writer and a one-shot answer in a bot's voice send
+no tone) and `botTurnsStart.test.js` (the line in the note, read with the others, no round trip of its own): each seen
+failing first, before the change or with the rule taken out (`.git/genesis/passes/online-gap/logs/tone-red*.log`).

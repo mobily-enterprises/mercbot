@@ -57,6 +57,7 @@ export const claimsCheckWith = (model, meter) => (text, record) =>
  * @param {{ add: (work: Promise<unknown>) => void, drain: (ms: number) => Promise<void> }} dependencies.background the
  *   service's background work (backgroundWork.js), which a stopping server waits for
  * @param {{ beforeMessage: Function, afterMessage: Function, choiceAnswered: Function }} dependencies.onboarding the welcome chat's steps (B)
+ * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which each turn's state note says (D-276)
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
  * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
@@ -81,6 +82,7 @@ export function createChatTurns({
   chats,
   background,
   onboarding,
+  tones,
   reply = generateReply,
   checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
   summarize
@@ -178,7 +180,8 @@ export function createChatTurns({
     files,
     apps,
     requests,
-    cards
+    cards,
+    tones
   });
   // The person's Stop on their bot's work in a chat (D-172): its replies, goal rounds, routines and Apps tasks there.
   const workStops = createWorkStops({ records, runs: chatHistory.runs, jobs: apps?.jobs ?? null, say: seats.say, goals });

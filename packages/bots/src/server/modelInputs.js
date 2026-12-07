@@ -93,10 +93,10 @@ export const MODEL_INPUTS = Object.freeze([
   {
     file: "packages/bots/src/server/approvals.js",
     calls: { generateOnce: 1 },
-    path: "The approvals rule matcher",
+    path: "The approvals rule matcher (recorded as approval_rules)",
     reads: "the action asked for and the asker's own rules in the home",
     reach: "none",
-    start: { none: "a short fixed text and the person's own rules" }
+    start: { own: "approval-rules" }
   },
   {
     file: "packages/bots/src/server/appAiWork.js",

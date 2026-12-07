@@ -5,6 +5,9 @@ export const roleCatalog = {
   workspace: {
     defaultInviteRole: "member"
   },
+  // Checked by Mercbot itself: only the owner's "*" grants it. `homes.tone.change`: a home's tone and its bots' own
+  // (D-276).
+  customPermissions: ["homes.tone.change"],
   roles: {
     owner: {
       label: "Owner",

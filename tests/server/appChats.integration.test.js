@@ -142,7 +142,7 @@ test("a home whose first read is its Team list lists the main bot made then, mar
   const { knex, records, home } = await homeWithBots(context, "apps-team-first");
   const { workspaceId, options, apps } = home;
   const notices = { publishEach: async () => {} };
-  const { bots } = await createBotList({ records, apps, notices }).listBots(options);
+  const { bots } = await createBotList({ records, apps, notices, tones: { homeTone: async () => "neutral" } }).listBots(options);
   const main = await knex("bots").where({ workspace_id: workspaceId }).first("id");
   assert.deepEqual(bots.map((bot) => [bot.id, bot.name, bot.isBuilder]), [[String(main.id), "Mercbot", true]]);
 });

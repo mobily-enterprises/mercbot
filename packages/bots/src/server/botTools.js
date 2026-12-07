@@ -62,6 +62,45 @@ function refusingSwitchedOff(tool, removed) {
   };
 }
 
+/**
+ * The tools only the person's own turn may use, which work another bot asked for (`viaBot`, D-46) still offers, word for
+ * word, so its start is the person's own turn's (D-274), and refuses in words, doing nothing.
+ */
+export const PERSONS_OWN_TOOLS = Object.freeze([
+  "read_further_back", "share_common_knowledge", "change_additions", "start_room", "create_goal", "get_goal", "update_goal",
+  "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding"
+]);
+
+/** The goals work another bot asked for offers and never runs (PERSONS_OWN_TOOLS refuses each first). */
+const NO_GOALS = Object.freeze({
+  create: async () => ({ error: inBotsWork("create_goal") }),
+  get: async () => ({ error: inBotsWork("get_goal") }),
+  update: async () => ({ error: inBotsWork("update_goal") })
+});
+
+/** What a tool only the person's own turn may use answers in work another bot asked for. */
+export const inBotsWork = (id) => `${id} isn't available in work another bot asked for: only the person's own turn can use it. Do the job without it, or say what's needed.`;
+
+/** A tool that refuses, in words and doing nothing, a call in work another bot asked for (PERSONS_OWN_TOOLS). */
+function refusingInBotsWork(tool) {
+  tool.execute = () => ({ error: inBotsWork(tool.id) });
+}
+
+/**
+ * Asking another bot (message_bot, ask_bot), goals and a request's own tools (answer_request, ask_back, answer_bot),
+ * apart: a request's own come after the person's turn's tools, which work another bot asked for offers too, so it
+ * shares their start (D-274). Such work (`offersGoals`) offers goals as the person's own turn does, and refuses them.
+ */
+function botRequestToolsOf(requestTools, goalOperations, offersGoals) {
+  const goals = goalOperations ?? (offersGoals ? NO_GOALS : null);
+  const { messageBot, askBot, answerRequest, askBack, answerBot, ...goalWork } = buildBotRequestTools({
+    requestTools,
+    goalOperations: goals
+  });
+  const requestWork = Object.fromEntries(Object.entries({ answerRequest, askBack, answerBot }).filter(([, tool]) => tool));
+  return { messageBot, askBot, goalWork, requestWork };
+}
+
 /** A command-line tool that refuses, in words, on a server without the command line installed. */
 function refusingWithoutCommandLine(tool, files) {
   const run = tool.execute;
@@ -357,8 +396,8 @@ export function buildTools({
     ? buildRoutineTools({ work: records.work, call, chatBotId: seated, userId, attempt, acknowledge })
     : {};
   // Asking another bot, in any chat; goals, and answering a request, only in the turns that have them.
-  const { messageBot, askBot, ...requestWork } = buildBotRequestTools({ requestTools, goalOperations });
-  Object.assign(tools, { messageBot, askBot });
+  const asked = botRequestToolsOf(requestTools, goalOperations, viaBot && seated && !routineRun && !appsVia);
+  Object.assign(tools, { messageBot: asked.messageBot, askBot: asked.askBot });
   const drafts = buildDraftTools({
     turns: records.turns, call, conversationId: chatId, viaBot, routineRun, appsVia, settleDraft, appFor, after
   });
@@ -382,7 +421,7 @@ export function buildTools({
     botSkills,
     userId,
     botId,
-    personInChat: !routineRun && !viaBot && !appsVia,
+    personInChat: !routineRun && !appsVia,
     attempt,
     postLead,
     call
@@ -469,10 +508,8 @@ export function buildTools({
   };
   Object.assign(tools, buildConnectorTools({ integrations, call, attempt, postLead, showLink }));
   // Sign-in codes from the asker's own inbox (D6) and coding, in any chat (D14): what they sign the chat's computer in
-  // to is the chat's, said at each sign-in. Never for work another bot asked for, or in a routine or Apps task, which
-  // run without the person and can be set off by what others write (a watch reads the app's data) (D-77). There the
-  // bot uses the secure form, which tells the person and lets them type the code.
-  const theirOwnTurn = !viaBot && !routineRun && !appsVia;
+  // to is the chat's, said at each sign-in. Never in a routine or Apps task (D-77), nor in another bot's work, which refuses them.
+  const theirOwnTurn = !routineRun && !appsVia;
   const signIns = theirOwnTurn && computerId
     ? buildSignInCodeTools({
       appFor,
@@ -683,14 +720,14 @@ export function buildTools({
   // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
   // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
   // line (its words differ in a private chat), which a person's turn, a routine's run, an app's task and a goal round all
-  // have; then a person's turn's (memory, planning, change_additions, start_room, goals, sign-ins and coding); then a
-  // routine's own. A warm-up sends all of a person's turn's, or a routine's run's (sharedStartTools), so every turn on
-  // either route shares its route's warm-up through the command line. Then, from most shared to least (D-274): the
-  // bot's layer, the same for that bot in every home (the Builder's own tools); the app's, the same in every home with
-  // the app (app_call, an app's bot's in its chat inside the app, and the Builder's in every chat); last what only this
-  // home or bot has: the home's own (a connected app's) and the bot's own (searching what it knows that's too long to
-  // keep in mind, D-107). So a request starts with everything other homes' requests of its kind send, byte for byte,
-  // whatever its home has, and on whichever server builds it.
+  // have; then a person's turn's (memory, planning, change_additions, start_room, goals, sign-ins and coding, which work
+  // another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's own and a routine's own. A warm-up
+  // sends all of a person's turn's, or a routine's run's (sharedStartTools): each turn shares it through the command
+  // line. Then, from most shared to least (D-274): the bot's layer, the same for that bot in every home (the Builder's
+  // own tools); the app's, the same in every home with the app (app_call, an app's bot's in its chat inside the app, and
+  // the Builder's in every chat); last what only this home or bot has: the home's own (a connected app's) and the bot's
+  // own (searching what it knows that's too long to keep in mind, D-107). So a request starts with everything other
+  // homes' requests of its kind send, byte for byte, whatever its home has, and on whichever server builds it.
   Object.assign(
     tools,
     routineTools,
@@ -700,8 +737,9 @@ export function buildTools({
     planning,
     changeAdditions ? { changeAdditions } : {},
     roomTools,
-    requestWork,
+    asked.goalWork,
     signInTools,
+    asked.requestWork,
     routineRunTools,
     builderTools,
     appCall ? { appCall } : {},
@@ -711,6 +749,7 @@ export function buildTools({
   // A held computer's warning turn can't hand its screen over again (D-153).
   if (!handsOver) for (const [key, tool] of Object.entries(tools)) if (tool.id === "ask_for_help") delete tools[key];
   for (const tool of Object.values(tools)) {
+    if (viaBot && PERSONS_OWN_TOOLS.includes(tool.id)) refusingInBotsWork(tool);
     refusingSwitchedOff(tool, toolSwitches.removed);
     if (Object.values(commandTools).includes(tool)) refusingWithoutCommandLine(tool, files);
     remindOnRepeat(tool, repeats);

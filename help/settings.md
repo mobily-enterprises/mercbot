@@ -34,12 +34,13 @@ Your name and email address, with a button to copy the email. **Account details*
 The home you're in:
 
 - **Home name:** owners and admins type a new name and select **Save**; **Escape** puts back the name it has. Everyone in the home sees the new name at once, in the sidebar and the list of homes. Members see the name, and that owners and admins change it. A name can't be empty, and has at most 160 characters. See [Homes](/help/homes).
+- **Tone:** how your bots talk: **Serious**, **Serious but balanced**, **Neutral** (the default), **Slightly playful** or **Very playful**. The home's owners pick one and it's kept at once; everyone else sees it, and that only owners change it. A bot an owner gave its own tone on its card keeps that one. Chats inside apps stay calm: never more playful than Neutral. See [A bot's tone](/help/bots#a-bot-s-tone).
 
 ### Bots
 
 - **Time zone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
 
-Language, accent, timezone, spell check and microphone are kept on the device you're using. The home's name is kept for the whole home. Set them on each computer or phone you use.
+Language, accent, timezone, spell check and microphone are kept on the device you're using. The home's name and tone are kept for the whole home. Set them on each computer or phone you use.
 
 ## Notifications
 
@@ -196,6 +197,7 @@ A bot's own options are on its card: select the bot under **Bots** in the sideba
 - **Details** tab:
   - **Instructions:** the template the bot follows, read-only, with **Change template**, and its own **Additions**, which its maker and the home's owners and admins edit. See [Bots](/help/bots).
   - **Knowledge:** what the bot knows in every chat it's in. See [What a bot knows](/help/bots#what-a-bot-knows).
+  - **Tone:** **Same as the home** or a level of its own, which the home's owners choose. See [A bot's tone](/help/bots#a-bot-s-tone).
   - **Rooms memory:** what the bot remembers of the Public rooms it's in, and a link to the home's **Bots' common knowledge** in Settings. See [What bots remember](/help/memory).
   - **Watches:** the bot's watches on the home's apps, when it has some.
   - **Routines:** the bot's routines, each with its schedule, its chat and a switch, when it has some.

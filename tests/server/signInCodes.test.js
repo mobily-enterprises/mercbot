@@ -389,7 +389,7 @@ test("the person's words name a site by its address or its name", () => {
   assert.ok(!namesSite("", "example.com"));
 });
 
-test("sign-in codes and coding are offered to the chat's leader on the person's own turn in any chat, never for a routine or another bot", () => {
+test("sign-in codes and coding are offered to the chat's leader on the person's own turn in any chat, never for a routine, and refused in another bot's work", () => {
   const offered = (options = {}, chat = { kind: "public" }) => {
     const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", ...chat } };
     const { tools } = buildTools(turnDoubles({ approvals: {}, computer: {}, seat, ...options }));
@@ -400,6 +400,8 @@ test("sign-in codes and coding are offered to the chat's leader on the person's 
   // A routine never types a code: without these it uses the secure form, which tells the person.
   assert.deepEqual(offered({ routineRun: true }), [], "a routine, a watch run or a button's task: they aren't there");
   assert.deepEqual(offered({ routineRun: true, appsVia: { kind: "watch" } }), [], "a watch run, which others' app data sets off");
-  assert.deepEqual(offered({ viaBot: true }), [], "work another bot asked for");
+  // Work another bot asked for offers them word for word, so its start is the person's own turn's (D-274), and refuses
+  // each, doing nothing (botsWorkRefusals.test.js).
+  assert.deepEqual(offered({ viaBot: true }), ["startSignIn", "fillSignInCode", "startCoding"], "work another bot asked for: offered, and refused");
   assert.deepEqual(offered({ leadsChat: false }), [], "a bot that doesn't lead the chat: only the leader uses its computer (D-197)");
 });

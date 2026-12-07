@@ -521,6 +521,8 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
           .catch((error) => console.warn(`Handing a discussion over failed; its card reads as interrupted once its lease lapses: ${error?.message || error}`));
       }
       await release(held);
+      // The runs let go, the chat hears each bot stop, so no page shows one working past the round's end (R9).
+      await Promise.all(held.map(({ seat, call }) => seats.working(seat, false, null, call)));
       if (handedOver) {
         await notices.publish(DISCUSSIONS_HANDED_OVER, "all", { chatId: String(chat.id), cardId: String(cardId), homeId: String(chat.workspace_id) })
           .catch((error) => console.warn(`Telling the other servers of a discussion handed over failed: ${error?.message || error}`));
@@ -566,6 +568,10 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
       if (!signal.aborted) console.error(`Bot ${seat.id}'s turn in a discussion failed: ${error?.message || error}`);
       outcome = signal.aborted ? "stopped" : "failed";
     } finally {
+      // Its step words go from the run the round still holds before the chat hears it stop: a page reading the chat at
+      // the round's next news (its card changed) would otherwise find them and show the bot working again.
+      await runs.show(seat.chat_bot_id, null, null)
+        .catch((error) => console.warn(`Clearing a discussion turn's step failed; its run is let go with the round: ${error?.message || error}`));
       await seats.working(seat, false, null, call);
     }
     return { outcome, cost: await costOf(seat.workspace_id, calls) };

@@ -157,6 +157,14 @@
  * @typedef {{ find: (code: string, options: CallOptions) => Promise<object | null> }} TemplateLinks
  */
 /**
+ * A home's tone (`mercbot.homes.tones`, packages/homes, D-276): the one its owners chose, Neutral until they do, read
+ * with a call's options; and set, by one of its owners only (403 `homes_tone_forbidden`; 400 `homes_tone_invalid`).
+ * @typedef {{
+ *   homeTone: (options: CallOptions) => Promise<string>,
+ *   changeHomeTone: (tone: unknown, options: CallOptions) => Promise<{ tone: string }>
+ * }} HomeTones
+ */
+/**
  * A skill a copy built on Mercbot adds beside Mercbot's own (`mercbot.added-skills`, optional: such a copy provides a list
  * of them): `file`, a Markdown file in the form of packages/bots/skills (skills.js), listed with them by its file name.
  * @typedef {{ file: string }} AddedSkill

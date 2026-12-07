@@ -255,6 +255,16 @@ Every question was answered as recommended.
   for (`usage_events.purpose`); a call on another path (browser steps, pictures, a warm-up) keeps its own. Two checks,
   added NOT VALID, keep a kind Mercbot knows, a chat with its kind and an app only for an app's chat; the recorder
   writes none of a chat it can't name whole (`pathOf`). No index: nothing reads by chat or turn yet.
+- **Which start a call sent** (D-73 amended, D-274 noted, 7 Dec 2026; `20270117120000_usage_events_start_key.cjs`):
+  each AI call's row keeps `start_key`, the `prompt_cache_key` it asked its provider to route it by (`mercbot-start-…`
+  for the bots' shared start, `mercbot-<path>-…` for a path's own fixed start, null for none), read by the meter from
+  the body it sends (`startKeyOf` in `usage.js`: none it can't keep whole). A rehearsal tells a different start
+  (another key, or none) from a call that landed where nothing of the same start was cached (the same key, little
+  cached). No index.
+- **A bot's browser** (D-73 amended 7 Dec 2026): a step that has Stagehand act on the page (use_web_page: a click,
+  typing, attaching a file) is a `browser` row of its own, in the turn of the person's message, under
+  `mercbot-browser-step-…`; opening a page or switching tabs (open_web_page, browser_tabs) makes no model call, and the
+  page's text it read is in the reply's next call, so it is billed in the turn's chat rows.
 - **What a call cost** (`cost.js`): what its provider reports (DeepInfra's `estimated_cost`), in whole nanodollars (a
   billionth of a dollar), or else unknown, null, counted apart in the totals (D-272: Mercbot keeps no price list).
 - **Mercbot's own recorder** (`usage.js`) adds each finished piece of work to its day's and its month's totals

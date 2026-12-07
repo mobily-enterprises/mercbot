@@ -6,6 +6,7 @@ import { dayText } from "../templates/templatesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotBotArchive from "./MercbotBotArchive.vue";
 import MercbotBotMain from "./MercbotBotMain.vue";
+import MercbotBotTone from "./MercbotBotTone.vue";
 import MercbotChangeTemplateDialog from "./MercbotChangeTemplateDialog.vue";
 import MercbotChatComputers from "./MercbotChatComputers.vue";
 import { chatsApi } from "./chatsApi.js";
@@ -35,7 +36,7 @@ const MercbotViewViewer = defineAsyncComponent(() => import("@/components/apps/M
 
 // A member's card (D3, plan 4.2), in the shell's Details: a person or a bot of the home, alike. A person: their face,
 // name and role, [Message], and the chats you share. A bot: the same, with its editable name, its template and who made
-// it, then its sections as tabs: Details (its Instructions, Knowledge, Rooms memory, apps, Routines and Archive), Files (the file browser at
+// it, then its sections as tabs: Details (its Instructions, Tone, Knowledge, Rooms memory, apps, Routines and Archive), Files (the file browser at
 // its own folder), Library (what it made in the chats you can open)
 // and Computer (this chat's computer, which the chat's leader uses, D14, D16 and D-197; opened beside another chat,
 // which of the chats you share it leads).
@@ -521,6 +522,8 @@ async function openInstructions() {
             :additions="instructions?.additions || ''"
             @changed="templateChanged"
           />
+          <!-- How it talks: the home's tone, or its own (owners choose). -->
+          <MercbotBotTone :bot="bot" @changed="emit('changed', $event)" @notify="emit('notify', $event)" />
           <!-- What it knows (D-107), next to what it's told: text and files, always in mind or searched first. -->
           <MercbotKnowledgeSection :bot="bot" :tab="tab" @failure="emit('failure', $event)" />
           <!-- Its rooms memory of the home's public rooms, and a link to the home's common knowledge in Settings (D-113). -->

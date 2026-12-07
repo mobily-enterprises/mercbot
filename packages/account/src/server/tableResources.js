@@ -61,8 +61,9 @@ const USED = Object.freeze({
  * and what the provider charged for it (costNano, in nanodollars; null when that's unknown, D-272), and whether an AI
  * call sent the start every home's bots share (sharedStart, D-274). Which AI path an AI call was on (D-73, amended
  * 7 Dec 2026): the chat it was for (chatId, chatKind: "direct", "room" or "app", and appId for an app's chat) and the
- * person's message whose turn caused it (turnId), each null for none. Written and read only through the account
- * feature's own methods.
+ * person's message whose turn caused it (turnId), each null for none. And the key it asked to be routed by (startKey,
+ * its `prompt_cache_key`, or null for none, D-274), which tells which start it sent. Written and read only through the
+ * account feature's own methods.
  */
 export const usageEventSchema = Object.freeze({
   appId: { type: "string", maxLength: 24, noTrim: true, nullable: true },
@@ -82,6 +83,8 @@ export const usageEventSchema = Object.freeze({
   servedBy: { type: "string", maxLength: 40, noTrim: true, nullable: true },
   // Whether the call sent the start every home's bots' requests share (D-274): what keeps it in a provider's cache.
   sharedStart: { type: "boolean", search: true },
+  // The key it asked its provider to route it by (D-274): the shared start's, a fixed start's, or none.
+  startKey: { type: "string", maxLength: 80, noTrim: true, nullable: true },
   state: { type: "string", maxLength: 12, noTrim: true, search: true },
   turnId: { type: "id", nullable: true },
   userId: { type: "id", nullable: true, search: true },

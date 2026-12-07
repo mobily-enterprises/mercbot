@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
+import { TONE_TEXTS } from "../../packages/homes/src/shared/tones.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 
 // What a bot's turn reads before its first model call (botTurns.js turnTools and currentState): its tools' settings, its
@@ -113,7 +114,9 @@ function turnsOn(slow) {
     files,
     apps,
     requests: { ask: async () => ({}) },
-    cards: { settleDraft: async () => ({ messages: [] }) }
+    cards: { settleDraft: async () => ({ messages: [] }) },
+    // The home's tone (D-276), read with the rest of the state.
+    tones: { homeTone: slow("playful") }
   });
 }
 
@@ -144,7 +147,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
   context.mock.timers.enable({ apis: ["Date"], now: NOW });
   const { slow, count } = roundTrips();
   const { rounds, reads, value } = await count(() => turnStart(turnsOn(slow)));
-  assert.equal(reads, 19, "every read the turn needs is still made");
+  assert.equal(reads, 20, "every read the turn needs is still made");
   assert.equal(rounds, 3);
   assert.equal(value.state, [
     "Current state, from the system. It is the truth; earlier messages may be out of date:",
@@ -153,6 +156,7 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "- Who you're working for now: Ada. Cards you make are for Ada, and only Ada can answer them.",
     "- You read this chat from Tuesday 1 December at 08:00 UTC: 40 earlier messages aren't in your view. If someone asks you to read further back, call read_further_back.",
     "- Their time zone: UTC. It's now Thursday 3 December at 09:00 UTC there.",
+    `- Your tone: ${TONE_TEXTS.playful}`,
     "- This chat's computer: you lead this chat, so you alone use it. It's awake, showing https://example.com. Everyone who can open this chat can use what it's signed in to.",
     "- Hand-over: none pending. The person can't reach your screen right now; if they want it, call ask_for_help, because saying it in words does nothing.",
     "- Waiting for their approval: nothing.",

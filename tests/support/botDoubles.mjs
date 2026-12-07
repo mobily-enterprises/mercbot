@@ -162,6 +162,8 @@ const turnNeutral = {
     directory: { findBot: async () => null, listHomeBots: async () => [], botNames: async () => new Map(), chatBotOf: async () => null }
   }),
   profiles: () => ({ findById: async () => null }),
+  // Every home Neutral (D-276).
+  tones: () => ({ homeTone: async () => "neutral" }),
   // A Vault with nothing saved in it (D-263): no logins or secrets, and nothing to list or show.
   account: () => ({
     openLogins: async () => [],
@@ -177,6 +179,8 @@ const turnNeutral = {
 // The bots service's other owners, as BotsFeature is given them, with no one and nothing in them.
 const serviceNeutral = {
   profiles: () => ({ findById: async () => null }),
+  // Every home Neutral, its tone set nowhere (D-276): a test of tones passes startBotParts' real ones.
+  tones: () => ({ homeTone: async () => "neutral", changeHomeTone: missing("home's tone") }),
   workspaces: () => ({ findById: async () => null }),
   systemContext: () => () => {
     throw new Error("There's no background work in this test: pass startBotParts(knex, context).");

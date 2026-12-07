@@ -20,7 +20,9 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // arguments the model wrote as {"acknowledgement", "name"}) and then asks a question; its second reply's first request
 // begins with the first reply's last request and that request's output, byte for byte, as the body's messages and as
 // DeepSeek's chat template renders them, under the same routing key. A reply sent back for a second pass (D-48) stores
-// the words that pass read, so the next turn begins with the second pass's last request and its output too.
+// the words that pass read, so the next turn begins with the second pass's last request and its output too; the second
+// pass itself begins with the first pass's last request, through its last tool result, without the first answer's
+// closing words (its reasoning and words), and then reads the check.
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
@@ -48,7 +50,8 @@ let dataDir;
 /**
  * The stand-in, reached through a pass-through of the test's own: every request goes on to the stand-in, which keeps it;
  * `between.instead`, while set, answers the first request it returns words for with those words, as the provider would
- * have streamed them, in place of the stand-in's answer.
+ * have streamed them, in place of the stand-in's answer; then it is unset, unless it set another `between.instead` to
+ * answer a later request.
  */
 async function startBetween(target) {
   const state = { instead: null, server: null };
@@ -59,13 +62,14 @@ async function startBetween(target) {
       const body = Buffer.concat(chunks);
       const forwarded = await fetch(`${target}${incoming.url}`, { method: incoming.method, headers: { "content-type": "application/json" }, body: incoming.method === "POST" ? body : undefined });
       const asked = incoming.url.endsWith("/chat/completions") ? JSON.parse(body.toString("utf8")) : null;
-      const words = asked && state.instead?.(asked);
+      const answering = state.instead;
+      const words = asked && answering?.(asked);
       if (!words) {
         outgoing.writeHead(forwarded.status, { "content-type": forwarded.headers.get("content-type") || "application/json" });
         outgoing.end(Buffer.from(await forwarded.arrayBuffer()));
         return;
       }
-      state.instead = null;
+      if (state.instead === answering) state.instead = null;
       await forwarded.arrayBuffer();
       const chunk = (delta, finish = null, extra = {}) => ({ id: "between-1", object: "chat.completion.chunk", created: 0, model: "stand-in", choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
       const usage = { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 };
@@ -163,6 +167,25 @@ function assertBeginsWith(next, last, output) {
   assert.equal(next.prompt_cache_key, last.prompt_cache_key, "under the same key");
 }
 
+/**
+ * Asserts that a second pass `again` begins with the first pass's last request `last`, which ended with its last tool
+ * result, byte for byte, as the body's messages and as DeepSeek renders them, under the same key, and then reads its
+ * check: never the first answer's closing words.
+ */
+function assertCarriesOn(again, last) {
+  assert.equal(last.messages.at(-1).role, "tool", "the first pass's last request ends with its last tool result");
+  const asSent = (messages) => JSON.stringify(messages);
+  const replayed = asSent(again.messages.slice(0, last.messages.length));
+  assert.equal(replayed, asSent(last.messages), `the second pass begins with the first pass's last request ${divergence(replayed, asSent(last.messages))}`);
+  const following = again.messages[last.messages.length];
+  assert.deepEqual([following.role, following.reasoning_content], ["user", undefined], `then the check, not the first answer's closing words: ${JSON.stringify(following).slice(0, 200)}`);
+  const ending = "<｜Assistant｜><think>";
+  const through = rendered(last).slice(0, -ending.length);
+  const againText = rendered(again);
+  assert.ok(againText.startsWith(`${through}\n\n(Check from`), `rendered, it begins with the first pass's last request, then the check ${divergence(`${through}\n\n(Check from`, againText)}`);
+  assert.equal(again.prompt_cache_key, last.prompt_cache_key, "under the same key");
+}
+
 test("a chat's second turn begins with its first turn's last request and that request's output, byte for byte, under the same key", async () => {
   const { person, chat } = await longhandChat();
 
@@ -192,10 +215,35 @@ test("after a reply sent back for a second pass, the next turn begins with the s
   assert.equal(between.instead, null, "the first answer stopped short");
   assert.equal(first.requests.length, 3, "the first reply reads its skill, stops short, and is sent back once");
   assert.equal(first.requests[2].messages.at(-2).content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`, "the second pass reads the check, then the current state");
+  assertCarriesOn(first.requests[2], first.requests[1]);
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
   assert.ok(second.requests.length >= 1, "the second reply asks the model");
 
   assert.notEqual(first.reply, stopsShort, "only the second pass's answer is posted");
+  assertBeginsWith(second.requests[0], first.requests.at(-1), { role: "assistant", content: first.reply, reasoning_content: THINKING });
+});
+
+test("a reply whose claims its tools don't back is sent back once, carrying on from its last tool result, and the next turn begins with that pass's last request and its output", async () => {
+  const { person, chat } = await longhandChat();
+  // Once it has read its skill, Longhand's first answer says it sent something no tool sent, and the claims check (the
+  // agent's own model call, its system text asking for {"unsupported": [...]}) names that claim.
+  const claim = "I've sent the draft to your editor";
+  const asksForClaims = (asked) => asked.messages.some((message) => message.role === "system" && JSON.stringify(message.content).includes("unsupported"));
+  const claimsCheck = (asked) => (!asked.tools?.length && asksForClaims(asked) ? JSON.stringify({ unsupported: [claim] }) : null);
+  between.instead = (asked) => {
+    if (!asked.tools?.length || asked.messages.at(-1).role !== "tool") return null;
+    between.instead = claimsCheck;
+    return `${claim}.`;
+  };
+  const first = await turn(person, chat, "Please draft a short post about our spring opening.");
+  assert.equal(between.instead, null, "the claims check named the claim");
+  assert.equal(first.requests.length, 3, "the first reply reads its skill, claims what it didn't do, and is sent back once");
+  assert.equal(first.requests[2].messages.at(-2).content, `${CHECKS.unsupported([claim])}\n\n${ONLY_WHAT_WAS_ASKED}`, "the second pass reads the check, then the current state");
+  assertCarriesOn(first.requests[2], first.requests[1]);
+  assert.notEqual(first.reply, `${claim}.`, "only the second pass's answer is posted");
+
+  const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
+  assert.ok(second.requests.length >= 1, "the second reply asks the model");
   assertBeginsWith(second.requests[0], first.requests.at(-1), { role: "assistant", content: first.reply, reasoning_content: THINKING });
 });
 

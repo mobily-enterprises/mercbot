@@ -9,6 +9,7 @@ import { AccountFeature } from "../../packages/account/src/server/AccountFeature
 import { BotRecordsFeature } from "../../packages/bots/src/server/records/BotRecordsFeature.js";
 import { COMPUTER_OWNS } from "../../packages/computer/src/server/ComputerFeature.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
+import { HomeTonesFeature } from "../../packages/homes/src/server/HomeTonesFeature.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { keepingHandles } from "./keepingHandles.mjs";
 import { requestContextOptions } from "./requestContextOptions.mjs";
@@ -124,8 +125,8 @@ const BOTS_SYSTEM_SCOPE = "run the bots' queued work and resume their replies in
 /**
  * What BotsFeature gives the bots service beside its records, for a test whose bots do background work (requests
  * between bots, goals, routines, Apps tasks, resumed replies) or name people and homes: the records, users.profiles,
- * the workspaces' records, mercbot.account and its meter (what a goal has spent, a login saved to the Vault) and the
- * bots' system context, all on one runtime, stopped when the test ends. Spread it into serviceDoubles in place of
+ * the workspaces' records, mercbot.account and its meter (what a goal has spent, a login saved to the Vault), the home's
+ * tone (mercbot.homes.tones, D-276) and the bots' system context, all on one runtime, stopped when the test ends. Spread it into serviceDoubles in place of
  * `records`; a test's own meter or account, passed after it, wins. The account's routes are registered nowhere, so it
  * needs no uploads.
  * @param {import("knex").Knex} knex the test database
@@ -136,14 +137,21 @@ const BOTS_SYSTEM_SCOPE = "run the bots' queued work and resume their replies in
 export async function startBotParts(knex, context, env = testFeatureEnv) {
   const { capabilities, resources, stop } = await startTestFeatures({
     knex,
-    features: [...OWNERS, AccountFeature],
-    requires: { records: "mercbot.bots.records", profiles: "users.profiles", workspaces: "workspaces", account: "mercbot.account", meter: "mercbot.meter" },
+    features: [...OWNERS, AccountFeature, HomeTonesFeature],
+    requires: {
+      records: "mercbot.bots.records",
+      profiles: "users.profiles",
+      workspaces: "workspaces",
+      account: "mercbot.account",
+      meter: "mercbot.meter",
+      tones: "mercbot.homes.tones"
+    },
     inputs: accountInputs(knex, env)
   });
   context.after(stop);
   const systemContext = resources.declareSystemScope("mercbot.bots", BOTS_SYSTEM_SCOPE);
-  const { records, profiles, workspaces, account, meter } = capabilities;
-  return { records, profiles, workspaces, account, meter, systemContext };
+  const { records, profiles, workspaces, account, meter, tones } = capabilities;
+  return { records, profiles, workspaces, account, meter, tones, systemContext };
 }
 
 /**

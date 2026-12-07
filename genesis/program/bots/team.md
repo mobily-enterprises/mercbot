@@ -28,6 +28,7 @@ and deleting a bot, the main bot, and a bot's Library of what it made in the cha
 - `src/components/mercbot/useBotLibrary.js`
 - `src/components/mercbot/archiveBot.js`
 - `src/components/mercbot/MercbotBotArchive.vue`
+- `src/components/mercbot/MercbotBotTone.vue`
 - `src/components/mercbot/MercbotGithubReposSection.vue`
 - `src/components/mercbot/MercbotArchivedBotBanner.vue`
 - `src/components/mercbot/botsApi.js`
@@ -109,14 +110,22 @@ time (`chatsApi.sharedTuckedAway`, `GET …/chats/shared`, `genesis/program/bots
 more" while there are more; the person's own card ("(you)") has instead "Your account": how everyone in the home sees
 them, and "Change your name, picture and settings", which opens Settings → General. Opened beside a chat, a card has an
 arrow back to Chat details in place of Close. A bot's name (editable by whoever may), template tag and Message, with tabs "Details"
-(Instructions, Knowledge, Rooms memory with its link to the home's common knowledge, the GitHub repositories the
+(Instructions, Tone, Knowledge, Rooms memory with its link to the home's common knowledge, the GitHub repositories the
 person let it use in its commands when there are some, each "Always" or "For one task, until <time>" with a remove
 button that asks first ("Remove <owner/name>?", "<Bot> will ask you again before its commands use it.",
 `MercbotGithubReposSection.vue`, D-128, `genesis/program/bots/bot-tools.md`), Watches when it has some,
 Routines when it has some, each naming its chat, a "Main bot" or "Builder" chip with a link to Settings for the home's
 owners and admins, `MercbotBotMain.vue`, D-119, and Archive, `MercbotBotArchive.vue`; Instructions show their shape
 while they're read and a failed read in place with Try again), each terse: an empty one is
-one short line or not shown, "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
+one short line or not shown. Tone (`MercbotBotTone.vue`) is a select named "<Bot>'s tone": "Same as the home
+(<the home's level>)" then the five levels, with what the chosen one means; the home's owners change it (the bot's
+update with `tone: "home" | level`, `botSettings.js`: 403 `bots_tone_forbidden`, "Only the home's owners can change
+<Bot>'s tone.", for its maker and the home's admins too, 400 `bots_tone_invalid` for any other value; `bots.tone`, null
+for the home's, D-276; Team's list gives each bot `tone`, null when it follows the home's, and `toneEffective`, the
+level its chats follow, `botList.js`), once at a time with "Saving…", a refusal's words under
+it and the choice before kept, and the bot as kept goes to the team's list (`changed`); everyone else, and anyone on an
+archived bot, reads it with "Only the home's owners change it.", under "Chats inside apps stay calm: never more
+playful than Neutral." Then "Files" ("This chat" when opened from a chat and "<Bot>'s files", then "Home files →" to
 the Files page; Move to… still offers Home files, D-119), "Library" (Pinned, then each day, each
 item with Pin, and Open, Share… and Delete for a page; empty: "Anything <Bot> makes in the chats you can open, like
 pages, files and apps, will be kept here."; a first read that failed says so in place with Try again, never as an
@@ -130,6 +139,7 @@ why ("The main bot can't be archived. Make another bot main first.").
 ## Proved by
 
 - `tests/server/archiveBots.integration.test.js`
+- `tests/server/homeTones.integration.test.js`
 - `tests/server/botLibrary.integration.test.js`
 - `tests/server/botAdditions.test.js`
 - `tests/client/teamPage.vitest.js`

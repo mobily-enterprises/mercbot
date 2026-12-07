@@ -58,7 +58,8 @@ const READ_COMMAND_OUTPUT_INPUT = z.object({ run: z.string().min(1).max(30), fro
  * @param {string} shared.botName
  * @param {object[]} shared.after the cards under the reply, where a bot asks to use a repository
  * @param {ReturnType<typeof import("./bulkData.js").createBulkData> | null} [shared.bulkData] the bot's bulk actions, which its
- *   commands reach with `mercbot-data` (D-183); none for a command another bot asked for, whose files are only read
+ *   commands reach with `mercbot-data` (D-183). The tool's words offer it wherever the bot has them (D-274: work another
+ *   bot asked for sends the same start); a command another bot asked for, whose files are only read, is refused it
  */
 export function buildCommandTools({
   files,
@@ -112,6 +113,8 @@ export function buildCommandTools({
   }
   async function runCommand({ why, script, seconds, github, tables = false }) {
     attempted.push("run_command");
+    // Offered in the tool's words wherever the bot has its tables, so work another bot started sends the same start as
+    // the person's own (D-274), and refused here in that work.
     if (tables && (viaBot || !bulkData)) return { error: "mercbot-data isn't available in work another bot asked for: use your data tools." };
     let secret = null;
     if (github) {
@@ -157,14 +160,14 @@ export function buildCommandTools({
         (githubReady
           ? ". To work on one of the person's GitHub repositories (clone a private one, push a branch, gh pr create, gh issue), name it in github (owner/name): that command runs with gh and git signed in to GitHub for that repository alone, as Mercbot's GitHub App, and the key ends with it. The first time, the person gets a card to let you use it; stop and wait for their answer. Work on a branch of your own and open a pull request; push to the default branch only when they ask you to, and suggest protecting it with a branch rule on GitHub. Never write the key into a file, a remote's address or the output."
           : " and no GitHub sign-in, so it can't push.") +
-        (bulkData && !viaBot
+        (bulkData
           ? " To read or change many of this home's records from a script, set tables: true and use mercbot-data in it, with the " +
             "access your data tools have: mercbot-data tables; mercbot-data export TABLE [--where FORMULA] -o file.csv; " +
             "mercbot-data import TABLE file.csv [--check]; mercbot-data change TABLE file.csv [--check] (an id column names each " +
             "record). Every row is checked before any is written, so a script can clean a file and load it in one go."
           : "") +
         " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
-      inputSchema: inputOnce(`run_command:${Boolean(bulkData && !viaBot)}:${githubReady}`, [], () => z.object({
+      inputSchema: inputOnce(`run_command:${Boolean(bulkData)}:${githubReady}`, [], () => z.object({
         why: z
           .string()
           .min(3)
@@ -172,7 +175,7 @@ export function buildCommandTools({
           .describe("What it does, in a few plain words for the person, e.g. Making a GIF of the first 5 seconds"),
         script: z.string().min(1).max(20000).describe("The bash script"),
         seconds: z.number().int().min(5).max(1800).optional().describe("Most it may take in total; default 30 minutes"),
-        ...(bulkData && !viaBot
+        ...(bulkData
           ? { tables: z.boolean().optional().describe("true when the script uses mercbot-data: it runs in a sandbox of its own, with this home's tables") }
           : {}),
         ...(githubReady
