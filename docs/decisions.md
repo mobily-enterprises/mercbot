@@ -6555,6 +6555,27 @@ bar there, and a medium window (600 to 839 px, a tablet held upright) has the ra
 give it, the classes this decision names. Vuetify's `smAndDown` reaches 959 px and would put a phone's bar on a tablet.
 docs/ui-style.md section 7 says the same ("App area (UI pass)").
 
+*Amended 2026-12-07 (the owner: "There is a CERTAIN size that renders the app essentially unusable", a 940 by 915
+screenshot, a 627 by 610 px window at 150%): the window that picks an app's navigation is the one the person sees. An app
+on show in the home's page (D-202) is a frame right of the sidebar, and beside an app kept by the chats narrower still,
+so its own window was compact, under 600 px, wherever the home's was 600 to 687 px (the rail), from 704 px to 599 past
+the sidebar's width (879 at its default 280, 999 at 400) or, with an app kept beside the chats, to 599 past the
+sidebar's and that app's widths (1319 by default); and the app kept beside the chats, 440 px by default, was compact too. Its
+bottom bar then stacked over the home's bar of open apps: two bars at the foot. In a frame of the home's page an app's
+navigation now follows the home's window (`useNavigationCompact.js`, read again as the frame resizes, which it does
+whenever the home crosses a phone's width): the rail wherever the home isn't a phone's (`shellGeometry.js`
+`isPhoneWidth`), the bar in a phone's, where the frame is the window. Chosen over folding the home's bar into the rail
+or giving the app its space: Material 3 picks one navigation by the window's size class, the bottom bar only for a
+compact window, and a 600 px and wider window already has its bottom bar, the home's. Mercbot's rule, not JSKIT's:
+`useShellWindowSizeClass` rightly reads its own window, which in a frame is the frame. A phone (under 600 px) still shows
+an app's bar over the home's, as D-202 has it. The sidebar's rail, the same window's other trouble, names each face
+under it (12 px, one line, an ellipsis), as Material 3's rail labels each destination, and scrolls BotApp Center, the
+pinned apps and Home files with the faces, up and down only: before, those sat fixed above a list a few faces high
+(each pinned app 50 px less of it), whose own scrollbar left a 54 px face 40 px and scrolled it sideways too. Proved by
+`shellSizes.vitest.js` and `sidebarRail.vitest.js`, each seen failing first, and `shell-sizes.spec.ts` (600 to 1300 px
+in 20 px steps at 700, 915 and 1100 px high, an app and a chat on show: one bottom bar, the app's rail, named faces,
+nothing wider than the window or the app's frame).*
+
 ## D-169 — An app's records move with its template's new versions; the Builder takes over an update that fails (2026-11-30)
 
 Amends D-130, D-162 and D-122. The owner, on template updates: "check that when upgrading an app by hand the bot gets
@@ -8085,6 +8106,11 @@ shown again reads the home's apps once, so news missed while the page's stream w
 no longer than that tap. Proved by `appUpdated.vitest.js`, `appUpdateTwoServers.integration.test.js` and
 `app-update-open.spec.ts` at 390 and 1280 px.*
 
+*Amended 2026-12-07 (the owner's "CERTAIN size", D-168's amendment of the same day): on a computer the bar of open apps
+is the window's only bottom bar. An app on show, or kept beside the chats, takes its rail there however narrow its
+frame, where it had stacked its own bottom bar over this bar from a 600 px window to one 1319 px wide. On a phone an app's
+main screens still show its bar over this one.*
+
 ## D-203 — Bots introduce themselves and let people speak: no setup interviews (2026-12-02)
 
 *The owner: "The interview setups are getting in the way of my users. I think the bot should introduce itself, and let
@@ -8796,6 +8822,15 @@ them: the lists are empty here, as the others are. The menus' items are made by 
 Proved by `tests/client/addedActions.vitest.js` (only the items that show, after Mercbot's own, each run with its
 message and chat) and `tests/client/memberCardPersonActions.vitest.js` (on another person's card, never on the person's
 own or on a bot's).
+
+*Amended 2026-12-07 (two seams a copy asked for): **a Settings section a copy adds for some people is reachable.** One
+with `visible` (`settingsSections`) was only in Settings' own list: `openSettings`, its address (`?settings=<value>`) and
+the search palette took only sections for everyone. Now each opens it when its `visible()` (asked as Settings asks it,
+once, by `useShellDialogs.js`; the palette asks the first time it opens) answers yes, and All settings, as for a section
+Settings hasn't got, when it answers no or fails; Mercbot's own sections open as before, asking nothing. **The account
+menu's credit action names its section:** `creditSection` (default `"usage"`) is the section the Spending box opens for
+the action a copy names in the month's summary; See spending always opens Spending. Proved by
+`tests/client/settingsVisibleSections.vitest.js` and `tests/client/accountMenuCreditAction.vitest.js`.*
 
 ## D-228 — A thinking bot plays tricks, and its status line rolls (2026-12-03)
 

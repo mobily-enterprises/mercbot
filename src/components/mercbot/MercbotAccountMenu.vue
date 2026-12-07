@@ -67,8 +67,9 @@ function setMenuOpen(value) {
 
 // The row shows this month's spending (D-73), the whole home's for its owners and admins and a member's own. Its
 // submenu says whose it is, or what a copy built on Mercbot adds under it (the summary's `note`, shown as needing
-// attention when `attention` says so), and leads to Settings → Spending: by "See spending", and by the summary's
-// `action` when a copy names one.
+// attention when `attention` says so), and leads to Settings: to Spending by "See spending", and by the summary's
+// `action`, when a copy names one, to the section the copy names for it (extensions.js creditSection, Spending unless it
+// names another).
 const useText = () => (usage.value ? spentWords(usage.value.monthNano, usage.value.unknownCalls) : "");
 function noteText() {
   if (!usage.value) return usageFailed.value ? "Spending couldn't be read just now. Open this menu again to retry." : "Checking your spending…";
@@ -96,6 +97,13 @@ function leave(path) {
 function support(event) {
   menuOpen.value = false;
   emit(event);
+}
+
+// An item of the Spending box: See spending opens Spending; the copy's action, the section the copy names for it.
+function seeSpending(item) {
+  menuOpen.value = false;
+  if (item === "See spending") emit("usage");
+  else emit("settings", extensions.creditSection);
 }
 
 // The apps tour again (D-278), run by the shell's tour: a replay tells the server nothing.
@@ -153,7 +161,7 @@ function choose(item) {
           <span class="mb-account-menu__text">Spending</span>
           <template #append><span class="mb-account-menu__note">{{ spending.figure }}</span></template>
         </v-list-item>
-        <MercbotSpendingBox :spending="spending" phone @see="support('usage')" />
+        <MercbotSpendingBox :spending="spending" phone @see="seeSpending" />
       </template>
       <v-menu v-else open-on-hover location="end top" :offset="4" content-class="mb-popover">
         <template #activator="{ props: spendingProps }">
@@ -166,7 +174,7 @@ function choose(item) {
             </template>
           </v-list-item>
         </template>
-        <MercbotSpendingBox :spending="spending" @see="support('usage')" />
+        <MercbotSpendingBox :spending="spending" @see="seeSpending" />
       </v-menu>
       <v-list-item v-for="item in added('menu')" :key="item.title" :min-height="rowHeight" class="mb-account-menu__item px-3" @click="choose(item)">
         <template #prepend><v-icon :icon="item.icon" size="14" /></template>

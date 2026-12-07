@@ -320,7 +320,9 @@ this holds.
 ## 7. Shell and navigation
 
 - **Columns** (`src/components/mercbot/shellGeometry.js`): the sidebar 240 to 400px, resizable, folding to an 88px rail
-  under 704px or when compact; the chat at least 424px, its content at most 960px wide; the details panel 280 to 336px,
+  under 704px or when compact (each face's name under it, 12px/16px on one line with an ellipsis, as Material 3's rail
+  labels a destination; BotApp Center, the pinned apps and Home files scroll with the faces under the home switcher,
+  up and down only, with no scrollbar taking a face's width); the chat at least 424px, its content at most 960px wide; the details panel 280 to 336px,
   docked when there is room, otherwise sliding over the chat.
 - **Sidebar** (`MercbotSidebar.vue`, `MercbotChatList.vue`): the home switcher, Search, Files and Apps at the top;
   then **Rooms**, **People** and **Bots**, each a 12px `on-surface-variant` title with a **+**, folding when its title
@@ -342,7 +344,9 @@ the window and never by the app (a definition's `navigation.style` changes nothi
 colours are theme roles (section 1), weights this guide's (section 2: Material 3's medium label is 400 here, the
 current destination's 600).
 
-- **Which, where.** In a compact window (under 600px) a navigation bar at the bottom, on the main screens only (the
+- **Which, where.** The window is the one the person sees: an app framed in the home's page (D-202) follows the home's
+  window, not its frame's, so it has the rail wherever the home isn't a phone's and never stacks its bottom bar over
+  the home's bar of open apps (`useNavigationCompact.js`, D-168 amended 2026-12-07). In a compact window (under 600px) a navigation bar at the bottom, on the main screens only (the
   app's first and its everyday navigation's), with two to five destinations; wider a navigation rail on the left on
   every screen, with two destinations or Settings. Fewer: none. Settings and every screen below the main ones show the
   bar's Up and no bottom bar (`AppNavigation.vue`, `appNavigation.js`).

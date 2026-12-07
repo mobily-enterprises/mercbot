@@ -352,7 +352,8 @@ AI's provider gemini failed with 500: Internal error". Mercbot keeps no table of
 The first account-menu line is **Spending**, with this month's figure; its box (`MercbotSpendingBox.vue`) adds the
 month, whose figure it is ("Everyone in this home" or "Your bots' work for you") or, in its place, the summary's `note`
 (shown as needing attention when `attention` says so), an item named by the summary's `action` when there is one, and
-See spending; both items open Settings → Spending (D-73). On a computer the box opens beside the line under the
+See spending. See spending opens Settings → Spending (D-73); the summary's action opens the section a copy names for it
+(`extensions.js` `creditSection`, Spending unless it names another, D-226's 2026-12-07 amendment). On a computer the box opens beside the line under the
 pointer. On a phone (under 600px, `usePhone.js`), which has no pointer to hover with, it sits in the menu under the line,
 in the same words; the menu is then as wide as the phone less 16px each side, its own items and the box's 48px tall
 and its words 14px. Help and support's items likewise open beside their line under the pointer on a computer, and on a
@@ -413,7 +414,9 @@ the server's words, else the section's own sentence (`accountApi.js` `saidByServ
 work (a copy's General action, Home name's Save, a Permissions rule's Add or delete, Reset, a Vault save) is pending
 while it runs, keeping its focus, and sends once. Ctrl+, and the menu's Settings
 open General; the palette's section commands (found by their titles and by what's in them: notifications, passwords,
-budget…) and See spending open their section. Beside each section's title, Help opens its heading of the help's
+budget…) and See spending open their section. A section a copy adds for some people (`settingsSections` with `visible`)
+opens by name, by `?settings=<value>` and from the palette (which asks the first time it opens) when its `visible()`
+answers yes, and All settings when it answers no or fails (`useShellDialogs.js`, D-226's 2026-12-07 amendment). Beside each section's title, Help opens its heading of the help's
 Settings and notifications page in a tab of its own (`settingsSections.js` `helpFor`). The palette also offers the
 Help centre and each of the person's homes ("Home: <name>", which opens it).
 ×, Escape or a click outside closes it. The sections:
@@ -585,5 +588,5 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/client/settingsSections.vitest.js`
 - `tests/e2e/settings-sections.spec.ts`
 - `tests/server/pausedHome.integration.test.js`
-- `tests/client/accountMenuSpending.vitest.js`, `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`
+- `tests/client/accountMenuSpending.vitest.js`, `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`, `tests/client/accountMenuCreditAction.vitest.js`, `tests/client/settingsVisibleSections.vitest.js`
 - `tests/e2e/account-menu-spending.spec.ts`

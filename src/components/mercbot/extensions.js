@@ -5,7 +5,9 @@
 // - settingsSections: Settings sections, each { value, title, icon, component, visible, after }. One whose `value` is
 //   one of Mercbot's own sections takes that section's place (Mercbot's own shows while it's hidden); the others are
 //   listed right after the section `after` names, else after Mercbot's own. Settings asks each section's `visible` once,
-//   the first time it opens. The section's component gets the `failure` and `notify` listeners Mercbot's own sections
+//   the first time it opens; one with `visible` also opens by name, by its address (?settings=<value>) and from the
+//   search palette when it answers yes, and is All settings when it answers no (useShellDialogs.js asks it, once, the
+//   first time one of those needs it). The section's component gets the `failure` and `notify` listeners Mercbot's own sections
 //   get.
 // - templateParts: parts shown on a team template's page, under its badge, to someone signed in, each
 //   { component, visible }. The page asks `visible` once per template; the component gets the `template`.
@@ -59,6 +61,9 @@
 //   (D-280): a function given the report's words (the chat, the step it was at, the time since it began and what it
 //   failed with), such as a copy's feedback form opened with them; null for Mercbot's own, which opens its help on a
 //   computer that won't start.
+// - creditSection: the `value` of the Settings section the account menu's Spending box opens for the action a copy
+//   names in the month's summary (its credit, say): "usage", Spending, for Mercbot's own. See spending always opens
+//   Spending. A section with `visible` opens when it answers yes, else All settings (useShellDialogs.js).
 // - answerAsk: what pressing the button on a card for what refused work needs does (D-281: a copy's refusal with an
 //   `ask`, meter.js refuseWork), an async function given { code }, the ask's code; once it resolves the card says it's
 //   done and the bot tries again, and if it throws the card stays open, saying it didn't go through. Mercbot refuses no
@@ -81,6 +86,7 @@ export default {
   messageCards: [],
   peopleActions: [],
   reportProblem: null,
+  creditSection: "usage",
   answerAsk: async () => {},
   introSlides: true
 };

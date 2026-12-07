@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { rendered } from "./ssrRendered.js";
@@ -63,5 +64,27 @@ describe("the compact rail", () => {
     expect(await sidebar({ compact: false })).toMatch(/<span class="mb-apps__label"[^>]*>Connect apps<\/span>/u);
     expect(full).toEqual({ places: ["MercbotAppsEntry", "MercbotFilesEntry"], buttons: ["Skills", "Connect apps"] });
     expect(await order(true), "the rail as the full sidebar").toEqual(full);
+  });
+  // The rail at a short window (the owner's report, 7 Dec: a 627 by 610px window): faces without names in a box a few
+  // faces high, between BotApp Center with the pinned apps above it and the account's buttons below, with a scrollbar of
+  // its own that left a 54px face 40px and scrolled it sideways too.
+  it("names each face under it, as Material 3's rail labels each destination", async () => {
+    const chats = [room("2", "Kitchen reno", true), room("3", "Garden", false)];
+    const html = await sidebar({ chats });
+    const names = [...html.matchAll(/<span class="mb-bot__name" aria-hidden="true">([^<]*)<\/span>/gu)].map(([, name]) => name);
+    expect(names).toEqual(["Garden", "Kitchen reno"]);
+  });
+
+  it("scrolls BotApp Center and Home files with the faces, leaving only the home switcher above them", async () => {
+    const html = await sidebar({ chats: [room("2", "Kitchen reno", false)] });
+    const region = /<div class="mb-sidebar__bots">([\s\S]*)<div class="mb-sidebar__rail-bottom">/u.exec(html)?.[1] ?? "";
+    expect([...region.matchAll(/data-stub="(MercbotAppsEntry|MercbotFilesEntry)"|aria-label="(Kitchen reno)"/gu)].map(([, place, face]) => place || face))
+      .toEqual(["MercbotAppsEntry", "MercbotFilesEntry", "Kitchen reno"]);
+  });
+
+  it("never scrolls the faces sideways, nor gives a scrollbar their width", () => {
+    const source = readFileSync(new URL("../../src/components/mercbot/MercbotSidebar.vue", import.meta.url), "utf8");
+    const rule = /\.mb-sidebar--rail \.mb-sidebar__bots \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim();
+    expect(rule).toBe("padding: 8px 8px 24px; overflow-x: hidden; scrollbar-width: none;");
   });
 });

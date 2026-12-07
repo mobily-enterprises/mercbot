@@ -16,7 +16,6 @@ import MercbotNewChat from "./MercbotNewChat.vue";
 import MercbotAppDevice from "./MercbotAppDevice.vue";
 import MercbotInstallSection from "./MercbotInstallSection.vue";
 import MercbotAppsTour from "./tour/MercbotAppsTour.vue";
-import { EVERYONE_SECTIONS } from "./settingsSections.js";
 import MercbotSidebar from "./MercbotSidebar.vue";
 import { buildSidebarModel, railOrder, toChatRow, withFadedRoom } from "./chatDirectory.js";
 import { BOT_COLOURS } from "@/theme/palettes.js";
@@ -387,7 +386,9 @@ const picture = computed(() => serverAddress(uploadedPicture(placementContext.va
 provide(MERCBOT_INITIALS_KEY, initials);
 
 const chatPanel = ref(null);
-const { shortcutsOpen, settingsOpen, settingsSection, settingsTaskBot, openSettings, aboutOpen, findOpen } = useShellDialogs({ route, router });
+// The search palette (Ctrl+K); opening it asks which of the sections a copy adds for some people it offers.
+const paletteOpen = ref(false);
+const { shortcutsOpen, settingsOpen, settingsSection, settingsTaskBot, settingsSections, openSettings, aboutOpen, findOpen } = useShellDialogs({ route, router, paletteOpen });
 // The open chat's page before its oldest loaded message, as the person scrolls up.
 const loadOlder = () => store.loadOlder(currentChatId()).catch((error) => reportFailure("Older messages didn't load.", error));
 // Find in chat counts the matches in the pages not loaded yet on the server, and brings the pages down to one only
@@ -492,7 +493,6 @@ const liveWhose = computed(() => {
 // Who signs in to an app from a connect card: the chat's one bot, else "your bot".
 const explainerBotName = computed(() => (currentChat.value?.bots.length === 1 ? currentChat.value.bots[0].name : "your bot"));
 
-const paletteOpen = ref(false);
 const { newBotOpen, creating, createError, newBotTemplate, newBotScreen, openNewBot, openTeams, createBot, addTeam, addBots } = useNewBot({
   team,
   openDirect,
@@ -947,7 +947,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       :bots="team.activeBots.value"
       :people="team.people.value || []"
       :me="me"
-      :settings-sections="EVERYONE_SECTIONS"
+      :settings-sections="settingsSections"
       :homes="homes || []"
       :theme="themePreference"
       :typed="paletteTyped"

@@ -24,6 +24,7 @@ import { builderLine, askBuilder as openBuilderChat } from "@/components/apps/as
 import { useLiveData } from "@/components/apps/useLiveData.js";
 import ViewActions from "@/components/apps/ViewActions.vue";
 import AppNavigation from "@/components/apps/AppNavigation.vue";
+import { useNavigationCompact } from "@/components/apps/useNavigationCompact.js";
 import AppSettingsPage from "@/components/apps/AppSettingsPage.vue";
 import AppMoreMenu from "@/components/apps/AppMoreMenu.vue";
 import AppScreenPane from "@/components/apps/AppScreenPane.vue";
@@ -384,7 +385,9 @@ useLiveData(computed(() => runtime.value), shownNow);
 // rail and the More menu's Settings show.
 const trailKeys = useAppTrail(() => paths.page(`/apps/${slug.value}`), () => definition.value?.home);
 const destination = computed(() => destinationOf(definition.value, shownKey.value, trailKeys.value));
-const navKind = computed(() => navigationKind(definition.value, shownKey.value, isCompact.value));
+// The bar or the rail by the window the person sees, the home's in a frame of its page (AppNavigation's own choice).
+const navigationCompact = useNavigationCompact();
+const navKind = computed(() => navigationKind(definition.value, shownKey.value, navigationCompact.value));
 // A screen's floating parts (its FAB) sit in a layer over the window, outside the app's area, whose CSS fence would hold
 // them to the area (D-168); it says where they keep clear of: the phone's bottom bar and the open chat.
 const layer = ref(null);

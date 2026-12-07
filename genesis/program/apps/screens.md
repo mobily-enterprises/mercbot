@@ -162,7 +162,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   link are named by the linked record's title, the groups' records read in one query.
 - The frame at `/w/<home>/apps/<app>/<screen>/<id>` shows the platform's navigation of the app, chosen by the window,
   never by the definition (D-168, `AppNavigation.vue`, `navigationKind`): Material 3's navigation bar on a phone's main
-  screens, its navigation rail wider with Settings pinned to its foot, the current destination in its active indicator
+  screens, its navigation rail wider (in a frame of the home's page, the window is the home's, `useNavigationCompact.js`:
+  an app on show right of the sidebar or beside the chats takes the rail wherever the home isn't a phone's, so its
+  bottom bar never stacks over the home's bar of open apps, D-168 amended 2026-12-07) with Settings pinned to its foot, the current destination in its active indicator
   (`AppNavDestination.vue`, sizes in docs/ui-style.md section 7), a screen below the top level lighting the destination
   JSKIT's trail reached it from (`useAppTrail.js`), under Material 3's small top app bar, which takes surface-container
   once the page scrolls under it (`useTopAppBar.js`); `navigation.style` is accepted and ignored. The
@@ -386,6 +388,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/apps.vitest.js`
 - `tests/client/appExit.vitest.js`
 - `tests/client/appNavigation.vitest.js` (a `go` back to the trail's last page leaves the open screen, D-211)
+- `tests/client/shellSizes.vitest.js` (an app framed in the home's page: the rail from a 600 px home, the bar in a phone's)
 - `tests/e2e/app-way-back.spec.ts` (Study: a lesson's quiz finished, Up goes to its unit)
 - `tests/e2e/apps.spec.ts`
 - `tests/e2e/app-exit.spec.ts`

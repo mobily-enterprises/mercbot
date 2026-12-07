@@ -16,12 +16,15 @@ const COLUMN_MAX = 960;
 // the details open over the chat.
 const PHONE_BELOW = 600;
 
+/** Whether a window this wide is a phone's, as the shell lays it out. */
+export const isPhoneWidth = (viewportWidth) => viewportWidth < PHONE_BELOW;
+
 export function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
 export function computeShellGeometry({ viewportWidth, compact, sidebarWidth, detailsOpen, detailsWidth, dockOpen = false, dockWidth = 0 }) {
-  if (viewportWidth < PHONE_BELOW) {
+  if (isPhoneWidth(viewportWidth)) {
     return {
       phone: true,
       railForced: true,

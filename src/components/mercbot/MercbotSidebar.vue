@@ -72,17 +72,17 @@ const paths = usePaths();
       <li><MercbotAppsEntry row /></li>
       <li><MercbotFilesEntry row /></li>
     </ul>
-    <template v-else>
-      <div class="mb-sidebar__rail-top">
-        <MercbotHomeSwitcher rail />
-      </div>
-      <div class="mb-sidebar__rail-entries">
+    <div v-else class="mb-sidebar__rail-top">
+      <MercbotHomeSwitcher rail />
+    </div>
+
+    <div class="mb-sidebar__bots">
+      <!-- The rail's BotApp Center (with the pinned apps) and Home files scroll with its faces, so however many apps are
+           pinned, the faces keep the rail's height between the home switcher and the account's buttons. -->
+      <div v-if="compact" class="mb-sidebar__rail-entries">
         <MercbotAppsEntry rail />
         <MercbotFilesEntry rail />
       </div>
-    </template>
-
-    <div class="mb-sidebar__bots">
       <MercbotChatList
         v-if="!compact"
         :model="model"
@@ -126,10 +126,14 @@ const paths = usePaths();
               :aria-label="railLabel(item)"
               @click="emit('select', item.id)"
             >
-              <MercbotAvatar v-if="item.entry === 'bot'" :bot="item.bot" :size="36" :state="(item.chat && moods[item.chat.id]) || 'idle'" />
-              <span v-else-if="item.entry === 'person'" class="mb-bot__initials" aria-hidden="true">{{ initialsOf(item.person.name) }}</span>
-              <MercbotChatAvatar v-else :chat="item" :me="me" :size="36" :state="moods[item.id] || 'idle'" />
-              <span v-if="item.unread" class="mb-bot__unread" aria-hidden="true" />
+              <span class="mb-bot__face">
+                <MercbotAvatar v-if="item.entry === 'bot'" :bot="item.bot" :size="36" :state="(item.chat && moods[item.chat.id]) || 'idle'" />
+                <span v-else-if="item.entry === 'person'" class="mb-bot__initials" aria-hidden="true">{{ initialsOf(item.person.name) }}</span>
+                <MercbotChatAvatar v-else :chat="item" :me="me" :size="36" :state="moods[item.id] || 'idle'" />
+                <span v-if="item.unread" class="mb-bot__unread" aria-hidden="true" />
+              </span>
+              <!-- Its name under it, as Material 3's rail labels a destination: the button's own name says it to a screen reader. -->
+              <span class="mb-bot__name" aria-hidden="true">{{ railName(item) }}</span>
               <kbd v-if="hints[item.id]" class="mb-bot__hint">{{ hints[item.id] }}</kbd>
             </button>
           </li>
@@ -149,7 +153,7 @@ const paths = usePaths();
         collapsed
         @shortcuts="emit('command', { name: 'openShortcuts' })"
         @about="emit('command', { name: 'openAbout' })"
-        @settings="emit('command', { name: 'openSettings' })"
+        @settings="(section) => emit('command', { name: 'openSettings', args: { section } })"
         @usage="emit('command', { name: 'openUsage' })"
       />
       <MercbotTooltip text="Skills">
@@ -195,7 +199,7 @@ const paths = usePaths();
         rail
         @shortcuts="emit('command', { name: 'openShortcuts' })"
         @about="emit('command', { name: 'openAbout' })"
-        @settings="emit('command', { name: 'openSettings' })"
+        @settings="(section) => emit('command', { name: 'openSettings', args: { section } })"
         @usage="emit('command', { name: 'openUsage' })"
       />
     </div>
@@ -248,19 +252,17 @@ const paths = usePaths();
   list-style: none;
 }
 
+/* The rail's home switcher stays at its top; everything under it to the account's buttons scrolls. */
 .mb-sidebar__rail-top {
-  position: absolute;
-  top: 12px;
-  left: 0;
-  right: 0;
   display: flex;
+  flex: none;
   justify-content: center;
-  z-index: 1;
+  padding: 12px 0 10px;
 }
 
-/* The rail's BotApp Center and Home files, in the full sidebar's order, under the home switcher. */
+/* The rail's BotApp Center and Home files, in the full sidebar's order, under the home switcher, above the faces. */
 .mb-sidebar__rail-entries {
-  padding-top: 52px;
+  margin-bottom: 8px;
 }
 
 /* One scroll region between the top row and the account row, fading at its edges. */
@@ -271,8 +273,16 @@ const paths = usePaths();
   mask-image: linear-gradient(transparent, black 22px, black calc(100% - 24px), transparent);
 }
 
+/* The rail scrolls up and down only, its faces taking its whole width: a scrollbar's width would leave a face too
+   narrow and scroll it sideways. Its fading edges say there's more. */
 .mb-sidebar--rail .mb-sidebar__bots {
-  padding: 8px 16px 24px;
+  padding: 8px 8px 24px;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+.mb-sidebar--rail .mb-sidebar__bots::-webkit-scrollbar {
+  display: none;
 }
 
 .mb-rail-list {
@@ -302,15 +312,16 @@ const paths = usePaths();
   margin: 9px;
 }
 
+/* A face: its picture with its name under it, the rail's width less 8px each side. */
 .mb-bot {
   position: relative;
   display: flex;
+  flex-direction: column;
+  gap: 4px;
   align-items: center;
-  justify-content: center;
-  width: 54px;
-  height: 54px;
+  width: 100%;
   margin-bottom: 4px;
-  padding: 0;
+  padding: 6px 4px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -342,10 +353,30 @@ const paths = usePaths();
   outline-offset: -2px;
 }
 
+.mb-bot__face {
+  position: relative;
+  display: flex;
+}
+
+.mb-bot__name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-bot--selected .mb-bot__name {
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-secondary-container));
+}
+
 .mb-bot__unread {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: -2px;
+  bottom: -2px;
   width: 10px;
   height: 10px;
   border: 2px solid rgb(var(--v-theme-surface-container-low));

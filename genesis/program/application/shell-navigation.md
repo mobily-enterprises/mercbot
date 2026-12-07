@@ -98,7 +98,10 @@ render across compact, medium, and expanded layouts.
 - Chat details, or a member's card, cover the chat.
 - Settings and Connect apps fill the screen. Settings shows its list of sections (All settings, under a bar with
   Close settings first) or one section with **All settings** back to the list; Connect apps shows one column of apps.
-- From 600 px up, the desktop layout applies (rail below 704 px). Crossing 600 px keeps the chat list mounted
+- From 600 px up, the desktop layout applies (rail below 704 px). The rail names each face under it, as Material 3's
+  rail labels a destination, and scrolls up and down only, with BotApp Center, the pinned apps and Home files at the
+  top of the same scrolling list, so only the home switcher stays above it and the faces keep its height; no scrollbar
+  takes a face's width (D-168, amended 2026-12-07). Crossing 600 px keeps the chat list mounted
   (`MercbotDrawer.vue` holds it in one element either way), so what it has open, such as New home and what was typed
   in it, stays open.
 
@@ -496,6 +499,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/appDrag.vitest.js`
 - `tests/client/viewOpen.vitest.js`
 - `tests/e2e/apps-kept-open.spec.ts`
+- `tests/client/shellSizes.vitest.js`
+- `tests/client/sidebarRail.vitest.js`
+- `tests/e2e/shell-sizes.spec.ts`
 - `tests/client/appUpdated.vitest.js`
 - `tests/server/appUpdateTwoServers.integration.test.js`
 - `tests/e2e/app-update-open.spec.ts`

@@ -1,13 +1,13 @@
 <script setup>
 import { computed } from "vue";
-import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
+import { useNavigationCompact } from "./useNavigationCompact.js";
 import AppNavDestination from "./AppNavDestination.vue";
 import { ICON_PATHS } from "./appRuntime.js";
 import { navigationParts } from "./appLists.js";
 import { MOVES, SETTINGS, destinationOf, navigationKind } from "./appNavigation.js";
 
 // An app's navigation, the platform's and chosen by the window, never by the app (D-168, Material 3's window size
-// classes, JSKIT's `useShellWindowSizeClass`): in a compact window (a phone, under 600px) a navigation bar at the bottom, on the main screens only (at most five destinations); wider a navigation rail on the
+// classes, JSKIT's `useShellWindowSizeClass`; in a frame of the home's page, the home's window: `useNavigationCompact`): in a compact window (a phone, under 600px) a navigation bar at the bottom, on the main screens only (at most five destinations); wider a navigation rail on the
 // left, on every screen, its destinations from the top and Settings pinned to its foot. The current destination is the
 // screen's own, or the one it belongs to below the top level (`destinationOf`). Its moves replace the open entry
 // (MOVES.navigation), so they never stack.
@@ -23,7 +23,7 @@ const props = defineProps({
 // Filled forms of the icons that have one, for the current destination (Material 3).
 const FILLED = { person: "$personFilled" };
 const BAR_MOST = 5;
-const { isCompact } = useShellWindowSizeClass();
+const isCompact = useNavigationCompact();
 const kind = computed(() => navigationKind(props.definition, props.screen, isCompact.value));
 const parts = computed(() => navigationParts(props.definition?.navigation?.items || []));
 const current = computed(() => destinationOf(props.definition, props.screen, props.trail));
