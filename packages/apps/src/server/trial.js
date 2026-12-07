@@ -7,6 +7,7 @@ import { isBoard } from "../shared/boards.js";
 import { barPlaces } from "../shared/screenShape.js";
 import { sameValue, setsOf } from "../shared/appTests.js";
 import { GateError } from "./validate.js";
+import { phoneView } from "./phoneView.js";
 
 // Trying a draft (D-71). The Builder can't see a screen, so it runs one as a person's preview runs
 // it, on the draft's practice copy: every query of the screen, then each part as a person would see
@@ -246,8 +247,22 @@ export function createTrial({ apps, runtime, scripts }) {
             items,
             total: result.total ?? records.length,
             ...(records.length ? {} : { empty: node.empty || "Nothing here yet." }),
+            ...(node.type === "chips" && node.menu ? { menu: node.menu } : {}),
             presses: rowStepPlaces(node).map(([place]) => ({ label: placeLabel(node, place), press: `${path}/${place}` }))
           };
+        }
+        case "select": {
+          // A select (D-283): its name, what's picked (All for nothing) and how many choices its menu holds; the Builder
+          // picks with app_try's state, as the screen keeps it.
+          const name = queryOf(node.rows);
+          const table = queryTable(name);
+          const result = data[name] || {};
+          const records = Array.isArray(result.totals) ? result.totals : Array.isArray(result.records) ? result.records : [];
+          const kept = String(evaluate(`=${node.bind}`, `${path}/bind`, scope) ?? "");
+          const picked = new Set(kept ? kept.split(",") : []);
+          const keeps = (record) => String((node.value === undefined ? (record?.id ?? record?.key) : evaluate(node.value, `${path}/value`, rowScope(table, record))) ?? "");
+          const words = records.filter((record) => picked.has(keeps(record))).map((record) => shown(node.option, `${path}/option`, rowScope(table, record), record, table));
+          return { select: name, label: shown(node.label, `${path}/label`, scope), picked: words.length ? words.join(", ") : "All", bind: node.bind, options: records.length, ...(node.multiple ? { multiple: true } : {}) };
         }
         case "fab":
           return { fab: shown(node.label, `${path}/label`, scope), press: `${path}/do` };
@@ -392,8 +407,9 @@ export function createTrial({ apps, runtime, scripts }) {
    * @param {object} ask
    * @param {{ prepared?: object | null }} [made] the draft as prepare() answered it, by a caller trying it many times (an
    *   app's tests); never anything a bot's input names
+   * @param {boolean} [made.phone] with what a 390 px phone shows of the screen (D-283, phoneView.js), for the Builder
    */
-  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }, { prepared = null } = {}) {
+  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }, { prepared = null, phone = false } = {}) {
     const loaded = prepared ?? (await prepare(ctx, await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options)));
     if (!loaded.version?.draft) {
       throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
@@ -434,7 +450,8 @@ export function createTrial({ apps, runtime, scripts }) {
         pressed = { button: button.label ?? button.press, ok: false, error: error.message };
       }
     }
-    return { ...(pressed ? { pressed } : {}), shown: await outline(ctx, slug, loaded, key, shownParams, shownState) };
+    const shown = await outline(ctx, slug, loaded, key, shownParams, shownState);
+    return { ...(pressed ? { pressed } : {}), shown, ...(phone ? { phone: phoneView(shown.parts, loaded.definition?.style) } : {}) };
   }
 
   /**

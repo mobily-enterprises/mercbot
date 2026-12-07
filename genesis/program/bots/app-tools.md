@@ -59,6 +59,10 @@ chat (D-35).
   say, whenever it adds one, that lists can't be filtered, sorted or grouped by it and that a sum or
   average of one covers at most 5,000 records, and to offer a stored field filled in by a rule script
   when the person will want that (D-78, the owner 2026-11-12).
+- The Builder's save also counts each chips part's rows on the draft's data as it loads them, and more than 6 comes back
+  as "draft saved, but a screen breaks the guide" with the select to write (D-283, `chipWalls`); `app_try` answers
+  `phone` too (`phoneView.js`): the tried screen at 390 px, top to bottom, each part as the control drawn, and how
+  strong what's behind the words is, which the guide has it read before saying an app is done.
 - `app_try` (D-71) runs a draft's screen on its practice data and can press a button or submit a
   form with given values (genesis/program/apps/practice.md); its writes stay in the copy, which the
   person's preview shows and Reset clears. The Builder's guidance (`building-apps.md`, `BUILDER_RULES`)

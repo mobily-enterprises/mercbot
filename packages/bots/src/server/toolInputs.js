@@ -3,6 +3,7 @@
 // the model's form once (@jskit-ai/agent's toolSchema keeps its conversion per schema object). A static input is made
 // once at its module's top instead. The forms are few (subsets of a tool's handful of actions), and none holds anything
 // a home or a person owns: the same on every server.
+// readable-check: allow no-process-state - per-process: a cache of tools' input forms built from code
 const made = new Map();
 
 // The fields an input is made from (accountTools' account, statusLine and personAsked, made once at its top), told

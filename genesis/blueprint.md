@@ -55,7 +55,9 @@ more people can open it takes a person's yes. Each chat has one computer, run by
 the chat's leader bot (the first bot in it, or the one chosen; the next leads when it
 goes), and only the leader runs routines there; other bots ask it with a mention.
 Everyone who can open the chat can watch the computer, take it over and hand it back,
-and use what is signed in on it, which the bot says in one line when it signs in. A person has one computer open at a time, and can shrink it to a small live picture
+and use what is signed in on it, which the bot says in one line when it signs in. The person in control can paste
+text into it: into its browser exactly, up to 20,000 characters; into another window typed, plain characters only, up
+to 5,000; and the chat says how many characters, never what. A person has one computer open at a time, and can shrink it to a small live picture
 beside the chat while they carry on. While a computer starts, its live view shows each real step and the time since
 it began, says when it's a cold start and about how long that usually takes (measured from recent starts), and when
 it's taking longer than usual offers Retry and Report a problem. When a home has several people, one chat holds everyone in

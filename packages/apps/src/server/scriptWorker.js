@@ -6,6 +6,7 @@ import { ScriptError, hasLeaked, runScript } from "../shared/sandbox.js";
 // A script worker (D-35): runs one script at a time in a fresh QuickJS runtime. Calls to the
 // server's functions go to the parent as messages; the parent answers them through the data gate.
 const quickjs = await newQuickJSWASMModuleFromVariant(variant);
+// readable-check: allow no-process-state - per-process: this worker thread's calls awaiting its own parent's answer
 const answers = new Map();
 let nextCall = 0;
 

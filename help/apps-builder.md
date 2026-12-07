@@ -95,7 +95,9 @@ Apps follow Material 3, Google's design for phone and computer screens, so every
 - **One thing a page.** A record's page shows the record, each value with its name under it. Its **Edit** (✎) is in the app's bar, and **Remove** is in the bar's **⋮** menu, in red: it removes the record at once and says **Removed.**, with **Undo** to bring it back. Edit opens its form in a dialog: on a phone it fills the screen, with **×**, its title and its **Save** at the top; on a computer it's a dialog with **Cancel** and **Save** at its foot. Adding is a round **+** button at the bottom right, or a button beside the list.
 - **Wide screens use the room.** On a computer, a record's page opens beside the list it came from, with that item marked, and a screen's extras (such as a shopping list's Running low and Got today) sit in a column on its right. On a phone each is one screen, the extras under the list.
 - **Checklists have checkboxes.** Ticking the box does just that; it never opens the item.
-- **Choosing several** things, such as the shops of a trip, is a row of chips you tap on and off.
+- **The main thing comes first.** On a phone, what a screen is for (a question and its answers, a list) is on the first screen; a filter or topic picker above it takes one line.
+- **Choosing several** of a few things, such as the shops of a trip, is a row of chips you tap on and off. With more than six to choose from, it's a menu instead: a box such as **Topics: All ▾** that opens a list you tick, several at once where that makes sense.
+- **Controls look like controls.** Buttons and menus keep their outline or filled shape, and a menu always shows its **▾**, so you can tell what to tap.
 - **Search and add look different.** Finding things is a rounded search bar; adding by typing a line is a plain box with a **+**.
 - **Each place has its own icon** in the app's navigation and Settings, so you can tell them apart at a glance.
 - **Empty lists say so**, with a small picture and a line about what would be there.
@@ -172,7 +174,7 @@ Every app and view has a picture on its tile, drawn white on its colour: in BotA
 
 For a picture of the app's own, press **Ask the Builder to draw one**: the app's chat with the Builder opens with the request ready to send. The Builder draws it and puts it on the tile, where it replaces the set picture until you choose one again. Drawing a picture is a bot's work like any other picture it makes.
 
-For anything about structure or appearance beyond that, ask the Builder. It can restyle an app completely, from layout and fonts to backgrounds and animation, so apps can look nothing like each other or like Mercbot.
+For anything about structure or appearance beyond that, ask the Builder. It can restyle an app completely, from layout and fonts to backgrounds and animation, so apps can look nothing like each other or like Mercbot. A pattern or picture behind an app's words stays faint (at most 6% strength), so the words stay easy to read; when you ask for one lighter, the Builder tells you how strong it was and how strong it is now.
 
 ## Read how an app works
 

@@ -358,11 +358,12 @@ test("every part the Builder's skill shows for screens that make sense passes th
   // A screen value's declaration ({ "type": "string", "default": "" }) is no part.
   const parts = examplesIn(section, '{ "type"').filter((found) => !("default" in found));
   // The chips that narrow a list (D-191), then those that pick several things.
-  assert.deepEqual(parts.map((part) => part.type), ["records", "records", "list", "list", "chips", "chips", "fab", "input", "input", "actions", "supporting"]);
+  assert.deepEqual(parts.map((part) => part.type), ["records", "records", "select", "list", "list", "chips", "chips", "fab", "input", "input", "actions", "supporting"]);
   const own = [
     { id: "t_items", key: "items", label: "Items", obsolete: false, fields: [field("f_name", "name", "text", { required: true }), field("f_aisle", "aisle", "text"), field("f_qty", "qty", "number"), field("f_used", "used", "number"), field("f_left", "left", "text"), field("f_days", "days_left", "number")] },
     { id: "t_chores", key: "chores", label: "Chores", obsolete: false, fields: [field("c_name", "name", "text", { required: true }), field("c_done", "done", "yesno")] },
     { id: "t_shops", key: "shops", label: "Shops", obsolete: false, fields: [field("s_name", "name", "text", { required: true })] },
+    { id: "t_topics", key: "topics", label: "Topics", obsolete: false, fields: [field("o_name", "name", "text", { required: true })] },
     { id: "t_plants", key: "plants", label: "Plants", obsolete: false, fields: [field("p_name", "name", "text", { required: true }), field("p_room", "room", "text")] }
   ];
   for (const part of parts) {
@@ -376,9 +377,9 @@ test("every part the Builder's skill shows for screens that make sense passes th
       navigation: { items: [{ screen: "items", label: "Items", icon: "box" }] },
       screens: {
         items: {
-          state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" }, status: { type: "string", default: "" } },
+          state: { chosen: { type: "string", default: "" }, picked: { type: "string", default: "" }, search: { type: "string", default: "" }, status: { type: "string", default: "" }, topics: { type: "string", default: "" } },
           // statuses: the values a list is narrowed by, from a totals query (D-191's chips).
-          data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" }, statuses: { from: "items", groupBy: "aisle" } },
+          data: { items: { from: "items" }, known: { from: "items" }, low: { from: "items", where: "=qty < 1.0" }, chores: { from: "chores" }, shops: { from: "shops" }, picked_item: { record: "items", id: "=state.picked" }, statuses: { from: "items", groupBy: "aisle" }, topics: { from: "topics" } },
           // A section title (size "title") names what follows the screen's first part (D-173).
           content: onRecord ? [{ type: "list", rows: "=data.items", title: "=row.name", onOpen: [{ go: { screen: "item", params: { id: "=row.id" } } }], empty: "No items yet." }] : [...(part.type === "text" ? [{ type: "field", label: "Aisle", value: "=data.picked_item.aisle" }] : []), part, ...dialogs]
         },

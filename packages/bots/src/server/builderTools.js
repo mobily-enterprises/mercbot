@@ -2,7 +2,7 @@ import { createTool } from "@jskit-ai/agent/server";
 import { definitionFrom, definitionInput } from "./viewTools.js";
 import { z } from "zod";
 import { FIELD_TYPES } from "@local/apps/server/registry";
-import { APP_ICON_NAMES, expandApp } from "@local/apps/shared";
+import { APP_ICON_NAMES, DATA_REFERENCE, MOST_CHOICES, chipsIn, expandApp, tooManyChips } from "@local/apps/shared";
 import { SCRIPT_GUIDE, writeScript } from "./scriptWriter.js";
 import { buildBuilderTemplateTools } from "./builderTemplateTools.js";
 import { buildBuilderTestTools } from "./builderTestTools.js";
@@ -188,7 +188,7 @@ export function buildBuilderTools({
    * Each screen's queries run on the saved draft, as its preview runs them (D-48), on its practice copy (D-71): the
    * draft, its functions and its practice copy loaded once for them all.
    */
-  async function screensThatFail(slug, definition) {
+  async function screensThatFail(slug, definition, counts = new Map()) {
     const problems = [];
     // Its records pieces' queries too (library.js), as the screens run them.
     const running = expandApp(definition, await registry.loadTables(call));
@@ -203,6 +203,9 @@ export function buildBuilderTools({
       for (const query of Object.keys(body?.data || {})) {
         try {
           const loaded = await runtime.query(gateContext, { slug, version: "draft", screen, query, loaded: draft });
+          // How many choices chips over it offer (D-283): a list's whole count is its total.
+          // readable-check: allow narrow-in-query - data: a totals query answers every group and a script every row it makes, not a page
+          counts.set(`${screen}/${query}`, loaded?.total ?? loaded?.totals?.length ?? loaded?.records?.length ?? 0);
           if (loaded?.needsAttention) problems.push(`Screen ${screen}, query ${query}: a table or field it uses doesn't exist.`);
         } catch (error) {
           problems.push(`Screen ${screen}, query ${query}: ${error?.message || error}`);
@@ -210,6 +213,19 @@ export function buildBuilderTools({
       }
     }
     return problems;
+  }
+
+  /**
+   * Chips are for MOST_CHOICES choices at most (D-283): the Builder's own chips (a records piece's filter is a select past
+   * that by itself) whose rows, as the draft's data loaded them (`counts`, by "screen/query"), offer more.
+   */
+  function chipWalls(definition, counts) {
+    return Object.entries(definition?.screens || {}).flatMap(([screen, body]) => chipsIn(body?.content).flatMap(([at, chips]) => {
+      const count = counts.get(`${screen}/${DATA_REFERENCE.exec(String(chips.rows || ""))?.[1]}`) ?? 0;
+      return count > MOST_CHOICES
+        ? [`Screen ${screen}, ${at}: ${tooManyChips({ count, source: "on the draft's data they offer", rows: chips.rows, option: chips.label })}`]
+        : [];
+    }));
   }
 
   async function appsOverview() {
@@ -355,7 +371,8 @@ export function buildBuilderTools({
       after.push({ kind: "app_draft", role: "bot", body: { slug: app.slug, name: app.name, summary, versionId: result.draftVersionId } });
       // The Builder checks its own work (D-48): every screen's data loads from the draft as
       // the preview will load it, and anything that doesn't comes back to be fixed.
-      const problems = await screensThatFail(app.slug, definition);
+      const counts = new Map();
+      const problems = await screensThatFail(app.slug, definition, counts);
       if (problems.length) {
         return {
           status: "draft saved, but some screens don't load",
@@ -363,6 +380,8 @@ export function buildBuilderTools({
           note: "Fix these and save the draft again before telling the person it's ready."
         };
       }
+      const walls = chipWalls(definition, counts);
+      if (walls.length) return { status: "draft saved, but a screen breaks the guide", problems: walls, note: "Fix these and save the draft again before telling the person it's ready." };
       const tests = await testsOf(app.slug);
       return {
         status: "draft saved",
@@ -381,7 +400,8 @@ export function buildBuilderTools({
   }
   async function appTry({ slug, screen, press, values, row, params, state, typed }) {
     try {
-      return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state, typed });
+      // With what a 390 px phone shows of it (D-283): the Builder can't see screens, so it reads this one.
+      return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state, typed }, { phone: true });
     } catch (error) {
       return failed(error);
     }
@@ -559,7 +579,9 @@ ${SCRIPT_GUIDE}`,
           "values by field name (row: the record id a table's row button needs), and answers what it saved or changed, " +
           "record by record, any error or refusal, what would have been sent (a bot's task, a web call), and the screen it " +
           "ended on. What you save here shows in the person's preview until they press Reset or publish, so use realistic " +
-          "values a person would enter, never test or placeholder text.",
+          "values a person would enter, never test or placeholder text. You can't see screens: its phone part is what a 390 px " +
+          "phone shows, top to bottom, each part as the control drawn (a select with the platform's ▾), and how strong what's " +
+          "behind the words is; read it, and tell the person what it says, never what you meant to make.",
         inputSchema: APP_TRY_INPUT,
         execute: (input, options) => appTry(input, options)
       })

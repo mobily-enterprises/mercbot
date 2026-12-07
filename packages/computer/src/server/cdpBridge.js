@@ -17,6 +17,7 @@ const KEY = /^[0-9a-f]{64}$/u;
 // browser's own socket, with nothing listening anywhere: Stagehand's WebSocket (Node's own) through
 // the dispatcher below, Puppeteer's (the ws package) as `ws+unix:` (`puppeteerEndpoint`).
 const DIRECT = /^([0-9a-f]{64})\.cdp\.mercbot\.invalid$/u;
+// readable-check: allow no-process-state - per-process: routes to the browsers on this machine's own sockets, for this process's own connections
 const direct = new Map();
 let routing = null;
 

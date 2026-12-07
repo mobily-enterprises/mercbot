@@ -31,7 +31,12 @@ export const computerApi = {
   // A person takes the computer over from its leader (or from another person), and no bot acts on it until it's handed
   // back (D16); each posts a line in the chat and answers { messages, control }. Handing back twice is no harm.
   takeOver: (chatId) => post(chatId, "/take-over"),
-  handBack: (chatId) => post(chatId, "/hand-back")
+  handBack: (chatId) => post(chatId, "/hand-back"),
+  // The person in control's paste (D-282): `{ text }` goes into the computer's browser exactly when its page has the
+  // focus ({ inserted: true, messages }); else nothing is done ({ inserted: false }) and the page types it, asking first
+  // with `{ text, typed: true }`. Refused to anyone else (409 computer_not_in_control) and over the caps (400
+  // computer_paste_too_long); `messages` is the chat's line.
+  paste: (chatId, body) => client.request(at(chatId, "/paste"), { method: "POST", body })
 };
 
 // Every screenshot is from the computer of the chat it was taken in.

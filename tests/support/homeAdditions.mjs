@@ -1,4 +1,5 @@
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
+import { CHANNEL } from "../../packages/notices/src/server/publishIn.js";
 
 const { tenantOf, practiceTenantOf } = anyapiTestables;
 
@@ -60,6 +61,9 @@ export async function homeAdditions(knex, home = "you") {
         if (newTables.length) await trx("app_tables").whereIn("id", newTables).del();
         await trx("audit_events").where({ workspace_id: homeId }).where("id", ">", audit).del();
       });
+      // The running server keeps the home's tables for a few seconds (registry.js): tell it they changed, as a change
+      // made through it does, so an app installed again at once finds the tables it makes, not the ones just taken away.
+      if (newTables.length) await db.raw("select pg_notify(?, ?)", [CHANNEL, JSON.stringify({ topic: "apps-registry", key: String(homeId), event: { from: "test-cleanup" } })]);
     }
   };
 }

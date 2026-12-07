@@ -38,6 +38,13 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
   the platform's parts (a `.v-…` class), a colour of the app's own (hex, or rgb(), hsl() and the like over numbers rather
   than `var(--v-theme-…)`, outside @keyframes) and `!important`, each refusal saying what to do instead: an app colours
   its own parts from the theme's roles and leaves the platform's parts alone. A public view's style isn't on the rail.
+- Faint backgrounds and tappable controls (D-283): on the same rail, a pattern or picture behind the app's words (a
+  `background`/`background-image` data URL anywhere, a gradient over the app's area) is drawn at 6% strength at most
+  (`FAINTEST`: within 1.15:1 of the page in light and dark mode), measured from an SVG's fills and strokes and their
+  opacities, a gradient's theme colours and the rule's `opacity`, the refusal giving the strength; a raster picture
+  passes only faded by its rule. A rule naming a control part's class (`controlClasses`: buttons, FABs, inputs,
+  selects, chips) can't set its border, background, colour, opacity, padding, size or display (`CONTROL_LOOK`), so a
+  control keeps its Material 3 shape. `backdropStrength(css)` answers the strength for the Builder's phone view.
 
 ## Proved by
 

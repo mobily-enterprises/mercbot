@@ -34,6 +34,8 @@ const AppQuickAdd = defineAsyncComponent(() => import("./AppQuickAdd.vue"));
 // Material 3's list and filter chips (D-167) load only on screens that show one.
 const AppList = defineAsyncComponent(() => import("./AppList.vue"));
 const AppChips = defineAsyncComponent(() => import("./AppChips.vue"));
+// A select (D-283): a menu of a query's rows, for choosing among more than chips hold.
+const AppSelect = defineAsyncComponent(() => import("./AppSelect.vue"));
 const AppCards = defineAsyncComponent(() => import("./AppCards.vue"));
 const AppGallery = defineAsyncComponent(() => import("./AppGallery.vue"));
 const AppFeed = defineAsyncComponent(() => import("./AppFeed.vue"));
@@ -512,6 +514,7 @@ function undoSwipe() {
     <AppGallery v-else-if="node.type === 'gallery'" :node="node" :path="path" />
     <AppFeed v-else-if="node.type === 'feed'" :node="node" :path="path" />
     <AppChips v-else-if="node.type === 'chips'" :node="node" :path="path" />
+    <AppSelect v-else-if="node.type === 'select'" :node="node" :path="path" />
     <AppNotice v-else-if="node.type === 'notice'" :node="node" :scope="scope" />
     <AppCalendars v-else-if="node.type === 'calendars'" :node="node" :path="path" />
     <AppAddressBooks v-else-if="node.type === 'address_books'" :node="node" :path="path" />

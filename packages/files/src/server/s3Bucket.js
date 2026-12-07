@@ -70,6 +70,7 @@ function unescapeXml(text) {
 }
 const escapeXml = (text) => String(text).replace(/[<>&"']/gu, (char) => `&#${char.codePointAt(0)};`);
 // Each tag's pattern, made the first time it's read: a listing reads a few tags of every object in it.
+// readable-check: allow no-process-state - per-process: a cache of compiled tag patterns
 const TAG_PATTERNS = new Map();
 const tag = (xml, name) => {
   let pattern = TAG_PATTERNS.get(name);

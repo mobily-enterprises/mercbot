@@ -97,6 +97,15 @@ Select **Take over**, on the chat's computer in the chat's details or at the bot
 
 The chat shows a line when someone takes over ("Anna took over the chat's computer.") and when they hand back ("Anna handed the chat's computer back."). While someone else has control, the chat's details say so, for example "Anna has control of this chat's computer. You can still take it over, or hand it back to Chef." You can take it over from them ("Ben took over the chat's computer from Anna."), hand it back to the bot, or just watch.
 
+### Paste text into it
+
+While you have control, select **Paste** next to **Hand back** (in the small window, the clipboard icon in its title bar). Click where the text should go on the computer first. Your browser may ask once whether Mercbot can see what you copied. If it doesn't allow that (many phones don't), a **Paste into the computer** box opens: paste your text into it and select **Send**.
+
+- In the computer's browser, your text goes in exactly as you copied it, every character, emoji included, up to 20,000 characters.
+- In another window on the computer, such as the Terminal, the computer types it for you, up to 5,000 characters. It can type plain letters, digits, punctuation, line breaks and tabs. Accented letters (é, ñ), other alphabets and emoji can only be pasted into the browser: if your text has any, Mercbot tells you before typing anything. Select **Paste the rest** to type it without them, or **Cancel**.
+- A longer paste says how long it is, for example "That's 23,481 characters; the most you can paste is 20,000.", and sends nothing.
+- The chat shows a line saying how much you pasted, never what: "Anna pasted 1,234 characters into the computer."
+
 ### When a bot hands you the screen
 
 Some steps only you can do: signing in with a passkey, approving on your phone, a bank check, or entering card details at a checkout. When a bot reaches one, it opens the right page and posts a **Your turn** card in the chat, labelled "This chat's computer", saying what to do and asking you to hand the screen back afterwards. The card is for the person whose message started the work; others in the chat see "Waiting for Anna".

@@ -5,6 +5,8 @@
 import test from "node:test";
 import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
 import { LOCAL_AUTH_INFRASTRUCTURE_TABLES } from "@jskit-ai/auth-provider-local-db-core/server/lib/index";
+import { DATABASE_RUNTIME_INFRASTRUCTURE_TABLES } from "@jskit-ai/database-runtime/server/database";
+import { REALTIME_INFRASTRUCTURE_TABLES } from "@jskit-ai/realtime/server/runtime";
 import { expectEveryTableOwned } from "@jskit-ai/resource-runtime/test";
 import { createServerWith } from "../../server.js";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -20,10 +22,8 @@ const ANYAPI_STORAGE_TABLES = Object.freeze(["any_resource_configs", "any_field_
 const RETIRED_TABLES = Object.freeze(["app_catalogues", "app_catalogue_claims"]);
 
 // JSKIT's own infrastructure tables, which its packages' migrations create and keep outside resources: the routes'
-// shared rate-limit counts (@jskit-ai/database-runtime, rateLimits.js) and the realtime events between servers
-// (@jskit-ai/realtime, realtimeFanout.js). Neither package exports their names, as auth-provider-local-db-core does
-// LOCAL_AUTH_INFRASTRUCTURE_TABLES, so they are named here.
-const JSKIT_INFRASTRUCTURE_TABLES = Object.freeze(["http_rate_limits", "realtime_deliveries"]);
+// shared rate-limit counts (@jskit-ai/database-runtime) and the realtime events between servers (@jskit-ai/realtime).
+const JSKIT_INFRASTRUCTURE_TABLES = Object.freeze([...DATABASE_RUNTIME_INFRASTRUCTURE_TABLES, ...REALTIME_INFRASTRUCTURE_TABLES]);
 
 const runtimeEnv = Object.freeze({
   ...testServerEnv(),

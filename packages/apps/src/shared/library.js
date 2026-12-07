@@ -293,7 +293,9 @@ function pieceParts(node, at, { table, data, state, tail, free, remember }) {
       label: filterField.type === "link" ? "=row.label" : "=row.key",
       selected: `=state.${picked} == row.key`,
       do: [{ set: { state: picked, value: `=state.${picked} == row.key ? "" : row.key` } }],
-      showIf: `=size(data.${values}) > 1 || state.${picked} != ""`
+      showIf: `=size(data.${values}) > 1 || state.${picked} != ""`,
+      // More values than chips hold side by side are drawn as a select named by the field (D-283): one line, never a wall.
+      menu: filterField.label || node.filter
     };
   }
   data[rows] = remember(node.rows

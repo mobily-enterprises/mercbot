@@ -2,6 +2,8 @@
 import AppEmpty from "./AppEmpty.vue";
 import { useRecordPart } from "./appRecordParts.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
+import { computed } from "vue";
+import { MOST_CHOICES } from "@local/apps/shared";
 
 // Filter chips (D-167, Material 3): one chip a row, picked or not by the row's `selected`, for choosing several things
 // (the shops of a run). A tap runs the part's steps on the chip's row, as a list's item does; a picked chip is filled,
@@ -19,12 +21,47 @@ const selected = (record) => runtime.evaluate(props.node.selected, rowScope(reco
 // While a tap's steps run, the chip tapped is pending (v-pending, not disabled): it keeps the keyboard's place and takes
 // no second tap; the others stay usable.
 const tap = (record) => run("do", record);
+
+// Past MOST_CHOICES rows chips are a wall that pushes the screen's main task off a phone's first screen (D-283), so they
+// are drawn as a select, Material 3's outlined field with its ▾, named by the part's `menu` (a records piece's filter
+// names its field): its menu ticks the picked rows, and ticking or unticking one is a tap on its chip, so the part's own
+// steps keep deciding what's picked (one at a time, or several).
+const asMenu = computed(() => rows.value.length > MOST_CHOICES);
+const menuItems = computed(() => rows.value.map((record, index) => ({ title: label(record), value: String(index) })));
+const menuPicked = computed(() => rows.value.flatMap((record, index) => (selected(record) ? [String(index)] : [])));
+async function choose(next) {
+  const wanted = new Set(Array.isArray(next) ? next : []);
+  const before = new Set(menuPicked.value);
+  const toggled = rows.value.filter((_record, index) => wanted.has(String(index)) !== before.has(String(index)));
+  for (const record of toggled) await tap(record);
+}
 </script>
 
 <template>
   <div class="app-chips">
     <v-skeleton-loader v-if="loading" type="chip@3" />
     <AppEmpty v-else-if="!rows.length" text="Nothing to choose from yet." />
+    <!-- readable-check: allow selection-field - data: its choices are the rows of the screen's own query, read with the screen -->
+    <v-select
+      v-else-if="asMenu"
+      :model-value="menuPicked"
+      :items="menuItems"
+      :label="node.menu || 'Choose'"
+      multiple
+      placeholder="All"
+      persistent-placeholder
+      variant="outlined"
+      density="comfortable"
+      menu-icon="$dropdown"
+      hide-details
+      clearable
+      class="app-chips__menu"
+      @update:model-value="choose"
+    >
+      <template #selection="{ item, index }">
+        <span v-if="index === 0" class="v-select__selection-text">{{ item.title }}<span v-if="menuPicked.length > 1"> +{{ menuPicked.length - 1 }}</span></span>
+      </template>
+    </v-select>
     <div v-else class="app-chips__row" role="group">
       <v-chip
         v-for="(record, index) in rows"
@@ -55,6 +92,9 @@ const tap = (record) => run("do", record);
   -webkit-line-clamp: unset;
   line-clamp: none;
   overflow-wrap: anywhere;
+}
+.app-chips__menu {
+  max-width: 420px;
 }
 .app-chips__row {
   display: flex;

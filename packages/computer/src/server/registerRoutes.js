@@ -165,6 +165,17 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     if (computerId) await answered(reply, async () => computer.handBack(computerId, await request.callOptions()));
   });
 
+  // The person in control pastes text into the computer (D-282): `{ text }` goes into its browser's page that has the
+  // focus, exactly; with another window in front the page types it, asking again with `{ text, typed: true }` and only
+  // what the keyboard types. Answers { inserted, messages }: the chat's line, which says how many characters, never what.
+  router.register("POST", `${base}/computer/paste`, home, async function paste(request, reply) {
+    const found = await usablePlaceOf(request, reply);
+    const computerId = found?.computerId;
+    if (!computerId) return;
+    const { text, typed } = request.body ?? {};
+    await answered(reply, async () => computer.pasted(computerId, { text, typed: typed === true }, await request.callOptions()));
+  });
+
   // A chat's computer starts afresh, its saved browser and sign-ins gone, which everyone who can open the chat uses: so
   // only by the person who started the chat (a direct chat's person) or the home's owners and admins, as they manage it.
   router.register("POST", `${base}/computer/reset`, home, async function resetComputer(request, reply) {

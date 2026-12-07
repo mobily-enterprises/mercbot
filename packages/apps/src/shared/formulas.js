@@ -229,6 +229,7 @@ export function jsonValue(value) {
   return value === undefined ? null : value;
 }
 
+// readable-check: allow no-process-state - per-process: a cache of formula environments built from code
 const environments = new Map();
 
 /**
@@ -266,6 +267,7 @@ function environmentAt(key, variables, functions) {
 
 export const isFormula = (value) => typeof value === "string" && value.startsWith("=");
 
+// readable-check: allow no-process-state - per-process: a cache of parsed formulas
 const parsed = new Map();
 
 export function evaluateFormula(variables, source, context, functions = null) {

@@ -422,8 +422,9 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     `appsNotices.js`, from the home's bot events on any server) is passed to that app's frame (`useAppFrames.js`
     `catchUp`, also when a frame says it loaded a version older than the news named). On show with nothing being typed
     it reloads in place at the same screen; with a form's text not saved or a dialog open it shows a banner with Reload;
-    hidden, with nothing typed, it says `stale` and the page lets its frame go, made again at its last screen as it next
-    shows (`appUpdates.js`). A kept frame shown again reads the home's apps once (`readLive`), so news missed while the
+    hidden, with nothing typed, it says `stale` and the page lets its frame go, made again at its last screen only as it
+    next shows or is pressed, not as the open apps otherwise change (the home's apps read again after the same news,
+    `useAppFrames.js` `letGo`) (`appUpdates.js`). A kept frame shown again reads the home's apps once (`readLive`), so news missed while the
     stream was down keeps it on the version before no longer than that tap; a read started before some news never undoes
     it (`newsHeard`).
   - **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar's rows, App Center's tiles and a draft's

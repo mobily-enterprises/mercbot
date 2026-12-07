@@ -35,6 +35,20 @@ async function pageMediaDevices() {
   return await navigator.mediaDevices?.enumerateDevices?.() || [];
 }
 
+/**
+ * What the person copied, as text (D-282); null where the browser has no clipboard to read (some phones' browsers, a
+ * page not served over HTTPS) or refuses to read it (the person said no, or it asks only on a tap).
+ */
+async function copiedText() {
+  // readable-check: allow method-probe - platform object: navigator.clipboard exists only on secure origins, and readText not in every browser
+  if (typeof navigator.clipboard?.readText !== "function") return null;
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return null;
+  }
+}
+
 /** The page's speech synthesis; null outside a browser or where the browser has none. */
 function pageSpeechSynthesis() {
   return typeof window === "undefined" ? null : window.speechSynthesis || null;
@@ -80,6 +94,7 @@ function isPhone() {
 
 export {
   closestElement,
+  copiedText,
   enterLandscapeFullScreen,
   isPhone,
   leaveLandscapeFullScreen,

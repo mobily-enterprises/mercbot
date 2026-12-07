@@ -72,6 +72,7 @@ const utcMinute = (at) => new Date(at).toISOString().slice(0, 16).replace("T", "
 // "since then" writes up to 96 lines. A format never changes, so every server keeps its own; at most ZONES_KEPT zones
 // (the IANA list has about 600), the oldest made going first.
 const ZONES_KEPT = 100;
+// readable-check: allow no-process-state - per-process: a cache of date formats per time zone, at most ZONES_KEPT
 const formats = new Map();
 /** The format of a line's time in `timeZone` (a RangeError for one that isn't a time zone, which is never kept). */
 function formatIn(timeZone) {

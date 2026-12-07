@@ -1,6 +1,7 @@
 import { DATA_REFERENCE, isObject } from "./definitions.js";
 import { celSchema } from "./formulas.js";
 import { COLOUR_NAMES } from "./theme/index.js";
+import { checkSelect } from "./choices.js";
 
 // Lists with headings, swipe and Undo, and quick add, for every app (D-165): the save check of a table's swipe and of
 // a quick-add box (an input with `onEnter`), with the screen check's own report and step check (check.js).
@@ -135,9 +136,11 @@ const LIST_FORMULAS = [
   ["trailing", "button", "showIf"], ["life", "used"], ["life", "days"], ["life", "label"]
 ];
 const CHIP_FORMULAS = [["label"], ["selected"]];
+// A select's choices (D-283): each one's words and what it puts in its screen value.
+const SELECT_FORMULAS = [["option"], ["value"]];
 const SHOWN_FORMULAS = [["title"], ["supporting"], ["overline"], ["image"], ["by"], ["text"], ["groupBy"]];
 const formulaPaths = (node) =>
-  (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : ["cards", "gallery", "feed"].includes(node?.type) ? SHOWN_FORMULAS : []);
+  (node?.type === "list" ? LIST_FORMULAS : node?.type === "chips" ? CHIP_FORMULAS : node?.type === "select" ? SELECT_FORMULAS : ["cards", "gallery", "feed"].includes(node?.type) ? SHOWN_FORMULAS : []);
 const valueAt = (node, keys) => keys.reduce((value, key) => (isObject(value) ? value[key] : undefined), node);
 
 /** A list's or chips' row formulas that are there: [their place ("leading.checkbox.checked"), the formula]. */
@@ -407,6 +410,7 @@ function checkLife(path, node, { report, formula, rowVariables }) {
 export function checkRowPart(path, node, parts) {
   if (SHOWN_RECORDS.has(node.type)) return checkShownRecords(path, node, parts);
   const { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons, scripts = null } = parts;
+  const screenState = parts.screenState ?? {};
   const table = records(node.rows, "list", `${path}.rows`);
   const query = screenData[DATA_REFERENCE.exec(String(node.rows || ""))?.[1]];
   const scriptRows = fromScript(query);
@@ -417,6 +421,7 @@ export function checkRowPart(path, node, parts) {
   const rowVariables = grouped || scriptRows ? { ...variables, row: "map" } : table ? { ...variables, row: celSchema(table) } : variables;
   if (table && !grouped) rowTables.set(rowVariables.row, table);
   if (node.type === "list") checkList(path, node, { report, checkSteps, formula, rowVariables, icons, scripts });
+  else if (node.type === "select") checkSelect(path, node, { report, formula, rowVariables, screenState });
   else checkChips(path, node, { report, checkSteps, formula, rowVariables });
 }
 

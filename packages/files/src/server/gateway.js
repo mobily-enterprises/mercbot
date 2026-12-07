@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { Transform } from "node:stream";
 import { MERCBOT_DATA } from "./mercbotData.js";
 
 // The only way from bots' sandboxes to the internet (D-49, D-126): a computer's browser and apps, every bot command
@@ -138,9 +139,13 @@ function bodyOf(client, rest, length) {
  * A gateway's meter (internetUsage.js `forGateway`, D-127).
  * @typedef {{
  *   connection: () => Promise<{ status: string, key: string, message: string } | null>,
- *   add: (received: number, sent: number) => string | null,
+ *   add: (received: number, sent: number) => GatewayVerdict | Promise<GatewayVerdict>,
  *   close: () => Promise<void>
  * }} GatewayMeter
+ */
+/**
+ * A meter's answer for a chunk: null, all of it passes; else how much of it does, and why the connections end.
+ * @typedef {{ passes: number, ended: string } | null} GatewayVerdict
  */
 
 /** What a command's gateway says when the command passes what one command may receive or send (D-127). */
@@ -162,8 +167,11 @@ const PASSED = Object.freeze({
  *
  * A command's gateway (D-127) has `limits`, the bytes one command may receive (`commandIn`) and send (`commandOut`),
  * and a `meter` (internetUsage.js `forGateway`): `connection()` before each connection, which answers a refusal or
- * null, `add(received, sent)` for each chunk, which answers why the connections must end now or null, and `close()`.
- * Past a command's limit every open connection ends, and later ones are refused, until the next command begins.
+ * null, `add(received, sent)` for each chunk before it passes, which answers how much of it passes (all, or what's
+ * left of the home's day, and why the connections end), at once or once the meter has taken more of the day, the
+ * connection's bytes held meanwhile, and `close()`. Past a command's limit every open connection ends, and later ones
+ * are refused, until the next command begins; past the home's day, what each connection was let through still reaches
+ * the program, then it ends.
  * Every refusal, and the reason connections ended, is kept as a note. A gateway is one command's (a command's own
  * sandbox) or serves one after another (a computer's session): `begin()` starts the next command's count and notes,
  * `notes()` are the present command's. Returns { close(), begin(), notes(), stats, port }; `stats.notPublic` counts the
@@ -237,21 +245,51 @@ export async function startGateway({
     command.ended = { key, message };
     remember(key, message);
     for (const pair of open) {
-      pair.client.destroy();
       pair.upstream.destroy();
+      // The home's day counted what each connection was let through: it reaches the program, then the connection ends.
+      if (key === "day" && pair.received) {
+        pair.client.once("finish", () => pair.client.destroy());
+        pair.received.end();
+      } else {
+        pair.client.destroy();
+      }
     }
   };
-  /** Counts a chunk each way, for the command and its home's day, and ends every connection past a limit. */
-  const counted = (way) => (chunk) => {
-    stats.bytes += chunk.length;
-    const now = command;
-    now[way] += chunk.length;
-    const stop = meter?.add(way === "received" ? chunk.length : 0, way === "sent" ? chunk.length : 0);
-    if (now.ended) return;
-    if (limits && way === "received" && now.received > limits.commandIn) endAll("in", PASSED.in(limits.commandIn));
-    else if (limits && way === "sent" && now.sent > limits.commandOut) endAll("out", PASSED.out(limits.commandOut));
-    else if (stop) endAll("day", stop);
+  /**
+   * Counts a chunk one way before it passes, for the command and its home's day, and ends every connection past a
+   * limit: resolves to how many of its bytes pass, once the meter has answered (at once, or once it has taken more of
+   * the home's day).
+   */
+  const counted = (way, chunk) => {
+    const settle = (verdict) => {
+      const passes = verdict ? verdict.passes : chunk.length;
+      stats.bytes += passes;
+      const now = command;
+      now[way] += passes;
+      if (now.ended) return passes;
+      if (limits && way === "received" && now.received > limits.commandIn) endAll("in", PASSED.in(limits.commandIn));
+      else if (limits && way === "sent" && now.sent > limits.commandOut) endAll("out", PASSED.out(limits.commandOut));
+      else if (verdict) endAll("day", verdict.ended);
+      return passes;
+    };
+    return Promise.resolve(meter ? meter.add(way === "received" ? chunk.length : 0, way === "sent" ? chunk.length : 0) : null).then(settle);
   };
+  /** One way of a connection: each chunk counted, then as much of it as may pass, the next held until it has. */
+  const gate = (way) => new Transform({
+    transform(chunk, _encoding, done) {
+      counted(way, chunk).then((passes) => done(null, passes ? chunk.subarray(0, passes) : undefined), done);
+    }
+  }).on("error", () => {});
+  /** Joins a connection's two ends through their gates, `first` (a request's head) sent ahead of the program's bytes. */
+  function join(client, upstream, first = null) {
+    const received = gate("received");
+    const sent = gate("sent");
+    if (first?.length) sent.write(first);
+    upstream.pipe(received).pipe(client);
+    client.pipe(sent).pipe(upstream);
+    client.resume();
+    return { received, sent };
+  }
 
   /** A storage gateway's connection: to the storage's host and port alone, once its address is public. */
   async function toStorage(client) {
@@ -280,11 +318,7 @@ export async function startGateway({
     client.on("close", () => upstream.destroy());
     upstream.on("connect", () => {
       note(host, port, true);
-      upstream.on("data", counted("received"));
-      client.on("data", counted("sent"));
-      upstream.pipe(client);
-      client.pipe(upstream);
-      client.resume();
+      join(client, upstream);
     });
   }
 
@@ -373,16 +407,7 @@ export async function startGateway({
         note(host, port, true);
         open.add(pair);
         if (method === "CONNECT") client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        const first = method === "CONNECT" ? rest : firstBytes;
-        if (first.length) {
-          upstream.write(first);
-          counted("sent")(first);
-        }
-        upstream.on("data", counted("received"));
-        client.on("data", counted("sent"));
-        upstream.pipe(client);
-        client.pipe(upstream);
-        client.resume();
+        Object.assign(pair, join(client, upstream, method === "CONNECT" ? rest : firstBytes));
       });
       client.on("close", () => {
         open.delete(pair);

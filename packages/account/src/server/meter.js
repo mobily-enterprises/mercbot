@@ -226,6 +226,7 @@ export function sendingFixedStart(name, call, { unlessNamed = false } = {}) {
 
 // Where the warning for each AI call outside tracked work goes: the server's log once the account feature hands it
 // over (fastify's, structured: fields, then the message), the console before that.
+// readable-check: allow no-process-state - per-process: where this process writes its own log lines, set once at boot
 let untrackedLog = { warn: (fields, message) => console.warn(message, fields) };
 
 /**

@@ -60,9 +60,10 @@ describe("a computer's live stream", () => {
 });
 
 describe("a chat's computer's requests", () => {
-  it("go to the chat's computer: its status, wake, ticket, reset, take over, hand back and a file opened on it", async () => {
+  it("go to the chat's computer: its status, wake, ticket, reset, take over, hand back, a paste and a file opened on it", async () => {
     await computerApi.status("9");
     for (const step of ["wake", "ticket", "reset", "takeOver", "handBack"]) await computerApi[step]("9");
+    await computerApi.paste("9", { text: "Hi 😀" });
     await openOnComputer("9", "/files/chat/report.docx");
     expect(calls).toEqual([
       ["GET", "/api/w/rossi/chats/9/computer", undefined],
@@ -71,6 +72,7 @@ describe("a chat's computer's requests", () => {
       ["POST", "/api/w/rossi/chats/9/computer/reset", {}],
       ["POST", "/api/w/rossi/chats/9/computer/take-over", {}],
       ["POST", "/api/w/rossi/chats/9/computer/hand-back", {}],
+      ["POST", "/api/w/rossi/chats/9/computer/paste", { text: "Hi 😀" }],
       ["POST", "/api/w/rossi/chats/9/computer/open", { path: "/files/chat/report.docx" }]
     ]);
   });

@@ -139,7 +139,10 @@ export function useChatWork({ store }) {
       playMood(chatId, [["concentrating", Infinity]]);
       await sleep(600);
       setWork(chatId, "");
-      store.appendMessages(chatId, result.messages);
+      // Only the reply's messages the page doesn't have: one it has came through the chat's news or the person's own
+      // action (a card answered while this answer was on its way), newer than this answer, which was made before.
+      const have = new Set((store.messagesByChat.value[chatId] || []).map((message) => String(message.id)));
+      store.appendMessages(chatId, (result.messages || []).filter((message) => !have.has(String(message.id))));
       if (result.chat) store.updateChat(result.chat);
       playMood(chatId, [["happy", 5000], ["settled", 3000]]);
     } catch (error) {

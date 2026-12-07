@@ -3,10 +3,13 @@ import { sizeText } from "./gateway.js";
 // Bots' commands' internet limits that outlast one command (D-127), kept in the database since a home's bots run on
 // several servers (D-15): the home's internet a day (`internet_days`, one row per home and UTC day, both ways added
 // up) and each bot's new connections a minute (`internet_minutes`, one row per bot). A command's gateway (gateway.js)
-// counts as it goes and writes what it counted in one statement at a time: every FLUSH_MS while bytes move, once
-// FLUSH_BYTES are waiting, and when it closes, never once a connection. Each write answers the home's day so far, so
-// a gateway sees what the home's other gateways used, on this server or another, as of its last write: the home may
-// go past its day by about FLUSH_BYTES for each gateway moving data at once. A bot's connections are taken from its
+// lets bytes through only from a share of the home's day it took first: SHARE_BYTES at a time, in one statement on
+// the day's row, granted only while the day's taken bytes are below its limit, so the home's gateways, on this server
+// or another, take from one figure and together never let through more than the day, however slowly anything is
+// written; the last share is cut to what the day has left, and a chunk past it passes only in part. Taking waits:
+// the gateway holds that connection's bytes until it has. What it let through it counts, and writes in one statement
+// at a time: every FLUSH_MS while bytes move, once FLUSH_BYTES are waiting, and when it closes, never once a
+// connection; as it closes it gives back what it took and didn't use. A bot's connections are taken from its
 // minute a few at a time (LEASE_MOST at most), and what a gateway took but didn't use goes back when it closes. A
 // write that fails is tried again after a pause, FLUSH_MS and twice as long each time up to RETRY_MOST_MS, never at
 // once: a database that refuses isn't asked again with every chunk.
@@ -15,6 +18,7 @@ const MB = 1024 ** 2;
 const MINUTE_MS = 60 * 1000;
 const FLUSH_MS = 10 * 1000;
 const FLUSH_BYTES = 64 * MB;
+const SHARE_BYTES = 64 * MB;
 const RETRY_MOST_MS = 5 * MINUTE_MS;
 const LEASE_MOST = 16;
 /** A home's days are kept this long, then removed (the shell's hourly sweep). */
@@ -30,7 +34,8 @@ export const INTERNET_ENV = Object.freeze({
 
 /** The search entries internet_days and internet_minutes add. */
 export const INTERNET_DAY_FILTERS = Object.freeze({
-  dayBefore: { type: "date", actualField: "day", filterOperator: "<" }
+  dayBefore: { type: "date", actualField: "day", filterOperator: "<" },
+  takenBelow: { type: "integer", actualField: "bytesTaken", filterOperator: "<" }
 });
 export const INTERNET_MINUTE_FILTERS = Object.freeze({
   minuteBefore: { type: "integer", actualField: "minute", filterOperator: "<" },
@@ -100,16 +105,17 @@ export function minuteMessage(perMinute, at) {
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
  * @param {ReturnType<typeof internetLimits>} dependencies.limits
  * @param {() => Date} [dependencies.now]
- * @param {{ flushMs?: number, flushBytes?: number }} [dependencies.writes] how often a gateway writes (tests)
+ * @param {{ flushMs?: number, flushBytes?: number, shareBytes?: number }} [dependencies.writes] how often a gateway
+ *   writes, and how much of the day it takes at a time (tests)
  */
 export function createInternetUsage({ internetDays, internetMinutes, systemContext, limits, now = () => new Date(), writes = {} }) {
   const flushMs = writes.flushMs ?? FLUSH_MS;
   const flushBytes = writes.flushBytes ?? FLUSH_BYTES;
+  const shareBytes = writes.shareBytes ?? SHARE_BYTES;
   const inHome = (workspaceId) => ({
     context: systemContext("count and limit the internet a home's bot commands use, in that home").forWorkspace(String(workspaceId))
   });
   const plus = (handle, field, amount) => handle.raw("?? + ?", [handle.column(field, ""), amount]);
-  const totalOf = (row) => (Number(row?.bytesIn) || 0) + (Number(row?.bytesOut) || 0);
 
   /** The home's day, read: its row's totals, or none yet. */
   async function readDay(workspaceId, day, options = inHome(workspaceId)) {
@@ -118,19 +124,44 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
   }
 
   /**
-   * Adds to the home's day, one statement unless it's the day's first: the row changed in place, or created with these
-   * amounts, and when another server created it meanwhile, changed in place after all. Answers the day's totals.
+   * Adds to the home's day, and gives back `givenBack` of what its gateway took, one statement unless it's the day's
+   * first: the row changed in place, or created with these amounts, and when another server created it meanwhile,
+   * changed in place after all.
    */
-  async function addToDay(workspaceId, day, amounts) {
+  async function addToDay(workspaceId, day, amounts, givenBack = 0) {
     const options = inHome(workspaceId);
     const added = Object.fromEntries(Object.entries(amounts).map(([field, amount]) => [field, plus(internetDays, field, amount)]));
-    const patched = async () => (await internetDays.patchWhere({ day }, added, { ...options, returning: "records" }))[0] ?? null;
-    const found = await patched();
-    if (found) return found;
+    if (givenBack) added.bytesTaken = internetDays.raw("GREATEST(?? - ?, 0)", [internetDays.column("bytesTaken", ""), givenBack]);
+    const patched = () => internetDays.patchWhere({ day }, added, { ...options, returning: "count" });
+    if (await patched()) return;
     const created = await internetDays.createMany([{ day, ...amounts }], {
       ...options, onConflict: { keys: ["workspaceId", "day"], action: "ignore" }, returning: "count"
     });
-    return created ? amounts : patched();
+    if (!created) await patched();
+  }
+
+  /**
+   * Takes `size` bytes of the home's day, one statement unless it's the day's first, only while what its gateways took
+   * is below the day: `got`, how many it may let through (the share cut to what the day has left, 0 when the day is
+   * spent), and `over`, what it took past the day, which goes back with what it doesn't use.
+   */
+  async function takeFromDay(workspaceId, day, size) {
+    const options = inHome(workspaceId);
+    const taken = async () => (await internetDays.patchWhere(
+      { day, takenBelow: limits.homeDay },
+      { bytesTaken: plus(internetDays, "bytesTaken", size) },
+      { ...options, returning: "records" }
+    ))[0] ?? null;
+    let row = await taken();
+    if (!row) {
+      const created = await internetDays.createMany([{ day, bytesTaken: size }], {
+        ...options, onConflict: { keys: ["workspaceId", "day"], action: "ignore" }, returning: "count"
+      });
+      row = created ? { bytesTaken: size } : await taken();
+    }
+    if (!row) return { got: 0, over: 0 };
+    const over = Math.min(size, Math.max(0, Number(row.bytesTaken) - limits.homeDay));
+    return { got: size - over, over };
   }
 
   /**
@@ -166,29 +197,31 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
   /**
    * One gateway's meter (gateway.js): a command's, or a computer's session's, for a bot (`botId`, whose minute its
    * connections are taken from) in a home. A failed read or write is said and the work goes on: a gateway never
-   * refuses for the database, and what it couldn't write is written next time, after a pause that doubles while its
-   * writes keep failing.
+   * refuses for the database (a share it couldn't take is its own), and what it couldn't write is written next time,
+   * after a pause that doubles while its writes keep failing.
    * @param {{ workspaceId: string | number, botId?: string | number | null }} owner
    */
   function forGateway({ workspaceId, botId = null }) {
     const home = String(workspaceId);
     const bot = botId == null ? null : String(botId);
     const zero = () => ({ bytesIn: 0, bytesOut: 0, connections: 0 });
-    // The home's day as of the last read or write, what this gateway hasn't written yet, and what it's writing.
-    let known = null;
+    // What this gateway let through and hasn't written yet, and the write under way.
     let waiting = zero();
     let writing = null;
-    let inFlight = 0;
     let timer = null;
     let closed = false;
     // The pause before the next write since the last one failed, 0 once one is written.
     let pausing = 0;
+    // What it may still let through of the home's day it took from and what it took past the day, both going back as
+    // it closes; the share being taken, and the day found spent.
+    let share = { day: "", left: 0, over: 0 };
+    let taking = null;
+    let spentOn = "";
     // The connections taken from the bot's minute: how many are left and how many were taken last; the minute
     // refused, until it ends.
     let lease = { minute: -1, left: 0, size: 0 };
     let refusedIn = -1;
     const waitingBytes = () => waiting.bytesIn + waiting.bytesOut;
-    const usedToday = (day) => (known?.day === day ? known.bytes : 0) + inFlight + waitingBytes();
 
     const anyWaiting = () => Boolean(waitingBytes() || waiting.connections);
     /** The bot's minute is spent: the connection is refused, saying when it may try again. */
@@ -200,16 +233,13 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       else later();
     }
 
-    /** Writes what's waiting, one write at a time: resolves to whether it was written. */
-    function write() {
+    /** Writes what's waiting, and gives back `givenBack` of today's share, one write at a time: resolves to whether it was written. */
+    function write(givenBack = 0) {
       if (writing) return writing;
-      if (!anyWaiting()) return Promise.resolve(true);
+      if (!anyWaiting() && !givenBack) return Promise.resolve(true);
       const amounts = waiting;
       waiting = zero();
-      inFlight = amounts.bytesIn + amounts.bytesOut;
-      const day = dayOf(now());
-      writing = addToDay(home, day, amounts).then((row) => {
-        known = { day, bytes: totalOf(row) };
+      writing = addToDay(home, dayOf(now()), amounts, givenBack).then(() => {
         pausing = 0;
         return true;
       }, (error) => {
@@ -222,7 +252,6 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
         return false;
       }).finally(() => {
         writing = null;
-        inFlight = 0;
         writeSoon();
       });
       return writing;
@@ -237,19 +266,42 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       timer.unref();
     }
 
+    /** Takes another share of `day`, one at a time however many connections wait for it. */
+    function takeShare(day) {
+      taking ??= takeFromDay(home, day, shareBytes).catch((error) => {
+        console.warn(`Taking from home ${home}'s internet day failed; its connections go on: ${error?.message}`);
+        return { got: shareBytes, over: 0 };
+      }).then(({ got, over }) => {
+        if (share.day !== day) share = { day, left: 0, over: 0 };
+        share.left += got;
+        share.over += over;
+        if (!got) spentOn = day;
+      }).finally(() => {
+        taking = null;
+      });
+      return taking;
+    }
+
+    /** Whether `bytes` may pass from today's share, taking more of the day until they may or it's spent. */
+    async function cover(day, bytes) {
+      while (spentOn !== day && !(share.day === day && share.left >= bytes)) await takeShare(day);
+      return share.day === day && share.left >= bytes;
+    }
+
+    /** `bytesIn` and `bytesOut` let through: counted, and taken from today's share. */
+    function pass(bytesIn, bytesOut) {
+      share.left -= bytesIn + bytesOut;
+      waiting.bytesIn += bytesIn;
+      waiting.bytesOut += bytesOut;
+      writeSoon();
+    }
+
     return Object.freeze({
       /** Before a connection: a refusal, when the home's day is spent or the bot's minute is, else null. */
       async connection() {
         const at = now();
         const day = dayOf(at);
-        if (known?.day !== day) {
-          const row = await readDay(home, day).catch((error) => {
-            console.warn(`Reading home ${home}'s internet use failed; its connections go on: ${error?.message}`);
-            return null;
-          });
-          known = { day, bytes: totalOf(row) };
-        }
-        if (usedToday(day) >= limits.homeDay) return { status: "403 Forbidden", key: "day", message: dayMessage(limits.homeDay, at, "refused") };
+        if (!(await cover(day, 1))) return { status: "403 Forbidden", key: "day", message: dayMessage(limits.homeDay, at, "refused") };
         if (bot) {
           const minute = Math.floor(at.getTime() / MINUTE_MS);
           if (refusedIn === minute) return minuteRefusal(at);
@@ -275,23 +327,49 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
         later();
         return null;
       },
-      /** A chunk each way: why the connections must end now (the home's day is spent), or null. */
+      /**
+       * A chunk one way (`bytesIn` received or `bytesOut` sent), before it passes: null when all of it may, now; else
+       * `{ passes, ended }`, how much of it may (what's left of the home's day) and why the connections end, or a
+       * promise of either while more of the day is taken.
+       */
       add(bytesIn, bytesOut) {
-        waiting.bytesIn += bytesIn;
-        waiting.bytesOut += bytesOut;
-        writeSoon();
-        const at = now();
-        return known?.day === dayOf(at) && usedToday(known.day) > limits.homeDay ? dayMessage(limits.homeDay, at, "ended") : null;
+        const day = dayOf(now());
+        const bytes = bytesIn + bytesOut;
+        if (share.day === day && share.left >= bytes) {
+          pass(bytesIn, bytesOut);
+          return null;
+        }
+        return cover(day, bytes).then((covered) => {
+          if (covered) {
+            pass(bytesIn, bytesOut);
+            return null;
+          }
+          const passes = share.day === day ? Math.max(0, share.left) : 0;
+          pass(bytesIn && passes, bytesOut && passes);
+          return { passes, ended: dayMessage(limits.homeDay, now(), "ended") };
+        });
       },
-      /** The gateway closed: what it counted is written, and the bot's connections it didn't use go back. */
+      /**
+       * The gateway closed: what it counted is written, what it took of today and didn't use goes back, and so do the
+       * bot's connections.
+       */
       async close() {
         if (closed) return;
         closed = true;
         clearTimeout(timer);
         timer = null;
+        while (taking) await taking;
+        let givenBack = share.day === dayOf(now()) ? share.left + share.over : 0;
+        share = { day: "", left: 0, over: 0 };
         // Until nothing waits, unless a write fails (it's said; the rest is lost with the gateway).
-        while (writing || anyWaiting()) {
-          if (!(await (writing ?? write()))) break;
+        while (writing || anyWaiting() || givenBack) {
+          if (writing) {
+            if (!(await writing)) break;
+            continue;
+          }
+          const next = write(givenBack);
+          givenBack = 0;
+          if (!(await next)) break;
         }
         const minute = Math.floor(now().getTime() / MINUTE_MS);
         if (bot && lease.left && lease.minute === minute) {
@@ -342,4 +420,4 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
 }
 
 /** Pure helpers and data the tests reach directly (rule 64). */
-export const __testables = Object.freeze({ untilText, FLUSH_BYTES, FLUSH_MS, LEASE_MOST, DAYS_KEPT });
+export const __testables = Object.freeze({ untilText, FLUSH_BYTES, FLUSH_MS, SHARE_BYTES, LEASE_MOST, DAYS_KEPT });

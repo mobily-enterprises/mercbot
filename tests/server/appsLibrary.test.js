@@ -141,7 +141,9 @@ test("a piece's filter chips narrow its records by a field's values, one at a ti
     selected: "=state.items_status == row.key",
     do: [{ set: { state: "items_status", value: '=state.items_status == row.key ? "" : row.key' } }],
     // Only with two values to choose between, or one picked, so it can be unpicked (D-198).
-    showIf: '=size(data.items_status_values) > 1 || state.items_status != ""'
+    showIf: '=size(data.items_status_values) > 1 || state.items_status != ""',
+    // Past 6 values the platform draws them as a select named by the field (D-283).
+    menu: "status"
   });
   assert.deepEqual(screen.data.items_status_values, { from: "items", where: "=qty > 0", groupBy: "status" }, "the values in use, with how many");
   assert.equal(screen.data.items_shown.where,

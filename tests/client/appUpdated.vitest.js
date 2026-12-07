@@ -71,6 +71,20 @@ describe("the page with apps kept open", () => {
     page.unmount();
   });
 
+  it("keeps a hidden app's frame it let go gone while the open apps change and the app stays hidden", async () => {
+    const active = ref("notes");
+    const { apps, made, page, fromFrame, news } = await pageWithTwoApps(active);
+    fromFrame("crm", { action: "version", liveVersionId: "11" });
+    news({ slug: "crm", liveVersionId: "12" });
+    fromFrame("crm", { action: "stale" });
+    // The home's apps read again after the same news (usePinnedApps' keepKnown): the open apps change, crm still hidden.
+    apps.splice(0, apps.length, ...apps.map((app) => ({ ...app })));
+    apps[1].usedAt = 4;
+    await nextTick();
+    expect([made.framed.value.map((app) => app.slug), made.sources.crm]).toEqual([["notes"], undefined]);
+    page.unmount();
+  });
+
   it("tells an app's frame nothing of a live version it already loaded, or while it shows a draft", async () => {
     const active = ref("crm");
     const { page, fromFrame, news, updates } = await pageWithTwoApps(active);

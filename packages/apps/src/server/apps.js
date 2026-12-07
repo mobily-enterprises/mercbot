@@ -7,6 +7,7 @@ import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
 import { scriptWrites } from "../shared/listParts.js";
+import { controlClasses } from "../shared/choices.js";
 import { DEFAULT_THEME, HEX_COLOUR, checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
 import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
@@ -440,7 +441,8 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     // app's style off the platform's parts and on the theme's colours (D-179).
     const checking = { bots: bots.map((bot) => bot.name), scripts, views, before, parents: !movesNoScreen };
     const checked = checkAppWithIds(expanded, tables, checking);
-    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true }).errors];
+    // Its style keeps its controls' Material 3 shape too (D-283): a control's class never restyles its look.
+    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true, controls: controlClasses(expanded) }).errors];
     if (errors.length) return { errors };
     const ids = new Map(bots.map((bot) => [bot.name, String(bot.id)]));
     const viewIds = new Map(views.map((view) => [view.key, view.id]));

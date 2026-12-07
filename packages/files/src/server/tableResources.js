@@ -99,7 +99,10 @@ export const mediaCheckResource = defineTableResource({
   }
 });
 
-/** internet_days: what a home's bot commands received and sent on the internet each day (UTC), one row a day (D-127) */
+/**
+ * internet_days: what a home's bot commands received and sent on the internet each day (UTC), and what their gateways
+ * took of the day before letting it through, one row a day (D-127)
+ */
 export const internetDayResource = defineTableResource({
   name: "internetDays",
   tableName: "internet_days",
@@ -107,6 +110,7 @@ export const internetDayResource = defineTableResource({
   schema: {
     bytesIn: { type: "integer" },
     bytesOut: { type: "integer" },
+    bytesTaken: { type: "integer" },
     connections: { type: "integer" },
     day: { type: "date", required: true, search: true },
     workspaceId: { type: "id", hidden: true, search: true }

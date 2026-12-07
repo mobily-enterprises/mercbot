@@ -4581,6 +4581,20 @@ Decided:
 up to 5 min, never at once (`internetUsage.js`): it had retried at once without end, hammering the database. Proved by
 `internetLimits.test.js`, seen failing first (about 1,800 attempts in 10 minutes).*
 
+*Amended 2026-12-07 (Mercbot Online's Verification on a busy machine): a home's commands together use at most its day,
+not a byte more. A gateway saw the others' use only from its own writes, so while a write was slow every gateway
+moving data let a whole command's worth through: two 2 MB downloads at once both finished against a 3 MB day. Now a
+gateway lets bytes through only from a share of the day it took first, 64 MB at a time, in one statement on the day's
+row (`internet_days.bytes_taken`), granted only while the day's taken bytes are below its limit and cut to what the day
+has left; it holds a connection's bytes while it takes one, and passes a chunk past the day's end only in part, so
+the bot receives every byte the day counts, then its connections end. What it took and didn't use goes back as it
+closes; what it let through is still written a batch at a time, so a command writes its day twice (its share as it
+starts, its count as it ends), not once. A share the database can't give is the gateway's own (it never refuses for
+the database), and a gateway that dies keeps its unused share until the day ends. Proved by
+`internetLimits.integration.test.js` "two commands at once use exactly the home's day between them, however late
+their counts are written", seen failing first (2,097,152 + 2,097,152 bytes against a 3 MB day, with the counts'
+writes held until both downloads ended), and the two commands one after another, which now use the day exactly.*
+
 ## D-128 — Bots' commands push to GitHub through the copy's GitHub App (2026-11-23)
 
 Answers D-126's "Not decided here: GitHub credentials in the command line". A bot asked to change a website on GitHub
@@ -11269,3 +11283,109 @@ impossible to happen, but if it did, Mercbot should be able to make the dialog p
   `tests/client/chatEventsStream.vitest.js`, and `tests/e2e/ask-card.spec.ts` at 390 and 1280 px, where the stand-in
   computer refuses a step that "needs my agreement" once (standInDesktops.js) and the stand-in model takes a step it's
   asked for and says what came of it (standInModel.mjs; tests/server/standInDesktops.test.js, standInWebStep.test.js).
+
+## D-282 — Paste on a chat's computer: into its browser exactly, else typed (the owner, 2026-12-07)
+
+The owner: a "Paste" button for the computers ("It can just be text"), never dropping characters where that can be
+helped. The person in control of a chat's computer (D16) has **Paste** beside Hand back in the live view, and as an icon
+in the small picture's bar once they've taken over (D-185). It reads what they copied (`navigator.clipboard.readText`,
+`copiedText` in src/browser.js); where the browser has no clipboard to read or refuses (many phones), a **Paste into the
+computer** box opens to paste into, then Send.
+- **Measured first, on a real computer** (2026-12-07: Xvfb, this host's x11vnc 0.9.17 on LibVNCServer 0.9.15, a headful
+  Chromium as the bot's browser with its window in front, behind vncBridge.js; node scripts sent noVNC's exact messages,
+  or called the computer manager's `paste`, and read the bot's textarea back through its browser). Each sample alone:
+
+  | Sample | Into the browser: `Input.insertText` | Typed: a key per character | Clipboard: ClientCutText, then Ctrl+V |
+  |---|---|---|---|
+  | `Hello, world! 123 ~\`[]{}\|\"'<>?` | exact | exact | empty for the first ~10 s (x11vnc makes its selection window late), then the previous paste about every other time |
+  | `café niño über ÆØÅ ¿¡ £¥ ×÷` | exact | `caf nio ber    `: each accented letter and sign left out | `caf� ni�o …` when it landed: Chrome reads x11vnc's Latin-1 bytes as UTF-8 |
+  | `őű łŁ ść ž`, `Ελληνικά Привет`, `中文 日本語 한국어` | exact | only the spaces | `?` each (noVNC sends Latin-1); exact as UTF-8 bytes, when it landed |
+  | `😀 🚀`, `👍🏽`, `🇮🇹`, `👨‍👩‍👧` | exact | only the spaces | as above |
+  | `a\nb\n\nc\r\nd` | exact (`\r\n` sent as `\n`) | exact (each a Return) | exact, when it landed |
+  | `a\tb` | exact | `a`: the Tab key took the focus out of the field | exact, when it landed |
+  | speed | 958 characters of accented, emoji, CJK and line ends in 67 ms; 19,167 in 2.8 s, exact | 1,000 in 1.0 s; 5,000 in 3.5 s; 20,000 in 37 s, exact | — |
+
+  x11vnc adds a missing keysym to the X keymap ("added missing keysym", its default `-add_keysyms`), but Chrome never
+  types it, even sent again or paced at 40 ms a key; `-noxkb` loses Shift. x11vnc negotiates no extended (UTF-8)
+  clipboard. So nothing goes through the clipboard.
+- **The rule:** a paste goes to the server first (`POST …/computer/paste { text }`, computerControl.js `pasted`), which
+  puts it into the page of the computer's browser that has the focus, exactly (computerManager.js `pasteInto`: the
+  first page whose `document.hasFocus()` is true, then Puppeteer's `keyboard.sendCharacter`, which is
+  `Input.insertText`), where the computer runs (`runIfAwake("paste")`, D-15), never waking one. With another window in
+  front (the Terminal, an app; then no page has the focus) nothing is done there and the answer says so
+  (`{ inserted: false }`); the page then types it on the screen (`computerPaste.js` `typeOn`: noVNC `sendKey` per
+  character), with only what the keyboard types: printable ASCII, a line end (`\n`, `\r\n` or `\r`, each one Return)
+  and a tab (Tab). Anything else is named first, in the box with the text: "Some characters (accented letters, other
+  alphabets, emoji) can only be pasted into the computer's browser: here they'd be left out.", whose main button
+  becomes **Paste the rest**; Cancel types nothing. Before typing, the page asks the server again with
+  `{ text, typed: true }` and only the text it will type (400 `computer_paste_untypable` for anything else). The small
+  picture's screen watches, so it types for the paste alone (`viewOnly` off, then on again); its ticket drives for the
+  person in control. A watcher's clipboard message still ends its screen (D16, tests/server/vncBridge.test.js).
+- **Caps, counted as the person sees the characters:** 20,000 into the browser ("That's 23,481 characters; the most you
+  can paste is 20,000."), 5,000 typed (about 3.5 s here; "That's 6,200 characters; the most you can paste outside the
+  computer's browser is 5,000."), each in the box with Send off, and refused by the server as well (400
+  `computer_paste_too_long`, the same words).
+- **The route is the one door:** refused to anyone not in control ("Only the person in control of the computer can paste
+  into it. Take over first.", 409 `computer_not_in_control`), for no text ("There's nothing to paste.", 400
+  `computer_paste_empty`), in an archived chat (D-101) and 404 for a chat the person can't open. A paste put in, or one
+  about to be typed, posts one line, as a take-over does: "<Name> pasted 1,234 characters into the computer." ("1
+  character"), never what; one the browser couldn't take posts nothing until it's typed. A refusal says why in the box
+  and types nothing. The text passes through the server, which keeps none of it.
+- Tests: `tests/server/chatComputers.integration.test.js` (into the browser exactly and the line; another window in
+  front: nothing put in or posted; typed: one line, never into the browser, typable only; the singular; only the person
+  in control; both caps; nothing to paste; archived; 404s), `tests/server/computerPasteChrome.test.js` (a real Chromium:
+  every sample exactly; another window in front puts nothing in), `tests/client/computerPaste.vitest.js` (keys, line
+  ends and tab, what's left out, both caps' words, the small picture's screen, the server first, typed after its word,
+  Paste the rest, the box when the browser refuses or can't, Send, a refusal, an empty box; Paste only for the person
+  in control, full size and small), `tests/client/vncScreen.vitest.js`, `tests/client/computerStream.vitest.js`, and
+  `tests/e2e/computer-paste.spec.ts` (a typed paste on a real computer, at 1280 and 390 px).
+
+## D-283 — A screen's main task comes first: a select for many choices, controls that look tappable, faint backgrounds by numbers (the owner, 2026-12-07)
+
+The owner, on mercbot.ai: the Builder's "Vet Nursing Practice" drew ~23 topics as full-width chips above its question,
+so on a phone the question and its A–D answers sat a whole screen down ("This is clearly a select… Unless you should be
+able to select multiple of them — which would be a good feature"), over pink paw prints too dark to read past, still too
+dark after "lighter". The live rebuild that night then drew its picker as "Topics: All" in small grey text with no
+border and no ▾, took the paws from 35% to 12% (still pink on pink), and said it couldn't see the screens. "Fix the
+guidance so that mercbot never makes such an horror."
+
+- **The main task first.** On a 390 px phone a screen's main task (the question and its answers, the list) is in the
+  first screen (844 px); what narrows or picks it is one compact line above it, or in the bar's ⋮ menu. The Builder's
+  guide says so (`packages/bots/skills/building-apps.md`, "The main task first"), and its checklist before "done".
+- **More than 6 choices is a select** (`MOST_CHOICES`, `packages/apps/src/shared/choices.js`): a new platform part
+  `{ "type": "select", "label", "bind": "state.x", "rows", "option", "value"?, "multiple"? }`, Material 3's outlined
+  exposed dropdown with its ▾ (`AppSelect.vue`), nothing picked reading "All", `multiple` ticking several kept in the
+  text screen value joined by commas (the list keeps them with `field in state.x.split(",")`), showing the first and
+  "+N". Refused at save: chips over a choice field's totals with more than 6 choices, and more than 6 buttons setting
+  one screen value (`check.js`, `checkButtonWalls`), each naming the select to write; chips over anything else are
+  counted when the Builder's save loads the draft's data (`builderTools.js` `chipWalls`: "draft saved, but a screen
+  breaks the guide"). The platform itself draws any chips part past 6 rows as that select (`AppChips.vue`, named by a
+  records piece's filter's field, `menu`; else "Choose"), a tick or untick being a tap on its chip, so an app already
+  published with a wall (the Vet app) gets one line, and a piece's filter over many values does too.
+- **Every control looks tappable.** The platform draws each button, select, field, chip and FAB in its Material 3
+  shape, a select's ▾ always; a style rule naming a control part's class (`controlClasses`) and setting its border,
+  background, colour, opacity, padding, size or display is refused ("restyles a button (border, background, color): a
+  control keeps the platform's shape…", `appStyle.js`).
+- **What's behind the words stays faint: 6% at most** (`FAINTEST`, `appStyle.js`). Why 6%: any colour at 6% over the
+  page's surface stays within a contrast of 1.15:1 of it, in light and dark mode whatever the app's colour (black over
+  white, the worst, 1.14:1; at 8% it is 1.20:1), so text keeps WCAG AA's 4.5:1 with room to spare (near-black text on the
+  darkest pixel of such a pattern is about 15:1). It is the owner's "about 0.05": 5% passes, the rebuild's 12% is
+  refused. Measured statically on every save: an SVG data URL's fills and strokes (their alpha × fill/stroke-opacity ×
+  every group's opacity, black when none is said), the theme colours of a gradient over the app's area, times the
+  rule's own `opacity`; a picture that can't be read (PNG, JPEG…) passes only faded by its rule to 6%. A gradient on a
+  part of the app's own is that part's surface, not a pattern. Refusals give the strength ("at 35% strength"); asked to
+  make one lighter, the Builder at least halves it and says the numbers before and after, never by eye.
+- **The Builder reads what a phone shows.** It can't see screens, so `app_try` answers `phone`: the tried screen at
+  390 px, top to bottom, each part as the control drawn (a select with the platform's ▾, chips past 6 as a select) and
+  how strong what's behind the words is, as the save measures it (`phoneView.js`); the guide tells it to read each main
+  screen's phone view before saying an app is done and to tell the person what it says, never what it meant to make.
+  A layout check in the browser at save isn't possible: an app's saved tests replay with no browser (D-175), so the
+  first-screen rule rests on the static ones above and on the browser spec.
+- Tests: `tests/server/appsFirstScreen.test.js` (each refusal's exact words; the select's checks and its ids; a piece's
+  filter named for its select; paws at 35%, 50%, 12% refused and 6%, 5% passing; area gradients; unmeasurable pictures;
+  control classes; the guide's words), `tests/server/builderChoices.test.js` (23 chips on the draft's data come back,
+  the select is saved), `tests/server/appsPhoneView.test.js`, `tests/client/appSelect.vitest.js`,
+  `tests/client/appChipsTaps.vitest.js` (past 6 rows a select whose ticks run the chips' steps), and
+  `tests/e2e/app-first-screen.spec.ts` (at 390 and 1280 px: the select one outlined line with its ▾, the question and
+  its four answers in the first screen, ticking topics narrowing them, the paws measured in the browser within 1.15:1).
+  No ready-made template breaks the rules (Shopping list's shop chips are 4 in its sample).

@@ -2,6 +2,11 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 7 December 2026
+
+- **Apps put the main thing first:** on a phone, a screen's question, list or main content is on the first screen. Choosing among more than six things, such as quiz topics, is a menu (**Topics: All ▾**) where you can tick several, instead of a wall of buttons, and apps that had one show the menu now.
+- **Faint backgrounds:** a pattern or picture behind an app's words is kept faint, so it never competes with them, and the Builder says how much lighter it made one.
+
 ## 4 December 2026
 
 - **Contacts from Google and Outlook:** the Contacts app's **Address books** screen links your Google or Outlook address books, a whole account or one group such as Work, and their contacts come into the home, kept in step both ways. **Contacts** and **CRM** show where each contact comes from, or that it was added here.

@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { saidByServer } from "./accountApi.js";
 import { STREAM_TRIES, computerApi, computerKey } from "./computerApi.js";
 import { problemReport, reportProblem, startWords, useStartClock } from "./computerStart.js";
+import { typeOn } from "./computerPaste.js";
 import { useSmallScreen } from "./livePeek.js";
 import { attachScreenTouch } from "./screenTouch.js";
 import MercbotPill from "./MercbotPill.vue";
@@ -237,7 +238,15 @@ onBeforeUnmount(() => {
   disconnect();
 });
 
-defineExpose({ focus: () => rfb?.focus(), fit });
+/** Types a paste on the computer (D-282), while the screen shows: answers whether it did. */
+function type(text) {
+  if (!rfb || !connected.value) return false;
+  typeOn(rfb, text);
+  if (props.control) rfb.focus();
+  return true;
+}
+
+defineExpose({ focus: () => rfb?.focus(), fit, type });
 </script>
 
 <template>

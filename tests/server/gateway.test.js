@@ -234,7 +234,7 @@ test("a meter that says the home's day is spent ends every connection the gatewa
   const port = await sender(context, 2 * MB);
   const spent = "Mercbot's gateway ended this command's internet connections: this home's commands have used 1 MB of internet today.";
   let counted = 0;
-  const meter = { connection: async () => null, add: (received) => ((counted += received) > MB ? spent : null), close: async () => {} };
+  const meter = { connection: async () => null, add: (received) => ((counted += received) > MB ? { passes: 0, ended: spent } : null), close: async () => {} };
   const { gateway, socketPath } = await gatewayWith(context, [["files.example.test:443", { address: "127.0.0.1", port }]], { limits: ROOMY, meter });
   const read = await tunnelRead(socketPath, "files.example.test:443");
   assert.ok(read.bytes < 2 * MB, `it was cut short (${read.bytes} bytes)`);

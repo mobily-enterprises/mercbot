@@ -136,6 +136,8 @@ const ComputerFeature = defineFeature({
       // A person takes over a chat's computer and hands it back (D16); what's signed in on it (D14).
       takeOver: computers.takeOver,
       handBack: computers.handBack,
+      // A paste the person in control types into it: its line in the chat (D-282).
+      pasted: computers.pasted,
       noteSignIn: computers.noteSignIn,
       wake: computers.wake,
       // A person's Retry of a start under way or failed, taken once across servers (D-280).

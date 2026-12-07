@@ -11,7 +11,7 @@ const parser = new Environment({ unlistedVariablesAreDyn: true });
 const PAGE_NAMES = new Set(["state", "params", "data", "row", "form", "user", "today", "now", "visitor", "me", "input"]);
 const FORM_EXTRAS = new Set(["valid", "changed", "values"]);
 // The parts whose lines, checkbox and steps are over their rows (D-167, listParts.js).
-const ROW_PARTS = new Set(["list", "chips", "cards", "gallery", "feed"]);
+const ROW_PARTS = new Set(["list", "chips", "select", "cards", "gallery", "feed"]);
 /** A plain object: what definitions, written by a model, hold where an object belongs. */
 export const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 /** A part's reference to one of its screen's data queries, "=data.<name>": its first group is the query's name. */

@@ -15,6 +15,16 @@ const SIGN_IN_KINDS = new Set(["site", "coding", "sedna"]);
 /** What a computer the caller can't reach answers: the same 404 whether it's missing or in a chat they can't open. */
 const computerNotFound = () => new AppError(404, "That computer isn't here.", { code: "computer_not_found" });
 
+// A paste (D-282): put into the computer's browser exactly, at most PASTE_MOST characters; with another window in front,
+// typed key by key by the person's page, at most TYPED_MOST (about 9 seconds' typing), and only what its keyboard types:
+// printable ASCII, line ends and tabs (src/components/mercbot/computerPaste.js holds the page to the same).
+export const PASTE_MOST = 20000;
+export const TYPED_MOST = 5000;
+const TYPABLE = /^[\x20-\x7e\n\t]*$/u;
+
+/** A count of characters, as people read it: "1,234". */
+const counted = (count) => count.toLocaleString("en-US");
+
 /** What taking over a computer that didn't start answers. */
 const notStarted = () => new AppError(409, "This chat's computer couldn't start. Try again in a minute.", { code: "computer_not_started" });
 
@@ -33,10 +43,12 @@ function personOf(options) {
  * @param {{ append: Function }} dependencies.messages records.messages
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(computerId: string) => Promise<unknown>} dependencies.wake wakes the computer wherever it runs
+ * @param {(computerId: string, text: string) => Promise<{ inserted: boolean }>} dependencies.insert puts a paste into the
+ *   computer's browser wherever it runs, when its page has the focus (computerManager.js paste)
  * @param {() => object} dependencies.system the computer feature's system context, as call options: the bot's own calls
  *   run on no request
  */
-export function createComputerControl({ records, directory, chats, messages, notices, wake, system }) {
+export function createComputerControl({ records, directory, chats, messages, notices, wake, insert, system }) {
   /** The computer as the caller may reach it, its chat's (`{ computerId, chatId, chatKind, workspaceId }`), or a 404. */
   async function placeOf(computerId, options) {
     const found = await directory.computerOf(String(computerId), options);
@@ -113,6 +125,45 @@ export function createComputerControl({ records, directory, chats, messages, not
   }
 
   /**
+   * The person in control pastes `text` into the computer (D-282). Put into the page of its browser that has the focus
+   * (`insert`), exactly: `{ inserted: true, messages }`, the chat's line. With another window in front nothing is done:
+   * `{ inserted: false, messages: [] }`, and the page asks again with `typed` once it has what it will type itself,
+   * which posts the line: `{ inserted: false, messages }`. The line says how many characters, never what. Refused to
+   * anyone not in control, for no text, over PASTE_MOST (TYPED_MOST typed), and typed with what the keyboard can't type.
+   */
+  async function pasted(computerId, { text, typed = false } = {}, options) {
+    const found = await placeOf(computerId, options);
+    const userId = personOf(options);
+    if (typeof text !== "string" || !text) throw new AppError(400, "There's nothing to paste.", { code: "computer_paste_empty" });
+    const characters = [...text].length;
+    const most = typed ? TYPED_MOST : PASTE_MOST;
+    if (characters > most) {
+      const where = typed ? " outside the computer's browser" : "";
+      throw new AppError(400, `That's ${counted(characters)} characters; the most you can paste${where} is ${counted(most)}.`, {
+        code: "computer_paste_too_long"
+      });
+    }
+    if (typed && !TYPABLE.test(text)) {
+      throw new AppError(400, "Some characters (accented letters, other alphabets, emoji) can only be pasted into the computer's browser.", {
+        code: "computer_paste_untypable"
+      });
+    }
+    const control = await records.control(found.computerId);
+    if (control?.userId !== userId) {
+      throw new AppError(409, "Only the person in control of the computer can paste into it. Take over first.", { code: "computer_not_in_control" });
+    }
+    if (!typed && !(await insert(found.computerId, text)).inserted) return { inserted: false, messages: [] };
+    const names = await chats.names([userId], options);
+    const what = characters === 1 ? "1 character" : `${counted(characters)} characters`;
+    const posted = await messages.append(found.chatId, [line(found, `${names.get(userId) || "Someone"} pasted ${what} into the computer.`, control)], options);
+    // Control didn't change: the chat's people and the person hear only of the line.
+    const people = (await chats.people(found.chatId, options)).map((person) => String(person.user_id));
+    await notices.publishEach("bots", [...new Set([...people, userId])], { type: "messages", chatId: found.chatId })
+      .catch((error) => console.warn("Telling people of a paste's line failed; they see it on their next read.", error));
+    return { inserted: !typed, messages: posted };
+  }
+
+  /**
    * Refused while a person has control of the computer: what the bot is told, naming them, for each thing it would do
    * on it (D16). Read by the computer's id alone, as the bot's calls are made.
    */
@@ -155,6 +206,7 @@ export function createComputerControl({ records, directory, chats, messages, not
     named,
     takeOver,
     handBack,
+    pasted,
     heldOff,
     noteSignIn,
     filled,

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotVncScreen from "./MercbotVncScreen.vue";
+import MercbotPasteButton from "./MercbotPasteButton.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQuery } from "@/browser.js";
 import { refusedWork, saidByServer } from "./accountApi.js";
@@ -11,7 +12,8 @@ import { cornerAfterKey, cornerAt } from "./livePeek.js";
 
 // Live view of a chat's computer, its whole desktop (D-13, D14, D16, D-197): the computer belongs to the chat, and
 // anyone who can open the chat can watch it, take it over and hand it back. Taking over and handing back are the
-// shell's (they post the chat's lines); `inControl` says whether this person has it now.
+// shell's (they post the chat's lines); `inControl` says whether this person has it now, and offers them Paste (D-282),
+// on the small picture too.
 const props = defineProps({
   // The bot the view speaks of: the one being taught, else the chat's leader, which uses the computer; null with none.
   bot: { type: Object, default: null },
@@ -224,6 +226,7 @@ onBeforeUnmount(() => {
         <span class="mb-live__name">This chat's computer</span>
         <span class="mb-live__whose">{{ inControl ? "You have control" : "Watching" }}</span>
       </button>
+      <MercbotPasteButton v-if="inControl" compact :chat-id="chatId" :disabled="!connected" @type="screen?.type($event)" />
       <button type="button" class="mb-live__icon" aria-label="Restore the live view" title="Restore" @click="emit('restore')">
         <v-icon icon="$openInFull" size="18" />
       </button>
@@ -317,6 +320,7 @@ onBeforeUnmount(() => {
       <template v-if="inControl">
         <v-icon icon="$arrowSelectorTool" size="16" />
         <span class="mb-live__label">You have control. {{ bot ? `${bot.name} waits` : "Its bots wait" }} until you hand it back.</span>
+        <MercbotPasteButton v-if="!minimised" :chat-id="chatId" :disabled="!connected" :attach="root?.$el || false" @type="screen?.type($event)" />
         <MercbotPill v-if="handover" tone="dark" @click="emit('done')">I'm done</MercbotPill>
         <MercbotPill v-else-if="!teach" @click="emit('hand-back')">Hand back</MercbotPill>
       </template>

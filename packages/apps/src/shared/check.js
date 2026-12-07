@@ -13,6 +13,7 @@ import { BOARD_CATALOG, BOARD_READ_ONLY, ROW_FORMULAS, boardRow, checkBoard, isB
 import { calculatedOrder, compileWhere, idsOnlyMatched } from "./where.js";
 import { everyProblem } from "./rhythm.js";
 import { CHIP_TONES, SHOWN_RECORDS, checkEmpty, checkFab, checkFormFieldWords, checkInput, checkRowPart, checkScriptRowSteps, checkSwipe, fromScript } from "./listParts.js";
+import { MOST_CHOICES, checkButtonWalls, knownChipCount, tooManyChips } from "./choices.js";
 import { PANE_CATALOG, SETTINGS_SCREEN, checkMaterialParts, checkNavigationShape, checkOnePurpose, checkOwnTable, checkScreenPlaces, emptyNeeded } from "./screenShape.js";
 
 export { withCopies } from "./viewCopies.js";
@@ -34,7 +35,11 @@ const CATALOG = {
   // Material 3's list, filter chips and FAB (D-167, listParts.js): an item's tap opens it; its checkbox and its trailing
   // button or menu run their own steps; chips pick several things; a FAB is the screen's one main action.
   list: ["rows", "title", "supporting", "overline", "leading", "colour", "life", "trailing", "onOpen", "groupBy", "swipe", "empty"],
-  chips: ["rows", "label", "selected", "do"],
+  // `menu`, a records piece's filter's (library.js): past MOST_CHOICES rows the platform draws them as a select so named.
+  chips: ["rows", "label", "selected", "do", "menu"],
+  // A select (D-283, choices.js): one line opening a menu of its rows, what's picked kept in a text screen value, several
+  // joined by commas with `multiple`; for choosing among more than chips hold.
+  select: ["rows", "label", "bind", "option", "value", "multiple"],
   fab: ["label", "icon", "do"],
   field: ["label", "value", "icon", "hideEmpty"],
   form: ["record", "table", "fields", "buttons", "onSubmit"],
@@ -656,7 +661,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
       if (isBoard(node) && ROW_FORMULAS.includes(key)) continue; // over the card's record: checkBoard
       if (node.type === "table" && key === "groupBy") continue; // over the row: below
-      if ((node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type)) && key !== "rows") continue; // over the row: checkList, checkChips, checkShownRecords
+      if ((node.type === "list" || node.type === "chips" || node.type === "select" || SHOWN_RECORDS.has(node.type)) && key !== "rows") continue; // over the row: checkList, checkChips, checkSelect, checkShownRecords
       if (CHOICES[key] && !isFormula(value) && !CHOICES[key].includes(value)) {
         report(`${path}.${key}`, `must be one of: ${CHOICES[key].join(", ")}.`);
       }
@@ -707,7 +712,11 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
       }
     }
     if (node.type === "list" && node.empty === undefined && !onlyShows) report(`${path}.empty`, emptyNeeded("list"));
-    if (node.type === "list" || node.type === "chips" || SHOWN_RECORDS.has(node.type)) checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS, scripts });
+    if (node.type === "list" || node.type === "chips" || node.type === "select" || SHOWN_RECORDS.has(node.type)) checkRowPart(path, node, { report, checkSteps, formula, records, screenData, rowTables, variables, onlyShows, icons: ICONS, scripts, screenState });
+    // Chips are for a few choices (D-283): more than MOST_CHOICES of a choice field is a select. Other rows are counted when the
+    // Builder's save loads them (builderTools.js).
+    const chipCount = node.type === "chips" ? knownChipCount(node, screenData, tableNamed) : null;
+    if (chipCount && chipCount.count > MOST_CHOICES) report(path, tooManyChips({ count: chipCount.count, source: `"${chipCount.field}" has`, rows: node.rows, option: node.label }));
     if (node.type === "fab") {
       checkFab(path, node, { report, checkSteps, variables });
       fabs.push(path);
@@ -777,6 +786,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
   };
   checkNodes(`${base}.content`, screen.content, pageVariables, 1);
   if (fabs.length > 1) report(fabs[1], "a screen has at most one FAB: its one main action.");
+  if (!onlyShows) checkButtonWalls(base, screen.content, report); // a choice among many is a select (D-283)
   checkPageLayout(base, screen.content, report);
   // The screen's title in its top bar (D-167): words, or a formula of the screen's values and records.
   if (typeof screen.title === "string") formula(`${base}.title`, screen.title, pageVariables);

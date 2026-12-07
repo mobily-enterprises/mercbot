@@ -217,6 +217,7 @@ const ACTS = {
     ];
   },
   chips: (node, scriptOf) => `filter chips of ${said(node.rows)}, each ${said(node.label ?? "")}, picked when ${said(node.selected ?? "")}; tapping one ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
+  select: (node) => `a select ${said(node.label ?? "")} of ${said(node.rows)}, each ${said(node.option ?? "")}, picking ${node.multiple ? "several (joined by commas)" : "one"} into ${node.bind} (nothing picked: all)${shownWhen(node)}`,
   fab: (node, scriptOf) => `floating button ${said(node.label ?? "")}: ${stepsWords(node.do, scriptOf) || "does nothing"}${shownWhen(node)}`,
   view: (node) => `the view ${node.view}${node.copy ? " (the app's own copy)" : ""}`,
   board: cards,

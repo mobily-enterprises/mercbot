@@ -14,6 +14,7 @@ export const CASELESS_TYPES = new Set(["text", "email", "url"]);
 const PATTERN_MAX = 200;
 
 const shown = (field, value) => (field.type === "money" ? formatMoney(value) : String(value));
+// readable-check: allow no-process-state - per-process: a cache of compiled field patterns
 const compiled = new Map();
 let compilePattern = (source) => new RegExp(source, "u");
 /** Where patterns are compiled: a function taking a pattern and answering something with `test(text)` (the server's RE2). */

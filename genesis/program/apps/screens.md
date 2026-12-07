@@ -107,7 +107,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   audited or sent. An app without a draft still only reports what a button would do (`dryRun`).
 - Screens that make sense (D-167, `screenShape.js`, `listParts.js`): Material 3's `list` (one to three lines, a
   leading icon, avatar or checkbox, trailing text, button or menu, `onOpen` with a chevron when it goes to a screen,
-  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Their words wrap and are never cut short (D-279): a
+  headings, swipe, `empty`), filter `chips` and one `fab` a screen. Chips are for 6 choices at most (D-283,
+  `choices.js` `MOST_CHOICES`): more is a `select` (`label`, `bind` a text screen value, `rows`, `option`, `value`,
+  `multiple`, `AppSelect.vue`: Material 3's outlined field with its ▾, "All" when nothing is picked, several joined by
+  commas with "+N" shown), the save check refusing chips over a choice field of more than 6 choices and more than 6
+  buttons setting one screen value; past 6 rows `AppChips.vue` draws any chips as that select itself (`menu` its name,
+  a records piece's filter's field), each tick a tap on its chip. Their words wrap and are never cut short (D-279): a
   list item's lines and trailing text (`AppList.vue`, its leading badge and trailing part beside the first line), a
   chip's label (`AppChips.vue`) and, in the app's area and its overlays, every menu's options and a field's chosen
   option (`AppTheme.vue`); the Builder's skill says what stays on one line (tabs, buttons, labels, titles). Off the main screens (the first screen and the everyday navigation's, `appNavigation.js` `mainScreens`, D-168) the

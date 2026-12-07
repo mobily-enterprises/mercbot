@@ -114,7 +114,9 @@ the newest, its × dismisses it, and sending always goes down; it glides, or jum
 D-155) on every page of everyone in the chat, also one opened mid-run, and the bot's
 avatar changes expression (attention, thinking, working, concentrating, happy). In a chat with several people, where
 a bot may stay quiet (R3, D-129), the sender's page shows a bot working only once the server says it started
-(`useChatWork.js` `requestReply` `untilStarted`, `workStarted`). Everyone else in the chat sees it too (`working`
+(`useChatWork.js` `requestReply` `untilStarted`, `workStarted`). The reply request's answer adds only the messages the
+page doesn't have yet: one the chat's news brought first may have changed since (a card answered while the answer was on
+its way), and stays as the page has it. Everyone else in the chat sees it too (`working`
 events, `useChatEvents.js` `onWorking`; `useChatWork.js` `chatFromServer` for a page opened, or back, mid-run): the
 step with the working bots' faces until the last of them stops, "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
 "Mulling it over"…, `thinkingMotion.js` `useThinkingWords`, D-228) while the screen reader hears it once. Under the composer a line says who can read the chat

@@ -2,10 +2,15 @@
 
 // AnyAPI checks its schema versions every few seconds whatever the work; those reads aren't the work's.
 export const SCHEMA_CHECK = /any_(resource|field|relationship)_configs/u;
+// JSKIT realtime's catch-up reads and clean-up deletes of its events between servers (@jskit-ai/realtime), which land in
+// any window by chance; an event the work publishes (its insert) is the work's and counts.
+const REALTIME_UPKEEP = /^\s*(select\b[\s\S]*\bfrom "realtime_deliveries"|delete from "realtime_deliveries")/iu;
+/** Whether a statement is a server's own upkeep, sent whatever the work, rather than the work's. */
+const upkeep = (sql) => SCHEMA_CHECK.test(sql) || REALTIME_UPKEEP.test(sql);
 
 /**
- * How many SQL statements `work` sends through `knex`, transactions included, apart from AnyAPI's
- * schema checks; with `matching`, only the statements whose SQL it matches.
+ * How many SQL statements `work` sends through `knex`, transactions included, apart from a server's upkeep
+ * (AnyAPI's schema checks, realtime's catch-up); with `matching`, only the statements whose SQL it matches.
  * @param {import("knex").Knex} knex
  * @param {() => Promise<unknown>} work
  * @param {{ matching?: RegExp }} [options]
@@ -14,7 +19,7 @@ export async function queriesDuring(knex, work, { matching = null } = {}) {
   let count = 0;
   const counted = (query) => {
     const sql = String(query?.sql || "");
-    if (!SCHEMA_CHECK.test(sql) && (!matching || matching.test(sql))) count += 1;
+    if (!upkeep(sql) && (!matching || matching.test(sql))) count += 1;
   };
   knex.on("query", counted);
   try {
@@ -93,7 +98,7 @@ export async function statementsDuring(knex, work, matching) {
   const statements = [];
   const seen = (query) => {
     const sql = String(query?.sql || "");
-    if (!SCHEMA_CHECK.test(sql) && matching.test(sql)) statements.push({ sql, bindings: query.bindings || [] });
+    if (!upkeep(sql) && matching.test(sql)) statements.push({ sql, bindings: query.bindings || [] });
   };
   knex.on("query", seen);
   try {

@@ -195,10 +195,14 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     `MERCBOT_INTERNET_HOME_DAY_MB` (20480) a UTC day, both ways added up (open connections end, new ones are refused,
     until midnight UTC); each name's default applies when it's unset, and a value that isn't a positive number keeps
     it, said as the server starts (`internetLimits`, `internetUsage.js`). Each gateway has a meter
-    (`createInternetUsage(...).forGateway({workspaceId, botId})`): it reads the home's day at its first connection,
-    adds what it counts to `internet_days` in one statement every 10 s while data moves, once 64 MB wait and as it
-    closes (never once a connection), each write answering the day's total, and takes the bot's connections from
-    `internet_minutes` 1, 2, 4, 8 then 16 at a time, giving back the rest as it closes. A failed read or write is
+    (`createInternetUsage(...).forGateway({workspaceId, botId})`): it lets bytes through only from a share of the
+    home's day it took first, 64 MB at a time in one statement on the day's row (`bytes_taken`), granted only while
+    the day's taken bytes are below its limit and cut to what the day has left, holding a connection's bytes while it
+    takes one, so the home's commands together never use more than the day; past it, the bot still receives what was
+    counted and then the connections end. It adds what it let through to `internet_days` in one statement every 10 s
+    while data moves, once 64 MB wait and as it closes (never once a connection), giving back then the share it
+    didn't use, and takes the bot's connections from `internet_minutes` 1, 2, 4, 8 then 16 at a time, giving back the
+    rest as it closes. A failed read or write is
     logged and never refuses; a failed write is tried again after a pause, 10 s and twice as long each time up to
     5 min, never at once. Whatever the gateway refused or ended, and why, is a note (the private addresses and
     mail ports too), at most ten and then a count: the run's output, and its whole output when kept, end with them,
@@ -304,8 +308,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 ## Owned data
 
 - `shell_runs`: one row per command a bot ran, keyed by its seat (`chat_bot_id`).
-- `internet_days`: what a home's bot commands received, sent and opened on the internet each UTC day, one row a home and
-  day, kept two weeks (D-127).
+- `internet_days`: what a home's bot commands received, sent and opened on the internet each UTC day, and what their
+  gateways took of the day (`bytes_taken`), one row a home and day, kept two weeks (D-127).
 - `internet_minutes`: each bot's new connections in its present minute, one row a bot (D-127).
 
 ## Proved by

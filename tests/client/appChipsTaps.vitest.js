@@ -80,3 +80,33 @@ describe("filter chips", () => {
     expect(runtime.runs).toEqual([["content/3/do", ROWS[0]]]);
   });
 });
+
+// Past 6 rows chips are a wall (D-283; the owner, 7 Dec 2026: a Builder's 23 topic chips pushed a quiz's question a whole
+// phone screen down), so the platform draws them as a select, Material 3's outlined field with its ▾, named by the
+// part's `menu` (a records piece's filter names its field): ticking or unticking a row in its menu is a tap on its chip.
+describe("filter chips past 6 rows", () => {
+  const SEVEN = Array.from({ length: 7 }, (_unused, index) => ({ id: String(index + 1), name: `Topic ${index + 1}`, picked: index === 1 }));
+  const MENU = { ...NODE, menu: "Topic" };
+
+  it("are a select named by their menu, showing the picked one, never seven chips", async () => {
+    const { html, text } = await rendered(AppChips, { node: MENU, path: "content/3" }, undefined, { provide: { [APP_SCREEN_KEY]: reactive(runtimeFor({ rows: SEVEN })) } });
+    expect(html).toContain("v-field--variant-outlined");
+    expect(html).toContain("v-select__menu-icon");
+    expect(html).not.toContain('class="v-chip');
+    expect(text).toBe("Topic Topic 2 Topic");
+  });
+
+  it("run the part's steps on each row ticked or unticked in the menu", async () => {
+    const runtime = runtimeFor({ rows: SEVEN });
+    await rendered(AppChips, { node: MENU, path: "content/3" }, async (setup) => {
+      // Row 1 ticked, row 2 (picked) unticked, row 5 ticked: each tap's steps finish before the next.
+      const changed = setup.choose(["0", "4"]);
+      for (let tap = 0; tap < 3; tap += 1) {
+        runtime.finish();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      await changed;
+    }, { provide: { [APP_SCREEN_KEY]: reactive(runtime) } });
+    expect(runtime.runs).toEqual([["content/3/do", "1"], ["content/3/do", "2"], ["content/3/do", "5"]]);
+  });
+});

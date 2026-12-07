@@ -35,9 +35,10 @@ const DEMO = Object.freeze([
 
 /**
  * Computers that wake, sleep, browse and record in memory, logging what the bot did on each; `whoNow`, when given, is
- * asked for whom the work is as each step runs, into `heard`.
+ * asked for whom the work is as each step runs, into `heard`. A paste is put in when its browser's page has the focus
+ * (`focused`), and kept in `pasted`.
  */
-function fakeDesktops(log, { whoNow = null, heard = [] } = {}) {
+function fakeDesktops(log, { whoNow = null, heard = [], pasted = [], focused = true } = {}) {
   return ({ changed, store }) => {
     const states = new Map();
     const recording = new Set();
@@ -75,6 +76,12 @@ function fakeDesktops(log, { whoNow = null, heard = [] } = {}) {
         log.push(`filled ${computerId}`);
         return { filled: ["username", "password"], url: "https://shop.example.com/login" };
       },
+      // A paste (D-282): put in when its browser's page has the focus (`focused`), kept in `pasted`.
+      paste: async (computerId, text) => {
+        if (!focused) return { inserted: false };
+        pasted.push([String(computerId), text]);
+        return { inserted: true };
+      },
       signInPage: async () => ({ url: "", inChain: false, startedFrom: "" }),
       endSignIn: async () => {},
       hold: () => {},
@@ -108,10 +115,11 @@ async function rossiHome(context) {
 
 /**
  * One server's computers and the computer routes, on the test's records, with what they told people kept. `paused`: the
- * home's paused message, as the meter answers it (D-73). `meter`: the server's, and `heard`, whom it says each of the
+ * home's paused message, as the meter answers it (D-73). `pasted` and `focused`: the stand-in desktops' (fakeDesktops).
+ * `meter`: the server's, and `heard`, whom it says each of the
  * bot's steps is for; `secret`: the one other servers sign their requests with.
  */
-async function startComputers(context, { paused = null, meter = createMeter({ recorder: FREE_RECORDER }), heard, secret = null } = {}) {
+async function startComputers(context, { paused = null, meter = createMeter({ recorder: FREE_RECORDER }), heard, secret = null, pasted, focused } = {}) {
   const { records, computer: resources, systemContext } = await startChatRecords(knex, context);
   const log = [];
   const told = [];
@@ -132,7 +140,7 @@ async function startComputers(context, { paused = null, meter = createMeter({ re
     files,
     meter,
     placement: { ...PLACE_HERE, secret },
-    createManager: fakeDesktops(log, { whoNow: heard && meter.currentMeter, heard })
+    createManager: fakeDesktops(log, { whoNow: heard && meter.currentMeter, heard, pasted, focused })
   });
   await computers.register({ address: "127.0.0.1", port: 9 });
   context.after(() => computers.shutdown());
@@ -222,6 +230,102 @@ test("anyone who can open a chat takes over its computer and hands it back, and 
   assert.equal((await computers.status(computer)).control, null, "sleep ends a take-over");
 });
 
+// D-282: the person in control pastes text into the computer, through the one route that checks they're in control: put
+// straight into the page of its browser that has the focus, exactly; with another window in front, nothing is done there
+// and the page types it, after asking again with only what the keyboard types. The chat's line says how many characters,
+// never what. The stand-in desktop says whether its browser's page has the focus (`focused`) and keeps what it was given.
+
+/** Anna, in control of Family's computer, and her paste: `paste(body)` answers { status, body }. */
+async function pasting(context, { focused = true } = {}) {
+  const pasted = [];
+  const { records, routes, told } = await startComputers(context, { pasted, focused });
+  const home = await rossiHome(context);
+  const { homeId, anna, family } = home;
+  const names = await records.chats.names([anna], memberOptions({ userId: anna, homeId }));
+  await ask(routes, "POST", "/computer/take-over", { homeId, userId: anna, chatId: family.id });
+  const paste = (body, userId = anna) => ask(routes, "POST", "/computer/paste", { homeId, userId, chatId: family.id, body });
+  const lines = async () => (await records.messages.timeline(family.id, {}, memberOptions({ userId: anna, homeId }))).messages.map((message) => message.body.text);
+  return { ...home, name: names.get(anna), paste, pasted, lines, told };
+}
+
+test("a paste goes into the browser's page that has the focus exactly, and the chat's line says how many characters, never what", async (context) => {
+  const { anna, ben, family, name, paste, pasted, lines, told } = await pasting(context);
+  const text = "Café 😀 中文\nok";
+  const answer = await paste({ text });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(pasted, [[family.id, text]], "the exact text, once");
+  assert.equal(answer.body.inserted, true);
+  assert.deepEqual(answer.body.messages.map((message) => message.body), [
+    { text: `${name} pasted 12 characters into the computer.`, icon: "computer", computer: { chatId: family.id, control: anna } }
+  ]);
+  assert.equal((await lines()).at(-1), `${name} pasted 12 characters into the computer.`, "the line is in the chat");
+  assert.deepEqual(told.filter((notice) => notice.event.type === "messages").at(-1).keys.sort(), [anna, ben].sort(), "the chat's people hear of it");
+});
+
+test("with another window in front of the browser, nothing is pasted or posted, and the page is told to type it", async (context) => {
+  const { paste, pasted, lines } = await pasting(context, { focused: false });
+  const before = await lines();
+  const answer = await paste({ text: "Café menu" });
+  assert.deepEqual({ status: answer.status, body: answer.body }, { status: 200, body: { inserted: false, messages: [] } });
+  assert.deepEqual(pasted, [], "the stand-in desktop was asked, and put nothing in");
+  assert.deepEqual(await lines(), before, "no line yet");
+});
+
+test("a typed paste is posted once, never put into the browser, and holds only what the keyboard types", async (context) => {
+  const { name, paste, pasted, lines } = await pasting(context, { focused: false });
+  const typed = await paste({ text: "Hello\nthere", typed: true });
+  assert.deepEqual([typed.status, typed.body.inserted, typed.body.messages.map((message) => message.body.text)], [200, false, [`${name} pasted 11 characters into the computer.`]]);
+  assert.deepEqual(pasted, [], "nothing went through the browser");
+  const accented = await paste({ text: "Café", typed: true });
+  assert.deepEqual({ status: accented.status, code: accented.body.code, error: accented.body.error }, {
+    status: 400, code: "computer_paste_untypable", error: "Some characters (accented letters, other alphabets, emoji) can only be pasted into the computer's browser."
+  });
+  assert.equal((await lines()).filter((line) => line.includes("pasted")).length, 1, "one line, for the paste typed");
+});
+
+test("one character pasted is said in the singular", async (context) => {
+  const { name, paste } = await pasting(context);
+  assert.equal((await paste({ text: "x" })).body.messages[0].body.text, `${name} pasted 1 character into the computer.`);
+});
+
+test("only the person in control pastes into the computer: anyone else is refused, and nothing is pasted or posted", async (context) => {
+  const { ben, paste, pasted, lines } = await pasting(context);
+  const before = await lines();
+  const refused = { status: 409, code: "computer_not_in_control", error: "Only the person in control of the computer can paste into it. Take over first." };
+  for (const typed of [false, true]) {
+    const benAsks = await paste({ text: "Hello", typed }, ben);
+    assert.deepEqual({ status: benAsks.status, code: benAsks.body.code, error: benAsks.body.error }, refused, `typed: ${typed}`);
+  }
+  assert.deepEqual([pasted, await lines()], [[], before], "nothing pasted, no line");
+});
+
+test("a paste into the browser holds 20,000 characters, a typed one 5,000, and each over says so", async (context) => {
+  const { paste } = await pasting(context);
+  const answer = async (body) => {
+    const { status, body: said } = await paste(body);
+    return { status, code: said.code, error: said.error };
+  };
+  assert.deepEqual(await answer({ text: "x".repeat(23481) }), {
+    status: 400, code: "computer_paste_too_long", error: "That's 23,481 characters; the most you can paste is 20,000."
+  });
+  assert.equal((await answer({ text: "😀".repeat(20000) })).status, 200, "20,000 characters, whatever their bytes");
+  assert.deepEqual(await answer({ text: "x".repeat(6200), typed: true }), {
+    status: 400, code: "computer_paste_too_long", error: "That's 6,200 characters; the most you can paste outside the computer's browser is 5,000."
+  });
+  assert.equal((await answer({ text: "x".repeat(5000), typed: true })).status, 200, "5,000 typed is allowed");
+});
+
+test("a paste of nothing is refused, saying so", async (context) => {
+  const { paste, pasted } = await pasting(context);
+  for (const text of ["", 12, null, undefined]) {
+    const answer = await paste({ text });
+    assert.deepEqual({ status: answer.status, code: answer.body.code, error: answer.body.error }, {
+      status: 400, code: "computer_paste_empty", error: "There's nothing to paste."
+    }, String(text));
+  }
+  assert.deepEqual(pasted, []);
+});
+
 // D-269: a server running a computer for another runs each operation for the whole of whom the work that asked for it
 // was for (its home, person, bot, recurring task and kind of work, and since 7 Dec 2026 its chat, the chat's kind, its
 // app and the person's message whose turn it is, D-73), so a browser step's model call there is held for them and
@@ -245,10 +349,10 @@ test("an operation another server forwards runs for all of whom its work was for
   assert.deepEqual(heard, [who, null]);
 });
 
-// Every way in to a chat's computer (D-197): its status, wake, screen ticket, take-over, hand-back, reset, a file opened
+// Every way in to a chat's computer (D-197): its status, wake, screen ticket, take-over, hand-back, a paste, reset, a file opened
 // on it, its live stream and its screenshots.
 const COMPUTER_ROUTES = Object.freeze([["GET", "/computer"], ["POST", "/computer/wake"], ["POST", "/computer/ticket"], ["POST", "/computer/take-over"],
-  ["POST", "/computer/hand-back"], ["POST", "/computer/reset"], ["POST", "/computer/open"], ["GET", "/computer/stream"], ["GET", "/computer/screenshots/:name"]]);
+  ["POST", "/computer/hand-back"], ["POST", "/computer/paste"], ["POST", "/computer/reset"], ["POST", "/computer/open"], ["GET", "/computer/stream"], ["GET", "/computer/screenshots/:name"]]);
 
 test("a home member who can't open a private chat gets a 404 for its computer, and so does anyone naming another home's chat", async (context) => {
   const { records, computers, routes } = await startComputers(context);
@@ -446,7 +550,7 @@ test("only the person recording a demonstration turns it into a skill: another p
   assert.deepEqual(saved, [ben], "the skill is Ben's, made from his whole recording");
 });
 
-test("an archived chat's computer is read-only: it isn't woken, taken over, reset or given a file, and can still be watched and handed back", async (context) => {
+test("an archived chat's computer is read-only: it isn't woken, taken over, pasted into, reset or given a file, and can still be watched and handed back", async (context) => {
   const { computers, routes, log } = await startComputers(context);
   const { homeId, anna, family } = await rossiHome(context);
   await computers.wake(family.id);
@@ -454,8 +558,8 @@ test("an archived chat's computer is read-only: it isn't woken, taken over, rese
   await knex("conversations").where({ id: family.id }).update({ archived_at: new Date() });
   const asAnna = { homeId, userId: anna, chatId: family.id, manages: true };
   const refused = { status: 409, code: "bots_chat_archived", error: "This chat is archived. Unarchive it to continue." };
-  for (const route of ["/computer/wake", "/computer/take-over", "/computer/reset", "/computer/open"]) {
-    const answer = await ask(routes, "POST", route, asAnna);
+  for (const route of ["/computer/wake", "/computer/take-over", "/computer/paste", "/computer/reset", "/computer/open"]) {
+    const answer = await ask(routes, "POST", route, { ...asAnna, body: { text: "abc" } });
     assert.deepEqual({ status: answer.status, code: answer.body?.code, error: answer.body?.error }, refused, route);
   }
   assert.deepEqual(log, [], "nothing was reset, nor anything else done on it");

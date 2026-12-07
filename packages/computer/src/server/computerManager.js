@@ -67,6 +67,22 @@ const HEIGHT = 800;
 // the same id can name another program's segment (x11vnc's), so Chrome drew into memory Xvfb never
 // read and its frames never finished. Every client sends its images over the display's socket.
 const NO_SHARED_MEMORY = ["-extension", "MIT-SHM"];
+/**
+ * The person in control's paste (D-282), put into the page of the computer's browser that has the focus, exactly, as
+ * typed text arrives (Input.insertText, which takes every character): `{ inserted: true }`. With another window in front
+ * (the Terminal, an app), or the computer not awake, nothing is done: `{ inserted: false }`, and the person's page types
+ * it.
+ */
+async function pasteInto(computer, text) {
+  if (computer.state !== "awake" || !computer.pptr) return { inserted: false };
+  for (const page of await computer.pptr.pages()) {
+    if (!(await page.evaluate(() => document.hasFocus()).catch(() => false))) continue;
+    await page.keyboard.sendCharacter(String(text));
+    return { inserted: true };
+  }
+  return { inserted: false };
+}
+
 /** Xvfb's arguments for a computer's display; scripts/measure-browser-speed.mjs starts its display with them too. */
 export const xvfbArgs = (display) => [`:${display}`, "-screen", "0", `${WIDTH}x${HEIGHT}x24`, "-nolisten", "tcp", ...NO_SHARED_MEMORY];
 /**
@@ -718,6 +734,9 @@ export function createComputerManager({
     return { url: page.url(), inChain, startedFrom: inChain ? computer.chain.startedFrom() : "" };
   }
 
+  /** The person in control's paste (D-282), into the focused page of an awake computer's browser (pasteInto). */
+  const paste = (computerId, text) => pasteInto(entry(computerId), text);
+
   /** The sign-in is over (D-77): its chain ends. */
   async function endSignIn(computerId) {
     entry(computerId).chain?.end();
@@ -795,6 +814,7 @@ export function createComputerManager({
     fill,
     signInPage,
     endSignIn,
+    paste,
     screenshot,
     startRecording,
     stopRecording,

@@ -36,6 +36,9 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
   // version heard of each app.
   const loadedOf = {};
   const newest = {};
+  // The frames let go as stale while hidden: made again only as their app shows or is pressed, not on any other change
+  // to the open apps, such as the home's apps read again after the same news, which would load it again unseen.
+  const letGo = new Set();
   // The open apps and the slugs kept loaded, with the app pressed among them, as it will be once opened.
   const withPressed = () => {
     const press = props.pressed;
@@ -43,7 +46,7 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
     const apps = props.apps.map((app) => (app.slug === press.slug ? press : app));
     return { apps: apps.some((app) => app.slug === press.slug) ? apps : [...apps, press], live: [...props.live, press.slug] };
   };
-  watch(() => [props.live, props.apps, props.pressed], () => {
+  watch(() => [props.live, props.apps, props.pressed, withPressed().apps.map((app) => shown(app.slug))], () => {
     const { apps, live } = withPressed();
     const here = new Map(apps.map((app) => [app.slug, app]));
     for (const slug of Object.keys(sources)) {
@@ -51,6 +54,8 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
     }
     for (const app of apps) {
       if (!live.includes(app.slug) || sources[app.slug]) continue;
+      if (letGo.has(app.slug) && !shown(app.slug) && props.pressed?.slug !== app.slug) continue;
+      letGo.delete(app.slug);
       sources[app.slug] = embeddedAddress(`${props.homeBase}${app.path}`, "panel", on);
       madeFor[app.slug] = app.asked || 0;
     }
@@ -61,7 +66,8 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
   const keepFrame = (slug) => (element) => (element ? frames.set(slug, element) : frames.delete(slug));
   const windowOf = (slug) => frames.get(slug)?.contentWindow ?? null;
   const tell = (slug) => tellFrame(windowOf(slug), shown(slug));
-  // A frame let go: made again, at the app's last screen, the next time the open apps change (as it shows, at the latest).
+  // A frame let go: made again, at the app's last screen, the next time the open apps change (as it shows, at the latest;
+// one let go as stale, only then: `letGo`).
   function forget(slug) {
     delete sources[slug];
     delete loadedOf[slug];
@@ -108,7 +114,10 @@ export function useAppFrames(props, { on = "", emit, shown = () => true }) {
       } else if (message.action === "stale") {
         // Shown meanwhile, it's told again, and reloads in place.
         if (shown(slug)) catchUp(slug);
-        else forget(slug);
+        else {
+          forget(slug);
+          letGo.add(slug);
+        }
       } else if (message.action === "close") emit(on === "layer" ? "hide" : "close", slug);
       else if (message.action === "go") emit("go", message.path);
       else if (message.action === "at") emit("told", slug, { path: String(message.path || "") });

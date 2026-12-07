@@ -29,7 +29,7 @@ const SWEEP_MS = 60 * 60 * 1000;
 const FORWARD_MS = 180000;
 const OPERATIONS = new Set([
   "wake", "restart", "sleep", "reset", "browse", "tabs", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
-  "startSignIn", "signInPage", "endSignIn"
+  "startSignIn", "signInPage", "endSignIn", "paste"
 ]);
 // A coding tool's requests that act on the computer, which wait while a person has control (D16); status and stop don't.
 const CODING_ACTS = new Set(["signIn", "start"]);
@@ -751,7 +751,9 @@ export function createComputers({
   const reset = (computerId) => run("reset", computerId);
 
   // While a person has control of a computer, the bot's own calls that act on it are refused, naming them (D16).
-  const takeOvers = createComputerControl({ records, directory, chats, messages, notices, wake, system });
+  // A person's paste goes into the computer's browser where the computer runs (D-282).
+  const insert = (computerId, text) => runIfAwake("paste", computerId, [text], { inserted: false });
+  const takeOvers = createComputerControl({ records, directory, chats, messages, notices, wake, insert, system });
   const bots = (operation) => async (computerId, ...args) => {
     await takeOvers.heldOff(computerId);
     return run(operation, computerId, ...args);
@@ -863,6 +865,7 @@ export function createComputers({
     chatsRemoved,
     takeOver: takeOvers.takeOver,
     handBack: takeOvers.handBack,
+    pasted: takeOvers.pasted,
     noteSignIn: takeOvers.noteSignIn,
     wake,
     retry,

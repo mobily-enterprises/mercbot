@@ -7,7 +7,7 @@ import { rendered } from "./ssrRendered.js";
 // while a ticket is on its way never opens the screen that ticket was for: the screen asked for since opens, or nothing
 // does. The ticket route, noVNC and the socket are stand-ins; the screen's own connect and disconnect are called as its
 // watch and its leaving call them, on a stand-in for the element it draws in.
-const vnc = vi.hoisted(() => ({ tickets: [], refusals: [], opened: [] }));
+const vnc = vi.hoisted(() => ({ tickets: [], refusals: [], opened: [], keys: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
   STREAM_TRIES: 6,
   computerApi: { ticket: () => new Promise((resolve, reject) => { vnc.tickets.push(resolve); vnc.refusals.push(reject); }) }
@@ -20,6 +20,10 @@ vi.mock("@novnc/novnc", () => ({
     }
     addEventListener() {}
     disconnect() {}
+    sendKey(keysym) {
+      vnc.keys.push(keysym);
+    }
+    focus() {}
   }
 }));
 const { default: MercbotVncScreen } = await import("../../src/components/mercbot/MercbotVncScreen.vue");
@@ -42,6 +46,7 @@ beforeEach(() => {
   vnc.tickets = [];
   vnc.refusals = [];
   vnc.opened = [];
+  vnc.keys = [];
   vi.stubGlobal("window", { location: { protocol: "http:", host: "mercbot.test", href: "http://mercbot.test/" } });
   vi.stubGlobal("WebSocket", class { constructor(url) { this.url = url; } });
 });
@@ -128,5 +133,20 @@ describe("a computer's screen the server refused", () => {
       await connect;
     })).html;
     expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("Couldn't reach the screen. Try again");
+  });
+});
+
+// A paste (D-282) is typed on the screen that shows the computer, and on no screen before it shows.
+describe("a paste typed on a computer's screen", () => {
+  it("types each key once the screen shows, and nothing before", async () => {
+    const answers = [];
+    await screen(async (setup) => {
+      const connect = setup.connect();
+      await answerTickets([connect]);
+      answers.push(setup.type("ab"));
+      setup.connected = true;
+      answers.push(setup.type("ab"));
+    });
+    expect([answers, vnc.keys]).toEqual([[false, true], [0x61, 0x62]]);
   });
 });

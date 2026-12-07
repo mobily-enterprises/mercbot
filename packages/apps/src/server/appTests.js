@@ -16,7 +16,7 @@ import { onDay } from "./homeZone.js";
 const TEST_MS = 5000;
 const RUN_MS = 60000;
 // What the screen's description holds besides what it shows: where to press, what to type into, where it sits.
-const NOT_SHOWN = new Set(["press", "presses", "bind", "enter", "rowClick", "swipe", "undo", "where", "in", "form", "id", "table", "list", "chips", "chart", "totals", "screen", "params", "dialog", "view"]);
+const NOT_SHOWN = new Set(["press", "presses", "bind", "enter", "rowClick", "swipe", "undo", "where", "in", "form", "id", "table", "list", "chips", "select", "chart", "totals", "screen", "params", "dialog", "view"]);
 const ACTION_WORDS = { create: "a create", update: "an update", markObsolete: "a mark obsolete" };
 
 /** Every text a screen's description shows (parts the screen hides left out), for `shows` and `hides`. */

@@ -64,6 +64,8 @@ test("a gateway whose day writes keep failing tries again after a pause, 10 s an
     raw: (sql, [, amount]) => amount,
     column: (field) => field,
     patchWhere: (where, added) => {
+      // Taking a share of the day, which this database grants: not a write of what was used.
+      if ("takenBelow" in where) return Promise.resolve([{ bytesTaken: added.bytesTaken }]);
       attempts.push(at);
       if (!down) written.push(added);
       return answer([{ bytesIn: 0, bytesOut: 0, ...added }]);

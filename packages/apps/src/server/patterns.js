@@ -8,6 +8,7 @@ import { usePatternEngine } from "../shared/fieldChecks.js";
 // server for every home. RE2 has no back-references or look-around, so a field's pattern is refused unless it compiles
 // here too (patternProblem). Browsers keep their own RegExp, which only checks what their own person types.
 const KEPT = 500;
+// readable-check: allow no-process-state - per-process: a cache of compiled RE2 patterns, at most KEPT
 const kept = new Map();
 
 /** A pattern compiled once, the last KEPT kept, answering `test(text)` as a RegExp does (a match anywhere in it). */

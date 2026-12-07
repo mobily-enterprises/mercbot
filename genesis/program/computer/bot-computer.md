@@ -77,7 +77,7 @@ them and ported the per-bot computers once (each chat took its bots' browser use
 **Routes** (`/api/w/:workspaceSlug/chats/:chatId/computer…` and `…/computer/screenshots/:name`): that chat's computer,
 for anyone who can open the chat; a chat they can't open is 404 `computer_not_found` ("That computer isn't here.").
 `GET …/computer` answers `{ state, url, error, control, signIns }`; `POST …/wake`, `…/ticket`, `…/open`, `…/take-over`,
-`…/hand-back` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
+`…/hand-back`, `…/paste` and `…/reset`, and `GET …/stream`. A computer's files are its chat's and the home's (`/files/chat`,
 `/files/shared`, `files.store.placeFor` with no bot), and `POST …/computer/open` opens a file from there. `POST
 …/computer/reset` starts the chat's computer afresh, its saved browser and sign-ins gone, by the person who started the
 chat or the home's owners and admins. A ticket for a computer that's asleep is 409 `computer_asleep` ("The computer is
@@ -101,7 +101,20 @@ computer actions are refused (409 `computer_person_in_control` "<Name> has contr
 they hand it back."); a computer that goes to sleep is its leader's again. A take-over whose wake fails (its browser
 or desktop didn't start) is 409 `computer_not_started` ("This chat's computer couldn't start. Try again in a minute."),
 as one that lost its computer meanwhile is; a refusal the wake made itself (every computer busy, a server stopping) keeps
-its own words and code. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
+its own words and code. **Paste** (D-282, `computerControl.js` `pasted`, `computerManager.js` `pasteInto`, `computerPaste.js`,
+`MercbotPasteButton.vue`): the person in control's paste goes to `POST …/computer/paste { text }`, which puts it into the
+page of the computer's browser that has the focus, exactly (`Input.insertText`; `{ inserted: true }`), up to 20,000
+characters. With another window in front nothing is put in (`{ inserted: false }`, no line) and the page types it on the
+screen, up to 5,000, asking again with `{ text, typed: true }` and only what the keyboard types (printable ASCII, line
+ends as Return, tabs as Tab; else 400 `computer_paste_untypable`); anything else is named first ("Some characters
+(accented letters, other alphabets, emoji) can only be pasted into the computer's browser: here they'd be left out.") and
+left out only on Paste the rest. Each paste posts "<Name> pasted 1,234 characters into the computer." ("1 character"),
+never what. It's refused to anyone else (409 `computer_not_in_control` "Only the person in control of the computer can
+paste into it. Take over first."), for no text (400 `computer_paste_empty` "There's nothing to paste."), over its cap
+(400 `computer_paste_too_long`: "That's 23,481 characters; the most you can paste is 20,000.", typed "That's 6,200
+characters; the most you can paste outside the computer's browser is 5,000."), and in an archived chat. Paste reads the
+clipboard; where the browser can't or won't, a "Paste into the computer" box opens, which also holds a paste that needs
+a word first, with why. Each sign-in the bot makes there (a website's, a coding tool's, Sedna's) is noted in its sign-ins list, and the
 chat gets D14's line, naming the site (D-233): "Signed in to GitHub on this chat's computer. Everyone who can open this chat
 can use it." (`signInLine`).
 
@@ -122,13 +135,13 @@ Watch, and Hand back while someone has it, never Take over or Reset, which the s
 opened beside another chat says "Each chat has one computer, which the bot that leads it uses. Open one from that
 chat's details." and marks each shared chat it leads " · <Bot> leads it". The live view (`MercbotLiveView.vue`) is
 titled "This chat's computer", with "Run by <Leader> · <who can watch it>" under it (`MercbotShell.vue` `liveWhose`),
-and shows "Watching" with Take over ("Watching · this chat is archived", without it, in an archived chat), or "You have control. <Leader> waits until you hand it back." with Hand back ("I'm
+and shows "Watching" with Take over ("Watching · this chat is archived", without it, in an archived chat), or "You have control. <Leader> waits until you hand it back." with Paste and Hand back ("I'm
 done" when the bot asked the person to do something there); Escape hands back. A take-over or hand-back the server
 refuses shows the server's own sentence (`accountApi.js` `saidByServer`), as Reset and Hand back in Chat details do. One computer is open at a time (D-185,
 `useLiveView.js`): opening another puts the open one away as closing it does (a person in control hands it back), and
 opening the one open brings it back full size. Minimise (beside the close) shrinks the same view, still connected, to a
 card at the chat's top right, below its header and left of the app beside the chats and details (320 × 236, 208 × 166 on a
-phone): the screen scaled down, "This chat's computer", "Watching" or "You have control", Restore and Close. The screen
+phone): the screen scaled down, "This chat's computer", "Watching" or "You have control" (with a Paste icon, D-282), Restore and Close. The screen
 takes no keys or clicks there (control waits), a click on it restores, and the shell's keys and Escape are the chats'
 again. Opened on another chat, the screen starts asleep until that computer's stream says otherwise, never as the last
 chat's computer was. A stream the browser gives up on (an answer that isn't a stream, such as a proxy's 502 while a
