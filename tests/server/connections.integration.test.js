@@ -554,9 +554,23 @@ function silentNetwork(context) {
   return calls;
 }
 
-/** Turns of the event loop until `ready()`, so the database's answers arrive while the clock stands still. */
-async function until(ready, turns = 5000) {
-  for (let turn = 0; turn < turns && !ready(); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+/**
+ * Turns of the event loop while the clock stands still, so the database's answers arrive: `turns` of them, for what must
+ * not have happened yet; else until `ready()`, however many a busy machine's database takes, failing after 10 seconds
+ * of real time. A count there gave up early on a loaded machine, before the sign-in had set its timer, so the clock moved
+ * past nothing and the test waited forever (a whole run on a loaded machine, 7 Dec 2026).
+ */
+async function until(ready, turns = null) {
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  if (turns !== null) {
+    for (let count = 0; count < turns && !ready(); count += 1) await turn();
+    return;
+  }
+  const giveUp = Date.now() + 10_000;
+  while (!ready()) {
+    assert.ok(Date.now() < giveUp, "what the test waits for happened within 10 seconds of real time");
+    await turn();
+  }
 }
 
 // Google's, Microsoft's and GitHub's sign-in servers are asked with a time limit of their own (oauth.js), so one that never
