@@ -18,7 +18,10 @@ const TEN_MINUTES = 10 * 60 * 1000;
 const PUSH_EVERY_MS = 2000;
 const ENV = { PATH: process.env.PATH, MERCBOT_TOOLS_DIR: toolsDir(process.env) };
 
-/** A WebDAV storage on loopback serving a folder of its own; `stop()` and `start()` take it away and bring it back. */
+/**
+ * A WebDAV storage on loopback serving a folder of its own; `stop()` and `start()` take it away and bring it back, and
+ * `pause()` and `resume()` hold its answers (a storage slow to answer) and let them go.
+ */
 async function standInDav(context) {
   const served = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-dav-"));
   let child = null;
@@ -47,7 +50,12 @@ async function standInDav(context) {
     if (child.exitCode === null) await stop();
     await fs.rm(served, { recursive: true, force: true });
   });
-  return { url: `http://${address}/`, served: path.join(served, "Mercbot"), start, stop, running: () => child.exitCode === null && child.signalCode === null };
+  const pause = () => child.kill("SIGSTOP");
+  const resume = () => child.kill("SIGCONT");
+  return {
+    url: `http://${address}/`, served: path.join(served, "Mercbot"), start, stop, pause, resume,
+    running: () => child.exitCode === null && child.signalCode === null
+  };
 }
 
 /** This process's child processes still running: the stand-in's and the mount's rclone. */
@@ -77,6 +85,19 @@ async function moving(clock, work) {
     await new Promise((resolve) => setImmediate(resolve));
   }
   return going;
+}
+
+/**
+ * Moves the clock a push at a time until `check` holds: a push still under way when a tick comes makes that tick start
+ * none, so the save goes with a later one (real processes and files, for at most 15 s).
+ */
+async function pushed(clock, check, why) {
+  const deadline = Date.now() + 15_000;
+  while (!(await check())) {
+    assert.ok(Date.now() < deadline, why);
+    for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    if (!(await check())) await clock.advance(PUSH_EVERY_MS);
+  }
 }
 
 /** Moves the clock a push at a time until the mount's rclone has stopped (its last push sees the time it ended at). */
@@ -144,11 +165,15 @@ test("a change sent is use, and a mount with a change it can't send stays runnin
   const { dir } = await open();
   await settle();
 
-  // A file saved at 9 minutes is pushed: the 10 minutes start again from there.
+  // A file saved at 9 minutes is pushed: the 10 minutes start again from there. It lands while a push is still under
+  // way (the storage slow to answer), so the tick after it starts none, and a later tick sends it.
   await clock.advance(TEN_MINUTES - 60_000);
+  dav.pause();
+  await clock.advance(PUSH_EVERY_MS);
   await fs.writeFile(path.join(dir, "late.txt"), "saved late");
   await clock.advance(PUSH_EVERY_MS);
-  await until(() => existsSync(path.join(dav.served, "late.txt")), "the late save is pushed");
+  dav.resume();
+  await pushed(clock, () => existsSync(path.join(dav.served, "late.txt")), "the late save is pushed");
   await clock.advance(60_000 + PUSH_EVERY_MS);
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
   assert.equal(rclones(), 1, "10 minutes after it was opened, but not after its last change, it runs");
