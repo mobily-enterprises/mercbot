@@ -236,3 +236,42 @@ test("an approved change an app keeps waiting on the person shows its link in th
   const later = await CONNECTOR_ACTIONS.connected_app_change.run({ ...context, post: undefined }, { pluginId: "tasks", app: "Tasks", action: "add-task", input: {}, summary: "set the secret" });
   assert.deepEqual([later.body.link, later.body.linkText, later.body.app], [LINK.url, "Open Tasks", "tasks"]);
 });
+
+test("a person's own app (plugin.json personal, D-288) is used only as the person whose turn it is, never as someone else", async () => {
+  const PROJECTS = Object.freeze({ id: "projects", name: "Projects", personal: true, mcp: { url: "https://projects.example/api/mcp", actAs: "email" } });
+  const accounts = [
+    { id: "4", pluginId: "projects", name: "", label: "pat@example.com", status: "connected", userId: "7" },
+    { id: "5", pluginId: "projects", name: "", label: "sam@example.com", status: "connected", userId: "8" }
+  ];
+  const turnOf = (person) => {
+    const used = [];
+    const integrations = {
+      appNamed: () => PROJECTS,
+      app: () => PROJECTS,
+      reachableAccounts: async () => accounts,
+      connectors: {
+        apps: () => [PROJECTS],
+        actions: async () => ({ tools: TOOLS.slice(0, 1), off: [] }),
+        use: async (accountId, name) => used.push([accountId, name]) && { text: "Done.", isError: false }
+      }
+    };
+    const call = { context: { actor: { id: person } } };
+    const tools = buildConnectorTools({ integrations, call, attempt: async () => ({ status: "asked" }), postLead: async () => {} });
+    return { tools, used, run: (args) => CONNECTOR_ACTIONS.connected_app_change.run({ integrations, call, env: { APP_ENV: "production" } }, args) };
+  };
+
+  // Sam's turn: Sam's own account, the only one, with nothing to choose; Pat's is never offered.
+  const sam = turnOf("8");
+  assert.equal((await sam.tools.connectedAppActions.execute({ app: "Projects" })).account, "sam@example.com");
+  await sam.run({ pluginId: "projects", app: "Projects", action: "list-tasks", summary: "list projects", input: {} });
+  assert.deepEqual(sam.used, [["5", "list-tasks"]]);
+  assert.deepEqual(await sam.tools.connectedAppActions.execute({ app: "Projects", account: "pat@example.com" }), {
+    error: "There's no connected Projects account called pat@example.com. Connected: sam@example.com. Don't guess: ask which with ask_with_options (a card), listing these."
+  });
+
+  // Someone who hasn't connected their own: told to connect their own, not to use another's.
+  const other = turnOf("9");
+  assert.deepEqual(await other.tools.connectedAppActions.execute({ app: "Projects" }), {
+    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's."
+  });
+});

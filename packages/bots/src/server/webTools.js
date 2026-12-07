@@ -63,6 +63,17 @@ const ASK_FOR_LOGIN_INPUT = z.object({
 const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe("What they should do, e.g. Sign in to example.com") });
 
 /**
+ * What a bot does when text it typed came back wrong: types it again into the same box, cleared first, never into a new
+ * composer or tab, and tells the person if that's still wrong (D-187).
+ * @param {string} instruction the step's instruction, naming the box
+ */
+function typeAgain(instruction) {
+  return `That box is still open, holding what boxNowHolds shows. Type into the same box again: use_web_page with the instruction ` +
+    `${JSON.stringify(instruction)}, the same text and replace true, which clears it first. Never open a new composer, post or tab to try ` +
+    "again. If it's still wrong after that, stop and tell the person what the box holds.";
+}
+
+/**
  * Web work on the chat's computer (D14): one screenshot per page it worked on (none of a page that answered an error),
  * signing in without secrets passing through the bot, and handing the screen to the person. A saved login is the home's
  * vault's (D8), in any chat; what the computer signs in to is the chat's, said in one line (`signedIn`).
@@ -267,8 +278,11 @@ export function buildWebTools({
       if (final && result.success) browser.finished = true;
       // What the box holds after typing is the page's, shown so the bot says only what's really in it.
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
+      // Text that came back wrong is fixed in the box that holds it, never by opening another composer or tab, as a bot
+      // did post after post on 1 Dec (D-187).
+      const again = text && box.boxNowHolds && !result.success ? { next: typeAgain(instruction) } : {};
       // What Stagehand says it did and the page's title are the page's words, marked as such like its text.
-      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...coveredBy(result), ...pictureTold(result) };
+      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...again, ...coveredBy(result), ...pictureTold(result) };
     } catch (error) {
       return (await asked(error)) ?? { error: failed("That didn't work", error) };
     }

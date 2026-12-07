@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { generateText } from "ai";
 import { createMeter, createMeteredFetch, currentWork } from "../../packages/account/src/server/meter.js";
 import { aiFetch } from "../../packages/account/src/server/providers/index.js";
+import { generateReply } from "../../packages/bots/src/server/botAgent.js";
 import { createChatModel } from "../../packages/bots/src/server/model.js";
 
 const ENV = { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "t", AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "d" };
@@ -35,6 +36,7 @@ function capture(reply = () => answer()) {
   return calls;
 }
 
+const ASKED = [{ id: "1", kind: "text", role: "user", authorUserId: "1", body: { text: "How's the garden?", authorName: "Pat" } }];
 const ask = (model) => generateText({ model, prompt: "Hello", maxRetries: 0 });
 
 /** A recorder that keeps each call as it was written down, and how it ended. */
@@ -68,14 +70,29 @@ test("each kind of work runs where the table says", async () => {
   ], "chats on Together, app making and background work on DeepInfra");
   assert.equal(calls[0].key, "Bearer t");
   assert.equal(calls[0].body.service_tier, undefined);
-  assert.equal(calls[0].body.reasoning_effort, undefined, "Together thinks unasked");
 
   assert.equal(calls[1].key, "Bearer d");
   assert.equal(calls[1].body.service_tier, undefined, "app making is on Standard");
-  assert.equal(calls[1].body.reasoning_effort, "high");
 
   assert.equal(calls[2].body.service_tier, "flex");
-  assert.equal(calls[2].body.reasoning_effort, "high", "Flex loses no thinking");
+});
+
+// D-58: DeepInfra reasons only when asked, and a bot's reply asks itself (JSKIT's REASONING.on), so the request
+// DeepInfra gets asks for it at Standard and at Flex; nothing adds it to a call that asked for none.
+test("a bot's reply asks DeepInfra to reason, at Standard and at Flex, and a call that asks nothing gets nothing added", async () => {
+  const calls = capture();
+  const meter = createMeter({ recorder: keptCalls() });
+  const model = createChatModel(ENV);
+  const reply = () => generateReply({ id: "7", name: "Memo" }, ASKED, {}, "", "", { languageModel: model });
+  await meter.track({ work: "build" }, reply);
+  await meter.track({ work: "background" }, reply);
+  await meter.track({ work: "build" }, () => ask(model));
+
+  assert.deepEqual(calls.map((call) => [call.body.service_tier, call.body.reasoning_effort]), [
+    [undefined, "high"],
+    ["flex", "high"],
+    [undefined, undefined]
+  ]);
 });
 
 test("work nested in background work stays background, and chats are the default", async () => {
@@ -198,8 +215,8 @@ test("a call is written down before it goes out, and recorded with who served it
   assert.equal(recorder.calls[0].call.provider, "deepinfra");
   assert.equal(recorder.calls[0].call.work, "background");
   assert.equal(recorder.calls[0].call.kind, "economy", "recorded as the kind of AI its work runs on");
-  const { reasoning_effort: _thinking, service_tier: _tier, ...asked } = sent[0].body;
-  assert.equal(recorder.calls[0].call.requestChars, JSON.stringify(asked).length, "the request's size, as Mercbot asked it before DeepInfra's additions, is kept for an estimate");
+  const { service_tier: _tier, ...asked } = sent[0].body;
+  assert.equal(recorder.calls[0].call.requestChars, JSON.stringify(asked).length, "the request's size, as Mercbot asked it before Flex was added, is kept for an estimate");
   assert.equal(recorder.calls[0].outcome.tier, "flex");
   assert.equal(recorder.calls[0].outcome.reportedCost, 0.00042);
   assert.equal(recorder.calls[0].outcome.state, "done");

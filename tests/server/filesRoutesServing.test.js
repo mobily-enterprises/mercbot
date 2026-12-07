@@ -63,6 +63,25 @@ test("a picture is shown in the page as its own type", async (context) => {
     [200, "image/png", "inline; filename*=UTF-8''Rome%20trip.png", "nosniff"]);
 });
 
+test("a PDF is only ever downloaded, as bytes, never shown on Mercbot's own address", async (context) => {
+  const { shared, call } = await homeFolder(context);
+  await fs.writeFile(path.join(shared, "contract.pdf"), "%PDF-1.7");
+  assert.deepEqual(sentAs(await call("GET", "/content", { query: { path: "/files/shared/contract.pdf" } })),
+    [200, "application/octet-stream", "attachment; filename*=UTF-8''contract.pdf", "nosniff"]);
+});
+
+test("every file is sent sandboxed, so one opened in a tab of its own runs nothing and has no origin", async (context) => {
+  const { shared, call } = await homeFolder(context);
+  await fs.writeFile(path.join(shared, "notes.txt"), "notes");
+  await fs.writeFile(path.join(shared, "photo.png"), "png");
+  await fs.writeFile(path.join(shared, "page.html"), "<p>page</p>");
+  const sandboxes = [];
+  for (const name of ["notes.txt", "photo.png", "page.html"]) {
+    sandboxes.push((await call("GET", "/content", { query: { path: `/files/shared/${name}` } })).headers["content-security-policy"]);
+  }
+  assert.deepEqual(sandboxes, ["sandbox", "sandbox", "sandbox"]);
+});
+
 test("a file asked for with download is downloaded, even one a page could show", async (context) => {
   const { shared, call } = await homeFolder(context);
   await fs.writeFile(path.join(shared, "photo.png"), "png");

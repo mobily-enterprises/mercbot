@@ -384,11 +384,17 @@ const switchedOff = (apps) =>
  * the one the bot named, by address or label, or else all of them, each with its id and title, and
  * `mine`: whether the person whose turn it is connected it (turnPerson). Every account is the home's (D-111).
  * `skip` lists apps this action is switched off for in the home's Connect apps.
- * `own` keeps only the accounts the person whose turn it is connected. `script`: an app's script acting for the person
- * (appConnected.js), to which no account is `mine`: a script's code is the home's, so it never reads a sign-in code or
- * link, even in the person's own mailbox (2026-12-06).
+ * `own` keeps only the accounts the person whose turn it is connected; `personal`, an app whose accounts act as the
+ * person who added them (plugin.json `personal`, D-288), does too, and tells the bot a person connects their own.
+ * `script`: an app's script acting for the person (appConnected.js), to which no account is `mine`: a script's code is
+ * the home's, so it never reads a sign-in code or link, even in the person's own mailbox (2026-12-06).
  */
-export async function connectedAccounts({ integrations, skip = [], call, own = false, script = false }, pluginIds, name, wanted = "") {
+export async function connectedAccounts(
+  { integrations, skip = [], call, own = false, personal = false, script = false },
+  pluginIds,
+  name,
+  wanted = ""
+) {
   const all = [].concat(pluginIds);
   const allowed = all.filter((id) => !skip.includes(id));
   const skipped = all.filter((id) => skip.includes(id));
@@ -397,7 +403,7 @@ export async function connectedAccounts({ integrations, skip = [], call, own = f
   // The connected accounts of these apps the call reaches, in id order, read once.
   const person = turnPerson(call);
   const connected = (await integrations.reachableAccounts(call, { status: "connected", pluginIds: all }))
-    .filter((account) => !own || account.userId === person);
+    .filter((account) => !(own || personal) || account.userId === person);
   /** In the apps' own order (Google first, then Microsoft), so "my calendar" picks the same one each time. */
   const accounts = connected.filter((account) => allowed.includes(account.pluginId))
     .sort((a, b) => allowed.indexOf(a.pluginId) - allowed.indexOf(b.pluginId));
@@ -407,6 +413,12 @@ export async function connectedAccounts({ integrations, skip = [], call, own = f
   const offAccounts = connected.filter((account) => skipped.includes(account.pluginId));
   if (!accounts.length) {
     if (offAccounts.length) throw switchedOff(offApps());
+    if (personal) {
+      throw new ConnectedAppError(
+        `This person's own ${name} isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's.`,
+        { person: `Your own ${name} isn't connected. Connect it in Connect apps, then try again.` }
+      );
+    }
     throw new ConnectedAppError(
       `${name} isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead.`,
       { person: `${name} isn't connected any more. Connect it again in Connect apps, then try again.` }

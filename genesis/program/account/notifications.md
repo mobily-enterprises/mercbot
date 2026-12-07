@@ -93,7 +93,8 @@ nothing to put it away, and only while Mercbot doesn't run as the installed app 
 `navigator.standalone`) and the browser hasn't just said it was installed. Its **Install Mercbot** and the account
 menu's **Install app** install the same way (`useAppInstall().install()`): the browser's kept offer shows its own sheet,
 once; without one, the guide for the device opens (Share → Add to Home Screen on an iPhone or iPad, else the browser's
-own menu from a normal tab), from the app's one guide.
+own menu from a normal tab, with Install and never Create shortcut, which makes a shortcut the browser opens, its own
+logo first: D-287), from the app's one guide.
 
 A message's append queues a notification (`push_queue`, one insert in the append's transaction, nothing read but the
 chat's people) for each person it concerns (`pushRecipients`): everyone but its author and those who muted the chat in

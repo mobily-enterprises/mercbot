@@ -29,7 +29,12 @@ content's hash in their names and are sent as immutable for a year, so a browser
 asks for them once; the page itself is sent fresh on every load. The build writes a Brotli and a gzip copy beside each
 built file worth it (text and WebAssembly of a kilobyte or more, each copy only where smaller; `vite.config.mjs` runs
 `server/lib/precompress.js` `precompressBuild`), and the server sends the copy a request accepts, else the file as it
-is, with the same type and cache headers and `Vary: accept-encoding`. A start that
+is, with the same type and cache headers and `Vary: accept-encoding`. Every 404 answers the same
+`{ message: "Not found.", error: "Not Found", statusCode: 404 }`, and an address Fastify's router refuses (one that
+isn't valid, a parameter too long) fixed words too (`server.js` `notFound`, `frameworkErrors`): neither echoes the
+request's method or path (D-284). The request log names no secret an address's query holds: a sign-in provider's
+`code` and `state`, a screen's `ticket`, JSKIT's `jskit_ticket` and `jskit_link`, an email change's or a password
+reset's `token`, the copy's `key` are logged by name alone (`server/lib/loggerOptions.js`, D-284). A start that
 finds no built page (none yet, or a build emptying `dist` at that moment) serves
 the API without pages. Missing or invalid database configuration stops startup
 or preparation with an error instead of guessing credentials. A start that fails says "Mercbot couldn't start: <why>"

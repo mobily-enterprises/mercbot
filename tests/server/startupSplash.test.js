@@ -80,3 +80,11 @@ test("the splash's words are at 400 and 600, the type scale's two weights, its n
   assert.deepEqual(weights.filter((weight) => !["400", "600"].includes(weight)), [], "no 500 (docs/ui-style.md, section 2)");
   assert.match(rule("#startup-shell .startup-name"), /font-size: 22px; font-weight: 600; line-height: 28px;/u);
 });
+
+// An installed Mercbot opens on the phone's launch screen (the manifest's icon on its background colour), then this
+// page: the cloud and the name are there from its first paint, where the launch screen leaves off, so nothing blank
+// shows between them. Only the bar and the status fade in.
+test("the cloud and the name show from the first paint; only the bar and the status fade in", () => {
+  const fades = [...style.matchAll(/([^{}]+)\{[^{}]*animation:[^;{}]*startup-fade-in[^{}]*\}/gu)].map(([, selectors]) => selectors.trim());
+  assert.deepEqual(fades, ["#startup-shell :is(.startup-progress, #startup-status)", "#startup-shell .startup-stalled"]);
+});

@@ -102,6 +102,8 @@ const MAILBOXES = new Set(["gmail", "outlook", "email"]);
  */
 export function sharedWith(plugin, homeName, address = "") {
   const what = address || "the account you connect";
+  // A person's own app (D-288) acts as the person who adds it.
+  if (plugin.personal) return `Only you, and your bots, ${address ? "use" : "will use"} ${what}: it acts as you.`;
   return `Everyone in ${homeName}, and their bots, can ${MAILBOXES.has(plugin.id) ? "read and send from" : "use"} ${what}.`;
 }
 
@@ -115,15 +117,21 @@ export function sharedWith(plugin, homeName, address = "") {
  */
 export function accountLine(account, plugin, { homeName }) {
   const canChange = Boolean(account.canChange);
+  // A person's own app (D-288): only they and their bots use its account, and only they enter its key; the home's owners
+  // and admins may still remove it.
+  const someoneElses = Boolean(plugin.personal) && !account.addedByYou;
+  const whose = account.addedBy || "the person who added it";
   return {
-    who: sharedWith(plugin, homeName, account.label || ""),
+    who: someoneElses ? `Only ${whose}, and their bots, use it: it acts as them.` : sharedWith(plugin, homeName, account.label || ""),
     addedBy: account.addedByYou ? "you" : account.addedBy || "",
     canChange,
     canRemove: canChange,
-    removeQuestion: `Remove it for everyone in ${homeName}? Their bots stop using it.`,
+    removeQuestion: plugin.personal
+      ? someoneElses ? `Remove ${whose}'s account? Their bots stop using it.` : "Remove it? Your bots stop using it."
+      : `Remove it for everyone in ${homeName}? Their bots stop using it.`,
     status: account.status === "connected" ? "Connected" : account.status === "more-access" ? "Needs more access" : plugin.credentials ? "Not connected" : "Needs sign-in",
     // Signing in again keeps to the address the line already has (D-110).
-    signIn: working(account) && account.status !== "more-access"
+    signIn: someoneElses || (working(account) && account.status !== "more-access")
       ? ""
       : plugin.credentials?.button || (account.status === "needs-auth" && account.label ? "Sign in again" : NEEDS[account.status] || "Sign in")
   };

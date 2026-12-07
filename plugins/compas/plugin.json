@@ -1,0 +1,54 @@
+{
+  "id": "compas",
+  "name": "CompAS",
+  "categories": [
+    "Productivity"
+  ],
+  "kind": "add",
+  "description": "Work in your own CompAS: your bots do there whatever you can, as you.",
+  "color": "#1B4F72",
+  "icon": "data",
+  "recommended": false,
+  "personal": true,
+  "connectors": [
+    "compas"
+  ],
+  "skills": [
+    {
+      "name": "compas-work",
+      "description": "Read and work in the person's own CompAS, as them, asking before changes"
+    }
+  ],
+  "info": {
+    "capabilities": "Everything you can do in CompAS, as you; changes asked first",
+    "developer": "CompAS",
+    "website": null,
+    "availability": "Each person enters their own CompAS key"
+  },
+  "mcp": {
+    "address": {
+      "label": "Your CompAS address",
+      "path": "/api/mcp",
+      "example": "https://compas.example.com"
+    },
+    "actAs": "email"
+  },
+  "credentials": {
+    "kind": "mcp-key",
+    "home": false,
+    "what": "CompAS key",
+    "button": "Enter your CompAS key",
+    "help": "CompAS gives the key for connecting other apps. Mercbot sends it only to the CompAS address you gave, keeps it sealed, and acts only as you: the CompAS account with the address you sign in to Mercbot with. Your bots then do in CompAS what you can do there, and ask you before changing anything.",
+    "fields": [
+      {
+        "id": "key",
+        "label": "CompAS key",
+        "secret": true,
+        "maxLength": 2000,
+        "hint": "One line, as CompAS gave it"
+      }
+    ]
+  },
+  "rank": 1085,
+  "servers": "workspace"
+}

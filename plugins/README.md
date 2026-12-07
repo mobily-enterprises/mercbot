@@ -33,6 +33,12 @@ with an `id`, a `label` and optionally `secret`, `prefix`, `suffix`, `hint`, `op
 shows the form in place of a sign-in, the kind checks the values with the app before they're saved, and its
 `skill.md` is the app's guidance for bots, as above.
 
+An app whose MCP server takes a key instead of a sign-in page adds both its `mcp` block and `credentials: { kind:
+"mcp-key", home: false, fields: [{ id: "key", secret: true, … }] }` (D-288): each person pastes the key, which is tried
+with the app before it's kept. `"actAs": "email"` in the `mcp` block names the person who added the account on every
+request (`Act-As-User`), for an app whose keys act for whoever is named (JSKIT's MCP endpoint). `"personal": true` makes
+each account its person's own: bots use it only as that person, and only they enter its key.
+
 Every integration that reaches a service of its own (`oauth`, `mcp` or `credentials`) declares that service's published
 limit for one account in a `limits` block (D-96, `packages/integrations/src/server/appRequests.js`): `requests` in
 `seconds`, the `source` that publishes it, and what it `says`. Every request to the app waits its turn in the account's

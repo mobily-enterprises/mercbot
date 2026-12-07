@@ -59,7 +59,9 @@ to account controls.
 Mercbot has no sign-in page and no signed-out front page (`genesis/program/authentication/accounts.md`): its key opens
 it and signs its one person in (D-81). A copy built on Mercbot that has people sign in replaces `/` with its own page.
 The shell itself is private. It shows one
-home at a time at `/w/<home>`; `/` opens the home used last (else the first),
+home at a time at `/w/<home>`; `/` opens the home used last (else the first). The home used last, the chats' unsent
+drafts and an app form's remembered values are kept in this browser, and signing out forgets them
+(`signOutForgets.js`, D-284);
 and a home the person doesn't belong to shows a not-yours card that offers their own homes ("Open one of your homes:";
 with invitations on, "Ask someone in it to invite you, or go back to a home you're in."). While the homes load, `/` and a home's address show
 the shell's loading look (the background and the sidebar's column, `MercbotShellLoading.vue`), never a blank page, as

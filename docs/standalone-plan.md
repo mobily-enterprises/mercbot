@@ -228,14 +228,15 @@ archive given to it). It was tried on a test host's loopback from `mercbot open`
 page to a bot's first reply, with the server started directly: the test hosts have no openbox or x11vnc and keep
 Ubuntu's namespace restriction, so `mercbot start` there stops at `local.sh`'s refusal, as it should. Left, in order:
 
-1. **Releases (change 1):** numbered releases, each an archive of one folder; `mercbot upgrade` then fetches the newest itself (today it takes the archive's path).
+1. **Releases (change 1):** numbered releases, each an archive of one folder; `mercbot upgrade` then fetches the newest itself (today it takes the archive's path). *Built 2026-12-07 (D-289), but for the fetching: semver from 0.2.0, a tag and its GitHub release, GitHub's tag archive as the archive.*
 2. **`install.sh`:** the steps above. It writes `mercbot.env` once (mode 600, the table above, the secrets
    generated), links `~/.local/bin/mercbot` to `current/scripts/mercbot`, and sources that script for its last steps
    (`mercbot_start`, then `mercbot_open`). Its root step: the packages, a database and user that owns it (so
    `mercbot restore` can replace its schema), lingering, D-51's sandbox user, and on Ubuntu question 2's AppArmor
    profile with root's copies of `unshare` and of `runsc` at `install-tools.sh`'s pinned release (checked against its
    digest) in `/usr/local/lib/mercbot`. Without the trusted `runsc`, `local.sh` refuses a computer that restricts
-   namespaces, naming this step.
+   namespaces, naming this step. *Built 2026-12-07 (D-289, `install.sh`), without D-51's sandbox user yet and with
+   PostgreSQL 16 from PostgreSQL's own archive where the system's is older (Debian 12); unproven on a real machine.*
 3. **Help (change 8):** `help/own-copy.md` around the installer, the key and the `mercbot` command.
 4. **The proof (change 9), which needs machines the test hosts don't have:** a disposable Ubuntu 24.04 desktop VM
    with its own kernel (a container shares the host's kernel, AppArmor and FUSE, so it proves nothing about a

@@ -10,7 +10,9 @@ On a phone, Mercbot's home page opens with **Install Mercbot** at its top until 
 2. Tap **Install Mercbot** at the top of the page, or open the account menu and choose **Install app**. Chrome shows its own install sheet; tap **Install**.
 3. Open Mercbot from its icon on your home screen.
 
-In a private or incognito tab, or a browser that doesn't offer it, **Install Mercbot** says how instead: open Mercbot in a normal tab, then open the browser's menu and choose **Install app** or **Add to Home screen**.
+In a private or incognito tab, or a browser that doesn't offer it, **Install Mercbot** says how instead: open Mercbot in a normal tab, then open the browser's menu and choose **Install app**, or **Add to Home screen** and then **Install**. Don't choose **Create shortcut**: a shortcut opens in Chrome, with Chrome's logo first, where the installed app opens straight to Mercbot.
+
+If Mercbot shows Chrome's logo before its own when you open it, it was added as a shortcut: touch and hold its icon, remove it, then install Mercbot as above.
 
 ## On an iPhone or iPad
 

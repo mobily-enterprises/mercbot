@@ -19,7 +19,9 @@ import { storedRegistrations } from "./connectorAppsRepository.js";
 // An app each person reaches at their own address (plugin.json "mcp": { "address" }, D-265: a Vibe64 workspace) is
 // signed in to at the account's address, each address being a sign-in server of its own with its own registration; it
 // may ask the person things on its own pages while an action runs (URL elicitation, "elicitation": "url"), and may tell
-// of events on a stream this copy holds open ("stream").
+// of events on a stream this copy holds open ("stream"). An app that signs in with a key instead (D-288,
+// mcpKeyCredentials.js) is sent the key alone, and, for a key that acts for whoever the caller names ("actAs"), the
+// person it acts as (Act-As-User), each request.
 
 const PROTOCOL_VERSION = "2025-06-18";
 // The protocol's version that has URL elicitation, for an app that asks people things on its own pages (D-265).
@@ -290,6 +292,15 @@ async function eachEvent(plugin, body, visit) {
   }
 }
 
+/** The connector_apps row of an app that signs in with a key (D-288): no registration, only its actions, once listed. */
+const keyedRow = (plugin, key, sealed) => ({
+  pluginId: key,
+  redirectUri: "none: signs in with a key",
+  server: { url: plugin.mcp.url, signsIn: "key" },
+  client: sealed({}),
+  updatedAt: new Date().toISOString()
+});
+
 /**
  * The general connector, on connector_apps.
  * @param {object} dependencies
@@ -511,17 +522,19 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * account uses it, the key alone: every request is sent directly, as every sign-in step is. An app that answers busy
    * (429, or 503 with a Retry-After) is an AppBusyError either way. A request waits `timeout` for its answer, from its
    * start or from the last link the app asked to show the person (`onLink`), who answers on the app's page meanwhile.
+   * `access.actAs` names the person a key acts as (D-288), and `state.actingAs` keeps who the app says it acted as.
    * @param {object} plugin
-   * @param {{ token: string, fetch?: typeof fetch }} access
+   * @param {{ token: string, fetch?: typeof fetch, actAs?: string }} access
    */
-  async function conversation(plugin, { token, fetch: given = fetchImpl }, work, { timeout = CALL_MS, onLink = declineLinks } = {}) {
+  async function conversation(plugin, { token, fetch: given = fetchImpl, actAs = "" }, work, { timeout = CALL_MS, onLink = declineLinks } = {}) {
     // Each answer read whole is capped, sent in the account's pace or directly.
     const [paced, direct] = [capped(given, plugin.name), reach(plugin)];
-    const state = { session: "", version: "", lastEvent: "" };
+    const state = { session: "", version: "", lastEvent: "", actingAs: "" };
     let nextId = 0;
 
     const headers = (extra) => ({
       authorization: `Bearer ${token}`,
+      ...(actAs ? { "act-as-user": actAs } : {}),
       "user-agent": "Mercbot",
       ...(state.session ? { "mcp-session-id": state.session } : {}),
       ...(state.version ? { "mcp-protocol-version": state.version } : {}),
@@ -599,6 +612,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
           });
         }
         state.session = response.headers.get("mcp-session-id") || state.session;
+        state.actingAs = String(response.headers.get("acting-as-user") || "").slice(0, 200) || state.actingAs;
         if (message.id === undefined) {
           await response.body?.cancel().catch(() => {});
           return null;
@@ -707,13 +721,13 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
     state.version = started?.protocolVersion || PROTOCOL_VERSION;
     await post({ method: "notifications/initialized" }, direct);
     try {
-      return await work(request, { listen });
+      return await work(request, { listen, state });
     } finally {
       if (state.session) {
         // Ending the session is a courtesy the app may not offer; nothing waits on it.
         fetchImpl(plugin.mcp.url, {
           method: "DELETE",
-          headers: { authorization: `Bearer ${token}`, "mcp-session-id": state.session, "mcp-protocol-version": state.version },
+          headers: { ...headers({}), "mcp-session-id": state.session, "mcp-protocol-version": state.version },
           redirect: "manual",
           signal: AbortSignal.timeout(5000)
         }).then((response) => response.body?.cancel(), () => {});
@@ -804,10 +818,14 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
    * Right after a sign-in: the app's actions, and who signed in, to label the account. An app names a
    * tool that says who the person is (plugin.json "mcp": { "whoami" }), whose answer's first email
    * address, or else its name, is the label; an app each person reaches at their own address is labelled with that
-   * address's host when it says nothing else (D-265).
+   * address's host when it says nothing else (D-265). `actingAs`: who an app whose key acts for whoever is named says it
+   * acted as (D-288).
+   * @param {object} plugin
+   * @param {string | { token: string, actAs?: string }} given the key, or the key and who it acts as
    */
-  async function signedIn(plugin, token) {
-    return conversation(plugin, { token }, async (request) => {
+  async function signedIn(plugin, given) {
+    const access = typeof given === "string" ? { token: given } : { token: given.token, actAs: given.actAs || "" };
+    return conversation(plugin, access, async (request, { state }) => {
       const listed = await listTools(request);
       let label = null;
       if (plugin.mcp.whoami && listed.some((tool) => tool.name === plugin.mcp.whoami)) {
@@ -815,18 +833,23 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
         label = firstEmail(text);
       }
       if (!label && plugin.mcp.address) label = new URL(plugin.mcp.url).host;
-      return { tools: listed, label: label ? label.slice(0, 200) : null };
+      return { tools: listed, label: label ? label.slice(0, 200) : null, actingAs: state.actingAs };
     }, { timeout: DISCOVERY_MS });
   }
 
-  /** The app's actions as the switches on its page show them, stored when they change. */
-  async function storeTools(plugin, listed, options) {
+  /**
+   * The app's actions as the switches on its page show them, stored when they change. An app that signs in with a key
+   * (D-288) has no registration to keep them with: `create` makes its row, naming no sign-in, the first time.
+   */
+  async function storeTools(plugin, listed, options, { create = false } = {}) {
     const shown = listed.map((tool) => ({
       id: tool.name,
       name: tool.title || tool.name,
       reads: tool.annotations?.readOnlyHint === true
     }));
-    const row = await storedRow(registrationKey(plugin), options);
+    const key = registrationKey(plugin);
+    if (create) await connectorApps.createMany([keyedRow(plugin, key, sealed)], { ...passedOn(options), onConflict: { keys: ["pluginId"], action: "ignore" } });
+    const row = await storedRow(key, options);
     if (!row || JSON.stringify(row.tools || []) === JSON.stringify(shown)) return;
     await connectorApps.patch(String(row.id), { tools: shown, updatedAt: new Date().toISOString() }, { ...passedOn(options), returning: "none", missing: "skip" });
   }

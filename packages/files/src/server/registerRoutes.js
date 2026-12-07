@@ -7,9 +7,10 @@ import { chatArchived, placeNotFound } from "./fileTransfer.js";
 import { UPLOAD_LIMIT, tooBig, uploadIncomplete, uploadStopped, writeUpload } from "./uploadedFile.js";
 import { READS_AS_SHEET, sheetPreview } from "./sheetPreview.js";
 
-// Types a page may show inline. Anything else (HTML and SVG included) is only ever downloaded.
+// Types a page may show inline. Anything else (HTML, SVG and PDF included) is only ever downloaded: a browser's PDF
+// viewer would run on Mercbot's own address, and won't run sandboxed, so the viewer shows a PDF as pictures of its pages
+// (/preview) instead (D-284).
 const INLINE = Object.freeze({
-  pdf: "application/pdf",
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -117,6 +118,8 @@ export function registerRoutes(http, { files, records, uploads }) {
       .header("content-type", type)
       .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encoded}`)
       .header("x-content-type-options", "nosniff")
+      // Opened in a tab of its own, a file runs nothing and has no origin of its own (D-284).
+      .header("content-security-policy", "sandbox")
       .header("cache-control", "private, no-cache");
   }
 

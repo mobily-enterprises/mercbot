@@ -74,9 +74,19 @@ What these waited for has happened, so nothing stops them now.
   opened with its key (D-81, 2026-11-12).
   - [x] Phase 1 (2026-11-12): `scripts/hosting/local.sh`, no start without the host's checks, one data folder,
     loopback http in production, the single-user copy and the `mercbot` command.
-  - [ ] Phase 2 (`docs/standalone-plan.md`, Phase 2): numbered releases, `install.sh` with its root step, the help
-    around it, and the proof on a fresh Ubuntu 24.04 VM and Windows 11 with WSL2, which needs a disposable VM the
-    test hosts don't have yet.
+  - [ ] Phase 2 (`docs/standalone-plan.md`, Phase 2):
+    - [x] Numbered releases (D-289): semver from 0.2.0, a release is a tag `vX.Y.Z` and its GitHub release, cut as
+      `docs/deployment.md` "Releases" says. `package.json` is 0.2.0; the tag `v0.2.0` and its GitHub release are
+      the owner's to make.
+    - [x] `install.sh` with its root step, non-interactive, idempotent, `--dry-run`, and the help around it
+      (`help/own-copy.md` "Installing"), tested on stand-ins (`tests/server/installScript.test.js`).
+    - [ ] D-51's sandbox user in the installer (its permissions follow each release's folders, so upgrades need it
+      again), and `mercbot upgrade` fetching the newest release itself.
+    - [ ] The proof on a fresh Ubuntu 24.04 desktop VM and on Windows 11 with WSL2 (needs a disposable VM the test
+      hosts don't have): the one command to a bot's first reply that used its computer, timed; an upgrade; a backup
+      restored on a second fresh VM; `mercbot new-key`. Still unproven there: the AppArmor profile, PostgreSQL from
+      PostgreSQL's archive on Debian 12, WSL2's systemd step and lingering, and the memory and disk notes' numbers.
+      No container runtime or shellcheck on the test hosts either: `bash -n` and the stand-in tests only.
 - [x] **The general connector** (D-33, D-34; `docs/apps.md`): built 2026-11-11 with Calendly, Notion and
   Todoist, the first apps in tier-1 order that let Mercbot register itself. 10 apps connect now; 460
   show "Coming soon"; every app still has the "b" badge.

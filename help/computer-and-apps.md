@@ -243,6 +243,10 @@ Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Micro
 
 A secret Vibe64 needs, such as a client secret, never goes through Mercbot or its AI: the chat shows a button such as **Open Vibe64** with "Vibe64 needs your Google client secret", and you type the value on Vibe64's own page. Confirmations, such as saving a session, work the same way. Never paste a secret into a chat; your bot will send you to Vibe64's page instead. Removing the account in Connect apps withdraws Mercbot's access in your workspace too.
 
+### Your own CompAS
+
+**CompAS** is each person's own: your bots work in it as you, doing whatever you can do there, and nobody else's bots use your CompAS. In Connect apps, open **CompAS**, select **Add to this home**, give your CompAS address in the **Add account** step, then select **Enter your CompAS key** and paste the key CompAS gives you for connecting other apps. Mercbot tries the key with CompAS before keeping it: a wrong key is refused in the form and nothing is saved. CompAS knows you by the email address you sign in to Mercbot with. Your bots read at once and ask before changing anything. If CompAS later turns the key down, the account shows **Not connected**: enter a new key. Only you can enter or change your key; an owner or admin of the home can still remove the account.
+
 ### Calendar feeds
 
 **Calendar feed** reads a calendar someone publishes, from its iCal (ICS) link: a school's term dates, a club's fixtures, a team's rota, or a read-only copy of your own. In Connect apps, open **Calendar feed**, add an account and paste the link (it starts with https:// or webcal://). Mercbot reads it every 15 minutes and never changes it: your bots can read its events and find free time around them, and an app's Calendars links it into the home's events, where its events can't be changed. A calendar bigger than 8 MB can't be connected: link one of its calendars rather than all of them. A private link is like a password: anyone who has it can read that calendar.
@@ -263,6 +267,8 @@ Every account connected in a home is the home's. Everyone in the home, and every
 To keep an account to yourself, connect it in a home only you are in, such as the one Mercbot made for you.
 
 Sedna works in any chat, always as the asking person's own Sedna user: its API credentials could read the whole organisation, so a bot reads only your own Sedna teams.
+
+CompAS is the exception to sharing: each person connects their own, and a bot uses it only for the person who connected it. Its line says **Only you, and your bots, use** it.
 
 ### More than one account
 

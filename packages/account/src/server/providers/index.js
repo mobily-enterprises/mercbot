@@ -25,7 +25,7 @@ function kind(id, name, layers) {
 }
 
 // Mercbot's three kinds of AI (D-72), each with one type for now. A provider's layer is one module in this folder: its
-// address, model, billing page, and whatever its API needs (DeepInfra's thinking and Flex, a balance where
+// address, model, billing page, and whatever its API needs (DeepInfra's Flex, a balance where
 // its API reports one, Gemini's pictures and photo reading). Mercbot starts without any of them: a kind that isn't set
 // up is off, and says so where it's used. Bots start no work without the premium and the economy AI (botsAiOff), and
 // pictures and the Vault's photo reader say they aren't set up without images.
@@ -85,7 +85,7 @@ const STAND_IN_KEY = "stand-in";
 
 /**
  * A provider's layer with the stand-in answering in its place, at `baseURL`: its model and needs (such as
- * DeepInfra's thinking and Flex) stay, so the work runs as it would there, but it has no balance or billing page.
+ * DeepInfra's Flex) stay, so the work runs as it would there, but it has no balance or billing page.
  * @param {object} layer
  * @param {string} baseURL
  */
@@ -217,7 +217,7 @@ export function kindOfProvider(id) {
 
 /**
  * The fetch every request for this kind of work goes through: recorded as its kind of AI (meter.js, through its
- * recorder), once, as it answered, with the provider's own needs added (DeepInfra's thinking and Flex, whose attempt
+ * recorder), once, as it answered, with the provider's own needs added (DeepInfra's Flex, whose attempt
  * that didn't answer isn't recorded), and its failures handed to the
  * meter's recordError. A kind that isn't set up, its type or its key missing, fails at once, naming the settings
  * (aiSettingsNeeded), and nothing is sent. On a stand-in (aiKind's `standIn`), it sends only to the stand-in's address

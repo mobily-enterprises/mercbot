@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, watch } from "vue";
+// The drafts are keyed by chat (D-112), and forgotten at sign-out (D-284).
+import { DRAFTS_KEY, forgetWithSignOut } from "./signOutForgets.js";
 
-// Keyed by chat (D-112).
-const DRAFTS_KEY = "mercbot.chatDrafts";
 /** Typing in the message box saves the drafts once it pauses this long, not with every key (Speed pass). */
 const SAVE_PAUSE_MS = 400;
 
@@ -70,10 +70,18 @@ export function useDrafts({ currentChatId, listed = null }) {
   // Every change replaces the drafts' object, and is kept on the device once typing pauses (SAVE_PAUSE_MS), or at once as
   // the page goes away or is hidden, or the shell closes: never a key's worth lost.
   let saving = null;
+  // Signing out forgets them here too, and this shell saves none back as it closes (D-284).
+  let forgotten = false;
+  onScopeDispose(forgetWithSignOut(() => {
+    forgotten = true;
+    clearTimeout(saving);
+    saving = null;
+    drafts.value = {};
+  }));
   const save = () => {
     clearTimeout(saving);
     saving = null;
-    writeDrafts(drafts.value);
+    if (!forgotten) writeDrafts(drafts.value);
   };
   const saveNow = () => {
     if (saving) save();
@@ -82,6 +90,7 @@ export function useDrafts({ currentChatId, listed = null }) {
     if (document.visibilityState === "hidden") saveNow();
   };
   watch(drafts, () => {
+    if (forgotten) return;
     clearTimeout(saving);
     saving = setTimeout(save, SAVE_PAUSE_MS);
   });

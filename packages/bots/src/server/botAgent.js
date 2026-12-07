@@ -767,7 +767,7 @@ export async function generateReply(
     },
     clean: stripNotes,
     // The Builder thinks as every bot does (D-191, amended by D-274): DeepSeek's template renders the effort before the
-    // instructions, and DeepInfra, where it builds, is asked "high" for every call (deepinfra.js) whatever was asked.
+    // instructions, and DeepInfra, where it builds, reasons only because this asks it to (REASONING.on, D-58).
     reasoning,
     ...modelSettings
   });

@@ -13,6 +13,7 @@ import { createGithubApp, githubAppSettings, signedInThroughApp } from "./github
 import { credentialKind, credentialValues, credentialsMissing, credentialsOnly, mustEnterHomeCredentials, takeTry } from "./credentials.js";
 import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, publicUrl } from "./oauth.js";
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
+import { createMcpKeyCredentials } from "./mcpKeyCredentials.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
@@ -115,6 +116,18 @@ function missingScopes(tokens, scopes) {
 }
 
 /**
+ * A person's own account (plugin.json `personal`, D-288) acts as the person who added it, so only they enter its key:
+ * anyone else (`person`, the call's), the home's owners and admins included, 403.
+ */
+function mustBeTheirOwn(plugin, account, person) {
+  if (!plugin.personal || account.userId === String(person ?? "")) return;
+  throw new ConnectionError(403, `Only the person who added this ${plugin.name} account enters its key: it acts as them.`, {
+    code: "integrations_personal_account_forbidden",
+    params: { app: plugin.name }
+  });
+}
+
+/**
  * The app a connector sign-in is for, at its account's own address (D-265); null once the account is gone.
  * @param {{ accounts: import("./types.js").Accounts, pluginOf: (pluginId: string) => object | null }} parts
  */
@@ -178,7 +191,7 @@ export function createConnections({
   recordActivity,
   fetch: fetchImpl = publicFetch(),
   bridgedSignIns,
-  credentialKinds,
+  credentialKinds: givenKinds = {},
   homePeople,
   emailOf,
   memberWithEmail,
@@ -196,6 +209,8 @@ export function createConnections({
   /** The sign-in in progress with this state, or null. */
   const signInRow = async (state, options) => (state ? oauthStates.get(String(state), {}, { ...passedOn(options), missing: "skip" }) : null);
   const connector = createConnector({ connectorApps: resources.connectorApps, env, sealed, opened, fetch: fetchImpl, catalogue });
+  // An app on the general connector that signs in with a key (D-288) is one more kind of credentials, on the connector.
+  const credentialKinds = { ...givenKinds, "mcp-key": createMcpKeyCredentials({ connector }) };
   // Every request to a connected account's app waits its turn in the account's Request pace (D-96).
   const requests = createAppRequests({ turns: resources.pluginAccountTurns, systemContext });
   const connectorAccounts = createConnectorAccounts({
@@ -413,11 +428,16 @@ export function createConnections({
     const plugin = pluginOf(account.pluginId);
     const kind = credentialKind(plugin, credentialKinds);
     mustEnterHomeCredentials(plugin, options);
+    mustBeTheirOwn(plugin, account, accounts.personOf(options));
     const values = kind.normalize(credentialValues(plugin, body));
     if (kind.signsIn) await takeTry({ accounts, tests: resources.credentialTests, systemContext }, account, "save", options);
     const minted = await kind.mint(values);
     const access = { token: minted.access, fetch: accountFetch(account, plugin) };
-    const checked = await kind.check({ values, access, people: await homePeople(options) });
+    // An app on the general connector (D-288) is tried at the account's own address, as the person who added it.
+    const connectorPart = plugin.mcp
+      ? { plugin: atAddress(plugin, account.address), email: plugin.mcp.actAs === "email" ? await emailOf(account.userId, options) : "", options }
+      : {};
+    const checked = await kind.check({ values, access, people: await homePeople(options), ...connectorPart });
     await accounts.connectedHere(account, {
       tokens: sealed({ values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt }),
       label: labelOf(checked),

@@ -165,7 +165,9 @@ links on the site's own pages instead of guessing addresses.", and any other err
 answered, with the page's text, as it may be a wall (a sign-in, a check that the visitor is a person). `use_web_page` types a password only when the person the turn works for gave it in this chat ("Only type a password
 the person gave you in this chat. …" otherwise): one message of theirs holding it is found by one database lookup
 however far back it is (`records/turnRepository.js` `TURN_MESSAGE_SEARCH.textHas`), so one given 60 messages back is
-still theirs. Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
+still theirs. Text it types (D-187) is answered with what the box then holds (`boxNowHolds`); when that's wrong, the
+answer's `next` tells it to type again into the same box with `replace` true, never in a new composer, post or tab, and
+to tell the person if it's still wrong, as `computer-and-browser.md` says too. Sign-ins, in order: a login the person gave for the task, `sign_in_with_saved_login`
 (a login from the home's Vault, D8, filled by the computer and never shown to the model; `vaultLogins.js` matches a
 saved login to the page only on the same host or the same registered domain, by the Public Suffix List through `tldts`
 with private suffixes, so a bare suffix such as com or github.io never matches every login under it; a page with no

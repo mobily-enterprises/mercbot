@@ -7,6 +7,7 @@ import { configurePhoneShortcuts } from "/src/components/mercbot/phoneShortcuts.
 import { configurePhoneWidget } from "/src/components/mercbot/phoneWidget.js";
 import { configurePhoneActivities } from "/src/components/mercbot/phoneActivities.js";
 import { configurePushClient } from "/src/components/mercbot/appInstall.js";
+import { configureSignOutForgets } from "/src/components/mercbot/signOutForgets.js";
 
 // Every page starts this provider, so it imports only what every page shows: the shell's menu links. The account
 // settings sections (Profile and Preferences) show only on the account pages, so each loads with the page that shows it,
@@ -27,6 +28,8 @@ const MainClientProvider = defineProvider({
   },
   setup({ components, mobile, push }) {
     configurePushClient(push);
+    // Signing out forgets the person on this device: their drafts, the home used last, an app form's remembered values.
+    configureSignOutForgets();
     configurePhoneShortcuts(mobile?.appShortcuts);
     configurePhoneWidget(mobile?.sharedStore);
     configurePhoneActivities(mobile?.liveActivities);

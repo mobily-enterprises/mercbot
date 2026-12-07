@@ -1035,6 +1035,10 @@ stays the default. *Since D-72 DeepInfra is the economy kind of AI, with its own
   and $0.006 cached per million tokens. Responses also report `usage.estimated_cost`, the real charge, lower during a promotion.
 - **Thinking must be asked for:** by default it returned no reasoning, so every call sends `reasoning_effort: high`,
   unless the call turned thinking off. Without this, switching would silently lose all reasoning.
+  *Changed 2026-12-07: the call asks itself. JSKIT's `REASONING.on` sends `reasoning_effort: high` in the OpenAI style
+  (since 2026-11-30), and every call that reasons asks with it (a reply's loop steps, the prompt-cache warm-up, the
+  script writer), so DeepInfra's layer no longer adds it to every call; a call that asks nothing gets nothing added.
+  `tests/server/modelRouting.test.js` proves it.*
 
 ## D-59 — The model runs where each kind of work suits it (2026-11-06)
 
@@ -7651,6 +7655,11 @@ away as the bot went on working.
   the box then holds (`boxNowHolds`, the page's words), and a field that isn't there or isn't a box gets nothing typed
   and says so. A text typed into a password box is a password: only one the person gave in the chat. An approved final
   step types its text the same way (`botActions.js`).
+  *Added 2026-12-07: on 1 Dec a bot posting to a social site opened composer after composer, each time its typing came
+  back wrong. Now text that comes back wrong (`success` false with `boxNowHolds`) is answered with `next`: type again
+  into the same box, with the same instruction and text and `replace` true; never open a new composer, post or tab to
+  try again; if it's still wrong, tell the person what the box holds. The bot's browser guidance
+  (`skills/computer-and-browser.md`) says the same. Proved by `tests/server/typedTextTool.test.js`.*
 - **One live screen of each bot's computer in a chat** (`liveScreens.js` `liveHandovers`, `MercbotWorkingScreen.vue`):
   while a bot works and its computer is awake, its screen is live under the working line, moving down with the chat;
   otherwise its newest open "Your turn" card shows it. An open card that isn't the live one folds to its row ("Your
@@ -11424,3 +11433,147 @@ guidance so that mercbot never makes such an horror."
   `tests/e2e/app-first-screen.spec.ts` (at 390 and 1280 px: the select one outlined line with its ▾, the question and
   its four answers in the first screen, ticking topics narrowing them, the paws measured in the browser within 1.15:1).
   No ready-made template breaks the rules (Shopping list's shop chips are 4 in its sample).
+
+## D-284 — What a request leaves behind: no secrets in the log, a 404 that echoes nothing, no PDF on Mercbot's own address, nothing of the person on the device after sign-out (2026-12-07)
+
+Four rules a security review asked for, settled together:
+
+- **The request log names no secret in an address.** A sign-in provider's `code` and `state` on the way back (the
+  sign-in page's `/auth/login`, Connect apps' `/api/connections/callback`), a computer screen's `ticket`
+  (`/api/computer-vnc`), a stream's `jskit_ticket`, a signed link's `jskit_link`, the `token` of an email change or a
+  password reset, and the copy's `key` (D-81) are logged by name alone (`code=…`), in any address
+  (`server/lib/loggerOptions.js`, one serializer for every request, since JSKIT leaves the logger to the app). Every
+  other part of the address is logged as it was. A screen's WebSocket upgrade never reaches the request log at all.
+- **A 404 names nothing of the request.** Every route not found, for an API path, another method, a missing built file
+  or a computers server's refused path, answers the same `{ message: "Not found.", error: "Not Found", statusCode: 404 }`
+  (`server.js` `notFound`): echoing `Route GET:/path not found` reflected what was asked, and told a prober which
+  method and path the server had seen. Page paths still get the page, whose router says the page isn't there. Fastify's
+  own refusals before any route is chosen (an address that isn't a valid one, a parameter too long) echoed the path
+  too; they answer fixed words as well (`server.js` `frameworkErrors`).
+- **A PDF is never shown on Mercbot's own address.** A browser's PDF viewer runs on the origin that served the file,
+  and Chrome's won't render inside a sandboxed document, so a PDF is no longer one of the kinds the files route shows
+  inline: it is downloaded, as bytes (`application/octet-stream`, `attachment`). The viewer already shows a PDF as
+  pictures of its pages (`/preview`), which every browser shows, phones included, so nothing that previewed stops
+  previewing. Every answer of the file route also carries `Content-Security-Policy: sandbox` and `nosniff`: a picture,
+  a sound or text opened in a tab of its own runs nothing and has no origin of its own.
+- **Signing out forgets the person on this device.** The chats' unsent drafts, the home used last and the values an
+  app's form remembers for its next record are kept in this browser's storage, unkeyed by person; JSKIT's sign-out
+  runs a step that removes them (`src/components/mercbot/signOutForgets.js`), and an open shell stops saving its
+  drafts, so the next person on the device opens Mercbot with none of them.
+
+Tests: `tests/server/requestLog.test.js`, `tests/server/pageFallback.test.js`, `tests/server/filesRoutesServing.test.js`,
+`tests/client/signOutForgets.vitest.js`.
+
+## D-285 — OpenBao can keep the homes' Vault keys, when its settings are given (2026-12-07)
+*Builds on D-264.*
+
+A copy whose runner keeps keys apart from the servers can now have every home's Vault key locked by OpenBao's transit
+engine, without writing a keeper of its own:
+
+- **Optional, by settings.** Given all five of `MERCBOT_OPENBAO_URL`, `MERCBOT_OPENBAO_ROLE_ID`,
+  `MERCBOT_OPENBAO_SECRET_ID`, `MERCBOT_OPENBAO_TRANSIT_MOUNT` and `MERCBOT_OPENBAO_TRANSIT_KEY`, the account uses
+  OpenBao's keeper (`packages/account/src/server/openBaoKeeper.js`); with none, Mercbot's own keeper under
+  `MERCBOT_VAULT_KEY` keeps them, as before, so a copy on one machine needs nothing more. Some but not all, or a mount
+  that isn't a path, stops the server naming what's missing. A copy's own `mercbot.vault-keeper` still comes first.
+- **Switching** is D-264's moving: the upkeep moves every key the built-in keeper locked to OpenBao, and keys not yet
+  moved keep opening under `MERCBOT_VAULT_KEY`, which stays set (other secrets use it). Going back is not automatic:
+  keys OpenBao locked open only with OpenBao.
+- **How it talks to OpenBao:** AppRole sign-in, renewed two thirds into its lease, again after a refusal at most once a
+  minute; the home's id as the derivation context of a `derived=true` transit key; only the address given, never a
+  redirect; plain http only on this machine or outside staging and production; answers read up to 64 KB; no id,
+  token, key or value in any message. Settings it can't use safely start the server with a keeper that refuses every
+  home key, logged once. Rotation is D-264's `currentPrefix`/`relock` (OpenBao's `rewrap`).
+- **Tests:** `tests/server/keyKeeper.integration.test.js` against the stand-in `tests/support/fakeOpenBao.mjs`, and
+  `tests/server/keyKeeperOpenBao.integration.test.js` on a real OpenBao in dev mode where `bao` is installed (or a store
+  given as `MERCBOT_TEST_OPENBAO_STORE`), skipped elsewhere naming why. No test copy takes OpenBao's settings from its
+  environment (`tests/support/testEnv.mjs`).
+
+## D-286 — The messages around one message, a bounded window, for a system reader (2026-12-07)
+
+A caller that is shown one message of a chat sometimes needs the few messages around it to understand it, without
+reading the chat's whole history or holding the chat's people's rights. `records.messages.messagesAround(chatId,
+messageId, { before, after }, options)` answers `{ before, message, after }`: up to `before` messages just before the
+message and up to `after` just after it, each oldest first, with the message itself, or null when the message isn't in
+that chat. Each side is a whole number from 0 to a page (100), else a RangeError; the reads are the message and two
+ranges of the chat's index, each at most a page, however long the chat. It reads through the call's options as every
+records read does (rowPolicies.js), so a member reads it only in a chat they can read, and a feature's system context
+in any home. It names no reason for reading: what the caller shows, and to whom, is the caller's.
+
+Tests: `tests/server/messagesAround.integration.test.js`.
+
+## D-287 — An installed Mercbot opens straight to its logo: installed with Install, its splash there from the first paint (2026-12-07)
+
+Amends D-133. The owner, about Mercbot installed on a phone: it "still shows chrome for a second or so, before my actual
+logo". Chrome on Android installs a site as an app of its own (a WebAPK) when it meets Chrome's install criteria, which
+Mercbot's manifest and service worker do (a name, an id, `start_url` and `scope` of the whole site, `standalone`, PNG
+icons of 192 and 512 for any use and a maskable 512, no store app preferred, a worker with a fetch handler, over
+HTTPS); such an app opens on a launch screen of its own icon on the manifest's background colour. A home-screen
+shortcut (Add to Home screen → Create shortcut, or one added before the site was installable) is Chrome's: Android
+shows Chrome's logo while Chrome starts, then the page. So the guide for a browser without its own install sheet says to
+choose Install app, or Add to Home screen then Install, never Create shortcut, and what to do about an icon that shows
+the browser's logo first (remove it and install again); help/install.md says the same. The page's splash no longer
+fades its cloud and name in: they are there from its first paint, where the launch screen leaves off, so nothing blank
+shows between them; only the bar and the status fade in.
+
+Tests: `tests/server/appManifest.test.js` (the install criteria and the launch screen's colours, the splash's),
+`tests/server/startupSplash.test.js`, `tests/client/installedApp.vitest.js`.
+
+## D-288 — An app on the general connector may sign in with a key, and be each person's own: CompAS (the owner, 2026-12-07)
+
+The owner, of CompAS's MCP server (24 Nov): "(1) Personal (2) Yes (3) EVERYTHING": each person connects their own
+CompAS, their bots use it, and the bots can do there whatever that person can. This amends D-111 (every account is
+its home's) for such apps, and adds a second way of signing in to D-34's general connector.
+- **A key instead of a sign-in page.** An app whose MCP server takes a key (`Authorization: Bearer`) rather than
+  OAuth declares both its `mcp` block and `credentials: { kind: "mcp-key" }` with one secret field, the key
+  (`packages/integrations/src/server/mcpKeyCredentials.js`). Connect apps shows the credentials form; the key is tried
+  with the app (initialize and its actions listed) before anything is kept, then sealed in `plugin_accounts.tokens`,
+  never renewed and never sent anywhere but the app's connection point. The app turning it down later signs the account
+  out ("it turned down the key. Enter a new key in Connect apps."), and removing the account withdraws nothing at the app
+  (a key is the app's to revoke). Its actions are kept for the switches on its page in a `connector_apps` row that names
+  no registration. A pasted "Bearer " prefix is taken off; a key with spaces is refused before the app is asked.
+- **Acting as the person, never anyone else.** An app whose keys act for whoever the caller names (JSKIT's MCP
+  endpoint, `assistantMcp`: a service key with `Act-As-User`) declares `"actAs": "email"`: every request names the
+  person who added the account, by their sign-in address the first time (JSKIT confirms it before it is theirs), then by
+  the id the app answered it acted as (`Acting-As-User`), kept with the key. Who it acts as is never typed.
+- **Each person's own (`"personal": true`).** Its accounts act as the person who added them, so a bot uses one only on
+  that person's own turns (`connectedAccounts` `personal`): another person's account is never offered or used, and a
+  person without one is told to connect their own. Only the person who added it enters or changes its key (403
+  `integrations_personal_account_forbidden`, the home's owners and admins included), though owners and admins may still
+  remove it. Connect apps says "Only you, and your bots, use … : it acts as you." (someone else's: "Only Lee, and their
+  bots, use it: it acts as them.").
+- **Everything, asking before changes.** The bots get every action the app lists, as for any connector app; reading runs
+  at once and a change asks first unless the person asked for exactly that (D-34), and the home's owners and admins may
+  still switch actions off.
+- **CompAS** (`plugins/compas`): reached at the address each person gives (`mcp.address`, path `/api/mcp`, JSKIT's MCP
+  path), with a key and `actAs: "email"`, paced at the unknown limit as a server a person names is (`servers:
+  "workspace"`). Its address, how its people get a key, and whether its MCP endpoint is JSKIT's were inferred, not
+  confirmed: a copy whose people all use one CompAS sets `connectorAddresses: { compas: { fromName, example } }`.
+
+Proved by `tests/server/connectorKeys.integration.test.js` (against `tests/support/fakeKeyMcp.mjs`, a stand-in like
+JSKIT's endpoint), `tests/server/connectorTools.test.js` (a person's own app used only as the person whose turn it is)
+and `tests/client/appsCatalogue.vitest.js` (a person's own account's line).
+
+## D-289 — Numbered releases, and one installer for a person's own copy (2026-12-07)
+*Builds on D-81 and docs/standalone-plan.md (phase 2, change 1 and the installer).*
+
+- **Versions** are semver, `MAJOR.MINOR.PATCH` (a pre-release after a dash, `1.0.0-beta.1`), starting at **0.2.0**
+  (0.1.0 was every copy before releases). While the major is 0, a minor release may change what a person sees; a
+  patch release only fixes.
+- **A release is a tag** `vX.Y.Z` on main whose `package.json` says `X.Y.Z`, with a GitHub release made from it.
+  Its archive is GitHub's own source archive of the tag (`archive/refs/tags/vX.Y.Z.tar.gz`, one folder at its top), so
+  nothing is built or uploaded by hand. The newest release is GitHub's `releases/latest`. How one is cut is in
+  `docs/deployment.md`, "Releases".
+- **`install.sh`** at the repository's top installs a release (the newest unless `--version` or `--archive` names one)
+  on Ubuntu 24.04 or later or Debian 12 or later, on x86_64, WSL2's Ubuntu included, run as the person:
+  `curl -fsSL https://raw.githubusercontent.com/mobily-enterprises/mercbot/main/install.sh | bash`. It asks nothing
+  (the AI keys come from the environment, or are added to the settings later), and runs again safely: the settings'
+  secrets stay, an installed release stays, a newer one goes in through `mercbot upgrade` (with its backup), an older
+  one is refused. Its root step, with sudo: the packages, PostgreSQL 16 or later (PostgreSQL's own archive where the
+  system's is older), the database and its user (the password on psql's input), lingering, systemd on WSL2 (then it
+  stops and says to run `wsl --shutdown` and itself again), and where AppArmor restricts user namespaces root's own
+  `unshare` and `runsc` (gVisor at the release's pin, checked against its digest) in `/usr/local/lib/mercbot` under a
+  profile for those two alone. `--dry-run` says every step and changes nothing; `--no-root-step` skips it, saying what
+  it would do.
+- **Not yet:** D-51's powerless sandbox user (its permissions follow a release's folders, which change with each
+  upgrade), `mercbot upgrade` fetching the newest release itself, and the proof on a fresh Ubuntu 24.04 desktop and on
+  Windows 11 with WSL2 (docs/next.md). Tested: `tests/server/installScript.test.js`, on stand-ins for the system's tools.

@@ -8,7 +8,7 @@ import { staticImports } from "./staticImports.js";
 const STARTS = ["src/main.js", "packages/main/src/client/index.js", "src/placement.js", "src/placementTopology.js", "src/error.js"];
 
 describe("every page's first load", () => {
-  it("brings only the 31 modules of Mercbot's own that every page needs, none a single screen's", () => {
+  it("brings only the 32 modules of Mercbot's own that every page needs, none a single screen's", () => {
     expect(staticImports(STARTS)).toEqual([
       "config/extensions.js",
       "config/public.js",
@@ -32,6 +32,8 @@ describe("every page's first load", () => {
       "src/components/mercbot/phoneActivities.js",
       "src/components/mercbot/phoneShortcuts.js",
       "src/components/mercbot/phoneWidget.js",
+      // Signing out forgets the person on this device, from whichever page they sign out (D-284).
+      "src/components/mercbot/signOutForgets.js",
       "src/components/mercbot/useReturnFocus.js",
       "src/error.js",
       "src/main.js",

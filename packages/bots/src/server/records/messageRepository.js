@@ -324,6 +324,33 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     return rowsOf(await messages.queryAll({ filters, sort: ["id"] }, passedOn(options)), options);
   }
 
+  /**
+   * The messages around one message of a conversation (D-286): up to `before` just before it and up to `after` just
+   * after it, each oldest first, with the message itself; null when the message isn't in that conversation. Two reads
+   * of the chat's index and one of the message, each at most a page (PAGE), however long the chat; reads through the
+   * call's options as every method here does, so a system context reads it in any home.
+   * @param {string} conversationId
+   * @param {string} messageId
+   * @param {{ before: number, after: number }} window each a whole number from 0 to PAGE
+   * @param {CallOptions} options
+   * @returns {Promise<{ before: object[], message: object, after: object[] } | null>} message rows (asRow)
+   */
+  async function messagesAround(conversationId, messageId, { before, after }, options) {
+    for (const count of [before, after]) {
+      if (!Number.isInteger(count) || count < 0 || count > PAGE) throw new RangeError(`messagesAround() reads 0 to ${PAGE} messages on each side.`);
+    }
+    const message = await messageIn(String(conversationId), String(messageId), options);
+    if (!message) return null;
+    const side = async (filters, sort, size) => {
+      if (size === 0) return [];
+      const query = { filters: { conversationId: String(conversationId), ...filters }, sort, page: { size } };
+      return rowsOf((await messages.query(query, passedOn(options))).records, options);
+    };
+    const earlier = await side({ beforeId: String(messageId) }, ["-id"], before);
+    const later = await side({ afterId: String(messageId) }, ["id"], after);
+    return { before: earlier.reverse(), message, after: later };
+  }
+
   /** A routine's last few runs in its chat, newest first (D-57). */
   async function routineRuns(conversationId, routineId, limit, options) {
     const filters = { conversationId, role: "bot", kind: "text", routineId: String(routineId) };
@@ -613,6 +640,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     latestId,
     messageById,
     messagesAfter,
+    messagesAround,
     routineRuns,
     recentText,
     madeIn,

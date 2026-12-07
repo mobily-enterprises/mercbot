@@ -12,6 +12,7 @@ import { BotRecordsFeature } from "../../packages/bots/src/server/records/BotRec
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { startFakeOpenBao } from "../support/fakeOpenBao.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -227,6 +228,31 @@ test("a copy's own key keeper locks its homes' Vault keys; without one, Mercbot'
   const own = await startAccount(knex, cleanup, { env });
   await own.account.addVaultItem(LOGIN, without.owner);
   assert.deepEqual(await keeperOf(without.homeId), ["local"]);
+});
+
+test("given OpenBao's five settings, OpenBao's keeper locks homes' Vault keys; a copy's own keeper still comes first", async (context) => {
+  const { knex, cleanup } = await database(context);
+  const bao = await startFakeOpenBao({ roleId: "role-1", secretId: "secret-1", transitMount: "transit", keyName: "homes" });
+  cleanup.after(() => bao.close());
+  const env = {
+    MERCBOT_VAULT_KEY: randomBytes(32).toString("base64"),
+    MERCBOT_OPENBAO_URL: bao.url,
+    MERCBOT_OPENBAO_ROLE_ID: "role-1",
+    MERCBOT_OPENBAO_SECRET_ID: "secret-1",
+    MERCBOT_OPENBAO_TRANSIT_MOUNT: "transit",
+    MERCBOT_OPENBAO_TRANSIT_KEY: "homes"
+  };
+  const keeperOf = (homeId) => knex("vault_home_keys").where({ workspace_id: homeId }).pluck("keeper");
+  const onBao = await homeOf(knex, cleanup);
+  const own = await startAccount(knex, cleanup, { env });
+  await own.account.addVaultItem(LOGIN, onBao.owner);
+  assert.deepEqual(await keeperOf(onBao.homeId), ["openbao"]);
+  assert.equal(bao.calls.encrypt, 1);
+  const withKeeper = await homeOf(knex, cleanup);
+  const copy = await startAccount(knex, cleanup, { env, optional: { "mercbot.vault-keeper": copyKeeper() } });
+  await copy.account.addVaultItem(LOGIN, withKeeper.owner);
+  assert.deepEqual(await keeperOf(withKeeper.homeId), ["copy"]);
+  assert.equal(bao.calls.encrypt, 1);
 });
 
 test("a copy's own usage recorder records what work uses and answers what was spent, in place of Mercbot's own", async (context) => {

@@ -148,6 +148,22 @@ describe("Mercbot inside a phone app", () => {
     expect(answers).toEqual(["granted", "denied", "default", "default", "unsupported", "default"]);
   });
 
+  // Chrome on Android installs Mercbot as an app of its own (a WebAPK, which opens straight to Mercbot) only through
+  // Install; Add to Home screen's Create shortcut makes a shortcut that Chrome opens, with Chrome's logo first.
+  it("says to install from the browser's menu with Install, never Create shortcut, and how to mend a shortcut", async () => {
+    const app = await browserWith(pushClientWith(), { agent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36" });
+    await app.install();
+    vi.unstubAllGlobals();
+    const { default: MercbotInstallGuide } = await import("../../src/components/mercbot/MercbotInstallGuide.vue");
+    const { rendered } = await import("./ssrRendered.js");
+    const { html } = await rendered(MercbotInstallGuide);
+    app.closeGuide();
+    expect([textOf(/<ol class="mb-app-guide__steps"[^>]*>([\s\S]*?)<\/ol>/u.exec(html)?.[1]), textOf(/class="mb-app-guide__note"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1])]).toEqual([
+      "Open Mercbot in a normal tab: a private or incognito tab can't install apps. Open the browser's menu Choose Install app, or Add to Home screen and then Install. Not Create shortcut: a shortcut opens in the browser first.",
+      "Already installed? Open Mercbot from its icon on your home screen. If it shows the browser's logo before Mercbot's, it's a shortcut: remove it and install Mercbot as above."
+    ]);
+  });
+
   it("shows how to allow blocked notifications in the phone's own Settings: an Android phone's, an iPhone's", async () => {
     const steps = [];
     for (const agent of ["Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"]) {

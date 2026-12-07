@@ -8,7 +8,8 @@ import MercbotPill from "./MercbotPill.vue";
 // How to install Mercbot where the browser has no sheet of its own to show (D-133, D-157), once for the whole app, as
 // the install section, the account menu's Install app and Settings open it: on an iPhone or iPad, Safari's Share → Add
 // to Home Screen; anywhere else (Firefox, a private or incognito tab, which can't install apps, or a browser that
-// hasn't offered it yet), the browser's own menu, from a normal tab. Also how to allow notifications again once the
+// hasn't offered it yet), the browser's own menu, from a normal tab, with Install: on Android, Add to Home screen's Create
+// shortcut makes a shortcut the browser opens, its own logo first, where Install makes Mercbot an app of its own. Also how to allow notifications again once the
 // browser was told no ("blocked"): a page can't ask again, so the steps are this browser's own site settings, or inside
 // a phone app the phone's own Settings.
 // It is drawn in the shared dialog frame (docs/ui-style.md, section 6), which gives the focus back as it closes; the
@@ -87,9 +88,9 @@ const close = () => app.closeGuide();
         <ol class="mb-app-guide__steps">
           <li><span>Open Mercbot in a normal tab: a private or incognito tab can't install apps.</span></li>
           <li><span>Open the browser's menu</span><v-icon icon="$moreVert" size="18" /></li>
-          <li><span>Choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</span></li>
+          <li><span>Choose <strong>Install app</strong>, or <strong>Add to Home screen</strong> and then <strong>Install</strong>. Not <strong>Create shortcut</strong>: a shortcut opens in the browser first.</span></li>
         </ol>
-        <p class="mb-app-guide__note">Already installed? Open Mercbot from its icon on your home screen.</p>
+        <p class="mb-app-guide__note">Already installed? Open Mercbot from its icon on your home screen. If it shows the browser's logo before Mercbot's, it's a shortcut: remove it and install Mercbot as above.</p>
       </template>
     </div>
     <template #actions>

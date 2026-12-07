@@ -288,6 +288,19 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   (RFC 8707) on the consent screen, the code exchange and every renewal; the same callback, sign-in pages
   and account rows as Google's. Right after a sign-in the app's actions are listed and stored in
   `connector_apps.tools`, which is what **Tools** shows (`{ id, name, reads }`); none until someone connects.
+- **An app that signs in with a key** (D-288, `mcpKeyCredentials.js`): `mcp` plus `credentials: { kind: "mcp-key" }`,
+  one secret field. The pasted key (a "Bearer " prefix taken off, one with spaces refused, 400
+  `integrations_key_invalid`) is tried with the app before it's kept (refused: 400 `integrations_key_refused`), sealed,
+  never renewed, sent only to the app's connection point; its actions go in a `connector_apps` row naming no
+  registration. The app turning it down later signs the account out (409 `integrations_connector_signed_out`); removing
+  it withdraws nothing at the app. With `"actAs": "email"` (JSKIT's MCP endpoint, whose service keys act for whoever is
+  named) every request names the person who added the account in `Act-As-User`: their sign-in address first, then the id
+  the app answered in `Acting-As-User`. CompAS (`plugins/compas`) is the first: reached at the address each person gives,
+  `/api/mcp` added.
+- **A person's own app** (`"personal": true`, D-288): its accounts act as the person who added them, so bots use one
+  only on that person's turns and tell anyone else to connect their own; only that person enters its key (403
+  `integrations_personal_account_forbidden`), though the home's owners and admins may remove it, and its line says
+  "Only you, and your bots, use … : it acts as you."
 - `integrations.connectors`: `apps()` (the catalogue's `mcp` entries), `actions(accountId, options)` (the
   app's MCP tools for that account, kept 10 minutes per server, less the switched-off ones, named in `off`)
   and `use(accountId, name, input, options)` (`{ text, isError }`; 403 `integrations_connector_action_off`

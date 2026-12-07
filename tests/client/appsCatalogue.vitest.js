@@ -65,6 +65,30 @@ describe("an account's line", () => {
   });
 });
 
+// A person's own app (plugin.json personal, D-288): its account acts as the person who added it, so the line says only
+// they and their bots use it, and only they enter its key; the home's owners and admins may still remove it.
+describe("a person's own account's line", () => {
+  const compas = { id: "compas", name: "CompAS", personal: true, credentials: { home: false, button: "Enter your CompAS key" } };
+  const where = { homeName: "Rivera" };
+
+  it("says only its person and their bots use it, as them", () => {
+    const yours = { addedByYou: true, addedBy: "Kim", canChange: true, status: "connected", label: "kim@rivera.example", name: "" };
+    expect(accountLine(yours, compas, where)).toMatchObject({
+      who: "Only you, and your bots, use kim@rivera.example: it acts as you.", addedBy: "you", canRemove: true,
+      removeQuestion: "Remove it? Your bots stop using it."
+    });
+    expect(sharedWith(compas, "Rivera")).toBe("Only you, and your bots, will use the account you connect: it acts as you.");
+  });
+
+  it("is someone else's to enter a key for, though an owner or admin may remove it", () => {
+    const lees = { addedByYou: false, addedBy: "Lee", canChange: true, status: "needs-auth", label: null, name: "" };
+    expect(accountLine(lees, compas, where)).toMatchObject({
+      who: "Only Lee, and their bots, use it: it acts as them.", addedBy: "Lee", canRemove: true, signIn: "",
+      removeQuestion: "Remove Lee's account? Their bots stop using it."
+    });
+  });
+});
+
 describe("an added app's row in Your apps", () => {
   const gmail = { id: "gmail", name: "Gmail", description: "Read, search and send email.", oauth: { provider: "google" }, connectors: ["gmail"] };
   it("counts its accounts and skills in words people use, never its connectors", () => {

@@ -2,10 +2,23 @@ import { computed, onBeforeUnmount, watch } from "vue";
 import { ONBOARDING_TIMING, chatsApi } from "./chatsApi.js";
 
 /**
+ * Whether the keyboard is somewhere the welcome chat mustn't take it from: in a dialog or menu over the chat, or in a
+ * field (the composer itself included, where taking it changes nothing).
+ */
+function keyboardElsewhere() {
+  const focused = document.activeElement;
+  if (!focused || focused === document.body) return false;
+  return Boolean(focused.closest(".v-overlay__content, [role='dialog']"))
+    || focused.isContentEditable
+    || ["INPUT", "TEXTAREA", "SELECT"].includes(focused.tagName);
+}
+
+/**
  * The welcome chat runs on the server one step at a time; the client waits each step's delay. Opening a chat loads its
  * messages. `currentChat` is the open chat (or null), `store` holds the messages (useChatMessages), `focusComposer`
- * puts the caret in the message box when Mercbot asks for a name, and `reportFailure` explains a step that failed or a
- * chat that didn't load.
+ * puts the caret in the message box when Mercbot asks for a name, unless the person is typing or working elsewhere (the
+ * chat goes on behind a dialog or a screen over it, whose field or button keeps the keyboard: keyboardElsewhere), and
+ * `reportFailure` explains a step that failed or a chat that didn't load.
  * @param {{
  *   currentChat: import("vue").ComputedRef<import("../../types.js").Chat | null>,
  *   store: import("../../types.js").ChatMessages,
@@ -47,7 +60,7 @@ export function useOnboarding({ currentChat, store, focusComposer, reportFailure
       return;
     }
     scheduleOnboarding();
-    if (stepOf(currentChat.value) === "ask-name") focusComposer();
+    if (stepOf(currentChat.value) === "ask-name" && !keyboardElsewhere()) focusComposer();
   }, { immediate: true });
   onBeforeUnmount(() => clearTimeout(onboardingTimer));
 

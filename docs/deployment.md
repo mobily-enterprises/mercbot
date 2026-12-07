@@ -16,6 +16,20 @@ starts Mercbot's server without the single-user gate (`gate: false`), gives each
   can't run it, since it needs real AI: `npm test` ends with a warning while templates are Not
   tested yet.
 
+## Releases
+
+Releases are numbered `MAJOR.MINOR.PATCH` (D-289), starting at 0.2.0. A person's copy installs one with `install.sh`
+(the newest unless `--version` names one), from GitHub's source archive of its tag. To cut one:
+
+1. On main, with `npm run verify` passed on that tree: set the version in `package.json` and `package-lock.json`
+   (`npm version X.Y.Z --no-git-tag-version`), add what's new to `help/release-notes.md`, and commit.
+2. Tag that commit `vX.Y.Z` (`git tag -a vX.Y.Z -m "Mercbot X.Y.Z"`) and push the tag.
+3. Make the GitHub release from the tag (`gh release create vX.Y.Z --verify-tag --title "Mercbot X.Y.Z" --notes-file
+   <notes>`); it becomes `releases/latest`, which the installer takes. Nothing is uploaded: the installer refuses an
+   archive whose `package.json` isn't the version it asked for.
+4. Check it: `bash install.sh --dry-run --version X.Y.Z` names the tag's archive, and on a disposable machine
+   `bash install.sh --version X.Y.Z` installs it.
+
 ## The computer
 
 - Ubuntu 24.04 or Debian 12 on x86_64 (`scripts/hosting/local.sh`), Node 26, plus the system programs for bots'
@@ -204,6 +218,14 @@ doesn't accept, a public address that isn't https) still stops the start, saying
 - `MERCBOT_VAULT_KEY`: 32 random bytes, base64. It seals vault secrets, bots' saved browsers and where a home publishes
   its pages (D-84) with that website's keys. Keep it safe; anything sealed with a lost key can't be recovered.
   `mercbot backup` keeps it with the settings.
+- Optional, `MERCBOT_OPENBAO_URL`, `MERCBOT_OPENBAO_ROLE_ID`, `MERCBOT_OPENBAO_SECRET_ID`,
+  `MERCBOT_OPENBAO_TRANSIT_MOUNT` and `MERCBOT_OPENBAO_TRANSIT_KEY` (all five or none, D-285): an OpenBao whose transit
+  engine then locks each home's Vault key, so a stolen copy of the database and the servers' files reveals no Vault
+  value. Make the transit key with `derived=true`, and an AppRole whose policy allows only `update` on
+  `<mount>/encrypt/<key>`, `…/decrypt/<key>` and `…/rewrap/<key>` and `read` on `<mount>/keys/<key>`. Use https (plain
+  http is refused in staging and production unless OpenBao is on the same machine); a private authority goes in
+  `NODE_EXTRA_CA_CERTS`. The upkeep moves existing home keys there; keep `MERCBOT_VAULT_KEY` set, and keep OpenBao's
+  storage backed up, since keys it locked open only with it.
 - `MERCBOT_PUSH_SECRET`: any long random value, kept like the session secret. Mercbot derives the keys that sign its
   notifications to people's devices (web push, D-133) from it, so every server agrees and a restart keeps them; a new
   value means each device turns notifications on again. Unset, notifications are off. Only `APP_ENV=production` sends.

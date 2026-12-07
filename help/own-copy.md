@@ -44,7 +44,21 @@ Everything your copy keeps is in `~/.local/share/mercbot`: its releases, its dat
 | `mercbot restore FILE` | Brings a backup back. What was there before is kept beside it |
 | `mercbot upgrade FILE` | Installs a newer release beside the one running, with a backup first. The release before is kept, and restoring that backup goes back to it |
 
-The installer, which sets all this up in one go, is coming.
+## Installing
+
+On Ubuntu 24.04 or later or Debian 12 or later, on an x86_64 computer, run this as yourself (not as root). On Windows, run it in Ubuntu in WSL2:
+
+```
+curl -fsSL https://raw.githubusercontent.com/mobily-enterprises/mercbot/main/install.sh | bash
+```
+
+It installs the newest release of Mercbot and asks you nothing. It checks your computer, writes your settings with new secrets (readable only by you), asks `sudo` for your password once for its root step, installs Node, prepares Mercbot (the first time takes 15 to 25 minutes, mostly the bots' tools), starts it and tells you its address. Then open it with `mercbot open`.
+
+- **The root step** installs PostgreSQL, Xvfb, x11vnc and openbox, makes Mercbot's database, keeps Mercbot running while you're signed out, and on Ubuntu puts root's own copies of the two programs Mercbot's sandbox needs in `/usr/local/lib/mercbot` (see [What your computer needs](#what-your-computer-needs)).
+- **Your AI keys:** give them when you install, as `AI_PREMIUM_API_KEY=... AI_ECONOMY_API_KEY=... bash install.sh` with the installer downloaded, or add them to `mercbot.env` later and run `mercbot stop` and `mercbot start`. Without them Mercbot starts, and your bots say which keys to add.
+- **On Windows,** the installer turns on systemd in WSL2 the first time, then asks you to run `wsl --shutdown` in PowerShell, open Ubuntu again and run the installer again. WSL may stop Ubuntu when its last window closes, which stops Mercbot and its routines until you open it again.
+- **Options:** `--version 0.2.0` installs that release, `--archive FILE` one you downloaded, `--port PORT` another port than 3001, `--no-root-step` skips the root step and says what it would have done, `--no-start` doesn't start Mercbot, and `--dry-run` says every step and changes nothing.
+- **Run it again** at any time: it keeps your settings and secrets, and installs a newer release with `mercbot upgrade`, which makes a backup first.
 
 When Mercbot stops, requests in progress finish, routine runs and background work get up to 20 seconds, and every chat's computer is saved. It stops after at most 25 seconds. Pages retry sends and replies that were cut off for about 15 seconds without doubling them, then catch up.
 
@@ -59,6 +73,7 @@ Settings are in `mercbot.env`. Keep their values private.
 | Sessions | `AUTH_LOCAL_SESSION_SECRET` | Secures your browser's session |
 | AI | `AI_PREMIUM_PROVIDER=together` and `AI_PREMIUM_API_KEY`, `AI_ECONOMY_PROVIDER=deepinfra` and `AI_ECONOMY_API_KEY`, `AI_IMAGES_PROVIDER=gemini` and `AI_IMAGES_API_KEY` | Mercbot's three kinds of AI, each with its provider and key: the premium AI (Together AI) for chats and the bots' browser steps, the slower, cheaper AI (DeepInfra) for the Builder and background work such as routines, watches, long jobs and summaries, and images (Google Gemini) for pictures and for reading contact details from photos in the vault. Without the premium or the slower, cheaper AI, your bots don't work: each says your copy's AI isn't set up and which settings to add. Without images, bots say pictures aren't set up on your copy, and the vault's photo buttons say reading photos isn't. Keys stay in Mercbot and never enter a chat's computer |
 | Vault key | `MERCBOT_VAULT_KEY` | 32 random bytes. Seals vault secrets, connected-account tokens and bots' saved browsers |
+| Key keeper | `MERCBOT_OPENBAO_URL`, `MERCBOT_OPENBAO_ROLE_ID`, `MERCBOT_OPENBAO_SECRET_ID`, `MERCBOT_OPENBAO_TRANSIT_MOUNT`, `MERCBOT_OPENBAO_TRANSIT_KEY` | Optional, all five or none: an OpenBao server that locks each home's vault key instead of the vault key above, so a stolen copy of your database and files reveals nothing in the vault. Keep OpenBao backed up: keys it locked open only with it |
 | Notifications | `MERCBOT_PUSH_SECRET` | Optional: any long random value. Lets people turn on notifications on their phones and browsers (see [Install Mercbot as an app](/help/install)); without it, Settings says they aren't set up. A test copy only logs them |
 | Hosting | `HOSTING_SCRIPT=scripts/hosting/local.sh` | The checks for your own computer, and where the root step's programs are (`MERCBOT_TRUSTED_DIR`, `/usr/local/lib/mercbot` by default) |
 | Bots' files | `MERCBOT_FILES_S3_BUCKET`, `MERCBOT_FILES_S3_REGION`, `MERCBOT_FILES_S3_ACCESS_KEY_ID`, `MERCBOT_FILES_S3_SECRET_ACCESS_KEY`, `MERCBOT_FILES_PASSPHRASE`, and `MERCBOT_FILES_S3_ENDPOINT` for a store other than AWS | Optional: an S3 bucket (AWS's, or any store speaking the S3 API) to keep your bots' files in instead of the data folder, and the passphrase that seals every file before it leaves your computer. Keep the passphrase safe: the files can't be read without it |
@@ -127,8 +142,8 @@ Profile pictures are kept with the bots' files.
 
 ## Checklist
 
-1. Your computer runs Ubuntu 24.04 or Debian 12 on x86_64, with Node 26, Xvfb, openbox, x11vnc and `tar`, and the sandbox works (on Ubuntu, after the installer's root step).
-2. PostgreSQL is reachable, with a user that can run migrations.
+1. Your computer runs Ubuntu 24.04 or Debian 12 (or later) on x86_64, and the installer finished, its root step included, so Node 26, PostgreSQL, Xvfb, openbox and x11vnc are there and the sandbox works.
+2. PostgreSQL is reachable, with a user that can run migrations (the installer makes the database and its user `mercbot`).
 3. `HOST` is `127.0.0.1` or `::1`, and `APP_PUBLIC_URL` is your copy's address on this computer. Without it, links point at `http://localhost`.
 4. A strong session secret and the vault key are set, and `mercbot backup` files are kept where only you can read them.
 5. The premium and the slower, cheaper AI have their providers and keys, so your bots work.

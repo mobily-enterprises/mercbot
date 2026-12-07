@@ -35,6 +35,7 @@ D-76, docs/architecture.md §3.8).
 - `packages/account/src/server/vaultCrypto.js`
 - `packages/account/src/server/vaultKeys.js`
 - `packages/account/src/server/localKeeper.js`
+- `packages/account/src/server/openBaoKeeper.js`
 - `packages/account/src/server/publicAddress.js`
 - `packages/account/package.json`
 - `migrations/20261113120000_baseline.cjs`
@@ -278,7 +279,7 @@ Providers (D-16): Mercbot runs on the deployment's own provider keys. It has thr
 the slower, cheaper AI and images. Each has two settings, `AI_<KIND>_PROVIDER`, the type, which picks the provider's layer,
 and `AI_<KIND>_API_KEY`, and accepts one type for now: `together` (Together AI, DeepSeek's Flash model), `deepinfra` (the
 same model at DeepInfra) and `gemini` (Google's Gemini image model). A provider's layer is one module in `providers/`:
-its API address, model, billing page, and what its API needs (DeepInfra's thinking and Flex tier and its
+its API address, model, billing page, and what its API needs (DeepInfra's Flex tier and its
 balance, Gemini's pictures); none lists prices (D-272). A picture request asks for no more output than its picture at
 the size it names (1K when none: 1,120 tokens, 2K 1,680, 4K 2,520, Google's counts for gemini-3.1-flash-image) and
 1,024 more for its thinking and any text (every picture call measured wrote 373 to 407 tokens beyond its picture), or less when it names less (`providers/pictureLimit.js`, applied in `aiFetch` for `pictures` work). Every kind is optional: `startServer` refuses to start only while a kind names a type it
@@ -485,7 +486,10 @@ Try again. Its rules and
   the Luhn check and expiry is MM/YY. Without the key, logins, secrets and cards are refused with 503 ("… Contact info
   can still be saved; whoever runs this copy sets MERCBOT_VAULT_KEY."). Each home's hidden values are sealed under a key of its own (D-264, `vaultKeys.js`,
   table `vault_home_keys`), stored only locked by a key keeper: a copy's (`mercbot.vault-keeper`, contract `VaultKeeper`
-  in `types.js`) or Mercbot's own under `MERCBOT_VAULT_KEY` (`localKeeper.js`); a keeper that fails is 503
+  in `types.js`), else OpenBao's transit engine when all five `MERCBOT_OPENBAO_*` settings are given (D-285,
+  `openBaoKeeper.js`: AppRole sign-in, the home's id as derivation context, https outside this machine in staging and
+  production, some but not all five stopping the server), else Mercbot's own under `MERCBOT_VAULT_KEY`
+  (`localKeeper.js`); a keeper that fails is 503
   `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
   and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated
   (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, and leaving (and logging) a row it can't open; each search reads
@@ -546,8 +550,8 @@ Try again. Its rules and
   Settings asks each one's `visible` once, the first time it opens, again after a failed answer, and shows those for
   everyone or whose answer was yes (`listedSections`). Mercbot adds none.
 
-DeepInfra (D-58) serves the same model in the OpenAI style; its layer adds `reasoning_effort: high` to each call, because
-it doesn't think unless asked. A Flex call that's refused or waits 2 minutes goes again at Standard. The meter records
+DeepInfra (D-58) serves the same model in the OpenAI style. It doesn't think unless asked, and every reply asks itself
+(JSKIT's `REASONING.on` sends `reasoning_effort: high`); its layer adds nothing a call didn't ask. A Flex call that's refused or waits 2 minutes goes again at Standard. The meter records
 around the layer's sending (`createMeteredFetch`'s `send`), so such a call is recorded once, as the attempt that
 answered: the refused or given-up Flex attempt is never counted (Q7).
 

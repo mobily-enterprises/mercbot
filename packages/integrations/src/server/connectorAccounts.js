@@ -81,6 +81,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
     if (!account.tokens || account.status !== "connected") throw notConnected(account, listed);
     // The app at the account's own address, for an app each person reaches at theirs (D-265).
     const plugin = atAddress(listed, account.address);
+    if (listed.credentials) return withPastedKey(account, plugin, options, work);
     const provider = await connector.provider(plugin, options);
     let tokens = opened(account.tokens);
     const renew = async () => {
@@ -123,6 +124,27 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
   }
 
   /**
+   * Runs `work` for an account of an app that signs in with a key (D-288): the key as it was entered, never renewed, and
+   * the person it acts as where the app acts for whoever is named. A key the app turns down signs the account out, for its
+   * person to enter a new one.
+   */
+  async function withPastedKey(account, plugin, options, work) {
+    const kept = opened(account.tokens);
+    const access = { token: kept.access, fetch: paced(account, plugin), ...(kept.values?.actAs ? { actAs: kept.values.actAs } : {}) };
+    try {
+      return await work(plugin, access, account);
+    } catch (error) {
+      if (!(error instanceof ConnectorAuthError)) throw error;
+    }
+    toolLists.delete(account.id);
+    await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, options);
+    throw new ConnectionError(409, `${plugin.name} isn't connected any more: it turned down the key. Enter a new key in Connect apps.`, {
+      code: "integrations_connector_signed_out",
+      params: { app: plugin.name, account: account.label || account.name }
+    });
+  }
+
+  /**
    * The app's actions for one account: `{ name, title, description, inputSchema, annotations }`, as
    * the app lists them, kept for a few minutes.
    */
@@ -150,14 +172,15 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
    * its key renewed first when it's about to run out, and once more when the app refuses it. Answers why it ended.
    */
   function stream(accountId, options, handlers) {
-    return withKey(accountId, options, (plugin, access) => connector.stream(plugin, { token: access.token }, handlers));
+    return withKey(accountId, options, (plugin, { token, actAs }) => connector.stream(plugin, { token, actAs }, handlers));
   }
 
   /** On removing an account (or whoever runs the copy disconnecting it): the app withdraws its permission too, where it can. */
   async function withdraw(account, options) {
     toolLists.delete(account.id);
     const listed = pluginOf(account.pluginId);
-    if (!account.tokens || !listed?.mcp) return;
+    // A pasted key (D-288) has no sign-in to withdraw at the app: it's the app's to revoke.
+    if (!account.tokens || !listed?.mcp || listed.credentials) return;
     const tokens = opened(account.tokens);
     await Promise.resolve()
       .then(() => connector.provider(atAddress(listed, account.address), options))

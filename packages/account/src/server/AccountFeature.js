@@ -2,6 +2,7 @@
 import { defineFeature } from "@jskit-ai/kernel/server/features";
 import { VAULT_SEARCH, createAccountService } from "./accountService.js";
 import { createLocalKeeper } from "./localKeeper.js";
+import { openBaoKeeperFrom } from "./openBaoKeeper.js";
 import { VAULT_HOME_KEY_SEARCH, createVaultKeys } from "./vaultKeys.js";
 import { createMediaGuard } from "./mediaCheck.js";
 import { createMeter, logAiFailure, logUntrackedCalls } from "./meter.js";
@@ -43,7 +44,8 @@ const UPKEEP_MS = 60 * 60 * 1000;
 // by a copy built on Mercbot that records it its own way (`mercbot.usage-recorder`), which then also answers what a
 // home has spent. The AI providers' failures go to `mercbot.provider-failures` when a feature provides it, and to the server
 // log otherwise. A photo the Vault reads is checked first by a copy that checks pictures (`mercbot.media-check`, D-90).
-// Each home's Vault key is locked by a copy's own key keeper (`mercbot.vault-keeper`, D-264), else by Mercbot's own.
+// Each home's Vault key is locked by a copy's own key keeper (`mercbot.vault-keeper`, D-264), else by OpenBao when its
+// five settings are given (openBaoKeeper.js, D-285), else by Mercbot's own under MERCBOT_VAULT_KEY.
 const AccountFeature = defineFeature({
   id: "mercbot.account",
   domain: "account",
@@ -95,7 +97,8 @@ const AccountFeature = defineFeature({
     records, http, uploads, env, database, fastify, profiles, aiFailures, usageRecorder, copyRunners, mediaCheck, vaultKeeper, resources,
     systemContext
   }) {
-    const vaultKeys = createVaultKeys({ resources, keeper: vaultKeeper, localKeeper: createLocalKeeper(env), env, systemContext });
+    const keeper = vaultKeeper || openBaoKeeperFrom(env);
+    const vaultKeys = createVaultKeys({ resources, keeper, localKeeper: createLocalKeeper(env), env, systemContext });
     const account = createAccountService({ resources, env, copyRunners, vaultKeys });
     const recorder = usageRecorder || createUsageRecorder({ resources, systemContext, directory: records.directory });
     const spending = usageRecorder?.spending || {

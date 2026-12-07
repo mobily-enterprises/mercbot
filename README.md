@@ -59,7 +59,8 @@ the error underneath; Mercbot never switches its computers off quietly. Check a 
   only if root owns them, and refuses to start once the tools' gVisor is newer than that copy. Such a copy
   listens on this computer only (D-81, `HOST=127.0.0.1`) and, like every copy, has one person and no sign-in: it
   opens with its key by `mercbot open`. `scripts/mercbot` runs it (`start`, `stop`, `status`, `open`, `new-key`, `backup`,
-  `restore`, `upgrade`) from `~/.local/share/mercbot`.
+  `restore`, `upgrade`) from `~/.local/share/mercbot`. `install.sh` installs a numbered release there in one command
+  (D-289; `help/own-copy.md` "Installing"), its root step included.
 - **A host whose programs come from a read-only Nix store** (`scripts/hosting/store.sh`): nothing is installed
   there; Mercbot's release brings its downloads, which `npm run tools:install` with this hosting script installs where
   the release is built, without the toolbox or the desktops' programs (D-92). `MERCBOT_TOOLBOX_STORE` names the store (such as `/nix`) and `MERCBOT_TOOLBOX_DIR` a writable folder where

@@ -1,17 +1,3 @@
-/**
- * DeepInfra's model doesn't reason unless asked (measured: no reasoning tokens by default), so every
- * call asks, at the effort the loop uses elsewhere; a call that turns thinking off stays off.
- * @param {typeof fetch} send
- * @returns {typeof fetch}
- */
-function thinkingFetch(send) {
-  return (url, init = {}) => {
-    const body = typeof init.body === "string" ? JSON.parse(init.body) : null;
-    if (!body || body.thinking?.type === "disabled") return send(url, init);
-    return send(url, { ...init, body: JSON.stringify({ ...body, reasoning_effort: "high" }) });
-  };
-}
-
 // DeepInfra may keep a Flex call waiting for 10 minutes; ours asks at Standard after this long. It's
 // shorter than a summary's 3-minute claim, so no other server takes that work over meanwhile.
 const FLEX_PATIENCE_MS = 2 * 60 * 1000;
@@ -64,13 +50,14 @@ async function readBalance(apiKey, send) {
 }
 
 // DeepInfra (D-58): the one type the slower, cheaper AI accepts (D-72). DeepSeek's Flash model through an OpenAI-style
-// chat API, with a prompt cache and reasoning. It reports what each call cost (estimated_cost), which is recorded.
+// chat API, with a prompt cache and reasoning, which it does only when a call asks (JSKIT's REASONING.on, which every
+// reply asks with). It reports what each call cost (estimated_cost), which is recorded.
 export const deepinfra = Object.freeze({
   id: "deepinfra",
   name: "DeepInfra",
   baseURL: "https://api.deepinfra.com/v1/openai",
   model: "deepseek-ai/DeepSeek-V4.1-Flash",
   billingUrl: "https://deepinfra.com/dash/billing",
-  wrapFetch: (send, tier) => thinkingFetch(tier === "flex" ? flexFetch(send) : send),
+  wrapFetch: (send, tier) => (tier === "flex" ? flexFetch(send) : send),
   balance: readBalance
 });

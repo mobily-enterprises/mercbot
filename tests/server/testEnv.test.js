@@ -108,6 +108,33 @@ test("a test process takes no outside service's setting from .env or the shell",
   assert.deepEqual(bare, { PATH: "/bin", AI_IMAGES_API_KEY: "" });
 });
 
+// OpenBao's five settings (D-285) from the shell would make a test's features lock homes' keys in that OpenBao, and the
+// three not shaped like a secret alone would stop a Test Preview's server ("set all five OpenBao settings, or none").
+const SHELL_OPENBAO = Object.freeze({
+  MERCBOT_OPENBAO_URL: "https://bao.example.test",
+  MERCBOT_OPENBAO_ROLE_ID: "shell-role",
+  MERCBOT_OPENBAO_SECRET_ID: "shell-secret",
+  MERCBOT_OPENBAO_TRANSIT_MOUNT: "transit",
+  MERCBOT_OPENBAO_TRANSIT_KEY: "homes"
+});
+const NO_OPENBAO = Object.fromEntries(Object.keys(SHELL_OPENBAO).map((name) => [name, ""]));
+
+test("a test process takes no OpenBao setting from the shell, and keeps the store set aside for the real-OpenBao test", async (context) => {
+  const dir = await tempFolder(context, "mercbot-test-env-");
+  const store = JSON.stringify(SHELL_OPENBAO);
+  const env = { PATH: "/bin", ...SHELL_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: store };
+  withoutOutsideSettings(env, path.join(dir, "missing.env"));
+  assert.deepEqual(env, { PATH: "/bin", ...NO_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: store });
+});
+
+test("a Test Preview's server gets no OpenBao setting from the run, nor the real-OpenBao test's store", () => {
+  const preview = testPreviewEnv({ database: "preview_db", dataDir: "/tmp/preview", from: { PATH: "/bin", ...SHELL_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: "{}" } });
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(preview).filter(([name]) => name.includes("OPENBAO"))),
+    { ...NO_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: "" }
+  );
+});
+
 // And so this process holds none, whatever the shell that started the run gave it.
 test("this test process holds no credential", () => {
   const credential = /(^|_)(API_KEY|CLIENT_ID|CLIENT_SECRET|SECRET_KEY|SITE_KEY|ACCESS_KEY|ACCESS_KEY_ID|SECRET_ACCESS_KEY|TOKEN|PRIVATE_KEY)$/u;

@@ -104,8 +104,10 @@
         border-radius: inherit;
         background: var(--startup-orange);
       }
+      /* The cloud and the name are there from the first paint, where an installed app's launch screen (the manifest's
+         icon on its background colour) leaves off; only the bar and the status fade in. */
       @media (prefers-reduced-motion: no-preference) {
-        #startup-shell :is(.startup-logo, .startup-name, .startup-progress, #startup-status) {
+        #startup-shell :is(.startup-progress, #startup-status) {
           animation: startup-fade-in 300ms ease-out backwards;
         }
         #startup-shell .startup-progress span {

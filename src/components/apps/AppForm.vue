@@ -10,6 +10,7 @@ import RecordFileField from "./RecordFileField.vue";
 import { appsApi, errorText } from "./appsApi.js";
 import { formOnScreen } from "./appSnapshot.js";
 import { mainButtonIndex } from "./appDialogs.js";
+import { APP_FORM_KEYS } from "@/components/mercbot/signOutForgets.js";
 
 // A form (D-35). Inputs come from the field types; the app only lists field names. Money is typed
 // in units and stored in cents; a link is picked from its table's records, searched on the server as the person types,
@@ -111,8 +112,9 @@ const typedIn = (entry) => !isFileField(entry.def) && !isWorkedOut(entry.def);
 
 // A create form's remembered fields ({ field, remember: true }): each starts at the value the last record was added with,
 // kept on this device for the app's table, so a channel picked once stays picked across reloads. A link with nothing
-// remembered starts at the only record it can link to, when there's one (D-241): a home's one to-do list.
-const rememberedKey = (entry) => `mercbot.app.${runtime.slug}.${table.value?.key}.${entry.field}`;
+// remembered starts at the only record it can link to, when there's one (D-241): a home's one to-do list. Signing out
+// forgets them (D-284).
+const rememberedKey = (entry) => `${APP_FORM_KEYS}${runtime.slug}.${table.value?.key}.${entry.field}`;
 const remembering = () => (creating.value && typeof window !== "undefined" ? entries.value.filter((entry) => entry.remember === true && typedIn(entry)) : []);
 /** A remembered link with nothing remembered: the only record it can link to, once its choices answer, unless typed. */
 async function onlyChoice(entry) {

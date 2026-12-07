@@ -4,6 +4,7 @@ What's new in Mercbot, newest first. To see which version you're using, open the
 
 ## 7 December 2026
 
+- **Install Mercbot with one command:** on Ubuntu, Debian, or Ubuntu in WSL2 on Windows, one command installs Mercbot's newest release on your own computer and starts it. Mercbot now has numbered releases, starting with 0.2.0. See [Installing](/help/own-copy#installing).
 - **Apps put the main thing first:** on a phone, a screen's question, list or main content is on the first screen. Choosing among more than six things, such as quiz topics, is a menu (**Topics: All ▾**) where you can tick several, instead of a wall of buttons, and apps that had one show the menu now.
 - **Faint backgrounds:** a pattern or picture behind an app's words is kept faint, so it never competes with them, and the Builder says how much lighter it made one.
 

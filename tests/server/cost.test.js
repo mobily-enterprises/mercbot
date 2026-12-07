@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import * as cost from "../../packages/account/src/server/cost.js";
-import { deepinfra } from "../../packages/account/src/server/providers/deepinfra.js";
 import { pictureLimitFetch } from "../../packages/account/src/server/providers/pictureLimit.js";
 import { AI_KINDS, modelSettings } from "../../packages/account/src/server/providers/index.js";
 import { seal, unseal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
@@ -56,16 +55,6 @@ test("each kind's provider gives its address, model and key", () => {
   const { fetch: _economy, ...economy } = modelSettings(env, "build");
   assert.deepEqual(economy, { name: "DeepInfra", baseURL: "https://api.deepinfra.com/v1/openai", model: "deepseek-ai/DeepSeek-V4.1-Flash", apiKey: "k" });
   assert.equal(modelSettings(env, "browser").apiKey, "t", "the bots' browser runs on the premium AI");
-});
-
-test("DeepInfra is always asked to think, unless a call turns thinking off", async () => {
-  const sent = [];
-  const send = deepinfra.wrapFetch(async (_url, init) => sent.push(JSON.parse(init.body)));
-  await send("u", { method: "POST", body: JSON.stringify({ model: "m", messages: [] }) });
-  assert.equal(sent[0].reasoning_effort, "high", "without this DeepInfra doesn't reason at all");
-  assert.equal(sent[0].model, "m");
-  await send("u", { body: JSON.stringify({ model: "m", thinking: { type: "disabled" } }) });
-  assert.equal(sent[1].reasoning_effort, undefined, "a quick side call stays without thinking");
 });
 
 test("vault secrets are sealed, opened with the key, and refuse tampering", () => {

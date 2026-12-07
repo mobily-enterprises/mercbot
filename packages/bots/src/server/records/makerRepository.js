@@ -1,9 +1,9 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 
 /**
- * The bots a person made and the chats they're in, in every home the call's options reach (a system context's), with
- * their homes. A bot's or chat's home is its ownership field, which the handles' own reads keep hidden, so these are
- * reports on the bots' and chats' tables.
+ * The bots a person made, the bots of a few homes and the chats a person is in, in every home the call's options reach
+ * (a system context's), with their homes. A bot's or chat's home is its ownership field, which the handles' own reads
+ * keep hidden, so these are reports on the bots' and chats' tables.
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} resources the records feature's handles
  */
 export function createMakerRepository({ bots, conversations, chatPeople }) {
@@ -25,6 +25,33 @@ export function createMakerRepository({ bots, conversations, chatPeople }) {
       .select({ id: bot("id"), name: bot("name"), workspaceId: bot("workspaceId"), createdAt: bot("createdAt") })
       .limit(limit);
     return rows.map((row) => ({ ...row, id: String(row.id), workspaceId: String(row.workspaceId) }));
+  }
+
+  /**
+   * The bots of the homes named, whoever made them, newest first, at most `limit`: their names, homes, when each was
+   * made and whether it is archived (D-108).
+   * @param {ReadonlyArray<string>} workspaceIds
+   * @param {number} limit
+   * @param {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} options
+   * @returns {Promise<Array<{ id: string, name: string, workspaceId: string, createdAt: string, archived: boolean }>>}
+   */
+  // Knex: report - the bots of a few homes, newest first (bots_id_workspace_unique, the ownership's workspace index)
+  async function botsInHomes(workspaceIds, limit, options) {
+    const homes = [...new Set(workspaceIds.map(String))];
+    if (!homes.length) return [];
+    const { query } = await bots.scopedQuery({ alias: "b" }, passedOn(options));
+    const rows = await query
+      .whereRaw("?? = any(?::bigint[])", [bot("workspaceId"), homes])
+      .orderBy([{ column: bot("createdAt"), order: "desc" }, { column: bot("id"), order: "desc" }])
+      .select({ id: bot("id"), name: bot("name"), workspaceId: bot("workspaceId"), createdAt: bot("createdAt"), archivedAt: bot("archivedAt") })
+      .limit(limit);
+    return rows.map((row) => ({
+      id: String(row.id),
+      name: row.name,
+      workspaceId: String(row.workspaceId),
+      createdAt: iso(row.createdAt),
+      archived: row.archivedAt != null
+    }));
   }
 
   /**
@@ -107,6 +134,7 @@ export function createMakerRepository({ bots, conversations, chatPeople }) {
 
   return Object.freeze({
     botsMadeBy,
+    botsInHomes,
     chatsOf,
     metMainBotElsewhere,
     welcomeOver

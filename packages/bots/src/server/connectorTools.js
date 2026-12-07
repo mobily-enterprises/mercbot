@@ -70,10 +70,11 @@ function connectorApp(integrations, wanted, apps) {
 
 /**
  * The one connected account an action runs as: the one named, or the only one. The list of actions
- * is the same for every account of an app, so reading it uses the first.
+ * is the same for every account of an app, so reading it uses the first. A person's own app (plugin.json `personal`,
+ * D-288) runs only as the person whose turn it is, with their own account.
  */
 async function account(access, plugin, wanted, { one = true } = {}) {
-  const chosen = await connectedAccounts(access, plugin.id, plugin.name, wanted);
+  const chosen = await connectedAccounts({ ...access, personal: Boolean(plugin.personal) }, plugin.id, plugin.name, wanted);
   if (one && chosen.length > 1) {
     throw new ConnectedAppError(
       `Several ${plugin.name} accounts are connected (${chosen.map((entry) => entry.account).join("; ")}). Say which one; ` +

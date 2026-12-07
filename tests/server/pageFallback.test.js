@@ -6,7 +6,7 @@ import test from "node:test";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import Fastify from "fastify";
 import { withAppEnvironmentMeta } from "@jskit-ai/kernel/shared/support/appEnvironment";
-import { serveBuild } from "../../server.js";
+import { frameworkErrors, serveBuild } from "../../server.js";
 import { compressible, precompressBuild, precompressFile } from "../../server/lib/precompress.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 
@@ -62,6 +62,27 @@ async function builtServer(context, { built = true } = {}) {
 
 const fallbackServer = async (context, options) => (await builtServer(context, options)).app;
 
+// Every 404 answers the same words, naming nothing of the request (D-284).
+const NOT_FOUND = Object.freeze({ message: "Not found.", error: "Not Found", statusCode: 404 });
+
+test("a 404 echoes neither the request's method nor its path", async (context) => {
+  const app = await fallbackServer(context);
+  for (const [method, url] of [["GET", "/api/nope<script>"], ["DELETE", "/nope"], ["GET", "/assets/<b>x</b>.js"], ["PROPFIND", "/w/home"]]) {
+    const answer = await app.inject({ method, url });
+    assert.deepEqual([answer.statusCode, answer.body], [404, JSON.stringify(NOT_FOUND)], `${method} ${url}`);
+  }
+});
+
+test("an address that isn't a valid one is refused without echoing it", async (context) => {
+  const app = Fastify({ frameworkErrors });
+  context.after(() => app.close());
+  await serveBuild(app, { distRoot: await tempFolder(context, "mercbot-bad-url-"), spaDocument: PAGE, env: ENV });
+  for (const url of ["/%zz<script>", "/api/%zz"]) {
+    const answer = await app.inject({ method: "GET", url });
+    assert.deepEqual([answer.statusCode, answer.body], [400, JSON.stringify({ message: "Bad request.", error: "Bad Request", statusCode: 400 })], url);
+  }
+});
+
 test("a page path gets the page, whatever its later segments hold", async (context) => {
   const app = await fallbackServer(context);
   for (const url of ["/", "/help", "/w/home/apps/people", "/w/home/apps/people/report.v2/notes"]) {
@@ -82,14 +103,14 @@ test("built files are served, and a path that names a file is never the page", a
   // page's relative references against the file's folder. Now each is a 404.
   for (const url of ["/assets/app-3f9aB2c1.js/jw33v/mv", "/assets/app-3f9aB2c1.css/x", "/assets", "/assets/missing", "/robots.txt/jw33v/mv", "/sitemap.xml/x", "/missing.js"]) {
     const answer = await app.inject({ method: "GET", url });
-    assert.deepEqual([answer.statusCode, answer.json()], [404, { message: `Route GET:${url} not found`, error: "Not Found", statusCode: 404 }], url);
+    assert.deepEqual([answer.statusCode, answer.json()], [404, NOT_FOUND], url);
   }
 });
 
 test("API paths and other methods get the JSON 404, and without a build so do pages", async (context) => {
   const app = await fallbackServer(context);
-  assert.deepEqual((await app.inject({ method: "GET", url: "/api/missing" })).json(), { message: "Route GET:/api/missing not found", error: "Not Found", statusCode: 404 });
-  assert.deepEqual((await app.inject({ method: "POST", url: "/help" })).json(), { message: "Route POST:/help not found", error: "Not Found", statusCode: 404 });
+  assert.deepEqual((await app.inject({ method: "GET", url: "/api/missing" })).json(), NOT_FOUND);
+  assert.deepEqual((await app.inject({ method: "POST", url: "/help" })).json(), NOT_FOUND);
   const unbuilt = await fallbackServer(context, { built: false });
   const answer = await unbuilt.inject({ method: "GET", url: "/help" });
   assert.deepEqual([answer.statusCode, answer.json()], [404, { error: "Frontend build is not available. Run `npm run build`." }]);

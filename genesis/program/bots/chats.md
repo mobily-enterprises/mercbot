@@ -228,6 +228,10 @@ without a reload):
   them (`MercbotBlockedPeople.vue`), only in a home with someone else in it or someone blocked. Nobody is told.
 - A message by someone marks the chat unread for its other people and counts as its activity
   (`records/messageRepository.js` `append`); Mercbot's own lines do neither.
+- **The messages around one message (D-286).** `records.messages.messagesAround(chatId, messageId, { before, after },
+  options)` answers up to `before` messages just before it and `after` just after it, each oldest first, with the
+  message (null when it isn't in that chat); each side 0 to 100, else a RangeError; three reads of at most a page
+  however long the chat, through the call's options (a member's in chats they read, a system context's in any home).
 - **Mentions (D-114).** A message that mentions some of the chat's other people (`body.mentionedPeople`,
   `genesis/program/bots/turns.md`) sets their place's `mentioned_at` in its transaction, in one UPDATE for all of
   them, where it isn't set (`records.chats.markMentioned`); reading the chat or marking it read clears it, as it
@@ -340,6 +344,7 @@ it wakes and sleeps again).
 - `tests/server/firstUse.integration.test.js`
 - `tests/server/botsRouteGuard.test.js`
 - `tests/server/botRecordsScoped.integration.test.js`
+- `tests/server/messagesAround.integration.test.js`
 - `tests/server/botLibrary.integration.test.js`
 - `tests/client/newChat.vitest.js`
 - `tests/client/inviteDialog.vitest.js`

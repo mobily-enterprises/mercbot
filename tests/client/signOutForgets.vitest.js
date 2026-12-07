@@ -1,0 +1,87 @@
+import { effectScope } from "vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Signing out forgets the person on this device (D-284): the chats' unsent drafts, the home used last and the values an
+// app's form remembers for its next record, none of them kept by person, go before the session ends, and a shell still
+// open saves no draft back; what isn't the person's (the theme, the reminders' choice, the shell's layout) stays.
+// JSKIT's sign-out runs every step a package added (auth-web's addSignOutStep): the stand-in keeps them as JSKIT does and
+// runs them as its sign-out does. The browser's storage is a stand-in; the clock is the test's.
+const signOutSteps = vi.hoisted(() => new Set());
+vi.mock("@jskit-ai/auth-web/client/runtime/useSignOut", () => ({
+  addSignOutStep: (step) => {
+    signOutSteps.add(step);
+    return () => signOutSteps.delete(step);
+  }
+}));
+const stored = new Map();
+let refused = false;
+const storage = {
+  get length() {
+    return stored.size;
+  },
+  key: (index) => [...stored.keys()][index] ?? null,
+  getItem: (key) => stored.get(key) ?? null,
+  setItem: (key, value) => {
+    if (refused) throw new Error("The storage is refused.");
+    stored.set(key, String(value));
+  },
+  removeItem: (key) => {
+    if (refused) throw new Error("The storage is refused.");
+    stored.delete(key);
+  }
+};
+vi.stubGlobal("window", { localStorage: storage, addEventListener: () => {}, removeEventListener: () => {} });
+vi.stubGlobal("localStorage", storage);
+const { configureSignOutForgets } = await import("../../src/components/mercbot/signOutForgets.js");
+const { useDrafts } = await import("../../src/components/mercbot/useDrafts.js");
+const { lastHome, rememberHome } = await import("../../src/components/mercbot/homeApi.js");
+
+/** JSKIT's sign-out, as far as the steps go: each one, in turn, before the session ends. */
+async function signOut() {
+  for (const step of [...signOutSteps]) await step();
+}
+
+afterEach(() => {
+  stored.clear();
+  refused = false;
+  vi.useRealTimers();
+});
+
+describe("signing out on this device", () => {
+  it("forgets the drafts, the home used last and an app form's remembered values, and nothing else", async () => {
+    configureSignOutForgets();
+    stored.set("mercbot.chatDrafts", JSON.stringify({ 7: "Pick up milk" }));
+    rememberHome("rossi");
+    stored.set("mercbot.app.rossi.expenses.payer", JSON.stringify({ value: "Anna" }));
+    for (const kept of ["mercbot.shell", "mercbot.notify.noReminders", "jskit.themePreference", "mercbot.appNotice.party"]) stored.set(kept, "1");
+    await signOut();
+    expect([...stored.keys()].sort()).toEqual(["jskit.themePreference", "mercbot.appNotice.party", "mercbot.notify.noReminders", "mercbot.shell"]);
+    expect(lastHome()).toBe("");
+  });
+
+  it("leaves no draft an open shell was about to save", async () => {
+    vi.useFakeTimers();
+    configureSignOutForgets();
+    const scope = effectScope();
+    const { currentDraft } = scope.run(() => useDrafts({ currentChatId: () => "7" }));
+    currentDraft.value = "The PIN is 4512";
+    await signOut();
+    expect(currentDraft.value).toBe("");
+    await vi.advanceTimersByTimeAsync(400);
+    scope.stop();
+    expect(stored.has("mercbot.chatDrafts")).toBe(false);
+  });
+
+  it("signs out even where the browser refuses its storage", async () => {
+    configureSignOutForgets();
+    stored.set("mercbot.chatDrafts", "{}");
+    refused = true;
+    await expect(signOut()).resolves.toBeUndefined();
+  });
+
+  it("runs its step once, however often it is set up", async () => {
+    configureSignOutForgets();
+    configureSignOutForgets();
+    expect(signOutSteps.size).toBe(1);
+  });
+});

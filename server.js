@@ -186,13 +186,33 @@ function canServeStaticFile(distRoot, relativePath) {
 // WebSocket upgrades, which no route takes (vncBridge.js, cdpBridge.js).
 const COMPUTERS_REQUESTS = new Set(["GET /api/health", "HEAD /api/health", "POST /api/internal/computer", "POST /api/files/drive-token"]);
 
-/** The 404 every other route gets. */
-function notFound(reply, method, pathname) {
-  return reply.code(404).send({
-    message: `Route ${method}:${pathname} not found`,
-    error: "Not Found",
-    statusCode: 404
-  });
+/**
+ * The 404 every other route gets: the same words for every request, naming neither its method nor its path (D-284), so
+ * nothing a request sends is reflected back.
+ */
+const NOT_FOUND = Object.freeze({ message: "Not found.", error: "Not Found", statusCode: 404 });
+function notFound(reply) {
+  return reply.code(404).send(NOT_FOUND);
+}
+
+// What Fastify's router answers before any route or the 404 is chosen, in the same words for every request (D-284): an
+// address that isn't a valid one (400), a parameter longer than the router takes (414), a route's constraint that
+// failed (500). Fastify's own answers echo the path.
+const FRAMEWORK_REFUSALS = Object.freeze({
+  400: Object.freeze({ message: "Bad request.", error: "Bad Request", statusCode: 400 }),
+  414: Object.freeze({ message: "The address is too long.", error: "URI Too Long", statusCode: 414 }),
+  500: Object.freeze({ message: "Something went wrong.", error: "Internal Server Error", statusCode: 500 })
+});
+
+/**
+ * Fastify's `frameworkErrors`: its router's refusals, each in FRAMEWORK_REFUSALS' words.
+ * @param {{ statusCode?: number }} error
+ * @param {import("fastify").FastifyRequest} _request
+ * @param {import("fastify").FastifyReply} reply
+ */
+function frameworkErrors(error, _request, reply) {
+  const refusal = FRAMEWORK_REFUSALS[error?.statusCode] || FRAMEWORK_REFUSALS[400];
+  return reply.code(refusal.statusCode).send(refusal);
 }
 
 /**
@@ -209,7 +229,7 @@ function pageFallback({ distRoot, spaDocument, env }) {
     const pathname = toRequestPathname(request?.url);
     const method = String(request?.method || "GET").trim().toUpperCase();
     if (matchesPathPrefix(pathname, API_BASE_PATH) || (method !== "GET" && method !== "HEAD")) {
-      return notFound(reply, method, pathname);
+      return notFound(reply);
     }
     if (namesFile(pathname)) {
       const staticFilePath = toStaticFilePath(pathname);
@@ -224,7 +244,7 @@ function pageFallback({ distRoot, spaDocument, env }) {
         if (tag && holdsCurrent(request, tag)) return reply.code(304).header("vary", "accept-encoding").send();
         return reply.sendFile(staticFilePath, CHECKED_FILE);
       }
-      return notFound(reply, method, pathname);
+      return notFound(reply);
     }
     if (!hasWebBuild) {
       return reply.code(404).send({
@@ -281,6 +301,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
     ...(gate ? { serverFactory: singleUserServer(loadKey(runtimeEnv), { port: Number(runtimeEnv.PORT) }) } : {}),
     trustProxy: trustedProxies(runtimeEnv),
     logger: buildLoggerOptions(runtimeEnv),
+    frameworkErrors,
     schemaController: {
       compilersFactory: {
         buildSerializer: createCachedResponseSerializerFactory(SerializerSelector())
@@ -296,7 +317,7 @@ async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, 
   if (serverRole === "computers") {
     app.addHook("onRequest", async (request, reply) => {
       const pathname = toRequestPathname(request.url);
-      if (!COMPUTERS_REQUESTS.has(`${request.method} ${pathname}`)) return notFound(reply, request.method, pathname);
+      if (!COMPUTERS_REQUESTS.has(`${request.method} ${pathname}`)) return notFound(reply);
     });
   }
 
@@ -435,4 +456,4 @@ function reportStartFailure(error) {
   if (error instanceof Error && error.cause) console.error("Its cause:", error.cause);
 }
 
-export { createServer, createServerWith, serve, serveBuild, startServer, trustedProxies };
+export { createServer, createServerWith, frameworkErrors, serve, serveBuild, startServer, trustedProxies };

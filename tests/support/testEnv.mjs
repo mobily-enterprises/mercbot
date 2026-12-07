@@ -39,6 +39,11 @@ const TEST_MODE_PAYMENT_KEY = /^(sk|rk)_test_/u;
 // with a suffix after it (an AppRole's SECRET_ID and ROLE_ID, a webhook's SECRET_LIVE).
 const OWN_SECRET = /(^|_)(SECRET|PASSPHRASE|PASSWORD|VAULT_KEY|SECOND_FACTOR_KEY|ROLE_ID)(_|$)/u;
 const isOwnSecret = (name) => OWN_SECRET.test(name) && !name.startsWith("DB_");
+// OpenBao, the Vault's key keeper when its five settings are given (D-285): none reaches a test copy, so its homes' keys
+// are Mercbot's own keeper's. The real-OpenBao test's store, set aside as one JSON setting, reaches only that test's
+// process (tests/support/devOpenBao.mjs), never a Test Preview's server.
+const OPENBAO = /^MERCBOT_OPENBAO_/u;
+const OPENBAO_STORE = "MERCBOT_TEST_OPENBAO_STORE";
 
 /**
  * This process's database connection and machine basics, with `settings` on top. Its server logs warnings and errors
@@ -116,7 +121,9 @@ export function testPreviewEnv({ database, dataDir, from = process.env }) {
   withoutCredentials(emptied);
   // A payment provider's test-mode key stays (D-116): it can't move money, whatever its name says.
   const kept = (name) => TEST_MODE_PAYMENT_KEY.test(String(from[name] ?? "").trim());
-  const credentials = Object.keys(from).filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name))).map((name) => [name, ""]);
+  const credentials = Object.keys(from)
+    .filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name)) || OPENBAO.test(name) || name === OPENBAO_STORE)
+    .map((name) => [name, ""]);
   const connection = Object.entries(from).filter(([name, value]) => name.startsWith("DB_") && value !== undefined);
   return {
     ...Object.fromEntries(credentials),
@@ -139,7 +146,7 @@ export function testPreviewEnv({ database, dataDir, from = process.env }) {
  * load, where `env` lacks them; every other setting it names is set empty, so nothing loading .env later fills it (.env
  * never replaces a variable that is set, even to ""). Every setting shaped like a credential is emptied too
  * (withoutCredentials), a payment provider's test-mode key included, and every secret of the development copy's own
- * (OWN_SECRET) but the session secret above. A test that needs one sets its own stand-in.
+ * (OWN_SECRET) but the session secret above, and OpenBao's settings (OPENBAO). A test that needs one sets its own stand-in.
  * @param {Record<string, string | undefined>} env
  * @param {string} file
  */
@@ -156,6 +163,6 @@ export function withoutOutsideSettings(env, file) {
   }
   withoutCredentials(env);
   for (const name of Object.keys(env)) {
-    if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim()) || (isOwnSecret(name) && !FROM_ENV_FILE.has(name))) env[name] = "";
+    if (TEST_MODE_PAYMENT_KEY.test(String(env[name] ?? "").trim()) || (isOwnSecret(name) && !FROM_ENV_FILE.has(name)) || OPENBAO.test(name)) env[name] = "";
   }
 }

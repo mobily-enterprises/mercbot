@@ -10,9 +10,10 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
-// The reads over every home a system context reaches: the bots and apps a person made, with their homes, the chats a
-// person is in in a few homes (D-112), how many public apps each home has, and where each home keeps its files. Each is
-// one statement however many homes it names, and a home's own request still reads only that home.
+// The reads over every home a system context reaches: the bots and apps a person made, with their homes, the bots of a
+// few homes, the chats a person is in in a few homes (D-112), how many public apps each home has, and where each home
+// keeps its files. Each is one statement however many homes it names, and a home's own request still reads only that
+// home.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -78,6 +79,24 @@ test("a person's bots and apps across their homes, each home's public apps and i
     // A request in one home reads that home's bots alone.
     const inFirst = await records.makers.botsMadeBy(maker, 10, memberOptions({ userId: maker, homeId: first, role: "owner" }));
     assert.deepEqual(inFirst.map((row) => row.id), [older]);
+  });
+
+  await context.test("the bots of a few homes, whoever made them, newest first, archived ones marked, in one statement", async () => {
+    await knex("bots").where({ id: older }).update({ archived_at: at(20) });
+    const { result, count } = await counted(knex, () => records.makers.botsInHomes([first, second], 10, everyHome), /from "bots"/u);
+    assert.deepEqual(result.map((row) => [row.name, row.workspaceId, row.archived]), [
+      ["Someone else's", first, false],
+      ["Newer", second, false],
+      ["Older", first, true]
+    ]);
+    assert.equal(result[1].createdAt, at(2).toISOString());
+    assert.equal(count, 1);
+    assert.equal((await records.makers.botsInHomes([first, second], 1, everyHome)).length, 1, "the limit is the database's");
+    assert.deepEqual(await records.makers.botsInHomes([], 10, everyHome), []);
+    // A request in one home reads that home's bots alone, whatever homes it names.
+    const inSecond = await records.makers.botsInHomes([first, second], 10, memberOptions({ userId: maker, homeId: second, role: "owner" }));
+    assert.deepEqual(inSecond.map((row) => row.id), [newer]);
+    await knex("bots").where({ id: older }).update({ archived_at: null });
   });
 
   await context.test("the apps a person made, retired ones left out, with whether each is public", async () => {

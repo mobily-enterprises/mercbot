@@ -361,7 +361,8 @@ widened, the person's own doing):
 
 - `GET …/files/content?path=[&download=1]` sends the file (read whole;
   the router doesn't pass streams through). Only
-  PDFs, pictures and plain text are shown inline; everything else downloads.
+  pictures, sounds and plain text are shown inline, sandboxed (`Content-Security-Policy: sandbox`); everything else
+  downloads, PDFs included, which the viewer shows as pictures of their pages (D-284).
 - `POST …/files/upload` (multipart, field `file`, up to 150 MB, `UPLOAD_LIMIT`, through
   JSKIT's `runtime.uploads`) keeps a file the person attached in `Uploads` in the chat's folder, whoever else is in
   the chat, people alone included (D-114; with only a bot, the bot's; with neither, the home's), or the folder named by `?folder=` (a taken name gets a number) and answers `{path, name, size, type}`.

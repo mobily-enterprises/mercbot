@@ -89,7 +89,8 @@ reaches the bot's and the home's folders even from a Private chat (D13). It answ
 page's chat.
 
 **For other features:** `mercbot.bots.records`' `makers.botsMadeBy(userId, limit, options)` answers the bots a person
-made, newest first, with their homes, and `makers.chatsOf(userId, workspaceIds, limit, options)` the chats a person is
+made, newest first, with their homes, `makers.botsInHomes(workspaceIds, limit, options)` the bots of a few homes,
+whoever made them, newest first, with whether each is archived, and `makers.chatsOf(userId, workspaceIds, limit, options)` the chats a person is
 in, latest activity first (only which chat, its kind, where and when, never a title or a message), in every home the
 options reach (a system context's every home; a request's its own).
 
