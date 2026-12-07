@@ -31,8 +31,9 @@ deleted, only marked obsolete.
 
 ## The Apps area (UX)
 
-- **Sidebar:** an **Apps** link in its header, and an **Apps** section above People listing the person's **pinned apps**
-  and the apps whose bot they talk to (D-147, D-151).
+- **Sidebar:** an **Apps** link in its header, and an **Apps** section above People listing, for everyone in the home,
+  the home's **pinned apps**, then its other live apps and the apps whose bot the person talks to (D-35 amended
+  2026-12-07, D-147, D-151).
 - **Apps home** has four tabs:
   - **Apps:** a grid of tiles, each with an icon, colour, name, an Internal or Public badge and the
     time of its last change
@@ -216,8 +217,8 @@ copy (`tests/server/jsonRestApiFromJskit.test.js`).
 ## As built (first release, 2026-10-28)
 
 - Ownership is the **home** (JSKIT workspace, D-36): every Apps table is keyed by
-  `workspace_id`, AnyAPI's tenant is `ws:<home>`, the Builder role and pins are per home (pins per
-  person), and the audit records which person or bot acted.
+  `workspace_id`, AnyAPI's tenant is `ws:<home>`, the Builder role and pins are per home (one list
+  for everyone in it, D-35 amended 2026-12-07), and the audit records which person or bot acted.
 - Addresses: the Apps area is `/w/<home>/apps` (tabs Apps, Data, Activity), a table is
   `/w/<home>/apps/data/<table>`, an app is `/w/<home>/apps/<app>/<screen>/<record>`;
   `?version=draft` previews the draft. API routes are under `/api/w/<home>/apps`,

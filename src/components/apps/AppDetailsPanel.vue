@@ -142,8 +142,9 @@ async function saveIcon(look) {
 
 const by = (version) => actorName(version.by, "");
 
-// Pinning it to the sidebar from the app itself, as BotApp Center's tile menu does (D-35): the person's pins, read as
-// the panel opens (null until then, or when they couldn't be read: no button), each pin added after the others.
+// Pinning it to the sidebar from the app itself, as BotApp Center's tile menu does (D-35): the home's pins, the same for
+// everyone in it, read as the panel opens (null until then, or when they couldn't be read: nothing shown), each pin
+// added after the others. Its owners and admins pin and unpin (2026-12-07); a member sees whether it's pinned.
 const pins = ref(null);
 appsApi.list().then((answer) => {
   pins.value = (answer.pins || []).map(String);
@@ -223,7 +224,7 @@ async function restore() {
           <div class="mb-text-12 text-on-surface-variant">Sidebar</div>
           <div class="d-flex align-center flex-wrap ga-2 mb-3">
             <span>{{ pinnedHere ? "Pinned" : "Not pinned" }}</span>
-            <v-btn size="small" variant="text" :prepend-icon="pinnedHere ? '$keepOffFilled' : '$keepFilled'" v-pending="pinning" data-testid="app-pin" @click="togglePin">{{ pinnedHere ? "Unpin from sidebar" : "Pin to sidebar" }}</v-btn>
+            <v-btn v-if="loaded.canManage" size="small" variant="text" :prepend-icon="pinnedHere ? '$keepOffFilled' : '$keepFilled'" v-pending="pinning" data-testid="app-pin" @click="togglePin">{{ pinnedHere ? "Unpin from sidebar" : "Pin to sidebar" }}</v-btn>
           </div>
         </template>
         <div class="mb-text-12 text-on-surface-variant">Address</div>

@@ -1,4 +1,5 @@
 import { unsupportedClaims } from "@jskit-ai/agent/server";
+import { wrapLanguageModel } from "ai";
 import { currentWork, sendingFixedStart } from "@local/account/meter";
 import { generateReply } from "./botAgent.js";
 import { NO_THOUGHTS, keepsThoughts } from "./records/thoughtRepository.js";
@@ -27,6 +28,26 @@ import { createWorkStops } from "./workStops.js";
  */
 export const claimsCheckWith = (model, meter) => (text, record) =>
   meter.track({ purpose: "claims_check" }, () => sendingFixedStart("claims-check", () => unsupportedClaims({ model, reply: text, record })));
+
+/**
+ * The model a bot's reply runs on (D-274, D-73 amended 7 Dec 2026): every call on it is routed under a fixed start of its
+ * own (`reply-aside`, its key from the call's own system text) unless it sends the shared start, which generateReply's
+ * own wrapping routes and records as that (sendingSharedStart wins over this). So the calls beside the reply's own, the
+ * engine's closing account of a reply that ended with nothing written and the report after an approval, never go out
+ * with no key; nothing is recorded as sending the shared start that wasn't before.
+ * @param {import("ai").LanguageModel} model
+ */
+export function replyModel(model) {
+  // A path that names its own fixed start (a discussion's turn) keeps it.
+  const aside = (call) => sendingFixedStart("reply-aside", call, { unlessNamed: true });
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      wrapGenerate: ({ doGenerate }) => aside(doGenerate),
+      wrapStream: ({ doStream }) => aside(doStream)
+    }
+  });
+}
 
 /**
  * The turns of the bots in chats (D-112, step 2's A): who speaks (R3), what each bot reads (D12, R5) and may use (R4),
@@ -87,6 +108,8 @@ export function createChatTurns({
   checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
   summarize
 }) {
+  // A reply's model calls that don't send the shared start are routed under a fixed start of their own (replyModel).
+  const asideModel = model ? replyModel(model) : model;
   const seats = createChatSeats({ records, systemContext, notices });
   const workPause = createWorkPause({ records, apps, seats });
   const chatHistory = createBotHistory({
@@ -199,7 +222,7 @@ export function createChatTurns({
     // The Builder making apps in its own one-to-one chat runs as "build" (D-59, `builds`: botReplies.js), unless it's
     // already background work; every other turn of it runs on the chat route as any bot's, so it shares the start (D-274).
     reply: (bot, timeline, tools, state, prompt, { builds = false, ...options }) => {
-      const run = () => reply(bot, timeline, tools, state, prompt, { ...options, languageModel: model });
+      const run = () => reply(bot, timeline, tools, state, prompt, { ...options, languageModel: asideModel });
       return builds && currentWork() === "chat" ? meter.track({ work: "build", purpose: "build" }, run) : run();
     },
     checkClaims,

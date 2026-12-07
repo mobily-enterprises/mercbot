@@ -21,6 +21,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/botTurns.js`
 - `packages/bots/src/server/botAgent.js`
 - `packages/bots/src/server/botCards.js`
+- `packages/bots/src/server/askCards.js`
 - `packages/bots/src/server/approvals.js`
 - `packages/bots/src/server/botActions.js`
 - `packages/bots/src/server/mentions.js`
@@ -60,6 +61,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `src/components/mercbot/MercbotTimeline.vue`
 - `src/components/mercbot/MercbotStatusLine.vue`
 - `src/components/mercbot/MercbotTodoCard.vue`
+- `src/components/mercbot/MercbotAskCard.vue`
 - `src/components/mercbot/MercbotDraftCard.vue`
 - `src/components/mercbot/MercbotRequestCard.vue`
 - `src/components/mercbot/MercbotSecureForm.vue`
@@ -189,7 +191,10 @@ like a finished round, on runs that are stale by then. A server that stops grace
 (`handedOver`, never shown to a page), the runs are let go, and the `discussions` notice has another server
 (`startCarryingOn`, on every serving server) claim them and the card under a new token and carry the round on from
 that turn, so the card never reads as interrupted; only a round no server carries on lapses as before. Each turn is metered to the starter and the bot that speaks
-(R8). The chat list shows the card as "Discussion: <question>".
+(R8), as `discussion`, in the turn of its card (D-73: every call of its rounds and wrap-up has `turn_id` the card's id),
+under the discussion's own fixed start (`sendingFixedStart("discussion")`, D-274): its requests begin with Mercbot's
+instructions, the same in every home, and no tools, then the bot's notes and the chat, keyed `mercbot-discussion-…`.
+The chat list shows the card as "Discussion: <question>".
 
 **A reply** (`POST …/reply {timeZone?, language?, afterMessageId?, afterCard?}`): each speaking bot runs its own reply
 in this chat, claimed in `agent_runs` under its seat (`chat_bots.id`) with a heartbeat, so a retried request or
@@ -226,7 +231,7 @@ a room, a person's chat with it inside an app, a routine's run, a follow-up, a r
 request the same, so the cached prefix is shared (R5, D-270), and so does every bot of every home (D-274): Mercbot's
 instructions, the same for every bot of every home, the Builder's too, and nothing of the bot, its template, home,
 person or chat in them (`instructionsFor`), then the tools every home has in one order and each kind of chat's own
-after them (`botTools.js`: the leader's and the command line, whose words differ in a private chat, which a person's
+after them (`botTools.js`: the leader's and the command line, the same words in every kind of chat, which a person's
 turn, a routine's run, an app's task and a goal round all have; then a person's turn's; then a routine's), the warm-up's
 whole start (the global layer); then the bot's layer, the same for that bot in every home (the
 Builder's own tools); then the app's (`app_call`, an app's bot's in its chat and the Builder's); last the home's (a
@@ -259,7 +264,8 @@ sends (`sendingSharedStart(call, warms)`, `knowSharedStarts`), never the engine'
 stopped early or a reply without tools). A path whose system text is fixed in every home has a key of its own
 (`sendingFixedStart`): Stagehand's browser steps (`browser-step`), the script writer (`script-writer`), the claims check
 (`claims-check`), rooms memory digests (`rooms-memory`), Add bots' plans (`bot-plan`), template drafts
-(`template-draft`, the home's taken tags in the first message), joining in (`joining-in`), hand-over notes
+(`template-draft`, the home's taken tags in the first message), every other call on a reply's model (the engine's
+closing account, the report after an approval: `reply-aside`, `chatTurns.js replyModel`), joining in (`joining-in`), hand-over notes
 (`hand-over-note`), one-shot answers (`answer-as-bot`), app batches (`app-batch`, the bot's voice and task first in the
 session), chat summaries (`chat-summary`) and the approvals rule matcher (`approval-rules`, recorded as
 `approval_rules`, the person's rules in the first message). Whatever is a home's or a bot's goes in the first user message. None is
@@ -293,6 +299,16 @@ and its output; every message under its author's name. A chat carries at most wh
 within 40,000; a reply summarises first past 100,000, and past 120,000 (`HISTORY_CUT_TOKENS`) the oldest messages give
 way, the bot told. The summariser reads no state note (`withoutStateNotes`), and its calls carry the `chat-summary`
 key. Each turn is metered to the asker and the speaking bot (R8); the Builder's turns in its own one-to-one chat, the welcome over, as `build` (D-59); each call names its chat, kind, app, the person's message's turn and its path's purpose (D-73); summaries to the chat's home and one of its bots with no person.
+
+**Ask cards** (D-281, `askCards.js`): work a bot's turn meets refused with an `ask` (`refuseWork`'s, naming a person,
+a title, a body, an action label and a code) leaves one `choice` card of purpose `ask` in the chat, `for` that person: a
+browser step's under the reply (once a turn), a reply whose own model call was refused at once in place of the paused
+line. The step's result tells the bot, in fixed words, "Refused: <Name> has to <title> first. A card for <Name> to do
+that is in this chat now, and it's the only place to do it: say so, name no other place, and stop here. Once <Name> has
+done it, you'll be asked to try again."; that person's pages hear bot-events `refused` { chatId }. The card
+(`MercbotAskCard.vue`) shows the action to that person only, calls `extensions.answerAsk({ code })`, then answers the
+card (`…/choices/:id` with its one option), so it reads Done and the bot speaks again; others read "Only <Name> can do
+this.". In the bot's history an answered ask card is "(<Name> did it on the card: <title>. Try again what was refused.)".
 
 **Cards** (only the person a card is for answers it, R4: 403 `bots_waiting_for_other` "This is waiting for <name>'s
 OK."; a card whose bot left the chat 409 `bots_card_closed`): `POST …/choices/:messageId {picks}` answers a question
@@ -420,7 +436,7 @@ task:
 person the asking bot works for and waits; `message_bot` passes the task on for the other bot to answer the person
 itself, in the asking chat. Neither reaches a bot seated in the asking chat (D-124): that is a tool error, "<Bot> is in
 this chat: mention it (@<Bot>) so it answers here", and no request or card is made; every bot's rules say to @-mention
-a bot that's present instead. Requests keep their own limits below, apart from the chat's bot-to-bot limit. Each is a `bot_requests` row (its asking seat, chat, steps and card) with one
+a bot that's present instead. Requests keep their own limits below, apart from the chat's bot-to-bot limit. Each is a `bot_requests` row (its asking seat, chat, steps and card, and the turn that asked it, `turn_id`, which every AI call of its steps is recorded in, D-73) with one
 `bot_request` card in the asking chat showing Starting, Working, Has a question, Waiting for your OK, Done, Couldn't
 finish or Cancelled (`MercbotRequestCard.vue`). The asked bot works on the brief alone, with its own steps on the
 request, and never reads the asking chat; what it posts, its cards and its answer go to the asking chat, under that

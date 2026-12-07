@@ -21,6 +21,7 @@ render across compact, medium, and expanded layouts.
 - `src/components/apps/MercbotAppsEntry.vue`
 - `src/components/apps/useOpenApps.js`
 - `src/components/apps/useAppFrames.js`
+- `src/components/apps/appUpdates.js`
 - `src/components/mercbot/MercbotAppDock.vue`
 - `src/components/mercbot/MercbotAppSwitcher.vue`
 - `src/components/mercbot/useAppDock.js`
@@ -68,6 +69,7 @@ render across compact, medium, and expanded layouts.
 - `src/types.js`
 - `packages/main/src/client/providers/MainClientProvider.js`
 - `src/components/apps/usePinnedApps.js`
+- `src/components/apps/appsNotices.js`
 - `src/components/mercbot/MercbotShortcutsDialog.vue`
 - `src/components/mercbot/drawerSwipe.js`
 - `src/components/mercbot/pointerDrag.js`
@@ -218,13 +220,18 @@ render across compact, medium, and expanded layouts.
     "You're not in it yet: writing there joins you." in their tooltip: shown when there are three or fewer, else under
     "N more public rooms" (and "Show fewer").
   - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
-    the sidebar fills with `MercbotAppsEntry` `list`): the person's pinned apps in their order, then the apps whose bot
-    they've talked to, newest chat first (`usePinnedApps.js` `sidebarApps`, D-147), one `MercbotSidebarRow` an app with
+    the sidebar fills with `MercbotAppsEntry` `list`): for everyone in the home (D-35, amended 2026-12-07), the home's
+    pins in their order, then its other live apps (never a view or an app not published yet) and the apps whose bot the
+    person talks to, in BotApp Center's order (`usePinnedApps.js` `sidebarApps`, D-147); past seven rows the rest are
+    "N more", which opens BotApp Center, every pinned app, app chat and the app on show staying (`shownApps`). It reads
+    the home's apps again on the page's own `appsChanged()` and on the home's `apps` news from its bot events, which any
+    server sends when the home's apps or pins change (`useChatEvents.js`, `appsNotices.js`). One `MercbotSidebarRow` an app with
     its `AppTile` and its full name, and at most its chat's unread dot (an app, not a chat: never the chat's last words
     or an "@", the owner, 2 Dec), selected while it's on show; a row opens the app the
     one way an app opens (D-202, below), with its chat (`?chat=1`) when it isn't open yet and its chat has news. The
-    compact rail's app buttons do the same. Its heading's + ("Get apps") goes to App Center's Get apps
-    (`/apps?tab=templates`). A removed app isn't listed (D-149).
+    compact rail's app buttons do the same. Its heading's + ("Get BotApps") goes to App Center's Get apps
+    (`/apps?tab=templates`), only for those who may install apps (the apps list's `canManage`). A removed app isn't
+    listed (D-149).
   - **People** (+ only when a copy built on Mercbot gives one, `extensions.js` `peopleActions`): the home's other people
     by name, each opening the person's private chat with them (`chatsApi.personDirect`, made on first use). Shown while
     the home has someone else, or while the copy's + lets the person invite. The shell asks the +'s `visible` once as
@@ -410,6 +417,15 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
   on show, beside the chats, or only in the bar. Each runs as its own app page in a frame (`?in=panel`, `appEmbed.js`,
   `useAppFrames.js`), which tells the shell its screen and name and closes through it; a place outside the app it goes
   to (Ask Builder's chat) opens in the chats, which come back on show (`useAppDock.js` `go`).
+  - **A new version of an app kept open** (D-202, amended 2026-12-07): each frame says which live version it loaded
+    (`version`, none for a draft's preview); the home's news that an app has a new one (`mercbot:app-updated`,
+    `appsNotices.js`, from the home's bot events on any server) is passed to that app's frame (`useAppFrames.js`
+    `catchUp`, also when a frame says it loaded a version older than the news named). On show with nothing being typed
+    it reloads in place at the same screen; with a form's text not saved or a dialog open it shows a banner with Reload;
+    hidden, with nothing typed, it says `stale` and the page lets its frame go, made again at its last screen as it next
+    shows (`appUpdates.js`). A kept frame shown again reads the home's apps once (`readLive`), so news missed while the
+    stream was down keeps it on the version before no longer than that tap; a read started before some news never undoes
+    it (`newsHeard`).
   - **One way to open an app** (`useOpenApps.js` `useOpenApp`): the sidebar's rows, App Center's tiles and a draft's
     Preview there, Get apps' Open and a template's install, a chat's draft card, a view's Open, a page's doorway and
     Settings' recurring task each open it on show at a screen (a draft's `?version=draft`, the doorway's screen) or its
@@ -479,7 +495,12 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/appDrag.vitest.js`
 - `tests/client/viewOpen.vitest.js`
 - `tests/e2e/apps-kept-open.spec.ts`
+- `tests/client/appUpdated.vitest.js`
+- `tests/server/appUpdateTwoServers.integration.test.js`
+- `tests/e2e/app-update-open.spec.ts`
 - `tests/client/sidebarApps.vitest.js`
+- `tests/client/appsNotices.vitest.js`
+- `tests/e2e/member-apps.spec.ts`
 - `tests/client/shellParts.vitest.js`
 - `tests/client/shellChat.vitest.js`
 - `tests/e2e/shell.spec.ts`

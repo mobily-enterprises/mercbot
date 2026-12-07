@@ -490,7 +490,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   const controlled = async () => knex("chat_computers").where({ conversation_id: computerId }).first("controlled_by", "controlled_at");
 
   // Nobody has control at first, and nothing is signed in.
-  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [] });
+  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null });
 
   // Taking over is a person's, of a computer that's there.
   await assert.rejects(computers.takeOver(computerId, server.system("a call with no person")), TypeError);
@@ -561,7 +561,7 @@ test("a person who takes over a chat's computer holds its bot off until it's han
   await computers.takeOver(computerId, as(sam));
   // jskit-test: fixed-wait - not a wait: puts the computer to sleep, the behaviour this test checks
   await computers.sleep(computerId);
-  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [] });
+  assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null });
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });
   assert.deepEqual((await texts()).slice(3), ["Sam took over the chat's computer."]);
   assert.equal((await computers.browse(computerId, "example.org")).url, "example.org");

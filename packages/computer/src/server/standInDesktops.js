@@ -1,4 +1,7 @@
+import { AppError } from "@jskit-ai/kernel/server/runtime/errors";
 import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
+import { currentPerson, refuseWork } from "@local/account/meter";
+import { START_PHASES, UNRECORDED_START } from "./computerStarts.js";
 
 // A plain screen, 64 by 40: what every stand-in computer shows.
 const SCREEN = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAoAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCr/wAIrrn/AD4/+RU/xo/4RXXP+fH/AMip/jXplFXzE2PM/wDhFdc/58f/ACKn+NH/AAiuuf8APj/5FT/GvTKKOYLHmf8Awiuuf8+P/kVP8aP+EV1z/nx/8ip/jXplFHMFjzP/AIRXXP8Anx/8ip/jR/wiuuf8+P8A5FT/ABr0yijmCwUUUUhhRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//Z", "base64");
@@ -17,13 +20,30 @@ export function standInDesktops(env) {
 }
 
 /**
+ * A step that says it needs the person's agreement ("… that needs my agreement") is refused, as a copy built on Mercbot
+ * may refuse work until a person does something (meter.js refuseWork's ask, D-281): once on each computer, asking the
+ * person whose step it is to agree; tried again, it goes through.
+ */
+const NEEDS_AGREEMENT = /\bneeds my agreement\b/iu;
+const AGREE = Object.freeze({
+  title: "Agree to the test copy's terms",
+  body: "This test copy asks you to agree before that step goes through.",
+  actionLabel: "Agree",
+  code: "test_terms"
+});
+
+/**
  * The stand-in computers, as createComputerManager answers them: each is asleep until woken, then awake on a blank
- * page, with a plain screenshot and no live screen; whatever it's asked to do succeeds without doing anything.
+ * page, with a plain screenshot and no live screen; whatever it's asked to do succeeds without doing anything, but for a
+ * step that needs the person's agreement (NEEDS_AGREEMENT). Each start
+ * is claimed and recorded as a real one is (D-280), warm, its phases passed through at once; while another start of the
+ * computer is under way, as a test may record one, a wake is refused as the real computer's is.
  * @param {object} dependencies
  * @param {(computerId: string, status: object) => Promise<unknown>} dependencies.changed tells the computers a status
  * @param {(computerId: string, jpeg: Buffer) => Promise<unknown>} dependencies.store keeps a screenshot
+ * @param {{ begin: Function }} [dependencies.starts] where starts are claimed and recorded (computers.js)
  */
-function createStandInDesktops({ changed, store }) {
+function createStandInDesktops({ changed, store, starts = { begin: async () => UNRECORDED_START } }) {
   const computers = new Map();
   const status = (computerId) => ({ state: computers.get(computerId)?.state || "asleep", url: computers.get(computerId)?.url || "", error: "" });
   // Every page it opens answers, as a page that exists does.
@@ -31,10 +51,20 @@ function createStandInDesktops({ changed, store }) {
 
   async function wake(computerId) {
     if (computers.get(computerId)?.state !== "awake") {
+      const run = await starts.begin(computerId, { cold: false });
+      if (!run) throw new AppError(409, "This chat's computer is already starting.", { code: "computer_starting" });
+      for (const phase of START_PHASES.slice(1)) await run.phase(phase);
       computers.set(computerId, { state: "awake", url: "about:blank", recording: null, tabs: ["about:blank"], current: 0 });
+      await run.end(null);
       await changed(computerId, status(computerId));
     }
     return { computerId, profile: null };
+  }
+
+  // A Retry: it has no start of its own under way to stop, so it starts (a start the test recorded is ended, retried).
+  async function restart(computerId) {
+    await wake(computerId);
+    return status(computerId);
   }
 
   async function sleep(computerId) {
@@ -108,12 +138,21 @@ function createStandInDesktops({ changed, store }) {
   // There's no live screen to watch, and nothing to act on, sign in to, hold or put away. Text typed into a field is
   // all the field holds after.
   const noScreen = () => null;
-  const acted = async (_computerId, _instruction, typing = null) => ({ success: true, ...(typing?.text ? { field: typing.text } : {}) });
+  const asked = new Set();
+  const acted = async (computerId, instruction, typing = null) => {
+    const person = currentPerson();
+    if (person && NEEDS_AGREEMENT.test(instruction) && !asked.has(computerId)) {
+      asked.add(computerId);
+      throw refuseWork("Agree to the test copy's terms first.", { code: "test_terms_required", ask: { userId: person, ...AGREE } });
+    }
+    return { success: true, ...(typing?.text ? { field: typing.text } : {}) };
+  };
   const signInPage = async (computerId) => ({ url: status(computerId).url, inChain: false, startedFrom: "" });
   const nothing = async () => {};
 
   return Object.freeze({
     wake,
+    restart,
     sleep,
     reset: sleep,
     screen: noScreen,

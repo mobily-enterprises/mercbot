@@ -16,6 +16,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
 const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
 const { useChatEvents } = await import("../../src/components/mercbot/useChatEvents.js");
 const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js");
+const { workRefusals } = await import("../../src/components/mercbot/accountApi.js");
 
 class Stream {
   static opened = [];
@@ -52,9 +53,9 @@ class Stream {
 }
 
 /** The shell's part that follows the news, mounted with stand-ins for what it changes. */
-function shellNews() {
+function shellNews({ knows = () => true } = {}) {
   const store = {
-    knowsChat: () => true,
+    knowsChat: knows,
     chatsNow: () => [],
     mergeChats: vi.fn(),
     messagesByChat: ref({}),
@@ -119,5 +120,18 @@ describe("the home's news stream", () => {
     first.send("error");
     await vi.advanceTimersByTimeAsync(60_000);
     expect(Stream.opened).toHaveLength(1);
+  });
+
+  // D-281: work for this person refused inside a bot's turn in one of their chats counts as refused work on their page,
+  // as a refused request does, so a page part that shows why reads again; news of a chat this page doesn't know, such
+  // as another home's, doesn't.
+  it("counts a refusal in one of the page's chats as refused work, and none in a chat it doesn't know", async () => {
+    const page = shellNews({ knows: (chatId) => chatId === "5" });
+    await streamsOpened();
+    const before = workRefusals.value;
+    Stream.opened[0].send("refused", { chatId: "5" });
+    Stream.opened[0].send("refused", { chatId: "9" });
+    expect(workRefusals.value).toBe(before + 1);
+    page.unmount();
   });
 });

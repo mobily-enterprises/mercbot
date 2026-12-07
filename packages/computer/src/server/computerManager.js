@@ -15,6 +15,9 @@ import { BROWSER_ICON, startDesktop } from "./desktop.js";
 import { canConnect, openOnScreen, sleep, startProcess } from "./helperProcess.js";
 import { programEnv } from "./programEnv.js";
 import { createStagehandModel } from "./stagehandModel.js";
+import { pagePicture, painted } from "./pagePicture.js";
+import { UNRECORDED_START, startRecorded } from "./computerStarts.js";
+import { createComputerRoom } from "./computerRoom.js";
 import { BROWSER_START_MS, STEP_MS, WAKE_MS, launchWithRetry, retryable, within } from "./wakeLimits.js";
 import {
   OPEN_LIMITS, bounded, clickDirectly, covering, fingerprint, isOnSite, isPlainHttpOfPublicSite, loginFields, openOn, readPage, readable,
@@ -59,8 +62,6 @@ const CHROME_FLAGS = [
 // computers.js shares their state, screens and screenshots with every server (D-15).
 const WIDTH = 1280;
 const HEIGHT = 800;
-const FIRST_DISPLAY = 110;
-const LAST_DISPLAY = 499;
 // A computer's display offers no shared memory (MIT-SHM, D-68). Shared memory ids belong to an IPC
 // namespace: the apps in gVisor send ids from gVisor's own, which Xvfb looks up in Mercbot's, where
 // the same id can name another program's segment (x11vnc's), so Chrome drew into memory Xvfb never
@@ -128,10 +129,6 @@ const newWindowArgs = (chrome, { profile, display }) => [
 // Mercbot's port and the bridge (D-68): it gets Chrome's own address there instead.
 const insideBrowserUrl = (cdpUrl, debugPort) => `ws://127.0.0.1:${debugPort}${cdpUrl.slice(cdpUrl.indexOf("/devtools/"))}`;
 
-function displayInUse(display) {
-  return existsSync(`/tmp/.X11-unix/X${display}`) || existsSync(`/tmp/.X${display}-lock`);
-}
-
 /** Stops the computer's helper programs still running: its screen server, desktop, open windows and display. */
 function stopHelpers(computer) {
   for (const child of [computer.vnc, ...(computer.desktop || []), ...(computer.opened || []), computer.xvfb]) {
@@ -144,10 +141,16 @@ const openAgain = (computer, argv) => openOnScreen(computer, argv).catch((error)
   console.warn(`Computer ${computer.computerId} didn't open an app again: ${error.message}`);
 });
 
+/**
+ * A page's picture as a step answers it (D-154, 2026-12-07): its name, or none and `stillLoading` when the page was
+ * still blank after its wait (pagePicture.js), which the bot is told in words.
+ */
+const pictured = (name) => (name ? { screenshot: name } : { screenshot: null, stillLoading: true });
+
 /** A step's result with `shown`, the page in front after it: its address, title, what covers it and its screenshot. */
 async function stepResult(shown, result, screenshot) {
   const about = { url: shown.url(), title: await shown.title(), covering: await covering(shown) };
-  return { ...result, ...about, screenshot: await screenshot(shown) };
+  return { ...result, ...about, ...pictured(await screenshot(shown)) };
 }
 
 /** A fill refused, typing nothing, in words for whoever filled the form in (its card shows them): 409, with its code. */
@@ -212,6 +215,9 @@ async function allEnded(steps) {
  * @param {(event: { kind: "made_room" | "refused", computerId: string, code?: string }) => void} dependencies.noted
  *   Told when a computer is put to sleep to make room for another, and when one can't start because every computer
  *   here stayed busy (D-88).
+ * @param {{ begin: (computerId: string, start: { cold: boolean }) => Promise<{ phase: Function, end: Function } | null> }}
+ *   [dependencies.starts] Where each start is claimed and its phases recorded (D-280, computerStarts.js): `begin` answers
+ *   its handle, or null while another start of the computer is under way on another server. Unrecorded without one.
  */
 export function createComputerManager({
   env,
@@ -234,17 +240,21 @@ export function createComputerManager({
   fileForBrowser = (_computerId, file) => file,
   libraries = loadBrowserLibraries,
   clock = Date.now,
-  noted
+  noted,
+  starts = { begin: async () => UNRECORDED_START }
 }) {
   const computers = new Map();
   const holds = createComputerHolds({ ...holdLimits, holdEnding });
   let stopping = false;
+  // Whether this server has loaded the computers' toolbox (Stagehand, Puppeteer and the browser libraries): until its
+  // first start has, a start is cold (D-280), its programs not yet loaded on this server since it started.
+  let toolbox = false;
+
+  const asleepEntry = (key) => ({ computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, heldUntil: 0, error: "", frozen: null });
 
   function entry(computerId) {
     const key = String(computerId);
-    if (!computers.has(key)) {
-      computers.set(key, { computerId: key, state: "asleep", url: "", viewers: 0, lastUsed: 0, heldUntil: 0, error: "", frozen: null });
-    }
+    if (!computers.has(key)) computers.set(key, asleepEntry(key));
     return computers.get(key);
   }
 
@@ -253,43 +263,9 @@ export function createComputerManager({
     changed(computer.computerId, { state, url: computer.url, error: computer.error });
   }
 
-  function freeDisplay() {
-    const used = new Set([...computers.values()].map((computer) => computer.display).filter(Boolean));
-    const start = FIRST_DISPLAY + Math.floor(Math.random() * (LAST_DISPLAY - FIRST_DISPLAY));
-    for (let offset = 0; offset <= LAST_DISPLAY - FIRST_DISPLAY; offset += 1) {
-      const display = FIRST_DISPLAY + ((start - FIRST_DISPLAY + offset) % (LAST_DISPLAY - FIRST_DISPLAY + 1));
-      if (!used.has(display) && !displayInUse(display)) return display;
-    }
-    throw new Error("No free display for another computer.");
-  }
-
-  /**
-   * A computer in the middle of a bot's work (a step running, or one in the last minute) is busy too, so another bot's
-   * wake never closes it mid-task; so is one held for a hand-over, or whose bot is told that hold is ending (D-153).
-   */
-  function busy(computer) {
-    return holds.holds(computer) || computer.viewers > 0 || Boolean(computer.recorder?.active) || coding.running(computer) ||
-      computer.working > 0 || Date.now() - computer.lastUsed < 60000;
-  }
-
-  async function evictIfFull(except, until) {
-    // When every computer here is busy, wait up to 90 seconds (and no longer than the wake may take) for one to come free.
-    for (const deadline = Math.min(Date.now() + 90000, until); ;) {
-      const awake = [...computers.values()].filter((computer) => computer.state !== "asleep" && computer !== except);
-      if (awake.length < maxAwake) return;
-      const candidates = awake.filter((computer) => !busy(computer)).sort((a, b) => a.lastUsed - b.lastUsed);
-      if (candidates[0]) {
-        await putToSleep(candidates[0].computerId);
-        noted({ kind: "made_room", computerId: candidates[0].computerId });
-        return;
-      }
-      if (Date.now() > deadline) {
-        noted({ kind: "refused", computerId: except.computerId, code: "computer_all_busy" });
-        throw new AppError(503, `All ${maxAwake} computers are in use right now. Try again in a moment.`, { code: "computer_all_busy" });
-      }
-      await sleep(2000);
-    }
-  }
+  // A free display, and a place among the computers this server runs at once (computerRoom.js).
+  const room = { computers, maxAwake, holds, coding, noted, putToSleep: (id) => putToSleep(id) };
+  const { freeDisplay, busy, evictIfFull } = createComputerRoom(room);
 
   /** The computer started within the wake's time, tried once more on a fresh desktop when its first try failed. */
   async function start(computer) {
@@ -304,7 +280,9 @@ export function createComputerManager({
     const { cdpUrl, extensionCdpUrl, saved, freezer = null } = await within(started, until - Date.now(), "starting its desktop");
     computer.kept = { apps: saved.apps || [], botTab: saved.botTab || null };
     computer.freezer = freezer;
+    await computer.run.phase("tools");
     const { Stagehand, localBrowser, puppeteer } = await libraries();
+    toolbox = true;
     // Chrome answers before its connections are always ready: tried again within the step (Stagehand's own wait is longer).
     const connectUntil = Date.now() + left(STEP_MS.connect);
     for (;;) {
@@ -348,10 +326,12 @@ export function createComputerManager({
       mkdir(profile, { recursive: true }).then(() => state.restore(computer.computerId, profile))
     ]);
     computer.profile = profile;
+    await computer.run.phase("sandbox");
     const sandbox = (await browser(computer.computerId, { profile, display })) || {};
     const { program: chrome, debugPort, cdpSocket, chromeLog } = sandbox;
     if (!chrome) throw new Error("This server can't sandbox the bot's browser, so its computer can't start.");
     computer.chromeLog = chromeLog;
+    await computer.run.phase("desktop");
     const launchers = [{
       id: "browser",
       label: "Browser",
@@ -394,21 +374,29 @@ export function createComputerManager({
     computer.lastUsed = Date.now();
     if (computer.state === "awake" && (await thawed(computer))) return computer;
     if (computer.starting) return computer.starting;
-    setState(computer, "waking", { error: "" });
-    computer.starting = withTime(computer.computerId, () => start(computer))
-      .then(() => {
-        setState(computer, "awake");
-        return computer;
-      })
-      .catch(async (error) => {
-        await teardown(computer);
-        setState(computer, "asleep", { error: error.message });
-        throw error;
-      })
-      .finally(() => {
-        computer.starting = null;
-      });
+    // The start's run stays the computer's once it ended (`computer.run`), so steps a Retry stopped still find it stopped.
+    computer.starting = startRecorded(computer, { starts, cold: !toolbox, withTime, start, teardown, setState }).finally(() => {
+      computer.starting = null;
+    });
     return computer.starting;
+  }
+
+  /**
+   * A person's Retry (D-280): a start under way is stopped at once, what it opened put away, and the computer started
+   * again on a fresh entry; the stopped start's step still under way finishes on the old one, which is put away once it
+   * has, and goes no further (its next phase refuses it). One that isn't starting (its start failed) is woken.
+   */
+  async function restart(computerId) {
+    const stopped = entry(computerId);
+    if (stopped.starting && stopped.run) {
+      stopped.run.stop();
+      await stopped.starting.catch(() => {});
+      const { viewers, lastUsed, heldUntil } = stopped;
+      computers.set(stopped.computerId, { ...asleepEntry(stopped.computerId), viewers, lastUsed, heldUntil });
+      stopped.launching.then(() => teardown(stopped)).catch(() => {});
+    }
+    await wake(computerId);
+    return status(computerId);
   }
 
   /**
@@ -568,8 +556,10 @@ export function createComputerManager({
     };
   }
 
-  async function saveScreenshot(computer, page = frontPage(computer)) {
-    return store(computer.computerId, await page.screenshot({ type: "jpeg", quality: 70 }));
+  /** The page's picture kept once it has drawn, by its name; null while it's still loading (pagePicture.js, D-154). */
+  async function saveScreenshot(computer, page = frontPage(computer), { waited = false } = {}) {
+    const jpeg = await pagePicture(page, { waited });
+    return jpeg ? store(computer.computerId, jpeg) : null;
   }
 
   /** One web action at a time per computer, so parallel tool calls don't fight over the page: each a step (asStep). */
@@ -607,13 +597,13 @@ export function createComputerManager({
   const fill = (computerId, values) => queued(computerId, () => fillOnPage(computerId, values));
 
   /**
-   * What the bot reads of a page, with a screenshot, each within its limit (OPEN_LIMITS): a page that stops answering is
-   * an error that says so, and one whose screenshot doesn't come is read without one.
+   * What the bot reads of a page once it has drawn (pagePicture.js), with a screenshot, each within its limit (OPEN_LIMITS):
+   * a page that stops answering is an error that says so, and one whose screenshot doesn't come is read without one.
    */
   async function readWithScreenshot(computer, page, from = 0) {
-    const read = await bounded(readPage(page, from), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
-    const screenshot = await bounded(saveScreenshot(computer, page), OPEN_LIMITS.screenshot, "").catch(() => null);
-    return { ...read, screenshot, tabs: await listTabs(computer) };
+    const read = await bounded(painted(page).then(() => readPage(page, from)), OPEN_LIMITS.read, "The page stopped answering before it could be read.");
+    const picture = bounded(saveScreenshot(computer, page, { waited: true }).then(pictured), OPEN_LIMITS.screenshot, "");
+    return { ...read, ...(await picture.catch(() => ({ screenshot: null }))), tabs: await listTabs(computer) };
   }
 
   /**
@@ -713,7 +703,7 @@ export function createComputerManager({
     const filled = await typeValues(fields, [["username", username], ["password", password], ["code", password ? "" : code]]);
     await fields.dispose();
     await sleep(300);
-    return { filled, url: page.url(), screenshot: await saveScreenshot(computer, page) };
+    return { filled, url: page.url(), ...pictured(await saveScreenshot(computer, page)) };
   }
 
   /**
@@ -794,6 +784,7 @@ export function createComputerManager({
 
   return Object.freeze({
     wake,
+    restart,
     sleep: putToSleep,
     reset,
     screen,

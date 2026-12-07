@@ -5,8 +5,8 @@ import { listenForSignIns } from "./signInReturn.js";
 
 /**
  * The sign-in opens in a window of its own (D-31, D-110); the screen checks the account at once when that window says
- * it's done, and every few seconds besides, and shows how it stands, until it's connected, for up to 10 minutes or until
- * the screen closes. On a copy
+ * it's done, and every few seconds besides, and shows how it stands, until it's connected, for up to 10 minutes, until
+ * the screen closes or until the account is gone (removed meanwhile). On a copy
  * only reachable from its own machine (Preview, a home server), the provider can't send the browser
  * back, so the person pastes the address they ended on (D-31). An app that lists its own actions (D-34) has them only
  * once someone has signed in, so its Tools come with one read of the whole list (`reload`) once it's connected.
@@ -35,7 +35,11 @@ export function useSignInWatch({ open, plugins, showToast, reload }) {
         stopWatching();
         return;
       }
-      const now = (await pluginsApi.account(target.id).catch(() => null))?.account;
+      const now = (await pluginsApi.account(target.id).catch((error) => {
+        // Removed meanwhile (someone in the home put it in the bin): nothing left to wait for.
+        if (error?.status === 404) stopWatching();
+        return null;
+      }))?.account;
       if (!now || done) return;
       plugins.value = plugins.value.map((entry) => (entry.id === plugin.id
         ? { ...entry, accounts: entry.accounts.map((account) => (account.id === now.id ? now : account)) }

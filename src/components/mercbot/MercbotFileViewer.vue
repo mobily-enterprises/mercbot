@@ -4,7 +4,7 @@ import { appFetch } from "@jskit-ai/http-runtime/client";
 import { serverUrl } from "@jskit-ai/http-web/client";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { PAPER } from "@/theme/palettes.js";
-import { EDITABLE, fileKind, fileUrl, openOnComputer, previewUrl } from "./filesApi.js";
+import { EDITABLE, fileKind, fileUrl, formatSize, openOnComputer, previewUrl } from "./filesApi.js";
 import { useEscapeToClose } from "./useEscapeToClose.js";
 import { useViewerFocus } from "./useViewerFocus.js";
 import { renderRichText } from "./richText.js";
@@ -54,6 +54,9 @@ async function edit() {
     opening.value = false;
   }
 }
+
+// Its kind and size, as a file's card says them ("ZIP · 2 KB").
+const meta = computed(() => [fileKind(props.file.name).label, formatSize(props.file.size)].filter(Boolean).join(" · "));
 
 // Markdown shows formatted unless the person asks for its source.
 const markdown = computed(() => /\.(?:md|markdown)$/iu.test(props.file.name));
@@ -135,6 +138,8 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
       <v-progress-circular v-if="loading" indeterminate size="32" width="3" />
       <div v-else-if="problem" class="mb-viewer__problem">
         <p>{{ problem }}</p>
+        <!-- What the file is, when it can't be shown: its kind and size (D-114, 2026-12-07). -->
+        <p v-if="meta" class="mb-viewer__meta">{{ meta }}</p>
         <MercbotPill v-if="again" @click="load">Try again</MercbotPill>
         <MercbotPill v-if="download" tone="dark" :href="download" :download="file.name">Download {{ file.name }}</MercbotPill>
       </div>
@@ -517,4 +522,11 @@ watch(() => [props.botId, props.chatId, props.file.path], load);
   font-size: 14px;
 }
 
+.mb-viewer__problem p {
+  margin: 0;
+}
+
+.mb-viewer__meta {
+  font-size: 13px;
+}
 </style>

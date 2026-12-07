@@ -354,7 +354,7 @@ async function newApp() {
                   <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`" @click.prevent />
                 </template>
                 <v-list density="compact">
-                  <v-list-item :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
+                  <v-list-item v-if="state.canManage" :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
                   <v-list-item v-if="app.draftVersionId" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
                   <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$edit" title="Rename" @click="renaming = app" />
                   <v-list-item prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />

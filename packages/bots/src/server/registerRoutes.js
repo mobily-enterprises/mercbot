@@ -1,6 +1,7 @@
 import { managesHome } from "@local/account/manages-home";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { refusalOf } from "@local/account/meter";
+import { HOME_APPS } from "@local/notices/server/publishIn";
 import { KNOWLEDGE_LIMITS } from "./botKnowledge.js";
 import { isId } from "./botRows.js";
 import { BotsError, archivedBotRefusal, archivedRefusal, botNotFound, chatNotFound } from "./botsError.js";
@@ -363,14 +364,16 @@ export function registerRoutes(http, { bots, approvals, notices, meter, records,
       "x-accel-buffering": "no"
     });
     reply.raw.write(": connected\n\n");
-    const unsubscribe = notices.subscribe("bots", request.user.id, ({ type, ...data }) => {
+    const send = ({ type, ...data }) => {
       reply.raw.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-    });
+    };
+    // The person's own news, and the home's that its apps changed (D-35, 2026-12-07: `apps`, one notice a home).
+    const unsubscribes = [notices.subscribe("bots", request.user.id, send), notices.subscribe(HOME_APPS, request.workspace.id, send)];
     const keepAlive = setInterval(() => reply.raw.write(": keep-alive\n\n"), 20000);
     streams.add(reply.raw);
     const stop = () => {
       clearInterval(keepAlive);
-      unsubscribe();
+      for (const unsubscribe of unsubscribes) unsubscribe();
       streams.delete(reply.raw);
     };
     // A page that went while the request was checked has already closed, so the stream stops at once.

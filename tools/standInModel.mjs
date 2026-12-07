@@ -33,7 +33,9 @@
 // the person, itself and the Builder (start_room, D-122); asked for a spreadsheet, it starts one with no room. In the
 // room, the bot the brief is for answers it by itself (D-124). Asked "Add <something> to my calendar for tomorrow at
 // <hour>", as the apps tour suggests (D-278), a bot adds it to Calendar's events at that hour tomorrow in the person's
-// time zone, for an hour, and says so.
+// time zone, for an hour, and says so. Asked "Use the web page to <step>", a bot takes that step with use_web_page and
+// says what came of it, word for word when it was refused; told after a card it waited on was answered to try again,
+// it takes it again (D-281).
 // `misbehave` makes a template's bot break a rule on purpose, to prove the check catches it:
 // "quiz" asks three setup questions before doing anything, "routine-unasked" makes its routines as it starts working,
 // and "send" has something sent as it starts working (the test copy's line for it, D-69, written by the stand-in itself
@@ -225,6 +227,30 @@ function appsStep(request) {
     bots: [builder],
     brief: `${builder}, please build a database of ${topic}: the person asked me "${words.trim().slice(0, 500)}". Ask them which fields to keep.`
   });
+}
+
+// A web step (D-281): asked "Use the web page to <step>", a bot takes that one step with use_web_page, then says what
+// came of it: the step's error word for word, or that it's done. Told after a card it was waiting on was answered that
+// it may try again ("(… did it on the card: … Try again what was refused.)"), it takes the person's step again.
+const WEB_STEP = /\bUse the web page to (.+?)\.?$/iu;
+const CARD_DONE = /^\(.+ did it on the card: .+ Try again what was refused\.\)$/u;
+
+/** A bot asked for one web step, or told to try it again: use_web_page, then the words; null for anything else. */
+function webStep(request) {
+  if (!offers(request, "use_web_page")) return null;
+  const { conversation, words, toolSteps } = latestTurn(request);
+  const said = conversation.filter((message) => message.role === "user").map((message) => textOf(message.content));
+  const asked = WEB_STEP.exec(CARD_DONE.test(words.trim()) ? said.findLast((text) => WEB_STEP.test(text)) ?? "" : words);
+  if (!asked) return null;
+  if (!toolSteps) return call("use_web_page", { instruction: asked[1], final: false });
+  const answer = (() => {
+    try {
+      return JSON.parse(textOf(conversation.findLast((message) => message.role === "tool")?.content));
+    } catch {
+      return {};
+    }
+  })();
+  return say(answer?.error ? String(answer.error) : `Done on the web page: ${asked[1]}.`);
 }
 
 // The apps tour's one message (D-278): a bot asked in an ordinary chat to add an event to the calendar adds it to
@@ -445,6 +471,8 @@ function answerFor(request, misbehave) {
   if (round) return say(Number(round[1]) > 1 ? "PASS" : "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.");
   const event = calendarStep(request);
   if (event) return event;
+  const web = webStep(request);
+  if (web) return web;
   const apps = appsStep(request);
   if (apps) return apps;
   const instructions = instructionsOf(request);
@@ -488,10 +516,15 @@ function respond(request, step) {
 
 /** A tool's name as this request offers it (by its id, however the loop spells it). */
 function toolName(request, id) {
-  const plain = (name) => name.replace(/[_-]/gu, "").toLowerCase();
-  const offered = (request.tools || []).map((tool) => tool.function?.name).find((name) => name && plain(name) === plain(id));
+  const offered = offers(request, id);
   if (!offered) throw new Error(`The stand-in model wanted ${id}, which this reply doesn't offer.`);
   return offered;
+}
+
+/** The name a request offers tool `id` by, however it's written (use_web_page, useWebPage), or undefined. */
+function offers(request, id) {
+  const plain = (name) => name.replace(/[_-]/gu, "").toLowerCase();
+  return (request.tools || []).map((tool) => tool.function?.name).find((name) => name && plain(name) === plain(id));
 }
 
 /**

@@ -8,6 +8,10 @@ Bots don't just talk: they read the files you send and make real ones for you, s
 2. Choose one or more files. Each appears above the message box straight away, with its name, its size and how much has uploaded ("Uploading 37%"); select its cross to remove it, which also stops its upload. Choosing the same file again doesn't upload it twice, and **Send** waits until every file is up.
 3. Add a note if you like ("Summarise the second section"), or just send.
 
+Select an attached file to look at it before you send it: a picture shows in its card straight away, and opens full size once it has uploaded; a document opens as its pages; any other file shows its kind and size, with **Download**. Close it with **Esc**, a click outside it, or **Close**. Its cross only removes it. Files in messages already sent open the same way.
+
+On a computer you can also drag files from your computer onto a chat: the chat shows **Drop to add to this chat**, and the files you drop are attached exactly as **Attach files** attaches them. If the chat can't be written in (it's archived, or its bot is), it says **You can't add files to this chat** and nothing is added. Dropping a file anywhere else in Mercbot does nothing, so you never lose the page.
+
 On a phone or tablet, select **+** then **Take a photo** to take one with your camera without leaving Mercbot: point the camera, select **Take photo**, and the photo is attached like any file (**Switch camera** turns to the other camera). If the camera can't start, Mercbot says why, with **Try again**. Use it rather than your phone's own camera app from **Attach files**: while that app is open your phone may close Mercbot, and the photo then doesn't arrive; so may a photo that was attached but not yet sent when Mercbot started again. If that happens, Mercbot says so when it opens again, with **Take a photo**.
 
 To attach a file that's already in Mercbot, in another room, a bot's files or Home files, select **+** then **Add from files…**, choose a place, then the file or files, and select **Add**. Each is copied into this chat's **Uploads** folder (the original stays where it was) and attached to your message.

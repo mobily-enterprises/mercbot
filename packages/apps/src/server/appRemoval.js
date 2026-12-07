@@ -1,4 +1,5 @@
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { tellAppsChanged } from "./appsNews.js";
 import { homeIdOf } from "./callOptions.js";
 import { RegistryError } from "./registry.js";
 import { jobsRestarter } from "./scripts.js";
@@ -45,6 +46,7 @@ export function createAppRemoval({ resources, systemContext, records, apps }) {
       await records.chats.putAwayAppChats({ appId: String(app.id), at }, passedOn(txOptions));
       const removedApp = { name: app.name, slug: app.slug };
       await audit({ actor: person.actor, via: { kind: "app", appId: String(app.id) }, action: "app", changes: { removedApp } }, txOptions);
+      await tellAppsChanged(txOptions, [{ slug: app.slug, liveVersionId: null }]);
     });
     return { removed: app.slug };
   }
@@ -87,6 +89,7 @@ export function createAppRemoval({ resources, systemContext, records, apps }) {
       await records.chats.bringBackAppChats({ appId: String(row.id), at: row.retiredAt }, passedOn(txOptions));
       const back = { name, slug: row.slug, ...(name === row.name ? {} : { was: row.name }) };
       await audit({ actor: person.actor, via: { kind: "app", appId: String(row.id) }, action: "app", changes: { broughtBackApp: back } }, txOptions);
+      await tellAppsChanged(txOptions, [row]);
       return { app: row.slug, title: name, renamed: name !== row.name };
     });
   }

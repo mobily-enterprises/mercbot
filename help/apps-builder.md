@@ -155,7 +155,6 @@ You never edit an app's screens, formulas or scripts by hand. You can:
 - add, edit and mark records obsolete, on the app's screens and in **My data**
 - publish a draft, and restore an earlier version
 - remove a field, after seeing what uses it (see [Your data](/help/apps-data))
-- pin apps to your sidebar
 - change an app's picture and colour (below)
 - pause or remove a bot's watches, on that bot's card
 
@@ -165,6 +164,7 @@ Everyone in the home can do all of this in every app and table: apps and their d
 - set an app's own colour and spacing in **Overview**, then **Save look**
 - set the look of every app in the home in **BotApp Center** → **Look**: colour, light or dark, font, corners, spacing and a logo. Colours that would make text hard to read are refused.
 - install templates, switch scripts off and on, and choose which web addresses scripts may call
+- pin apps to the sidebar for the whole home: everyone sees the same pins
 
 ### An app's picture
 
@@ -193,7 +193,7 @@ You can look at everything without changing anything:
 | Parts per screen | 400 |
 | Queries per screen | 12 |
 | Records per page in a list (with pages after it) | 100 |
-| Pinned apps per person | 8 |
+| Pinned apps per home | 8 |
 
 A list of a table's records shows pages when it has more than a page's worth: **Previous page** and **Next page** buttons under it, with which records you're looking at, such as "101–200 of 250". Select a column's heading to sort by it, again to reverse the order, and a third time to go back to the screen's own order; columns worked out by a formula don't sort. A list can also have a search box, which looks in its text fields and keeps to the screen's own filter. Ask the Builder for one.
 

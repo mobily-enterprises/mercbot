@@ -123,9 +123,11 @@ function standInStagehand({ browser, model }) {
  * `onSocket`: as on a server listening on a Unix socket (D-268), Chrome's remote control is a Unix socket (as the
  * sandbox's /io/cdp.sock is), reached through Mercbot's own bridge, and Stagehand's connection is Node's own WebSocket to
  * the address the bridge gives, which asks the browser its version (`stagehandSaw`). `env`: settings each server has
- * besides its machine's (the stand-in model's address, for Stagehand's). `stagehands` gets each Stagehand made.
+ * besides its machine's (the stand-in model's address, for Stagehand's). `stagehands` gets each Stagehand made. `starts`:
+ * where each server's starts are claimed and their phases told (D-280, computerStarts.js), unrecorded without it. `store`:
+ * where a computer's pictures are kept (each answered "shot" without it).
  */
-export async function servers(context, { onSocket = false, env = {} } = {}) {
+export async function servers(context, { onSocket = false, env = {}, starts = undefined, store = async () => "shot" } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-tabs-"));
   const volume = path.join(dir, "volume");
   await mkdir(volume);
@@ -206,7 +208,7 @@ export async function servers(context, { onSocket = false, env = {} } = {}) {
         env: { ...testServerEnv(), MERCBOT_XVFB: XVFB, MERCBOT_X11VNC: X11VNC, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), ...env },
         dataDir: path.join(dir, name),
         changed: () => {},
-        store: async () => "shot",
+        store,
         state,
         apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
         browser: async () => {
@@ -223,6 +225,7 @@ export async function servers(context, { onSocket = false, env = {} } = {}) {
         coding: { running: () => false, stop: async () => {} },
         withTime: (_computerId, start) => start(),
         noted: () => {},
+        starts,
         // The computer's files, which its sandbox shows its browser at /files, are in the test's folder.
         fileForBrowser: (_computerId, file) => path.join(dir, "files", file.slice("/files/".length)),
         libraries: async () => ({

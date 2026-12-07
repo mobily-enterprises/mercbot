@@ -134,6 +134,18 @@ test("start installs the service on this release and waits for Mercbot; status a
   assert.equal(died.stderr, "Mercbot stopped while starting. See why with: journalctl --user -u mercbot.service -n 50\n");
 });
 
+test("the service keeps JSKIT's storage in the copy's data folder, said to be one instance's, as production requires", async (context) => {
+  const { root, home, mercbot } = await computer(context);
+  assert.equal((await mercbot(["start"])).status, 0);
+  const unit = readFileSync(path.join(root, "config", "systemd", "user", "mercbot.service"), "utf8").split("\n");
+  const storage = unit.filter((line) => line.startsWith("Environment=\"JSKIT_STORAGE_"));
+  assert.deepEqual(storage, [
+    "Environment=\"JSKIT_STORAGE_DRIVER=fs\"",
+    "Environment=\"JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true\"",
+    `Environment="JSKIT_STORAGE_FS_BASE_PATH=${home}/data/storage"`
+  ]);
+});
+
 test("open takes the browser in with the key, through a page only the person can read; new-key signs everyone out", async (context) => {
   const { home, address, server, mercbot, running } = await computer(context);
   const page = path.join(home, "data", "open.html");

@@ -256,6 +256,12 @@ test("a sign-in window closed before it's done leaves the account needing sign-i
     const row = await knex("plugin_accounts").where({ workspace_id: aside.homeId, plugin_id: APP }).first("status", "sign_in_state");
     expect([row.status, row.sign_in_state]).toEqual(["needs-auth", "started"]);
     expect(page.context().pages().length, "no sign-in window stays open").toBe(1);
+
+    // Connect apps still waits for this account's sign-in, reading it every 3 seconds: closed, and its last read
+    // answered, before the account the test made is taken away, so the page never asks for an account that's gone.
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { e2ePending: () => string[] }).e2ePending())).toEqual([]);
   } finally {
     await page.context().unrouteAll({ behavior: "ignoreErrors" });
     await aside.restore();

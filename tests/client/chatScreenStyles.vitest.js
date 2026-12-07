@@ -261,8 +261,8 @@ describe("less motion, when the person asks for it (section 8)", () => {
   it("the composer's mic, filled while it listens, stops pulsing", () => {
     expect(rule(media(stylesOf("MercbotChatPanel.css"), REDUCED), ".mb-composer__pulse--on::before").animation).toBe("none");
   });
-  it("the computer screen's waiting dots stand still", () => {
-    expect(rule(media(stylesOf("MercbotVncScreen.vue"), REDUCED), ".mb-vnc__dots span").animation).toBe("none");
+  it("the computer screen's start indicator stands still", () => {
+    expect(rule(media(stylesOf("MercbotVncScreen.vue"), REDUCED), ".mb-vnc__progress-bar").animation).toBe("none");
   });
   it("a to-do list's chevron turns without moving", () => {
     expect(rule(media(stylesOf("MercbotTodoCard.vue"), REDUCED), ".mb-todos__chevron").transition).toBe("none");

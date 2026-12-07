@@ -300,6 +300,43 @@ describe("the sidebar", () => {
   });
 });
 
+// Every person in the home sees its apps (D-35, 2026-12-07); the + that gets more (Get BotApps) is for those who may
+// install them, the home's owners and admins (the apps list's canManage), and past seven apps the rest are "N more",
+// which opens BotApp Center.
+describe("the Apps section's + and more", () => {
+  const tile = (id, name) => ({ id, name, slug: name.toLowerCase(), icon: "school", color: "#335599", picture: null, selected: false, unread: false });
+  const APPS = [tile("a1", "Budget"), tile("a2", "Notes")];
+  const getApps = (html) => buttons(html).filter((entry) => entry.label === "Get BotApps").length;
+
+  it("has no Get BotApps + for someone who may not install apps", async () => {
+    expect(getApps(await list([KITCHEN], { apps: APPS, canGetApps: false }))).toBe(0);
+  });
+
+  it("has the Get BotApps + for someone who may install apps", async () => {
+    expect(getApps(await list([KITCHEN], { apps: APPS, canGetApps: true }))).toBe(1);
+  });
+
+  it("ends the section with how many more apps the home has, past the rows it shows", async () => {
+    const order = outline(await list([KITCHEN], { apps: APPS, moreApps: 3 }));
+    expect(order.slice(order.indexOf("section Apps"), order.indexOf("section People"))).toEqual(["section Apps", "row Budget", "row Notes", "more 3 more"]);
+  });
+
+  // The apps tour (D-278) points at the Apps section, then at Calendar's row in it, for everyone in the home.
+  it("gives a member who pinned nothing the home's Calendar as a row the apps tour points at", async () => {
+    const { sidebarApps } = await vi.importActual("../../src/components/apps/usePinnedApps.js");
+    const calendar = { id: "a_cal", slug: "calendar", name: "Calendar", icon: "calendarMonth", color: "#335599", picture: null, kind: "app", liveVersionId: "4" };
+    const apps = sidebarApps({ apps: [calendar], pins: [], chats: [], here: "/", addressOf: (entry) => `/apps/${entry.slug}` });
+    const html = await list([KITCHEN], { apps, canGetApps: false });
+    expect(html).toMatch(/<section[^>]*aria-label="Apps"[^>]*data-tour="apps"/u);
+    expect([...html.matchAll(/data-tour="(app-[^"]*)"/gu)].map(([, name]) => name)).toEqual(["app-calendar"]);
+  });
+
+  it("counts every app of the section on its folded title", async () => {
+    const html = await list([KITCHEN], { apps: APPS, moreApps: 3, folded: { apps: true } });
+    expect(/aria-label="Apps"[\s\S]*?mb-header__count">([^<]*)</u.exec(html)?.[1]).toBe("5");
+  });
+});
+
 describe("the Apps section's app chats", () => {
   // An app's row is an app, not a chat (the owner, 2 Dec): its full name and the unread dot, never its chat's last words.
   it("shows an app's chat news on its row as the unread dot alone, never the bot's last words", async () => {

@@ -9,7 +9,7 @@ const runCommandOf = (viaBot = false) => {
   const started = [];
   const tools = buildCommandTools({
     files: { shell: { start: async (options) => (started.push(options), { status: "done", run: "1", exitCode: 0, output: "" }) } },
-    place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", privateChat: false, viaBot,
+    place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", viaBot,
     before: [], attempted: [], saved: new Set(), call: {},
     integrations: { connections: { github: { ready: () => false } } }, githubRepos: {}, botName: "Ada", after: [],
     bulkData: { tables: async () => ({ tables: [] }) }

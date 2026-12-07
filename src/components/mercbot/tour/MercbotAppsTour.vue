@@ -7,12 +7,14 @@ import { useOpenApps } from "../../apps/useOpenApps.js";
 import { appsTourApi, replays } from "./appsTourApi.js";
 import { EVENT_TITLE } from "./appsTourSteps.js";
 import { askOpen, focusMessageBox } from "./tourAnchors.js";
+import { useModalOpen } from "./tourModals.js";
 import { useAppsTour } from "./useAppsTour.js";
 
 // The apps tour in the shell (D-278): asked of the server once the person's welcome is over (not while the open chat's
 // welcome script runs), and run when it says "welcome" or "whats_new"; replayed from Help, the account menu's Take the
 // apps tour or the help page's link (`?tour=apps`), without asking or telling the server. Its overlay loads only when
-// it runs (Speed pass). It reads the home's Calendar and Calendar's events (never an AI call), opens the phone's
+// it runs (Speed pass). While another dialog holds the page (Settings, Add bots, a copy's own) it shows no card and
+// takes no focus, starting or resuming at the same card once that closes (tourModals.js). It reads the home's Calendar and Calendar's events (never an AI call), opens the phone's
 // sidebar (`drawer`) and puts the one suggested message in the chat's box (`suggest`) for the person to send.
 const props = defineProps({
   home: { type: String, required: true },
@@ -55,12 +57,16 @@ const tour = useAppsTour({
     return bots.length ? { messages: props.messages, me: props.me, botName: bots.length === 1 ? bots[0].name : "" } : null;
   },
   phone: () => props.phone,
+  blocked: () => modalOpen.value,
   suggest: (text) => emit("suggest", text),
   focusMessage: () => focusMessageBox(),
   drawer: (open) => emit("drawer", open),
   leave: () => router.push(paths.page("/apps")),
   seen: () => appsTourApi.seen()
 });
+// Another dialog holding the page (any `aria-modal` one but the tour's own surfaces): the tour waits under it. Made
+// after the tour, whose card it reads; followed only while the tour runs, so a page with no tour pays nothing for it.
+const modalOpen = useModalOpen(() => tour.card.value?.anchors || [], () => tour.running.value);
 
 // Asked as the shell opens, and again each time a welcome chat's script ends (the welcome that makes the tour due may end
 // during this visit), until it has run once this visit, from the server or replayed.
@@ -78,6 +84,8 @@ async function ask() {
 }
 watch(welcoming, (now) => (now ? undefined : ask()));
 watch(replays, () => tour.start("replay"));
+// Its card shows only while no other dialog holds the page.
+const drawn = computed(() => tour.running.value && Boolean(tour.card.value) && !tour.paused.value);
 
 onMounted(() => {
   if (route.query?.tour !== "apps") {
@@ -93,7 +101,7 @@ onMounted(() => {
 
 <template>
   <MercbotTourOverlay
-    v-if="tour.running.value && tour.card.value"
+    v-if="drawn"
     :card="tour.card.value"
     :counter="tour.counter.value"
     :announcement="tour.announcement.value"

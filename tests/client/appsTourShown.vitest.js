@@ -26,6 +26,13 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: { list: async () => ({ apps: [], pins: [] }), records: async () => ({ records: [], total: 0 }) }
 }));
 vi.mock("../../src/components/mercbot/tour/MercbotTourOverlay.vue", () => ({ default: { render: () => null } }));
+// Whether another dialog holds the page (tourModals.js follows the page's dialogs): what the test says.
+const dialogs = vi.hoisted(() => ({ open: null }));
+vi.mock("../../src/components/mercbot/tour/tourModals.js", async () => {
+  const { ref } = await import("vue");
+  dialogs.open = ref(false);
+  return { useModalOpen: () => dialogs.open };
+});
 const address = vi.hoisted(() => ({ route: null, replaced: [] }));
 vi.mock("vue-router", () => ({
   useRoute: () => address.route,
@@ -37,13 +44,14 @@ const { default: MercbotAppsTour } = await import("../../src/components/mercbot/
 const { replayAppsTour } = await import("../../src/components/mercbot/tour/appsTourApi.js");
 
 let homes = 0;
-function mount({ show = null, welcomeStep = "", query = {} } = {}) {
+function mount({ show = null, welcomeStep = "", query = {}, dialog = false } = {}) {
   Object.assign(server, { show, asks: 0, seen: 0 });
+  dialogs.open.value = dialog;
   address.route = reactive({ query, params: { workspaceSlug: "you" } });
   address.replaced = [];
   const props = reactive({ home: `shown-${(homes += 1)}`, phone: false, welcomeStep, chat: null, messages: [], me: "u1", bots: [] });
   const mounted = bareMountChild(MercbotAppsTour, () => props);
-  return { props, tour: () => mounted.state().tour, unmount: mounted.unmount };
+  return { props, tour: () => mounted.state().tour, drawn: () => mounted.state().drawn, unmount: mounted.unmount };
 }
 
 describe("when the apps tour shows", () => {
@@ -100,6 +108,22 @@ describe("when the apps tour shows", () => {
     props.welcomeStep = "await-nudge";
     await promiseSteps();
     expect([server.asks, tour().running.value]).toEqual([2, true]);
+    unmount();
+  });
+
+  it("draws no card while another dialog holds the page, the what's new tour waiting under it", async () => {
+    const { tour, drawn, unmount } = mount({ show: "whats_new", dialog: true });
+    await promiseSteps();
+    expect([tour().running.value, tour().offering.value, drawn()]).toEqual([true, true, false]);
+    unmount();
+  });
+
+  it("draws its first card once that dialog closes", async () => {
+    const { drawn, unmount } = mount({ show: "whats_new", dialog: true });
+    await promiseSteps();
+    dialogs.open.value = false;
+    await promiseSteps();
+    expect(drawn()).toBe(true);
     unmount();
   });
 

@@ -318,12 +318,11 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose the Builder.", "apps_builder_manage_forbidden");
     return { builder: await apps.setBuilder(ctx.actor, body(request).botId, ctx.options) };
   }));
-  router.register(
-    "PUT",
-    `${base}/pins`,
-    home,
-    handle((request, ctx) => apps.setPins(body(request).appIds, ctx.options).then((pins) => ({ pins })))
-  );
+  // The home's pins (D-35, 2026-12-07): one list for everyone in it, which those who may install apps change.
+  router.register("PUT", `${base}/pins`, home, handle(async (request, ctx) => {
+    if (!ctx.canManage) throw forbidden("Only the home's owners and admins can pin apps to the sidebar.", "apps_pins_forbidden");
+    return { pins: await apps.setPins(body(request).appIds, ctx.options) };
+  }));
   router.register("GET", `${base}/:slug`, home, readsAppFirst(async (request, ctx) => {
     const { app, version, definition, tables } = await apps.get(request.params.slug, {
       version: request.query?.version === "draft" ? "draft" : "live"

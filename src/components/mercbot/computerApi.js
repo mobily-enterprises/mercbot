@@ -25,6 +25,9 @@ export const computerApi = {
   // A fresh start for this computer alone, by the person who started its chat (a direct chat's person) or the home's
   // owners and admins; anyone else is refused (403 computer_reset_forbidden): its status.
   reset: (chatId) => post(chatId, "/reset"),
+  // A person's Retry of the computer's start `start` (D-280), under way past its time or failed: taken once across
+  // servers (409 computer_start_retried when another took it), then started again. Its status.
+  retry: (chatId, start) => client.request(at(chatId, "/retry"), { method: "POST", body: { start: String(start) } }),
   // A person takes the computer over from its leader (or from another person), and no bot acts on it until it's handed
   // back (D16); each posts a line in the chat and answers { messages, control }. Handing back twice is no harm.
   takeOver: (chatId) => post(chatId, "/take-over"),
@@ -45,10 +48,19 @@ export function afterStateChange(previous, current, error, failing) {
   return failing ? "" : "wake";
 }
 
+// How many times in a row a computer's stream that has never answered is opened again at once, each with a fresh ticket,
+// before the live view says it couldn't connect, with Retry (D-280).
+export const STREAM_TRIES = 6;
+
 /**
- * Live state and address of a chat's computer while `active` is true. The screen is VNC. Its stream is JSKIT's
- * (openEventStream): one that drops, or that the browser gives up on (a proxy's 502 while a server starts, say), opens
- * again by itself, a second later and longer each time, while the screen is still shown (D-15).
+ * Live state, address and start (D-280) of a chat's computer while `active` is true. The screen is VNC. Its stream is
+ * JSKIT's (openEventStream): one that drops once it has answered, or that the browser gives up on (a proxy's 502 while a
+ * server starts, say), opens again by itself, a second later and longer each time, while the screen is still shown
+ * (D-15). One that hasn't answered yet (its ticket refused, as when it's given on one server and the stream lands on
+ * another) is opened again at once with a fresh ticket, up to STREAM_TRIES times in all, `link` saying so
+ * ({ status: "connecting" | "open" | "refused", attempt }); then it stops, refused, until `reconnect()`. `heard` says
+ * whether anything has said the computer's state yet: its stream, or an answer the view was given (`learned`, its
+ * wake's), which counts only until the stream has spoken, as the stream is newer.
  * @param {import("vue").Ref<string>} chatIdRef The chat whose computer it is.
  * @param {import("vue").Ref<boolean>} activeRef Whether the screen is shown.
  */
@@ -56,7 +68,11 @@ export function useComputerStream(chatIdRef, activeRef) {
   const state = ref("asleep");
   const url = ref("");
   const error = ref("");
+  const start = ref(null);
+  const heard = ref(false);
+  const link = ref({ status: "connecting", attempt: 1 });
   let source = null;
+  let spoken = false;
   // The computer the state is of: another chat's starts asleep until its stream says, never as the last one was.
   let shown = "";
 
@@ -65,23 +81,50 @@ export function useComputerStream(chatIdRef, activeRef) {
     source = null;
   }
 
-  function open(chatId) {
+  function told(data) {
+    state.value = data.state;
+    url.value = data.url || url.value;
+    error.value = data.error || "";
+    start.value = data.start ?? null;
+    heard.value = true;
+  }
+
+  function dropped(chatId) {
+    if (spoken) return;
+    const attempt = link.value.attempt + 1;
+    if (attempt > STREAM_TRIES) {
+      close();
+      link.value = { status: "refused", attempt: STREAM_TRIES };
+      return;
+    }
+    link.value = { status: "connecting", attempt };
+    connect(chatId);
+  }
+
+  function connect(chatId) {
     close();
+    source = openStream(at(chatId, "/stream"), {
+      state: (event) => {
+        spoken = true;
+        link.value = { status: "open", attempt: link.value.attempt };
+        told(JSON.parse(event.data));
+      },
+      url: (event) => { url.value = JSON.parse(event.data).url; }
+    }, { dropped: () => dropped(chatId) });
+  }
+
+  function open(chatId) {
     if (chatId !== shown) {
       shown = chatId;
       state.value = "asleep";
       url.value = "";
       error.value = "";
+      start.value = null;
+      heard.value = false;
     }
-    source = openStream(at(chatId, "/stream"), {
-      state: (event) => {
-        const data = JSON.parse(event.data);
-        state.value = data.state;
-        url.value = data.url || url.value;
-        error.value = data.error || "";
-      },
-      url: (event) => { url.value = JSON.parse(event.data).url; }
-    });
+    spoken = false;
+    link.value = { status: "connecting", attempt: 1 };
+    connect(chatId);
   }
 
   watch([() => computerKey(chatIdRef.value), activeRef], ([key, active]) => {
@@ -90,5 +133,21 @@ export function useComputerStream(chatIdRef, activeRef) {
   }, { immediate: true });
 
   onBeforeUnmount(close);
-  return { state, url, error };
+  return {
+    state,
+    url,
+    error,
+    start,
+    heard,
+    link,
+    /** The computer's status as an answer gave it (a wake's, a Retry's): taken only while the stream hasn't spoken. */
+    learned(status) {
+      if (!spoken && status?.state) told(status);
+    },
+    /** Opens a refused stream again, its tries counted afresh. */
+    reconnect() {
+      const key = computerKey(chatIdRef.value);
+      if (key && activeRef.value) open(key);
+    }
+  };
 }

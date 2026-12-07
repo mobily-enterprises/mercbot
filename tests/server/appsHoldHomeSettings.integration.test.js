@@ -69,10 +69,10 @@ test("pinning apps holds the home first, so a delete of the home never deadlocks
   const sales = await apps.createApp(person, { name: "Sales" }, options);
   const notes = await apps.createApp(person, { name: "Notes" }, options);
   await apps.setPins([sales.id], options);
-  // The new pin's check of its app waits on the test's lock of that app, after the person's old pins are locked to go.
+  // The new pin's check of its app waits on the test's lock of that app, after the home's old pins are locked to go.
   const result = await deletedWhileStopped(home, {
     stop: (held) => held.raw("SELECT id FROM apps WHERE id = ? FOR UPDATE", [notes.id]),
-    stoppedAt: 'insert into "app_pins"',
+    stoppedAt: 'insert into "home_app_pins"',
     operation: () => apps.setPins([notes.id], options)
   });
   assert.deepEqual(outcome(result), BOTH_FINISHED);

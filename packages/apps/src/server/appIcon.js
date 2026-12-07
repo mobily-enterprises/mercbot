@@ -1,4 +1,5 @@
 import { isAppIcon } from "../shared/appIcons.js";
+import { tellAppsChanged } from "./appsNews.js";
 import { HEX_COLOUR } from "../shared/theme/index.js";
 import { homeIdOf } from "./callOptions.js";
 import { pictureKindOf } from "./recordFiles.js";
@@ -75,6 +76,7 @@ export function createAppIcon({ resources, apps, files }) {
           { actor, via: { kind: "app", appId: app.id }, action: "app", changes: { renamedApp: { slug: app.slug, from: app.name, to } } },
           { ...txOptions, returning: "none" }
         );
+        await tellAppsChanged(txOptions, [app]);
       });
     }
     return { slug: app.slug, name: to };
@@ -95,6 +97,7 @@ export function createAppIcon({ resources, apps, files }) {
         { actor, via: { kind: "app", appId: app.id }, action: "app", changes: { icon: { name: app.name, from: { icon: app.icon, color: app.color, picture: app.picture }, to } } },
         { ...txOptions, returning: "none" }
       );
+      await tellAppsChanged(txOptions, [app]);
     });
     if (app.picture && app.picture !== to.picture) {
       await files()?.remove(homeIdOf(options), app.picture).catch((error) => console.warn(`An app's old picture stays in Database files: ${error?.message}`));

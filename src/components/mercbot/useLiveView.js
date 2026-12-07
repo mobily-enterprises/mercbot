@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { computerApi } from "./computerApi.js";
+import { rememberCorner, rememberOpen, rememberedCorner, rememberedOpen } from "./livePeek.js";
 
 /**
  * Why a take-over was refused, in plain words: its chat is gone for the person, or what the server said (the computer
@@ -48,19 +49,48 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
     if (open && !isOpen(open.chatId) && open.inControl && !open.teach && !open.handover) handBack(open);
   }
 
-  /** Its screen, to watch; the one already open comes back full size as it is. */
-  function openComputer({ chatId }) {
-    if (isOpen(chatId)) restore();
-    else show({ chatId, inControl: false });
+  /**
+   * Its screen, to watch; the one already open comes back full size as it is. `small` (Watch small, D-185 amended
+   * 2026-12-07) opens it, or shrinks the one open, straight to the small live picture beside the chats.
+   */
+  function openComputer({ chatId, small = false }) {
+    if (!isOpen(chatId)) show({ chatId, inControl: false });
+    if (small) minimise();
+    else restore();
   }
 
-  /** The live view shrinks to a small live picture beside the chats, and the person carries on; `restore` brings it back. */
+  /**
+   * The live view shrinks to a small live picture beside the chats, and the person carries on; `restore` brings it back.
+   * The small picture stays through the chat's turns until it's closed or brought back, and the chat remembers it in
+   * this tab: coming back to the chat, after a reload too, shows it again (chatShown).
+   */
   function minimise() {
-    if (liveView.value) liveView.value = { ...liveView.value, minimised: true };
+    if (!liveView.value) return;
+    liveView.value = { ...liveView.value, minimised: true };
+    rememberOpen(liveView.value.chatId, true);
   }
 
   function restore() {
-    if (liveView.value) liveView.value = { ...liveView.value, minimised: false };
+    if (!liveView.value) return;
+    liveView.value = { ...liveView.value, minimised: false };
+    rememberOpen(liveView.value.chatId, false);
+  }
+
+  // Which corner of the chats the small picture sits in (D-185, amended 2026-12-07), as last moved in this tab.
+  const peekCorner = ref(rememberedCorner());
+  function movePeek(corner) {
+    peekCorner.value = corner;
+    rememberCorner(corner);
+  }
+
+  /**
+   * A chat shown: when it had its computer's small picture open in this tab, it shows again, unless a computer is open
+   * full size (the person's attention is there) or this chat's is open already.
+   */
+  function chatShown(chatId) {
+    const open = liveView.value;
+    if (!chatId || !rememberedOpen(chatId) || (open && (!open.minimised || isOpen(chatId)))) return;
+    openComputer({ chatId, small: true });
   }
 
   /** The person takes the computer over: its leader leaves it alone until it's handed back. */
@@ -151,6 +181,7 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
   async function closeLive() {
     const open = liveView.value;
     liveView.value = null;
+    if (open) rememberOpen(open.chatId, false);
     if (open?.inControl && !open.teach && !open.handover) await handBack(open);
   }
 
@@ -168,6 +199,6 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
 
   return {
     liveView, liveBot, openComputer, minimise, restore, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive,
-    computerChanged
+    computerChanged, peekCorner, movePeek, chatShown
   };
 }

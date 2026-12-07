@@ -32,6 +32,8 @@ const BACKGROUND = [
   "packages/notices/src/server/wakeLoop.js",
   "@jskit-ai/agent-runtime/src/server/",
   "@jskit-ai/realtime/src/server/",
+  // JSKIT's clean-up of the rate-limit windows that ended (rateLimits.js).
+  "@jskit-ai/database-runtime/src/server/",
   "packages/bots/src/server/",
   "packages/apps/src/server/",
   "packages/files/src/server/",
@@ -127,14 +129,18 @@ test("a web server left idle", async (context) => {
     await pass(clock, statements, 60_000);
     await pass(clock, statements, Math.ceil((loopsNow() + 1) / 60_000) * 60_000 + 1000 - loopsNow());
 
-    // The layers' schedule (D-254) looks once a minute for a home due a look and for a calendar or address book due, and
-    // the apps' event streams (D-265) sweep for a stream no server holds every 30 seconds: each a claim in its own
-    // transaction.
-    await context.test("sends its database 80 statements over a minute", async () => {
+    // Mercbot's own 80: the layers' schedule (D-254) looks once a minute for a home due a look and for a calendar or
+    // address book due, and the apps' event streams (D-265) sweep for a stream no server holds every 30 seconds: each a
+    // claim in its own transaction. JSKIT's realtime fan-out between servers (@jskit-ai/realtime, realtimeFanout.js) adds
+    // 14: its backup read of realtime_deliveries every 5 seconds besides PostgreSQL's NOTIFY (12), and its delete of the
+    // events past two minutes every 30 seconds (2). JSKIT's rate-limit clean-up (database-runtime, every 5 minutes)
+    // doesn't fall in this minute.
+    await context.test("sends its database 94 statements over a minute, 80 of them Mercbot's own", async () => {
       const from = statements.sent.length;
       await pass(clock, statements, 60_000);
       const sent = statements.sent.slice(from);
-      assert.equal(sent.length, 80, `statements over an idle minute:\n${tally(sent).join("\n")}`);
+      const own = sent.filter((sql) => !sql.includes('"realtime_deliveries"'));
+      assert.deepEqual([sent.length, own.length], [94, 80], `statements over an idle minute:\n${tally(sent).join("\n")}`);
     });
 
     await context.test("claims a task queued meanwhile as soon as the notice its writer sends arrives, the clock unmoved", async () => {

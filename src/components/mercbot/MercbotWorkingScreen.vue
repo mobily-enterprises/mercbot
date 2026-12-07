@@ -15,11 +15,15 @@ const { state } = useComputerStream(computed(() => props.chatId), computed(() =>
 
 <template>
   <section v-if="state === 'awake'" class="mb-working-screen">
-    <button type="button" class="mb-working-screen__label" @click="emit('open')">
-      <v-icon icon="$laptop" size="14" />
-      <span class="mb-working-screen__name">This chat's computer</span>
-      <v-icon icon="$expand" size="16" />
-    </button>
+    <div class="mb-working-screen__head">
+      <button type="button" class="mb-working-screen__label" @click="emit('open', {})">
+        <v-icon icon="$laptop" size="14" />
+        <span class="mb-working-screen__name">This chat's computer</span>
+        <v-icon icon="$expand" size="16" />
+      </button>
+      <!-- The small live picture beside the chats, to keep watching while the chat moves on (D-185). -->
+      <v-btn variant="text" size="small" class="mb-working-screen__small" @click="emit('open', { small: true })">Watch small</v-btn>
+    </div>
     <div class="mb-working-screen__screen">
       <MercbotVncScreen :chat-id="chatId" awake />
     </div>
@@ -34,6 +38,16 @@ const { state } = useComputerStream(computed(() => props.chatId), computed(() =>
   border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 12px;
   background: rgb(var(--v-theme-surface));
+}
+
+.mb-working-screen__head {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+
+.mb-working-screen__small {
+  flex: none;
 }
 
 .mb-working-screen__label {

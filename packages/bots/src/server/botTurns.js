@@ -3,7 +3,7 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { buildTools, sharedStartTools } from "./botTools.js";
 import { vaultPasswords } from "./vaultLogins.js";
 import { describeRun, validTimeZone } from "./routineSchedule.js";
-import { PICTURE_LIMIT, instructionsFor, knowSharedStarts, pictureType } from "./botAgent.js";
+import { PICTURE_LIMIT, instructionsFor, knowSharedStarts, pictureType, toolPrints } from "./botAgent.js";
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { accountTitle, turnPerson } from "./connectedApps.js";
 import { blankPasswords } from "./replyChecks.js";
@@ -550,16 +550,19 @@ export function createBotTurns({
         withoutSecrets: (text) => secrets.text(text)
       })
     });
-    // Which tools each route's warm-up sends first, so a reply's calls are recorded as sending the shared start only
-    // when they begin with all of them (botAgent.js).
-    knowSharedStarts(startNames());
+    // Which tools each route's warm-up sends first, word for word, so a reply's calls are recorded as sending the shared
+    // start only when they begin with all of them (botAgent.js).
+    knowSharedStarts(startPrints());
     return { run, isBuilder, builder, leader, toolSwitches, template, knowledge: known, app };
   }
 
-  /** The names of the tools each route's warm-up sends, in order: the same for every turn of this copy, read once. */
+  /**
+   * The tools each route's warm-up sends, in order, as the model is shown them (toolPrints: name, words and input): the
+   * same for every turn of this copy, made once.
+   */
   let starts = null;
-  function startNames() {
-    starts ??= Object.freeze({ chat: Object.keys(sharedStart("chat").tools), background: Object.keys(sharedStart("background").tools) });
+  function startPrints() {
+    starts ??= Object.freeze({ chat: toolPrints(sharedStart("chat").tools), background: toolPrints(sharedStart("background").tools) });
     return starts;
   }
 

@@ -23,6 +23,7 @@ import { buildSkillTools } from "./skillTools.js";
 import { buildRoutineTools } from "./routineTools.js";
 import { buildSignInCodeTools, signInLine } from "./signInCodes.js";
 import { buildWebTools } from "./webTools.js";
+import { createTurnAsks } from "./askCards.js";
 import { buildVaultTools } from "./vaultTools.js";
 
 // A step that hangs mustn't hang the reply: after two minutes the bot stops waiting for it and carries on or reports.
@@ -222,8 +223,6 @@ export function buildTools({
   const seated = seat.chat_bot_id ? String(seat.chat_bot_id) : null;
   // Everyone who can open the chat (D-112): a bot's data there reaches only the private tables they all may read.
   const readersOfChat = () => records.directory.chatReaders(chatId, call);
-  // A private chat's bot reads /files/bot and /files/shared but saves wider only through a card (D13).
-  const privateChat = seat.chat.kind !== "public";
   // The chat's computer (D-197): its leader's alone.
   const computerId = leadsChat ? chatId : null;
   // The connected accounts are the home's, in any chat (D-111, R4): the call names the home and the person it works for.
@@ -468,7 +467,9 @@ export function buildTools({
       untrusted,
       inTime,
       signedIn,
-      browser
+      browser,
+      // A step refused with what a person has to do first: their card under the reply, once (D-281).
+      asked: createTurnAsks({ names: (ids) => records.chats.names(ids, call), after })
     })
     : {};
   Object.assign(
@@ -568,7 +569,6 @@ export function buildTools({
       botId,
       chatBotId: seated,
       userId,
-      privateChat,
       viaBot,
       before,
       attempted,
@@ -719,7 +719,7 @@ export function buildTools({
   Object.assign(tools, appTools);
   // Those are the tools every home's bots have in every kind of chat, word for word (D-270, D-274). Then this kind of
   // chat's own, in one fixed order, those most kinds have first: the leader's (routines, the computer) and the command
-  // line (its words differ in a private chat), which a person's turn, a routine's run, an app's task and a goal round all
+  // line (the same words in every kind of chat), which a person's turn, a routine's run, an app's task and a goal round all
   // have; then a person's turn's (memory, planning, change_additions, start_room, goals, sign-ins and coding, which work
   // another bot asked for offers and refuses: PERSONS_OWN_TOOLS); then a request's own and a routine's own. A warm-up
   // sends all of a person's turn's, or a routine's run's (sharedStartTools): each turn shares it through the command

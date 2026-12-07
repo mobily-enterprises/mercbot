@@ -165,8 +165,8 @@ test("only its person starts it, with 1 to 3 rounds; each round is one turn per 
     assert.equal(turn.options.modelSettings.maxOutputTokens, DISCUSSION_LIMITS.turnOutputTokens, "its output held to the estimate's");
     assert.equal(turn.options.reasoning.deepseek.thinking.type, "disabled", "without reasoning");
   }
-  // Usage per speaking bot, as Kim's work (R8), in the chat, a press's and no message's turn, as a discussion (D-73).
-  const place = { chatId: String(kitchen), chatKind: "room", appId: null, turnId: null, purpose: "discussion" };
+  // Usage per speaking bot, as Kim's work (R8), in the chat, in the turn of its card, as a discussion (D-73).
+  const place = { chatId: String(kitchen), chatKind: "room", appId: null, turnId: String(card.id), purpose: "discussion" };
   assert.deepEqual(turns.map((turn) => turn.who), [
     { userId: kim, botId: ada, workspaceId: homeId, ...place, work: "chat" },
     { userId: kim, botId: bo, workspaceId: homeId, ...place, work: "chat" }

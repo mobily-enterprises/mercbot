@@ -86,6 +86,11 @@ StartLimitBurst=5
 WorkingDirectory=$MERCBOT_HOME/current
 Environment="PATH=$MERCBOT_HOME/node/bin:/usr/local/bin:/usr/bin:/bin"
 Environment="MERCBOT_DATA_DIR=$MERCBOT_HOME/data"
+# JSKIT's runtime.storage (D-15, amended 2026-12-07): a person's copy is one instance (D-81), so a folder in its data,
+# which upgrades keep and backups hold, will do. systemd lets mercbot.env's settings override these.
+Environment="JSKIT_STORAGE_DRIVER=fs"
+Environment="JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true"
+Environment="JSKIT_STORAGE_FS_BASE_PATH=$MERCBOT_HOME/data/storage"
 EnvironmentFile=$MERCBOT_HOME/mercbot.env
 ExecStart=/bin/bash scripts/serve.sh
 # serve.sh hands the stop to Mercbot, which drains (bin/server.js); then the rest goes.

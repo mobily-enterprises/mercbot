@@ -73,6 +73,7 @@ const signInName = (signIn) => (signIn.kind === "coding" ? `${signIn.label} (cod
       </template>
       <div class="mb-chat-computer__actions">
         <MercbotPill @click="emit('open-live', { ...where, control: false })"><v-icon icon="$visibility" size="16" /> Watch</MercbotPill>
+        <MercbotPill @click="emit('open-live', { ...where, control: false, small: true })">Watch small</MercbotPill>
         <MercbotPill v-if="failed" @click="emit('retry')"><v-icon icon="$refresh" size="16" /> Try again</MercbotPill>
         <MercbotPill v-if="!mine && !archived" tone="dark" :disabled="!status" @click="emit('open-live', { ...where, control: true })">
           Take over

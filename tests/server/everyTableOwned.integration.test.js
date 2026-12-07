@@ -19,6 +19,12 @@ const ANYAPI_STORAGE_TABLES = Object.freeze(["any_resource_configs", "any_field_
 // database until a later release's migration drops them (migrations only add, then remove a release later).
 const RETIRED_TABLES = Object.freeze(["app_catalogues", "app_catalogue_claims"]);
 
+// JSKIT's own infrastructure tables, which its packages' migrations create and keep outside resources: the routes'
+// shared rate-limit counts (@jskit-ai/database-runtime, rateLimits.js) and the realtime events between servers
+// (@jskit-ai/realtime, realtimeFanout.js). Neither package exports their names, as auth-provider-local-db-core does
+// LOCAL_AUTH_INFRASTRUCTURE_TABLES, so they are named here.
+const JSKIT_INFRASTRUCTURE_TABLES = Object.freeze(["http_rate_limits", "realtime_deliveries"]);
+
 const runtimeEnv = Object.freeze({
   ...testServerEnv(),
   AUTH_LOCAL_SESSION_SECRET: "server-test-only-session-secret",
@@ -51,7 +57,7 @@ test("every table of the migrated database has an owner", async (context) => {
     knex,
     runtime: resources,
     infrastructureTables: [
-      ...LOCAL_AUTH_INFRASTRUCTURE_TABLES, ...ANYAPI_STORAGE_TABLES, ...RETIRED_TABLES, ...partitions.map((row) => row.name)
+      ...LOCAL_AUTH_INFRASTRUCTURE_TABLES, ...JSKIT_INFRASTRUCTURE_TABLES, ...ANYAPI_STORAGE_TABLES, ...RETIRED_TABLES, ...partitions.map((row) => row.name)
     ],
     environment: runtimeEnv
   });

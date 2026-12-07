@@ -55,6 +55,14 @@
 //   `visible` once when the sidebar opens; the component gets `homeName` and renders the + itself, with its own dialog
 //   (the + is `<v-btn icon="$add" variant="text" size="small" density="comfortable" aria-label="...">`, as Rooms' and
 //   Bots' are). Without one, People has no +.
+// - reportProblem: what Report a problem does where a chat's computer is taking longer than usual to start, or didn't
+//   (D-280): a function given the report's words (the chat, the step it was at, the time since it began and what it
+//   failed with), such as a copy's feedback form opened with them; null for Mercbot's own, which opens its help on a
+//   computer that won't start.
+// - answerAsk: what pressing the button on a card for what refused work needs does (D-281: a copy's refusal with an
+//   `ask`, meter.js refuseWork), an async function given { code }, the ask's code; once it resolves the card says it's
+//   done and the bot tries again, and if it throws the card stays open, saying it didn't go through. Mercbot refuses no
+//   work this way, so its own does nothing; a copy without one answers the card at once (MercbotAskCard.vue).
 export default {
   settingsSections: [],
   templateParts: [],
@@ -72,5 +80,7 @@ export default {
   pageActions: [],
   messageCards: [],
   peopleActions: [],
+  reportProblem: null,
+  answerAsk: async () => {},
   introSlides: true
 };

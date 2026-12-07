@@ -39,12 +39,16 @@ const props = defineProps({
   folded: { type: Object, default: () => ({}) },
   // People's +, when a copy built on Mercbot gives one (extensions.js peopleActions) and the person may use it.
   peopleActions: { type: Array, default: () => [] },
-  // The person's pinned apps and the apps whose bot they talk to (usePinnedApps' sidebarApps), each { id, name, icon,
-  // color, picture, selected, unread, opensChat }: their own section, above People.
+  // The home's apps as the section shows them: its pinned apps, then its other live apps and the apps whose bot the
+  // person talks to (usePinnedApps' sidebarApps and shownApps), each { id, name, icon, color, picture, selected, unread,
+  // opensChat }: their own section, above People. `moreApps` how many more the home has, under "N more", which opens
+  // BotApp Center; `canGetApps` whether the person may install apps (the home's owners and admins), who alone get its +.
   apps: { type: Array, default: () => [] },
+  moreApps: { type: Number, default: 0 },
+  canGetApps: { type: Boolean, default: false },
   homeName: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "press-app", "let-go-app", "get-apps"]);
+const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "press-app", "let-go-app", "get-apps", "more-apps"]);
 
 const command = (name, args = {}) => emit("command", { name, args });
 const titleOf = (chat) => chatTitle(chat, props.me);
@@ -372,16 +376,17 @@ const SECTIONS = computed(() => [
       <button v-if="model.rooms.empty" type="button" class="mb-foot" @click="emit('new-room')">+ New room</button>
     </section>
 
-    <!-- The person's pinned apps, and the apps whose bot they talk to (D-147): each opens the app, its chat too when that
-         has news or put it here. Pressed, its page starts loading before the click (usePinnedApps' press). -->
+    <!-- The home's apps, for everyone in it (D-35, 2026-12-07): its pinned apps, then its other live apps and the apps whose
+         bot the person talks to (D-147): each opens the app, its chat too when that has news or put it here. Pressed, its
+         page starts loading before the click (usePinnedApps' press). -->
     <section v-if="apps.length" class="mb-section" aria-label="Apps" data-tour="apps">
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
           <span class="mb-section__label">Apps</span>
-          <span v-if="folded.apps" class="mb-header__count">{{ apps.length }}</span>
+          <span v-if="folded.apps" class="mb-header__count">{{ apps.length + moreApps }}</span>
         </button>
-        <!-- More apps come from BotApp Center's Get BotApps (D-202). -->
-        <MercbotIconButton icon="$add" label="Get BotApps" tone="bare" size="small" density="comfortable" :icon-size="18" data-testid="get-apps" @click="emit('get-apps')" />
+        <!-- More apps come from BotApp Center's Get BotApps (D-202), for those who may install them. -->
+        <MercbotIconButton v-if="canGetApps" icon="$add" label="Get BotApps" tone="bare" size="small" density="comfortable" :icon-size="18" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
       <ul v-if="!folded.apps" class="mb-rows">
         <li v-for="app in apps" :key="app.id" v-memo="[app]">
@@ -397,6 +402,10 @@ const SECTIONS = computed(() => [
           >
             <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="24" />
           </MercbotSidebarRow>
+        </li>
+        <!-- The home's other apps, in BotApp Center. -->
+        <li v-if="moreApps">
+          <button type="button" class="mb-more" data-testid="more-apps" :aria-label="`${moreApps} more apps, in BotApp Center`" @click="emit('more-apps')">{{ moreApps }} more</button>
         </li>
       </ul>
     </section>

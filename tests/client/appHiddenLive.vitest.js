@@ -10,6 +10,10 @@ import { streamsOpened } from "./fakeEvents.js";
 // the frames' windows and the page are stand-ins; the clock is the test's.
 const ORIGIN = "http://mercbot.test";
 
+// The page reads the home's apps as a kept app shows again (useAppFrames, D-202 2026-12-07): not here, where no frame
+// says which version it loaded, so the client and its globals stay out.
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { list: vi.fn() } }));
+
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();

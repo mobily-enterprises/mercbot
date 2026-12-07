@@ -69,15 +69,25 @@ You can see a bot's screen at any time, even while it's working.
 
 1. Select the chat's name at the top of the chat (or press **Ctrl+Alt+B**) to open its details, then the **Computer** tab. In your chat with one bot, it's the **Computer** tab of the bot's card.
 2. It shows one entry, "This chat's computer", with "Run by" and the bot that leads the chat, whether it's **Asleep** or **Awake**, who has control, if anyone, and what's **Signed in on it**. A chat with no bots says "No bots in this chat, so its computer isn't used."
-3. Select **Watch** for the live view. An asleep computer wakes for it: you'll see **Starting the desktop…**, then the screen.
+3. Select **Watch** for the live view. An asleep computer wakes for it: you'll see what it's doing, then the screen (see "While the computer starts" below).
 
 The live view shows the computer's whole desktop: its tabs, address bar and windows. At the top it says "This chat's computer", with the bot that runs it and who can use it, such as "Run by Chef · It belongs to this chat. …". At the bottom it says **Watching**, so you can follow along without getting in the way. Press **Escape** or select the collapse button at the top to close it. Closing the view doesn't stop the bot.
 
-To keep an eye on it while you chat, select **Minimise** (next to the collapse button). The live view shrinks to a small window at the top right of the chat, still showing the screen, and you can type and use the rest of Mercbot as usual. Select the small window, or its expand button, to bring it back full size; its **X** closes it. If you have control, the bot keeps waiting while it's minimised. Only one computer is open at a time: opening another one puts the first away, handing it back if you had control.
+To keep an eye on it while you chat, select **Watch small** on the **Computer** tab or under a bot's status line while it works, or **Minimise** (next to the collapse button) in the live view. Drag the small window by its title to any corner, or select its title and use the arrow keys; it never covers the message box, and you can keep typing. It stays open while the bots work until you close it, and comes back when you return to the chat. The live view shrinks to a small window at the top right of the chat, still showing the screen, and you can type and use the rest of Mercbot as usual. Select the small window, or its expand button, to bring it back full size; its **X** closes it. If you have control, the bot keeps waiting while it's minimised. Only one computer is open at a time: opening another one puts the first away, handing it back if you had control.
 
 You don't need to watch to know what happened. When a bot has used its browser, its reply ends with a screenshot of each page it worked on. Select one to see it full size. A page that turned out not to exist, or that the site answered with an error, isn't among them: the bot is told, and finds its way through the site's own links instead.
 
-If the live view shows **Couldn't reach the screen**, select **Try again**. While the screen is still starting you'll see **Starting the desktop…** or **Connecting to the screen…** for a few seconds.
+If the live view shows **Couldn't reach the screen**, select **Try again**.
+
+### While the computer starts
+
+An asleep computer takes a little while to start. The live view shows what it's doing as it happens, with a moving bar and the time since it began, for example "Starting the desktop… Step 3 of 4 · 0:42". Its steps are **Waking the computer**, **Starting its sandbox**, **Starting the desktop** and **Preparing its tools**; then **Connecting to the screen…** until the screen shows. If you reload the page, or open it on another device, it shows the same step and time.
+
+The first start after Mercbot itself has started again (after an update, for example) is a cold start, which takes longer. The live view says so: "Starting this chat's computer from cold — this usually takes about 2 minutes.", with the time measured from recent cold starts, or "this can take a few minutes" until there are enough of them.
+
+If it takes longer than that, it says **This is taking longer than usual.** and keeps showing the step it's on. Select **Retry** to start it again (if someone else already did, their retry is the one that runs), or **Report a problem**. If the computer doesn't start, the live view says why, in the computer's own words, with **Retry**.
+
+If the live view can't reach the chat's computer at all, it tries again by itself a few times ("Couldn't connect to this chat's computer — trying again (attempt 2 of 6)"), then says **Couldn't connect to this chat's computer.** with **Retry**.
 
 ## Take over and hand back
 

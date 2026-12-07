@@ -29,7 +29,11 @@ before(async () => {
     HOST: "127.0.0.1",
     PORT: "0",
     SERVER_SURFACE: "all",
-    MERCBOT_DATA_DIR: dataDir
+    MERCBOT_DATA_DIR: dataDir,
+    // JSKIT's runtime.storage (D-15, amended 2026-12-07): this test's server is one instance, so its own folder will do.
+    JSKIT_STORAGE_DRIVER: "fs",
+    JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK: "true",
+    JSKIT_STORAGE_FS_BASE_PATH: path.join(dataDir, "storage")
   }));
 });
 
@@ -41,6 +45,17 @@ test("a production server refuses to start without AUTH_LOCAL_SESSION_SECRET", a
   const { AUTH_LOCAL_SESSION_SECRET: _secret, ...withoutSecret } = production;
   await assert.rejects(createServer({ runtimeEnv: withoutSecret, gate: false }), {
     message: "AUTH_LOCAL_SESSION_SECRET is required for local auth in staging and production."
+  });
+});
+
+test("a production server refuses to start without JSKIT_STORAGE_DRIVER, as its storage would be one machine's folder", async () => {
+  const { JSKIT_STORAGE_DRIVER: _driver, JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK: _ack, ...withoutStorage } = production;
+  await assert.rejects(createServer({ runtimeEnv: withoutStorage, gate: false }), {
+    message: "JSKIT_STORAGE_DRIVER is not set. With APP_ENV=production, runtime.storage keeps uploads, profile pictures and " +
+      "mobile live-update bundles in a folder on each machine, so a file one instance saved is missing on the others. " +
+      "Set JSKIT_STORAGE_DRIVER=s3 with JSKIT_STORAGE_S3_BUCKET, JSKIT_STORAGE_S3_REGION, JSKIT_STORAGE_S3_ACCESS_KEY_ID and " +
+      "JSKIT_STORAGE_S3_SECRET_ACCESS_KEY, or, when JSKIT_STORAGE_FS_BASE_PATH is a folder every instance shares or the app " +
+      "runs as one instance only, set JSKIT_STORAGE_DRIVER=fs and JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true."
   });
 });
 

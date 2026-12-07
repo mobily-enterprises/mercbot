@@ -47,7 +47,6 @@ const READ_COMMAND_OUTPUT_INPUT = z.object({ run: z.string().min(1).max(30), fro
  * @param {string} shared.botId
  * @param {string} shared.chatBotId the bot's seat in this chat, whose runs these are
  * @param {string} shared.userId who the turn works for
- * @param {boolean} shared.privateChat whether /files/bot and /files/shared are read-only here (D13)
  * @param {boolean} shared.viaBot
  * @param {object[]} shared.before
  * @param {string[]} shared.attempted
@@ -68,7 +67,6 @@ export function buildCommandTools({
   botId,
   chatBotId,
   userId,
-  privateChat,
   viaBot,
   before,
   attempted,
@@ -81,8 +79,11 @@ export function buildCommandTools({
   bulkData = null
 }) {
   const tools = {};
-  // GitHub in commands (D-128): where this copy has its GitHub App, for work the person asked for themselves.
-  const githubReady = !viaBot && integrations.connections.github.ready();
+  // GitHub in commands (D-128): where this copy has its GitHub App, for work the person asked for themselves. The tool's
+  // words and input offer it wherever the copy has the app, the same in every kind of chat and work (D-274), and work
+  // another bot asked for is refused it as it runs.
+  const githubOffered = integrations.connections.github.ready();
+  const githubReady = !viaBot && githubOffered;
   const failed = (error) => ({ error: error.message });
   const recordCommand = (run, script, why) => {
     const command = {
@@ -154,10 +155,9 @@ export function buildCommandTools({
     Object.freeze({
       id: "run_command",
       description:
-        "Run a bash script on your own Linux computer's command line, for work on files and code: video and audio (ffmpeg), pictures (ImageMagick), reading scanned pages (tesseract), PDFs (qpdf, pdftotext, gs), data (Python with pandas, numpy, matplotlib, openpyxl; sqlite3, jq), documents (pandoc, python-docx, python-pptx), archives, Node.js with npm, git, curl, and ordinary Unix tools with pipes and loops. It sees only your folders (/files/chat, /files/bot, /files/shared" +
-        (privateChat ? "; in this private chat /files/bot and /files/shared can only be read" : "") +
-        "), /work for in-between files, kept until your job is done and shown to nobody, and a scratch /tmp emptied after each run. It reaches the public internet through Mercbot's gateway, as your browser does: git clone over https, downloads with curl, Python or Node, and packages installed with npm or pip for the job. Each run starts from the same clean toolbox, so what it installs outside your folders is gone next time. It has no ssh (use a repository's https:// address)" +
-        (githubReady
+        // The same words in every kind of chat (D-274): what a private chat only reads, its place mounts read-only (D13).
+        "Run a bash script on your own Linux computer's command line, for work on files and code: video and audio (ffmpeg), pictures (ImageMagick), reading scanned pages (tesseract), PDFs (qpdf, pdftotext, gs), data (Python with pandas, numpy, matplotlib, openpyxl; sqlite3, jq), documents (pandoc, python-docx, python-pptx), archives, Node.js with npm, git, curl, and ordinary Unix tools with pipes and loops. It sees only your folders (/files/chat, /files/bot, /files/shared; in a private chat /files/bot and /files/shared can only be read), /work for in-between files, kept until your job is done and shown to nobody, and a scratch /tmp emptied after each run. It reaches the public internet through Mercbot's gateway, as your browser does: git clone over https, downloads with curl, Python or Node, and packages installed with npm or pip for the job. Each run starts from the same clean toolbox, so what it installs outside your folders is gone next time. It has no ssh (use a repository's https:// address)" +
+        (githubOffered
           ? ". To work on one of the person's GitHub repositories (clone a private one, push a branch, gh pr create, gh issue), name it in github (owner/name): that command runs with gh and git signed in to GitHub for that repository alone, as Mercbot's GitHub App, and the key ends with it. The first time, the person gets a card to let you use it; stop and wait for their answer. Work on a branch of your own and open a pull request; push to the default branch only when they ask you to, and suggest protecting it with a branch rule on GitHub. Never write the key into a file, a remote's address or the output."
           : " and no GitHub sign-in, so it can't push.") +
         (bulkData
@@ -167,7 +167,7 @@ export function buildCommandTools({
             "record). Every row is checked before any is written, so a script can clean a file and load it in one go."
           : "") +
         " Private and local network addresses and mail ports are refused. Check what you made (ls, ffprobe, head) and fix errors by running again. A command still running after 2 minutes carries on in the background and you're woken here when it ends.",
-      inputSchema: inputOnce(`run_command:${Boolean(bulkData)}:${githubReady}`, [], () => z.object({
+      inputSchema: inputOnce(`run_command:${Boolean(bulkData)}:${githubOffered}`, [], () => z.object({
         why: z
           .string()
           .min(3)
@@ -178,7 +178,7 @@ export function buildCommandTools({
         ...(bulkData
           ? { tables: z.boolean().optional().describe("true when the script uses mercbot-data: it runs in a sandbox of its own, with this home's tables") }
           : {}),
-        ...(githubReady
+        ...(githubOffered
           ? { github: z.string().min(3).max(140).optional().describe("The person's GitHub repository this command works on, as owner/name, to run signed in to it") }
           : {})
       })),

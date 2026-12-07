@@ -37,3 +37,15 @@ describe("a file the viewer can't show", () => {
     expect(await problemShown(async () => { throw new TypeError("Failed to fetch"); })).toEqual(["This file can't be shown right now.", true]);
   });
 });
+
+// A file with no preview (D-114, 2026-12-07: anything not a picture or a document opened from a chat's message box or a
+// sent message) still says what it is: its name, its kind and size, and Download.
+describe("a file the viewer has no preview for", () => {
+  it("says its kind and size, with Download", async () => {
+    vi.stubGlobal("fetch", answering(415, { error: "There's no preview for this kind of file.", code: "files_preview_unsupported" }));
+    const file = { path: "/files/chat/Uploads/notes.zip", name: "notes.zip", size: 2048 };
+    const { html, text } = await rendered(MercbotFileViewer, { chatId: "5", file }, (setup) => setup.load());
+    const meta = textOf(/<p class="mb-viewer__meta"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] || "");
+    expect([text.includes("notes.zip"), meta, text.includes("Download notes.zip")]).toEqual([true, "ZIP · 2 KB", true]);
+  });
+});

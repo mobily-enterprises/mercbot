@@ -12,6 +12,7 @@ import { useTheme } from "vuetify";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotHandoverCard from "./MercbotHandoverCard.vue";
+import MercbotAskCard from "./MercbotAskCard.vue";
 import MercbotRequestCard from "./MercbotRequestCard.vue";
 import MercbotDiscussionCard from "./MercbotDiscussionCard.vue";
 import MercbotTodoCard from "./MercbotTodoCard.vue";
@@ -299,6 +300,10 @@ function answerSecureForm(answer) {
 // Files the bot saved (D-20): a card each, opening the viewer. Pages open in place of the chat (D-74).
 const viewing = ref(null);
 const viewingView = ref(null);
+// A file sent with a message opens the same viewer (D-114, 2026-12-07).
+function preview(message, file) {
+  viewing.value = { ...file, botId: botOf(message) };
+}
 function editedOnComputer() {
   viewing.value = null;
   emit("use-computer", {});
@@ -521,20 +526,34 @@ const fileDate = (iso) => {
                 role="img"
                 :aria-label="`Image that couldn't load: ${file.name}`"
               ><v-icon icon="$image" size="24" aria-hidden="true" /><span class="mb-picture-failed__words">This image couldn't load.</span></span>
-              <img
+              <button
                 v-else-if="fileOf(message, file.path)"
-                class="mb-bubble__picture"
-                :src="fileOf(message, file.path)"
-                :alt="file.name"
-                @error="pictureFailed(fileOf(message, file.path))"
-                @contextmenu.stop="openPictureMenu($event, file.name)"
+                type="button"
+                class="mb-bubble__open"
+                :aria-label="`Preview ${file.name}`"
+                @click="preview(message, file)"
               >
+                <img
+                  class="mb-bubble__picture"
+                  :src="fileOf(message, file.path)"
+                  :alt="file.name"
+                  @error="pictureFailed(fileOf(message, file.path))"
+                  @contextmenu.stop="openPictureMenu($event, file.name)"
+                >
+              </button>
             </span>
-            <div v-else class="mb-bubble__file">
+            <component
+              :is="file.path ? 'button' : 'div'"
+              v-else
+              :type="file.path ? 'button' : undefined"
+              class="mb-bubble__file"
+              :aria-label="file.path ? `Preview ${file.name}` : undefined"
+              @click="file.path && preview(message, file)"
+            >
               <v-icon :icon="fileKind(file.name).icon" size="14" />
               <span class="mb-bubble__file-name">{{ file.name }}</span>
               <span class="mb-bubble__file-size">{{ formatSize(file.size) }}</span>
-            </div>
+            </component>
           </template>
           <template v-if="message.body.bullets">
             <p class="mb-bubble__text">{{ message.body.heading }}</p>
@@ -627,6 +646,9 @@ const fileDate = (iso) => {
           <button type="button" class="mb-timeline__retry" @click="emit('retry', message)">Try again</button>
         </p>
       </div>
+
+      <!-- What refused work needs one person to do first (D-281): only they can do it. -->
+      <MercbotAskCard v-else-if="message.kind === 'choice' && message.body.purpose === 'ask'" :message="message" :me="me" @answer="emit('answer', $event)" />
 
       <section
         v-else-if="message.kind === 'choice'"
@@ -977,7 +999,7 @@ const fileDate = (iso) => {
       @stop="emit('stop-work')"
     />
     <!-- The chat's computer, live while awake, under the line (D-187, D-197). -->
-    <MercbotWorkingScreen v-if="status" :chat-id="chatId" @open="emit('open-computer', {})" />
+    <MercbotWorkingScreen v-if="status" :chat-id="chatId" @open="emit('open-computer', $event)" />
   </div>
 </template>
 

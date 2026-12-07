@@ -231,6 +231,21 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   lists any clash), then again with `--write`, for each server's files folder; once each ends with no clash or
   failure, empty that folder or move it aside, and restart the server, which refuses to use a folder holding files
   that aren't a copy of the bucket.
+- JSKIT's own storage (`runtime.storage`, D-15 amended 2026-12-07): JSKIT keeps the phone app's live-update bundles
+  there (`mobile-bundles/…`). Its users package keeps profile pictures there too, but Mercbot mounts them onto bots'
+  files (below), so only a picture saved before 2026-11-11 is still read from it; nothing else of Mercbot's is in it.
+  In staging and production JSKIT refuses to start until its driver is chosen, naming the settings. **A copy run on more
+  than one server** sets `JSKIT_STORAGE_DRIVER=s3` with `JSKIT_STORAGE_S3_BUCKET`, `JSKIT_STORAGE_S3_REGION`,
+  `JSKIT_STORAGE_S3_ACCESS_KEY_ID` and `JSKIT_STORAGE_S3_SECRET_ACCESS_KEY`, plus `JSKIT_STORAGE_S3_ENDPOINT` for a store
+  other than AWS (reached as `<endpoint>/<bucket>/<key>`) and `JSKIT_STORAGE_S3_PREFIX` to keep JSKIT's keys in one folder
+  of a bucket shared with other things. A bucket of its own will do, or the files bucket with `MERCBOT_FILES_S3_PREFIX`
+  and `JSKIT_STORAGE_S3_PREFIX` naming different folders; JSKIT doesn't seal what it writes, as Mercbot does bots' files.
+  It never sets `JSKIT_STORAGE_DRIVER=fs` with `JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true` on machines' own
+  disks (D-19: a bundle one server took would be missing on the others, and gone with its machine); only a folder
+  every server shares (`JSKIT_STORAGE_FS_BASE_PATH`) allows that. A person's own copy is one instance (D-81):
+  `mercbot`'s service sets `JSKIT_STORAGE_DRIVER=fs`, the acknowledgement and
+  `JSKIT_STORAGE_FS_BASE_PATH=<MERCBOT_HOME>/data/storage`, which upgrades keep and `mercbot backup` holds;
+  `mercbot.env` may override them.
 - `AUTH_LOCAL_EMAIL_CONFIRMATION`: whether new accounts confirm their email address, which needs a sender for the
   links that Mercbot doesn't have. In staging and production it is `false` unless set, as nobody registers on a person's own copy;
   a copy built on Mercbot that confirms new accounts' addresses sets it and adds its own sender.

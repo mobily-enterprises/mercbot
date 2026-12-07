@@ -1,8 +1,11 @@
 <script setup>
 import { serverUrl } from "@jskit-ai/http-web/client";
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
+import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from "vue";
 import { saidByServer } from "./accountApi.js";
-import { computerApi, computerKey } from "./computerApi.js";
+import { STREAM_TRIES, computerApi, computerKey } from "./computerApi.js";
+import { problemReport, reportProblem, startWords, useStartClock } from "./computerStart.js";
+import { useSmallScreen } from "./livePeek.js";
 import { attachScreenTouch } from "./screenTouch.js";
 import MercbotPill from "./MercbotPill.vue";
 
@@ -14,10 +17,35 @@ const props = defineProps({
   chatId: { type: String, required: true },
   awake: { type: Boolean, default: false },
   control: { type: Boolean, default: false },
-  // Why the computer didn't start, when its last wake failed: shown with Try again, which asks for another (`retry`).
-  problem: { type: String, default: "" }
+  // Why the computer didn't start, when its last wake failed: shown with Retry, which asks for another (`retry`).
+  problem: { type: String, default: "" },
+  // Its start under way, as its server says (D-280, computerStarts.js shown), or null.
+  start: { type: Object, default: null },
+  // Whether anything has said the computer's state yet, and its stream's connection (useComputerStream).
+  heard: { type: Boolean, default: false },
+  link: { type: Object, default: () => ({ status: "open", attempt: 1 }) },
+  // The small live picture beside the chats (D-185): a lower quality, and no screen while the tab is hidden.
+  small: { type: Boolean, default: false }
 });
-const emit = defineEmits(["connected", "disconnected", "retry", "zoom"]);
+const emit = defineEmits(["connected", "disconnected", "retry", "reconnect", "zoom"]);
+
+// While the screen isn't showing (D-280): what the start is doing, from its server, the time since it began, cold or
+// late, and its one moving part, which stops while the tab is hidden.
+const { elapsedMs, hidden } = useStartClock(toRef(props, "start"));
+const words = computed(() => startWords({
+  start: props.start,
+  awake: props.awake,
+  heard: props.heard,
+  link: props.link,
+  elapsedMs: elapsedMs.value,
+  tries: STREAM_TRIES
+}));
+const paths = usePaths();
+const thrift = useSmallScreen({ small: toRef(props, "small"), hidden, screen: () => rfb, close: () => disconnect(), open: () => retry() });
+function report() {
+  const help = `${paths.page("/troubleshooting", { surface: "help" })}#the-computer-is-taking-a-long-time-to-start`;
+  reportProblem(problemReport({ chatId: String(props.chatId), title: words.value.title, elapsed: words.value.elapsed, error: props.problem }), help);
+}
 
 const target = ref(null);
 const viewport = ref(null);
@@ -133,6 +161,7 @@ async function connect() {
     rfb.viewOnly = !props.control;
     rfb.focusOnClick = props.control;
     rfb.background = "transparent";
+    thrift.quality(rfb);
     const current = rfb;
     handshakeTimer = setTimeout(() => current.disconnect(), HANDSHAKE_MS);
     rfb.addEventListener("connect", async () => {
@@ -222,11 +251,33 @@ defineExpose({ focus: () => rfb?.focus(), fit });
     </div>
     <div v-else-if="problem && !awake" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
       <p>The computer didn't start. {{ problem }}</p>
-      <MercbotPill tone="dark" @click.stop="emit('retry')">Try again</MercbotPill>
+      <div class="mb-vnc__actions">
+        <MercbotPill tone="dark" @click.stop="emit('retry')">Retry</MercbotPill>
+        <v-btn variant="text" size="small" @click.stop="report">Report a problem</v-btn>
+      </div>
     </div>
-    <div v-else-if="!connected" class="mb-vnc__waiting">
-      <span class="mb-vnc__dots" aria-hidden="true"><span /><span /><span /></span>
-      <p>{{ awake ? "Connecting to the screen…" : "Starting the desktop…" }}</p>
+    <div v-else-if="!connected && !heard && link.status === 'refused'" class="mb-vnc__waiting mb-vnc__waiting--failed" role="alert">
+      <p>Couldn't connect to this chat's computer.</p>
+      <MercbotPill tone="dark" @click.stop="emit('reconnect')">Retry</MercbotPill>
+    </div>
+    <div v-else-if="!connected" class="mb-vnc__waiting" :class="{ 'mb-vnc__waiting--late': words.overrun }" role="status">
+      <div
+        class="mb-vnc__progress"
+        :class="{ 'mb-vnc__progress--paused': hidden }"
+        role="progressbar"
+        :aria-label="words.title"
+      >
+        <span class="mb-vnc__progress-bar" />
+      </div>
+      <p class="mb-vnc__title">{{ words.title }}</p>
+      <p v-if="words.step || words.elapsed" class="mb-vnc__meta">
+        {{ [words.step, words.elapsed].filter(Boolean).join(" · ") }}
+      </p>
+      <p v-if="words.note" class="mb-vnc__note">{{ words.note }}</p>
+      <div v-if="words.overrun" class="mb-vnc__actions">
+        <MercbotPill tone="dark" @click.stop="emit('retry')">Retry</MercbotPill>
+        <v-btn variant="text" size="small" @click.stop="report">Report a problem</v-btn>
+      </div>
     </div>
   </v-theme-provider>
 </template>
@@ -274,36 +325,69 @@ defineExpose({ focus: () => rfb?.focus(), fit });
   margin: 0;
 }
 
-.mb-vnc__dots {
+.mb-vnc__title {
+  font-size: 14px;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-vnc__meta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-vnc__note {
+  max-width: 340px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.mb-vnc__waiting--late,
+.mb-vnc__actions {
+  pointer-events: auto;
+}
+
+.mb-vnc__actions {
   display: flex;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
 }
 
-.mb-vnc__dots span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgb(var(--v-theme-on-surface-variant));
-  animation: mb-vnc-dot 1s ease-in-out infinite;
+/* The start's one moving part (D-280): Material 3's indeterminate linear indicator, its bar moved by transform alone,
+   so the compositor draws it; stopped while the tab is hidden, and still with reduced motion. It exists only while the
+   screen isn't showing. */
+.mb-vnc__progress {
+  position: relative;
+  width: 200px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(var(--v-theme-surface-container-highest));
 }
 
-.mb-vnc__dots span:nth-child(2) {
-  animation-delay: 0.15s;
+.mb-vnc__progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 2px;
+  background: rgb(var(--v-theme-primary));
+  animation: mb-vnc-progress 1.8s cubic-bezier(0.2, 0, 0, 1) infinite;
 }
 
-.mb-vnc__dots span:nth-child(3) {
-  animation-delay: 0.3s;
+.mb-vnc__progress--paused .mb-vnc__progress-bar {
+  animation-play-state: paused;
 }
 
-@keyframes mb-vnc-dot {
-  0%, 100% { opacity: 0.3; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-3px); }
+@keyframes mb-vnc-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mb-vnc__dots span {
+  .mb-vnc__progress-bar {
     animation: none;
-    opacity: 0.7;
+    transform: translateX(75%);
   }
 }
 </style>

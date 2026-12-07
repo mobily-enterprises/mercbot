@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ConnectedAppError, connectedKeys } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
 import { MAIL } from "./mailTools.js";
+import { pictureTold } from "./pictureTold.js";
 import { CODE, PREFIXED } from "./signInSecrets.js";
 
 // Sign-in codes a site sends by email: a code sent to an inbox the bot can read, it fetches
@@ -253,6 +254,7 @@ export function buildSignInCodeTools({
         title: page.title,
         text: untrusted(page.text),
         ...(page.covering ? { covered: untrusted(page.covering) } : {}),
+        ...pictureTold(page),
         note:
           "Carry on with the sign-in on this page with use_web_page. A code the site emails goes into the pages it leads to " +
           "with fill_sign_in_code, without asking them; opening an address yourself ends that."

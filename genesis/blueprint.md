@@ -56,7 +56,9 @@ the chat's leader bot (the first bot in it, or the one chosen; the next leads wh
 goes), and only the leader runs routines there; other bots ask it with a mention.
 Everyone who can open the chat can watch the computer, take it over and hand it back,
 and use what is signed in on it, which the bot says in one line when it signs in. A person has one computer open at a time, and can shrink it to a small live picture
-beside the chat while they carry on. When a home has several people, one chat holds everyone in
+beside the chat while they carry on. While a computer starts, its live view shows each real step and the time since
+it began, says when it's a cold start and about how long that usually takes (measured from recent starts), and when
+it's taking longer than usual offers Retry and Report a problem. When a home has several people, one chat holds everyone in
 it, pinned first for each of them, and nobody leaves it. An archived bot is a member
 who has left: it stays in its chats, greyed, never answers, its routines and watches
 pause, and its maker or an owner or admin can resume it.
@@ -112,7 +114,7 @@ composer that says who can read it, and its details. Chats persist. Anything
 the person types gets a reply from the chat's bots: a status line
 says, on every page of everyone in the chat, the step the bot is on ("Opening
 facebook.com…"), then the whole reply arrives as rich text. People can react,
-reply to and copy messages, attach files, quote selected text, and find text in
+reply to and copy messages, attach files (with + or by dropping them on the chat), quote selected text, and find text in
 a chat. Bots make and edit documents, spreadsheets, presentations and PDFs with
 office apps that run out of sight; each file they save arrives as a card in the
 chat that opens a viewer with a download. Bots draw pictures at the size and shape
@@ -171,8 +173,9 @@ Each home has Apps: small apps its bots build on the home's own data, such as a
 contacts list, a stock tracker or a sales pipeline. One bot is the home's
 Builder: people ask it for an app or a change, it prepares a draft, and a person
 previews it and publishes it. The Builder looks the part: at rest its face is
-thinking, eyes up to one side under a raised brow. Apps open from the sidebar (people pin the ones
-they use) in their own frame with their own screens, lists, forms, totals and
+thinking, eyes up to one side under a raised brow. Apps open from the sidebar's Apps section, which shows
+everyone in the home its apps, the ones its owners and admins pinned for the home first, and changes as soon as anyone
+adds, publishes, renames or removes one, in their own frame with their own screens, lists, forms, totals and
 dialogs, and stay open while people chat: beside the chats on a computer, a tab each, or over them on a phone with a
 bar to switch between them; any app can also take a browser window of its own or the whole page. Every bot can read and add to the same data from chat.
 

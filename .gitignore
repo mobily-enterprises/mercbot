@@ -23,3 +23,6 @@ artifacts/
 /.agents/skills/.genesis-managed.json
 /.claude/skills/genesis-*
 /.opencode/plugins/genesis-project-guidance.js
+
+# Helper agents' git worktrees (Vibe64: .worktrees/<name>).
+.worktrees/

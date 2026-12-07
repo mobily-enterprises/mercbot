@@ -199,7 +199,8 @@ export const botKnowledgePartResource = defineTableResource({
 
 /** bot_requests
  * a request one bot in a chat asks another (D-46, D-112): conversation_id is the asking chat, where its card
- * (message_id), its cards and its answer go; the asked bot works on the brief alone, its own steps kept in steps
+ * (message_id), its cards and its answer go; the asked bot works on the brief alone, its own steps kept in steps; turn_id
+ * is the person's message whose turn asked it (D-73)
  */
 export const botRequestResource = defineTableResource({
   name: "botRequests",
@@ -231,6 +232,8 @@ export const botRequestResource = defineTableResource({
     steps: { type: "array", nullable: true },
     timeZone: { type: "string", maxLength: 64, noTrim: true },
     toBotId: { type: "id", required: true, search: true },
+    // The person's message whose turn asked it, which every AI call of the request is recorded in (D-73), or null.
+    turnId: { type: "id", nullable: true },
     turns: { type: "integer" },
     updatedAt: { type: "dateTime" },
     userId: { type: "id", required: true, search: true },

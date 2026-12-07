@@ -202,6 +202,7 @@ or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85),
 - Table `database` `default` `mercbot_servers`
 - Table `database` `default` `mercbot_settings`
 - Table `database` `default` `chat_computer_tickets`
+- Table `database` `default` `computer_starts`
 - Table `database` `default` `chat_browser_state`
 
 ### Data used

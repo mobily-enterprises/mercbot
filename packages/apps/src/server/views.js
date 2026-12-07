@@ -2,7 +2,7 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { checkView, viewBody, viewDefinition } from "../shared/check.js";
 import { toIds, toNames } from "../shared/definitions.js";
 import { liveAndDraftVersions } from "./apps.js";
-import { homeIdOf } from "./callOptions.js";
+import { tellAppsChanged } from "./appsNews.js";
 import { checkStyle } from "./appStyle.js";
 import { RegistryError } from "./registry.js";
 
@@ -33,13 +33,12 @@ export function freeName(name, taken) {
  * @param {Record<string, import("@jskit-ai/resource-runtime/server/types").ResourceHandle>} dependencies.resources the apps
  *   feature's handles
  * @param {{ directory: { findBot: Function } }} dependencies.records mercbot.bots.records
- * @param {import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext AppsFeature's
  * @param {import("./types.js").Registry} dependencies.registry
  * @param {import("./types.js").AppStore} dependencies.apps
  * @param {import("./types.js").AppRuntime} dependencies.runtime
  */
-export function createViews({ resources, records, systemContext, registry, apps, runtime }) {
-  const { apps: appRows, appVersions, appPins, auditEvents } = resources;
+export function createViews({ resources, records, registry, apps, runtime }) {
+  const { apps: appRows, appVersions, homeAppPins, auditEvents } = resources;
 
   /** A view by key or id; anything else in the home isn't one. A read that failed stays that failure. */
   async function find(key, options) {
@@ -172,24 +171,21 @@ export function createViews({ resources, records, systemContext, registry, apps,
    * Retiring a view (D-62): it leaves the Apps area, search, pins and the save check, but its row,
    * versions and key stay. Refused while an app shares it; an app's copy stays as it is. Anyone in
    * the home may retire one or bring it back (D-66): both are audited and can be undone. It leaves
-   * everyone's pins, which are each person's own rows: the home's system context removes them, once
-   * this person may retire it.
+   * the home's pins (D-35, 2026-12-07: the home's, not each person's).
    */
   async function retire(person, key, options) {
     const row = await find(key, options);
     checkNotShared(await usesOf(row.id, options), "be retired");
     await appRows.withTransaction(options, async (txOptions) => {
       await appRows.patch(row.id, { retiredAt: new Date().toISOString() }, { ...txOptions, returning: "none" });
-      // Everyone's pins of this view: each pin belongs to its person, so a context derived for the home (which names
-      // no person) cannot reach them; the filter names the view and this home.
-      const everyone = systemContext("a retired view leaves everyone's pins");
-      await appPins.deleteWhere({ appId: row.id, workspaceId: homeIdOf(txOptions) }, { ...txOptions, context: everyone });
+      await homeAppPins.deleteWhere({ appId: row.id }, txOptions);
       await auditEvents.create({
         actor: person.actor,
         via: { kind: "app" },
         action: "app",
         changes: { retiredView: { name: row.name, slug: row.slug } }
       }, { ...txOptions, returning: "none" });
+      await tellAppsChanged(txOptions, [{ slug: row.slug, liveVersionId: null }]);
     });
     return { retired: row.slug };
   }
@@ -222,6 +218,7 @@ export function createViews({ resources, records, systemContext, registry, apps,
         action: "app",
         changes: { broughtBackView: { name, slug: row.slug, ...(name === row.name ? {} : { was: row.name }) } }
       }, { ...txOptions, returning: "none" });
+      await tellAppsChanged(txOptions, [row]);
       return { view: row.slug, title: name, renamed: name !== row.name };
     });
   }

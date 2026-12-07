@@ -85,9 +85,10 @@ export const ANIMATIONS_BOUND_MS = 10_000;
 /**
  * Waits until no finite animation or transition runs on the page, or waits for its delay: read part way, a text fading
  * in or a dialog still opening has colours it never keeps. An infinite one (the typing dots, a progress bar's slide)
- * never ends and isn't waited for, nor is a bot face's glance (its irises' transform, one of an idle face's glances that
- * never end, D-44), which changes no colour. It polls from the test, so a page whose clock a test holds (page.clock) still
- * settles. Answers nothing once they have ended, else each still running at ANIMATIONS_BOUND_MS.
+ * never ends and isn't waited for, nor is a bot face's glance (its irises' transform: an animation the face starts, or a
+ * transition, one of an idle face's glances that never end, D-44), which changes no colour. It polls from the test, so a
+ * page whose clock a test holds (page.clock) still settles. Answers nothing once they have ended, else each still running
+ * at ANIMATIONS_BOUND_MS.
  */
 export async function settledScreen(page: Page): Promise<string[]> {
   const deadline = Date.now() + ANIMATIONS_BOUND_MS;
@@ -97,7 +98,7 @@ export async function settledScreen(page: Page): Promise<string[]> {
       if (!effect || effect.getComputedTiming().endTime === Infinity) return [];
       if (animation.playState !== "running" && !animation.pending) return [];
       const node = effect.target;
-      if (animation instanceof CSSTransition && animation.transitionProperty === "transform" && node?.classList.contains("mb-face__pupil")) return [];
+      if (node?.classList.contains("mb-face__pupil") && !(animation instanceof CSSAnimation) && (!(animation instanceof CSSTransition) || animation.transitionProperty === "transform")) return [];
       const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "an animation";
       return [`${what} on ${node ? `${node.tagName.toLowerCase()}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}` : "nothing"}`];
     }));

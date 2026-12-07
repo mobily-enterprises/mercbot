@@ -48,6 +48,7 @@ D-76, docs/architecture.md §3.8).
 - `migrations/20270115120000_usage_events_shared_start.cjs`
 - `migrations/20270116120000_usage_events_chat_turn.cjs`
 - `migrations/20270117120000_usage_events_start_key.cjs`
+- `migrations/20270120120000_bot_requests_turn.cjs`
 - `tools/previewAi.mjs`
 - `packages/account/src/server/keys.js`
 - `packages/account/src/server/serverRole.js`
@@ -124,8 +125,11 @@ Metering (D-56, D-73): work done for someone runs inside `track({ userId, botId,
 `@local/account/meter`. Bots routes, routine runs and computer work forwarded to another server run inside it. Which AI
 path its calls are on (D-73, amended 7 Dec 2026) is named there too, once: `chatId`, `chatKind` (`direct`, `room` or
 `app`, `CHAT_KINDS`) and `appId` for an app's chat, a chat as a whole (naming another chat in nested work sets all
-three), and `turnId`, the id of the person's message whose turn it is; every call made inside the work, nested work
-included, carries them, `null` takes one away, and `track` refuses a value it doesn't know (TypeError) before the work
+three), and `turnId`, the id of the person's message whose turn it is (work no message of its own starts still names
+the turn that caused it, 7 Dec 2026: a request between bots and the asker hearing back, the turn that asked it, kept
+on its `bot_requests.turn_id`; a chat's summary, the reply's turn that summarised first, else the chat's newest
+person's message; a routine's run, a turn of its own, `backgroundRuns.js routineTurn`, 2^52 plus the first 48 bits of
+its run id); every call made inside the work, nested work included, carries them, `null` takes one away, and `track` refuses a value it doesn't know (TypeError) before the work
 runs. `purpose` (up to 20 of a-z, 0-9, `_`, `-`) names what calls on the work's own model are for; a call on another
 path (browser steps, pictures, a warm-up) keeps the purpose its client gives. The recorder's `open` gets them, and each
 AI call's `usage_events` row keeps `chat_id`, `chat_kind`, `app_id` and `turn_id` (`pathOf` in `usage.js`: none of a
@@ -230,7 +234,11 @@ refused part-way (botReplies' `pausedTurn`, once per bot in a chat with several)
 nothing drafted. A refused computer's day keeps it asleep with the message, a refused command answers `unavailable` with
 it, a command whose renewal is refused stops ("It was stopped because its home's work is paused."), and a refused Vault
 photo sends nothing. The page counts every 402 (`refusedWork` in `accountApi.js`, into `workRefusals`), so a shell part
-a copy adds can read again at once.
+a copy adds can read again at once. A refusal may name what one person has to do first (`refuseWork`'s `ask: { userId, title, body,
+actionLabel, code }`, D-281): met in a bot's turn it becomes a card in that chat for that person alone, the bot is told in
+fixed words who has to do what and that the card is there, and that person's pages hear bot-events `refused`, which also
+counts into `workRefusals`; the card's button calls the copy's `extensions.answerAsk({ code })`, then the card is answered
+and the bot speaks again (genesis/program/bots/turns.md).
 
 Spending (`spending.js`, `reports.js`), read from the totals, never by adding up calls; days and months are UTC's.
 Owners and admins see the whole home, a member their own use (`readerOf`: managing is `workspace.settings.update`).

@@ -213,3 +213,15 @@ describe("stopping a lesson", () => {
     expect(stops).toEqual([["9", "8"]]);
   });
 });
+
+// Watch small (the owner, 7 Dec 2026; D-185 amended): a chat's computer opens straight to the small live picture beside
+// the chats, to watch while chatting; Watch brings the same one back full size. It's for watching: never in control.
+describe("Watch small", () => {
+  it("opens the chat's computer straight to the small live picture, watching, and Watch brings it back full size", () => {
+    const live = liveView();
+    live.openComputer({ chatId: "9", small: true });
+    const small = { ...live.liveView.value };
+    live.openComputer({ chatId: "9" });
+    expect([small.chatId, small.minimised, small.inControl, live.liveView.value.minimised]).toEqual(["9", true, false, false]);
+  });
+});

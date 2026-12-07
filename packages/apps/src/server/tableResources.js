@@ -251,6 +251,23 @@ export const appPinResource = defineTableResource({
   }
 });
 
+/** home_app_pins
+ * surrogateId (workspace_id, app_id)
+ * The home's pinned apps (D-35, 2026-12-07): one ordered list a home, the same for everyone in it. app_pins, the
+ * person's own pins before, is kept as it was and no longer read.
+ */
+export const homeAppPinResource = defineTableResource({
+  name: "homeAppPins",
+  tableName: "home_app_pins",
+  ownership: "workspace",
+  schema: {
+    appId: { type: "string", maxLength: 24, noTrim: true, required: true, search: true },
+    position: { type: "integer" },
+    createdAt: { type: "dateTime" },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});
+
 /** audit_events */
 export const auditEventResource = defineTableResource({
   name: "auditEvents",
@@ -454,6 +471,7 @@ export const TABLE_RESOURCES = Object.freeze([
   appSettingResource,
   appThemeResource,
   appPinResource,
+  homeAppPinResource,
   auditEventResource,
   appJobResource,
   appWebAccessResource,

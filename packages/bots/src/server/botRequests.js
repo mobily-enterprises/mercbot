@@ -145,7 +145,9 @@ export function createBotRequests({
         nextStep: "target_turn",
         steps: [],
         timeZone,
-        language
+        language,
+        // The turn asking it (D-73): every AI call of the request is that turn's, on whichever server runs its steps.
+        turnId: meter.currentMeter()?.turnId ?? null
       }, txOptions);
       const [card] = await seats.say(fromSeat, [{
         kind: "bot_request",
@@ -410,9 +412,9 @@ export function createBotRequests({
           return;
         }
         const prompt = targetPrompt({ ...working, reply: request.reply }, { asker: fromBot.name, person });
-        // In the asking chat, for no person's message of its own: the request was asked in a bot's turn (D-73).
+        // In the asking chat, in the turn that asked it (D-73).
         const payer = {
-          userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: null, purpose: "bot_request"
+          userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: request.turnId ?? null, purpose: "bot_request"
         };
         const appended = await meter.track(payer, () =>
           respond(seat, {
@@ -442,7 +444,8 @@ export function createBotRequests({
         }
       } else {
         const parent = request.parentId ? await work.request(request.parentId, options, { statuses: [...OPEN_REQUESTS] }) : null;
-        const asker = { userId: request.userId, botId: seat.id, workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: null, purpose: "request_answer" };
+        // The asking bot hearing back carries on the turn that asked (D-73).
+        const asker = { userId: request.userId, botId: seat.id, workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: request.turnId ?? null, purpose: "request_answer" };
         await meter.track(asker, () =>
           respond(seat, {
             timeZone: request.timeZone,

@@ -208,7 +208,11 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   open) and "Close" beside the chats (the page around it closes it). It tells the page around it its screen after each
   move (`at`, the path inside the home without `in`/`on`) and its name, picture and colour once loaded (`title`), and a
   place outside the app (Ask Builder's chat, a link to a chat) is sent there (`go`) instead of opening inside it. It
-  shows no environment banner ("Test") of its own: the page around it has one (`withoutFramedBanner`, D-241).
+  shows no environment banner ("Test") of its own: the page around it has one (`withoutFramedBanner`, D-241). It says
+  which live version it loaded (`version`), and told by the page of a newer one (`updated`, D-202 amended 2026-12-07,
+  `appUpdates.js` `useNewVersions`) it reloads in place, shows "<App> was updated. Finish what you're typing, then
+  reload to use the new version." with Reload while a form's text isn't saved or a dialog is open (`busyOn`), or,
+  hidden, says `stale` so the page lets it go; a draft's preview keeps what it has.
   Messages go to the page's own origin only, and the page hears them only from its own frames. There's no window of
   its own, and no choice in its bar or menu to move it: an app opens one way (D-202, `useOpenApps.js` `useOpenApp`),
   and where it's kept is the bar's (application/shell-navigation.md).

@@ -455,6 +455,17 @@ is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder
 chosen with Attach files shows above the message box at once and goes up through `sendToFolder` (XMLHttpRequest, so its
 card says how much has gone, "Uploading 37%", with a bar at its foot); the same file chosen again while attached goes up
 once, its cross stops the upload, and Send waits until every file is up (`useComposerFiles` `addFileList`, `remove`).
+Files dragged from the computer over an open chat show its drop zone over the whole chat, "Drop to add to this chat"
+(`fileDrop.js` `useFileDrop`, counting the drag's enters and leaves so its children never make it flicker, gone when the
+drag leaves, ends, is dropped elsewhere or Esc is pressed); dropped, they're attached by the same `addFileList`, the one
+function Attach files, the camera and sharing in use. An archived chat, or a direct chat with an archived bot, shows the
+zone saying "You can't add files to this chat" and attaches nothing. A file dropped where no drop zone takes it never
+opens in the page in Mercbot's place (`keepPageOnFileDrops`, installed in `src/main.js`, only for file drags no zone
+took) (D-114, 2026-12-07). A card in the message box is a button, "Preview <name>": an image's shows a thumbnail made
+from the file on the device as it's chosen (`useComposerFiles` `thumb`, an object URL let go once its card goes), and
+once the file is up it opens in `MercbotFileViewer` from the chat's folder; its cross is a button of its own. A file
+sent with a message (a picture or any other) opens the same viewer (`MercbotTimeline` `preview`), and a file the viewer
+has no preview for says its kind and size beside Download.
 
 The bots package gives each reply the tools `list_files`, `app_help`, `use_app`,
 `move_file` (inside one folder) and `transfer_file` (to another place, on a card; `genesis/program/bots/bot-tools.md`). Every file under `/files/` that an app call names and that was

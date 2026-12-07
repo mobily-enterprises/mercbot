@@ -613,7 +613,7 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
 const REQUEST_FIELDS = Object.freeze([
   "answer", "attempts", "brief", "chain", "conversationId", "createdAt", "deadlineAt", "depth", "fromChatBotId", "kind",
   "language", "lastError", "leaseUntil", "messageId", "nextStep", "parentId", "question", "questions", "reply", "runAfter", "status",
-  "steps", "timeZone", "toBotId", "turns", "updatedAt", "userId"
+  "steps", "timeZone", "toBotId", "turnId", "turns", "updatedAt", "userId"
 ]);
 const ROUTINE_FIELDS = Object.freeze([
   "chatBotId", "createdAt", "cron", "enabled", "failures", "feeds", "instructions", "lastRunAt", "madeBy", "name", "nextRunAt", "once", "runAttempts",

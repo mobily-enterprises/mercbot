@@ -91,3 +91,29 @@ export const mercbotSettingResource = defineTableResource({
     value: { type: "string", noTrim: true, required: true }
   }
 });
+
+/** computer_starts
+ * each start of a chat's own computer (conversation_id) from asleep, on whichever server runs it (D-280): its phases,
+ * whether it was cold, how long it took and how it ended; at most one under way a computer
+ */
+export const computerStartResource = defineTableResource({
+  name: "computerStarts",
+  tableName: "computer_starts",
+  ownership: "workspace",
+  schema: {
+    id: { type: "id", primary: true },
+    cold: { type: "boolean", required: true, search: true },
+    conversationId: { type: "id", required: true, search: true },
+    durationMs: { type: "integer", nullable: true },
+    endedAt: { type: "dateTime", nullable: true },
+    error: { type: "string", noTrim: true },
+    outcome: { type: "string", maxLength: 20, noTrim: true, nullable: true, search: true },
+    phase: { type: "string", maxLength: 20, noTrim: true },
+    // Each phase's moment, in milliseconds after the start began, in order: [{ phase, ms }].
+    phases: { type: "array" },
+    retryClaimedAt: { type: "dateTime", nullable: true },
+    serverId: { type: "string", maxLength: 200, noTrim: true, required: true, search: true },
+    startedAt: { type: "dateTime", required: true },
+    workspaceId: { type: "id", hidden: true, search: true }
+  }
+});

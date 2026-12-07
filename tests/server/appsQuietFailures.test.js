@@ -11,9 +11,8 @@ import { createViews } from "../../packages/apps/src/server/views.js";
 
 /** The views on stand-ins, whose read of an app fails with `failure`. */
 const viewsFailing = (failure) => createViews({
-  resources: { apps: {}, appVersions: {}, appPins: {}, auditEvents: {} },
+  resources: { apps: {}, appVersions: {}, homeAppPins: {}, auditEvents: {} },
   records: {},
-  systemContext: () => ({}),
   registry: {},
   apps: { find: async () => { throw failure; } },
   runtime: {}

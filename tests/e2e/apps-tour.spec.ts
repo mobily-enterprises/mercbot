@@ -20,7 +20,7 @@ const SUGGESTION = "Add lunch with Sam to my calendar for tomorrow at 1pm";
 const WIDTHS = [{ name: "a computer", width: 1280, height: 800, phone: false }, { name: "a phone", width: 390, height: 844, phone: true }];
 
 /** A home of the test's own, the person due the welcome tour, past their welcome chat; `remove` puts everything back. */
-async function tourHome(page: Page, knex: Knex) {
+async function tourHome(page: Page, knex: Knex, due: "welcome" | "whats_new" = "welcome") {
   const { slug, path } = await newHome(page, `Orchard ${Date.now().toString(36)}`);
   const home = await knex("workspaces").where({ slug }).first();
   const homeId = String(home.id);
@@ -33,8 +33,8 @@ async function tourHome(page: Page, knex: Knex) {
   await api.post("/chats/welcome");
   await knex("conversations").where({ workspace_id: homeId }).update({ onboarding_step: null });
   await knex.raw(
-    "insert into person_tours (user_id, apps_due, apps_seen_at) values (?, 'welcome', null) on conflict (user_id) do update set apps_due = 'welcome', apps_seen_at = null",
-    [owner]
+    "insert into person_tours (user_id, apps_due, apps_seen_at) values (?, ?, null) on conflict (user_id) do update set apps_due = excluded.apps_due, apps_seen_at = null",
+    [owner, due]
   );
   const remove = async () => {
     if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
@@ -53,6 +53,13 @@ async function tourHome(page: Page, knex: Knex) {
 const card = (page: Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
 /** Calendar's frame, on its own screen above the bar or beside the chats. */
 const calendar = (page: Page) => page.frameLocator('[data-tour="app-frame-calendar"]:visible');
+/** Settings, open over the page: a modal dialog, as any dialog the tour waits under is. */
+const settings = (page: Page) => page.getByRole("dialog", { name: "Settings", exact: true });
+/** Whether the keyboard's focus is inside an open modal dialog. */
+const focusInDialog = (page: Page) => page.evaluate(() => Boolean(document.activeElement?.closest('[aria-modal="true"]')));
+/** Two frames of the page drawn: what the page started has shown. */
+const drawn = (page: Page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
 /** The page's calls to the tours routes, counted as they're sent. */
 function toursCalls(page: Page) {
   const calls: string[] = [];
@@ -235,6 +242,69 @@ for (const size of WIDTHS) {
         await replay.getByRole("button", { name: "Skip tour" }).click();
         await expect(page.locator(".mb-tour-card")).toHaveCount(0);
         expect(calls).toEqual([]);
+      } finally {
+        await home?.remove();
+        await knex.destroy();
+      }
+    });
+
+    test("a what's-new tour due while Settings is open waits under it, the focus kept there, and asks once it closes", async ({ page }) => {
+      const knex = connectTestDb();
+      let home: Awaited<ReturnType<typeof tourHome>> | null = null;
+      try {
+        home = await tourHome(page, knex, "whats_new");
+        const asked = answered(page, "GET", "/api/tours/apps");
+        // The tour reads the home's apps as it starts, after the tours route answers.
+        const appsPath = `/api${home.path}/apps`;
+        let toursAnswered = false;
+        const started = new Promise((resolve) => page.on("response", (response) => {
+          const path = new URL(response.url()).pathname;
+          if (path === "/api/tours/apps") toursAnswered = true;
+          else if (toursAnswered && path === appsPath) resolve(null);
+        }));
+        await page.goto(`${home.path}?settings=general`);
+        expect(await (await asked).json()).toEqual({ show: "whats_new" });
+        await expect(settings(page)).toBeVisible();
+        // Started under Settings: still no card, and the focus stays in Settings.
+        await started;
+        await drawn(page);
+        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        expect(await focusInDialog(page)).toBe(true);
+
+        await page.keyboard.press("Escape");
+        await expect(settings(page)).toHaveCount(0);
+        const offer = card(page, "New: apps. A 1-minute tour?");
+        await expect(offer).toBeVisible();
+        await expect(offer).toBeFocused();
+        await offer.getByRole("button", { name: "Take the tour" }).click();
+        await expect(card(page, "What an app is")).toBeFocused();
+      } finally {
+        await home?.remove();
+        await knex.destroy();
+      }
+    });
+
+    test("Settings opened midway pauses the tour, and closing it resumes at the same step", async ({ page }) => {
+      const knex = connectTestDb();
+      let home: Awaited<ReturnType<typeof tourHome>> | null = null;
+      try {
+        home = await tourHome(page, knex);
+        await page.goto(home.path);
+        await card(page, "What an app is").getByRole("button", { name: "Next" }).click();
+        await expect(card(page, "One of many")).toBeFocused();
+
+        await page.keyboard.press("Control+Comma");
+        await expect(settings(page)).toBeVisible();
+        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        // Settings takes the focus once it has opened, and the tour takes nothing back while it's open.
+        await expect.poll(() => focusInDialog(page)).toBe(true);
+        await drawn(page);
+        expect(await focusInDialog(page)).toBe(true);
+
+        await page.keyboard.press("Escape");
+        await expect(settings(page)).toHaveCount(0);
+        await expect(card(page, "One of many")).toBeFocused();
+        await expect(card(page, "One of many").locator(".mb-tour-card__count")).toHaveText("Step 2 of 6");
       } finally {
         await home?.remove();
         await knex.destroy();

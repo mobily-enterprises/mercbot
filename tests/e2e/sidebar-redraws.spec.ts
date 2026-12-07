@@ -7,8 +7,9 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessages, 
 // counts the draws themselves in the production build: each sidebar row is a MercbotSidebarRow, found by walking Vue's
 // tree from the page's root (#app's _vnode, which a production build keeps), and its render is wrapped to count each
 // draw by the row's name. On a home of the test's own (harness.ts homeWithBen) with 64 rooms, each with the owner, the
-// bot Chef and one message, and its Calendar with Calendar's bot Planner (D-277), made before the page opens (homeOpened)
-// so no bot comes in while draws are counted; the home goes when the test ends.
+// bot Chef and one message, and its starter apps Calendar, Contacts and To-dos, with Calendar's bot Planner (D-277), made
+// before the page opens (homeOpened) so no bot comes in while draws are counted; the home goes when the test ends. The
+// apps' rows are in the sidebar too (D-35, 2026-12-07) and, like the rooms not hovered or opened, are never drawn again.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/sidebar-redraws.spec.ts
 test.use({ apiGuard: true });
 
@@ -56,6 +57,7 @@ test("hovering across rooms and opening one redraw only the rows they change, no
     }
     await openShell(page, `?chat=${rooms[0]}`, home.path);
     await expect(shell.section(page, "Bots").locator(".mb-row__name"), "the home's bots").toHaveText(["Mercbot", "Chef", "Planner"]);
+    await expect(shell.section(page, "Apps").locator(".mb-row__name"), "the home's apps").toHaveText(["Calendar", "Contacts", "To-dos"]);
     const room = (n: number) => shell.chatRow(page, `Room ${n}`);
     await expect(room(ROOMS)).toBeVisible();
     await expect(room(1)).toHaveAttribute("aria-current", "page");

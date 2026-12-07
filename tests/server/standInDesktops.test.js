@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createMeter, refusalOf } from "../../packages/account/src/server/meter.js";
 import { standInDesktops } from "../../packages/computer/src/server/standInDesktops.js";
 
 // The Test Preview's computers (MERCBOT_TEST_DESKTOPS=stand-in): only outside staging and production (D-87), and they
@@ -41,4 +42,17 @@ test("a stand-in computer wakes, browses with a real screenshot, records and sle
   assert.equal(manager.stopRecording("4"), null, "and nothing recorded once stopped");
   await manager.sleep("4");
   assert.deepEqual(changes, [["4", "awake"], ["4", "asleep"]]);
+});
+
+// D-281: the browser suite's refused step (tests/e2e/ask-card.spec.ts).
+test("a stand-in step that needs the person's agreement is refused once a computer, asking whose step it is, then goes through", async () => {
+  const manager = standInDesktops({ MERCBOT_TEST_DESKTOPS: "stand-in", APP_ENV: "test" })({ changed: async () => {}, store: async () => "" });
+  const step = () => createMeter({ recorder: { open: async () => ({ id: "1" }), finish: async () => {} } })
+    .track({ userId: "12" }, () => manager.act("4", "send the form that needs my agreement"));
+  const refused = await step().then(() => null, (error) => error);
+  assert.deepEqual([refusalOf(refused), await step()], [{
+    message: "Agree to the test copy's terms first.",
+    notice: "Agree to the test copy's terms first.",
+    ask: { userId: "12", title: "Agree to the test copy's terms", body: "This test copy asks you to agree before that step goes through.", actionLabel: "Agree", code: "test_terms" }
+  }, { success: true }]);
 });

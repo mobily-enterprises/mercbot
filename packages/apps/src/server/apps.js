@@ -1,6 +1,7 @@
 import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
+import { tellAppsChanged } from "./appsNews.js";
 import { calculatedUsing, isCalculated } from "../shared/calculated.js";
 import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
@@ -155,7 +156,7 @@ function createDerivedDefinitions() {
 const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function addVersions(entries, actor, summary, kind, txOptions) {
   if (!entries.length) return new Map();
   const appIds = entries.map((entry) => String(entry.appId));
-  await appRows.lockMany([...appIds].sort(), txOptions);
+  const locked = await appRows.lockMany([...appIds].sort(), { ...txOptions, fields: ["slug"] });
   const highest = await appVersions.aggregate({ groupBy: ["appId"], measures: { highest: { max: "number" } }, filters: { appIds } }, txOptions);
   const numbers = new Map(appIds.map((id) => [id, 1]));
   for (const row of highest) numbers.set(String(row.appId), Number(row.highest ?? 0) + 1);
@@ -170,31 +171,35 @@ const versionsAdder = ({ appRows, appVersions, auditEvents }) => async function 
     appIds.map((appId) => ({ actor, via: { kind: "app", appId }, action: "app", changes: { publishedVersion: published(appId) } })),
     { ...txOptions, returning: "none" }
   );
+  const slugOf = new Map(locked.map((app) => [String(app.id), app.slug]));
+  await tellAppsChanged(txOptions, made.map((version) => ({ slug: slugOf.get(String(version.appId)), liveVersionId: version.id })));
   return numbers;
 };
 
 /**
- * A person's pinned apps in the home (theirs only: pins are the person's own rows there), the home's live ones of those
- * asked for, at most 8; their pins of removed apps stay after them, to come back with those apps (D-149). The home is
- * held first (holdHome): the old pins are locked to go before the new ones name the home.
+ * The home's pinned apps (D-35, 2026-12-07: the home's, the same for everyone in it; who may change them is the route's),
+ * the home's live ones of those asked for, at most 8, in the order asked; its pins of removed apps stay after them, to
+ * come back with those apps (D-149). The home is held first (holdHome): the old pins are locked to go before the new
+ * ones name the home. Everyone with a page open in the home hears of it (tellAppsChanged).
  */
-const pinsSetter = (appRows, appPins, holdHome) => async function setPins(appIds = [], options) {
+const pinsSetter = (appRows, homeAppPins, holdHome) => async function setPins(appIds = [], options) {
   const asked = [...new Set(Array.isArray(appIds) ? appIds : [])].filter((id) => typeof id === "string");
   // Of the apps asked for, the home's live ones.
   const known = new Set(asked.length
     ? (await appRows.queryAll({ filters: { id: asked, retired: false }, fields: ["slug"] }, passedOn(options))).map((app) => app.id)
     : []);
   const wanted = asked.filter((id) => known.has(id)).slice(0, 8);
-  await appPins.withTransaction(options, async (txOptions) => {
+  await homeAppPins.withTransaction(options, async (txOptions) => {
     await holdHome(txOptions);
-    // The person's pins of removed apps stay, after these, to come back with them (D-149).
-    const pinned = (await appPins.queryAll({ sort: ["position"] }, passedOn(txOptions))).map((pin) => pin.appId);
+    // The home's pins of removed apps stay, after these, to come back with them (D-149).
+    const pinned = (await homeAppPins.queryAll({ sort: ["position"] }, passedOn(txOptions))).map((pin) => pin.appId);
     const removed = pinned.length ? await appRows.queryAll({ filters: { id: pinned, retired: true }, fields: ["slug"] }, passedOn(txOptions)) : [];
     const gone = new Set(removed.map((app) => app.id));
     const kept = pinned.filter((id) => gone.has(id));
-    await appPins.deleteWhere({}, { ...txOptions, all: true });
+    await homeAppPins.deleteWhere({}, { ...txOptions, all: true });
     const rows = [...wanted, ...kept].map((appId, position) => ({ appId, position }));
-    if (rows.length) await appPins.createMany(rows, { ...txOptions, returning: "none" });
+    if (rows.length) await homeAppPins.createMany(rows, { ...txOptions, returning: "none" });
+    await tellAppsChanged(txOptions);
   });
   return wanted;
 };
@@ -236,7 +241,7 @@ function usedWithScreens({ app, slug, version, definition, changes, widened }) {
  *   workspaces repository, whose row lock holds a home's row
  */
 export function createApps({ resources, records, registry, anyapi, practices, notices, homes }) {
-  const { apps: appRows, appVersions, appScripts, appPins, appSettings, appThemes, appFields, appTables, auditEvents, appJobs } = resources;
+  const { apps: appRows, appVersions, appScripts, appSettings, appThemes, appFields, appTables, auditEvents, appJobs } = resources;
   const holdHome = holdHomeOf(homes);
   const scriptDrafts = createScriptDrafts({ appScripts, apps: appRows, appVersions, holdHome });
   const templateApps = templateAppsOf(appRows);
@@ -270,12 +275,12 @@ export function createApps({ resources, records, registry, anyapi, practices, no
   }
 
   /**
-   * The home's apps and views, which everyone in it uses (D-66), with this person's pins (`withPins: false` for a bot);
+   * The home's apps and views, which everyone in it uses (D-66), with the home's pins (D-35; `withPins: false` for a bot);
    * `kind` ("app" or "view") keeps one kind.
    */
   async function list({ withPins = true, kind = null } = {}, options) {
     const found = await appRows.queryAll({ filters: { retired: false, ...(kind ? { kind } : {}) }, sort: ["name"] }, passedOn(options));
-    const pins = withPins ? await appPins.queryAll({ sort: ["position"] }, passedOn(options)) : [];
+    const pins = withPins ? await resources.homeAppPins.queryAll({ sort: ["position"] }, passedOn(options)) : [];
     // A removed app's pin is kept for when it's brought back (D-149), and isn't one meanwhile.
     const listed = new Set(found.map((app) => app.id));
     return { apps: found.map(toApp), pins: pins.map((pin) => pin.appId).filter((id) => listed.has(id)) };
@@ -323,6 +328,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       const row = { id: newId("a"), slug, name, icon, color, ...made };
       await appRows.create(row, { ...txOptions, returning: "none" });
       await audit({ actor, via: { kind: "app", appId: row.id }, action: "app", changes: { createdApp: { slug, name } } }, txOptions);
+      await tellAppsChanged(txOptions, [{ slug, liveVersionId: null }]);
       return toApp({ ...row, visibility: "internal" });
     }));
   }
@@ -470,6 +476,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     );
     await appRows.patch(app.id, { liveVersionId: String(id) }, { ...txOptions, returning: "none" });
     await audit({ actor, via: { kind: "app", appId: app.id }, action: "app", changes: { publishedVersion: { number, kind, summary } } }, txOptions);
+    await tellAppsChanged(txOptions, [{ slug: app.slug, liveVersionId: id }]);
     return { versionId: String(id), number };
   }
 
@@ -497,12 +504,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       await appVersions.patch(String(draft.id), { number, publishedAt: new Date().toISOString(), createdBy: actor, scripts, guide }, { ...txOptions, returning: "none" });
       await appRows.patch(app.id, { liveVersionId: String(draft.id), draftVersionId: null }, { ...txOptions, returning: "none" });
       await practices.remove(draft.id, txOptions);
-      await audit({
-        actor,
-        via: { kind: "app", appId: app.id },
-        action: "app",
-        changes: { publishedVersion: { number, kind: draft.kind, summary: draft.summary } }
-      }, txOptions);
+      const publishedVersion = { number, kind: draft.kind, summary: draft.summary };
+      await audit({ actor, via: { kind: "app", appId: app.id }, action: "app", changes: { publishedVersion } }, txOptions);
+      await tellAppsChanged(txOptions, [{ slug: app.slug, liveVersionId: draft.id }]);
       return { versionId: String(draft.id), number };
     });
   }
@@ -557,7 +561,7 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return { versions: listed, more: page.hasMore };
   }
 
-  const setPins = pinsSetter(appRows, appPins, holdHome);
+  const setPins = pinsSetter(appRows, resources.homeAppPins, holdHome);
 
   // The home's Builder, which every home has (appBuilder.js, D-35, D-169).
   const builder = createBuilderOf({ appSettings, records, notices });

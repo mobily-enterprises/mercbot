@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { REASONING } from "@jskit-ai/agent/server";
 import { WORK, aiKind } from "@local/account/model";
+import { sendingFixedStart } from "@local/account/meter";
 import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
 import { discussionNow, toMessage } from "./botRows.js";
@@ -32,7 +33,8 @@ import { meteredAs } from "./botPicks.js";
 // - A round holds every speaking bot's reply run in the chat (claimReply, kept alive by its heartbeat), so a message
 //   written meanwhile finds the bots busy and is answered once the round lets go (answerWaiting). Stop ends the card at
 //   once; the round sees it at its next heartbeat or turn, stops the turn in progress and lets go.
-// - Each turn is metered to the person who started it and the bot that speaks (R8), as chat work.
+// - Each turn is metered to the person who started it and the bot that speaks (R8), as chat work, in the turn of its
+//   card (D-73), and sent under the discussion's own fixed start (D-274): Mercbot's instructions and no tools.
 // A round runs on the server that took the press. Its card is leased like the runs it holds: renewed at each heartbeat,
 // and once the lease lapses (that server stopped) the card reads as interrupted (botRows.js discussionNow), by when
 // those runs are stale too, so any server takes them over: its person may press One more round (unless it was wrapping
@@ -556,9 +558,12 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     await seats.working(seat, true, null, call);
     try {
       const posted = await meter.counting(calls, () => meter.track(
-        // A person's press started it, not a message: in the chat, in no message's turn (D-73).
-        { ...meteredAs(seat, { purpose: "discussion" }), work: "chat" },
-        () => replies.respond(seat, { ...where, prompt, present, discussion, call })
+        // A discussion is a turn of its own, its card the person's message that began it: every call of its rounds and
+        // its wrap-up is in that turn, in the chat (D-73).
+        { ...meteredAs(seat, { asked: cardId, purpose: "discussion" }), work: "chat" },
+        // Its requests start with Mercbot's instructions, the same in every home, and no tools, then the bot's notes,
+        // then the chat (D-274): every home's discussions are routed together under the discussion's own key.
+        () => sendingFixedStart("discussion", () => replies.respond(seat, { ...where, prompt, present, discussion, call }))
       ));
       if (posted.length) await seats.tell(seat.chat_id, { type: "messages" }, call);
       // Nothing said: it passed, unless its home is paused (the turn then left one line saying so, or found one).

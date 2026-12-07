@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { toolSchema } from "@jskit-ai/agent/server";
 import { instructionsFor } from "../../packages/bots/src/server/botAgent.js";
 import { buildCommandTools } from "../../packages/bots/src/server/commandTools.js";
 import { TEMPLATES_DIR } from "../../packages/bots/src/server/templateResults.js";
@@ -23,11 +24,11 @@ const NO_INTERNET = [
 ];
 
 /**
- * The run_command tool as a bot in a chat gets it, in a public chat or a private one, on a copy without its GitHub App
- * or, with `github`, with one (D-128); `viaBot` for work another bot asked for.
+ * The run_command tool as a bot in a chat gets it, the same words in every kind of chat (D-274), on a copy without its
+ * GitHub App or, with `github`, with one (D-128); `viaBot` for work another bot asked for.
  */
-const runCommandOf = (privateChat, github = false, viaBot = false) => buildCommandTools({
-  files: { shell: {} }, place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", privateChat, viaBot,
+const runCommandOf = (github = false, viaBot = false) => buildCommandTools({
+  files: { shell: {} }, place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", viaBot,
   before: [], attempted: [], saved: new Set(), call: {},
   integrations: { connections: { github: { ready: () => github } } }, githubRepos: {}, botName: "Ada", after: []
 }).runCommand;
@@ -35,8 +36,7 @@ const runCommandOf = (privateChat, github = false, viaBot = false) => buildComma
 test("nothing a bot reads says its command line has no internet or can't install anything", () => {
   const said = [
     { file: "botAgent.js (instructionsFor)", text: instructionsFor({ id: "1", name: "Ada" }) },
-    { file: "commandTools.js (run_command)", text: runCommandOf(false).description },
-    { file: "commandTools.js (run_command, private chat)", text: runCommandOf(true).description },
+    { file: "commandTools.js (run_command)", text: runCommandOf().description },
     ...skillFiles().map((file) => ({ file, text: readFileSync(path.join(APP, file), "utf8") })),
     ...templateFiles().map((file) => ({ file, text: readFileSync(path.join(TEMPLATES_DIR, file), "utf8") }))
   ];
@@ -47,7 +47,7 @@ test("nothing a bot reads says its command line has no internet or can't install
 });
 
 test("the run_command tool and a bot's rules say what its commands reach, and that installs last one command", () => {
-  for (const text of [runCommandOf(false).description, instructionsFor({ id: "1", name: "Ada" })]) {
+  for (const text of [runCommandOf().description, instructionsFor({ id: "1", name: "Ada" })]) {
     assert.match(text, /reaches the public internet through Mercbot's gateway/u);
     assert.match(text, /git clone over https/u);
     assert.match(text, /npm or pip/u);
@@ -59,9 +59,9 @@ test("the run_command tool and a bot's rules say what its commands reach, and th
 });
 
 test("with the copy's GitHub App, run_command names a repository to push to, and says to open pull requests (D-128)", () => {
-  const tool = runCommandOf(false, true);
+  const tool = runCommandOf(true);
   assert.ok(tool.inputSchema.shape.github, "run_command takes the repository");
-  assert.equal(runCommandOf(false).inputSchema.shape.github, undefined, "without the app it has no github field");
+  assert.equal(runCommandOf().inputSchema.shape.github, undefined, "without the app it has no github field");
   for (const text of [tool.description, instructionsFor({ id: "1", name: "Ada" }), readFileSync(path.join(APP, "packages/bots/skills/command-line.md"), "utf8")]) {
     assert.match(text, /clone a private one, push a branch/u);
     assert.match(text, /gh pr create/u);
@@ -72,8 +72,14 @@ test("with the copy's GitHub App, run_command names a repository to push to, and
 });
 
 test("work another bot asked for never signs in to GitHub, even on a copy with its GitHub App (D-128)", async () => {
-  const tool = runCommandOf(false, true, true);
-  assert.equal(tool.inputSchema.shape.github, undefined);
-  assert.match(tool.description, /can't push/u);
+  const tool = runCommandOf(true, true);
   assert.deepEqual(await tool.execute({ why: "Pushing", script: "git push", github: "pat/site" }), { error: "Commands can't sign in to GitHub here." });
+});
+
+test("run_command reads the same, words and input, in a person's own turn and in work another bot asked for (D-274)", () => {
+  // Staging, 7 Dec: a request's tools left the shared start at run_command wherever its words were that work's own.
+  const shown = (tool) => JSON.stringify({ description: tool.description, input: toolSchema(tool.inputSchema) });
+  for (const github of [false, true]) {
+    assert.equal(shown(runCommandOf(github, true)), shown(runCommandOf(github, false)), `with the GitHub App: ${github}`);
+  }
 });

@@ -21,7 +21,10 @@ test("Update all takes each app's update, says how many, and goes once none is l
     await page.reload();
     await expect(button).toHaveText("Update all");
     await button.click();
-    await expect(page.locator(".v-snackbar__content")).toHaveText("3 apps are on their new versions.");
+    // Its answer comes when the server's round ends: each app's update runs its saved tests first (D-175), about 2 s an
+    // app on an idle machine, and a round may last UPDATE_ALL_MS (20 s, registerRoutes.js), so the snackbar is waited for
+    // that long and a little more, not JSKIT's 10 s.
+    await expect(page.locator(".v-snackbar__content")).toHaveText("3 apps are on their new versions.", { timeout: 25_000 });
     await expect(button).toHaveCount(0);
     expect(await knex("apps").where({ workspace_id: home.homeId, template_version: "old" }).count({ n: "*" }).first()).toEqual({ n: "0" });
   } finally {

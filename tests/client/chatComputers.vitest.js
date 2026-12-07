@@ -124,13 +124,13 @@ describe("an archived chat's computer", () => {
 
   it("offers Watch only, and says it can only be watched", async () => {
     const html = await shown({ status: status() });
-    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch"]);
+    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch", "Watch small"]);
     expect(textOf(html)).toContain("This chat is archived, so its computer can only be watched.");
   });
 
   it("while someone has control, offers Hand back to its leader, not Take over", async () => {
     const html = await shown({ status: status({ control: { userId: "1", name: "Anna Rossi", since: "2026-11-22T10:00:00Z" } }) });
-    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch", "Hand back"]);
+    expect(buttons(html).map((entry) => entry.text)).toEqual(["Watch", "Watch small", "Hand back"]);
     expect(textOf(html)).toContain("Anna has control of this chat's computer. You can hand it back to Shopper.");
     expect(textOf(html)).not.toContain("take it over");
   });

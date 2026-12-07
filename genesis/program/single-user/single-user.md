@@ -46,7 +46,10 @@ browser has no Sign out, Add another account or Settings → Home; a copy built 
 mode-600 archive), `restore` (with the backup's release when it's still kept, keeping this computer's database
 settings and what was there beside; the database is dropped and restored in one transaction, so a backup that can't be read whole leaves it as it was) and `upgrade` (a release archive prepared beside the running one, a backup, the
 migration, the switch; a failed migration puts the database back and the release before runs on). Its settings are
-`NAME=value` lines that are read, never run. `mercbot --help` says what each command does, how to begin and where backups
+`NAME=value` lines that are read, never run. The service gives JSKIT's runtime.storage, which production refuses to
+start without (D-15, amended 2026-12-07), as one instance's folder in the data folder: `JSKIT_STORAGE_DRIVER=fs`,
+`JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true` and `JSKIT_STORAGE_FS_BASE_PATH=<data>/storage`, which upgrades keep
+and backups hold; `mercbot.env` may override them. `mercbot --help` says what each command does, how to begin and where backups
 go; an unknown command is named, with the closest one when it's a near miss (`strat`), and the usage follows (exit 2);
 `restore` and `upgrade` name a file that isn't there. `open` while the service runs but doesn't answer says it's starting;
 a backup from a newer release names the upgrade to run first, and an upgrade to an older release names the backup that

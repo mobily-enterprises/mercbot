@@ -16,6 +16,7 @@ import { createStepLine, showOnRun } from "./stepLine.js";
 import { CHECKS, CLAIM_CHECKS, CUT_CHECK, claimsFiles, FILES_CHECK, ONLY_WHAT_WAS_ASKED, turnAbout, withoutRepeat } from "./replyChecks.js";
 import { createPickAnswers, meteredAs, newerThan, presentIn } from "./botPicks.js";
 import { thinker } from "./records/thoughtRepository.js";
+import { askCardFor, tellAsked } from "./askCards.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
@@ -35,8 +36,11 @@ const SETTLED = new Set(["done", "skipped", "submitted", "closed", "connected", 
  * transcript or what started it. */
 const pageShaped = (rows) => rows.map(toMessage);
 
-/** @param {{ records: import("./types.js").BotRecords, say: Function, tell: Function }} dependencies createBotReplies' */
-function pausedHome({ records, say, tell }) {
+/**
+ * @param {{ records: import("./types.js").BotRecords, say: Function, tell: Function, notices: import("@local/notices/server/types").Notices }} dependencies
+ *   createBotReplies'
+ */
+function pausedHome({ records, say, tell, notices }) {
   /**
    * A paused home (D-73, R3): one line in the chat, from Mercbot, and nothing runs. Background work no one is waiting on
    * posts it once, not again until someone says something in the chat: Mercbot's own lines meanwhile (a task's title)
@@ -55,14 +59,27 @@ function pausedHome({ records, say, tell }) {
   }
 
   /**
+   * The card for what one person has to do before the turn's work can run (meter.js refuseWork's `ask`, D-281), in
+   * place of the paused line, and that person's pages hear of it.
+   */
+  async function askLine(seat, ask, call) {
+    const card = await askCardFor((ids) => records.chats.names(ids, call), ask);
+    const posted = await say(seat, [card], call);
+    await tell(seat.chat_id, { type: "messages" }, call);
+    await tellAsked(notices, seat.chat_id, [card]);
+    return posted;
+  }
+
+  /**
    * In a paused home the bot says why instead of replying: when it's paused before the turn starts, when the turn's work
    * is refused part-way (meter.js refuseWork), and for a task that can't run now (respond's `stopped`, D-134). A run ends
-   * there unfailed, and a goal's rounds stop, as after any error; the person asks to carry on once it's resumed.
+   * there unfailed, and a goal's rounds stop, as after any error; the person asks to carry on once it's resumed. Work
+   * refused with an ask leaves its card instead of the line (D-281).
    */
-  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, onPaused = () => {}, call }) {
+  async function pausedTurn(seat, text, { human = false, goalTurn = false, checkpoint = null, onPaused = () => {}, call }, ask = null) {
     onPaused();
     if (checkpoint) await records.chats.withTransaction(call, (txOptions) => checkpoint.settle(txOptions, { failed: false }));
-    const line = await pausedLine(seat, text, { human, call });
+    const line = ask ? await askLine(seat, ask, call) : await pausedLine(seat, text, { human, call });
     if (goalTurn) throw new Error(text);
     return line;
   }
@@ -144,7 +161,7 @@ export function createBotReplies({
 }) {
   const { say, tell, working } = seats;
 
-  const { pausedLine, pausedTurn } = pausedHome({ records, say, tell });
+  const { pausedLine, pausedTurn } = pausedHome({ records, say, tell, notices });
 
   async function respond(seat, options) {
     const paused = options.stopped || (await meter.pausedMessage(seat.workspace_id));
@@ -154,7 +171,7 @@ export function createBotReplies({
     } catch (error) {
       const refusal = refusalOf(error);
       if (!refusal) throw error;
-      return pausedTurn(seat, refusal.notice, options);
+      return pausedTurn(seat, refusal.notice, options, refusal.ask ?? null);
     }
   }
 
@@ -458,9 +475,12 @@ export function createBotReplies({
       ...(routine ? { routine: String(routine.id) } : {}),
       ...(discussion ? { discussion: String(discussion.id), round: discussion.round } : {})
     }, members);
-    // Cards are for the person the bot works for (R4): only they answer them.
+    // Cards are for the person the bot works for (R4): only they answer them. One for what refused work needs is for the
+    // person the refusal named (D-281).
     const asker = await askerOf(records, seat, present, call);
-    const forAsker = (message) => (CARD_KINDS.has(message.kind) ? { ...message, body: { ...message.body, for: asker } } : message);
+    const forAsker = (message) => (CARD_KINDS.has(message.kind)
+      ? { ...message, body: { ...message.body, for: message.body.for ?? asker } }
+      : message);
     const appended = await records.chats.withTransaction(call, async (txOptions) => {
       await keepFeeds(txOptions);
       // A routine's or a task's run ends with its result, so only the server holding it posts it; a person's reply's run
@@ -483,6 +503,7 @@ export function createBotReplies({
         ...await secrets.messages(ending)
       ], txOptions);
     });
+    await tellAsked(notices, seat.chat_id, after);
     if (waitsOnPage(after) && seat.chat_bot_id) {
       computer
         .hold(String(seat.chat_bot_id), true)

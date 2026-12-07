@@ -36,7 +36,9 @@ export const MODEL_INPUTS = Object.freeze([
     calls: { generateOnce: 1, runLoop: 1 },
     path: "A bot's reply in a chat (generateReply, one builder for a chat of one bot or several, the Builder's and an app's " +
       "chat's too), its checks and closing account (jskit's, on the reply's model, which don't send the shared start and " +
-      "aren't recorded so); lookAtPicture",
+      "aren't recorded so); lookAtPicture. A discussion's turn (discussions.js, D-115) is a reply with no tools and no " +
+      "reasoning, so it doesn't send the shared start: it sends Mercbot's instructions alone, the same in every home, under " +
+      "a fixed start of its own, sendingFixedStart(\"discussion\") (discussionStart.integration.test.js)",
     reads: "the chat's messages and summary, the state note, Knowledge, and every tool result; one picture the turn already has",
     reach: "reader",
     start: "shared"

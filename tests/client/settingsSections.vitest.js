@@ -18,6 +18,9 @@ describe("Settings' sections", () => {
       beforeShell: [],
       helpPageTools: [],
       aboutUpdates: null,
+      // Mercbot's own answers: a card's action asked of a copy does nothing (D-281), and Report a problem opens help (D-280).
+      answerAsk: expect.any(Function),
+      reportProblem: null,
       appParts: [],
       pageShareParts: [],
       botActions: [],

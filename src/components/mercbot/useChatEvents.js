@@ -4,12 +4,14 @@ import { chatsApi } from "./chatsApi.js";
 import { homePath } from "./homeApi.js";
 import { homeChanges, loadInvitations, useHomes } from "./homesApi.js";
 import { sharedRead } from "./useTeam.js";
+import { heardAppsNews } from "../apps/appsNotices.js";
 import { heardTyping } from "./useChatTyping.js";
+import { workRefusals } from "./accountApi.js";
 
 /**
  * News from any server about this person's chats and their home (D-15, D-112): a chat's new messages, someone in it
  * typing (useChatTyping.js), its bots starting and finishing work, a change to the chat itself or its members, a person taking over or handing back a
- * chat's computer, the home's bots and people changing, and the person's invitations to homes changing. `store` holds the chats and messages (useChatMessages), `work`
+ * chat's computer, the home's bots, people and apps changing, and the person's invitations to homes changing. `store` holds the chats and messages (useChatMessages), `work`
  * the status lines and moods (useChatWork), `team` the home's members (useTeam).
  * @param {{
  *   store: import("../../types.js").ChatMessages,
@@ -146,6 +148,11 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
         chatNews(String(chatId)).catch(() => {});
         work.replyNews(String(chatId));
       },
+      // Work for this person refused inside a bot's turn in one of their chats, naming what they have to do (D-281): counted
+      // as a refused request is, so a page part that shows why (extensions.js) reads again. Another home's isn't this page's.
+      refused: (event) => {
+        if (store.knowsChat(String(JSON.parse(event.data).chatId))) workRefusals.value += 1;
+      },
       // A chat made, renamed, archived, unarchived or deleted, or its members changed: told to its people and to anyone
       // just taken out of it, and a public room's to everyone in the home, whose faded rooms change with it. That one chat
       // is read (a new one too, which joins the list), never the person's whole list or every page of the public rooms.
@@ -178,6 +185,9 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
         const holding = store.chatsNow().filter((chat) => holds(chat) && !chat.archivedAt).map((chat) => chat.id);
         if (holding.length) readChats(holding).catch(() => {});
       },
+      // The home's apps changed, from anyone, on any server (D-35, 2026-12-07): an app installed, published, renamed,
+      // removed or brought back, or the home's pins. The sidebar reads them again; an open app named takes its version.
+      apps: (event) => heardAppsNews(JSON.parse(event.data)),
       // An invitation to this person made, withdrawn, accepted or refused, from any home (D-36): told only to the account it
       // was sent to, whose invitations are read again, so the home switcher's dot and line come and go by themselves.
       invitations: () => loadInvitations({ fresh: true }).catch(() => {}),

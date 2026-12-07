@@ -82,7 +82,7 @@ Approval cards are always for the person whose message started the work. Only th
 
 - **Mention someone.** In a chat with other people, type **@** and pick a person from the list (it offers everyone, the chat's people and its bots). Their name shows in your message, and their chat list shows **@** on the chat until they read it. Mentioning a person doesn't make a bot answer. You can only mention people who are in the chat.
 - **React to a message.** Point at another person's message or a bot's and select **React**, or right-click it, then pick a reaction. Pick it again to take it away. Each message shows everyone's reactions, with how many chose each one, and yours ringed. You can't react to your own messages.
-- **Attach files.** A file you attach goes in the chat's folder, where everyone who can open the chat finds it. See [Attach files to a message](/help/files#attach-files-to-a-message).
+- **Attach files.** A file you attach, with **+** or by dragging it onto the chat, goes in the chat's folder, where everyone who can open the chat finds it. See [Attach files to a message](/help/files#attach-files-to-a-message).
 
 ## Discuss with the bots
 

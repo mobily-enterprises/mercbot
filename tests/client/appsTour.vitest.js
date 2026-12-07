@@ -15,7 +15,7 @@ let homes = 0;
 
 function walk({ calendar = true, calendarLater = false, calendarAt = 2, phone = false, chatBot = "Mercbot", events = [] } = {}) {
   const openApps = useOpenApps(`tour-${(homes += 1)}`);
-  const page = reactive({ askOpen: null, events: [...events], messages: [{ id: "m1", role: "bot", authorBotId: "b1", body: { text: "Hi" } }] });
+  const page = reactive({ modal: false, askOpen: null, events: [...events], messages: [{ id: "m1", role: "bot", authorBotId: "b1", body: { text: "Hi" } }] });
   const said = { seen: 0, suggested: [], drawer: [], left: [], reads: 0, calendarReads: 0, toMessage: 0 };
   const scope = effectScope();
   const tour = scope.run(() => useAppsTour({
@@ -31,6 +31,7 @@ function walk({ calendar = true, calendarLater = false, calendarAt = 2, phone = 
     probe: { askOpen: (slug) => (slug === "calendar" ? page.askOpen : null) },
     chat: () => (chatBot === null ? null : { messages: page.messages, me: "u1", botName: chatBot }),
     phone: () => phone,
+    blocked: () => page.modal,
     suggest: (text) => said.suggested.push(text),
     focusMessage: () => { said.toMessage += 1; },
     drawer: (open) => said.drawer.push(open),
@@ -445,6 +446,85 @@ describe("the apps tour for the keyboard and screen readers", () => {
     expect(tour.announcement.value).toBe(
       "Step 1 of 6. What an app is. An app is a small program in your home, like Calendar. You open it to see and change things, and your bots can use it for you."
     );
+    stop();
+  });
+});
+
+describe("the apps tour under another dialog", () => {
+  it("doesn't show its first card while a dialog holds the focus", async () => {
+    const { tour, page, stop } = walk();
+    page.modal = true;
+    await tour.start("whats_new");
+    expect([tour.running.value, tour.paused.value, tour.focusTick.value]).toEqual([true, true, 0]);
+    stop();
+  });
+
+  it("starts on its first card, taking the focus, once the dialog closes", async () => {
+    const { tour, page, at, stop } = walk();
+    page.modal = true;
+    await tour.start("welcome");
+    page.modal = false;
+    await promiseSteps();
+    expect([tour.paused.value, at(), tour.focusTick.value]).toEqual([false, "what/show", 1]);
+    stop();
+  });
+
+  it("moves no step and no focus while a dialog opened midway is open", async () => {
+    const { tour, page, openApps, at, tick, to, stop } = walk();
+    await tour.start("welcome");
+    await to("open");
+    const focus = tour.focusTick.value;
+    page.modal = true;
+    await promiseSteps();
+    openApps.open(CALENDAR);
+    await tick(1000);
+    expect([tour.paused.value, at(), tour.focusTick.value]).toEqual([true, "open/wait", focus]);
+    stop();
+  });
+
+  it("resumes at the same step once the dialog closes, the card taking the focus back", async () => {
+    const { tour, page, openApps, at, tick, to, stop } = walk();
+    await tour.start("welcome");
+    await to("open");
+    const focus = tour.focusTick.value;
+    page.modal = true;
+    await promiseSteps();
+    openApps.open(CALENDAR);
+    await tick(1000);
+    page.modal = false;
+    await promiseSteps();
+    expect([at(), tour.focusTick.value]).toEqual(["open/wait", focus + 1]);
+    await tick();
+    expect(at()).toBe("open/done");
+    stop();
+  });
+
+  it("leaves Escape and Enter to the dialog", async () => {
+    const { tour, page, said, at, stop } = walk();
+    await tour.start("welcome");
+    page.modal = true;
+    await promiseSteps();
+    const card = { id: "card" };
+    tour.key({ key: "Escape", target: card, preventDefault() {} }, card);
+    tour.key({ key: "Enter", target: card, preventDefault() {} }, card);
+    expect([tour.running.value, at(), said.seen]).toEqual([true, "what/show", 0]);
+    stop();
+  });
+
+  it("doesn't count the time a dialog was open toward a wait's fallback", async () => {
+    const { tour, page, at, tick, to, stop } = walk();
+    await tour.start("welcome");
+    await to("ask");
+    await tick(10_000);
+    page.modal = true;
+    await promiseSteps();
+    await tick(60_000);
+    page.modal = false;
+    await promiseSteps();
+    await tick(9_750);
+    expect(at()).toBe("ask/wait");
+    await tick(250);
+    expect(at()).toBe("ask/failed");
     stop();
   });
 });

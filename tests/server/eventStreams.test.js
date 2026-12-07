@@ -15,11 +15,14 @@ import { registeredRoutes } from "../support/routeStandIn.mjs";
 const STREAMS = [
   {
     route: "GET /api/w/:workspaceSlug/bot-events",
-    register: (http, deps) => registerBotsRoutes(http, { bots: {}, approvals: {}, meter: {}, records: {}, ...deps })
+    register: (http, deps) => registerBotsRoutes(http, { bots: {}, approvals: {}, meter: {}, records: {}, ...deps }),
+    // The person's own news, and the home's that its apps changed (D-35, 2026-12-07).
+    hears: [["bots", "7"], ["home-apps", "3"]]
   },
   {
     route: "GET /api/w/:workspaceSlug/apps-events",
-    register: (http, deps) => registerAppsRoutes(http, { appsRuntime: {}, ...deps })
+    register: (http, deps) => registerAppsRoutes(http, { appsRuntime: {}, ...deps }),
+    hears: [["apps-data", "3"]]
   },
   {
     // The computer of a chat (D-197).
@@ -35,7 +38,8 @@ const STREAMS = [
       },
       streams,
       meter: {}
-    })
+    }),
+    hears: [["computer", "4"]]
   }
 ];
 
@@ -118,14 +122,14 @@ for (const stream of STREAMS) {
     await answer();
     assert.equal(streams.size, 1);
     assert.equal(keepAlives.size, 1);
-    assert.deepEqual(subscriptions.map(({ ended }) => ended), [false]);
+    assert.deepEqual(subscriptions.map(({ kind, id, ended }) => [kind, String(id), ended]), stream.hears.map((heard) => [...heard, false]));
 
     const closed = closeOf(raw);
     client.destroy();
     await closed;
     assert.equal(streams.size, 0);
     assert.equal(keepAlives.size, 0);
-    assert.deepEqual(subscriptions.map(({ ended }) => ended), [true]);
+    assert.deepEqual(subscriptions.map(({ ended }) => ended), stream.hears.map(() => true));
   });
 
   test(`${stream.route} stops at once when its page went while the request was checked`, async (t) => {
@@ -137,7 +141,7 @@ for (const stream of STREAMS) {
     await answer();
     assert.equal(streams.size, 0);
     assert.equal(keepAlives.size, 0);
-    assert.deepEqual(subscriptions.map(({ ended }) => ended), [true]);
+    assert.deepEqual(subscriptions.map(({ ended }) => ended), stream.hears.map(() => true));
   });
 }
 
@@ -192,4 +196,37 @@ test("GET /api/w/:workspaceSlug/bot-events ends the streams open when notices ma
 
   missed();
   await Promise.all([second.end, third.end]);
+});
+
+// The home's news that its apps changed (D-35, 2026-12-07), one notice keyed by the home, reaches each page of each
+// person in it on their bot events, as an `apps` event naming the app and its live version.
+test("GET /api/w/:workspaceSlug/bot-events sends the page the home's apps news as an apps event", async (t) => {
+  const listeners = new Map();
+  const notices = {
+    subscribe(kind, id, listener) {
+      listeners.set(`${kind}:${id}`, listener);
+      return () => listeners.delete(`${kind}:${id}`);
+    },
+    onMissed: () => () => {}
+  };
+  const handler = registeredRoutes((http) => registerBotsRoutes(http, { bots: {}, approvals: {}, meter: {}, records: {}, notices, streams: new Set() }))
+    .get("GET /api/w/:workspaceSlug/bot-events")?.handler;
+  const server = http.createServer((raw, res) => handler(requestOf(raw), replyOf(res)));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const client = http.get({ host: "127.0.0.1", port: server.address().port, path: "/api/w/home-3/bot-events" });
+  client.on("error", () => {});
+  const [response] = await once(client, "response");
+  response.setEncoding("utf8");
+  let text = "";
+  response.on("data", (chunk) => (text += chunk));
+  await once(response, "data");
+  listeners.get("home-apps:3")({ type: "apps", slug: "notes", liveVersionId: "9" });
+  while (!text.includes("event: apps")) await once(response, "data");
+  assert.equal(text, ': connected\n\nevent: apps\ndata: {"slug":"notes","liveVersionId":"9"}\n\n');
+  client.destroy();
 });

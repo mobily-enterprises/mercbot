@@ -103,13 +103,14 @@ describe("an app's details that couldn't load", () => {
 });
 
 // Pinning from the app itself (UX pass): its details offer Pin to sidebar, as BotApp Center's tile menu does, and say so.
+// The pins are the home's, which its owners and admins change (D-35, 2026-12-07): a member sees whether it's pinned.
 describe("pinning an app from its details", () => {
-  it("pins it to the sidebar after the person's other pins, and says so", async () => {
+  it("pins it to the sidebar after the home's other pins, for an owner or admin, and says so", async () => {
     vi.stubGlobal("window", { dispatchEvent: () => true });
     const said = [];
     let setupState = null;
     try {
-      const html = await panel({ onSaid: (message) => said.push(message) }, async (setup) => {
+      const html = await panel({ loaded: { ...loaded, canManage: true }, onSaid: (message) => said.push(message) }, async (setup) => {
         setupState = setup;
         await vi.waitFor(() => expect(setup.pins).toEqual(["9"]));
       });
@@ -119,5 +120,11 @@ describe("pinning an app from its details", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("tells a member whether it's pinned, with no Pin or Unpin", async () => {
+    const html = await panel({ loaded: { ...loaded, app: { ...loaded.app, id: "9" }, canManage: false } }, (setup) => vi.waitFor(() => expect(setup.pins).toEqual(["9"])));
+    expect(html).toContain("Pinned");
+    expect(html).not.toContain("data-testid=\"app-pin\"");
   });
 });

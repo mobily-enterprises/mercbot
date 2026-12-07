@@ -2,7 +2,7 @@ import { SUMMARY_LIMITS, writeSummary } from "@jskit-ai/agent/server";
 import { sendingFixedStart } from "@local/account/meter";
 import { toModelHistory } from "./botAgent.js";
 import { toHistoryMessage } from "./botRows.js";
-import { chatPlace } from "./botPicks.js";
+import { chatPlace, turnOf } from "./botPicks.js";
 
 const ROUTINE_RUNS_READ = 3;
 const RECENT_MESSAGES_READ = 6;
@@ -138,13 +138,17 @@ export function createBotHistory({ records, systemContext, model, meter, notices
       return { messages: list, inherited: [], named: true, toModel };
     },
     // Metered to the chat's home and one of its bots, with no person: nobody asked for it and nobody waits on it (R8, D-59);
-    // in the chat it sums up, for no person's message (D-73).
+    // in the chat it sums up, in the turn that called for it (D-73, amended 7 Dec 2026): the reply's own when the reply
+    // summarises first, else, queued after a reply and written by whichever server claims it, the chat's newest person's
+    // message, the one that reply answered.
     async track(chatId, work) {
       const found = await summarised(chatId);
       const chat = found ? await records.chats.find(String(chatId), found.options) : null;
       const place = chat ? chatPlace(chat) : {};
       const who = { userId: null, botId: found?.place.botId ?? null, workspaceId: found?.place.workspaceId ?? null, work: "background" };
-      return meter.track({ ...who, ...place, turnId: null, purpose: "summary" }, work);
+      const inTurn = meter.currentMeter()?.turnId ?? null;
+      const asked = inTurn || !chat ? null : await records.turns.latestMessage(String(chatId), { role: "user" }, found.options);
+      return meter.track({ ...who, ...place, turnId: inTurn ?? turnOf(asked?.id), purpose: "summary" }, work);
     }
   });
   // Background work, so a drain or a server shutting down waits for the check as for the reply that started it.

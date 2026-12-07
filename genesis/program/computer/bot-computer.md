@@ -515,8 +515,20 @@ non-JSON is dropped, and the page's address is the server's own; recordings stop
 400 events. The live view's teach banner offers Start recording; while
 recording it shows a counting timer chip that stops it, a red outline, and an ×
 that throws the recording away and removes the banner; a live view closed while recording starts throws it away too,
-leaving nothing running. The waking screen shows a
-dot cluster and "Starting the desktop…". The page gives a ticket request 8 seconds
+leaving nothing running. While the computer starts (D-280) the screen shows the start's real phase as its server
+reports it (`computerStarts.js`, rows of `computer_starts`: waking, sandbox, desktop, tools, each marked by
+`computerManager.js` as its step begins and told as a notice), "Step N of 4", the time since the start began from the
+server's `startedAt` and `now`, and, for a cold start (its server's first since it started, before the toolbox
+loaded), "Starting this chat's computer from cold — this usually takes about N minutes." from the median of the last 20
+cold starts that started (rounded up to the minute; under 5 measured, no number). Past that time (warm: the measured
+warm time, or 1 minute; cold without a number: 2), "This is taking longer than usual." with Retry (`POST
+…/computer/retry`, taken once on the start's row; the owner stops the start under way and starts again) and Report a
+problem (`extensions.reportProblem`, else the help). A failed start shows its error with Retry. Its one moving part is
+an indeterminate linear bar moved by transform, paused while the tab is hidden, still with reduced motion. A start is
+claimed by its row: one under way per computer across servers (409 `computer_starting` for another). The view takes
+its wake's answer as the state until its stream speaks; a stream that hasn't answered is opened again at once with a
+fresh ticket up to 6 times ("Couldn't connect to this chat's computer — trying again (attempt N of 6)"), then says it
+couldn't connect, with Retry. The page gives a ticket request 8 seconds
 and a VNC handshake 15; after three failed tries it shows "Couldn't reach the
 screen" with Try again. It counts as connected only once a first non-blank frame
 is drawn, which is when Start recording becomes available; Escape closes the live
@@ -554,7 +566,16 @@ open at its DOMContentLoaded, or before that once a new document's text has stay
 holding up the rest); then it has up to 8 seconds to finish loading or to stop changing. Reading it has 15 seconds and
 its screenshot 10 (one that doesn't come in time is left out), so a page comes back well inside the bot's two minutes
 for a step, and the computer's one-at-a-time queue never waits behind one that hangs; a site that refuses or sends
-nothing, or a page that stops answering, is an error that says so. What `browse` reads of a page includes the HTTP status its
+nothing, or a page that stops answering, is an error that says so. A page counts as open before a site that draws itself
+with its scripts has drawn anything (X's sign-in, empty text that stays the same), so every picture of a page
+(`pagePicture.js`, D-154's 2026-12-07 amendment) waits up to `PAINT_MS`, 5 seconds, for its first contentful paint
+(`performance.getEntriesByType("paint")`), and a page read waits for it too, so its text and picture are of the page
+drawn. A capture is checked as a PNG first (`isUniformPng`: every pixel one colour is a page not drawn yet); a blank one is
+taken again once after `RETAKE_MS`, a second, and if still blank nothing is kept: the step answers `screenshot: null`
+with `stillLoading`, and the bot is told "The page is still loading, so no picture of it is shown under your reply:
+don't say you've shown it." (`pictureTold.js`, on `open_web_page`, `browser_tabs` switch, `use_web_page`,
+`sign_in_with_saved_login` and a sign-in's first page). A hand-over's or an approval's picture of a page still blank is
+left out the same way. What `browse` reads of a page includes the HTTP status its
 document answered with, from Navigation Timing (`responseStatus`) after any redirects: a missing
 page's 404, a redirected address's page's own 200, the same when the open page is read again
 without reloading, and null when the browser doesn't say. The stand-in computers' pages answer 200.

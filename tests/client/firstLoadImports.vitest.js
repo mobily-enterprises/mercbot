@@ -8,7 +8,7 @@ import { staticImports } from "./staticImports.js";
 const STARTS = ["src/main.js", "packages/main/src/client/index.js", "src/placement.js", "src/placementTopology.js", "src/error.js"];
 
 describe("every page's first load", () => {
-  it("brings only the 30 modules of Mercbot's own that every page needs, none a single screen's", () => {
+  it("brings only the 31 modules of Mercbot's own that every page needs, none a single screen's", () => {
     expect(staticImports(STARTS)).toEqual([
       "config/extensions.js",
       "config/public.js",
@@ -26,6 +26,8 @@ describe("every page's first load", () => {
       "src/components/mercbot/MercbotPill.vue",
       "src/components/mercbot/MercbotUiButton.vue",
       "src/components/mercbot/appInstall.js",
+      // A file dropped outside a drop zone never opens in place of Mercbot, on any page (D-114).
+      "src/components/mercbot/fileDrop.js",
       "src/components/mercbot/nativeApp.js",
       "src/components/mercbot/phoneActivities.js",
       "src/components/mercbot/phoneShortcuts.js",

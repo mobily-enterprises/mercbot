@@ -3,7 +3,7 @@ import test, { after, before } from "node:test";
 import { REASONING, chatModel } from "@jskit-ai/agent/server";
 import { generateText } from "ai";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
-import { SHARED_STARTS, generateReply, instructionsFor } from "../../packages/bots/src/server/botAgent.js";
+import { SHARED_STARTS, generateReply, instructionsFor, toolPrints } from "../../packages/bots/src/server/botAgent.js";
 import { buildTools, sharedStartTools } from "../../packages/bots/src/server/botTools.js";
 import { commonKnowledgeToolsFor } from "../../packages/bots/src/server/commonKnowledge.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
@@ -185,9 +185,9 @@ test("the Builder's reply is recorded as sending the shared start, asking the sa
   assert.deepEqual(efforts, ["high", "high"]);
 });
 
-/** A turn's tools with the names of the tools each route's warm-up sends first, as botTurns.js turnTools gives them. */
+/** A turn's tools with the tools each route's warm-up sends first, as the model is shown them, as botTurns.js turnTools gives them. */
 function withStarts(tools) {
-  const starts = { chat: Object.keys(sharedStart("chat").tools), background: Object.keys(sharedStart("background").tools) };
+  const starts = { chat: toolPrints(sharedStart("chat").tools), background: toolPrints(sharedStart("background").tools) };
   return Object.defineProperty(tools, SHARED_STARTS, { value: starts });
 }
 

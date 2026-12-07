@@ -177,10 +177,10 @@ test("updating an app's copy of a view takes the app and the screen from the add
   assert.deepEqual(updated, [[{ type: "person", id: "2", name: "Ben" }, "notes", "week"]]);
 });
 
-test("pinning apps saves the ids asked for and answers the pins kept", async () => {
+test("pinning apps, by an owner or admin, saves the ids asked for and answers the pins kept", async () => {
   const asked = [];
   const appsRuntime = { apps: { setPins: async (appIds) => (asked.push(appIds), ["a1"]) } };
   const pins = appsRoutes(appsRuntime).get("PUT /api/w/:workspaceSlug/apps/pins").handler;
-  assert.deepEqual(await callRoute(pins, benAsks([], { params: {}, body: { appIds: ["a1", "a_gone"] } })), { status: 200, body: { pins: ["a1"] } });
+  assert.deepEqual(await callRoute(pins, benAsks(["workspace.settings.update"], { params: {}, body: { appIds: ["a1", "a_gone"] } })), { status: 200, body: { pins: ["a1"] } });
   assert.deepEqual(asked, [["a1", "a_gone"]]);
 });

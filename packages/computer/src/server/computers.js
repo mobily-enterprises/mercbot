@@ -11,6 +11,7 @@ import { startCodingSandbox } from "./codingSandbox.js";
 import { createComputerControl } from "./computerControl.js";
 import { createComputerManager } from "./computerManager.js";
 import { createComputerRecords } from "./computerRecords.js";
+import { createComputerStarts, toldStarts } from "./computerStarts.js";
 import { createComputerTime } from "./computerTime.js";
 import { holdEndingListeners } from "./computerHolds.js";
 import { APPS, appFor, appIcon } from "@local/files/office-apps";
@@ -27,7 +28,7 @@ const HEARTBEAT_MS = 15000;
 const SWEEP_MS = 60 * 60 * 1000;
 const FORWARD_MS = 180000;
 const OPERATIONS = new Set([
-  "wake", "sleep", "reset", "browse", "tabs", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
+  "wake", "restart", "sleep", "reset", "browse", "tabs", "act", "screenshot", "startRecording", "stopRecording", "hold", "open", "fill", "code",
   "startSignIn", "signInPage", "endSignIn"
 ]);
 // A coding tool's requests that act on the computer, which wait while a person has control (D16); status and stop don't.
@@ -333,6 +334,8 @@ export function createComputers({
   const system = () => ({ context: systemContext("run bot computers across servers: which server holds each, its state, saved browser and screen tickets") });
   const { placeOf, botPlaceOf, homeOf } = computerPlaces(directory, system);
   const records = createComputerRecords({ resources, system, homeOf });
+  // Each start of a computer, claimed and its phases recorded where every server reads them (D-280).
+  const startRecords = createComputerStarts({ resources, system, homeOf, liveServer: records.liveServer });
   /**
    * Tells `events` that a computer was put to sleep to make room, or couldn't start (D-88), on this server; nothing waits
    * for it, and its failure is only logged.
@@ -421,7 +424,8 @@ export function createComputers({
       boxes.set(String(computerId), box);
       return { program: box.chrome, debugPort: box.debugPort, cdpSocket: box.cdpSocket, chromeLog: box.chromeLog };
     },
-    cdp
+    cdp,
+    starts: toldStarts({ starts: startRecords, notices, serverId: () => me })
   });
   let me = null;
   let secret = null;
@@ -452,8 +456,9 @@ export function createComputers({
     if (stopping) return;
     await records.seen(me, url);
     await records.forgetOldServers();
-    // Computers this server ran before a restart are gone now.
+    // Computers this server ran before a restart are gone now, and the starts it had under way with them (D-280).
     await records.putToSleep(me);
+    await startRecords.abandonServer(me);
     if (stopping) return;
     heartbeat = setInterval(() => {
       records.seen(me, url).catch(() => {});
@@ -629,7 +634,9 @@ export function createComputers({
   async function status(computerId) {
     const [found, signIns] = await Promise.all([records.owner(String(computerId)), records.signIns(String(computerId))]);
     const control = found?.control ? await takeOvers.named(found.control, system()).catch(() => ({ ...found.control, name: "Someone" })) : null;
-    return { ...(found ? { state: found.state, url: found.url, error: found.error } : ASLEEP), control, signIns };
+    // Its start (D-280), while one is under way or the last failed: read only then, never for an awake or quiet computer.
+    const start = found && (found.state === "waking" || found.error) ? await startRecords.shown(computerId) : null;
+    return { ...(found ? { state: found.state, url: found.url, error: found.error } : ASLEEP), control, signIns, start };
   }
 
   /**
@@ -708,6 +715,24 @@ export function createComputers({
   }
 
   const wake = (computerId) => run("wake", computerId);
+
+  /**
+   * A person's Retry of the computer's start `startId` (D-280): taken once across servers (the start's row), then the
+   * computer is started again where it runs, its start under way stopped first; nothing waits for that. Answers its
+   * status; a Retry another took first, or of a start that isn't this computer's or that started, is refused (409).
+   * @param {string} computerId
+   * @param {string} startId
+   */
+  async function retry(computerId, startId) {
+    if (!(await startRecords.claimRetry(computerId, startId))) {
+      throw new AppError(409, "This start was already retried, or has ended.", { code: "computer_start_retried" });
+    }
+    await notices.publish("computer", computerId, {}).catch(() => {});
+    run("restart", computerId).catch((error) => {
+      if (error?.code !== "computer_starting") console.warn(`Starting computer ${computerId} again failed; its screen shows why.`, error?.message);
+    });
+    return status(computerId);
+  }
 
   const sleep = (computerId) => run("sleep", computerId);
 
@@ -840,6 +865,7 @@ export function createComputers({
     handBack: takeOvers.handBack,
     noteSignIn: takeOvers.noteSignIn,
     wake,
+    retry,
     sleep,
     sleepHome,
     reset,

@@ -28,6 +28,7 @@ to account controls.
 - `src/components/mercbot/useComposerLines.js`
 - `src/components/mercbot/useComposerKeys.js`
 - `src/components/mercbot/useComposerFiles.js`
+- `src/components/mercbot/fileDrop.js`
 - `src/components/mercbot/useChatScroll.js`
 - `src/components/mercbot/useSelectionPill.js`
 - `src/components/mercbot/useDictation.js`
@@ -128,10 +129,11 @@ eyes; the eyes never blink: the irises glance around inside them, and while a bo
 face plays tricks, a backflip, a spin, a bounce, a wobble, a twirl or a hop, never the same twice in a row and none
 with reduced motion (`thinkingMotion.js` `useFaceTricks`, D-228). Every moving part of a face (an iris, a twinkling
 sparkle, the asleep "z", a trick) is a layer of its own moved by transform or opacity alone, the face's paint is
-contained in its box, an idle face's glances are one transition each with nothing running between them, idle faces
+contained in its box, an idle face's glances are one animation each on its irises' one layer (both eyes' irises),
+changing nothing on the face (no class, attribute or style) and with nothing running between them, idle faces
 rest (eyes centred, nothing moving) a minute after the last input in the tab and glance again on the next, and nothing
 moves while the tab is hidden; the status line's shimmer, the listening mic's pulse and a found message's ring move the
-same way (D-44 and D-228, amended 2026-12-06; `tests/client/avatarGlances.vitest.js`, `tests/e2e/idle-cpu.spec.ts`). A mark too small for a bot's own face (the 👀 "seen"
+same way (D-44 and D-228, amended 2026-12-06 and 2026-12-07; `tests/client/avatarGlances.vitest.js`, `tests/e2e/idle-cpu.spec.ts`). A mark too small for a bot's own face (the 👀 "seen"
 reaction, a bot mentioned in a reply) and the bot and reaction icons (`$smartToy`, `$mood`, `$addReaction`) are a tiny
 cloud with big manga eyes (`tinyCloud.js`, `MercbotTinyCloud.vue`, D-229). The composer's + offers Take a photo on a
 phone or tablet, a camera view inside the page (`MercbotCameraDialog.vue`, `useCamera.js`), so Android never closes

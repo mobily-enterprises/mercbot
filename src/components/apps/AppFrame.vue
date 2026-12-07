@@ -48,6 +48,7 @@ import { APP_LAYER_KEY, APP_SCREEN_KEY } from "@/components/apps/screenKeys.js";
 import { useSnackbar } from "@/components/apps/useSnackbar.js";
 import { forWhatTheyMayChange } from "@/components/apps/appReadOnly.js";
 import { embedMode, followShown, keptPath, takeNotice, tellParent, withoutFramedBanner } from "@/components/apps/appEmbed.js";
+import { busyOn, useNewVersions } from "@/components/apps/appUpdates.js";
 
 // An app in its own frame (D-35): /w/<home>/apps/<app>/<screen>/<record id>. Its navigation is
 // the platform's, chosen by the window (D-168): a bottom bar on a phone's main screens, a rail wider, and its Settings
@@ -478,6 +479,16 @@ const {
   create: screenRuntime
 });
 useLiveData(computed(() => paneRuntime.value), shownNow);
+// Kept open, its app's new live version (D-202, amended 2026-12-07): it reloads in place at the same screen; while
+// something is being typed it offers Reload instead (`newVersion`); hidden behind another app, its frame goes and opens
+// afresh as it shows (appUpdates.js). A draft's preview stays as it is.
+const { updated: newVersion, reloadNow } = useNewVersions({
+  embed,
+  loadedVersion: () => (version.value === "live" ? loaded.value?.version?.id ?? null : null),
+  busy: () => busyOn([runtime.value, paneRuntime.value]),
+  shown: shownNow,
+  reload: reopenApp
+});
 // The list pane's own layer, where its FAB floats at the pane's foot.
 const paneLayer = ref(null);
 // A resize across the expanded width shows the list beside the detail, or the detail alone, without a reload (D-161).
@@ -597,6 +608,16 @@ async function publish() {
 
         <div class="app-frame__column">
           <AppCopyUpdate :slug="slug" :loaded="loaded" :version="version" @failed="onError" />
+
+          <!-- A new version while something was being typed (D-202, 2026-12-07): the platform's banner over the app, its
+               Reload Mercbot's dark pill (docs/ui-style.md, section 6). -->
+          <v-alert v-if="newVersion && loaded?.app" type="info" variant="tonal" density="compact" rounded="0" class="app-frame__updated" data-testid="app-new-version">
+            <div class="d-flex align-center flex-wrap ga-3">
+              <div>{{ loaded.app.name }} was updated. Finish what you're typing, then reload to use the new version.</div>
+              <v-spacer />
+              <MercbotPill tone="dark" @click="reloadNow">Reload</MercbotPill>
+            </div>
+          </v-alert>
 
           <AppNeedsAi v-if="loaded?.needsAi" :slug="slug" :loaded="loaded" @switched="loaded = { ...loaded, needsAi: false }; notify(`AI is on for ${loaded.app.name}.`)" @failed="onError" />
 
@@ -799,7 +820,8 @@ async function publish() {
   border-radius: 8px;
   z-index: 10;
 }
-.app-frame__draft {
+.app-frame__draft,
+.app-frame__updated {
   flex: 0 0 auto;
 }
 /* The rail beside the screens; the notices and the app's area in a column of their own, so the rail runs from the bar

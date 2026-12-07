@@ -8,7 +8,7 @@ import { tempFolder } from "../support/tempFolder.mjs";
 // stand-ins for its desktop, sandbox, Chrome, Stagehand and Puppeteer, which write what's done to them in `log`, and the
 // minutes pass on the test's own clock, half a minute at a time, as the manager's timers count them.
 
-/** A tab as Puppeteer gives one, doing nothing but taking screenshots. */
+/** A tab as Puppeteer gives one, its page drawn, doing nothing but taking screenshots. */
 function standInTab(log) {
   const target = { opener: () => null };
   const session = {
@@ -23,7 +23,8 @@ function standInTab(log) {
     title: async () => "",
     exposeFunction: async () => {},
     evaluateOnNewDocument: async () => {},
-    evaluate: async () => {},
+    // Asked whether its page has drawn (pagePicture.js), it has.
+    evaluate: async () => true,
     target: () => target,
     createCDPSession: async () => session,
     bringToFront: async () => {},
@@ -127,7 +128,8 @@ test("a bot's call thaws a frozen computer before it runs", async (context) => {
   await manager.wake("1");
   await at(1);
   await manager.screenshot("1");
-  assert.deepEqual(log.slice(-3), ["freeze", "thaw", "screenshot"]);
+  // Its picture is two captures: one checked for a blank page, then the one kept (pagePicture.js).
+  assert.deepEqual(log.slice(-4), ["freeze", "thaw", "screenshot", "screenshot"]);
 });
 
 test("opening a frozen computer's live screen thaws it, and it isn't frozen while someone watches", async (context) => {

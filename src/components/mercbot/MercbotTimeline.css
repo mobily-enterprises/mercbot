@@ -314,6 +314,39 @@
   font-size: 12px;
 }
 
+/* A file sent with a message opens to look at (D-114): the file's line and a picture are buttons, drawn as before. */
+button.mb-bubble__file,
+.mb-bubble__open {
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.mb-bubble__file {
+  font-size: 12px;
+}
+
+button.mb-bubble__file:hover .mb-bubble__file-name {
+  text-decoration: underline;
+}
+
+.mb-bubble__open {
+  display: block;
+  max-width: 100%;
+  cursor: zoom-in;
+}
+
+button.mb-bubble__file:focus-visible,
+.mb-bubble__open:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
 /* A picture is at most 240 px wide, the frame's width, which sizes the bubble as before. On the narrowest phones the
    picture narrows with its bubble, which leaves the message's actions room beside it, instead of reaching past it. */
 .mb-bubble__frame {

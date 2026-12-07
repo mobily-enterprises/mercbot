@@ -1,6 +1,7 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { APPROVAL_OPTIONS } from "./botActions.js";
+import { pictureTold } from "./pictureTold.js";
 import { savedLogin } from "./vaultLogins.js";
 import { vaultRefusal } from "./vaultTools.js";
 
@@ -82,6 +83,8 @@ const ASK_FOR_HELP_INPUT = z.object({ task: z.string().min(3).max(160).describe(
  * @param {import("./types.js").InTime} shared.inTime
  * @param {{ tabs: Array<{ tab: number, title: string, url: string, current: boolean }> | null }} shared.browser the tabs
  *   the browser last said it had in this reply (D-186), which the reply's check reads
+ * @param {(error: unknown) => Promise<object | null>} shared.asked a step refused with an ask, as the turn answers it
+ *   (askCards.js createTurnAsks, D-281); null for any other error
  */
 export function buildWebTools({
   turns,
@@ -98,7 +101,8 @@ export function buildWebTools({
   screenshots,
   untrusted,
   inTime,
-  browser = { tabs: null, finished: false }
+  browser = { tabs: null, finished: false },
+  asked
 }) {
   const tools = {};
   /**
@@ -161,10 +165,11 @@ export function buildWebTools({
         ...pageText(page, untrusted),
         ...(page.alreadyOpen ? { note: "That page was already open in a tab: you're on that tab now, and nothing new was opened." } : {}),
         ...coveredBy(page),
+        ...pictureTold(page),
         ...tabsTold(page.tabs)
       };
     } catch (error) {
-      return { error: failed("Couldn't open that page", error) };
+      return (await asked(error)) ?? { error: failed("Couldn't open that page", error) };
     }
   }
   tools.openWebPage = createTool(
@@ -183,11 +188,11 @@ export function buildWebTools({
       const answered = await inTime(computer.tabs(String(computerId), { action, tab, from }), "The tabs");
       if (action === "switch" && answered.screenshot) screenshots.push({ name: answered.screenshot, caption: answered.title || answered.url });
       const page = action === "switch"
-        ? { url: answered.url, title: untrusted(answered.title || ""), ...pageText(answered, untrusted), ...coveredBy(answered) }
+        ? { url: answered.url, title: untrusted(answered.title || ""), ...pageText(answered, untrusted), ...coveredBy(answered), ...pictureTold(answered) }
         : {};
       return { ...page, ...tabsTold(answered.tabs) };
     } catch (error) {
-      return { error: failed(`Couldn't ${action} the tabs`, error) };
+      return (await asked(error)) ?? { error: failed(`Couldn't ${action} the tabs`, error) };
     }
   }
   tools.browserTabs = createTool(
@@ -263,9 +268,9 @@ export function buildWebTools({
       // What the box holds after typing is the page's, shown so the bot says only what's really in it.
       const box = typeof result.field === "string" ? { boxNowHolds: untrusted(result.field) } : {};
       // What Stagehand says it did and the page's title are the page's words, marked as such like its text.
-      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...coveredBy(result) };
+      return { success: result.success, detail: untrusted(result.message || ""), url: result.url, title: untrusted(result.title || ""), ...box, ...coveredBy(result), ...pictureTold(result) };
     } catch (error) {
-      return { error: failed("That didn't work", error) };
+      return (await asked(error)) ?? { error: failed("That didn't work", error) };
     }
   }
   tools.useWebPage = createTool(
@@ -296,7 +301,7 @@ export function buildWebTools({
       );
       // The screenshot's caption and the bot's note say what happened: filled in, or a page with no sign-in form.
       const found = result.filled.length > 0;
-      screenshots.push({ name: result.screenshot, caption: found ? "Login filled in" : "No sign-in form found" });
+      if (result.screenshot) screenshots.push({ name: result.screenshot, caption: found ? "Login filled in" : "No sign-in form found" });
       if (result.filled.includes("password")) await signedIn({ label: site, kind: "site" });
       return {
         status: found ? "filled" : "no sign-in form found",
@@ -305,7 +310,8 @@ export function buildWebTools({
         vaultItem: login.label,
         note: found
           ? "Now press the site's sign-in button yourself; don't ask the person first."
-          : "Nothing was typed: the page open in your browser has no sign-in form. Open the site's sign-in page, then call this again."
+          : "Nothing was typed: the page open in your browser has no sign-in form. Open the site's sign-in page, then call this again.",
+        ...pictureTold(result)
       };
     } catch (error) {
       return { error: error.message };

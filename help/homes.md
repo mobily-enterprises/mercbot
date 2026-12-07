@@ -46,7 +46,7 @@ Where your copy of Mercbot lets people join a home, a home that invites your ema
 
 The dot stays until you've answered every invitation. Accepting by the email's link does the same, and the invitation then leaves the list; an invitation the home withdrew, or one that ran out, leaves it too. Only your own account sees an invitation sent to your address.
 
-You're the owner of every home you create. The sidebar's rooms, people and bots, Connect apps and Apps all change to the home you're in. Each home keeps its own pinned chats, sections, folded sections and pinned apps for you.
+You're the owner of every home you create. The sidebar's rooms, people and bots, Connect apps and Apps all change to the home you're in. Each home keeps its own pinned chats, sections and folded sections for you, and its own pinned apps, the same for everyone in it.
 
 ## Start with a ready-made set
 

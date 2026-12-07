@@ -141,6 +141,17 @@ reads after a quiet spell overlap; the cost is two idle connections a server (ei
 
 *Amended (2026-12-03, the Speed pass): news of a chat whose messages a page holds reads its new messages and the chat's row in one request (`?since=…&chat=1`), so a send reads nothing whole again; a chat whose messages aren't loaded reads its row alone.*
 
+*Amended 2026-12-07 (JSKIT 0.2.182): JSKIT's `runtime.storage` must be chosen in staging and production, where a server
+refuses to start without `JSKIT_STORAGE_DRIVER`. In Mercbot it holds the phone app's live-update bundles and, from
+before 2026-11-11, profile pictures, which Mercbot has since kept with bots' files (D-19, `profilePictures.js`); none of
+Mercbot's own. A folder on each machine would lose a bundle across servers and with its machine (D-19), so a copy run on
+several servers uses `JSKIT_STORAGE_DRIVER=s3` (`JSKIT_STORAGE_S3_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`,
+`_SECRET_ACCESS_KEY`, optional `_ENDPOINT` and `JSKIT_STORAGE_S3_PREFIX`), or `fs` with
+`JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK=true` only on a folder every server shares (docs/deployment.md). A person's
+own copy is one instance (D-81), so `mercbot`'s service sets `fs`, the acknowledgement and `<data>/storage`, which
+upgrades keep and backups hold. Mercbot sets no default in its code: a production server without the setting refuses to
+start with JSKIT's words (`productionStart.integration.test.js`).*
+
 ## D-16 — The copy's own keys, no plans (2026-10-25)
 
 Mercbot runs on the copy's own model provider keys. There are no plans, weekly
@@ -406,6 +417,26 @@ uses an app whoever runs the copy registers, through Env. Each keeps **b** until
 
 *Amended by D-151 (2026-11-28): pinned apps are a section of the sidebar, above People, not icons beside Apps.*
 
+*Amended 2026-12-07 (the owner, on mercbot.ai: a member saw no Apps section at all; "The pin is PER HOME, not per
+person!"):* **the pins are the home's**, one ordered list the same for everyone in it (`home_app_pins`, migration
+`20270122130000_home_app_pins.cjs`, which put every member's pins together, each app once in the order it was first
+pinned, pins of removed apps too; `app_pins` stays as it was and is no longer read). Those who may install apps (owners
+and admins, `workspace.settings.update`, the same check as installing) pin, unpin and reorder them; a member's
+`PUT …/apps/pins` is refused (403 `apps_pins_forbidden`, "Only the home's owners and admins can pin apps to the
+sidebar."), and BotApp Center and an app's details show them no Pin or Unpin. **The sidebar's Apps section is for
+everyone**: the home's pins, then its other live apps (never a view or an app not published yet) and the apps whose bot
+the person talks to (D-147), in BotApp Center's order, so it shows whenever the home has a live app; past seven rows the
+rest are "N more", which opens BotApp Center (pinned apps, app chats and the open app always show). Its + (Get BotApps)
+is only for those who may install apps (the apps list's `canManage`). **It's live**: installing, publishing, a new
+version (a restore, a template's update, a field taken out), renaming, a new picture, removing or bringing back an app,
+retiring or bringing back a view, and a change of the pins, each send the home one notice in its transaction
+(`appsNews.js` `tellAppsChanged`: topic `home-apps`, keyed by the home, `{ type: "apps", slug, liveVersionId }`, nulls
+for the pins), which every page in the home hears on its bot events from any server (D-15) and reads the home's apps
+again; one naming an app is also `mercbot:app-updated` `{ slug, liveVersionId }` on the page (`appsNotices.js`), for an
+open app to take its new version. Proved by `homeAppPins.integration.test.js`, `ownerOnlyRoutes.test.js`,
+`eventStreams.test.js`, `sidebarApps.vitest.js`, `chatList.vitest.js`, `appsNotices.vitest.js`, `appDetails.vitest.js`
+and `tests/e2e/member-apps.spec.ts`.
+
 A feature designed here (D-18) on 2026-10-25 and 2026-10-27; the full design is in
 [`docs/apps-design.md`](apps-design.md). A home gets internal mini-apps, and apps with public
 screens, made entirely by bots, on one shared database (AnyAPI on PostgreSQL). One bot at a time
@@ -642,6 +673,17 @@ fruit-like special shape, and every expression that moved the body or closed the
   over five rested seconds, after the minute passes on the page's clock, Chrome counts 0 style recalculations and 0
   layouts, 0.03 s of main-thread work and 0.03 to 0.05 s of renderer CPU (27, 0, 0.094 s and 0.37 s before); a mouse
   move sets every face glancing again; nothing restyles or lays out while the tab is hidden.*
+  *Amended 2026-12-07 (the owner: the check failed on a busy machine, 0.8 s of main-thread work in 17 s of glancing
+  against its 0.5 s bound): each glance is one Web Animation (transform only) the face starts on its irises, held where
+  it ends, and both eyes' irises are one layer clipped to both whites (no eye's lids or lashes reach the other eye), so
+  a glance changes nothing on the face (no class, attribute or style) and the face is no longer drawn again for each.
+  Measured over one rhythm (23 to 25 glances): main-thread work 0.23 to 0.30 s (0.44 to 0.53 s before), 128 to 130 style
+  recalculations (151), no layouts. The recalculations left are Chrome's own: it works a new animation out on the main
+  thread, one frame at a time, until the compositor reports it started (three to six frames), and once more as it
+  ends; setting the start time at once or setting each glance up ahead with a delay did not lower that (the delay
+  raised it to 168). A face that stops glancing hands its irises from where they are to its state's own gaze (0.35 s,
+  as before). Proved by `tests/client/avatarGlances.vitest.js` (each animation the face starts: from where, to where,
+  how long) and `tests/e2e/idle-cpu.spec.ts` (no change to a face while it glances; 52 before).*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -1515,6 +1557,37 @@ is in the reply's next call, and what it costs is billed in the turn's chat rows
 seen failing first), `fixedStarts.test.js` (the matcher's purpose and key, seen failing first) and
 `browserUsageChrome.integration.test.js` (a turn with a Stagehand step and one that only opens a page and switches
 tabs, each with a real Chromium).*
+
+*Amended 2026-12-07 (a discussion's rows; amends "the bots' paths" above): a discussion is a turn of its own. Its
+card is a message the person wrote (kind `discussion`), so every AI call of its rounds and its wrap-up, whoever's
+press ran it, has that card's id as its `turn_id` (`discussions.js turn`, `meteredAs(seat, { asked: cardId })`), and
+one discussion's spending is one turn's. Its calls carry the discussion's own key, `mercbot-discussion-…` (D-274). On
+Staging (7 Dec) all four discussion rows had neither. Proved by `discussionStart.integration.test.js` (every
+`discussion` row of two homes' discussions has its card's turn and the key, seen failing first with both null) and
+`discuss.integration.test.js` (each turn tracked in its card's turn).*
+
+*Amended 2026-12-07 (the owner's "after" cost run on Staging: rows with no turn, and one with no key): work no person's
+message of its own starts now names the turn that caused it, so every AI call's row says its chat, turn and start.
+A request between bots is the turn that asked it: the asking turn is kept on the request (`bot_requests.turn_id`,
+`20270120120000_bot_requests_turn.cjs`, nullable, catalog-only, 5 s lock_timeout), and the asked bot's calls
+(`bot_request`), the checks inside them (`claims_check`) and the asker hearing back (`request_answer`) carry it, on
+whichever server runs the step. A routine's run is a turn of its own (`backgroundRuns.js routineTurn`): 2^52 plus the
+first 48 bits of the run's id (the UUID its claim gives it), the same on every server, past any message's id and kept
+whole as an id (below 2^53); a run carried on after its server stopped has a new run id, so a new turn. A chat's
+summary is the turn that called for it: the reply's own when that reply summarises first, else (queued after a reply
+and written by any server) the chat's newest person's message, the one that reply answered. Other work no message
+caused (a goal round, an app's task or watch run, a connect follow-up, a held computer's warning, a hand-over note,
+rooms memory, an app's AI batch) still names no turn. The calls on a reply's model that don't send the shared start
+(the engine's closing account of a reply that ended with nothing written, as a request's turn does when it answers
+through `answer_request`, and the report after an approval) go under a fixed start of their own, `reply-aside`
+(`chatTurns.js replyModel`), so none goes out with no key. A computer's time is no AI call: its row has no start key
+and no turn (it spans turns), and its cost is 0, not unknown, as D-206 decided: Mercbot runs it on its own servers and
+no provider bills it (a copy's recorder may charge for it, as Mercbot Online does). Status-line rows are gone on
+purpose: D-155 (amended 2026-12-07) took the activity call out. Proved by `usageTurns.integration.test.js` (a request's
+calls and the asker hearing back in the asking turn, its steps claimed outside it; each routine run's own turn; a
+queued summary's and a summary-first reply's turn) and `replyStartKeys.test.js` (the closing account and the report
+after an approval under `reply-aside`), each seen failing first; `recurringTasks.integration.test.js` failed on a first
+routine turn past 2^53, which JSKIT's id refused.*
 
 ## D-74 — Pages are HTML with their own scripts, sealed, and the home's (2026-11-11)
 
@@ -3948,6 +4021,22 @@ What people do in chats with other people, beside what the bots do there:
   upload in that chat (`origin: "upload"`, the person, the chat, its first bot when it has one, the chat's place):
   blocked or not checkable now, it's refused and nothing is kept. A file attached in New chat waits until the chat is
   made, then goes in its folder before the first message is sent; one refused is left out, saying why.
+  *Amended 2026-12-07 (the owner: "Dragging a file over a chat MUST show the file drop zone and behave like a drop zone
+  for that file for upload"): files dragged from the computer over an open chat (the drag carries "Files"; text and
+  links don't) cover the whole chat with its drop zone, "Drop to add to this chat", also said to a screen reader, until
+  the drag leaves, ends, is dropped elsewhere or Esc is pressed. Dropped, several at once, they're attached by the one
+  function Attach files uses (`useComposerFiles` `addFileList`): the same upload, progress, place in the message box and
+  refusals in the server's words, one refused and the others kept. Where the composer isn't (an archived chat, a direct
+  chat with an archived bot) the zone says "You can't add files to this chat" and nothing goes up. A file dropped
+  anywhere no drop zone takes it never opens in the page in Mercbot's place (`fileDrop.js` `keepPageOnFileDrops`,
+  only for file drags no zone took). `tests/client/chatFileDrop.vitest.js`, `chatDropZone.vitest.js`,
+  `tests/e2e/chat-drop.spec.ts`.*
+  *Amended 2026-12-07 (the owner: "The attachment needs to be clickable to see a preview."): a file in the message box
+  is a button, "Preview <name>", an image's showing a thumbnail made on the person's device the moment it's chosen (an
+  object URL, let go when its card goes); once it's up it opens in the file viewer bots' files and Home files open in
+  (`MercbotFileViewer.vue`), from the chat's folder; its cross only takes it away. A file sent with a message, a picture
+  or any other, opens the same viewer. A file the viewer has no preview for says its kind and size, with Download.
+  `tests/client/composerPreview.vitest.js`, `tests/e2e/attachment-preview.spec.ts`.*
 - **@-mentioning people.** In a chat of several, @ offers everyone, the chat's other people (never the person writing),
   its bots and the person's apps. A person chosen is sent as `<@person:ID>` and kept on the message by name
   (`body.mentionedPeople`, apart from the bots in `body.mentions`); the model, what the bots remember (D-113: digest,
@@ -5502,6 +5591,8 @@ fixed before it opens, an answer checked and explained, its quiz) and the templa
 
 ## D-147 — Every app has a bot to talk to, in each person's own chat inside the app (2026-11-28)
 
+*Amended 2026-12-07 (D-35's amendment that day): the sidebar's Apps section lists the home's pins, then its other live apps and the apps whose bot the person talks to, in BotApp Center's order (no longer the newest chat first); an app chat's row keeps its unread dot and opens with its chat when that has news.*
+
 The owner: every app gets a bot you can talk to from inside it, "absolutely very easy to instruct with basic prompts
 CAREFULLY avoiding busting the cache", "aware, EASILY, of what page the app has open … SPECTACULAR: to the text in the
 textboxes", "FULLY aware about EVERYTHING about the app … created automatically by mercbot, like pre-packaged and always
@@ -5644,6 +5735,8 @@ second bot. Nothing changes.*
 
 ## D-149 — Owners and admins can remove an app, and bring it back as it was (2026-11-28)
 
+*Amended 2026-12-07 (D-35's amendment that day): the pins are the home's, not each person's; a pin of a removed app stays in the home's pins and comes back with it.*
+
 The owner: owners and admins can remove an app; after a confirmation it leaves Apps and the sidebar, its jobs stop, its
 public page goes offline and its in-app chats close; its records stay where they are (its tables may be shared); it
 comes back exactly as it was from a Removed list in Apps.
@@ -5681,6 +5774,8 @@ Mercbot's screens and its packages' client screens, and a copy built on Mercbot 
 rule. The nine menus without it took it.
 
 ## D-151 — Pinned apps are a section of the sidebar, above People (2026-11-28)
+
+*Amended 2026-12-07 (D-35's amendment that day): the section is the home's apps for everyone in it, its pins (the home's, which its owners and admins change) then its other live apps, past seven "N more"; its + only for those who may install apps.*
 
 *Amends D-35's pinned apps beside the header's Apps button.*
 
@@ -5769,6 +5864,22 @@ Proved by `tests/e2e/page-status.spec.ts` on a plain Chromium and a stand-in sit
 event and one whose scripts never let it finish come back within 10 seconds with what they show (20 and over 30
 seconds before), a refused connection and a page that stops answering are errors that say so (the latter within 40
 seconds; before, a protocol error).
+
+*Amended 2026-12-07 (the owner's chat 17 on Production: Chorus opened X's sign-in in a new tab and the picture under its
+reply was a plain white box captioned with X's title, while the live view showed the page drawn moments later).* A page
+counts as open, by the rules above, before a site that draws itself with its scripts has drawn anything: it has loaded
+with its network quiet, or its text, still empty, has stayed the same for a second; its picture was taken then, so it
+was blank. The tab was the right one, in front. Now a computer's picture of a page is never a blank box
+(`pagePicture.js`): it waits up to 5 seconds (`PAINT_MS`) for the page's first contentful paint, and a page read waits
+for it too, so its text and picture are of the page drawn; 5 seconds keeps the picture, with a second chance and two
+captures, well inside its own 10, and a page that has drawn nothing 5 seconds after it opened is still loading. A capture
+whose every pixel is one colour (`isUniformPng`, on a PNG taken first) is taken again once, after a second
+(`RETAKE_MS`); still blank, nothing is kept or shown, and the bot is told "The page is still loading, so no picture of it
+is shown under your reply: don't say you've shown it." (`pictureTold.js`), so it never says it has shown it. Proved by
+`tests/server/pagePictureChrome.test.js` (a real Chromium: a page drawing itself 1.5 seconds after it loaded, opened in
+a new tab, is pictured drawn and read; a page that never draws is pictured never and says it's still loading),
+`tests/server/pagePicture.test.js` (the blank check, whichever PNG filter) and `tests/server/pagePictureTool.test.js`
+(the bot's words).
 
 ## D-155 — The status line says the step the bot's run is on, on every page of the chat (2026-11-29)
 
@@ -7442,6 +7553,19 @@ one open at a time that can be minimised.
 - **One computer at a time, minimisable** (`useLiveView.js`, `MercbotLiveView.vue`): the same view, still connected,
   shrinks to a card at the chat's top right; opening another computer puts the open one away as closing does, handing
   it back when the person had control, so its bot isn't left waiting.
+- **Amended 2026-12-07 (the owner): a live "peek" while chatting.** **Watch small**, on the chat's Computer tab and on
+  the bot's working indicator, opens the chat's computer straight to the small card (or shrinks the one open), watching,
+  never in control: Take over stays in the full view, which Restore brings back. The card sits in any corner of the
+  chats (`livePeek.js`): dragged by its bar to the corner nearest where it's let go, or moved by its bar's arrow keys
+  (Left and Right its side, Up and Down its edge), the corner remembered in the tab (session storage). Its corners are
+  the chats' own, right of the sidebar and left of what's beside them, the lower ones above the message box
+  (`--mb-composer-clearance`), so it never covers it, at 390 px as at 1280 (on a phone it's the 208 by 166 thumbnail).
+  It opens without taking the focus, so the person keeps typing. It stays through the chat's turns until it's closed or
+  brought back full size, and the chat remembers it in the tab: showing the chat again, after a reload too, shows it
+  again unless a computer is open full size. While small its screen asks its server for a lower quality (noVNC quality
+  2, compression 9; 6 and 2 full size) and, while the tab is hidden, has no screen at all (closed, and opened again when
+  the tab shows), so no picture is asked for (`useSmallScreen`). Tests: `tests/client/livePeek.vitest.js`,
+  `tests/client/liveControl.vitest.js`, `tests/e2e/computer-peek.spec.ts` at 1280 and 390 px.
 
 ## D-186 — A bot's browser has tabs it opens, lists, switches and closes, and it says only what its browser shows (2026-12-01)
 
@@ -7934,6 +8058,18 @@ the header and by the button, the menu's Keep beside the chats, the Get apps +, 
 phone's bar. The browser specs `apps-kept-open.spec.ts`, `app-exit.spec.ts` and `apps.spec.ts` (with `app-exit`'s and
 `apps`' assertions brought up to the fixtures' 30 Nov shapes: a record's screen below the top level, the app's rail of
 links on a computer, the list's Visits and Spent columns) passed on the test target.
+
+*Amended 2026-12-07 (the owner: an app updated by the Builder still showed the old version in the bar, while its
+buttons already ran the new one): an app kept open takes its new live version. Each frame says which live version it
+loaded (`appEmbed.js` "version"; a draft's preview says none and is left as it is); the home's news that an app has a new
+one (D-35's `apps` notice, `{ slug, liveVersionId }`, from any server, D-15) reaches the page as `mercbot:app-updated`,
+and the page tells that app's frame (`useAppFrames.js`). On show with nothing being typed, the app reloads in place at
+the same screen; with a form's text not saved or a dialog open, it keeps them and shows a banner, "<App> was updated.
+Finish what you're typing, then reload to use the new version.", with Reload; hidden behind another app or the chats,
+with nothing typed, its frame goes and opens afresh at its last screen on the next tap (`appUpdates.js`). A kept app
+shown again reads the home's apps once, so news missed while the page's stream was down keeps it on the version before
+no longer than that tap. Proved by `appUpdated.vitest.js`, `appUpdateTwoServers.integration.test.js` and
+`app-update-open.spec.ts` at 390 and 1280 px.*
 
 ## D-203 — Bots introduce themselves and let people speak: no setup interviews (2026-12-02)
 
@@ -10140,6 +10276,8 @@ service let in (the owner, 6 Dec). It gets one seam for that.
 
 Proved by `tests/server/contentPolicy.test.js`, seen failing first.
 
+*Amended 2026-12-07 (Mercbot Online's card payments):* a copy may also name `contentPolicy.connectSources`, https origins its pages' scripts call (Stripe.js calls `https://api.stripe.com`), added to connect-src beside 'self'; the same checks refuse anything else, naming the setting. A copy that leaves either list out gets none (`withContentSources`).
+
 ## D-267 — A copy built on Mercbot may refuse what a home publishes beyond itself (2026-12-06)
 *Asked by Mercbot Online (Q-SX3, the owner's approval): a home its host took down still took app webhooks and published
 pages to its website. Mercbot gets one neutral seam for it, like the picture check (D-90); the host decides why. It
@@ -10669,6 +10807,60 @@ the bot's instructions.
   such work) and `commandTables.test.js` (the tables refused in such work, nothing run).
 - **The approvals rule matcher has a fixed start of its own** (`sendingFixedStart("approval-rules")`, `approvals.js`):
   its system text is the same in every home, the action and the person's rules in the first user message.
+- **A discussion's turns have a fixed start of their own** (amended 2026-12-07, `sendingFixedStart("discussion")`,
+  `discussions.js`). On Staging (7 Dec) home A's discussion calls were 0% cached (19,296 and 11,304 tokens uncached)
+  and home B's 61.6%, with no key. A discussion's turn is a reply with no tools and no reasoning (D-115), so it
+  can't send the shared start: DeepSeek's template renders the effort before the instructions, so a request without
+  reasoning differs from the shared start at its first characters. Its requests already went most shared first:
+  Mercbot's instructions (about 28,500 characters, the same in every home), no tools, then the bot's notes, then the
+  chat; only the key was missing. Carrying the shared chat start instead was weighed and refused: it would send every
+  turn the 108 tools (about 37,000 more tokens) it must not use, and reason, whose thinking is billed as output and
+  would eat the turn's 1,200-token limit, so each turn would cost more even fully cached, and its estimate (D-115's
+  24,000-token prefix) would no longer hold. Proved by `discussionStart.integration.test.js` (two homes' first
+  discussion requests are the same through the instructions, and all four turns carry one `mercbot-discussion-` key,
+  seen failing first with none).
+- **Home A's first message after the sample Calendar: placement, not order** (amended 2026-12-07, Staging on
+  792ac183). Home A's first message to Longhand, in its private chat, had 34,944 of 54,048 tokens cached, 4 minutes
+  after a fast warm-up that had 41,472; home B's same call had 42,240. Home A made as it was there (first opened, so
+  its starter apps came with the sample Calendar and its bot Planner, D-277; the main bot, Longhand; Contacts updated;
+  a Google Calendar connected; a second person; a room with both people and both bots) sends the warm-up's whole
+  161,064-character start byte for byte, under its key (`sharedStartAcrossHomes`, "Staging's home A as 792ac183 made
+  it"). 34,944 tokens is where `create_routine`, the first of the leader's tools, begins (character 136,024:
+  3.89 characters a token, as the whole start's 161,064 for 41,472 is 3.88), the 128-token block it falls in: exactly
+  the start the first warm-ups sent and every turn without the leader's tools sends (a request's bot not in the chat,
+  a room's bot that doesn't lead), and what home 0's warm-up itself matched on 123f81da (above). So A's request landed
+  where only that shorter start was cached. Nothing in the request to fix. A lever left to the owner: every turn could
+  offer the leader's tools and refuse them in words, as `PERSONS_OWN_TOOLS` are, so every request carries the whole
+  start and any machine that served one holds all of it.
+
+*Amended 2026-12-07 (the "after" cost run: Planner's `room_reply` and `bot_request` rows had the shared start's key and
+`shared_start` false): both were right, and the two columns say different things. `start_key` `mercbot-start-…` is a
+call routed with the shared start because it begins with the instructions and tools; `shared_start` is a call that sent
+all its route's warm-up warms. Planner didn't lead the room, so had none of the leader's tools, and asked by Longhand it
+had no seat in the asking chat (as noted above). Found on the way: `sharingStart`'s `warms` compares the tools' names
+only, so a room's leader, whose `run_command` words differ from the warm-up's, is recorded as sending it; that change
+is the turns' (botAgent.js, botTurns.js), reported, with its failing test in `replyStartKeys.test.js`. The calls on a
+reply's model that send neither start go under `reply-aside` (D-73 amended the same day).*
+
+*Noted 2026-12-07: warm-ups keep themselves going, as this decision says (a warm-up counts as the latest call), so with
+no real call for hours each provider still gets one every 10 minutes, about $0.06 a day for both; not changed.*
+
+*Amended 2026-12-07: every tool reads the same in every kind of chat and work, and a call is recorded as sending the
+shared start only when it sends the warm-up's tools word for word.* A room's leader had every tool of the fast AI's
+warm-up, in order, but `run_command` said "; in this private chat /files/bot and /files/shared can only be read" only in
+a private chat, so a room's reply left the shared start at character 145,853 of its 160,965 characters of instructions
+and tools; and on a copy with its GitHub App, work another bot asked for had `run_command` without its GitHub words and
+`github` input. Now `run_command` says, in every chat, "in a private chat /files/bot and /files/shared can only be read"
+(the chat's place still mounts them read-only, D13), and offers GitHub wherever the copy has the app, refusing it in
+work another bot asked for as it runs ("Commands can't sign in to GitHub here."). A room's leader now sends the
+warm-up's whole start. And `botAgent.js sharingStart` compared only tool names with the warm-up's, so such a room
+reply was recorded as sending the start while it didn't: it now compares each tool as the model is shown it, its name,
+description and input schema (`toolPrints`, a digest of each, which `botTurns.js` makes once from each route's
+warm-up). Proved by `sharedStartAcrossHomes.integration.test.js` (two homes' rooms begin with the warm-up's whole
+start: seen failing first at character 145,853, in `run_command`), `commandInternetWords.test.js` (`run_command`'s words
+and input the same in a person's turn and in work another bot asked for, with and without the GitHub App: seen failing
+first with the app) and `replyStartKeys.test.js` (a room leader's reply recorded as sending the start; one whose tool
+has the warm-up's name and other words routed with the shared start but not recorded so: seen failing first).
 
 ## D-275 — A bot carries 80K of history before summarising, 40K word for word (the owner, 7 Dec 2026)
 
@@ -10740,6 +10932,18 @@ next reply reading only them and the summary; at most 64 turns kept; a reply sum
 summariser reading the steps without the note: each seen failing first on JSKIT's sizes or the note),
 `compaction.test.js` (a transcript replayed as stored; a reply reading at most 120,000, seen failing first on JSKIT's
 600,000; two chats' summaries under one `mercbot-chat-summary-` key, seen failing first) and `builderGuide.test.js`.
+
+*Amended 2026-12-07 (Staging on 792ac183): the miss after a summary, measured.* Home A's browser request in
+Longhand's one-to-one chat, 3 minutes after the chat's summary, had 42,240 of 84,495 tokens cached: the shared start
+and the bot's notes, then 42,255 tokens sent in full, the summary and the kept turns (within 40,000). That is the one
+miss a summary costs, by design: the summary sits after Mercbot's notes and before the kept turns (`generateReply`),
+so the request after it differs from the summary on, and every later turn begins with the last one's request and
+output again until the chat next passes 80,000, about 40,000 tokens of new chat later. At Together's prices it is
+about $0.012 once (42,255 tokens at $0.30 a million instead of $0.006), against a cold return's 80,000 tokens or more
+without it. `summaryReplay.integration.test.js` proves it through the routes: a chat past 80,000, one summary, the
+next request the same as the last one through the notes and first differing at the summary, the turn after beginning
+with that request and its output byte for byte, one summary and none queued (seen failing first with the summary
+placed after the kept turns, where every turn would miss from it).
 
 ## D-276 — A home's tone: five levels, the owners', one line at the end of each chat reply's request (2026-12-07)
 
@@ -10916,6 +11120,17 @@ statement), each seen failing first (`.git/genesis/passes/apps-tour/logs/toursta
   each card; Enter on it presses its main button; a polite live region says each card. Reduced motion stops the
   spotlight's move and the card's fade (only transform and opacity move). On a phone it opens the sidebar for the cards
   that point into it and closes it after.
+- *Amended 2026-12-07 (a dialog over the page):* **the tour waits under any other modal dialog.** While a dialog holds the
+  page (an open, showing `aria-modal="true"` element, Vuetify's or a copy's own, active), the tour never starts, shows
+  no card, moves to no step, takes no focus and no key; its waits' clocks stop. When the last one closes it starts, or
+  resumes at the same card, which takes the focus back. Not counted: the tour's own card (`data-tour-overlay`), any
+  surface marked `data-tour-surface`, and a dialog holding the control the current card points at (so an app's window
+  never pauses the steps shown in it; Calendar's own layer isn't modal). Followed by a MutationObserver, taken together
+  once per task, no polling (`tourModals.js`). Seen is still only on finish, skip or Not now, so it shows once. Why: an
+  unfunded home's first top-up dialog in a copy built on Mercbot opened with the what's-new tour fighting its focus
+  trap; Settings, Add bots and a consent dialog have the same risk. Proved by `appsTourModals.vitest.js`,
+  `appsTour.vitest.js` and `appsTourShown.vitest.js` ("under another dialog") and two tests of `apps-tour.spec.ts` at
+  390 and 1280 px (red with the rule off: `tour-modal-e2e-red2.log`).
 - **Anchors** are `data-tour` names on the shell's parts (`apps`, `app-<slug>`, `botapp-center`, `app-bar`,
   `app-bar-<slug>`, `app-frame-<slug>`, `composer`) and the app's `app-ask-bot`.
 - **Tests never meet it unasked**: the browser fixtures mark every prepared person's tour seen
@@ -10961,3 +11176,96 @@ quiz with a 120-character answer at 390 and 1280px: each choice's words whole in
 lines on the phone and two on the computer, its letter's middle on the first line's, nothing sideways), red on the old
 code (`wrap-e2e-red.log`: one line, cut) and green after (`wrap-e2e-green.log`). `appParts.vitest.js` and
 `appLife.vitest.js` no longer hold the old clamp and ellipsis.
+
+## D-280 — A chat's computer says how its start is going: its real phases, cold, late, failed (the owner, 2026-12-07)
+
+The owner, on mercbot.ai: "This screen is VERY static, it looks broken. And it's taking a while — we need a specific
+message if it's a cold start so that people know that it will take longer." The live view showed three dots and
+"Starting the desktop…" on a black panel however the start was going, and the same words when it didn't yet know the
+computer's state at all.
+- **The phases are the start's own steps**, reported by the server that runs them (`computerManager.js`, phase marks):
+  `waking` (room on the server, its display, the saved browser put back), `sandbox` (its gVisor desktop sandbox),
+  `desktop` (the dock, the desktop, the screen server and Chrome until it answers), `tools` (the toolbox loaded,
+  Stagehand and Puppeteer connected, its tabs back). A second try on a fresh desktop (wakeLimits.js) reports them again.
+  Each is written to the start's row and told as a notice, so every server's pages show it; nothing on the page pretends.
+- **A start is a row of `computer_starts`** (migration `20270121120000`): its server, `cold`, the phase it's in and each
+  phase's moment, `started_at`, and once it ends `ended_at`, `outcome` (started, failed, retried, abandoned),
+  `duration_ms`, `error`, and `retry_claimed_at`. At most one start of a computer is under way (a unique index on the
+  running rows): that row is the start's claim across servers (D-15). A second start meanwhile is refused (409
+  `computer_starting`) unless the running one's server is gone, it has run past any start's limit, or a Retry took it,
+  which end it (abandoned, or retried); a server starting again ends its own (abandoned).
+- **The time since the start began** is the server's: the live view is given `startedAt` and the server's `now`, and
+  counts on from there a second at a time, so a reload or another server shows the same.
+- **Cold** is decided by the server itself: a start before that server has loaded the computers' toolbox (its first
+  start since it started: after a deploy, a restart or on a new server) is cold; every other start from asleep is warm.
+  An awake computer isn't started at all: its screen just connects.
+- **The expected time is measured**: the median of the last 20 starts of its kind that started, on any server, rounded
+  up to the minute ("Starting this chat's computer from cold — this usually takes about N minutes."). With fewer than 5
+  measured there's no number ("… — this can take a few minutes."), and the stated bounds (2 minutes cold, 1 warm) say
+  when it's late. A warm start shows its phases and time, and says nothing of cold.
+- **Late:** past the expected time it says "This is taking longer than usual.", keeps its phase, and offers **Retry**
+  and **Report a problem**. Retry (`POST …/computer/retry` with the start's id) is taken once across servers (a
+  compare-and-set on the row: later ones are refused, 409 `computer_start_retried`); the server running the computer
+  stops the start under way at once (what it opened put away, its row ended retried, no error shown) and starts it again
+  on a fresh entry. **A failed start** shows its own words with Retry and Report a problem, never endless progress.
+- **Report a problem** uses a copy's own report path when it has one (`extensions.reportProblem`, given the chat, the
+  step, the time since it began and the error; Mercbot Online's Send feedback fits); Mercbot's own, a person's own copy
+  with no one else to report to, opens the help on a computer that won't start.
+- **One moving part:** Material 3's indeterminate linear indicator, its bar moved by `transform` alone, there only while
+  the screen isn't showing, paused while the tab is hidden and still with reduced motion; nothing else moves, and the
+  time's ticker runs only while a start is under way and the tab is shown (tests/e2e/idle-cpu.spec.ts).
+- **Slow to connect while Awake** (the owner, Production, 7 Dec: the viewer sat on "Starting the desktop…" with Take
+  over unavailable while Chat details said Awake, then connected by itself). The live view knew the computer's state only
+  from its stream, and threw away its wake's answer, which said "awake"; until the stream spoke it showed an unknown
+  state as "Starting the desktop…". Production's logs (Mercbot Online) show why the stream was silent: JSKIT's
+  connection tickets live in one process's memory, so a ticket given by one web server was refused by the other (401
+  `auth.ticket.invalid`), and JSKIT's reconnect waits 1 s, then 2, 4, 8… up to 30 s, until both requests land on the
+  same server. That fix is JSKIT's (reported; its release is taken, no local patch). Here: the view takes its wake's
+  (and a Retry's) answer at once while its stream hasn't spoken, so an awake computer's screen connects without the
+  stream (its screen tickets are kept in PostgreSQL, D-13); a stream that hasn't answered is opened again at once with
+  a fresh ticket, up to 6 times, saying "Couldn't connect to this chat's computer — trying again (attempt N of 6)", then
+  "Couldn't connect to this chat's computer." with Retry; and a state nothing has said yet is "Connecting to this chat's
+  computer…", never "Starting".
+- Tests: `tests/server/computerStarts.integration.test.js` (the record, the expectation from seeded rows and its
+  fallback, one start across servers, Retry taken once), `tests/server/computerStartRetry.test.js` and
+  `tests/server/computerStartPhasesChrome.test.js` (the phases in order from a real start, cold then warm),
+  `tests/client/computerStart.vitest.js` (each phase's words, the time on a moved clock, cold, late, failed, the stream
+  refused, the wake's answer), and `tests/e2e/computer-start.spec.ts` at 1280 and 390 px.
+
+## D-281 — Refused work may ask one person to do something: a card for them in the chat (the owner, 2026-12-07)
+
+Production, chat 17: every browser step of the bot Chorus was refused with "Agree to how Mercbot uses AI first." (a
+copy's refusal, Mercbot Online's consent). The step's tool told the bot only "That didn't work: Agree to how Mercbot uses
+AI first.", the chat showed nothing else, and the person's page never heard of it (its `workRefusals` count only rises
+on a refused request of its own), so nobody saw where to agree and the bot guessed. The owner: "this is meant to be
+impossible to happen, but if it did, Mercbot should be able to make the dialog pop up."
+- **The seam is neutral:** `refuseWork(message, { code, notice, ask })` (`@local/account/meter`) may carry
+  `ask: { userId, title, body, actionLabel, code }`, each a non-empty string (else a TypeError): what one person has to do
+  before the work can run. It rides in the 402's `params`, so a refusal forwarded from the server running a computer
+  keeps it, and `refusalOf` answers it (`{ message, notice, ask }`; without one, `{ message, notice }` as before). Any
+  kind of refusal may use it; Mercbot itself refuses nothing this way.
+- **One card for that person**, in the chat where a bot's turn met the refusal: a `choice` card of purpose `ask`
+  (`askCards.js`), its question the title, its subline the body, its one option the action label, `ask.code`, and
+  `for` the person named, so only they can answer it (R4: anyone else 403 `bots_waiting_for_other`). A browser step
+  (open_web_page, browser_tabs, use_web_page) refused with an ask puts it under the reply, once a turn however often it's
+  met; a reply whose own model call is refused with an ask posts it at once, in place of the paused line.
+- **The bot is told exactly**, in fixed words, as the step's result: "Refused: <Name> has to <title> first. A card for
+  <Name> to do that is in this chat now, and it's the only place to do it: say so, name no other place, and stop here.
+  Once <Name> has done it, you'll be asked to try again." A refusal without an ask keeps today's words. In its history an
+  open ask card reads as waiting for that person, and an answered one as "(<Name> did it on the card: <title>. Try again
+  what was refused.)".
+- **The action is the page's:** pressing it calls `extensions.answerAsk({ code })` (extensions.js; Mercbot's own does
+  nothing, and a copy's extensions without one answer the card at once); once it resolves the card is answered as any
+  card is (`…/choices/:id`), reads "Done", and the bot speaks again, as after any card (the existing retry pattern of
+  answered cards: no new message from the person). If the hook throws the card stays open: "That didn't go through. Try
+  again." Everyone else sees the card with "Only <Name> can do this." and no button.
+- **The person's pages hear it:** the turn tells that person alone (bot-events `refused` { chatId }), and a page that
+  knows the chat counts it into `workRefusals`, as a refused request of its own, so a copy's dialog that follows the
+  count (Online's) opens too.
+- **Stagehand keeps the refusal whole:** a step whose model call the meter refused fails with that refusal, ask included
+  (tests/server/browserStepsMeteredChrome.test.js), so nothing in the computer had to change.
+- Tests: `tests/server/askCards.integration.test.js`, `tests/server/meter.test.js`, `tests/server/webToolChecks.test.js`,
+  `tests/server/browserStepsMeteredChrome.test.js`, `tests/client/askCard.vitest.js`,
+  `tests/client/chatEventsStream.vitest.js`, and `tests/e2e/ask-card.spec.ts` at 390 and 1280 px, where the stand-in
+  computer refuses a step that "needs my agreement" once (standInDesktops.js) and the stand-in model takes a step it's
+  asked for and says what came of it (standInModel.mjs; tests/server/standInDesktops.test.js, standInWebStep.test.js).

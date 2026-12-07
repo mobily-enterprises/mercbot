@@ -204,6 +204,8 @@ const eyes = computed(() => EYE_X.map((x) => {
     clipId: `${uid}-eye-${x}`
   };
 }));
+// The clip of both irises, to both whites: every kind of eye has a white to clip to, or neither eye has.
+const irisClip = computed(() => (eyes.value.every((eye) => eye.clip) ? `${uid}-irises` : null));
 const hat = computed(() => {
   const [x, y, tilt] = shape.value.hat || [50, 16, 0];
   return `translate(${x} ${y}) rotate(${tilt})`;
@@ -233,20 +235,79 @@ Parts.props = { parts: { type: Array, required: true }, body: Boolean, own: Bool
 
 // Idle glances (D-44, 2026-12-06): the gaze holds still between glances with nothing running, so the page draws no
 // frames then (a running animation, even one only the compositor moves, has the browser draw every frame, still parts
-// and all); each glance is one transition of the irises, timed as the glances always were. An idle face looks around on
-// its own rhythm, 11 to 17 seconds, out of step from bot to bot: a glance left, back, right, up to one side, back, down
-// and back, each taking 4% of the rhythm. The Builder ponders every 8 seconds: gaze up to one side, turning slowly
-// (12% of the rhythm) to the other and back. None with `still` or reduced motion, and none while the tab is hidden.
+// and all). An idle face looks around on its own rhythm, 11 to 17 seconds, out of step from bot to bot: a glance left,
+// back, right, up to one side, back, down and back, each taking 4% of the rhythm. The Builder ponders every 8 seconds:
+// gaze up to one side, turning slowly (12% of the rhythm) to the other and back. None with `still` or reduced motion,
+// and none while the tab is hidden.
+//
+// Each glance is one animation the face starts on its irises' layer (Web Animations, transform only, 2026-12-07), held
+// where it ends: no class, attribute or style changes, so the face isn't drawn again (a transition on each iris had the
+// whole face drawn again for every glance), and both eyes' irises are one layer. What remains is Chrome's own: it works
+// a new animation out on the main thread frame by frame until the compositor reports it started (three to six frames),
+// and once more as it ends.
 const rhythm = computed(() => {
   const key = String(props.bot.id ?? props.bot.name ?? "");
   const hash = [...key].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7);
   return thinker.value ? { glances: PONDER, length: 8000, from: 0 } : { glances: LOOK_AROUND, length: (11 + (hash % 7)) * 1000, from: (hash % 13) * 1000 };
 });
-const gaze = ref(null);
 const glancing = computed(() => mood.value === "idle" && !props.still);
-const gazeStyle = computed(() => (glancing.value && gaze.value
-  ? { transform: `translate(${gaze.value.x}%, ${gaze.value.y}%)`, transition: gaze.value.takes ? `transform ${gaze.value.takes}ms ease-in-out` : "none" }
-  : undefined));
+// The irises' layer as the page draws it, and per layer the animations the face started on it that may still hold it.
+const pupils = new Set();
+const started = new Map();
+// Where the face's glances hold the irises, `to`, and where the last glance set out from; none while it doesn't glance.
+let held = null;
+const translate = ({ x, y }) => `translate(${x}%, ${y}%)`;
+
+/** Where the irises are now: part way along a glance still moving, else where the last one went. */
+function gazeNow() {
+  const [pupil] = pupils;
+  const moving = started.get(pupil)?.at(-1);
+  if (!held || moving?.playState !== "running") return held?.to;
+  const { progress } = moving.effect.getComputedTiming();
+  const along = (axis) => Math.round((held.from[axis] + (held.to[axis] - held.from[axis]) * progress) * 1000) / 1000;
+  return { x: along("x"), y: along("y") };
+}
+/**
+ * Starts an animation on the irises' layer. One that takes no time is over at once; `alone`, it is all that holds them,
+ * so nothing it replaces is left for a later frame. Otherwise the browser drops what a glance replaces as it ends.
+ */
+function play(pupil, keyframes, timing, alone = false) {
+  const before = (started.get(pupil) || []).filter((animation) => animation.replaceState !== "removed");
+  const animation = pupil.animate(keyframes, timing);
+  if (!timing.duration) animation.finish();
+  if (alone) for (const earlier of before) earlier.cancel();
+  started.set(pupil, alone ? [animation] : [...before, animation]);
+}
+/**
+ * The irises glide from where they are (where the stylesheet holds an idle face's, if the face held none) to `to` in `ms`
+ * (at once for 0) and hold there.
+ */
+function look(to, ms) {
+  const from = (ms && (gazeNow() || rhythm.value.glances.at(-1))) || to;
+  held = { from, to };
+  for (const pupil of [...pupils]) {
+    if (pupil.isConnected === false) {
+      pupils.delete(pupil);
+      started.delete(pupil);
+    } else {
+      play(pupil, [{ transform: translate(from) }, { transform: translate(to) }], { duration: ms, easing: "ease-in-out", fill: "forwards" }, !ms);
+    }
+  }
+}
+/** The face no longer glances: its irises glide from where they are to its state's own gaze (the stylesheet's), in 0.35 s. */
+function letGo() {
+  if (!held) return;
+  const from = gazeNow();
+  held = null;
+  for (const pupil of pupils) play(pupil, [{ transform: translate(from), offset: 0 }], { duration: 350, easing: "ease" }, true);
+}
+/** The irises' layer, each time the page draws it: a new one takes the gaze the face holds, at once. */
+function adoptPupil(pupil) {
+  if (!pupil || pupils.has(pupil)) return;
+  pupils.add(pupil);
+  if (held) play(pupil, [{ transform: translate(held.to) }, { transform: translate(held.to) }], { duration: 0, fill: "forwards" }, true);
+}
+
 let glanceTimer = null;
 let startedAt = 0;
 function stopGlances() {
@@ -270,15 +331,20 @@ function glance() {
   if (!glancing.value || resting.value || pageMatchesMedia("(prefers-reduced-motion: reduce)") || document.visibilityState === "hidden") return;
   const { wait, next } = gazeAt(Date.now() - startedAt);
   glanceTimer = setTimeout(() => {
-    gaze.value = { x: next.x, y: next.y, takes: next.takes * rhythm.value.length };
+    look(next, next.takes * rhythm.value.length);
     glance();
   }, wait);
 }
-/** The gaze where the rhythm has it now, at once, and the glances on from there. */
+/** The gaze where the rhythm has it now, at once, and the glances on from there; a face that doesn't glance lets go. */
 function resumeGlances() {
-  if (typeof document === "undefined" || resting.value) return;
-  const { last } = gazeAt(Date.now() - startedAt);
-  gaze.value = { x: last.x, y: last.y, takes: 0 };
+  if (typeof document === "undefined") return;
+  if (!glancing.value) {
+    stopGlances();
+    letGo();
+    return;
+  }
+  if (resting.value) return;
+  look(gazeAt(Date.now() - startedAt).last, 0);
   glance();
 }
 watch([glancing, rhythm], () => {
@@ -302,7 +368,7 @@ function restIn(ms) {
     resting.value = true;
     stopGlances();
     const home = rhythm.value.glances.at(-1);
-    gaze.value = { x: home.x, y: home.y, takes: home.takes * rhythm.value.length };
+    if (glancing.value) look(home, home.takes * rhythm.value.length);
   }, ms);
 }
 /** An input in the tab: the rest is a minute off again, and a resting face glides to where its rhythm is and glances on. */
@@ -311,8 +377,9 @@ function onInput() {
   if (!resting.value) return;
   resting.value = false;
   restIn(REST_MS);
+  if (!glancing.value) return;
   const { last } = gazeAt(Date.now() - startedAt);
-  gaze.value = { x: last.x, y: last.y, takes: last.takes * rhythm.value.length };
+  look(last, last.takes * rhythm.value.length);
   glance();
 }
 
@@ -369,24 +436,30 @@ onBeforeUnmount(() => {
         <template v-else>
           <span class="mb-face__layer mb-face__body">
             <svg class="mb-face__layer" :viewBox="frame.view"><Parts :parts="shape.parts" body /></svg>
-            <span v-for="eye in eyes" :key="eye.x" class="mb-face__layer mb-face__eye">
+            <!-- Both eyes in one layer: their whites, both irises as one layer clipped to the whites, what lies over them. No
+                 eye's lids or lashes reach the other eye, so the eyes look as they did each in its own layer. -->
+            <span class="mb-face__layer mb-face__eye">
               <svg class="mb-face__layer" :viewBox="frame.view">
-                <clipPath v-if="eye.clip" :id="eye.clipId" clipPathUnits="objectBoundingBox">
-                  <component :is="eye.clip.tag" v-bind="eye.clip.attrs" :transform="`scale(0.01) ${eyeShift}`" />
+                <clipPath v-if="irisClip" :id="irisClip" clipPathUnits="objectBoundingBox">
+                  <component :is="eye.clip.tag" v-for="eye in eyes" :key="eye.x" v-bind="eye.clip.attrs" :transform="`scale(0.01) ${eyeShift}`" />
                 </clipPath>
-                <g :transform="eyeShift"><Parts :parts="eye.under" /></g>
+                <g :transform="eyeShift"><Parts :parts="eyes.flatMap((eye) => eye.under)" /></g>
               </svg>
-              <span class="mb-face__layer" :style="eye.clip ? { clipPath: `url(#${eye.clipId})` } : undefined">
-                <span class="mb-face__layer mb-face__pupil" :style="gazeStyle">
-                  <template v-for="(run, index) in eye.runs" :key="index">
-                    <span v-if="run.shine" class="mb-face__layer mb-face__shine" :style="{ transformOrigin: run.origin }">
-                      <svg class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="[run.shine]" /></g></svg>
-                    </span>
-                    <svg v-else class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="run.parts" /></g></svg>
+              <span class="mb-face__layer" :style="irisClip ? { clipPath: `url(#${irisClip})` } : undefined">
+                <span :ref="adoptPupil" class="mb-face__layer mb-face__pupil">
+                  <template v-for="eye in eyes" :key="eye.x">
+                    <template v-for="(run, index) in eye.runs" :key="index">
+                      <span v-if="run.shine" class="mb-face__layer mb-face__shine" :style="{ transformOrigin: run.origin }">
+                        <svg class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="[run.shine]" /></g></svg>
+                      </span>
+                      <svg v-else class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="run.parts" /></g></svg>
+                    </template>
                   </template>
                 </span>
               </span>
-              <svg v-if="eye.over.length" class="mb-face__layer" :viewBox="frame.view"><g :transform="eyeShift"><Parts :parts="eye.over" /></g></svg>
+              <svg v-if="eyes.some((eye) => eye.over.length)" class="mb-face__layer" :viewBox="frame.view">
+                <g :transform="eyeShift"><Parts :parts="eyes.flatMap((eye) => eye.over)" /></g>
+              </svg>
             </span>
             <span class="mb-face__layer mb-face__happy">
               <svg class="mb-face__layer" :viewBox="frame.view">
@@ -461,8 +534,8 @@ svg.mb-face__layer {
 }
 
 /* Idle: now and then a glance left, right, up or down, with pauses in between; the Builder ponders, gaze up to one side,
-   turning slowly to the other. Each glance is a transition the face starts (`gazeStyle`); the Builder's gaze rests up to
-   one side. */
+   turning slowly to the other. Each glance is an animation the face starts on its irises (`look`); the Builder's gaze
+   rests up to one side. */
 .mb-face--builder.mb-face--idle .mb-face__pupil {
   transform: translate(-3%, -3%);
 }

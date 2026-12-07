@@ -7,6 +7,7 @@ import { enterLandscapeFullScreen, isPhone, leaveLandscapeFullScreen, pageMediaQ
 import { refusedWork, saidByServer } from "./accountApi.js";
 import { chatsApi } from "./chatsApi.js";
 import { afterStateChange, computerApi, useComputerStream } from "./computerApi.js";
+import { cornerAfterKey, cornerAt } from "./livePeek.js";
 
 // Live view of a chat's computer, its whole desktop (D-13, D14, D16, D-197): the computer belongs to the chat, and
 // anyone who can open the chat can watch it, take it over and hand it back. Taking over and handing back are the
@@ -23,9 +24,38 @@ const props = defineProps({
   handover: { type: Boolean, default: false },
   teach: { type: Boolean, default: false },
   // Shrunk to a small live picture beside the chats (D-185): the same view, so the screen stays connected.
-  minimised: { type: Boolean, default: false }
+  minimised: { type: Boolean, default: false },
+  // Which corner of the chats the small picture sits in (livePeek.js PEEK_CORNERS).
+  corner: { type: String, default: "top-right" }
 });
-const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore"]);
+const emit = defineEmits(["close", "done", "taught", "take-over", "hand-back", "failure", "minimise", "restore", "move"]);
+
+// The small picture moves to another corner (D-185, amended 2026-12-07): dragged by its bar, to the corner nearest
+// where it's let go, or by its bar's arrow keys. While it's dragged it follows the pointer, moved by transform alone.
+const dragged = ref(null);
+function dragStart(event) {
+  if (!props.minimised || event.button !== 0) return;
+  event.currentTarget.setPointerCapture(event.pointerId);
+  dragged.value = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+}
+function dragMove(event) {
+  if (!dragged.value) return;
+  dragged.value = { ...dragged.value, dx: event.clientX - dragged.value.x, dy: event.clientY - dragged.value.y };
+}
+function dragEnd(event) {
+  const drag = dragged.value;
+  dragged.value = null;
+  if (!drag || Math.hypot(drag.dx, drag.dy) < 8) return;
+  const frame = root.value?.$el?.offsetParent?.getBoundingClientRect();
+  if (frame) emit("move", cornerAt(event.clientX - frame.left, event.clientY - frame.top, frame.width, frame.height));
+}
+function moveByKey(event) {
+  const corner = cornerAfterKey(props.corner, event.key);
+  if (!corner) return;
+  event.preventDefault();
+  if (corner !== props.corner) emit("move", corner);
+}
+const dragStyle = computed(() => (dragged.value ? { transform: `translate(${dragged.value.dx}px, ${dragged.value.dy}px)` } : {}));
 
 const active = ref(true);
 const root = ref(null);
@@ -45,16 +75,31 @@ function enterFullScreen() {
   if (phone.value && !props.minimised) enterLandscapeFullScreen(root.value.$el);
 }
 watch(() => props.minimised, (minimised) => (minimised ? leaveLandscapeFullScreen() : enterFullScreen()));
-const { state, error } = useComputerStream(computed(() => props.chatId), active);
+const { state, error, start, heard, link, learned, reconnect } = useComputerStream(computed(() => props.chatId), active);
 
 // Why this view's wake failed: the computer went from waking back to asleep with its reason, or the wake itself was
-// refused. The screen shows it with Try again instead of "Starting the desktop…", and nothing wakes it again by itself.
+// refused. The screen shows it with Retry instead of the start's progress, and nothing wakes it again by itself. The
+// wake's answer is the computer's status: taken at once, so a computer already awake connects its screen without waiting
+// for its stream's first word (D-280: a stream refused, its ticket given by another server, said nothing for a while).
 const problem = ref("");
 function wake() {
   problem.value = "";
-  computerApi.wake(props.chatId).catch((failure) => {
+  computerApi.wake(props.chatId).then(learned, (failure) => {
     // A wake the copy refused is counted (accountApi.js refusedWork).
     if (!refusedWork(failure)) problem.value = saidByServer(failure, "Try again in a moment.");
+  });
+}
+// Retry (D-280): the start under way or failed is taken once across servers and started again; a failure with no start
+// of its own (its wake was refused) is woken again. A Retry another page took first is that one's.
+function retry() {
+  const id = start.value?.id;
+  if (!id) {
+    wake();
+    return;
+  }
+  problem.value = "";
+  computerApi.retry(props.chatId, id).then(learned, (failure) => {
+    if (failure?.code !== "computer_start_retried" && !refusedWork(failure)) problem.value = saidByServer(failure, "Try again in a moment.");
   });
 }
 
@@ -158,16 +203,27 @@ onBeforeUnmount(() => {
     with-background
     ref="root"
     class="mb-live"
-    :class="{ 'mb-live--mini': minimised, 'mb-live--phone': phone && !minimised }"
+    :class="{ 'mb-live--mini': minimised, [`mb-live--${corner}`]: minimised, 'mb-live--phone': phone && !minimised }"
+    :style="minimised ? dragStyle : {}"
     :role="minimised ? 'region' : 'dialog'"
     aria-label="This chat's computer"
   >
     <!-- Minimised: a small card with the live screen, what the person is doing with it, Restore and Close. -->
     <div v-if="minimised" class="mb-live__mini-bar">
-      <span class="mb-live__mini-text">
+      <button
+        type="button"
+        class="mb-live__mini-text"
+        aria-label="Move the small view: drag it, or use the arrow keys"
+        title="Drag to another corner"
+        @pointerdown="dragStart"
+        @pointermove="dragMove"
+        @pointerup="dragEnd"
+        @pointercancel="dragged = null"
+        @keydown="moveByKey"
+      >
         <span class="mb-live__name">This chat's computer</span>
         <span class="mb-live__whose">{{ inControl ? "You have control" : "Watching" }}</span>
-      </span>
+      </button>
       <button type="button" class="mb-live__icon" aria-label="Restore the live view" title="Restore" @click="emit('restore')">
         <v-icon icon="$openInFull" size="18" />
       </button>
@@ -233,8 +289,13 @@ onBeforeUnmount(() => {
         :chat-id="chatId"
         :awake="state === 'awake'"
         :problem="problem"
+        :start="start"
+        :heard="heard"
+        :link="link"
         :control="inControl && !minimised"
-        @retry="wake"
+        :small="minimised"
+        @retry="retry"
+        @reconnect="reconnect"
         @zoom="zoom = $event"
         @connected="connected = true"
         @disconnected="connected = false"
@@ -495,8 +556,39 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   line-height: 1.2;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+}
+
+.mb-live__mini-text:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+/* Its corners (D-185, amended 2026-12-07): the chats' own, between the sidebar (--mb-live-left) and what's beside them
+   (--mb-live-right); at the foot, above the composer (--mb-composer-clearance, composerClearance.js), never over it. */
+.mb-live--top-left {
+  right: auto;
+  left: var(--mb-live-left, 16px);
+}
+
+.mb-live--bottom-right,
+.mb-live--bottom-left {
+  top: auto;
+  bottom: calc(var(--mb-composer-clearance, 96px) + 12px);
+}
+
+.mb-live--bottom-left {
+  right: auto;
+  left: var(--mb-live-left, 16px);
 }
 
 .mb-live__mini-text > span {

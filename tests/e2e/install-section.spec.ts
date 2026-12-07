@@ -108,6 +108,30 @@ test.describe("on an Android phone", () => {
     await expect(installButton(page)).toBeVisible();
   });
 
+  // Until the home's people and bots answer, the shell can't tell which chat opens first, and the chat panel waits in
+  // its shape (MercbotShell.vue): the invitation is already the short bar that chat opens under, the same one after it
+  // opens, so nothing on the page jumps. The home's bots are held back until the bar has been read.
+  test("while the shell waits to open the first chat, the invitation is already the short bar the chat opens under", async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route((url) => url.pathname === "/api/w/you/bots", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await openShell(page);
+    await offerInstall(page);
+    await expect(installButton(page)).toHaveText("Install");
+    await expect(shell.chat(page).getByLabel("Loading your chats")).toBeVisible();
+    await invitation(page).evaluate((bar) => {
+      (window as unknown as { invitationBar: Element }).invitationBar = bar;
+    });
+    answer();
+    await expect(shell.chat(page).getByRole("textbox", { name: /^Message / })).toBeVisible();
+    expect(await invitation(page).evaluate((bar) => bar === (window as unknown as { invitationBar: Element }).invitationBar), "the same bar").toBe(true);
+  });
+
   test("Install Mercbot opens the browser's own sheet where it offers one, and once installed the invitation goes", async ({ page }) => {
     await openShell(page);
     await offerInstall(page);

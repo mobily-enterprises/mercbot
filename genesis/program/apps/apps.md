@@ -36,6 +36,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `packages/apps/src/shared/botBrief.js`
 - `packages/apps/src/server/appBuilder.js`
 - `packages/apps/src/server/tableResources.js`
+- `packages/apps/src/server/appsNews.js`
+- `migrations/20270122130000_home_app_pins.cjs`
 - `src/components/apps/AppRenameDialog.vue`
 
 ## Public contract
@@ -68,8 +70,16 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   with `keep`: a message already begun there stays, `startDraft`). When the apps or the tables can't be read, App Center says so ("The
   apps couldn't load.", "The tables couldn't load.") with Try again, never an empty home; an action there that fails
   reads the server's refusal or App Center's own sentence (`errorText`, screens.md).
-- One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122); each
-  person pins up to 8 apps. A home nobody has opened has no main bot until its Builder is first read (D-169), which
+- One Builder bot per home (`app_settings.builder_bot_id`), else its main bot, the home's first (`apps.builder`, D-122).
+- The home's pins (D-35, amended 2026-12-07): one ordered list a home, the same for everyone in it (`home_app_pins`,
+  `homeAppPinResource`; `app_pins`, each person's before, kept and no longer read), up to 8 live apps, pins of removed
+  apps kept after them (D-149). `PUT …/apps/pins` is for those who may install apps (`canManage`); a member's is refused
+  (403 `apps_pins_forbidden`). `GET …/apps` answers the pins and `canManage` to everyone.
+- The home's news that its apps changed (`appsNews.js` `tellAppsChanged`, in each change's transaction): a notice on
+  `home-apps` keyed by the home, `{ type: "apps", slug, liveVersionId }` (nulls for the pins), sent by createApp,
+  publish, every new live version (addVersion, addVersions: restore, a template's update, a field taken out), rename, a
+  new picture, remove and bring back, a view retired or brought back, and setPins. The bots' `bot-events` stream
+  passes it to every page in the home as an `apps` event (D-15). A home nobody has opened has no main bot until its Builder is first read (D-169), which
   makes it: the Team list reads the Builder before the bots, so a home's first Team list has it, as the Builder.
   The home's owners and admins choose it in Settings → Main bot and Builder (`MercbotSettingsMainBot.vue`, D-119),
   which loads in its shape and says a failed read of the home's bots with Try again, never "None";
@@ -141,7 +151,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   it out (`retired: false`), and so do the scripts' claims and rules (`appLive`, scripts.md) and `findPublic`. The
   Removed list (`GET …/apps/retired`: `{ views, apps, canManage }`) and `POST …/apps/retired/:slug/bring-back` bring it
   back: its name, or the next free one (`views.js` `freeName`), its jobs from then on (`scripts.js` `jobsRestarter`),
-  the chats its removal archived (`bringBackAppChats`), audited (`broughtBackApp`). A person's pins of a removed app are
+  the chats its removal archived (`bringBackAppChats`), audited (`broughtBackApp`). The home's pins of a removed app are
   kept (`setPins`) and listed again once it's back. `GET …/apps/:slug` answers `canManage`, which shows Remove app at the
   end of its details; a tile's menu has it too, both after a confirmation (`appRemoval.js` `removeQuestion`).
 
@@ -159,6 +169,9 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `tests/server/appsIcons.integration.test.js`
 - `tests/client/appIconChoices.vitest.js`
 - `tests/server/appsRemovedApps.integration.test.js`
+- `tests/server/homeAppPins.integration.test.js`
+- `tests/server/ownerOnlyRoutes.test.js`
+- `tests/server/eventStreams.test.js`
 - `tests/server/appsMemberRoutes.test.js`
 - `tests/client/appRemoval.vitest.js`
 - `tests/server/appGuide.test.js`

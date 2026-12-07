@@ -32,6 +32,7 @@ function appsRoutes() {
     homePeople: did("homePeople", [{ id: "2" }]),
     installTemplate: did("installTemplate", { installed: true })
   };
+  appsRuntime.apps.setPins = did("setPins", ["a1"]);
   const call = handlersOf((http) => registerAppsRoutes(http, { appsRuntime, notices: {}, streams: new Set() }));
   return { call, done };
 }
@@ -41,6 +42,9 @@ const APPS_REFUSALS = [
     "Only the home's owners and admins can choose who sees a table.", "chooseAccess"],
   ["POST /api/w/:workspaceSlug/apps-templates/:key/install", { key: "study" }, {}, "apps_template_install_forbidden",
     "Only the home's owners and admins can install a template; or ask the Builder.", "installTemplate"],
+  // The home's pins are one list for everyone in it (D-35, 2026-12-07), which those who may install apps change.
+  ["PUT /api/w/:workspaceSlug/apps/pins", {}, { appIds: ["a1"] }, "apps_pins_forbidden",
+    "Only the home's owners and admins can pin apps to the sidebar.", "setPins"],
   ["PUT /api/w/:workspaceSlug/apps-theme", {}, { theme: "calm" }, "apps_style_manage_forbidden",
     "Only the home's owners and admins can change how apps look.", "setHomeTheme"],
   ["PUT /api/w/:workspaceSlug/apps/:slug/theme", { slug: "notes" }, { theme: "calm" }, "apps_style_manage_forbidden",

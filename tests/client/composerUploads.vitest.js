@@ -84,3 +84,47 @@ describe("a file attached in a chat", () => {
     expect([sending[0].aborted, attachments.value, failures]).toEqual([true, [], []]);
   });
 });
+
+// An image attached shows a thumbnail of itself at once (the owner, 7 Dec: "WoDC7 Freo poster - for sharing.jpg" showed
+// a file icon), made from the file on the person's own device before it's up: an object URL, let go when its card goes
+// or the message box is emptied. URL's object addresses are stand-ins that note what's made and let go.
+function objectUrls() {
+  const made = [];
+  const revoked = [];
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: (file) => {
+      made.push(file.name);
+      return `blob:mercbot/${made.length}`;
+    },
+    revokeObjectURL: (address) => revoked.push(address)
+  }));
+  return { made, revoked };
+}
+
+describe("an image attached in a chat", () => {
+  it("shows a thumbnail made from the file itself the moment it's chosen, and a file that isn't an image has none", async () => {
+    const urls = objectUrls();
+    const { addFileList, attachments } = composer();
+    const done = addFileList([new File(["x"], "WoDC7 Freo poster - for sharing.jpg", { type: "image/jpeg" }), new File(["y"], "notes.zip", { type: "application/zip" })]);
+    expect(attachments.value.map(({ name, thumb }) => [name, thumb])).toEqual([["WoDC7 Freo poster - for sharing.jpg", "blob:mercbot/1"], ["notes.zip", undefined]]);
+    await settle();
+    sending.forEach((upload, index) => upload.finish(`/files/chat/Uploads/${index}`));
+    await done;
+    expect([urls.made, attachments.value[0].thumb]).toEqual([["WoDC7 Freo poster - for sharing.jpg"], "blob:mercbot/1"]);
+  });
+
+  it("lets its thumbnail go when its card is taken away, and when the message box is emptied", async () => {
+    const urls = objectUrls();
+    const { addFileList, attachments, remove } = composer();
+    const done = addFileList([new File(["x"], "poster.jpg", { type: "image/jpeg" }), new File(["y"], "cat.png", { type: "image/png" })]);
+    await settle();
+    remove(attachments.value[0].id);
+    await settle();
+    const afterRemove = [...urls.revoked];
+    sending[1].finish("/files/chat/Uploads/cat.png");
+    await done;
+    attachments.value = [];
+    await settle();
+    expect([afterRemove, urls.revoked]).toEqual([["blob:mercbot/1"], ["blob:mercbot/1", "blob:mercbot/2"]]);
+  });
+});

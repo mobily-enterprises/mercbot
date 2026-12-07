@@ -21,6 +21,7 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
     },
     account: async (accountId) => {
       server.calls.push(`account ${accountId}`);
+      if (!server.account) throw Object.assign(new Error("Not found."), { status: 404 });
       return { account: { ...server.account } };
     },
     finishSignIn: async () => {
@@ -126,6 +127,16 @@ describe("waiting for a sign-in (D-31)", () => {
     watch.watchSignIn(outlook, undefined);
     await vi.advanceTimersByTimeAsync(9000);
     expect([server.calls, server.listening.size]).toEqual([[], 0]);
+  });
+
+  it("reads an account removed meanwhile no more (someone in the home put it in the bin)", async () => {
+    vi.useFakeTimers();
+    const { gmail, toasts, watch } = connectApps();
+    server.calls = [];
+    server.account = null;
+    watch.watchSignIn(gmail, gmail.accounts[0]);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect([server.calls, server.listening.size, toasts]).toEqual([["account 4"], 0, []]);
   });
 
   it("stops when the screen closes", async () => {

@@ -14,7 +14,6 @@ vi.mock("../../src/components/mercbot/MercbotTimeline.vue", async () => {
 const attached = vi.hoisted(() => []);
 vi.mock("../../src/components/mercbot/useComposerFiles.js", () => ({
   useComposerFiles: () => ({
-    addFiles: async () => {},
     addFileList: async (files) => { attached.push(files.map((file) => file.name)); },
     addCopies: async () => {},
     remove: () => {},

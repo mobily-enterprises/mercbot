@@ -7,7 +7,9 @@ import { expect, it, vi } from "vitest";
 // is the file's preparation and never counted in the test's own time.
 const ORIGIN = "http://mercbot.test";
 const posted = [];
-let hear = null;
+// Every message listener the frame keeps (whether it shows, its app's new versions), each hearing every message.
+const hearers = [];
+const hear = (event) => hearers.forEach((handler) => handler(event));
 const parent = { postMessage: (message, origin) => posted.push([message.action, origin]) };
 vi.stubGlobal("window", {
   location: { search: "?in=panel&on=layer", origin: ORIGIN },
@@ -17,7 +19,7 @@ vi.stubGlobal("window", {
   matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
   parent,
   top: parent,
-  addEventListener: (type, handler) => { if (type === "message") hear = handler; },
+  addEventListener: (type, handler) => { if (type === "message") hearers.push(handler); },
   removeEventListener() {}
 });
 window.self = window;

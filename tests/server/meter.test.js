@@ -118,6 +118,14 @@ test("a call that can't be opened doesn't go out: the database is down, or the r
   assert.equal(refusalOf(new Error("A step failed.")), null);
 });
 
+test("a refusal may name what a person has to do (ask), which refusalOf answers with it, through its causes (D-281)", () => {
+  const ask = { userId: "12", title: "Agree to how Mercbot uses AI", body: "Read how it uses AI, then agree.", actionLabel: "Review and agree", code: "ai_terms" };
+  const refused = refuseWork("Agree first.", { code: "agree_first", notice: "(Agree first.)", ask });
+  assert.deepEqual(refusalOf(new Error("A step failed.", { cause: refused })), { message: "Agree first.", notice: "(Agree first.)", ask });
+  assert.throws(() => refuseWork("Agree first.", { code: "agree_first", ask: { ...ask, userId: "" } }),
+    { name: "TypeError", message: "refuseWork's ask names a person (userId), a title, a body, an actionLabel and a code." });
+});
+
 test("work hears once that it has started working, when its first AI call goes out, and a refused call hasn't (D-132)", async () => {
   globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
   const refused = refuseWork("This home's work is paused.", { code: "work_paused" });

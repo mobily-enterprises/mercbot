@@ -97,8 +97,20 @@ export function registerRoutes(http, { computer, files, records, streams, meter 
     const found = await usablePlaceOf(request, reply);
     const computerId = found?.computerId;
     if (!computerId) return;
-    computer.wake(computerId).catch((error) => console.warn("Waking a computer failed; its screen shows it asleep.", error));
+    computer.wake(computerId).catch((error) => {
+      // A start already under way on another server (D-280) is the one the screen shows.
+      if (error?.code !== "computer_starting") console.warn("Waking a computer failed; its screen shows it asleep.", error);
+    });
     reply.send(await computer.status(computerId));
+  });
+
+  // A person's Retry of the computer's start `start` (D-280), under way past its time or failed: taken once whichever
+  // server is asked and however many pages ask, then started again where the computer runs. Answers its status.
+  router.register("POST", `${base}/computer/retry`, home, async function retryComputer(request, reply) {
+    const found = await usablePlaceOf(request, reply);
+    const computerId = found?.computerId;
+    if (!computerId) return;
+    await answered(reply, () => computer.retry(computerId, String(request.body?.start ?? "")));
   });
 
   // A one-time ticket for the VNC socket (D-13); the computer must be awake. It drives the computer only for the person

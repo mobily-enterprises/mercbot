@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { OFFER, SUGGESTION, TOUR_STEPS, cardFor, laterStep, tourKey } from "./appsTourSteps.js";
 
 /** How often the tour looks at the real state it waits for (the bar, an app's frame, the chat). */
@@ -22,6 +22,7 @@ export const READ_EVERY_MS = 5_000;
  *   probe: { askOpen: (slug: string) => boolean | null },
  *   chat: () => ({ messages: object[], me: string, botName: string } | null),
  *   phone: () => boolean,
+ *   blocked: () => boolean,
  *   suggest: (text: string) => void,
  *   focusMessage: () => void,
  *   drawer: (open: boolean) => void,
@@ -29,11 +30,12 @@ export const READ_EVERY_MS = 5_000;
  *   seen: () => Promise<unknown>
  * }} options `readCalendar` the home's Calendar and its bot's name (null without one), `readEvents` the ids of
  *   Calendar's events named as the suggested message's, `probe.askOpen` whether Ask Planner's chat is open in the app's
- *   frame (null while the button isn't there), `chat` the open chat with its one bot's name ("" for several; null with
+ *   frame (null while the button isn't there), `blocked` whether another dialog holds the page (tourModals.js), during
+ *   which the tour shows no card, moves no step and takes no focus or key, resuming at the same card once it closes, `chat` the open chat with its one bot's name ("" for several; null with
  *   no bot), `focusMessage` moves the focus to the chat's message box, its text kept and the caret at its end, `drawer`
  *   opens or closes a phone's sidebar
  */
-export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, phone, suggest, focusMessage, drawer, leave, seen }) {
+export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, phone, blocked, suggest, focusMessage, drawer, leave, seen }) {
   const running = ref(false);
   const offering = ref(false);
   const mode = ref("");
@@ -56,6 +58,8 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   let readAt = 0;
   let reading = false;
 
+  // Another dialog holds the page: the tour waits under it (D-278, amended 2026-12-07).
+  const paused = computed(() => running.value && Boolean(blocked()));
   const step = computed(() => (running.value && !offering.value ? TOUR_STEPS[index.value] || null : null));
   const slug = () => calendar.value?.app.slug || "";
   const card = computed(() => {
@@ -76,6 +80,7 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
 
   /** A phone's sidebar open for the cards that point into it, and closed after. */
   function followDrawer() {
+    if (blocked()) return;
     const wanted = phone() && Boolean(card.value?.inSidebar);
     if (wanted === drawerOpen) return;
     drawerOpen = wanted;
@@ -86,7 +91,7 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
     looks = 0;
     stage.value = next;
     stageAt = Date.now();
-    focusTick.value += 1;
+    if (!blocked()) focusTick.value += 1;
     followDrawer();
   }
 
@@ -177,6 +182,7 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   }
 
   function tick() {
+    if (blocked()) return;
     const id = step.value?.id;
     const at = `${id}/${stage.value}`;
     const since = Date.now() - stageAt;
@@ -235,8 +241,8 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
     offering.value = startMode === "whats_new";
     drawerOpen = false;
     lookedAgain = false;
-    if (offering.value) focusTick.value += 1;
-    else enter(0);
+    if (offering.value && !blocked()) focusTick.value += 1;
+    else if (!offering.value) enter(0);
     // readable-check: allow released-timers - shared resource: the tour's one look at the state it waits for, released as it ends and with its scope
     timer = setInterval(tick, TICK_MS);
   }
@@ -270,13 +276,28 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
    * @param {unknown} cardElement
    */
   function key(event, cardElement) {
-    const what = running.value ? tourKey(event, cardElement) : null;
+    const what = running.value && !blocked() ? tourKey(event, cardElement) : null;
     if (!what) return;
     event.preventDefault();
     act(what === "primary" ? "primary" : "skipTour");
   }
 
+  // Paused, its waits' clocks stop too; resumed, its card takes the focus back and a phone's sidebar follows it again.
+  let pausedAt = 0;
+  watch(paused, (now) => {
+    if (now) {
+      pausedAt = Date.now();
+      return;
+    }
+    if (!running.value) return;
+    const pausedFor = Date.now() - pausedAt;
+    stageAt += pausedFor;
+    readAt += pausedFor;
+    focusTick.value += 1;
+    followDrawer();
+  }, { flush: "sync" });
+
   onScopeDispose(stopTicking);
 
-  return { running, offering, mode, step, stage, card, counter, announcement, focusTick, start, act, key };
+  return { running, offering, paused, mode, step, stage, card, counter, announcement, focusTick, start, act, key };
 }

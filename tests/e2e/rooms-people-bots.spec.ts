@@ -10,8 +10,8 @@ import { answered, connectTestDb, expect, expectRefusal, homeApi, homeOpened, ne
 // Ben's public room is faded in the owner's Rooms until they open it, which joins them; Ben's chat with a bot and his chats with
 // others aren't the owner's to open (404); a new room opens Invite at once, which brings a bot in; a person in
 // People opens the owner's private chat with them; Bots' + opens Add bots. Then the density the sidebar is for: at
-// 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of itself on one screen, and folded sections show
-// only what needs the person; screenshots of both are the output, with the rows counted in the test's annotations.
+// 1280 by 800, a home of 8 people, 10 rooms and 20 bots, with its 3 starter apps in Apps for everyone (D-35,
+// 2026-12-07), shows most of itself on one screen, and folded sections show only what needs the person; screenshots of both are the output, with the rows counted in the test's annotations.
 // Each test deletes the home and the people it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/rooms-people-bots.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
@@ -293,6 +293,7 @@ test("at 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of its
     const rooms_ = shell.section(page, "Rooms");
     const people = shell.section(page, "People");
     const bots = shell.section(page, "Bots");
+    const apps = shell.section(page, "Apps");
     await expect(rooms_.locator(".mb-row")).toHaveCount(10);
     // People: all seven, as a section of seven or fewer shows every entry (4c94837); Bots: the five talked with lately,
     // then "15 more".
@@ -300,15 +301,17 @@ test("at 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of its
     await expect(people.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(bots.locator(".mb-row")).toHaveCount(5);
     await expect(bots.getByRole("button", { name: "15 more" })).toBeVisible();
+    // Apps: the home's starter apps (homeOpened), live, none pinned.
+    await expect(apps.locator(".mb-row__name")).toHaveText(["Calendar", "Contacts", "To-dos"]);
 
     const expanded = await densityShot(page, testInfo, "density-expanded");
-    expect(expanded.rows, "10 rooms, 7 people and 5 bots").toBe(22);
+    expect(expanded.rows, "3 apps, 10 rooms, 7 people and 5 bots").toBe(25);
     expect(expanded.tallest, "single-line rows").toBeLessThanOrEqual(36);
-    expect(expanded.visible, "most of the home on one screen").toBeGreaterThanOrEqual(15);
+    expect(expanded.visible, "most of the home: 14 of 25 rows").toBe(14);
 
     // Each section folded by its title: only what needs the person shows, the open room and the unread one, with the
     // count of what each hides.
-    for (const section of [rooms_, people, bots]) {
+    for (const section of [rooms_, people, bots, apps]) {
       const title = section.locator(".mb-section__title");
       await title.click();
       await expect(title).toHaveAttribute("aria-expanded", "false");
@@ -319,6 +322,8 @@ test("at 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of its
     await expect(people.locator(".mb-header__count")).toHaveText("7");
     await expect(bots.locator(".mb-row")).toHaveCount(0);
     await expect(bots.locator(".mb-header__count")).toHaveText("20");
+    await expect(apps.locator(".mb-row")).toHaveCount(0);
+    await expect(apps.locator(".mb-header__count")).toHaveText("3");
     const folded = await densityShot(page, testInfo, "density-folded");
     expect(folded.rows).toBe(2);
     expect(folded.visible, "everything shown is in view").toBe(folded.rows);
@@ -326,7 +331,7 @@ test("at 1280 by 800, a home of 8 people, 10 rooms and 20 bots shows most of its
     // Folding is kept on the device for the home: a reload shows the sections folded still.
     await page.reload();
     await expect(rooms_.locator(".mb-section__title")).toHaveAttribute("aria-expanded", "false");
-    for (const section of [rooms_, people, bots]) await section.locator(".mb-section__title").click();
+    for (const section of [rooms_, people, bots, apps]) await section.locator(".mb-section__title").click();
     await expect(rooms_.locator(".mb-row")).toHaveCount(10);
   } finally {
     await home?.remove();

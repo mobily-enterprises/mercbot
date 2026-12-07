@@ -26,6 +26,7 @@ import {
 } from "@jskit-ai/kernel/client";
 import { config } from "../config/public.js";
 import { startAppInstall } from "./components/mercbot/appInstall.js";
+import { keepPageOnFileDrops } from "./components/mercbot/fileDrop.js";
 import { appScrollBehavior } from "./components/apps/appScroll.js";
 
 const surfaceRuntime = createSurfaceRuntime({
@@ -83,6 +84,9 @@ document.addEventListener("focusin", (event) => {
   if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
   if (!field.hasAttribute("autocomplete")) field.setAttribute("autocomplete", "off");
 }, true);
+
+// A file dropped anywhere no drop zone takes it never opens in the page in Mercbot's place (D-114, 2026-12-07).
+keepPageOnFileDrops(window);
 
 // Installable, with notifications and an offline page (D-133): the service worker, and the browser's install offer,
 // which may come before the shell is up.

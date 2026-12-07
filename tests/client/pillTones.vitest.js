@@ -204,20 +204,23 @@ describe("the pills of a set of bots, a hand-over, a bot's archive and a chat's 
       .toEqual(['aria-label="Resume Ledger" class="mb-archived-bot__unarchive mb-set-pill" type="button" | ◆ Resume']);
   });
 
-  it("draws a chat's computer's Watch, Try again, Take over and Hand back, dark for whoever has it", async () => {
+  it("draws a chat's computer's Watch, Watch small, Try again, Take over and Hand back, dark for whoever has it", async () => {
     const chat = { id: "9", kind: "public", title: "Kitchen", people: [{ userId: "1", name: "Anna Rossi" }, { userId: "2", name: "Ben Rossi" }], bots: [], leaderBotId: null };
     const status = (control) => ({ state: "awake", signIns: [], control });
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", failed: true })).html)).toEqual([
       'class="mb-set-pill" type="button" | ◆ Watch',
+      'class="mb-set-pill" type="button" | Watch small',
       'class="mb-set-pill" type="button" | ◆ Try again',
       'class="mb-set-pill mb-set-pill--dark" disabled type="button" | Take over'
     ]);
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", status: status({ userId: "2", name: "Ben Rossi" }) })).html)).toEqual([
       'class="mb-set-pill" type="button" | ◆ Watch',
+      'class="mb-set-pill" type="button" | Watch small',
       'class="mb-set-pill mb-set-pill--dark" type="button" | Hand back'
     ]);
     expect(pills((await rendered(MercbotChatComputer, { chat, me: "2", status: status({ userId: "1", name: "Anna Rossi" }) })).html)).toEqual([
       'class="mb-set-pill" type="button" | ◆ Watch',
+      'class="mb-set-pill" type="button" | Watch small',
       'class="mb-set-pill mb-set-pill--dark" type="button" | Take over',
       'class="mb-set-pill" type="button" | Hand back'
     ]);

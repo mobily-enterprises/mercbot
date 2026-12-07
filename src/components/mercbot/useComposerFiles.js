@@ -1,3 +1,4 @@
+import { getCurrentScope, onScopeDispose, watch } from "vue";
 import { nameOf } from "../files/filePlaces.js";
 import { sendToFolder } from "./filesApi.js";
 
@@ -31,6 +32,18 @@ async function uploadTo(chat, file, progress) {
  */
 export function useComposerFiles({ attachments, chat, focusComposer, onFailure, transfer }) {
   const uploads = new Map();
+  // An image's thumbnail (`thumb`), made from the file on the person's device the moment it's chosen, before it's up:
+  // an object URL, let go once its card is gone (taken away, sent, or the box emptied for another chat).
+  const thumbs = new Map();
+  watch(attachments, (list) => {
+    const kept = new Set(list.map((entry) => entry.id));
+    for (const [id, address] of thumbs) {
+      if (kept.has(id)) continue;
+      URL.revokeObjectURL(address);
+      thumbs.delete(id);
+    }
+  });
+  if (getCurrentScope()) onScopeDispose(() => thumbs.forEach((address) => URL.revokeObjectURL(address)));
   const change = (id, fields) => {
     attachments.value = attachments.value.map((entry) => (entry.id === id ? { ...entry, ...fields } : entry));
   };
@@ -51,7 +64,9 @@ export function useComposerFiles({ attachments, chat, focusComposer, onFailure, 
     const id = `${file.name}-${file.size}-${Date.now()}`;
     const stop = new AbortController();
     uploads.set(id, stop);
-    attachments.value = [...attachments.value, { id, name: file.name, size: file.size, type: file.type, uploading: true, progress: 0 }];
+    const thumb = /^image\//u.test(file.type || "") ? URL.createObjectURL(file) : undefined;
+    if (thumb) thumbs.set(id, thumb);
+    attachments.value = [...attachments.value, { id, name: file.name, size: file.size, type: file.type, uploading: true, progress: 0, ...(thumb ? { thumb } : {}) }];
     try {
       const readable = (TEXT_TYPES.test(file.type) || /\.(md|txt|csv|json|ya?ml)$/iu.test(file.name)) && file.size <= 200000;
       const text = readable ? await file.text() : null;
@@ -65,17 +80,14 @@ export function useComposerFiles({ attachments, chat, focusComposer, onFailure, 
     }
   }
 
-  /** Attaches these files (File objects): chosen here, or shared in from another app (D-133), all going up at once. */
+  /**
+   * Attaches these files (File objects), all going up at once: the one way files are attached, whether chosen with
+   * Attach files, dropped on the chat (D-114, 2026-12-07), taken with the camera or shared in from another app (D-133).
+   */
   async function addFileList(files) {
     const chosen = [...files];
     focusComposer();
     await Promise.all(chosen.map(addOne));
-  }
-
-  async function addFiles(event) {
-    const chosen = [...(event.target.files || [])];
-    event.target.value = "";
-    await addFileList(chosen);
   }
 
   /**
@@ -91,5 +103,5 @@ export function useComposerFiles({ attachments, chat, focusComposer, onFailure, 
     focusComposer();
   }
 
-  return { addFiles, addFileList, addCopies, remove, stopAll };
+  return { addFileList, addCopies, remove, stopAll };
 }

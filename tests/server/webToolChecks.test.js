@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { refuseWork } from "../../packages/account/src/server/meter.js";
 import { buildWebTools } from "../../packages/bots/src/server/webTools.js";
+import { createTurnAsks } from "../../packages/bots/src/server/askCards.js";
 
 // The web tools' own rules (webTools.js, D14, D-186, D-187), each on its own, with a stand-in for the chat's computer
 // (`computer`) answering as computerService does: what the bot is told, and the cards left under the reply.
@@ -27,7 +29,8 @@ function tools({ computer = {}, decide = "allow", openLogins = async () => [], w
     screenshots,
     untrusted: marked,
     inTime: (work) => work,
-    browser
+    browser,
+    asked: createTurnAsks({ names: async () => new Map(), after })
   });
   return { ...built, after, screenshots, signIns, decided, browser };
 }
@@ -149,4 +152,12 @@ test("the secure form is asked for once a reply, for the site named, with the si
     [{ kind: "secure_form", role: "bot", body: { site: "example.com", form: "login", status: "pending", url: "https://example.com/login" } }],
     [{ site: "example.com", form: "code", status: "pending" }]
   ]);
+});
+
+test("a browser step refused without an ask says the refusal as it is, and leaves no card (D-281)", async () => {
+  const act = async () => {
+    throw refuseWork("This home's work is paused.", { code: "work_paused" });
+  };
+  const { useWebPage, after } = tools({ computer: { act } });
+  assert.deepEqual([await useWebPage.execute({ instruction: "Click Next", final: false }), after], [{ error: "That didn't work: This home's work is paused." }, []]);
 });

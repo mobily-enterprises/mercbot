@@ -3,6 +3,23 @@ import { isModelFailure, modelFailure } from "./modelFailures.js";
 import { RunTakenOver, givenUpError, jobCheckpoint, routineCheckpoint } from "./runLease.js";
 import { meteredAs } from "./botPicks.js";
 
+// A routine run's turn (D-73, amended 7 Dec 2026) is a number from 2^52 up, which no message's id reaches, and below
+// 2^53, as an id is kept whole (a safe integer).
+const RUN_TURNS_FROM = 2 ** 52;
+
+/**
+ * A routine run's own turn (D-73, amended 7 Dec 2026): no person's message starts it, so every AI call of one run shares a
+ * number made from the id its claim gave the run (`runId`, a UUID): its first 48 bits, from 2^52 up, so it is the same on
+ * every server and never a message's id. Null for a run with no id.
+ * @param {unknown} runId
+ * @returns {string | null}
+ */
+export function routineTurn(runId) {
+  const hex = String(runId ?? "").replace(/-/gu, "");
+  if (!/^[0-9a-f]{12,32}$/iu.test(hex)) return null;
+  return String(RUN_TURNS_FROM + Number.parseInt(hex.slice(0, 12), 16));
+}
+
 /**
  * A bot's background runs (D-35, D-59): a scheduled routine's run and a task Apps queued, each an ordinary reply
  * (`respond`) of a bot in a chat, run as the person who set the work up (R4): a routine's maker, a watch's creator, a
@@ -47,9 +64,9 @@ export function createBackgroundRuns({ records, systemContext, meter, seats, job
     const { seat, call } = found;
     const task = { kind: "routine", id: String(routine.id) };
     const ran = () => records.work.changeRoutine(routine.id, { lastRunAt: new Date().toISOString() }, call);
-    // In its chat, for no person's message: the schedule started it (D-73).
+    // In its chat, for no person's message: the schedule started it, and the run is a turn of its own (D-73).
     await meter.track(
-      { ...meteredAs(seat, { purpose: "routine" }), task, work: "background", ...runOf(task, seat, routine.runAttempts, ran) },
+      { ...meteredAs(seat, { purpose: "routine" }), turnId: routineTurn(routine.runId), task, work: "background", ...runOf(task, seat, routine.runAttempts, ran) },
       () => runRoutineFor(seat, routine, call, signal)
     );
   }

@@ -472,3 +472,28 @@ describe("pictures whose links are still asked for", () => {
     expect([item(html, shots), item(html, pictures), item(html, chart)].map((part) => /aria-label="Open (screenshot|picture|chart): /u.test(part))).toEqual([true, true, true]);
   });
 });
+
+// A file sent with a message opens to look at (D-114, 2026-12-07; the owner: "The attachment needs to be clickable to
+// see a preview."): a picture and any other file are each a button, "Preview <name>", opening the file viewer (the one
+// a bot's files and Home files open in) from the chat's folder.
+describe("a file sent with a message", () => {
+  const SENT = [
+    { name: "WoDC7 Freo poster - for sharing.jpg", type: "image/jpeg", size: 510976, path: "/files/chat/Uploads/WoDC7 Freo poster - for sharing.jpg" },
+    { name: "notes.zip", type: "application/zip", size: 2048, path: "/files/chat/Uploads/notes.zip" }
+  ];
+
+  it("is a button named Preview and its name, a picture's holding the picture", async () => {
+    const sent = said(ANNA, "The poster", { body: { text: "The poster", attachments: SENT } });
+    const part = item(await timeline({ chat: KITCHEN, messages: [sent] }), sent);
+    const inside = (name) => part.match(new RegExp(`<button[^>]*aria-label="Preview ${name}"[^>]*>([\\s\\S]*?)</button>`, "u"))?.[1] ?? null;
+    expect([/<img[^>]*class="mb-bubble__picture"/u.test(inside("WoDC7 Freo poster - for sharing\\.jpg") || ""), inside("notes\\.zip")?.includes("notes.zip")]).toEqual([true, true]);
+  });
+
+  it("opens in the file viewer, named by the file", async () => {
+    const sent = said(ANNA, "The poster", { body: { text: "The poster", attachments: SENT } });
+    const html = await timeline({ chat: KITCHEN, messages: [sent] }, (instance) => {
+      if (instance.type === MercbotTimeline) instance.setupState.preview(sent, SENT[0]);
+    });
+    expect(html.match(/<div[^>]*class="[^"]*mb-viewer\b[^"]*"[^>]*aria-label="([^"]*)"/u)?.[1]).toBe("WoDC7 Freo poster - for sharing.jpg");
+  });
+});

@@ -12,11 +12,12 @@ for real and says what to do when it can't happen. Which tour shows, and that it
 - `src/components/mercbot/tour/appsTourSteps.js`
 - `src/components/mercbot/tour/appsTourApi.js`
 - `src/components/mercbot/tour/tourAnchors.js`
+- `src/components/mercbot/tour/tourModals.js`
 - `src/components/mercbot/tour/MercbotTourOverlay.vue`
 - `src/components/mercbot/tour/MercbotTourCard.vue`
-- `src/components/mercbot/MercbotShell.vue` (where it mounts)
-- `src/components/mercbot/MercbotAccountMenu.vue` (Take the apps tour)
-- `tools/standInModel.mjs` (the suggested message's stand-in answer)
+- `src/components/mercbot/MercbotShell.vue`
+- `src/components/mercbot/MercbotAccountMenu.vue`
+- `tools/standInModel.mjs`
 
 ## Public contract
 
@@ -51,6 +52,14 @@ for real and says what to do when it can't happen. Which tour shows, and that it
    end, `focusMessageBox`); a polite live region says each card; nothing of it takes a click but the card; reduced
    motion stops its motion (transform and opacity only).
 
+6. **Under another dialog**: while any other modal dialog holds the page (a showing, active `aria-modal="true"`
+   element: Settings, Add bots, a copy's own dialog), the tour doesn't start, shows no card, moves no step and takes no
+   focus or key, its waits' clocks stopped; when the last closes it starts or resumes at the same card. Not counted: its
+   own card (`data-tour-overlay`), a surface marked `data-tour-surface`, a dialog holding the current card's control
+   (`tourModals.js blockingModal`, followed by a MutationObserver in `useModalOpen` only while the tour runs: dialogs
+   added or removed, elements made modal, and each modal dialog's own class, style and hidden, never another element's,
+   so a page with no tour, its bot faces glancing, pays nothing for it).
+
 ## Data and side effects
 
 - Reads the home's apps (`appsApi.list`) and Calendar's events (`appsApi.records("events", { search })`); opens, shows,
@@ -60,6 +69,6 @@ for real and says what to do when it can't happen. Which tour shows, and that it
 ## Verification
 
 - `tests/client/appsTourSteps.vitest.js`, `appsTour.vitest.js`, `appsTourShown.vitest.js`, `appsTourCard.vitest.js`,
-  `appsTourReplay.vitest.js`; `tests/server/standInCalendar.test.js`; `tests/e2e/apps-tour.spec.ts` at 390 and 1280 px,
+  `appsTourReplay.vitest.js`, `appsTourModals.vitest.js`; `tests/server/standInCalendar.test.js`; `tests/e2e/apps-tour.spec.ts` at 390 and 1280 px,
   and `tests/e2e/chats-first-run.spec.ts` meeting it after a new person's welcome. The browser fixtures mark every
   prepared person's tour seen (`tests/support/fixtures.mjs`), so no other spec meets it.

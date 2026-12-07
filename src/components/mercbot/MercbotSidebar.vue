@@ -53,11 +53,11 @@ const railLabel = (item) => `${railName(item)}${item.unread ? ", unread" : ""}`;
 // always: a name shown only on hover is never seen on a touch screen (UX pass). The name always shows whole: the icons
 // leave when the pill is too narrow for both (D-242). The account's name is in its menu.
 const appIcons = ["$calendarToday", "$mail", "$description"];
-// The person's pinned apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps
-// the home's name its room).
-// The apps whose bot the person talks to join it (D-147).
-const { pinned: pinnedApps, open: openApp, press: pressApp, letGo: letGoApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
-// The Apps heading's + goes to BotApp Center's Get BotApps (D-202).
+// The home's apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps the home's
+// name its room): its pinned apps, then its other live apps and the apps whose bot the person talks to (D-147; D-35,
+// 2026-12-07), past seven "N more", which opens BotApp Center.
+const { pinned: pinnedApps, more: moreApps, canGetApps, open: openApp, press: pressApp, letGo: letGoApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
+// The Apps heading's + goes to BotApp Center's Get BotApps (D-202), for those who may install apps.
 const router = useRouter();
 const paths = usePaths();
 </script>
@@ -101,10 +101,13 @@ const paths = usePaths();
         :people-actions="peopleActions"
         :home-name="homeName"
         :apps="pinnedApps"
+        :more-apps="moreApps || 0"
+        :can-get-apps="Boolean(canGetApps)"
         @open-app="openApp"
         @press-app="pressApp"
         @let-go-app="letGoApp"
         @get-apps="router.push({ path: paths.page('/apps'), query: { tab: 'templates' } })"
+        @more-apps="router.push(paths.page('/apps'))"
         @select="emit('select', $event)"
         @command="emit('command', $event)"
         @new-room="emit('new-chat')"

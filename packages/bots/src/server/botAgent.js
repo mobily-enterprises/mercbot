@@ -1,5 +1,7 @@
-import { REASONING, generateOnce, runLoop, stripNotes as withoutBracketNotes, summaryNote, withinBudget } from "@jskit-ai/agent/server";
+import { createHash } from "node:crypto";
+import { REASONING, generateOnce, modelTools, runLoop, stripNotes as withoutBracketNotes, summaryNote, withinBudget } from "@jskit-ai/agent/server";
 import { currentWork, refusalOf, sendingSharedStart } from "@local/account/meter";
+import { ASK, askHistory } from "./askCards.js";
 import { wrapLanguageModel } from "ai";
 import { GITHUB_CARD, GITHUB_NO } from "./githubCommands.js";
 import { knowledgeInstructions } from "./knowledgePrompt.js";
@@ -482,6 +484,8 @@ function ownOrPerson(message) {
     }
     return [{ role: "user", content: text }];
   }
+  // A card for what refused work needs (D-281): waiting for its person, or done, so the work is tried again.
+  if (message.kind === "choice" && message.body.purpose === ASK) return askHistory(message.body);
   // An answered question card is the bot's question plus the user's picks.
   if (message.kind === "choice" && message.body.chosen) {
     const picks = [].concat(message.body.chosen).join(", ");
@@ -637,19 +641,33 @@ function ownOrPerson(message) {
 }
 
 /**
- * Where a turn's tools may carry the names of the tools each route's warm-up sends first, in order (D-274): `{ chat,
- * background }`. A reply's call is recorded as sending the shared start only when its tools begin with all of its
- * route's. Without them on its tools, the copy's own, as its bots' turns know them (knowSharedStarts), count.
+ * Where a turn's tools may carry the prints of the tools each route's warm-up sends first, in order (D-274, toolPrints):
+ * `{ chat, background }`. A reply's call is recorded as sending the shared start only when its tools begin with all of
+ * its route's. Without them on its tools, the copy's own, as its bots' turns know them (knowSharedStarts), count.
  */
 export const SHARED_STARTS = Symbol("the tools each route's warm-up sends first");
 
-// The names of the tools each route's warm-up sends first on this copy: the same for every turn and on every server of
+// The prints of the tools each route's warm-up sends first on this copy: the same for every turn and on every server of
 // it (botTurns.js builds them once), so not state of any home or server.
 let copyStarts;
 
+/** One tool as the model is shown it, its name, description and input schema, as a short digest. */
+const printOf = (name, description, inputSchema) =>
+  createHash("sha256").update(JSON.stringify([name, description ?? "", inputSchema ?? null])).digest("hex").slice(0, 32);
+
 /**
- * This copy's warm-ups' tools, by route (botTurns.js): what a reply's calls must begin with to be recorded as sending
- * the shared start.
+ * Each of `tools` (a turn's, or a warm-up's: botTools.js) as the model is shown it, in order (D-274, amended 7 Dec
+ * 2026): two tools with the same name and other words or input are two prints, so a call is recorded as sending the
+ * shared start only when it sends the warm-up's tools word for word.
+ * @param {Record<string, object>} tools
+ */
+export function toolPrints(tools) {
+  return Object.entries(modelTools(tools)).map(([name, tool]) => printOf(name, tool.description, tool.inputSchema.jsonSchema));
+}
+
+/**
+ * This copy's warm-ups' tools, by route (botTurns.js, toolPrints): what a reply's calls must begin with to be recorded
+ * as sending the shared start.
  * @param {{ chat: string[], background: string[] }} starts
  */
 export function knowSharedStarts(starts) {
@@ -771,12 +789,14 @@ export async function generateReply(
  * routine run's on the slow one) is recorded as sending it, so only it holds that warm-up back.
  * @param {import("ai").LanguageModel} model
  * @param {string} instructions
- * @param {{ chat: string[], background: string[] } | undefined} starts
+ * @param {{ chat: string[], background: string[] } | undefined} starts the warm-ups' toolPrints, by route
  */
 function sharingStart(model, instructions, starts) {
   const warms = (tools) => {
     const start = starts?.[currentWork() === "chat" ? "chat" : "background"];
-    return !start || start.every((name, at) => tools[at]?.name === name);
+    // Each tool as the provider is sent it: its name, words and input (the AI SDK's function tools).
+    const sent = (tool) => tool && printOf(tool.name, tool.description, tool.inputSchema);
+    return !start || start.every((print, at) => sent(tools[at]) === print);
   };
   const sending = (params, call) => {
     const begins = Boolean(params.tools?.length) && params.prompt?.[0]?.role === "system" && params.prompt[0].content === instructions;

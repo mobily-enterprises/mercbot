@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotChatAvatar from "./MercbotChatAvatar.vue";
 import MercbotCallBar from "./MercbotCallBar.vue";
@@ -11,8 +11,9 @@ import { isRoom } from "./chatDirectory.js";
 import { chatQuestion, chatRights } from "./chatMenus.js";
 import { useDictation } from "./useDictation.js";
 import { useFindInChat } from "./useFindInChat.js";
-import { formatSize } from "./filesApi.js";
+import { fileKind, formatSize } from "./filesApi.js";
 import { useComposerFiles } from "./useComposerFiles.js";
+import { useFileDrop } from "./fileDrop.js";
 import MercbotPlacePicker from "../files/MercbotPlacePicker.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import { useFilePlaces } from "../files/filePlaces.js";
@@ -34,6 +35,8 @@ import MercbotCameraDialog from "./MercbotCameraDialog.vue";
 import { choosingAnswered, choosingDone, lostAtStart, lostNotice, noteChoosing } from "./lostPhoto.js";
 import { pageMatchesMedia } from "@/browser.js";
 import { getNativeSource } from "@jskit-ai/uploads-runtime/client";
+
+const MercbotFileViewer = defineAsyncComponent(() => import("./MercbotFileViewer.vue"));
 
 // Chat panel (D-112, plan 4.4, 4.6): the open chat's header (who's in it, whether it's Public or Private, and a room's
 // Invite), timeline and composer, whose line says who can read what's written; and with no chat open, where to start
@@ -295,12 +298,30 @@ const addingFromFiles = ref(false);
 // never the places of the last time.
 const readingPlaces = ref(false);
 const pickerPlaces = computed(() => (readingPlaces.value ? null : filePlaces.value));
-const { addFiles, addFileList, addCopies, remove: removeFile, stopAll: stopUploads } = useComposerFiles({
+const { addFileList, addCopies, remove: removeFile, stopAll: stopUploads } = useComposerFiles({
   attachments,
   chat: () => props.chat,
   focusComposer,
   onFailure: (error) => emit("failure", error),
   transfer
+});
+// Files dragged in from the computer (D-114, 2026-12-07): over the open chat, its drop zone; dropped, attached by
+// addFileList, as Attach files attaches them. A chat that can't be written in now shows the zone refusing them.
+const { over: dropping, refused: dropRefused, enter: dropEnter, dragOver: dropOver, leave: dropLeave, drop: dropFiles } = useFileDrop({
+  zone: () => panelBox.value,
+  takes: () => (props.chat ? !blocked.value : null),
+  drop: addFileList
+});
+const dropLine = computed(() => (dropRefused.value ? "You can't add files to this chat" : "Drop to add to this chat"));
+// A file in the message box opens in the viewer sent files and Home files open in (D-114, 2026-12-07), from the chat's
+// folder once it's up; until then its card waits. Another chat closes it.
+const previewing = ref(null);
+function previewAttachment(file) {
+  if (!file.path) return;
+  previewing.value = { name: file.name, path: file.path, size: file.size, type: file.type };
+}
+watch(chatId, () => {
+  previewing.value = null;
 });
 // What another app shared into Mercbot (D-133): its words into the message box, its files attached.
 async function addShared({ text = "", files = [] }) {
@@ -343,8 +364,10 @@ function chooseFiles() {
   return undefined;
 }
 function filesChosen(event) {
-  choosingAnswered(event.target.files);
-  return addFiles(event);
+  const chosen = [...(event.target.files || [])];
+  event.target.value = "";
+  choosingAnswered(chosen);
+  return addFileList(chosen);
 }
 // The photo the chooser gave is sent, taken away or refused: nothing is waiting any more.
 watch(() => attachments.value.length, (count) => {
@@ -395,7 +418,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
 </script>
 
 <template>
-  <main ref="panelBox" class="mb-chat" :aria-label="chat ? title : 'Chat'">
+  <main ref="panelBox" class="mb-chat" :aria-label="chat ? title : 'Chat'" @dragenter="dropEnter" @dragover="dropOver" @dragleave="dropLeave" @drop="dropFiles">
     <!-- A phone's chat header (plan 4.6): the drawer, the chat's name and who's in it, and its details. -->
     <header v-if="phone && chat && !page" class="mb-chat__phone-head">
       <span class="mb-chat__menu">
@@ -666,11 +689,21 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         </div>
         <div v-if="attachments.length" class="mb-composer__files">
           <div v-for="file in attachments" :key="file.id" class="mb-file-card" :class="{ 'mb-file-card--uploading': file.uploading }">
-            <span class="mb-file-card__icon"><v-icon icon="$description" size="18" /></span>
-            <span class="mb-file-card__text">
-              <span class="mb-file-card__name">{{ file.name }}</span>
-              <span class="mb-file-card__size">{{ file.uploading ? `Uploading ${file.progress}% · ${formatSize(file.size)}` : formatSize(file.size) }}</span>
-            </span>
+            <!-- The card opens the file to look at once it's up; an image shows its thumbnail, made on this device. -->
+            <button
+              type="button"
+              class="mb-file-card__open"
+              :aria-label="`Preview ${file.name}`"
+              :aria-disabled="file.path ? undefined : 'true'"
+              @click="previewAttachment(file)"
+            >
+              <img v-if="file.thumb" class="mb-file-card__thumb" :src="file.thumb" alt="">
+              <span v-else class="mb-file-card__icon"><v-icon :icon="fileKind(file.name).icon" size="18" /></span>
+              <span class="mb-file-card__text">
+                <span class="mb-file-card__name">{{ file.name }}</span>
+                <span class="mb-file-card__size">{{ file.uploading ? `Uploading ${file.progress}% · ${formatSize(file.size)}` : formatSize(file.size) }}</span>
+              </span>
+            </button>
             <button
               type="button"
               class="mb-file-card__remove"
@@ -876,6 +909,25 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         </div>
       </div>
     </div>
+
+    <!-- Files dragged over the chat (D-114): one zone over all of it, which takes the drag, so its children never make
+         it flicker; the line below says it to a screen reader. -->
+    <Transition name="mb-drop">
+      <div v-if="dropping" class="mb-drop" :class="{ 'mb-drop--refused': dropRefused }" aria-hidden="true">
+        <div class="mb-drop__frame">
+          <v-icon :icon="dropRefused ? '$errorFilled' : '$uploadArrow'" size="32" />
+          <p class="mb-drop__text">{{ dropLine }}</p>
+        </div>
+      </div>
+    </Transition>
+    <span class="mb-chat__drop-live" aria-live="polite">{{ dropping ? dropLine : "" }}</span>
+    <MercbotFileViewer
+      v-if="previewing && chat"
+      :chat-id="String(chat.id)"
+      :file="previewing"
+      @close="previewing = null"
+      @opened="previewing = null; emit('use-computer', {})"
+    />
   </main>
 </template>
 

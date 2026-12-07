@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMeter } from "../../packages/account/src/server/meter.js";
+import { createMeter, refusalOf, refuseWork } from "../../packages/account/src/server/meter.js";
 import { BOT, missing, servers, standInSite } from "../support/chromeComputers.mjs";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 
@@ -11,12 +11,14 @@ import { startStandInModel } from "../../tools/standInModel.mjs";
 // step's, held before it goes out for the home, person and bot whose step it is, and one asked with no step under way
 // is refused before it goes out.
 
-/** A recorder that keeps each AI call as it was opened (meter.js `open`), and how it ended. */
+/** A recorder that keeps each AI call as it was opened (meter.js `open`), and how it ended; `refusing` refuses them. */
 function keptCalls() {
   const calls = [];
-  return {
+  const kept = {
     calls,
+    refusing: null,
     open: async (call) => {
+      if (kept.refusing) throw kept.refusing;
       calls.push({ call, outcome: null });
       return { id: String(calls.length) };
     },
@@ -24,6 +26,7 @@ function keptCalls() {
       calls[Number(ticket.id) - 1].outcome = outcome;
     }
   };
+  return kept;
 }
 
 /** A bot's computer on a server of its own, its browser steps' model the stand-in, woken for no one's work. */
@@ -63,4 +66,16 @@ test("Stagehand asking its model with no step under way is refused, and nothing 
   await assert.rejects(stagehand.act("Click the Sign in button"), /no step under way on the computer, so nothing was sent/u);
 
   assert.deepEqual([recorder.calls.length, model.requests.length], [0, sent]);
+});
+
+// D-281: a step whose model call the meter refused fails with that refusal as the meter made it, through Stagehand's
+// extension and back, so the bot's turn reads what it asks of whom.
+test("a browser step whose model call is refused fails with that refusal, its ask kept", { skip: missing || false }, async (context) => {
+  const { recorder, meter, computer } = await wokenForNoOne(context);
+  const ask = { userId: "11", title: "Agree to how Mercbot uses AI", body: "Read how it uses AI, then agree.", actionLabel: "Review and agree", code: "ai_terms" };
+  recorder.refusing = refuseWork("Agree first.", { code: "agree_first", ask });
+
+  const refused = await meter.track(ANNA, () => computer.act(BOT, "Scroll down to the Sign in button")).then(() => null, (error) => error);
+
+  assert.deepEqual(refusalOf(refused), { message: "Agree first.", notice: "Agree first.", ask });
 });

@@ -4,7 +4,15 @@ import { createComputers, LOG_COMPUTER_EVENTS, PLACE_HERE } from "./computers.js
 import { registerRoutes } from "./registerRoutes.js";
 import { attachVncBridge } from "./vncBridge.js";
 import { standInDesktops } from "./standInDesktops.js";
-import { chatBrowserStateResource, chatComputerResource, chatComputerTicketResource, mercbotServerResource, mercbotSettingResource } from "./tableResources.js";
+import { START_FILTERS } from "./computerStarts.js";
+import {
+  chatBrowserStateResource,
+  chatComputerResource,
+  chatComputerTicketResource,
+  computerStartResource,
+  mercbotServerResource,
+  mercbotSettingResource
+} from "./tableResources.js";
 
 /** The bots' chat rule over a row's chat (`field`). @param {string} field */
 const chatRow = (field) => function chatRow({ requires, ...args }) {
@@ -17,6 +25,8 @@ export const COMPUTER_OWNS = Object.freeze([
   { resource: chatComputerResource, searchSchema: COMPUTER_FILTERS, rowPolicy: chatRow("id") },
   { resource: chatBrowserStateResource, rowPolicy: chatRow("id") },
   { resource: chatComputerTicketResource, searchSchema: TICKET_FILTERS, rowPolicy: chatRow("conversationId") },
+  // Its starts (D-280), read by whoever may read that chat too.
+  { resource: computerStartResource, searchSchema: START_FILTERS, rowPolicy: chatRow("conversationId") },
   { resource: mercbotServerResource, searchSchema: SERVER_FILTERS },
   mercbotSettingResource
 ]);
@@ -128,6 +138,8 @@ const ComputerFeature = defineFeature({
       handBack: computers.handBack,
       noteSignIn: computers.noteSignIn,
       wake: computers.wake,
+      // A person's Retry of a start under way or failed, taken once across servers (D-280).
+      retry: computers.retry,
       sleep: computers.sleep,
       // A move of a home's files puts its awake computers to sleep first (D-80).
       sleepHome: computers.sleepHome,

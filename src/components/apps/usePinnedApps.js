@@ -14,17 +14,21 @@ const APPS_CHANGED = "mercbot:apps-changed";
 export const appsChanged = () => window.dispatchEvent(new CustomEvent(APPS_CHANGED));
 
 /**
- * The sidebar's Apps section: the person's pinned apps in their order, then the apps whose bot they talk to (D-147), the
- * newest chat first, one row an app, with its chat's news (its id and whether it's unread). A row opens the app the one
- * way an app opens (D-202), with its chat open when the chat has something new.
+ * The sidebar's Apps section, for everyone in the home (D-35, 2026-12-07): the home's pinned apps in their order, then
+ * the home's other apps in BotApp Center's order (the home's list, by name), each live app, never a view or an app not
+ * published yet, and the apps whose bot the person talks to (D-147); one row an app, with its chat's news (its id and
+ * whether it's unread). A row opens the app the one way an app opens (D-202), with its chat open when the chat has
+ * something new.
  * @param {{ apps: object[], pins: string[], chats: object[], here: string, shown?: string, addressOf: (app: object) => string }} home
- *   `chats` the person's app chats (chatDirectory's appChats), `here` the page's path, `shown` the slug of the open app
- *   on show (D-202)
+ *   `apps` the home's list as BotApp Center has it, `pins` the home's pins, `chats` the person's app chats
+ *   (chatDirectory's appChats), `here` the page's path, `shown` the slug of the open app on show (D-202)
  */
 export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) {
   const byId = new Map(apps.map((app) => [app.id, app]));
   const chatOf = new Map(chats.map((chat) => [String(chat.botAppId), chat]));
-  const ids = [...new Set([...pins, ...chats.map((chat) => String(chat.botAppId))])].filter((id) => byId.has(id));
+  const pinned = new Set(pins);
+  const listed = (app) => !pinned.has(app.id) && (chatOf.has(app.id) || (app.kind !== "view" && Boolean(app.liveVersionId)));
+  const ids = [...pins.filter((id) => byId.has(id)), ...apps.filter(listed).map((app) => app.id)];
   return ids.map((id) => {
     const app = byId.get(id);
     const chat = chatOf.get(id) || null;
@@ -33,6 +37,7 @@ export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) 
     return {
       ...app,
       address,
+      pinned: pinned.has(id),
       selected: here === address || here?.startsWith(`${address}/`) || (Boolean(shown) && shown === app.slug),
       chatId: chat?.id ?? null,
       // A row is an app, not a chat (the owner, 2 Dec): its full name and at most an unread dot, never its chat's last
@@ -41,6 +46,43 @@ export function sidebarApps({ apps, pins, chats, here, shown = "", addressOf }) 
       opensChat: unread
     };
   });
+}
+
+const sameRow = (was, row) => {
+  const keys = Object.keys(row);
+  return keys.length === Object.keys(was).length && keys.every((key) => Object.is(was[key], row[key]));
+};
+
+/**
+ * The rows sidebarApps made, each the one it was (`previous`) while nothing in it changed, and the list itself when no
+ * row did: the sidebar memoises each row on the row (MercbotChatList's v-memo), so opening another chat or the app next
+ * to it draws again only the rows whose look changed (Speed pass, M1-1).
+ * @param {object[]} previous the rows as they were
+ * @param {object[]} rows sidebarApps' now
+ */
+function keptRows(previous, rows) {
+  const before = new Map(previous.map((row) => [row.id, row]));
+  const kept = rows.map((row) => {
+    const was = before.get(row.id);
+    return was && sameRow(was, row) ? was : row;
+  });
+  return kept.length === previous.length && kept.every((row, at) => row === previous[at]) ? previous : kept;
+}
+
+/** How many rows the Apps section fills before the rest are "N more", as People and Bots show seven. */
+export const APPS_SHOWN = 7;
+
+/**
+ * The rows the Apps section shows, and how many more the home has (`more`, opening BotApp Center): every pinned app,
+ * app chat (D-147) and the app open now, in their places, and the home's other apps until the section holds seven.
+ * @param {object[]} rows sidebarApps'
+ */
+export function shownApps(rows) {
+  const shown = [];
+  for (const row of rows) {
+    if (row.pinned || row.chatId || row.selected || shown.length < APPS_SHOWN) shown.push(row);
+  }
+  return { shown, more: rows.length - shown.length };
 }
 
 // readable-check: allow module-state - shared resource: the read of the home's apps the sidebar's parts asking at the same moment share
@@ -63,11 +105,12 @@ function readApps() {
 }
 
 /**
- * The person's pinned apps (D-35), in their pin order, and the apps whose bot they talk to (D-147), for the sidebar: its
- * Apps section (MercbotChatList) and the compact rail. Read as the sidebar opens and again whenever the home's apps
- * change (appsChanged).
+ * The home's apps for the sidebar (sidebarApps, shownApps): its Apps section (MercbotChatList) and the compact rail, the
+ * rows shown (`pinned`) and how many more (`more`); and whether the person may get more (`canGetApps`, the home's
+ * owners and admins, who install apps, as the server says). Read as the sidebar opens and again whenever the home's
+ * apps change (appsChanged): on this page, or from anyone on any server (appsNotices.js).
  * @param {{ appChats: () => object[] }} chats the person's app chats as the sidebar has them (chatDirectory's appChats),
- *   none for the rail, which shows pinned apps only
+ *   none for the rail
  */
 export function usePinnedApps({ appChats }) {
   const route = useRoute();
@@ -75,6 +118,7 @@ export function usePinnedApps({ appChats }) {
   const openApps = useOpenApps(String(route?.params?.workspaceSlug || ""));
   const apps = ref([]);
   const pins = ref([]);
+  const canGetApps = ref(false);
 
   async function load() {
     try {
@@ -82,6 +126,7 @@ export function usePinnedApps({ appChats }) {
       const result = await answer;
       apps.value = result.apps;
       pins.value = result.pins;
+      canGetApps.value = result.canManage === true;
       // An open app the home no longer has (removed, or a slug this device kept that it never had) leaves the bar (D-202);
       // one opened while the read ran (made then, so not in it) stays.
       openApps.keepKnown(result.apps.map((app) => app.slug), asked);
@@ -90,8 +135,12 @@ export function usePinnedApps({ appChats }) {
     }
   }
   const addressOf = (app) => paths.page(`/apps/${app.slug}`);
-  /** Each app the section lists, with whether it's the one open now. */
-  const pinned = computed(() => sidebarApps({ apps: apps.value, pins: pins.value, chats: appChats(), here: route?.path || "", shown: openApps.state.active, addressOf }));
+  /** Each app's row, with whether it's the one open now, kept while it shows the same (keptRows). */
+  const rows = computed((previous = []) => keptRows(previous, sidebarApps({ apps: apps.value, pins: pins.value, chats: appChats(), here: route?.path || "", shown: openApps.state.active, addressOf })));
+  /** The rows the section shows, and how many more the home has. */
+  const section = computed(() => shownApps(rows.value));
+  const pinned = computed(() => section.value.shown);
+  const more = computed(() => section.value.more);
   // An app opens on its own screen, its icon in the bar (D-202), and stays open there, at its last screen; one not open
   // yet whose chat has something new opens with its chat.
   const openApp = useOpenApp();
@@ -109,5 +158,5 @@ export function usePinnedApps({ appChats }) {
     window.addEventListener(APPS_CHANGED, load);
   });
   onBeforeUnmount(() => window.removeEventListener(APPS_CHANGED, load));
-  return { pinned, open, press, letGo };
+  return { pinned, more, canGetApps, open, press, letGo };
 }

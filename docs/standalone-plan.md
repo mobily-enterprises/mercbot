@@ -150,6 +150,7 @@ These are ordinary settings. The code gains no "standalone mode".
 | `AUTH_LOCAL_SESSION_SECRET`, `MERCBOT_VAULT_KEY` | generated | As Vibe64's Deploy does |
 | `AUTH_LOCAL_EMAIL_CONFIRMATION` | `false` | JSKIT's production start needs it without a confirmation sender; nobody registers (D-81) |
 | `MERCBOT_DATA_DIR`, `JSKIT_STORAGE_FS_BASE_PATH` | under `~/.local/share/mercbot/data` | Upgrades keep the data; the key is `mercbot.key` there (mode 600) |
+| `JSKIT_STORAGE_DRIVER`, `JSKIT_STORAGE_FS_STAGING_OR_PRODUCTION_ACK` | `fs`, `true` | Set by `mercbot`'s service with `JSKIT_STORAGE_FS_BASE_PATH` (`data/storage`): the copy is one instance, and production refuses to start without them (D-15, amended 2026-12-07) |
 | `MERCBOT_MAX_COMPUTERS` | `1` | Fits a laptop |
 | `MERCBOT_SANDBOX_USER` | question 2's user | D-51 |
 | `HOSTING_SCRIPT` | `scripts/hosting/local.sh` | Change 2 |

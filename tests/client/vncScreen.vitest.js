@@ -9,8 +9,10 @@ import { rendered } from "./ssrRendered.js";
 // watch and its leaving call them, on a stand-in for the element it draws in.
 const vnc = vi.hoisted(() => ({ tickets: [], refusals: [], opened: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
+  STREAM_TRIES: 6,
   computerApi: { ticket: () => new Promise((resolve, reject) => { vnc.tickets.push(resolve); vnc.refusals.push(reject); }) }
 }));
+vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@novnc/novnc", () => ({
   default: class {
     constructor(target, channel) {
@@ -73,28 +75,32 @@ describe("a computer's screen while its ticket is on its way", () => {
 describe("a computer's screen opened again while it showed", () => {
   it("says it's no longer showing, once, until the new screen comes", async () => {
     const told = [];
-    const { text } = await rendered(MercbotVncScreen, { chatId: "9", awake: false, onDisconnected: () => told.push("disconnected") }, (setup) => {
+    const { text } = await rendered(MercbotVncScreen, { chatId: "9", awake: false, heard: true, onDisconnected: () => told.push("disconnected") }, (setup) => {
       setup.connected = true;
       setup.disconnect();
       setup.disconnect();
     });
-    expect([text, told]).toEqual(["Starting the desktop…", ["disconnected"]]);
+    expect([text, told]).toEqual(["Waking the computer…", ["disconnected"]]);
   });
 });
 
 // A computer that didn't start (the person, 28 Nov: "Starting the desktop…" stayed up through a failure) says why, with
-// Try again, which asks the live view for another wake; one still starting says so, as before.
+// Retry, which asks the live view for another start, and Report a problem (D-280); one still starting says so.
 describe("a computer's screen while it starts", () => {
   const shown = async (props) => (await rendered(MercbotVncScreen, { chatId: "9", ...props })).text;
 
-  it("says why it didn't start, with Try again", async () => {
+  it("says why it didn't start, with Retry and Report a problem", async () => {
     expect(await shown({ awake: false, problem: "The bot's browser didn't start." })).toBe(
-      "The computer didn't start. The bot's browser didn't start. Try again"
+      "The computer didn't start. The bot's browser didn't start. Retry Report a problem"
     );
   });
 
-  it("says it's starting while it starts", async () => {
-    expect(await shown({ awake: false })).toBe("Starting the desktop…");
+  it("says it's waking while it starts and its server hasn't said its phase yet", async () => {
+    expect(await shown({ awake: false, heard: true })).toBe("Waking the computer…");
+  });
+
+  it("says it's connecting to the computer, never that it's starting, until anything has said its state", async () => {
+    expect(await shown({ awake: false, heard: false })).toBe("Connecting to this chat's computer…");
   });
 });
 

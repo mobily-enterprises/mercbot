@@ -56,8 +56,10 @@ export function embeddedAddress(address, mode, on = "") {
 }
 
 /**
- * Tells the page around an embedded app something, to its own origin only: `{ action: "close" | "at" | "title" | "go",
- * ... }`. Answers whether there was one to tell.
+ * Tells the page around an embedded app something, to its own origin only: `{ action: "close" | "at" | "title" | "go" |
+ * "version" | "stale", ... }`: "version" the live version it loaded (`liveVersionId`, null for a draft's preview), and
+ * "stale" that it is hidden behind a version since replaced, with nothing typed, so the page can let it go (D-202,
+ * 2026-12-07). Answers whether there was one to tell.
  */
 export function tellParent(message, view = globalThis.window) {
   if (!view?.parent || view.parent === view) return false;
@@ -82,7 +84,7 @@ export function listenToApps(handler, frames, view = globalThis.window) {
   const hear = (event) => {
     if (event.origin !== view.location.origin || event.data?.source !== SOURCE) return;
     const slug = [...frames()].find(([, frame]) => frame && frame === event.source)?.[0];
-    if (!slug || !["close", "at", "title", "go", "ready"].includes(event.data.action)) return;
+    if (!slug || !["close", "at", "title", "go", "ready", "version", "stale"].includes(event.data.action)) return;
     handler(event.data, slug);
   };
   view.addEventListener("message", hear);
@@ -97,6 +99,31 @@ export function listenToApps(handler, frames, view = globalThis.window) {
  */
 export function tellFrame(frame, shown, view = globalThis.window) {
   frame?.postMessage({ source: PAGE_SOURCE, action: "shown", shown: Boolean(shown) }, view.location.origin);
+}
+
+/**
+ * Tells an app's frame that its app has a new live version, `liveVersionId` (D-202, 2026-12-07), to its own origin only.
+ * @param {Window | null} frame
+ * @param {string} liveVersionId
+ * @param {Window} [view]
+ */
+export function tellNewVersion(frame, liveVersionId, view = globalThis.window) {
+  frame?.postMessage({ source: PAGE_SOURCE, action: "updated", liveVersionId }, view.location.origin);
+}
+
+/**
+ * An embedded app hears from the page around it that its app has a new live version: `onNewVersion(liveVersionId)`,
+ * only from its own parent and origin. Answers a function that stops listening.
+ * @param {(liveVersionId: string) => void} onNewVersion
+ * @param {Window} [view]
+ */
+export function followNewVersions(onNewVersion, view = globalThis.window) {
+  const hear = (event) => {
+    if (event.origin !== view.location.origin || event.source !== view.parent || event.data?.source !== PAGE_SOURCE) return;
+    if (event.data.action === "updated" && event.data.liveVersionId) onNewVersion(String(event.data.liveVersionId));
+  };
+  view.addEventListener("message", hear);
+  return () => view.removeEventListener("message", hear);
 }
 
 /**

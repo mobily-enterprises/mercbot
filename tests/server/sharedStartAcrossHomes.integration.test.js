@@ -373,9 +373,10 @@ test("every request goes from most shared to least: three homes share the global
   if (!warms) assert.equal(Number(count), 0);
 });
 
-test("two homes' rooms with Longhand send the same start, byte for byte, through their last tool, under the warm-up's key", async () => {
-  // A room's tools are a room's (the command line's words differ from a private chat's), so it shares the warm-up's start
-  // up to them; two homes' rooms share all of it, whatever else either home has.
+test("two homes' rooms led by Longhand send the warm-up's instructions and every tool, byte for byte, under its key", async () => {
+  // Staging, 7 Dec: a room's leader had every tool of the warm-up in order, but run_command's words were a room's (a
+  // private chat's said its folders /files/bot and /files/shared can only be read there), so its start left the shared
+  // one at that tool. Every tool's words are the same in every kind of chat; what a chat allows is checked as it runs.
   const one = await roomRequest("Please draft a short post about our spring opening.", async (person, base) => {
     const apps = await person.request("GET", `${base}/apps`);
     assert.equal(apps.status, 200, JSON.stringify(apps.body));
@@ -391,7 +392,7 @@ test("two homes' rooms with Longhand send the same start, byte for byte, through
   assert.ok(one.prompt_cache_key, "a room's reply carries the key its provider routes shared starts by");
   assert.equal(two.prompt_cache_key, one.prompt_cache_key, "the same key, whatever the home");
   assert.equal(premium.prompt_cache_key, one.prompt_cache_key, "the warm-up's key");
-  assert.match(firstDifference(premium, one).left, /^tool /u, "the warm-up's start is shared through the instructions into the tools");
+  assertBeginsWithWarmUp(premium, one, "a room's reply");
 });
 
 /**
@@ -546,3 +547,41 @@ for (const [name, vary] of HOME_A_VARIANTS) {
     }
   });
 }
+
+test("Staging's home A as 792ac183 made it: Longhand's first reply in its private chat sends the warm-up's whole start, under its key", async () => {
+  // Staging, 7 Dec (after): home A's first message to Longhand cached 34,944 of a warm-up's 41,472 tokens, while home
+  // B's same call cached all of it. A was first opened, so its starter apps came, the sample Calendar with its bot Planner
+  // among them (starterApps.js, D-277); then the welcome chat's main bot, Longhand from the library, Contacts updated to
+  // its template's new version, a Google Calendar connected, a second person, and a room with both people and both bots.
+  const email = `home-a-792-${randomUUID()}@example.test`;
+  const person = { ...await signUpPerson(app, { email }), email };
+  const base = `/api/w/${person.home}`;
+  const [homeId] = await knex("workspaces").where({ slug: person.home }).pluck("id");
+  const owner = await knex("users").where({ email }).first();
+  const listed = await person.request("GET", `${base}/apps`);
+  done(listed, "the home's first open");
+  assert.deepEqual(listed.body.apps.map((one) => one.templateKey).sort(), ["calendar", "contacts", "todos"], JSON.stringify(listed.body));
+  done(await person.request("POST", `${base}/chats/welcome`), "the welcome chat, with the main bot");
+  const made = await person.request("POST", `${base}/bots/from-template`, { json: { slug: LONGHAND } });
+  done(made, "adding Longhand");
+  const longhand = String(made.body.bot.id);
+  const [planner] = await knex("apps").where({ workspace_id: homeId, template_key: "calendar" }).pluck("bot_id");
+  assert.ok(planner, "Calendar brought Planner");
+  await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).update({ template_version: "older" });
+  const [contacts] = await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).pluck("slug");
+  done(await person.request("POST", `${base}/apps/${contacts}/template-update`, { json: {} }), "updating Contacts");
+  await knex("plugin_accounts").insert({ workspace_id: homeId, user_id: owner.id, plugin_id: "google-calendar", name: "", status: "connected", label: email });
+  const stamp = randomUUID().slice(0, 8);
+  const [second] = await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `home-a-792-${stamp}`, email: `home-a-792-second-${stamp}@example.test`, username: `homea792${stamp}`, display_name: "Sam"
+  }).returning("id");
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: second.id, role_sid: "member", status: "active" });
+  done(await person.request("POST", `${base}/chats`, {
+    json: { kind: "public", title: "Cost test room", people: [String(second.id)], bots: [longhand, String(planner)] }
+  }), "the room");
+  const direct = await person.request("POST", `${base}/bots/${longhand}/direct`);
+  done(direct, "Longhand's private chat");
+  const request = await replyRequest(person, `${base}/chats/${direct.body.chat.id}`, "Please draft a short post about our spring opening.", "");
+  const warmUps = await warmUpRequests();
+  assertSameStart(warmUps[request.kind], request, "home A's first Longhand reply");
+});

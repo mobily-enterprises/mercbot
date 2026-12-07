@@ -39,25 +39,43 @@ export function callFigures(requestChars, outcome) {
   };
 }
 
-/**
- * The refusal of work before it starts, for a recorder a copy provides: 402, its code, the sentence the person sees,
- * and `notice`, what a bot says in place of the work it didn't start.
- * @param {string} message
- * @param {{ code: string, notice?: string }} refusal
- */
-export function refuseWork(message, { code, notice = message }) {
-  return new AccountError(REFUSED, message, { code, params: { notice } });
+/** @typedef {{ userId: string, title: string, body: string, actionLabel: string, code: string }} WorkAsk */
+
+const ASK_FIELDS = Object.freeze(["userId", "title", "body", "actionLabel", "code"]);
+
+/** A refusal's ask with each of its fields as text, or null when one is missing or empty. */
+function askOf(ask) {
+  const fields = ASK_FIELDS.map((field) => [field, ask?.[field] == null ? "" : String(ask[field])]);
+  return fields.every(([, value]) => value.trim()) ? Object.fromEntries(fields) : null;
 }
 
 /**
- * The refusal of work before it started, if an error is one or was caused by one: its sentence and what a bot says in
- * its place. Null for any other error.
+ * The refusal of work before it starts, for a recorder a copy provides: 402, its code, the sentence the person sees,
+ * and `notice`, what a bot says in place of the work it didn't start. `ask`, when given, is what one person has to do
+ * before the work can run (D-281): met inside a bot's turn, it becomes a card in the chat for that person alone, with
+ * `title`, `body` and a button saying `actionLabel`, whose press hands `code` to the page's extensions.answerAsk.
+ * @param {string} message
+ * @param {{ code: string, notice?: string, ask?: WorkAsk }} refusal
+ */
+export function refuseWork(message, { code, notice = message, ask = undefined }) {
+  const asked = ask === undefined ? null : askOf(ask);
+  if (ask !== undefined && !asked) throw new TypeError("refuseWork's ask names a person (userId), a title, a body, an actionLabel and a code.");
+  return new AccountError(REFUSED, message, { code, params: { notice, ...(asked ? { ask: asked } : {}) } });
+}
+
+/**
+ * The refusal of work before it started, if an error is one or was caused by one: its sentence, what a bot says in
+ * its place, and its `ask` when it has one (refuseWork). Null for any other error.
  * @param {unknown} error
- * @returns {{ message: string, notice: string } | null}
+ * @returns {{ message: string, notice: string, ask?: WorkAsk } | null}
  */
 export function refusalOf(error) {
   for (let at = error, depth = 0; at && depth < 5; at = at.cause, depth += 1) {
-    if ((at.statusCode ?? at.status) === REFUSED) return { message: String(at.message || ""), notice: String(at.params?.notice || at.message || "") };
+    if ((at.statusCode ?? at.status) !== REFUSED) continue;
+    const refusal = { message: String(at.message || ""), notice: String(at.params?.notice || at.message || "") };
+    // A refusal forwarded from another server (computers.js forward) keeps its ask in its params.
+    const ask = at.params?.ask ? askOf(at.params.ask) : null;
+    return ask ? { ...refusal, ask } : refusal;
   }
   return null;
 }
@@ -192,13 +210,17 @@ const FIXED_START_NAME = /^[a-z]+(?:-[a-z]+){0,4}$/u;
  * writer, a chat's summary…), so its provider routes the path's calls together, as the shared start's are (D-274):
  * `prompt_cache_key` is `mercbot-<name>-` and a digest of the model and system text, a new key whenever the text
  * changes. It is never recorded as sending the bots' shared start, so it never holds that start's warm-up back.
+ * With `{ unlessNamed: true }` it names the path only when no path is named already, so a model's own default
+ * (replyModel's `reply-aside`) never hides the path that runs it (a discussion's turn).
  * @template T
  * @param {string} name the path, such as "browser-step"
  * @param {() => T} call
+ * @param {{ unlessNamed?: boolean }} [options]
  * @returns {T}
  */
-export function sendingFixedStart(name, call) {
+export function sendingFixedStart(name, call, { unlessNamed = false } = {}) {
   if (!FIXED_START_NAME.test(String(name))) throw new TypeError(`sendingFixedStart(name, call) needs a short dashed name, not ${JSON.stringify(name)}.`);
+  if (unlessNamed && context.getStore()?.fixedStart) return call();
   return context.run({ ...context.getStore(), fixedStart: name }, call);
 }
 

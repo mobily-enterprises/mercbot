@@ -60,8 +60,8 @@ describe("a refused upload", () => {
     const attachments = ref([]);
     const failures = [];
     const chat = { id: "9", bots: [{ botId: "4" }] };
-    const { addFiles } = useComposerFiles({ attachments, chat: () => chat, focusComposer: () => {}, onFailure: (error) => failures.push(error.message) });
-    await addFiles({ target: { files: [new File(["x"], "cat.png", { type: "image/png" })], value: "C:\\fakepath\\cat.png" } });
+    const { addFileList } = useComposerFiles({ attachments, chat: () => chat, focusComposer: () => {}, onFailure: (error) => failures.push(error.message) });
+    await addFileList([new File(["x"], "cat.png", { type: "image/png" })]);
     expect(failures).toEqual(["This file can't be used."]);
     expect(attachments.value).toEqual([]);
   });
@@ -73,8 +73,8 @@ describe("a file attached in a chat", () => {
     setCurrentHome("home");
     const calls = answering(200, { path: "/files/chat/Uploads/cat.png" });
     const attachments = ref([]);
-    const { addFiles } = useComposerFiles({ attachments, chat: () => chat, focusComposer: () => {}, onFailure: (error) => { throw error; } });
-    await addFiles({ target: { files: [new File(["x"], "cat.png", { type: "image/png" })], value: "" } });
+    const { addFileList } = useComposerFiles({ attachments, chat: () => chat, focusComposer: () => {}, onFailure: (error) => { throw error; } });
+    await addFileList([new File(["x"], "cat.png", { type: "image/png" })]);
     return { uploads: calls.filter((call) => call.url.includes("/upload")).map((call) => call.url), attachments: attachments.value };
   }
 

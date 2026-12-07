@@ -329,6 +329,7 @@ export function createComputerRecords({ resources, system, homeOf }) {
     awakeInHome,
     putToSleep,
     recordState,
+    liveServer,
     liveServers,
     servers,
     claim,

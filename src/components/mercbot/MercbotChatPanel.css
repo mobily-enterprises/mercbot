@@ -1033,3 +1033,113 @@
   font-size: 12px;
   color: rgb(var(--v-theme-on-surface-variant));
 }
+
+/* Files dragged over the chat (D-114): one zone over the whole chat, taking the drag, framed in the accent; refused in
+   `error` where the chat can't be written in. It fades in and out in 150ms, at once with reduced motion. */
+.mb-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  padding: 16px;
+  background: rgba(var(--v-theme-background), 0.9);
+}
+
+.mb-drop__frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  border: 2px dashed rgb(var(--v-theme-primary));
+  border-radius: 16px;
+  background: rgba(var(--v-theme-primary), 0.08);
+  color: rgb(var(--v-theme-primary));
+  text-align: center;
+  pointer-events: none;
+}
+
+.mb-drop--refused .mb-drop__frame {
+  border-color: rgb(var(--v-theme-error));
+  background: rgba(var(--v-theme-error), 0.08);
+  color: rgb(var(--v-theme-error));
+}
+
+.mb-drop__text {
+  margin: 0;
+  color: rgb(var(--v-theme-on-surface));
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.mb-drop-enter-active,
+.mb-drop-leave-active {
+  transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mb-drop-leave-active {
+  pointer-events: none;
+}
+
+.mb-drop-enter-from,
+.mb-drop-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-drop-enter-active,
+  .mb-drop-leave-active {
+    transition: none;
+  }
+}
+
+/* The drop zone's line for a screen reader: in the page, never seen. */
+.mb-chat__drop-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A file card opens the file to look at (D-114): the card's face is one button, its cross another beside it. */
+.mb-file-card__open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mb-file-card__open[aria-disabled="true"] {
+  cursor: default;
+}
+
+.mb-file-card__open:focus-visible {
+  outline: 2px solid rgb(var(--v-theme-secondary));
+  outline-offset: 2px;
+}
+
+.mb-file-card:has(.mb-file-card__open:not([aria-disabled="true"]):hover) {
+  background: rgb(var(--v-theme-surface-container-low));
+}
+
+/* An image's thumbnail, drawn small from the file on this device. */
+.mb-file-card__thumb {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+}

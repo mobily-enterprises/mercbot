@@ -11,9 +11,9 @@
     "./tones": "./src/shared/tones.js"
   },
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.51",
-    "@jskit-ai/resource-core": "0.1.242",
-    "@jskit-ai/resource-runtime": "0.2.78"
+    "@jskit-ai/kernel": "0.2.52",
+    "@jskit-ai/resource-core": "0.1.243",
+    "@jskit-ai/resource-runtime": "0.2.79"
   },
   "jskit": {
     "kind": "runtime",

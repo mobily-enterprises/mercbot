@@ -469,8 +469,10 @@ function chatLeader(chatId) {
   const leader = leaderOf(openable(String(chatId)));
   return leader ? botFace(leader) : null;
 }
-const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restoreLive, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive, computerChanged } =
-  useLiveView({ store, work, chatBotFace, chatLeader, reportFailure });
+const { liveView, liveBot, openComputer, minimise: minimiseLive, restore: restoreLive, takeOver, takeOverFor, handBack, workOnFile, teach, finishTeaching, settleHandover, closeLive, computerChanged,
+  peekCorner, movePeek, chatShown } = useLiveView({ store, work, chatBotFace, chatLeader, reportFailure });
+// A chat whose computer's small picture was open when it was left shows it again (D-185, amended 2026-12-07).
+watch(currentChatId, (chatId) => chatShown(chatId), { immediate: true });
 /** A chat's computer opened from its details: to watch, or taken over (D16). */
 const openLive = (target) => (target.control ? takeOver(target) : openComputer(target));
 // The live view full screen; minimised (D-185) it's a small card at the chat's top right, left of the app beside the chats
@@ -478,7 +480,9 @@ const openLive = (target) => (target.control ? takeOver(target) : openComputer(t
 const liveFull = computed(() => (liveView.value && !liveView.value.minimised ? liveView.value : null));
 const liveCorner = computed(() => {
   const beside = (geometry.value.dockVisible ? geometry.value.dockWidth : 0) + (detailsShown.value && geometry.value.detailsVisible ? geometry.value.detailsWidth : 0);
-  return { "--mb-live-right": `${16 + beside}px` };
+  // Its corners are the chats' own: right of the sidebar (a phone's is a drawer) and left of what's beside them.
+  const sidebar = geometry.value.phone ? 0 : geometry.value.sidebarWidth;
+  return { "--mb-live-right": `${16 + beside}px`, "--mb-live-left": `${16 + sidebar}px` };
 });
 // Under its name: the bot that runs it, and who can watch it.
 const liveWhose = computed(() => {
@@ -692,8 +696,9 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
 <template>
   <div class="mb-shell">
     <!-- On a phone the shell opens below the invitation to install Mercbot (D-157), at its top: one short bar over an
-         open chat or page, so the conversation keeps the screen. -->
-    <MercbotInstallSection :compact="Boolean(currentChat || openPage)" />
+         open chat or page, so the conversation keeps the screen, and over the chat's shape while the first chat can't be
+         told yet (membersLoading), so the bar the chat opens under is there from the start and nothing jumps. -->
+    <MercbotInstallSection :compact="Boolean(currentChat || openPage || membersLoading)" />
     <div class="mb-shell__frame" :class="{ 'mb-shell__frame--phone': geometry.phone }">
       <MercbotDrawer v-model:open="drawerOpen" :phone="geometry.phone">
         <MercbotSidebar
@@ -882,6 +887,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         :key="liveView.chatId"
         :style="liveCorner"
         :minimised="liveView.minimised"
+        :corner="peekCorner"
         :bot="liveBot"
         :chat-id="liveView.chatId"
         :whose="liveWhose"
@@ -893,6 +899,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
         @failure="reportFailure('That didn\'t work. Try again.', $event)"
         @close="closeLive"
         @minimise="minimiseLive"
+        @move="movePeek"
         @restore="restoreLive"
         @take-over="takeOver({ chatId: liveView.chatId })"
         @hand-back="handBack()"
