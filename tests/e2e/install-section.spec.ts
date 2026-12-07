@@ -148,7 +148,7 @@ test.describe("on an Android phone", () => {
     const guide = page.getByRole("dialog").filter({ hasText: "Install Mercbot from your browser's menu" });
     await expect(guide).toContainText("Open Mercbot in a normal tab: a private or incognito tab can't install apps.");
     await expect(guide).toContainText("Open the browser's menu");
-    await expect(guide).toContainText("Choose Install app or Add to Home screen.");
+    await expect(guide).toContainText("Choose Install app, or Add to Home screen and then Install. Not Create shortcut: a shortcut opens in the browser first.");
     await guide.getByRole("button", { name: "Done" }).click();
     await expect(guide).toBeHidden();
     await expect(installButton(page)).toBeVisible();

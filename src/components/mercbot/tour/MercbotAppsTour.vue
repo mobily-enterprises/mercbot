@@ -38,13 +38,20 @@ const route = useRoute();
 const router = useRouter();
 const paths = usePaths();
 
-/** The home's Calendar, live (the sample app every home has, D-277), else one at `calendar`, with its bot's name. */
+/**
+ * The home's Calendar, live (the sample app every home has, D-277), else one at `calendar`, with its bot's name. The name
+ * is read from the home's bots each time a card asks for it, so bots that load after the tour started still name it.
+ */
 async function readCalendar() {
   const { apps } = await appsApi.list();
   const found = apps.find((app) => app.templateKey === "calendar" && app.liveVersionId) || apps.find((app) => app.slug === "calendar");
   if (!found) return null;
-  const bot = props.bots.find((each) => String(each.id) === String(found.botId));
-  return { app: { slug: found.slug, name: found.name, icon: found.icon, color: found.color, picture: found.picture }, botName: bot?.name || "" };
+  return {
+    app: { slug: found.slug, name: found.name, icon: found.icon, color: found.color, picture: found.picture },
+    get botName() {
+      return props.bots.find((each) => String(each.id) === String(found.botId))?.name || "";
+    }
+  };
 }
 
 const tour = useAppsTour({

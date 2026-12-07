@@ -402,6 +402,16 @@ test("a results file that isn't JSON stops startup naming the file", async (cont
   });
 });
 
+// A test copy's own results (MERCBOT_TEST_TEMPLATE_RESULTS, which the Test Preview's prepare module writes) that aren't
+// there stop it starting, naming the file: read as none, every badge would say "Not tested yet" and the browser suite
+// would fail far from the cause (2026-12-07, a test machine's run whose temporary folder went while it ran).
+test("a test copy whose own results file isn't there stops at start naming it", async (context) => {
+  const file = path.join(await tempFolder(context, "mercbot-results-"), "gone.json");
+  assert.throws(() => createBotTemplates({ records: {}, profiles: {}, integrations: {}, env: { APP_ENV: "test", MERCBOT_TEST_TEMPLATE_RESULTS: file } }), {
+    message: `The bot templates' results this test copy was given (MERCBOT_TEST_TEMPLATE_RESULTS) aren't there: ${file}. Write them again, or leave MERCBOT_TEST_TEMPLATE_RESULTS empty for the committed ones.`
+  });
+});
+
 test("every file the behaviour fingerprint names is there, the chat kind's providers too", async (context) => {
   assert.deepEqual(missingBehaviourSources(), [], "a file that defines how bots behave was moved or renamed: name it again in BEHAVIOUR_SOURCES");
   assert.equal(Object.keys(BEHAVIOUR_SOURCES).length, 5, "the owner's five parts (D-79)");

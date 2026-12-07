@@ -195,4 +195,5 @@
 ## Workspace setup
 
 - Prepare `Install dependencies` with `nodejs` when `package.json` exists: `npm` `ci`
+- Prepare `Install the bots' computer tools` with `nodejs` when `package.json` exists: `npm` `run` `tools:install`
 - Prepare `Prepare database` with `nodejs` when `package.json` exists: `npm` `run` `db:prepare`

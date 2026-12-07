@@ -125,13 +125,17 @@ test("deleting a home reads only its own command runs, however many other homes'
     await knex.raw("analyze shell_runs");
     return planOf(knex, { sql: "delete from shell_runs where workspace_id = $1", bindings: [homeId] });
   };
+  // The rows its index hands over: the same whether PostgreSQL walks the index itself or through a bitmap, which it
+  // picks by its statistics (a bitmap's heap scan would count the same rows a second time).
+  const fromIndex = (node) => (node["Index Name"] ? (node["Actual Rows"] || 0) * (node["Actual Loops"] || 1) : 0)
+    + (node.Plans || []).reduce((sum, child) => sum + fromIndex(child), 0);
   await runs({ homeId, seat }, 3);
   await runs(other, 40);
   const few = await cascade();
   await runs(other, 3000);
   const many = await cascade();
-  assert.deepEqual([...many.indexes], ["ix_shell_runs_home"]);
-  assert.equal(many.rowsRead, few.rowsRead, `beside 40 other runs it read ${few.rowsRead} rows, beside 3,040 ${many.rowsRead}`);
+  assert.deepEqual([[...few.indexes], [...many.indexes]], [["ix_shell_runs_home"], ["ix_shell_runs_home"]]);
+  assert.deepEqual([fromIndex(few.plan), fromIndex(many.plan)], [3, 3], "beside 40 other runs and beside 3,040, it reads its own 3");
 });
 
 test("a media sweep takes a batch: its statements are the same with 3 rows due as with 200, whether the checker answers or can't", async (context) => {

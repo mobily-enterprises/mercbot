@@ -22,8 +22,10 @@ vi.mock("../../src/components/mercbot/tour/appsTourApi.js", async (importOrigina
     }
   }
 }));
+// The home's apps: none, unless the test gives it Calendar.
+const home = vi.hoisted(() => ({ apps: [] }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  appsApi: { list: async () => ({ apps: [], pins: [] }), records: async () => ({ records: [], total: 0 }) }
+  appsApi: { list: async () => ({ apps: home.apps, pins: [] }), records: async () => ({ records: [], total: 0 }) }
 }));
 vi.mock("../../src/components/mercbot/tour/MercbotTourOverlay.vue", () => ({ default: { render: () => null } }));
 // Whether another dialog holds the page (tourModals.js follows the page's dialogs): what the test says.
@@ -44,8 +46,9 @@ const { default: MercbotAppsTour } = await import("../../src/components/mercbot/
 const { replayAppsTour } = await import("../../src/components/mercbot/tour/appsTourApi.js");
 
 let homes = 0;
-function mount({ show = null, welcomeStep = "", query = {}, dialog = false } = {}) {
+function mount({ show = null, welcomeStep = "", query = {}, dialog = false, apps = [] } = {}) {
   Object.assign(server, { show, asks: 0, seen: 0 });
+  home.apps = apps;
   dialogs.open.value = dialog;
   address.route = reactive({ query, params: { workspaceSlug: "you" } });
   address.replaced = [];
@@ -140,6 +143,18 @@ describe("when the apps tour shows", () => {
     const { tour, unmount } = mount({ show: null, query: { chat: "7", tour: "apps" } });
     await promiseSteps();
     expect([server.asks, tour().mode.value, address.replaced]).toEqual([0, "replay", [{ query: { chat: "7" } }]]);
+    unmount();
+  });
+
+  it("names Calendar's bot on its card when the home's bots arrive after the tour started", async () => {
+    const calendar = { slug: "calendar", name: "Calendar", templateKey: "calendar", liveVersionId: "1", botId: "9" };
+    const { props, tour, unmount } = mount({ show: "welcome", apps: [calendar] });
+    await promiseSteps();
+    props.bots = [{ id: "9", name: "Planner" }];
+    // Past What an app is, One of many and Open Calendar, to Ask Planner.
+    for (let step = 0; step < 3; step += 1) tour().act("skipStep");
+    await promiseSteps();
+    expect([tour().step.value.id, tour().card.value.title]).toEqual(["ask", "Ask Planner"]);
     unmount();
   });
 });

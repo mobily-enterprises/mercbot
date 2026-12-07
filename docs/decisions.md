@@ -684,6 +684,11 @@ fruit-like special shape, and every expression that moved the body or closed the
   raised it to 168). A face that stops glancing hands its irises from where they are to its state's own gaze (0.35 s,
   as before). Proved by `tests/client/avatarGlances.vitest.js` (each animation the face starts: from where, to where,
   how long) and `tests/e2e/idle-cpu.spec.ts` (no change to a face while it glances; 52 before).*
+  *Amended 2026-12-07 (a test machine): the glancing bound is on the page's own work, its scripts', style
+  recalculations' and layouts' seconds (0.3 s in 17 s), no longer on all main-thread time, which is every task's wall
+  time and doubled on a machine busy with other runs while the work stayed the same (0.24 s alone, 0.53 s busy, both
+  with 0.63 s of renderer CPU and 116 recalculations). The page's own work: 0.09 s on the test machine, 0.10 s on the
+  VPS; 0.56 s with a 20 ms script added to each glance.*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -1944,6 +1949,10 @@ Decided the same day:
 (`templateResults.js` `behaviourFingerprint`), not what they do, so any change to a file in it, even a comment (as
 D-204's to `botAgent.js`), shows every one of the team's templates "Not tested yet" until `npm run check:templates`
 runs again.*
+*Amended 2026-12-07 (a test machine's browser run): a test copy's own results file
+(`MERCBOT_TEST_TEMPLATE_RESULTS`) that isn't there stops it starting, naming the file (`readResultsFor`); it was read
+as none, so every badge said "Not tested yet" and only the badge specs failed, far from the cause. The committed file
+missing still reads as none.*
 
 ## D-80 — A home's files in Google Drive: one folder Mercbot makes, mounted like WebDAV (2026-11-12)
 

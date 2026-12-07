@@ -169,18 +169,21 @@ export function resultProblems(result) {
 }
 
 /**
- * The recorded results, by template slug; none when the file isn't there. A file that isn't well formed stops
- * startup, naming what's wrong, as a broken template does.
+ * The recorded results, by template slug; none when the file isn't there, unless `missing` says why it must be (a
+ * test copy's own, which it was given: read as none, every badge would say "Not tested yet" far from the cause). A file
+ * that isn't well formed stops startup, naming what's wrong, as a broken template does.
  * @param {string} [file]
+ * @param {{ missing?: string }} [options] what stops startup when the file isn't there
  * @returns {Record<string, object>}
  */
-export function readResults(file = RESULTS_FILE) {
+export function readResults(file = RESULTS_FILE, { missing = "" } = {}) {
   let text;
   try {
     text = readFileSync(file, "utf8");
   } catch (error) {
-    if (error?.code === "ENOENT") return {};
-    throw error;
+    if (error?.code !== "ENOENT") throw error;
+    if (missing) throw new Error(missing);
+    return {};
   }
   const { results = {} } = parseJsonFile(file, text);
   const problems = Object.entries(results).flatMap(([slug, result]) => resultProblems(result).map((problem) => `${slug}: ${problem}`));
@@ -196,6 +199,19 @@ export function readResults(file = RESULTS_FILE) {
 export function resultsFileFor(env) {
   const own = String(env.MERCBOT_TEST_TEMPLATE_RESULTS || "").trim();
   return own && !isStagingOrProduction(env) ? own : RESULTS_FILE;
+}
+
+/**
+ * The results this copy reads (resultsFileFor): a test copy's own must be there, as it was given them.
+ * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
+ */
+export function readResultsFor(env) {
+  const file = resultsFileFor(env);
+  if (file === RESULTS_FILE) return readResults(file);
+  return readResults(file, {
+    missing: `The bot templates' results this test copy was given (MERCBOT_TEST_TEMPLATE_RESULTS) aren't there: ${file}. ` +
+      "Write them again, or leave MERCBOT_TEST_TEMPLATE_RESULTS empty for the committed ones."
+  });
 }
 
 /**

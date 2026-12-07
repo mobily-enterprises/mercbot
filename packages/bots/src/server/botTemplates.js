@@ -4,7 +4,7 @@ import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { BotsError } from "./botsError.js";
 import { changeRefusal, mayChangeBot } from "./botAdditions.js";
 import { greetingWith, templateOf } from "./botTemplate.js";
-import { behaviourFingerprint, lastCheck, readResults, resultsFileFor, testedOn } from "./templateResults.js";
+import { behaviourFingerprint, lastCheck, readResultsFor, testedOn } from "./templateResults.js";
 import { CATEGORIES, GALLERY, GENERAL, LIBRARY, LIBRARY_TAGS, TAG, TEAM, details, forNewBots, freeTag, oneLine, setupNeeds, setupSkillOf, summary } from "./templates.js";
 import { checkedDraft, manageRefusal, takenTags } from "./templateDrafts.js";
 import { managesHome } from "@local/account/manages-home";
@@ -39,7 +39,7 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
   // How bots behave, and the day each of Mercbot's templates last passed its end-to-end check for that and for the
   // template as it is now, worked out once at start (D-79).
   const behaviour = behaviourFingerprint();
-  const results = readResults(resultsFileFor(env));
+  const results = readResultsFor(env);
   const tested = new Map(GALLERY.map((template) => [template.slug, testedOn(template, results, behaviour)]));
   /** One of Mercbot's templates with its honest tested day, or null; a template a link opens is never tested. */
   const withTested = (template) => (template.linked ? template : { ...template, tested: tested.get(template.slug) ?? null });

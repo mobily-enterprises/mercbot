@@ -477,6 +477,23 @@ const resultId = (entry) => `mb-help-result-${entry.slug}`;
   overflow-wrap: break-word;
 }
 
+/* A command on lines of its own (a fenced block, such as the installer's) keeps its line breaks and wraps inside its
+   block, a long address where it must, so a phone never scrolls sideways and none of it is cut off at a scroller's edge;
+   copied, it is still one line. */
+.mb-help__article :deep(pre) {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgb(var(--v-theme-surface-variant));
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.mb-help__article :deep(pre code) {
+  padding: 0;
+  background: none;
+}
+
 /* A quote, as a bot's reply draws one (docs/ui-style.md, section 6, rich text): a 2px rule at its left. */
 .mb-help__article :deep(blockquote) {
   margin: 0 0 14px;

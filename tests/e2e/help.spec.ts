@@ -2,8 +2,8 @@ import { expect, test } from "./harness";
 
 test.use({ apiGuard: true });
 
-// The help centre on a phone (390 px): nothing makes the page scroll sideways, not the header and not a
-// table wider than the screen, and the page someone opened comes before the list of pages.
+// The help centre on a phone (390 px): nothing makes the page scroll sideways, not the header, not a
+// table wider than the screen and not a command's long line, and the page someone opened comes before the list of pages.
 test("a help page reads on a phone: the page first, nothing wider than the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/help/own-copy");
@@ -18,12 +18,15 @@ test("a help page reads on a phone: the page first, nothing wider than the scree
     titleTop: document.querySelector(".mb-help__title")!.getBoundingClientRect().top,
     navTop: document.querySelector(".mb-help__nav")!.getBoundingClientRect().top,
     // How far past its box each table reaches: a long name in a cell breaks, so even the settings table fits a phone.
-    tableOverflows: [...document.querySelectorAll(".mb-help__table")].map((box) => box.scrollWidth - box.clientWidth)
+    tableOverflows: [...document.querySelectorAll(".mb-help__table")].map((box) => box.scrollWidth - box.clientWidth),
+    // How far past its box each command reaches: the installer's one command, a long address, wraps in its block.
+    codeOverflows: [...document.querySelectorAll(".mb-help__article pre")].map((box) => box.scrollWidth - box.clientWidth)
   }));
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.width);
   expect(geometry.navTop).toBeGreaterThan(geometry.titleTop);
   // Each table fits the phone's width, none of its cells cut off at a scroller's edge.
   expect(Math.max(...geometry.tableOverflows)).toBe(0);
+  expect(geometry.codeOverflows).toEqual([0]);
 
   await page.locator(".mb-help__nav a", { hasText: "Security overview" }).click();
   await expect(page).toHaveURL(/\/help\/security$/u);

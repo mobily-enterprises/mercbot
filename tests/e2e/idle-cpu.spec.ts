@@ -15,7 +15,11 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, s
 // one whole rhythm of the slowest bot while the faces glance (17 seconds, logged for the before and after: its CPU goes
 // on the frames drawn while an iris moves), five seconds of rest and five hidden (gated): the renderer's and the GPU
 // process's CPU time (SystemInfo), and the page's style recalculations, layouts and main-thread time (the DevTools
-// Performance domain), against the glances seen in the window.
+// Performance domain), against the glances seen in the window. While the faces glance the bound is on the page's own
+// work (its scripts', style recalculations' and layouts' seconds), not on all main-thread time: that is wall time of
+// every task, Chrome's frames for the moving irises included, and doubles on a machine busy with other runs while the
+// work stays the same (2026-12-07, one test machine: 0.24 s alone and 0.53 s busy, both with 0.63 s of renderer CPU and
+// 116 recalculations; the page's own work 0.09 s there and 0.10 s on the VPS).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/idle-cpu.spec.ts
 
 type Metrics = Record<string, number>;
@@ -68,7 +72,10 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
       await work();
       const after = await read();
       const delta = (name: string) => Math.round((after[name] - before[name]) * 1000) / 1000;
-      return { rendererCpu: delta("renderer"), gpuCpu: delta("gpu"), RecalcStyleCount: delta("RecalcStyleCount"), LayoutCount: delta("LayoutCount"), TaskDuration: delta("TaskDuration") };
+      // The page's own work: its scripts, style recalculations and layouts (ownWork). TaskDuration is every main-thread
+      // task's wall time, Chrome's own frames included, and grows with whatever else the machine runs: logged, not bound.
+      const ownWork = Math.round((delta("ScriptDuration") + delta("RecalcStyleDuration") + delta("LayoutDuration")) * 1000) / 1000;
+      return { rendererCpu: delta("renderer"), gpuCpu: delta("gpu"), RecalcStyleCount: delta("RecalcStyleCount"), LayoutCount: delta("LayoutCount"), ownWork, TaskDuration: delta("TaskDuration") };
     };
     // jskit-test: fixed-wait - the seconds Chrome's counters are read over: the window proves what the page does while its faces glance, rest, or the tab is hidden
     const spentOver = (ms: number) => spentOn(() => page.waitForTimeout(ms));
@@ -163,7 +170,7 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
 
     expect(shown.LayoutCount, "layouts in 17 seconds of glancing").toBeLessThanOrEqual(2);
     expect(faceChanges, `changes to a face's classes, attributes or styles in 17 seconds of glancing, over ${seen.glances} glances`).toBe(0);
-    expect(shown.TaskDuration, "seconds of main-thread work in 17 seconds of glancing").toBeLessThanOrEqual(0.5);
+    expect(shown.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 17 seconds of glancing").toBeLessThanOrEqual(0.3);
     expect(resting.RecalcStyleCount, "style recalculations in 5 seconds of rest").toBeLessThanOrEqual(2);
     expect(resting.LayoutCount, "layouts in 5 seconds of rest").toBeLessThanOrEqual(2);
     expect(resting.TaskDuration, "seconds of main-thread work in 5 seconds of rest").toBeLessThanOrEqual(0.05);
