@@ -350,8 +350,9 @@ render across compact, medium, and expanded layouts.
   notice reads that chat's row again and, if its messages are loaded, only what changed since its cursor; a `chat`
   notice reads the chat again (each time, when news comes quickly; an older read answering after a newer one is dropped)
   or, when it's gone for the person, takes it off the list (and opens the first chat
-  if it was the one shown); after a reconnect
-  the list and every loaded chat catch up the same way. A chat opens on its
+  if it was the one shown); on each connection, the first too (the page read its list, open chat and team before its
+  stream opened, so news written meanwhile was never heard, 2026-12-08), the list, every loaded chat, the team and the
+  public rooms catch up the same way. A chat opens on its
   newest 100 messages; scrolling within 600 px of the top reads the page before
   and puts it above, keeping the reader on the message they were reading, one read at a time per chat (another
   chat's, still going after a switch, doesn't hold this one back). A

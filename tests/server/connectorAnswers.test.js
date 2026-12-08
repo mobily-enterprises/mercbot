@@ -108,3 +108,21 @@ test("in staging and production an app's plain http address is refused, even wit
   assert.equal(addressOfFor({ APP_ENV: "test", MERCBOT_TEST_LOCAL_SERVERS: "1" })(VIBE64, "http://127.0.0.1:4100"), "http://127.0.0.1:4100/mcp",
     "a test copy reaches its stand-in on this machine");
 });
+
+// CompAS serves its MCP at a workspace's own address (POST /api/w/:workspaceSlug/mcp): a person gives that address, as
+// CompAS shows it. Only its server's bare address names no workspace, so it's explained, not guessed at.
+const COMPAS = JSON.parse(readFileSync(new URL("../../plugins/compas/plugin.json", import.meta.url), "utf8"));
+
+test("a CompAS workspace's MCP address is kept as given, and its bare server address is explained, never guessed at", () => {
+  const addressOf = addressOfFor({ APP_ENV: "production" });
+  assert.equal(addressOf(COMPAS, "https://compas.example.com/api/w/your-workspace/mcp"), "https://compas.example.com/api/w/your-workspace/mcp");
+  assert.equal(addressOf(COMPAS, "compas.example.com/api/w/ship-ops/mcp"), "https://compas.example.com/api/w/ship-ops/mcp");
+  for (const bare of ["https://compas.example.com", "compas.example.com/"]) {
+    assert.throws(() => addressOf(COMPAS, bare), {
+      statusCode: 400,
+      code: "integrations_connector_address_invalid",
+      message: "That's CompAS's own address, not a workspace's. Give your CompAS workspace's MCP address, such as https://compas.example.com/api/w/your-workspace/mcp."
+    }, bare);
+  }
+  assert.equal(addressOf(VIBE64, "https://vibe64.example.com"), "https://vibe64.example.com/mcp", "an app with its own path still adds it to a bare address");
+});

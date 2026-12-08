@@ -3,17 +3,15 @@ import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { publishIn } from "@local/notices/server/publishIn";
 import { tellAppsChanged } from "./appsNews.js";
 import { calculatedUsing, isCalculated } from "../shared/calculated.js";
-import { checkAppWithIds, viewBody, withCopies } from "../shared/check.js";
+import { viewBody } from "../shared/check.js";
 import { expandApp } from "../shared/library.js";
 import { isAppIcon } from "../shared/appIcons.js";
-import { scriptWrites } from "../shared/listParts.js";
-import { controlClasses } from "../shared/choices.js";
 import { DEFAULT_THEME, HEX_COLOUR, checkTheme, appLook, effectiveTheme } from "../shared/theme/index.js";
-import { checkStyle } from "./appStyle.js";
 import { mapBots, mapViews, toNames, viewsIn } from "../shared/definitions.js";
 import { removeFieldFromApp, screenNames } from "../shared/removal.js";
 import { listedStored } from "../shared/visitorAccess.js";
 import { createAppVisitorAccess } from "./appVisitorAccess.js";
+import { createAppChecks } from "./appChecks.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
 import { RegistryError, frozen, holdHomeOf, keepLayerField, keepOwnerField, newId } from "./registry.js";
@@ -25,6 +23,11 @@ import { createBuilderOf } from "./appBuilder.js";
 const VERSIONS_PAGE = 50;
 // What apps.get reads of a version: what it answers, never its scripts and guide (kept for restoring and bots' turns).
 const VERSION_SHOWN = Object.freeze(["number", "publishedAt", "summary", "definition"]);
+// A draft refused at Publish for the save's findings, which go between these words (D-283, 2026-12-08).
+const PUBLISH_REFUSED = Object.freeze({
+  opening: "Not published: the draft doesn't pass today's checks.",
+  closing: "Ask the Builder to fix the app, then publish again."
+});
 // Route names under /apps can't be app slugs.
 const ROUTE_NAMES = ["builder", "pins", "data", "watches", "retired"];
 
@@ -106,9 +109,6 @@ const nextNumberOf = (appVersions) => async (appId, txOptions) => {
   const [{ highest = null } = {}] = await appVersions.aggregate({ measures: { highest: { max: "number" } }, filters: { appId } }, txOptions);
   return Number(highest ?? 0) + 1;
 };
-
-/** The views a definition names (by key): its view parts' and its copies'. */
-const viewKeysOf = (definition) => [...new Set([...viewsIn(definition)].map(String))];
 
 // How many versions' derived definitions a server keeps (createDerivedDefinitions): the apps open on it lately.
 const DERIVED_KEPT = 32;
@@ -417,32 +417,19 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return mapBots(definition, (id) => names.get(String(id)) ?? "(removed bot)").definition;
   }
 
+  // The save's checks, the one copy a save, a publish and a restore run (D-283, 2026-12-08).
+  const checks = createAppChecks({ registry, botsOf, viewsOf, namedViews, namedBots, appScripts });
+
   async function saveDraft(actor, slugOrId, definition, summary = "", options, { fromTemplate = false, builder = false, movesNoScreen = false } = {}) {
-    const tables = await registry.loadTables(options);
-    const bots = await botsOf(options);
     const app = await find(slugOrId, options);
     notAView(app, "have a draft");
-    // The views it names, alone; all of them only when it names one that isn't there, which the check's refusal lists.
-    const viewKeys = viewKeysOf(definition);
-    const found = await viewsOf(options, { keys: viewKeys });
-    const views = found.length < viewKeys.length ? await viewsOf(options) : found;
-    const expanded = withCopies(definition, views);
     // The draft's scripts (D-139): what the draft's buttons and screens run.
     const drafted = asDrafted(await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(options)));
-    const scripts = drafted.map((script) => ({
-      key: script.key,
-      kind: script.kind,
-      params: script.settings?.params || [],
-      writes: scriptWrites(script.code)
-    }));
     const before = builder ? (await get(app.id, { version: "draft" }, options)).definition : undefined; // pieces (D-177)
     // A save that moves no screen (a view's copy updated, a test kept) doesn't ask an app saved before D-211 for the
-    // parents it never had; the Builder's own saves do. The check's names as ids are what's stored. Every save keeps an
-    // app's style off the platform's parts and on the theme's colours (D-179).
-    const checking = { bots: bots.map((bot) => bot.name), scripts, views, before, parents: !movesNoScreen };
-    const checked = checkAppWithIds(expanded, tables, checking);
-    // Its style keeps its controls' Material 3 shape too (D-283): a control's class never restyles its look.
-    const errors = [...checked.errors, ...checkStyle(expanded?.style, { rails: true, controls: controlClasses(expanded) }).errors];
+    // parents it never had; the Builder's own saves do. The check's names as ids are what's stored.
+    const checking = { before, parents: !movesNoScreen };
+    const { errors, checked, views, expanded, bots, tables } = await checks.findingsOf(definition, drafted, options, checking);
     if (errors.length) return { errors };
     const ids = new Map(bots.map((bot) => [bot.name, String(bot.id)]));
     const viewIds = new Map(views.map((view) => [view.key, view.id]));
@@ -497,6 +484,9 @@ export function createApps({ resources, records, registry, anyapi, practices, no
       notAView(app, "be published");
       if (!app.draftVersionId) throw new RegistryError(409, "There is no draft to publish.", { code: "apps_draft_missing" });
       const draft = await appVersions.get(String(app.draftVersionId), {}, txOptions);
+      // Checked again as it goes live (D-283, 2026-12-08): a draft saved before a rule is held to today's.
+      const drafted = asDrafted(await appScripts.queryAll({ filters: { appId: app.id } }, passedOn(txOptions)));
+      await checks.mustPass(app, draft.definition, drafted, txOptions, PUBLISH_REFUSED);
       await visitorAccessOf.checkWidening(app, draft.definition, canManage, txOptions);
       const number = await nextNumber(app.id, txOptions);
       // The draft's scripts go live with it, kept with the version as they are now (D-139), and its guide written with them (D-147).
@@ -528,6 +518,14 @@ export function createApps({ resources, records, registry, anyapi, practices, no
         : { records: [] };
       if (!old) throw new RegistryError(404, "No such published version.", { code: "apps_version_not_found" });
       const definition = listedStored(old.definition, await registry.loadTables(txOptions));
+      // An app's older version goes live again only when it passes today's checks (D-283, 2026-12-08); a view's has its own.
+      if (app.kind !== "view") {
+        await checks.mustPass(app, definition, Array.isArray(old.scripts) ? old.scripts : null, txOptions, {
+          opening: `Version ${old.number} wasn't restored: it doesn't pass today's checks.`,
+          closing: "The live version stays as it is: ask the Builder to make these changes in the draft, then publish it.",
+          params: { version: old.number }
+        });
+      }
       await visitorAccessOf.checkWidening(app, definition, canManage, txOptions);
       await fork(app, txOptions);
       const restored = await addVersion(app, actor, definition, `Restored version ${old.number}`, "restore", txOptions);

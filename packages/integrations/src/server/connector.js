@@ -179,7 +179,15 @@ export function connectionPoint(plugin, typed, { local = false } = {}) {
   }
   url.search = "";
   url.hash = "";
-  if (url.pathname === "/" && path) url.pathname = path;
+  // An app with no path of its own (CompAS: a workspace's MCP address) is reached only at the address given in full: its
+  // server's bare address names no workspace.
+  if (url.pathname === "/" && !path) {
+    throw new ConnectionError(400, `That's ${plugin.name}'s own address, not a workspace's. Give your ${plugin.name} workspace's MCP address${example ? `, such as ${example}` : ""}.`, {
+      code: "integrations_connector_address_invalid",
+      params: { app: plugin.name }
+    });
+  }
+  if (url.pathname === "/") url.pathname = path;
   if (url.href.length > 300) {
     throw new ConnectionError(400, `That ${plugin.name} address is too long.`, { code: "integrations_connector_address_invalid", params: { app: plugin.name } });
   }

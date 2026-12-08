@@ -4,7 +4,8 @@ import { bareMount } from "./bareMount.js";
 import { streamsOpened } from "./fakeEvents.js";
 
 // The home's news stream as the shell holds it (useChatEvents.js, through eventStream.js and JSKIT's openEventStream,
-// D-251): a stream that drops opens again by itself a second later, as a new connection with Mercbot's handlers and
+// D-251): its first connection catches up on what came while it opened, since the page's list, chat and team were read
+// before it; a stream that drops opens again by itself a second later, as a new connection with Mercbot's handlers and
 // none left on the dropped one, and that connection catches up on what was missed (D-19); once the shell is gone the
 // stream is closed and never opens again. The browser's EventSource is a stand-in that keeps every listener, as the
 // browser does; the clock is the test's own.
@@ -53,30 +54,33 @@ class Stream {
 }
 
 /** The shell's part that follows the news, mounted with stand-ins for what it changes. */
-function shellNews({ knows = () => true } = {}) {
+function shellNews({ knows = () => true, loaded = {} } = {}) {
   const store = {
     knowsChat: knows,
     chatsNow: () => [],
     mergeChats: vi.fn(),
-    messagesByChat: ref({}),
+    messagesByChat: ref(loaded),
     catchUp: vi.fn(async () => null)
   };
   const work = { chatFromServer: vi.fn() };
-  return bareMount({
+  const team = { load: vi.fn(async () => {}) };
+  const onRooms = vi.fn();
+  const page = bareMount({
     setup() {
       useChatEvents({
         store,
         work,
-        team: { load: vi.fn(async () => {}) },
+        team,
         onDropped: () => {},
         onComputer: () => {},
-        onRooms: () => {},
+        onRooms,
         onRoom: () => {},
         archived: { archivedCount: ref(0), changed: async () => {}, counted: () => {} }
       });
       return () => h("div");
     }
   });
+  return Object.assign(page, { store, team, onRooms });
 }
 
 beforeEach(() => {
@@ -92,11 +96,25 @@ afterEach(() => {
 });
 
 describe("the home's news stream", () => {
+  // 2026-12-08: news written between the page's reads and its stream's first connection (a ticket and a connection
+  // later, slow on a loaded server) was never heard, so another chat's news didn't move it up the list.
+  it("catches up on its first connection: the list, each loaded chat from its cursor, the team and the public rooms", async () => {
+    const page = shellNews({ loaded: { 7: [] } });
+    await streamsOpened();
+    expect(chatsApi.list).not.toHaveBeenCalled();
+    Stream.opened[0].send("open");
+    await Promise.resolve();
+    expect([chatsApi.list.mock.calls, page.store.catchUp.mock.calls.map(([chatId]) => chatId), page.team.load.mock.calls.length]).toEqual([[[{ hidden: true }]], ["7"], 1]);
+    await vi.waitFor(() => expect(page.onRooms).toHaveBeenCalledTimes(1));
+    page.unmount();
+  });
+
   it("opens again a second after it drops, its handlers on the new connection only, and catches up there", async () => {
     const page = shellNews();
     await streamsOpened();
     const [first] = Stream.opened;
     first.send("open");
+    chatsApi.list.mockClear();
     first.send("error");
     expect(first.closed).toBe(true);
     expect(first.held()).toBe(0);

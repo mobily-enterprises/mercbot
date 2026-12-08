@@ -27,9 +27,8 @@
   },
   "mcp": {
     "address": {
-      "label": "Your CompAS address",
-      "path": "/api/mcp",
-      "example": "https://compas.example.com"
+      "label": "Your CompAS workspace's MCP address",
+      "example": "https://compas.example.com/api/w/your-workspace/mcp"
     },
     "actAs": "email"
   },

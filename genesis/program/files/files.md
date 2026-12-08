@@ -224,7 +224,8 @@ files are kept.
   with a key, or, on a server listening on a Unix socket (D-268), a socket rclone dials in place of the storage
   (`unix_socket`) that connects only to the storage's own host and port, so no TCP port is bound. A Google Drive
   opens there too, with no key address: its rclone is handed the account's key in its environment, a new rclone with
-  the fresh key takes its place in each key's last minute (the old one finishing its calls), the key is read again
+  the fresh key takes its place in each key's last minute once it answers (the old one finishing its calls; the
+  working copy, which reads and saves use, is never touched by a swap: D-268, amended 2026-12-08), the key is read again
   every few minutes, and a move's rclone runs until just before its key runs out and again with a fresh one
   (`remoteMounts.js` `swap`, `transfer`; D-268). It can also turn WebDAV storage off (D-208): `webdavStorage: { enabled: false }` in `config/extensions.js`, merged into `config/public.js`
   (`webdavStorage`, on in Mercbot), which FilesFeature reads from `runtime.config` (`storageSettings` `webdav`). Off,

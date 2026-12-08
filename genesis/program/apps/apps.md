@@ -52,7 +52,10 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   (`placeOf`, `screenShape.js` `checkScreenPlaces`), and an object a definition made in code uses in two places checked
   in each as it is (`definitions.js` `ownCopy`). `publish` and `restore` are people's actions: the draft (or an
   old version) becomes the next numbered live version, and publishing clears the draft's practice
-  copy in the same transaction (practice.md). Creation and publishing are audited.
+  copy in the same transaction (practice.md). Both hold the version made live to the save's own checks first (D-283,
+  2026-12-08: `findingsOf`, the one copy of the rules a save, a publish and a restore run, waiving D-211's parents as a
+  save that moves no screen does, and passing an app of scripts alone, with no screens): a failing one is refused, 409 `apps_check_failed` with the findings in the save's
+  words (`params.errors`), and the live version stays. Creation and publishing are audited.
 - An app's own tests (D-175; `packages/apps/src/shared/appTests.js` and `server/appTests.js`) are `tests` in its definition,
   stored, forked and published with it: `[{ name, steps, expect?, given? }]`, at most 20 tests of at most 10 steps, each step
   `app_try`'s own inputs with a row named by what it shows, `expect` holding `saved`, `shows`, `hides`, `notify` and `screen`.

@@ -173,7 +173,9 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     expect(shown.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 17 seconds of glancing").toBeLessThanOrEqual(0.3);
     expect(resting.RecalcStyleCount, "style recalculations in 5 seconds of rest").toBeLessThanOrEqual(2);
     expect(resting.LayoutCount, "layouts in 5 seconds of rest").toBeLessThanOrEqual(2);
-    expect(resting.TaskDuration, "seconds of main-thread work in 5 seconds of rest").toBeLessThanOrEqual(0.05);
+    // The page's own work at rest, as while glancing: all main-thread wall time (TaskDuration, logged above) grows with
+    // whatever else the machine runs (0.073 s on a busy test machine with 0.001 s of the page's own).
+    expect(resting.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 5 seconds of rest").toBeLessThanOrEqual(0.01);
     expect(resting.rendererCpu, "renderer CPU seconds in 5 seconds of rest, the floor of a page with nothing moving (about 0.04 s here, hidden or not)").toBeLessThanOrEqual(0.1);
     expect(hidden.rendererCpu + hidden.gpuCpu, "renderer and GPU CPU seconds in 5 hidden seconds").toBeLessThanOrEqual(0.1);
     expect(hidden.LayoutCount + hidden.RecalcStyleCount, "restyles and layouts in 5 hidden seconds").toBe(0);

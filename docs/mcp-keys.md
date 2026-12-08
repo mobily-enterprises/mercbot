@@ -24,14 +24,14 @@ A person's own user key wins over the home's super key: a turn of a person with 
 Every request Mercbot sends is a Streamable HTTP MCP request:
 
 ```
-POST <address>/api/mcp
+POST <address>
 Authorization: Bearer <key>
 Act-As-User: <user id or sign-in email>      (super key only)
 Content-Type: application/json
 Accept: application/json, text/event-stream
 ```
 
-- `<address>` is the app's address each account gives (`mcp.address`); `/api/mcp` is added to it.
+- `<address>` is the app's MCP address each account gives (`mcp.address`). An app whose plugin names a path (`mcp.address.path`) has it added only when the person gives a bare host; CompAS names none, so its address is a workspace's MCP address, `https://<host>/api/w/<workspace>/mcp`, given in full, and a bare host is explained instead of guessed at.
 - The key goes only to that address. Mercbot never renews it and never sends it anywhere else.
 - **A user key's request names nobody.** It has no `Act-As-User` header. The app acts as the key's maker.
 - **A super key's request names the person whose turn it is** in `Act-As-User`, by the email address they sign in to
@@ -78,6 +78,10 @@ Mercbot then tries the key twice before it keeps anything:
      (`integrations_key_acts_for_anyone`).
    - A super key must be refused. If it's taken, the key acts only as its maker, so it's a user key
      (`integrations_key_acts_as_maker`).
+
+Until CompAS pins the JSKIT release with jskit-ai#511, CompAS refuses every user key's call with `403`, so step 2
+reports a person's own CompAS key as acting for anyone (`integrations_key_acts_for_anyone`). That's CompAS's to fix
+with #511; Mercbot doesn't work around it.
 
 Only a key that passes both is sealed and kept, with its kind (`{ key, keyKind: "user" | "home" }`), and the actions
 listed in step 1 become the switches on the app's page.

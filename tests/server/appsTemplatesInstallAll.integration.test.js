@@ -44,4 +44,13 @@ test("every template, all of them in one home", async (context) => {
     }
     assert.deepEqual(problems, []);
   });
+  // Publishing re-runs the save's checks (D-283, 2026-12-08): every template's draft passes them again as it goes live.
+  await context.test("each installed template's draft publishes", async () => {
+    const refused = [];
+    for (const slug of installed) {
+      await capability.apps.publish(ctx.actor, slug, { canManage: true }, ctx.options).catch((error) => refused.push(`${slug}: ${error.message}`));
+    }
+    assert.deepEqual(refused, []);
+    assert.equal(installed.length, __testables.TEMPLATES.length);
+  });
 });

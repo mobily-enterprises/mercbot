@@ -25,8 +25,8 @@ import { workRefusals } from "./accountApi.js";
  * }} options `onDropped` hears of a chat gone for this person, after it's off the list; `onComputer` of who has a
  *   chat's computer now (a person's id, or null for its leader); `onRoom` of one chat as it is now after its news (null
  *   once it's gone), which the public rooms the person isn't in take in or out (chatDirectory.js withFadedRoom);
- *   `onRooms` of a reconnect, so those rooms are read again whole; `archived` the person's archived chats, read again
- *   when one of theirs is archived, unarchived or deleted, and counted again with each list read
+ *   `onRooms` of each connection, the first too, so those rooms are read again whole; `archived` the person's archived
+ *   chats, read again when one of theirs is archived, unarchived or deleted, and counted again with each list read
  */
 export function useChatEvents({ store, work, team, onDropped, onComputer, onRooms, onRoom, archived }) {
   let events = null;
@@ -101,7 +101,8 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
     }
   }
 
-  // After a reconnect, anything missed meanwhile: the list, each loaded chat from its cursor, and the team (D-19).
+  // On each connection, anything missed while none was open: the list, each loaded chat from its cursor, and the team
+  // (D-19).
   async function catchUpAll() {
     const sentAt = performance.now();
     const [{ chats, startedAt, archivedCount }] = await Promise.all([
@@ -134,12 +135,12 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   }
 
   function listen() {
-    // After a reconnect (its server went away), catch up on anything missed meanwhile (D-19).
-    let connectedBefore = false;
+    // Each connection catches up on anything said while no stream was open (D-19): after a reconnect (its server went
+    // away), and on the first, since the page's list, open chat and team were read before it opened (a ticket and a
+    // connection later, slow on a loaded server), so news written meanwhile was never heard (2026-12-08).
     events = openStream(homePath("/bot-events"), {
       open: () => {
-        if (connectedBefore) catchUpAll().catch(() => {});
-        connectedBefore = true;
+        catchUpAll().catch(() => {});
       },
       working: onWorking,
       typing: (event) => heardTyping(JSON.parse(event.data)),

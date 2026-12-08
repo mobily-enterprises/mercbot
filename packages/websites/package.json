@@ -8,10 +8,10 @@
   "exports": {},
   "dependencies": {
     "@aws-sdk/client-s3": "3.1167.0",
-    "@jskit-ai/database-runtime": "0.1.312",
-    "@jskit-ai/kernel": "0.2.53",
-    "@jskit-ai/resource-core": "0.1.244",
-    "@jskit-ai/resource-runtime": "0.2.80",
+    "@jskit-ai/database-runtime": "0.1.313",
+    "@jskit-ai/kernel": "0.2.54",
+    "@jskit-ai/resource-core": "0.1.245",
+    "@jskit-ai/resource-runtime": "0.2.81",
     "@local/account": "0.1.0",
     "@local/files": "0.1.0"
   },

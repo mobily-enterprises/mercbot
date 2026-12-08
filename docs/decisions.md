@@ -211,7 +211,9 @@ never lose their website sign-ins when a machine goes.
   the server's own port (D-68), so the server's close waited for them, and computers
   left to be put away after it never were.*
 - Pages retry sends and replies that were cut off (about 15 seconds in all) without
-  doubling them, and catch up after reconnecting.
+  doubling them, and catch up after reconnecting. *Since 2026-12-08 they catch up on the first connection too: a page
+  reads its chats, open chat and team before its news stream opens (a ticket and a connection later, slow on a loaded
+  server), and news written meanwhile was never heard (`useChatEvents.js`).*
 - Servers find their own private address; `MERCBOT_SERVER_URL` overrides it.
 - Later: JSKIT's file storage for profile pictures moves off the local disk. *Done
   2026-11-11: they're on the files volume with bots' files (`genesis/program/files/files.md`).*
@@ -689,6 +691,8 @@ fruit-like special shape, and every expression that moved the body or closed the
   time and doubled on a machine busy with other runs while the work stayed the same (0.24 s alone, 0.53 s busy, both
   with 0.63 s of renderer CPU and 116 recalculations). The page's own work: 0.09 s on the test machine, 0.10 s on the
   VPS; 0.56 s with a 20 ms script added to each glance.*
+  *Amended 2026-12-08: the rest bound is on the page's own work too (0.01 s in 5 s), for the same reason: a busy test
+  machine measured 0.073 s of main-thread time at rest with 0.001 s of the page's own.*
 - **The Builder alone wears a hat**, a propeller beanie, and keeps its pondering face: a raised
   brow over one eye narrowed under a held lid, its gaze turning slowly from side to side.
 - **Mercbot's own cloud** replaces the citrus: an orange (#FD690F) cumulus with a little
@@ -10413,6 +10417,16 @@ socket. It amends D-65 and D-81, which say so.*
   out (`--max-duration`, ended softly, exit 10) and runs again with fresh keys, a copy carrying on where it stopped; a
   key refused starts no run, which fails with the refusal's words (`remoteMounts.js`). Without the setting nothing
   changes: rclone asks this server for each key at its TCP address.
+- *Amended 2026-12-08, a check's failure looked into (E46):* the key swap has no window in which a read or save fails,
+  so it is unchanged. A home's files are a working copy on this server's disk (D-91: no FUSE mount), which the swap
+  never touches; its storage is reached through `entry.socket`, the old rclone's until the new one answers `rc/noop`,
+  and the old one is stopped only once the calls under way on its socket have ended. The failure on test machine
+  v64tests-1 (check 985fbf81, 7 Dec: `second.txt` ENOENT right after "couldn't be handed its new key … Your storage
+  couldn't be opened right now.") was that machine's tidy emptying the run's temporary folder mid-run: two other test
+  processes lost `jskit-test-times-*` in the same run, as runs on 7 Dec at 17:02 and 23:56 did, and emptying the
+  test's temporary folders just before the swap reproduces it exactly on the VPS. A server's own temporary folder (its
+  rclone sockets) emptied under it would stop its Drive and WebDAV mounts until it restarts; on Debian and Ubuntu `/tmp`
+  is emptied only at boot, so it is left as is.
 - Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
   returns); such a server sets `APP_PUBLIC_URL`, as a staging or production one does.
 
@@ -11442,6 +11456,24 @@ guidance so that mercbot never makes such an horror."
   `tests/e2e/app-first-screen.spec.ts` (at 390 and 1280 px: the select one outlined line with its ▾, the question and
   its four answers in the first screen, ticking topics narrowing them, the paws measured in the browser within 1.15:1).
   No ready-made template breaks the rules (Shopping list's shop chips are 4 in its sample).
+- **Amended 2026-12-08 (the owner): publishing re-runs the save's checks.** chiaramobily's Vet Nursing Practice v3 was
+  saved before these rules and went live unchecked, since only a save was checked. Now a version is held to today's
+  rules as it goes live: `apps.publish` (the app page's and the draft card's Publish, a template update's publish,
+  the starter apps) and `apps.restore` run the one check a save runs (`apps.js` `findingsOf`: `checkAppWithIds` and
+  `checkStyle`, no second copy of the rules) on the version made live, with its scripts (the draft's; a restored
+  version's own, or the live ones for a version kept from before scripts had drafts). A failing one is refused, 409
+  `apps_check_failed`, the first three findings in the save's own words in the sentence ("Not published: the draft
+  doesn't pass today's checks. style (line 1): …") and up to 30 as `params.errors` ({ path, message }, as a save
+  answers them); nothing goes live and the draft stays. A template update whose publish is refused goes to the Builder
+  with that sentence, as any refusal does (D-169). **Restoring an older version** must pass today's checks too: refused
+  ("Version N wasn't restored: …"), the live version stays as it is and the Builder makes those changes in the draft.
+  It doesn't make recovery impossible: the live version keeps running, and every fix is a save away. Waived, as a save
+  that moves no screen waives it: D-211's parents (a publish moves no screen). Not checked: an app of scripts alone
+  (a version with no screens: a job, a webhook, whose draft only script saves made, never a save of its definition,
+  so publishing it stays as it was), a view's restore (a view
+  has its own save check), a field's removal's new versions (D-149) and narrowed visitor access (D-66), which only take
+  away from the live version and must never be blocked. Tests: `tests/server/appsPublishRecheck.integration.test.js`;
+  `tests/server/appsTemplatesInstallAll.integration.test.js` publishes every ready-made app.
 
 ## D-284 — What a request leaves behind: no secrets in the log, a 404 that echoes nothing, no PDF on Mercbot's own address, nothing of the person on the device after sign-out (2026-12-07)
 

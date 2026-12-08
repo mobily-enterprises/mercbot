@@ -237,11 +237,13 @@ function pageFallback({ distRoot, spaDocument, env }) {
         // A file named by its content's hash is kept for good: a page load then asks for none of them again (each was a
         // request answered "304 Not Modified" before, about 140 a load). Every other file is asked for anew, and answered
         // "not modified" while its content is the browser's.
+        // readable-check: allow server/web-build-cache - platform object: precompressed copies from server/lib/precompress.js; hashed files kept a year, immutable
         if (HASHED_ASSET.test(staticFilePath)) return reply.sendFile(staticFilePath, HASHED_ASSET_CACHE);
         const tag = tagOf(path.resolve(distRoot, staticFilePath));
         reply.header("cache-control", "no-cache");
         if (tag) reply.header("etag", tag);
         if (tag && holdsCurrent(request, tag)) return reply.code(304).header("vary", "accept-encoding").send();
+        // readable-check: allow server/web-build-cache - platform object: a build-time ETag, since reproducible builds date every file alike
         return reply.sendFile(staticFilePath, CHECKED_FILE);
       }
       return notFound(reply);

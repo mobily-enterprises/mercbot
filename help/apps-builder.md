@@ -126,6 +126,8 @@ When you're happy, press **Publish**, either on the banner or on the chat card. 
 
 An app has at most one draft. If you ask for more changes before publishing, the Builder updates the same draft. A tile in **BotApp Center** shows **Draft** while a change is waiting, and the tile's **⋮** menu has **Preview the draft**.
 
+Publishing checks the app again, as the Builder's save does, so a draft saved before a newer rule still meets today's rules. If something doesn't pass, nothing is published, the live app stays as it was, and the message says each thing to fix, such as a background drawn too strongly behind the app's words: ask the Builder to fix it, then publish again. Restoring an older version is checked the same way.
+
 The Builder never publishes anything itself. Publishing, like restoring an older version, is always a person's choice. Anyone in the home who can use the app can publish it.
 
 ## Change an app later
