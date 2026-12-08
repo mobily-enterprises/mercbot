@@ -24,8 +24,10 @@ export const CREDENTIALS_REFUSED = "integrations_credentials_refused";
 
 /**
  * The values of an app's credentials form, checked against the fields its plugin.json declares. Only declared fields are
- * read; a missing one, unless `optional`, is refused naming it.
- * @param {{ name: string, credentials: { fields: Array<{ id: string, label: string, optional?: boolean, maxLength?: number }> } }} plugin
+ * read; a missing one, unless `optional`, is refused naming it, and one with `choices` (whose key a key is, D-290) takes
+ * only one of their values.
+ * @param {{ name: string, credentials: { fields: Array<{ id: string, label: string, optional?: boolean, maxLength?: number,
+ *   choices?: Array<{ value: string }> }> } }} plugin
  * @param {Record<string, unknown> | null | undefined} body
  * @returns {Record<string, string>}
  */
@@ -39,6 +41,9 @@ export function credentialValues(plugin, body) {
     }
     if (value.length > (field.maxLength || 500)) {
       throw new ConnectionError(400, `${field.label} is too long.`, { code: "integrations_credentials_field_long", params: { field: field.label } });
+    }
+    if (field.choices && !field.choices.some((choice) => choice.value === value)) {
+      throw new ConnectionError(400, `Choose one of ${field.label}'s choices.`, { code: "integrations_credentials_field_choice", params: { field: field.label } });
     }
     values[field.id] = value;
   }

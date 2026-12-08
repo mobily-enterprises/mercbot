@@ -243,9 +243,24 @@ Mercbot connects only over encrypted connections. Outlook.com, Hotmail and Micro
 
 A secret Vibe64 needs, such as a client secret, never goes through Mercbot or its AI: the chat shows a button such as **Open Vibe64** with "Vibe64 needs your Google client secret", and you type the value on Vibe64's own page. Confirmations, such as saving a session, work the same way. Never paste a secret into a chat; your bot will send you to Vibe64's page instead. Removing the account in Connect apps withdraws Mercbot's access in your workspace too.
 
-### Your own CompAS
+### CompAS
 
-**CompAS** is each person's own: your bots work in it as you, doing whatever you can do there, and nobody else's bots use your CompAS. In Connect apps, open **CompAS**, select **Add to this home**, give your CompAS address in the **Add account** step, then select **Enter your CompAS key** and paste the key CompAS gives you for connecting other apps. Mercbot tries the key with CompAS before keeping it: a wrong key is refused in the form and nothing is saved. CompAS knows you by the email address you sign in to Mercbot with. Your bots read at once and ask before changing anything. If CompAS later turns the key down, the account shows **Not connected**: enter a new key. Only you can enter or change your key; an owner or admin of the home can still remove the account.
+Your bots work in **CompAS** as you, doing whatever you can do there, and never as anyone else. CompAS has two kinds of key, and Mercbot takes both:
+
+- **Your own key** acts only as you. Anyone in the home can add one for themselves, and only your turns use it: nobody else's bots ever use your key.
+- **The home's key** is made by an admin of CompAS and acts as each person in the home. Only the home's owners and admins can add it. On your turn it acts as the CompAS user with the email address you sign in to Mercbot with.
+
+If you have your own key, it's always the one used, even when the home has a key too.
+
+To add a key, open **CompAS** in Connect apps, select **Add to this home**, give the CompAS address in the **Add account** step, then select **Enter your CompAS key**. Choose **My own key** or, if you're an owner or admin, **The home's key**, and paste the key. Mercbot tries the key with CompAS before keeping it, and nothing is saved if:
+
+- the key is wrong;
+- your own key is really someone else's;
+- the key isn't the kind you chose.
+
+If the home's key can't act for you, because CompAS has no user with your sign-in address, your bot tells you so and asks you to connect your own key. It never uses someone else's account instead. The same happens if nobody has added a key you can use.
+
+Your bots read at once and ask before changing anything. If CompAS later turns a key down, its account shows **Not connected**: enter a new key. Only you can enter or change your own key. Any owner or admin can change the home's key, and an owner or admin can remove any CompAS account.
 
 ### Calendar feeds
 
@@ -268,7 +283,7 @@ To keep an account to yourself, connect it in a home only you are in, such as th
 
 Sedna works in any chat, always as the asking person's own Sedna user: its API credentials could read the whole organisation, so a bot reads only your own Sedna teams.
 
-CompAS is the exception to sharing: each person connects their own, and a bot uses it only for the person who connected it. Its line says **Only you, and your bots, use** it.
+CompAS is the exception to sharing: a person's own CompAS key is used only for them, and its line says **Only you, and your bots, use** it. The home's CompAS key is used for everyone without their own, each as themselves.
 
 ### More than one account
 

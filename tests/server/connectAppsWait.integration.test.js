@@ -50,7 +50,7 @@ test("Connect apps' list of a busy home sends one statement for each of its 7 re
   const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const connector = createConnector({ connectorApps: resources.connectorApps, env: {}, sealed: (value) => value, opened: (value) => value, catalogue });
-  const connections = { lacksAccess: () => false, github: { shown: () => null }, storedConnectorActions: connector.storedTools };
+  const connections = { lacksAccess: () => false, keyKindOf: () => null, github: { shown: () => null }, storedConnectorActions: connector.storedTools };
   const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
   const owner = requestContextOptions({
     user: { id: pat }, workspace: { id: homeId }, membership: { roleSid: "owner" }, permissions: ["workspace.settings.update"]

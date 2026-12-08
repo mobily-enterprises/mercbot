@@ -1,4 +1,4 @@
-import { ConnectorAuthError, atAddress } from "./connector.js";
+import { ActAsRefusedError, ConnectorAuthError, atAddress } from "./connector.js";
 import { ConnectionError, fresh } from "./oauth.js";
 
 // How long a server keeps an account's list of an app's actions before asking the app again.
@@ -18,11 +18,18 @@ const TOOLS_MINUTES = 10;
  * @param {(value: object) => any} dependencies.opened
  * @param {(account: object, plugin: object) => typeof fetch} dependencies.paced the account's own way to its app, in its
  *   Request pace (appRequests.js, D-96)
+ * @param {(userId: string, options: object) => Promise<string>} dependencies.emailOf a person's sign-in address, which the
+ *   home's key of an app whose keys follow docs/mcp-keys.md names on each call (D-290)
  */
-export function createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, paced }) {
+export function createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, paced, emailOf }) {
   // Each account's list of its app's actions, as this server last asked for it: a bot asks for the
-  // list before using an app, and each action it runs is checked against it.
+  // list before using an app, and each action it runs is checked against it. The home's key (D-290) lists what each
+  // person may do there, so its lists are kept by the person it acted as too.
   const toolLists = new Map();
+  /** Forgets an account's lists, the ones kept by each person its home's key acted as included. */
+  const forgetLists = (accountId) => {
+    for (const key of toolLists.keys()) if (key === accountId || key.startsWith(`${accountId} `)) toolLists.delete(key);
+  };
   // A registration at an address no account signs in at any more goes with its last account (D-265).
   accounts.whenRemoved((removed, options) => connector.forgetUnused(removed, accounts.addressesInUse, options));
 
@@ -46,7 +53,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
    * it shows as needing sign-in again in Connect apps, still named, and the bot says so plainly.
    */
   async function signedOutByApp(account, plugin, options) {
-    toolLists.delete(account.id);
+    forgetLists(account.id);
     await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, options);
     return new ConnectionError(
       409,
@@ -124,19 +131,52 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
   }
 
   /**
+   * Who a call with an account's pasted key acts as (D-290), for an app whose keys follow docs/mcp-keys.md: a person's
+   * own key names nobody, and only its person's turns use it (403 for anyone else's, whatever chose the account); the
+   * home's key names the person whose turn it is, by their sign-in address, read here from who the call is for, never
+   * from anything a bot or a person typed. Any other app's key names nobody. Answers the `actAs` to send, or "".
+   */
+  async function actingAs(account, plugin, kept, options) {
+    if (plugin.mcp.actAs !== "email") return "";
+    const person = String(accounts.personOf(options) ?? "");
+    if (kept.values?.keyKind !== "home") {
+      if (person && person === account.userId) return "";
+      throw new ConnectionError(403, `This ${plugin.name} account is another person's own: it acts only as them, so only their turns use it.`, {
+        code: "integrations_key_not_theirs",
+        params: { app: plugin.name }
+      });
+    }
+    const email = person ? await emailOf(person, options) : "";
+    if (!email) {
+      throw new ConnectionError(409, `The home's ${plugin.name} key acts as the person whose turn it is, by their sign-in address, and this turn's person has none. Connect your own ${plugin.name}: enter your own key in Connect apps.`, {
+        code: "integrations_key_person_unknown",
+        params: { app: plugin.name }
+      });
+    }
+    return email;
+  }
+
+  /**
    * Runs `work` for an account of an app that signs in with a key (D-288): the key as it was entered, never renewed, and
-   * the person it acts as where the app acts for whoever is named. A key the app turns down signs the account out, for its
-   * person to enter a new one.
+   * the person it acts as (actingAs). A key the app turns down signs the account out, for its person to enter a new one;
+   * the home's key refused for the person it named (D-290) stays, and they are told to connect their own.
    */
   async function withPastedKey(account, plugin, options, work) {
     const kept = opened(account.tokens);
-    const access = { token: kept.access, fetch: paced(account, plugin), ...(kept.values?.actAs ? { actAs: kept.values.actAs } : {}) };
+    const actAs = await actingAs(account, plugin, kept, options);
+    const access = { token: kept.access, fetch: paced(account, plugin), ...(actAs ? { actAs } : {}) };
     try {
       return await work(plugin, access, account);
     } catch (error) {
+      if (error instanceof ActAsRefusedError) {
+        throw new ConnectionError(409, `${plugin.name} has no user with your sign-in address (${actAs}), so the home's ${plugin.name} key can't act for you. Connect your own ${plugin.name}: enter your own key in Connect apps.`, {
+          code: "integrations_key_person_unmatched",
+          params: { app: plugin.name }
+        });
+      }
       if (!(error instanceof ConnectorAuthError)) throw error;
     }
-    toolLists.delete(account.id);
+    forgetLists(account.id);
     await accounts.patchAccount(account, { tokens: null, status: "needs-auth", signInState: null, connectedAt: null }, options);
     throw new ConnectionError(409, `${plugin.name} isn't connected any more: it turned down the key. Enter a new key in Connect apps.`, {
       code: "integrations_connector_signed_out",
@@ -150,10 +190,11 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
    */
   function tools(accountId, options) {
     return withKey(accountId, options, async (plugin, access, account) => {
-      const kept = toolLists.get(account.id);
+      const listKey = access.actAs ? `${account.id} ${access.actAs}` : account.id;
+      const kept = toolLists.get(listKey);
       if (kept && kept.at > Date.now() - TOOLS_MINUTES * 60000) return kept.tools;
       const found = await connector.tools(plugin, access);
-      toolLists.set(account.id, { at: Date.now(), tools: found });
+      toolLists.set(listKey, { at: Date.now(), tools: found });
       await connector.storeTools(plugin, found, options).catch(() => {});
       return found;
     });
@@ -177,7 +218,7 @@ export function createConnectorAccounts({ connector, accounts, oauthClient, plug
 
   /** On removing an account (or whoever runs the copy disconnecting it): the app withdraws its permission too, where it can. */
   async function withdraw(account, options) {
-    toolLists.delete(account.id);
+    forgetLists(account.id);
     const listed = pluginOf(account.pluginId);
     // A pasted key (D-288) has no sign-in to withdraw at the app: it's the app's to revoke.
     if (!account.tokens || !listed?.mcp || listed.credentials) return;

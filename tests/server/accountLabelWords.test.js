@@ -9,7 +9,7 @@ import { createIntegrationsService } from "../../packages/integrations/src/serve
 test("renaming an account to nothing is refused, asking for a label as adding one does", async () => {
   const patched = [];
   const accounts = { manageableAccount: async (id) => ({ id }), patchAccount: async (...args) => patched.push(args) };
-  const integrations = createIntegrationsService({ resources: {}, accounts, catalogue: {}, connections: {}, profiles: {}, systemContext: () => ({}) });
+  const integrations = createIntegrationsService({ resources: {}, accounts, catalogue: [], connections: {}, profiles: {}, systemContext: () => ({}) });
   await assert.rejects(integrations.renameAccount("4", "   ", {}), {
     status: 400,
     code: "integrations_account_name_missing",

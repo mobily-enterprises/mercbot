@@ -11528,6 +11528,8 @@ Tests: `tests/server/appManifest.test.js` (the install criteria and the launch s
 `tests/server/startupSplash.test.js`, `tests/client/installedApp.vitest.js`.
 
 ## D-288 — An app on the general connector may sign in with a key, and be each person's own: CompAS (the owner, 2026-12-07)
+*Amended by D-290: a person's own key now names nobody, and a home may add one key, a super key, that acts as each
+person.*
 
 The owner, of CompAS's MCP server (24 Nov): "(1) Personal (2) Yes (3) EVERYTHING": each person connects their own
 CompAS, their bots use it, and the bots can do there whatever that person can. This amends D-111 (every account is
@@ -11586,3 +11588,47 @@ and `tests/client/appsCatalogue.vitest.js` (a person's own account's line).
 - **Not yet:** D-51's powerless sandbox user (its permissions follow a release's folders, which change with each
   upgrade), `mercbot upgrade` fetching the newest release itself, and the proof on a fresh Ubuntu 24.04 desktop and on
   Windows 11 with WSL2 (docs/next.md). Tested: `tests/server/installScript.test.js`, on stand-ins for the system's tools.
+
+## D-290 — Two kinds of key for an app that acts as its users: a person's own, and the home's (the owner, 2026-12-08)
+*Amends D-288. The contract with such an app is docs/mcp-keys.md.*
+
+The owner (8 Dec), of CompAS's keys: "BOTH. If you are an admin, you can create a 'super key' or a 'user key'. If you
+are a normal user, you can only create a 'user key'." So an app whose keys follow docs/mcp-keys.md (`"actAs": "email"`,
+`credentials: { kind: "mcp-key" }`) takes both, and Mercbot uses each as it is.
+
+- **A person's own key (a user key)** acts only as the user who made it, so it names nobody: no `Act-As-User` header
+  (D-288 named the person on every request; a user key's app now refuses a request naming anyone else). Only its
+  person's turns use it, checked where the call is made as well as where the account is chosen: a call for anyone else
+  is refused before anything is sent (403 `integrations_key_not_theirs`), so nobody's call ever uses another person's
+  own key.
+- **The home's key (a super key)** is made by an admin of the app and acts as any user it names. A home holds it in an
+  account like any other. Each call names the person whose turn it is, in `Act-As-User`, by their sign-in address,
+  taken on the server from who the call is for, never from anything a bot or a person types. It is named afresh on
+  every call: no id is kept in its place, so a person's address is always the one they sign in with now. An app's list
+  of actions is kept by the person it was listed for, as each may do different things there.
+- **A person's own key wins.** On a person's turn, their own key is used if they have one; else the home's key, acting
+  as them; else they are told to connect their own (`connectedAccounts`). Another person's own key is never offered.
+- **Neither, or no match.** A person the app has no user for (it answers 403 to the home's key naming them) is told:
+  "CompAS has no user with your sign-in address (…), so the home's CompAS key can't act for you. Connect your own
+  CompAS: enter your own key in Connect apps." (409 `integrations_key_person_unmatched`). The home's key stays connected,
+  and nothing falls back to anyone else's account. Only a 401 (the key itself refused) signs the account out.
+- **Who adds the home's key: the home's owners and admins only** (403 `integrations_home_key_forbidden`), as the home's
+  API credentials are (D-93): it acts for everyone in the home. Once it's kept, any owner or admin may enter it again;
+  a person's own key stays only its person's to enter (D-288).
+- **How Mercbot tells which kind a key is: the person says, and the app proves it.** The key form asks "Whose key" (a
+  field with `choices`, the home's offered only to the home's owners and admins). Mercbot then tries the key naming the
+  person adding it (a user key is taken only from its maker, a super key only for a user the app has), then naming
+  nobody (taken from a user key, refused from a super key). A key that isn't the kind it was added as is refused in
+  words, and nothing is kept. Asking was chosen over guessing from the app's answers alone: the person knows which key
+  they made, and the second request only confirms it.
+- **Kept with the key.** The kind is sealed with the key (`{ key, keyKind }`); integrations reads it where it chooses
+  and lists accounts (`keyKind` on `reachableAccounts` and on Connect apps' account lines), so no column was added. A
+  key kept before this decision reads as a person's own.
+- **Connect apps** says, on the home's key's line: "Everyone in Rivera, and their bots, use the home's key: it acts as
+  each person, by their sign-in address, unless they add their own key."
+
+Proved by `tests/server/fakeKeyMcp.test.js` (the stand-in answers as docs/mcp-keys.md says),
+`tests/server/connectorKeys.integration.test.js` (both kinds checked and kept, each call acting as the right person, no
+one using another's own key, a person without a match told to connect their own, a member refused the home's key),
+`tests/server/connectorTools.test.js` (a person's own key wins over the home's) and `tests/client/appsCatalogue.vitest.js`
+(the home's key's line, and the choice offered only to owners and admins).

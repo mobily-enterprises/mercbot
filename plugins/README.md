@@ -29,15 +29,18 @@ An app that connects with API credentials someone makes in the app itself, with 
 integrations package builds; `sedna` is the only one), `home: true` when the credentials are the whole home's (added,
 entered and changed by its owners and admins only), the `button` that opens the form, the `help` that says where to
 make them, a `page` link to that place (`{tenant}` is filled from the typed address), and the form's `fields`, each
-with an `id`, a `label` and optionally `secret`, `prefix`, `suffix`, `hint`, `optional` and `maxLength`. Connect apps
+with an `id`, a `label` and optionally `secret`, `prefix`, `suffix`, `hint`, `optional`, `maxLength` and `choices` (`[{ value,
+label, managers? }]`, picked rather than typed). Connect apps
 shows the form in place of a sign-in, the kind checks the values with the app before they're saved, and its
 `skill.md` is the app's guidance for bots, as above.
 
 An app whose MCP server takes a key instead of a sign-in page adds both its `mcp` block and `credentials: { kind:
 "mcp-key", home: false, fields: [{ id: "key", secret: true, … }] }` (D-288): each person pastes the key, which is tried
-with the app before it's kept. `"actAs": "email"` in the `mcp` block names the person who added the account on every
-request (`Act-As-User`), for an app whose keys act for whoever is named (JSKIT's MCP endpoint). `"personal": true` makes
-each account its person's own: bots use it only as that person, and only they enter its key.
+with the app before it's kept. `"actAs": "email"` in the `mcp` block says the app's keys follow docs/mcp-keys.md
+(D-290, JSKIT's MCP endpoint): add a `keyKind` field whose `choices` are `user` (the person's own key, which names
+nobody) and `home` (the home's super key, marked `"managers": true`, which names the person whose turn it is in
+`Act-As-User`). `"personal": true` makes each person's own account theirs: bots use it only as that person, and only
+they enter its key; the home's key acts for everyone without one.
 
 Every integration that reaches a service of its own (`oauth`, `mcp` or `credentials`) declares that service's published
 limit for one account in a `limits` block (D-96, `packages/integrations/src/server/appRequests.js`): `requests` in

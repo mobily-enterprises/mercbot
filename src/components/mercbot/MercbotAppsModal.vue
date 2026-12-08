@@ -210,9 +210,16 @@ function signIn(plugin, account = null) {
 
 /** Credentials the app took: the list as it now stands, and who in the home it matched by email address. */
 function credentialsSaved({ credentials, plugins: list }) {
+  const accountId = enteringCredentials.value;
   plugins.value = list;
   enteringCredentials.value = "";
   const { app, label, matched, unmatched } = credentials;
+  // A key whose kind the person picked (D-290): the home's acts as each person; their own, as them. Nobody is matched.
+  const keyKind = list.flatMap((entry) => entry.accounts || []).find((account) => account.id === accountId)?.keyKind;
+  if (keyKind) {
+    showToast(keyKind === "home" ? `${app} is connected with the home's key: it acts as each person, by their sign-in address.` : `${app} is connected as ${label}, for you and your bots.`);
+    return;
+  }
   const missing = unmatched.length ? ` ${unmatched.length} not found by email: they pick themselves on this page.` : "";
   showToast(`${app} is connected as ${label}. ${matched.length} ${matched.length === 1 ? "person" : "people"} found by email address.${missing}`);
 }
@@ -532,7 +539,7 @@ function openTemplates() {
                       :title="account.status === 'more-access' ? 'Signed in before this app asked for more access; it works with what it has until signed in again' : undefined"
                     >{{ lineOf(account).status }}</span>
                     <template v-if="lineOf(account).canChange">
-                      <MercbotPill v-if="current.credentials && account.status === 'connected' && !(current.personal && !account.addedByYou)" @click="signIn(current, account)">Change credentials</MercbotPill>
+                      <MercbotPill v-if="current.credentials && account.status === 'connected' && lineOf(account).entersKey" @click="signIn(current, account)">Change credentials</MercbotPill>
                       <MercbotPill v-else-if="lineOf(account).signIn && !addingAccount" @click="signIn(current, account)">
                         {{ lineOf(account).signIn }}
                       </MercbotPill>
@@ -554,6 +561,7 @@ function openTemplates() {
                 :key="enteringCredentials"
                 :plugin="current"
                 :account="current.accounts.find((account) => account.id === enteringCredentials)"
+                :manages-home="managesHome"
                 @saved="credentialsSaved"
                 @cancel="enteringCredentials = ''"
               />

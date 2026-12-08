@@ -56,7 +56,7 @@ async function setup(context) {
   const { resources, systemContext } = features["mercbot.integrations"];
   const { auditEvents } = features["mercbot.apps"].resources;
   const withdrawn = [];
-  const connections = { lacksAccess: () => false, github: { shown: () => null }, withdraw: async (account) => { withdrawn.push(account.id); } };
+  const connections = { lacksAccess: () => false, keyKindOf: () => null, github: { shown: () => null }, withdraw: async (account) => { withdrawn.push(account.id); } };
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const integrations = createIntegrationsService({ resources, accounts, catalogue: CATALOGUE, connections, profiles, systemContext });
   const departures = createDepartures({

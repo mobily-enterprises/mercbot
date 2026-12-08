@@ -42,6 +42,16 @@ async function composing(context) {
   return { first, box };
 }
 
+/** Whether no process is left in process group `pgid` (signal 0 only asks). */
+function processGroupGone(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
 /** Polls `read` until it answers `wanted`, for up to 10 seconds; answers what it last read. */
 async function until(read, wanted) {
   let last;
@@ -73,11 +83,15 @@ test("with another window in front of the computer's browser, a paste puts nothi
     "--app=data:text/html,<title>Another window</title><textarea autofocus></textarea>"], {
     // Only what a window needs: never the test process's whole environment (testEnv.test.js).
     env: { PATH: process.env.PATH, HOME: profile, DISPLAY: `:${display}` },
-    stdio: "ignore"
+    stdio: "ignore",
+    // Its own process group, so its helper processes, which outlive the first one and keep writing to the profile, end with it.
+    detached: true
   });
   context.after(async () => {
-    other.kill("SIGTERM");
-    await new Promise((resolve) => (other.exitCode === null ? other.once("exit", resolve) : resolve()));
+    const exited = new Promise((resolve) => (other.exitCode === null ? other.once("exit", resolve) : resolve()));
+    process.kill(-other.pid, "SIGKILL");
+    await exited;
+    await until(() => processGroupGone(other.pid), true);
     await rm(profile, { recursive: true, force: true });
   });
   assert.equal(await until(box.focused, false), false, "the other window took the focus");

@@ -293,14 +293,25 @@ Mercbot** (the way back of a same-tab sign-in, else `/`).
   `integrations_key_invalid`) is tried with the app before it's kept (refused: 400 `integrations_key_refused`), sealed,
   never renewed, sent only to the app's connection point; its actions go in a `connector_apps` row naming no
   registration. The app turning it down later signs the account out (409 `integrations_connector_signed_out`); removing
-  it withdraws nothing at the app. With `"actAs": "email"` (JSKIT's MCP endpoint, whose service keys act for whoever is
-  named) every request names the person who added the account in `Act-As-User`: their sign-in address first, then the id
-  the app answered in `Acting-As-User`. CompAS (`plugins/compas`) is the first: reached at the address each person gives,
-  `/api/mcp` added.
-- **A person's own app** (`"personal": true`, D-288): its accounts act as the person who added them, so bots use one
-  only on that person's turns and tell anyone else to connect their own; only that person enters its key (403
-  `integrations_personal_account_forbidden`), though the home's owners and admins may remove it, and its line says
-  "Only you, and your bots, use … : it acts as you."
+  it withdraws nothing at the app. With `"actAs": "email"` the app's keys follow docs/mcp-keys.md (D-290, JSKIT's MCP
+  endpoint): the form's "Whose key" (`keyKind`, a field with `choices`; a choice marked `managers` is offered only to
+  the home's owners and admins) says whether it's the person's own user key or the home's super key. A user key names
+  nobody; the home's key names, in `Act-As-User`, the person whose turn it is by their sign-in address, read on the
+  server on every call. Before it's kept the key is tried naming the person adding it, then naming nobody, and refused
+  unless it's the kind it was added as (400 `integrations_key_not_yours`, `integrations_key_person_unmatched`,
+  `integrations_key_acts_for_anyone`, `integrations_key_acts_as_maker`); only owners and admins add or replace the
+  home's key (403 `integrations_home_key_forbidden`). The kind is sealed with the key (`{ key, keyKind }`) and read
+  out as `keyKind` on `reachableAccounts` and Connect apps' account lines. CompAS (`plugins/compas`) is the first:
+  reached at the address each person gives, `/api/mcp` added.
+- **A person's own app** (`"personal": true`, D-288, D-290): its own accounts act as the person who added them, so bots
+  use one only on that person's turns: a call for anyone else is refused before anything is sent (403
+  `integrations_key_not_theirs`). A person's own key wins; a person without one uses the home's key, if there is one,
+  acting as them; else they're told to connect their own. The app having no user for them answers the home's key 403:
+  409 `integrations_key_person_unmatched`, telling them to connect their own, and the home's key stays connected. Only
+  the person who added an account enters its own key (403 `integrations_personal_account_forbidden`), though the home's
+  owners and admins may remove it, and its line says "Only you, and your bots, use … : it acts as you."; the home's
+  key's line says "Everyone in …, and their bots, use the home's key: it acts as each person, by their sign-in address,
+  unless they add their own key."
 - `integrations.connectors`: `apps()` (the catalogue's `mcp` entries), `actions(accountId, options)` (the
   app's MCP tools for that account, kept 10 minutes per server, less the switched-off ones, named in `off`)
   and `use(accountId, name, input, options)` (`{ text, isError }`; 403 `integrations_connector_action_off`

@@ -3,6 +3,7 @@ import { publicFetch } from "@local/account/public-address";
 import { seal, unseal, vaultKey } from "@local/account/vault-crypto";
 import { resolveActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
+import { managesHome } from "@local/account/manages-home";
 import { atAddress, createConnector } from "./connector.js";
 import { createConnectorAccounts } from "./connectorAccounts.js";
 import { createHttpHub, createHubLink } from "./hubLink.js";
@@ -13,7 +14,7 @@ import { createGithubApp, githubAppSettings, signedInThroughApp } from "./github
 import { credentialKind, credentialValues, credentialsMissing, credentialsOnly, mustEnterHomeCredentials, takeTry } from "./credentials.js";
 import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, publicUrl } from "./oauth.js";
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
-import { createMcpKeyCredentials } from "./mcpKeyCredentials.js";
+import { createMcpKeyCredentials, keyKindIn } from "./mcpKeyCredentials.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
 
 // A sign-in to an app that hosts its own connection point (D-34), in oauth_states.provider.
@@ -117,12 +118,22 @@ function missingScopes(tokens, scopes) {
 
 /**
  * A person's own account (plugin.json `personal`, D-288) acts as the person who added it, so only they enter its key:
- * anyone else (`person`, the call's), the home's owners and admins included, 403.
+ * anyone else (`person`, the call's), the home's owners and admins included, 403. An account holding the home's key
+ * (D-290) is the home's: its owners and admins replace it.
  */
-function mustBeTheirOwn(plugin, account, person) {
-  if (!plugin.personal || account.userId === String(person ?? "")) return;
+function mustBeTheirOwn(plugin, account, person, { homeKey = false, manages = false } = {}) {
+  if (!plugin.personal || account.userId === String(person ?? "") || (homeKey && manages)) return;
   throw new ConnectionError(403, `Only the person who added this ${plugin.name} account enters its key: it acts as them.`, {
     code: "integrations_personal_account_forbidden",
+    params: { app: plugin.name }
+  });
+}
+
+/** The home's key of an app whose keys follow docs/mcp-keys.md (D-290) acts for everyone: its owners' and admins' to add (403). */
+function mustAddHomeKey(plugin, values, options) {
+  if (values.keyKind !== "home" || managesHome(options?.context)) return;
+  throw new ConnectionError(403, `Only the home's owners and admins add ${plugin.name}'s key for the whole home. Add your own key instead.`, {
+    code: "integrations_home_key_forbidden",
     params: { app: plugin.name }
   });
 }
@@ -203,6 +214,8 @@ export function createConnections({
   const sealed = (value) => seal(value, key());
   const opened = (value) => unseal(value, key());
   const pluginOf = (pluginId) => catalogue.find((entry) => entry.id === pluginId) || null;
+  // Whose key an account holds, for an app whose keys follow docs/mcp-keys.md (D-290): "user", "home", or null.
+  const keyKindOf = (account) => keyKindIn(pluginOf(account.pluginId), account, opened);
   // An account's paced way to its app (D-96), through its credentials kind's own fetch when it names one (davCredentials.js).
   const accountFetch = (account, plugin) =>
     requests.fetchFor(account, plugin, plugin?.credentials ? credentialKinds[plugin.credentials.kind]?.via : undefined);
@@ -213,15 +226,8 @@ export function createConnections({
   const credentialKinds = { ...givenKinds, "mcp-key": createMcpKeyCredentials({ connector }) };
   // Every request to a connected account's app waits its turn in the account's Request pace (D-96).
   const requests = createAppRequests({ turns: resources.pluginAccountTurns, systemContext });
-  const connectorAccounts = createConnectorAccounts({
-    connector,
-    accounts,
-    oauthClient,
-    pluginOf,
-    sealed,
-    opened,
-    paced: (account, plugin) => requests.fetchFor(account, plugin, fetchImpl)
-  });
+  const byPace = (account, plugin) => requests.fetchFor(account, plugin, fetchImpl);
+  const connectorAccounts = createConnectorAccounts({ connector, accounts, oauthClient, pluginOf, sealed, opened, emailOf, paced: byPace });
   const { renewedTokens, mintedTokens, refusedCredentials } = createTokenRenewal({ accounts, oauthClient, sealed, opened });
 
   /**
@@ -424,12 +430,13 @@ export function createConnections({
    * @param {object} options
    */
   async function saveCredentials(accountId, body, options) {
-    const account = await accounts.manageableAccount(accountId, options);
+    const account = await accounts.manageableAccount(accountId, options, { tokens: true });
     const plugin = pluginOf(account.pluginId);
     const kind = credentialKind(plugin, credentialKinds);
     mustEnterHomeCredentials(plugin, options);
-    mustBeTheirOwn(plugin, account, accounts.personOf(options));
+    mustBeTheirOwn(plugin, account, accounts.personOf(options), { homeKey: keyKindOf(account) === "home", manages: managesHome(options?.context) });
     const values = kind.normalize(credentialValues(plugin, body));
+    mustAddHomeKey(plugin, values, options);
     if (kind.signsIn) await takeTry({ accounts, tests: resources.credentialTests, systemContext }, account, "save", options);
     const minted = await kind.mint(values);
     const access = { token: minted.access, fetch: accountFetch(account, plugin) };
@@ -766,6 +773,7 @@ export function createConnections({
     syncPending,
     whenConnected: accounts.whenConnected,
     lacksAccess,
+    keyKindOf,
     github,
     linkStatus: hubLink.linkStatus,
     startLink: hubLink.startLink,

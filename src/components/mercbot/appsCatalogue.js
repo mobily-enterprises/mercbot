@@ -117,16 +117,26 @@ export function sharedWith(plugin, homeName, address = "") {
  */
 export function accountLine(account, plugin, { homeName }) {
   const canChange = Boolean(account.canChange);
+  // The home's key (D-290): it acts as each person whose turn it is, for everyone without a key of their own, and the
+  // home's owners and admins (who alone may change it) enter it again.
+  const homeKey = account.keyKind === "home";
   // A person's own app (D-288): only they and their bots use its account, and only they enter its key; the home's owners
   // and admins may still remove it.
-  const someoneElses = Boolean(plugin.personal) && !account.addedByYou;
+  const someoneElses = Boolean(plugin.personal) && !account.addedByYou && !homeKey;
   const whose = account.addedBy || "the person who added it";
+  const who = homeKey
+    ? `Everyone in ${homeName}, and their bots, use the home's key: it acts as each person, by their sign-in address, unless they add their own key.`
+    : someoneElses ? `Only ${whose}, and their bots, use it: it acts as them.` : sharedWith(plugin, homeName, account.label || "");
   return {
-    who: someoneElses ? `Only ${whose}, and their bots, use it: it acts as them.` : sharedWith(plugin, homeName, account.label || ""),
+    who,
     addedBy: account.addedByYou ? "you" : account.addedBy || "",
     canChange,
     canRemove: canChange,
-    removeQuestion: plugin.personal
+    // Whether the person looking enters its key again (Change credentials).
+    entersKey: canChange && !someoneElses,
+    removeQuestion: homeKey
+      ? `Remove the home's key? The bots of everyone without their own key stop using ${plugin.name}.`
+      : plugin.personal
       ? someoneElses ? `Remove ${whose}'s account? Their bots stop using it.` : "Remove it? Your bots stop using it."
       : `Remove it for everyone in ${homeName}? Their bots stop using it.`,
     status: account.status === "connected" ? "Connected" : account.status === "more-access" ? "Needs more access" : plugin.credentials ? "Not connected" : "Needs sign-in",
@@ -136,6 +146,14 @@ export function accountLine(account, plugin, { homeName }) {
       : plugin.credentials?.button || (account.status === "needs-auth" && account.label ? "Sign in again" : NEEDS[account.status] || "Sign in")
   };
 }
+
+/**
+ * The choices of a credentials field that has them, as the person may pick them: a choice for the home's owners and
+ * admins only (`managers`, the home's key of D-290) is left out for anyone else.
+ * @param {{ choices?: Array<{ value: string, label: string, managers?: boolean }> }} field
+ * @param {boolean} managesHome
+ */
+export const keyChoices = (field, managesHome) => (field.choices || []).filter((choice) => managesHome || !choice.managers);
 
 /**
  * What removing an app from the home takes with it (D-111), asked before it goes.

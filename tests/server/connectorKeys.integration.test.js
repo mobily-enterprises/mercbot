@@ -14,33 +14,41 @@ import { createConnections } from "../../packages/integrations/src/server/connec
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 
-// An app that hosts its own connection point and signs in with a key (D-288), against the disposable test database and
-// a stand-in like JSKIT's MCP endpoint (tests/support/fakeKeyMcp.mjs): a person pastes their key, which is tried with
-// the app before it's kept, sealed; every action then runs as that person (Act-As-User, by the id the app answered);
-// a key the app turns down later signs the account out; and nobody enters a key on another person's own account.
+// An app that hosts its own connection point and signs in with a key (D-288, D-290), against the disposable test
+// database and a stand-in that answers as docs/mcp-keys.md says (tests/support/fakeKeyMcp.mjs). A person adds their own
+// user key, which acts only as them and names nobody; an owner or admin adds the home's super key, which names, on each
+// call, the person whose turn it is by their sign-in address. Each key is tried with the app as the kind it was added as
+// before it's kept, sealed; nobody's call uses another person's own key; a person the app has no user for is told to
+// connect their own; and a key the app turns down later signs the account out.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 const ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT });
+const KIND = Object.freeze({ id: "keyKind", label: "Whose key", choices: [{ value: "user", label: "My own key" }, { value: "home", label: "The home's key" }] });
 
 /**
- * A home of the test's own whose owner is Pat (pat@example.com) and whose member is Sam (sam@example.com), Pat's account
- * of a stand-in app of the test's own, and the integrations service a server builds on them.
+ * A home of the test's own whose owner is Pat (pat@example.com) and whose members are Sam (sam@example.com) and Lee
+ * (lee@example.com, whom the app doesn't have), an account of a stand-in app of the test's own for each of them, and the
+ * integrations service a server builds on them.
  */
-async function setup(context, { mcp = { actAs: "email" }, keys } = {}) {
+async function setup(context, { mcp = { actAs: "email" } } = {}) {
   const knex = await connectTestDatabase();
-  const fake = await startFakeKeyMcp(context, { ...(keys ? { keys } : {}), actAs: mcp.actAs === "email" });
+  const fake = await startFakeKeyMcp(context);
   const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
-  const [pat, sam] = await knex("users").insert([
-    { auth_provider: "test", auth_provider_user_sid: `kp-${stamp}`, email: `kp-${stamp}@example.com`, username: `kp${stamp}`, display_name: "Pat" },
-    { auth_provider: "test", auth_provider_user_sid: `ks-${stamp}`, email: `ks-${stamp}@example.com`, username: `ks${stamp}`, display_name: "Sam" }
-  ]).returning("id");
-  const [patId, samId] = [String(pat.id), String(sam.id)];
+  const people = await knex("users").insert(["Pat", "Sam", "Lee"].map((name) => ({
+    auth_provider: "test",
+    auth_provider_user_sid: `k${name}-${stamp}`,
+    email: `k${name.toLowerCase()}-${stamp}@example.com`,
+    username: `k${name.toLowerCase()}${stamp}`,
+    display_name: name
+  }))).returning("id");
+  const [patId, samId, leeId] = people.map((person) => String(person.id));
   const [home] = await knex("workspaces").insert({ slug: `keys-${stamp}`, name: "Keys", owner_user_id: patId, is_personal: false }).returning("id");
   const homeId = String(home.id);
   await knex("workspace_memberships").insert([
     { workspace_id: homeId, user_id: patId, role_sid: "owner", status: "active" },
-    { workspace_id: homeId, user_id: samId, role_sid: "member", status: "active" }
+    { workspace_id: homeId, user_id: samId, role_sid: "member", status: "active" },
+    { workspace_id: homeId, user_id: leeId, role_sid: "member", status: "active" }
   ]);
   const pluginId = `projects-${stamp}`;
   const catalogue = [{
@@ -48,20 +56,21 @@ async function setup(context, { mcp = { actAs: "email" }, keys } = {}) {
     name: "Projects",
     personal: true,
     mcp: { url: fake.url, ...mcp },
-    credentials: { kind: "mcp-key", home: false, fields: [{ id: "key", label: "Key", secret: true }] },
+    credentials: { kind: "mcp-key", home: false, fields: [{ id: "key", label: "Key", secret: true }, ...(mcp.actAs ? [KIND] : [])] },
     limits: { requests: 6000, seconds: 60 }
   }];
-  const [account] = await knex("plugin_accounts").insert({ user_id: patId, workspace_id: homeId, plugin_id: pluginId, name: "" }).returning("id");
+  const accountRows = await knex("plugin_accounts").insert([patId, samId, leeId].map((userId) => ({ user_id: userId, workspace_id: homeId, plugin_id: pluginId, name: "" }))).returning("id");
+  const [patsAccount, samsAccount, leesAccount] = accountRows.map((row) => String(row.id));
   context.after(async () => {
     await knex("workspaces").where({ id: homeId }).del();
     await knex("connector_apps").where({ plugin_id: pluginId }).del();
-    await knex("users").whereIn("id", [patId, samId]).del();
+    await knex("users").whereIn("id", [patId, samId, leeId]).del();
     await knex.destroy();
   });
   const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
   const accountService = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null });
   const { resources, systemContext } = features["mercbot.integrations"];
-  const emails = new Map([[patId, "pat@example.com"], [samId, "sam@example.com"]]);
+  const emails = new Map([[patId, "pat@example.com"], [samId, "sam@example.com"], [leeId, "lee@example.com"]]);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const connections = createConnections({
     resources,
@@ -80,36 +89,80 @@ async function setup(context, { mcp = { actAs: "email" }, keys } = {}) {
     memberWithEmail: async () => null
   });
   const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, account: accountService, profiles, systemContext });
-  const asPat = requestContextOptions({ user: { id: patId }, workspace: { id: homeId }, permissions: ["workspace.settings.update"] });
-  const asSam = requestContextOptions({ user: { id: samId }, workspace: { id: homeId }, permissions: [] });
-  const row = () => knex("plugin_accounts").where({ id: account.id }).first();
-  return { knex, fake, pluginId, accountId: String(account.id), integrations, asPat, asSam, row };
+  const as = (userId, permissions = []) => requestContextOptions({ user: { id: userId }, workspace: { id: homeId }, permissions });
+  const row = (id = patsAccount) => knex("plugin_accounts").where({ id }).first();
+  return {
+    knex, fake, pluginId, integrations, row,
+    accountId: patsAccount, samsAccount, leesAccount,
+    asPat: as(patId, ["workspace.settings.update"]), asSam: as(samId), asLee: as(leeId)
+  };
 }
 
-test("a pasted key is tried with the app as the person who added the account, then kept sealed with the id the app answered", async (context) => {
+/** The requests the stand-in was sent, as [key, Act-As-User, method]. */
+const sent = (fake) => fake.state.requests.map((request) => [request.key, request.actAs, request.method]);
+const opened = (stored) => unseal(stored.tokens, Buffer.from(VAULT, "base64"));
+
+// ---- A person's own user key ----
+
+test("a person's own key is tried naming them, then naming nobody, and kept sealed as their own", async (context) => {
   const { knex, fake, pluginId, accountId, integrations, asPat, row } = await setup(context);
-  const saved = await integrations.connections.saveCredentials(accountId, { key: " Bearer key-good " }, asPat);
+  const saved = await integrations.connections.saveCredentials(accountId, { key: " Bearer key-pat ", keyKind: "user" }, asPat);
   assert.deepEqual(saved, { app: "Projects", label: "pat@example.com", matched: [], unmatched: [], more: false });
-  assert.deepEqual(fake.state.requests.map((request) => [request.key, request.actAs, request.method]), [
-    ["key-good", "pat@example.com", "initialize"],
-    ["key-good", "pat@example.com", "notifications/initialized"],
-    ["key-good", "pat@example.com", "tools/list"]
+  assert.deepEqual(sent(fake), [
+    ["key-pat", "pat@example.com", "initialize"],
+    ["key-pat", "pat@example.com", "notifications/initialized"],
+    ["key-pat", "pat@example.com", "tools/list"],
+    ["key-pat", "", "initialize"],
+    ["key-pat", "", "notifications/initialized"],
+    ["key-pat", "", "tools/list"]
   ]);
   const stored = await row();
   assert.deepEqual([stored.status, stored.label], ["connected", "pat@example.com"]);
-  assert.ok(!JSON.stringify(stored.tokens).includes("key-good"), "the key is sealed");
-  assert.deepEqual(unseal(stored.tokens, Buffer.from(VAULT, "base64")), { values: { key: "key-good", actAs: "17" }, access: "key-good", expiresAt: null });
+  assert.ok(!JSON.stringify(stored.tokens).includes("key-pat"), "the key is sealed");
+  assert.deepEqual(opened(stored), { values: { key: "key-pat", keyKind: "user" }, access: "key-pat", expiresAt: null });
   // Its actions kept for the switches on its page, as a sign-in's are.
   const app = await knex("connector_apps").where({ plugin_id: pluginId }).first();
   assert.deepEqual(app.tools, [{ id: "projects.list", name: "List projects", reads: true }, { id: "projects.create", name: "Make a project", reads: false }]);
 });
 
+test("a person's own key's every action names nobody, and runs as the key's maker", async (context) => {
+  const { fake, accountId, integrations, asPat } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "user" }, asPat);
+  fake.state.requests.length = 0;
+  const { tools } = await integrations.connectors.actions(accountId, asPat);
+  assert.deepEqual(tools.map((tool) => tool.name), ["projects.list", "projects.create"]);
+  assert.deepEqual(await integrations.connectors.use(accountId, "projects.create", { name: "Harbour" }, asPat), { text: "Pat made the project Harbour.", isError: false });
+  assert.deepEqual([...new Set(fake.state.requests.map((request) => request.actAs))], [""]);
+});
+
+test("someone else's user key is refused as not theirs, and nothing is kept", async (context) => {
+  const { fake, accountId, integrations, asPat, row } = await setup(context);
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-sam", keyKind: "user" }, asPat), {
+    statusCode: 400,
+    code: "integrations_key_not_yours",
+    message: "Projects won't act as pat@example.com with that key: it's someone else's. Enter a key you made in Projects yourself."
+  });
+  assert.deepEqual(sent(fake), [["key-sam", "pat@example.com", "initialize"]]);
+  const stored = await row();
+  assert.deepEqual([stored.status, stored.tokens], ["needs-auth", null]);
+});
+
+test("a super key added as someone's own is refused as the home's kind of key, and nothing is kept", async (context) => {
+  const { accountId, integrations, asPat, row } = await setup(context);
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "user" }, asPat), {
+    statusCode: 400,
+    code: "integrations_key_acts_for_anyone",
+    message: "That Projects key acts for anyone it names, so it's a key for the whole home: add it as the home's key, or enter a key you made in Projects yourself."
+  });
+  assert.equal((await row()).tokens, null);
+});
+
 test("a key the app turns down is refused in words and nothing is kept", async (context) => {
   const { fake, accountId, integrations, asPat, row } = await setup(context);
-  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-wrong" }, asPat), {
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-wrong", keyKind: "user" }, asPat), {
     statusCode: 400,
     code: "integrations_key_refused",
-    message: "Projects turned that key down for pat@example.com: check it, and that it's for your own Projects account."
+    message: "Projects turned that key down: check it, and that it's a Projects key."
   });
   assert.deepEqual(fake.state.requests.map((request) => request.method), ["initialize"]);
   const stored = await row();
@@ -118,7 +171,7 @@ test("a key the app turns down is refused in words and nothing is kept", async (
 
 test("a key with spaces in it is refused before the app is asked", async (context) => {
   const { fake, accountId, integrations, asPat } = await setup(context);
-  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key good" }, asPat), {
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key good", keyKind: "user" }, asPat), {
     statusCode: 400,
     code: "integrations_key_invalid",
     message: "Paste the key as it was given: one line, without spaces."
@@ -126,32 +179,43 @@ test("a key with spaces in it is refused before the app is asked", async (contex
   assert.equal(fake.state.requests.length, 0);
 });
 
-test("every action is listed and run as the person who added the account, by the id the app answered", async (context) => {
+test("a key whose kind isn't one of the form's choices is refused before the app is asked", async (context) => {
   const { fake, accountId, integrations, asPat } = await setup(context);
-  await integrations.connections.saveCredentials(accountId, { key: "key-good" }, asPat);
-  fake.state.requests.length = 0;
-  const { tools } = await integrations.connectors.actions(accountId, asPat);
-  assert.deepEqual(tools.map((tool) => tool.name), ["projects.list", "projects.create"]);
-  assert.deepEqual(await integrations.connectors.use(accountId, "projects.create", { name: "Harbour" }, asPat), { text: "Pat made the project Harbour.", isError: false });
-  assert.deepEqual(
-    fake.state.requests.filter((request) => request.method === "tools/list" || request.method === "tools/call").map((request) => [request.actAs, request.method, request.tool]),
-    [["17", "tools/list", null], ["17", "tools/call", "projects.create"]]
-  );
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "everyone" }, asPat), {
+    statusCode: 400,
+    code: "integrations_credentials_field_choice",
+    message: "Choose one of Whose key's choices."
+  });
+  assert.equal(fake.state.requests.length, 0);
 });
 
-test("a plain personal key is sent alone, naming nobody, and the account is labelled with the app's host", async (context) => {
-  const { fake, accountId, integrations, asPat, row } = await setup(context, { mcp: {}, keys: { "key-pat": "17" } });
+test("nobody's call uses another person's own key: Sam's turn on Pat's account is refused and nothing is sent", async (context) => {
+  const { fake, accountId, integrations, asPat, asSam } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "user" }, asPat);
+  fake.state.requests.length = 0;
+  for (const work of [() => integrations.connectors.use(accountId, "projects.list", {}, asSam), () => integrations.connectors.actions(accountId, asSam)]) {
+    await assert.rejects(work(), {
+      statusCode: 403,
+      code: "integrations_key_not_theirs",
+      message: "This Projects account is another person's own: it acts only as them, so only their turns use it."
+    });
+  }
+  assert.equal(fake.state.requests.length, 0);
+});
+
+test("a plain key of an app that names nobody is sent alone, and the account is labelled with the app's host", async (context) => {
+  const { fake, accountId, integrations, asPat, row } = await setup(context, { mcp: {} });
   const saved = await integrations.connections.saveCredentials(accountId, { key: "key-pat" }, asPat);
   assert.equal(saved.label, new URL(fake.url).host);
   assert.deepEqual(await integrations.connectors.use(accountId, "projects.list", {}, asPat), { text: "Pat's projects: Harbour, Bridge", isError: false });
   assert.deepEqual([...new Set(fake.state.requests.map((request) => request.actAs))], [""]);
-  assert.deepEqual(unseal((await row()).tokens, Buffer.from(VAULT, "base64")).values, { key: "key-pat" });
+  assert.deepEqual(opened(await row()).values, { key: "key-pat" });
 });
 
 test("a key the app turns down later signs the account out, for its person to enter it again", async (context) => {
   const { fake, accountId, integrations, asPat, row } = await setup(context);
-  await integrations.connections.saveCredentials(accountId, { key: "key-good" }, asPat);
-  fake.revoke("key-good");
+  await integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "user" }, asPat);
+  fake.revoke("key-pat");
   await assert.rejects(integrations.connectors.use(accountId, "projects.list", {}, asPat), {
     statusCode: 409,
     code: "integrations_connector_signed_out",
@@ -162,13 +226,107 @@ test("a key the app turns down later signs the account out, for its person to en
 });
 
 test("nobody enters a key on another person's own account, the home's owners included", async (context) => {
-  const { knex, fake, pluginId, integrations, asPat, asSam } = await setup(context);
-  const samsHome = asSam.context.workspace.id;
-  const [samsAccount] = await knex("plugin_accounts").insert({ user_id: asSam.context.actor.id, workspace_id: samsHome, plugin_id: pluginId, name: "" }).returning("id");
-  await assert.rejects(integrations.connections.saveCredentials(String(samsAccount.id), { key: "key-good" }, asPat), {
+  const { fake, samsAccount, integrations, asPat } = await setup(context);
+  await assert.rejects(integrations.connections.saveCredentials(samsAccount, { key: "key-pat", keyKind: "user" }, asPat), {
     statusCode: 403,
     code: "integrations_personal_account_forbidden",
     message: "Only the person who added this Projects account enters its key: it acts as them."
   });
   assert.equal(fake.state.requests.length, 0);
+});
+
+// ---- The home's super key ----
+
+test("the home's key is tried as the owner adding it, then naming nobody, and kept sealed as the home's", async (context) => {
+  const { fake, accountId, integrations, asPat, row } = await setup(context);
+  const saved = await integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "home" }, asPat);
+  assert.deepEqual(saved, { app: "Projects", label: new URL(fake.url).host, matched: [], unmatched: [], more: false });
+  assert.deepEqual(sent(fake), [
+    ["key-super", "pat@example.com", "initialize"],
+    ["key-super", "pat@example.com", "notifications/initialized"],
+    ["key-super", "pat@example.com", "tools/list"],
+    ["key-super", "", "initialize"]
+  ]);
+  const stored = await row();
+  assert.deepEqual([stored.status, stored.label], ["connected", new URL(fake.url).host]);
+  assert.deepEqual(opened(stored), { values: { key: "key-super", keyKind: "home" }, access: "key-super", expiresAt: null });
+});
+
+test("a member who doesn't manage the home can't add the home's key, and nothing is sent", async (context) => {
+  const { fake, samsAccount, integrations, asSam, row } = await setup(context);
+  await assert.rejects(integrations.connections.saveCredentials(samsAccount, { key: "key-super", keyKind: "home" }, asSam), {
+    statusCode: 403,
+    code: "integrations_home_key_forbidden",
+    message: "Only the home's owners and admins add Projects's key for the whole home. Add your own key instead."
+  });
+  assert.equal(fake.state.requests.length, 0);
+  assert.equal((await row(samsAccount)).tokens, null);
+});
+
+test("a member who doesn't manage the home can't replace the home's key", async (context) => {
+  const { fake, accountId, integrations, asPat, asSam } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "home" }, asPat);
+  fake.state.requests.length = 0;
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-sam", keyKind: "user" }, asSam), {
+    statusCode: 403,
+    code: "integrations_account_manage_forbidden"
+  });
+  assert.equal(fake.state.requests.length, 0);
+});
+
+test("a user key added as the home's is refused as only its maker's, and nothing is kept", async (context) => {
+  const { accountId, integrations, asPat, row } = await setup(context);
+  await assert.rejects(integrations.connections.saveCredentials(accountId, { key: "key-pat", keyKind: "home" }, asPat), {
+    statusCode: 400,
+    code: "integrations_key_acts_as_maker",
+    message: "That Projects key acts only as the person who made it: add it as your own key. The home's key is one that acts for anyone it names, made by an admin of Projects."
+  });
+  assert.equal((await row()).tokens, null);
+});
+
+test("the home's key acts, on each call, as the person whose turn it is, by their sign-in address", async (context) => {
+  const { fake, accountId, integrations, asPat, asSam } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "home" }, asPat);
+  fake.state.requests.length = 0;
+  assert.deepEqual(await integrations.connectors.use(accountId, "projects.create", { name: "Harbour" }, asSam), { text: "Sam made the project Harbour.", isError: false });
+  assert.deepEqual(await integrations.connectors.use(accountId, "projects.list", {}, asPat), { text: "Pat's projects: Harbour, Bridge", isError: false });
+  assert.deepEqual(
+    fake.state.requests.filter((request) => request.method === "tools/call").map((request) => [request.actAs, request.tool]),
+    [["sam@example.com", "projects.create"], ["pat@example.com", "projects.list"]]
+  );
+  assert.deepEqual([...new Set(fake.state.requests.map((request) => request.actAs))], ["sam@example.com", "pat@example.com"]);
+});
+
+test("the home's key on the turn of a person the app has no user for: connect your own, and the home's key stays", async (context) => {
+  const { fake, accountId, integrations, asPat, asLee, row } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "home" }, asPat);
+  fake.state.requests.length = 0;
+  await assert.rejects(integrations.connectors.use(accountId, "projects.list", {}, asLee), {
+    statusCode: 409,
+    code: "integrations_key_person_unmatched",
+    message: "Projects has no user with your sign-in address (lee@example.com), so the home's Projects key can't act for you. Connect your own Projects: enter your own key in Connect apps."
+  });
+  assert.deepEqual(sent(fake), [["key-super", "lee@example.com", "initialize"]]);
+  assert.equal((await row()).status, "connected");
+});
+
+test("the home's key adder the app has no user for is refused, and nothing is kept", async (context) => {
+  const { leesAccount, knex, integrations, row } = await setup(context);
+  const lee = await knex("plugin_accounts").where({ id: leesAccount }).first();
+  const asLeeManaging = requestContextOptions({ user: { id: String(lee.user_id) }, workspace: { id: String(lee.workspace_id) }, permissions: ["workspace.settings.update"] });
+  await assert.rejects(integrations.connections.saveCredentials(leesAccount, { key: "key-super", keyKind: "home" }, asLeeManaging), {
+    statusCode: 400,
+    code: "integrations_key_person_unmatched",
+    message: "Projects has no user with your sign-in address (lee@example.com): the home's key acts as each person by theirs."
+  });
+  assert.equal((await row(leesAccount)).tokens, null);
+});
+
+test("the accounts a call reaches say whose key each is: a person's own, or the home's", async (context) => {
+  const { accountId, samsAccount, integrations, asPat, asSam } = await setup(context);
+  await integrations.connections.saveCredentials(accountId, { key: "key-super", keyKind: "home" }, asPat);
+  await integrations.connections.saveCredentials(samsAccount, { key: "key-sam", keyKind: "user" }, asSam);
+  const reached = await integrations.reachableAccounts(asSam, { status: "connected" });
+  assert.deepEqual(reached.map((account) => [account.id, account.keyKind]), [[accountId, "home"], [samsAccount, "user"]]);
+  assert.ok(reached.every((account) => !("tokens" in account)), "no key leaves integrations");
 });

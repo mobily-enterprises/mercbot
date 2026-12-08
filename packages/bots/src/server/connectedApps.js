@@ -385,7 +385,9 @@ const switchedOff = (apps) =>
  * `mine`: whether the person whose turn it is connected it (turnPerson). Every account is the home's (D-111).
  * `skip` lists apps this action is switched off for in the home's Connect apps.
  * `own` keeps only the accounts the person whose turn it is connected; `personal`, an app whose accounts act as the
- * person who added them (plugin.json `personal`, D-288), does too, and tells the bot a person connects their own.
+ * person who added them (plugin.json `personal`, D-288), does too, and tells the bot a person connects their own; but
+ * for a person who has none of their own, the home's key (an account whose `keyKind` is "home", D-290), which acts as
+ * whoever's turn it is: a person's own key wins over it, and another person's own key is never among them.
  * `script`: an app's script acting for the person (appConnected.js), to which no account is `mine`: a script's code is
  * the home's, so it never reads a sign-in code or link, even in the person's own mailbox (2026-12-06).
  */
@@ -402,8 +404,11 @@ export async function connectedAccounts(
   if (!allowed.length) throw switchedOff(offApps());
   // The connected accounts of these apps the call reaches, in id order, read once.
   const person = turnPerson(call);
-  const connected = (await integrations.reachableAccounts(call, { status: "connected", pluginIds: all }))
-    .filter((account) => !(own || personal) || account.userId === person);
+  const reached = await integrations.reachableAccounts(call, { status: "connected", pluginIds: all });
+  const homeKey = (account) => personal && account.keyKind === "home";
+  const theirs = reached.filter((account) => !(own || personal) || (account.userId === person && !homeKey(account)));
+  // A person's own key wins; else the home's key acts for them (D-290).
+  const connected = theirs.length || !personal ? theirs : reached.filter(homeKey);
   /** In the apps' own order (Google first, then Microsoft), so "my calendar" picks the same one each time. */
   const accounts = connected.filter((account) => allowed.includes(account.pluginId))
     .sort((a, b) => allowed.indexOf(a.pluginId) - allowed.indexOf(b.pluginId));

@@ -275,3 +275,49 @@ test("a person's own app (plugin.json personal, D-288) is used only as the perso
     error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's."
   });
 });
+
+test("a person's own key wins over the home's key, which acts for everyone else; nobody else's own key is used (D-290)", async () => {
+  const PROJECTS = Object.freeze({ id: "projects", name: "Projects", personal: true, mcp: { url: "https://projects.example/api/mcp", actAs: "email" } });
+  const accounts = [
+    { id: "3", pluginId: "projects", name: "", label: "projects.example", status: "connected", userId: "1", keyKind: "home" },
+    { id: "4", pluginId: "projects", name: "", label: "pat@example.com", status: "connected", userId: "7", keyKind: "user" }
+  ];
+  const turnOf = (person, reached = accounts) => {
+    const used = [];
+    const integrations = {
+      appNamed: () => PROJECTS,
+      app: () => PROJECTS,
+      reachableAccounts: async () => reached,
+      connectors: {
+        apps: () => [PROJECTS],
+        actions: async () => ({ tools: TOOLS.slice(0, 1), off: [] }),
+        use: async (accountId, name) => used.push([accountId, name]) && { text: "Done.", isError: false }
+      }
+    };
+    const call = { context: { actor: { id: person } } };
+    const tools = buildConnectorTools({ integrations, call, attempt: async () => ({ status: "asked" }), postLead: async () => {} });
+    return { tools, used };
+  };
+
+  // Pat has a key of their own: it's the one used, the home's isn't offered.
+  const pat = turnOf("7");
+  assert.equal((await pat.tools.connectedAppActions.execute({ app: "Projects" })).account, "pat@example.com");
+  await pat.tools.useConnectedApp.execute({ app: "Projects", action: "list-tasks", summary: "list projects" });
+  assert.deepEqual(pat.used, [["4", "list-tasks"]]);
+
+  // Sam has none: the home's key, which acts as Sam; Pat's own is never offered.
+  const sam = turnOf("8");
+  assert.equal((await sam.tools.connectedAppActions.execute({ app: "Projects" })).account, "projects.example");
+  await sam.tools.useConnectedApp.execute({ app: "Projects", action: "list-tasks", summary: "list projects" });
+  assert.deepEqual(sam.used, [["3", "list-tasks"]]);
+  assert.deepEqual(await sam.tools.connectedAppActions.execute({ app: "Projects", account: "pat@example.com" }), {
+    error: "There's no connected Projects account called pat@example.com. Connected: projects.example. Don't guess: ask which with ask_with_options (a card), listing these."
+  });
+
+  // No home key and none of their own: told to connect their own, never given Pat's.
+  const alone = turnOf("8", accounts.slice(1));
+  assert.deepEqual(await alone.tools.connectedAppActions.execute({ app: "Projects" }), {
+    error: "This person's own Projects isn't connected: it acts as them, so they connect their own in Connect apps. Never use someone else's."
+  });
+  assert.deepEqual(alone.used, []);
+});

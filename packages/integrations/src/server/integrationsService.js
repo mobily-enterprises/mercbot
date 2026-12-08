@@ -54,9 +54,11 @@ export const SKILL_FILTERS = Object.freeze({
  * @param {object} options the call's
  * @param {import("./types.js").Accounts} accounts
  */
-function toAccount(account, { lacksAccess, github }, names, options, accounts) {
+function toAccount(account, { lacksAccess, github, keyKindOf }, names, options, accounts) {
   // A GitHub account signed in through this copy's GitHub App (D-128): where to choose the repositories it reaches.
   const githubApp = github.shown(account);
+  // Whose key it holds, for an app whose keys follow docs/mcp-keys.md (D-290): a person's own, or the home's.
+  const keyKind = keyKindOf(account);
   return {
     id: account.id,
     name: account.name,
@@ -71,8 +73,23 @@ function toAccount(account, { lacksAccess, github }, names, options, accounts) {
     pace: paceOf(account),
     // The account's own address, for an app each person reaches at theirs (D-265).
     ...(account.address ? { address: account.address } : {}),
-    ...(githubApp ? { github: githubApp } : {})
+    ...(githubApp ? { github: githubApp } : {}),
+    ...(keyKind ? { keyKind } : {})
   };
+}
+
+/** The apps whose keys follow docs/mcp-keys.md (D-290), whose accounts say whose key they hold. */
+const keyedApps = (catalogue) =>
+  new Set(catalogue.filter((entry) => entry.mcp?.actAs === "email" && entry.credentials?.kind === "mcp-key").map((entry) => entry.id));
+
+/**
+ * An account read with its tokens, as reachableAccounts answers it: without them, and with `keyKind` where it has one.
+ * @param {Record<string, any>} account
+ * @param {(account: object) => string | null} keyKindOf
+ */
+function withKeyKind({ tokens, ...account }, keyKindOf) {
+  const keyKind = keyKindOf({ ...account, tokens });
+  return keyKind ? { ...account, keyKind } : account;
 }
 
 /**
@@ -593,15 +610,21 @@ export function createIntegrationsService({
     return connected.some((row) => !connections.lacksAccess(row));
   }
 
+  const keyed = keyedApps(catalogue);
+
   /**
    * The home's accounts, in id order: `{ id, pluginId, name, label, status, signInState, bridgeRef, pace, userId }`
-   * (userId: who added it), without tokens. `filters` keeps only some, e.g. `{ status: "connected", pluginIds:
-   * ["gmail", "outlook"] }`.
+   * (userId: who added it), without tokens, and for an app whose keys follow docs/mcp-keys.md `keyKind`, whose key it
+   * holds: "user" (its person's own) or "home" (D-290). `filters` keeps only some, e.g. `{ status: "connected",
+   * pluginIds: ["gmail", "outlook"] }`.
    * @param {object} options
    * @param {{ status?: string, pluginIds?: string[] }} [filters]
    */
-  function reachableAccounts(options, filters = {}) {
-    return accounts.reachable(options, { filters });
+  async function reachableAccounts(options, filters = {}) {
+    const wanted = filters.pluginIds || (filters.pluginId ? [filters.pluginId] : null);
+    const tokens = wanted ? wanted.some((id) => keyed.has(id)) : keyed.size > 0;
+    const found = await accounts.reachable(options, { filters, tokens });
+    return tokens ? found.map((account) => withKeyKind(account, connections.keyKindOf)) : found;
   }
 
   /**

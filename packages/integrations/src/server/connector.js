@@ -20,8 +20,8 @@ import { storedRegistrations } from "./connectorAppsRepository.js";
 // signed in to at the account's address, each address being a sign-in server of its own with its own registration; it
 // may ask the person things on its own pages while an action runs (URL elicitation, "elicitation": "url"), and may tell
 // of events on a stream this copy holds open ("stream"). An app that signs in with a key instead (D-288,
-// mcpKeyCredentials.js) is sent the key alone, and, for a key that acts for whoever the caller names ("actAs"), the
-// person it acts as (Act-As-User), each request.
+// mcpKeyCredentials.js) is sent the key alone, and, for a key that acts for whoever the caller names (a home's key,
+// D-290), the person it acts as (Act-As-User), each request, as docs/mcp-keys.md says.
 
 const PROTOCOL_VERSION = "2025-06-18";
 // The protocol's version that has URL elicitation, for an app that asks people things on its own pages (D-265).
@@ -55,6 +55,12 @@ const ELICITATION_REQUIRED = -32042;
 
 /** The app refused the key it was sent (401 or 403): connectorAccounts.js renews it once, or signs the account out. */
 export class ConnectorAuthError extends Error {}
+
+/**
+ * The app took the key but not the person it was asked to act as (`Act-As-User`, D-290): 403 to a request that named
+ * someone. The key stays good; the person it named has no user there, or the key may not act as them (docs/mcp-keys.md).
+ */
+export class ActAsRefusedError extends Error {}
 
 const plain = (url) => String(url || "").replace(/\/+$/u, "");
 
@@ -593,6 +599,7 @@ export function createConnector({ connectorApps, env, sealed, opened, fetch: fet
         });
         if (response.status === 401 || response.status === 403) {
           await response.body?.cancel().catch(() => {});
+          if (response.status === 403 && actAs) throw new ActAsRefusedError(`${plugin.name} won't act as ${actAs} with the key.`);
           throw new ConnectorAuthError(`${plugin.name} refused the key (${response.status}).`);
         }
         const busy = response.ok ? null : await busyFor(response);

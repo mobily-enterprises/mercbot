@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, parts, removeAppQuestion, rowBadge, sharedWith, signInName, signsIn
+  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, keyChoices, parts, removeAppQuestion, rowBadge, sharedWith, signInName, signsIn
 } from "../../src/components/mercbot/appsCatalogue.js";
 
 // Connect apps' words for an app people sign in to: through Google, Microsoft or GitHub (`oauth`), or through the
@@ -86,6 +86,42 @@ describe("a person's own account's line", () => {
       who: "Only Lee, and their bots, use it: it acts as them.", addedBy: "Lee", canRemove: true, signIn: "",
       removeQuestion: "Remove Lee's account? Their bots stop using it."
     });
+  });
+});
+
+// The home's key of an app whose keys follow docs/mcp-keys.md (D-290): one an owner or admin adds, which acts as each
+// person by their sign-in address; a person's own key wins over it.
+describe("the home's key's line", () => {
+  const compas = { id: "compas", name: "CompAS", personal: true, credentials: { home: false, button: "Enter your CompAS key" } };
+  const where = { homeName: "Rivera" };
+  const homeKey = { addedByYou: false, addedBy: "Lee", canChange: true, status: "connected", label: "compas.example", name: "", keyKind: "home" };
+
+  it("says it acts as each person in the home, unless they add their own, and an owner or admin may change its key", () => {
+    expect(accountLine(homeKey, compas, where)).toMatchObject({
+      who: "Everyone in Rivera, and their bots, use the home's key: it acts as each person, by their sign-in address, unless they add their own key.",
+      addedBy: "Lee", canRemove: true, entersKey: true, signIn: "",
+      removeQuestion: "Remove the home's key? The bots of everyone without their own key stop using CompAS."
+    });
+  });
+
+  it("is no one's to change who may not change it", () => {
+    expect(accountLine({ ...homeKey, canChange: false }, compas, where)).toMatchObject({ canRemove: false, entersKey: false });
+  });
+
+  it("leaves a person's own key with them alone", () => {
+    const lees = { addedByYou: false, addedBy: "Lee", canChange: true, status: "connected", label: "lee@rivera.example", name: "", keyKind: "user" };
+    expect(accountLine(lees, compas, where).entersKey).toBe(false);
+    expect(accountLine({ ...lees, addedByYou: true }, compas, where).entersKey).toBe(true);
+  });
+});
+
+describe("whose key a person may add", () => {
+  const kinds = [{ value: "user", label: "My own key" }, { value: "home", label: "The home's key", managers: true }];
+  const compas = { credentials: { fields: [{ id: "key" }, { id: "keyKind", choices: kinds }] } };
+
+  it("offers the home's key only to the home's owners and admins", () => {
+    expect(keyChoices(compas.credentials.fields[1], true)).toEqual(kinds);
+    expect(keyChoices(compas.credentials.fields[1], false)).toEqual([kinds[0]]);
   });
 });
 

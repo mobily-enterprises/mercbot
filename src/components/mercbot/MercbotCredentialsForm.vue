@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { saidByServer } from "./accountApi.js";
+import { keyChoices } from "./appsCatalogue.js";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSetupGuideDialog from "./MercbotSetupGuideDialog.vue";
 import { pluginsApi } from "./pluginsApi.js";
@@ -11,13 +12,17 @@ import { pluginsApi } from "./pluginsApi.js";
 // making them opens from here once its address is typed. An app whose plugin.json has `setup` shows each provider's steps
 // in a dialog ("How to set it up"), and one with `test` a Test button: what is typed, tried with the app step by step
 // (an Email account signs in to read and to send, sends a test message and looks for it), nothing saved.
+// A field with `choices` (whose key a key is, D-290) is picked, not typed: the first choice the person may pick is
+// chosen to begin with, and one for the home's owners and admins only isn't offered to anyone else.
 const props = defineProps({
   plugin: { type: Object, required: true },
-  account: { type: Object, required: true }
+  account: { type: Object, required: true },
+  managesHome: { type: Boolean, default: false }
 });
 const emit = defineEmits(["saved", "cancel"]);
 
-const values = reactive(Object.fromEntries(props.plugin.credentials.fields.map((field) => [field.id, ""])));
+const choicesOf = (field) => keyChoices(field, props.managesHome);
+const values = reactive(Object.fromEntries(props.plugin.credentials.fields.map((field) => [field.id, field.choices ? choicesOf(field)[0]?.value || "" : ""])));
 const saving = ref(false);
 const problem = ref("");
 const guideOpen = ref(false);
@@ -119,22 +124,34 @@ async function save() {
       <v-icon icon="$help" size="16" />
       How to set it up
     </MercbotPill>
-    <v-text-field
-      v-for="field in shownFields"
-      :key="field.id"
-      v-model="values[field.id]"
-      class="mb-credentials__field"
-      :label="field.optional ? `${field.label} (optional)` : field.label"
-      :type="field.secret ? 'password' : 'text'"
-      :maxlength="field.maxLength || 500"
-      :autocomplete="field.secret ? 'new-password' : 'off'"
-      spellcheck="false"
-      :prefix="field.prefix || undefined"
-      :suffix="field.suffix || undefined"
-      :hint="field.hint || undefined"
-      :persistent-hint="Boolean(field.hint)"
-      variant="outlined" density="comfortable" hide-details="auto"
-    />
+    <template v-for="field in shownFields" :key="field.id">
+      <v-radio-group
+        v-if="field.choices"
+        v-model="values[field.id]"
+        class="mb-credentials__field"
+        :label="field.label"
+        :hint="field.hint || undefined"
+        :persistent-hint="Boolean(field.hint)"
+        density="comfortable" hide-details="auto"
+      >
+        <v-radio v-for="choice in choicesOf(field)" :key="choice.value" :label="choice.label" :value="choice.value" />
+      </v-radio-group>
+      <v-text-field
+        v-else
+        v-model="values[field.id]"
+        class="mb-credentials__field"
+        :label="field.optional ? `${field.label} (optional)` : field.label"
+        :type="field.secret ? 'password' : 'text'"
+        :maxlength="field.maxLength || 500"
+        :autocomplete="field.secret ? 'new-password' : 'off'"
+        spellcheck="false"
+        :prefix="field.prefix || undefined"
+        :suffix="field.suffix || undefined"
+        :hint="field.hint || undefined"
+        :persistent-hint="Boolean(field.hint)"
+        variant="outlined" density="comfortable" hide-details="auto"
+      />
+    </template>
     <MercbotPill
       v-if="hasAdvanced && !serversNeeded"
       class="mb-credentials__guide"

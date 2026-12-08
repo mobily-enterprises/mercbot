@@ -5,7 +5,7 @@
     "Productivity"
   ],
   "kind": "add",
-  "description": "Work in your own CompAS: your bots do there whatever you can, as you.",
+  "description": "Work in your CompAS: your bots do there whatever you can, as you.",
   "color": "#1B4F72",
   "icon": "data",
   "recommended": false,
@@ -23,7 +23,7 @@
     "capabilities": "Everything you can do in CompAS, as you; changes asked first",
     "developer": "CompAS",
     "website": null,
-    "availability": "Each person enters their own CompAS key"
+    "availability": "Each person enters their own CompAS key, or an owner or admin enters the home's key"
   },
   "mcp": {
     "address": {
@@ -38,8 +38,23 @@
     "home": false,
     "what": "CompAS key",
     "button": "Enter your CompAS key",
-    "help": "CompAS gives the key for connecting other apps. Mercbot sends it only to the CompAS address you gave, keeps it sealed, and acts only as you: the CompAS account with the address you sign in to Mercbot with. Your bots then do in CompAS what you can do there, and ask you before changing anything.",
+    "help": "CompAS gives keys for connecting other apps. Your own key acts only as you. The home's key, which an admin of CompAS makes, acts as each person in the home by the address they sign in to Mercbot with; only the home's owners and admins add it, and anyone's own key wins over it. Mercbot sends a key only to the CompAS address given, keeps it sealed, and tries it before keeping it. Your bots then do in CompAS what you can do there, and ask you before changing anything.",
     "fields": [
+      {
+        "id": "keyKind",
+        "label": "Whose key",
+        "choices": [
+          {
+            "value": "user",
+            "label": "My own key: it acts only as me"
+          },
+          {
+            "value": "home",
+            "label": "The home's key: it acts as each person (owners and admins)",
+            "managers": true
+          }
+        ]
+      },
       {
         "id": "key",
         "label": "CompAS key",
