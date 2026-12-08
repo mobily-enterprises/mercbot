@@ -865,7 +865,7 @@ const fileDate = (iso) => {
         :message="message"
         :me="me"
         :live="liveCards.has(String(message.id))"
-        @take-over="emit('take-over', { message })"
+        @take-over="(done) => emit('take-over', { message, done })"
         @settle="(outcome, onFail) => emit('settle-handover', { message, outcome, onFail })"
       />
 

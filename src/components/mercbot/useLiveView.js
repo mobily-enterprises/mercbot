@@ -93,8 +93,17 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
     openComputer({ chatId, small: true });
   }
 
+  // Each chat's take-over while it's asked: a second ask (a second press anywhere) waits on the first, never posts again.
+  const takingOver = new Map();
+
   /** The person takes the computer over: its leader leaves it alone until it's handed back. */
-  async function takeOver({ chatId, handover = null }) {
+  function takeOver({ chatId, handover = null }) {
+    const key = String(chatId);
+    if (!takingOver.has(key)) takingOver.set(key, askTakeOver({ chatId: key, handover }).finally(() => takingOver.delete(key)));
+    return takingOver.get(key);
+  }
+
+  async function askTakeOver({ chatId, handover }) {
     try {
       const result = await computerApi.takeOver(String(chatId));
       store.appendMessages(String(chatId), result.messages);

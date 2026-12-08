@@ -790,7 +790,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             @send="send"
             @failure="(error, words) => reportFailure(words || 'That file didn\'t upload.', error)"
             @answer="answerChoice"
-            @take-over="takeOverFor({ ...$event, chatId: currentChat.id })"
+            @take-over="takeOverFor({ ...$event, chatId: currentChat.id }).finally($event.done)"
             @use-computer="workOnFile({ ...$event, chatId: currentChat.id })"
             @open-computer="openComputer({ ...$event, chatId: currentChat.id })"
             @secure-form="answerSecureForm"

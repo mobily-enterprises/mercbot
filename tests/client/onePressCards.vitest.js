@@ -15,9 +15,12 @@ vi.mock("../../src/components/mercbot/filesApi.js", () => ({
     restore: (...args) => new Promise((resolve, reject) => pages.restores.push({ args, resolve, reject }))
   }
 }));
-const computer = vi.hoisted(() => ({ handBacks: [] }));
+const computer = vi.hoisted(() => ({ handBacks: [], takeOvers: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
-  computerApi: { handBack: async (chatId) => (computer.handBacks.push(chatId), { messages: [] }) },
+  computerApi: {
+    handBack: async (chatId) => (computer.handBacks.push(chatId), { messages: [] }),
+    takeOver: (chatId) => new Promise((resolve, reject) => computer.takeOvers.push({ chatId, resolve, reject }))
+  },
   screenshotUrl: () => "",
   useComputerStream: () => ({ state: { value: "asleep" } })
 }));
@@ -107,6 +110,48 @@ describe("a hand-over card's Skip or I'm done pressed twice", () => {
     expect([failed, said]).toEqual([["first"], ["That didn't go through. Try again."]]);
     live.settleHandover({ message: { id: "m5" }, outcome: "skipped", chatId: "9" });
     expect(handovers.settles.length, "once it failed, it's asked again").toBe(2);
+  });
+});
+
+// Take over waits on the chat's computer, which can take seconds to answer (8 Dec: pressed three times, nothing showed
+// until it opened). It says Taking over… meanwhile and takes no second press; it's ready again once the shell is done.
+describe("a hand-over card's Take over pressed twice", () => {
+  it("asks once, saying Taking over… meanwhile, and is ready again once the shell is done", async () => {
+    const asked = [];
+    const page = bareMount(MercbotHandoverCard, {
+      chatId: "9",
+      me: "2",
+      message: { id: "m5", body: { status: "pending", task: "Sign in to the bank", for: { id: "2", name: "Ana" } } },
+      onTakeOver: (done) => asked.push(done)
+    });
+    page.setup.takeOver();
+    page.setup.takeOver();
+    expect([asked.length, page.setup.takingOver]).toEqual([1, true]);
+    asked[0]();
+    await nextTick();
+    expect(page.setup.takingOver).toBe(false);
+    page.setup.takeOver();
+    expect(asked.length).toBe(2);
+    page.unmount();
+  });
+
+  it("is taken over once by the shell however often it's asked, and each asker hears when it's done", async () => {
+    computer.takeOvers = [];
+    const live = useLiveView({
+      store: { appendMessages: () => {} },
+      work: {},
+      chatBotFace: () => null,
+      chatLeader: () => null,
+      reportFailure: () => {}
+    });
+    const first = live.takeOver({ chatId: "9" });
+    const second = live.takeOver({ chatId: "9" });
+    expect(computer.takeOvers.length).toBe(1);
+    computer.takeOvers[0].resolve({ messages: [] });
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(live.liveView.value).toMatchObject({ chatId: "9", inControl: true });
+    live.takeOver({ chatId: "9" });
+    expect(computer.takeOvers.length, "once it's done, it can be asked again").toBe(2);
   });
 });
 

@@ -8,6 +8,8 @@ import { screenshotUrl, useComputerStream } from "./computerApi.js";
 // "Your turn" card when a bot needs the person on the chat's computer (D14, D16, D-197). Only the person it asked
 // settles it (D-46); anyone who can open the chat may take the computer over. Skip or I'm done is asked once: both are
 // pending (v-pending) until the answer, and ready again if it didn't go through (the `settle` event's second argument).
+// Take over is too: the chat's computer can take seconds to answer, so it says Taking over… until the shell is done
+// (the `take-over` event's argument).
 const props = defineProps({
   chatId: { type: String, required: true },
   message: { type: Object, required: true },
@@ -30,6 +32,14 @@ const screenFailed = (src) => { failedScreen.value = src; };
 const turn = computed(() => (mine.value ? "Your turn" : `${props.message.body.for.name}'s turn`));
 const outcome = computed(() => ({ pending: turn.value, skipped: "Skipped", replaced: "Replaced" })[props.message.body.status] || "Done");
 const summary = computed(() => `${outcome.value} · ${props.message.body.task}`);
+
+// Whether Take over is being asked.
+const takingOver = ref(false);
+function takeOver() {
+  if (takingOver.value) return;
+  takingOver.value = true;
+  emit("take-over", () => { takingOver.value = false; });
+}
 
 // The outcome being asked ("skipped" or "done"), or "" while neither is.
 const settling = ref("");
@@ -58,7 +68,7 @@ function settle(outcome) {
         <MercbotPill v-pending="Boolean(settling)" @click="settle('skipped')">{{ settling === "skipped" ? "Skipping…" : "Skip" }}</MercbotPill>
         <MercbotPill v-pending="Boolean(settling)" @click="settle('done')">{{ settling === "done" ? "Handing back…" : "I'm done" }}</MercbotPill>
       </template>
-      <MercbotPill tone="dark" @click="emit('take-over')">Take over</MercbotPill>
+      <MercbotPill v-pending="takingOver" tone="dark" @click="takeOver">{{ takingOver ? "Taking over…" : "Take over" }}</MercbotPill>
     </div>
     <button v-if="!shownLive" type="button" class="mb-handover__collapse" aria-label="Collapse" @click="expanded = false">
       <v-icon icon="$collapse" size="16" />
