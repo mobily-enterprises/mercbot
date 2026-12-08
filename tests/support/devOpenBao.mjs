@@ -6,13 +6,13 @@ import os from "node:os";
 import path from "node:path";
 
 // A real OpenBao for keyKeeperOpenBao.integration.test.js. A run given a store of its own (PROVIDED_OPENBAO: its five
-// settings as JSON, under a name the node suites' setup leaves alone, while it empties the five settings themselves)
-// uses it. Elsewhere, `bao server -dev` (in memory, unsealed, a root token the test picks) on a port of its own, set up
+// settings as JSON, and its private authority's certificate when it has one, under a name the node suites' setup leaves
+// alone, while it empties the settings themselves) uses it, reached as the keeper reaches it (`reaching`). Elsewhere, `bao server -dev` (in memory, unsealed, a root token the test picks) on a port of its own, set up
 // as a deployment would be: AppRole, a transit engine at its own mount, the key made with derived=true, and a policy
 // allowing exactly encrypt, decrypt and rewrap on that key and reading its metadata; only where the `bao` program is
 // installed, and stopped by its pid when the test ends.
 
-/** Where a run's own OpenBao store waits for this test: the five MERCBOT_OPENBAO_* settings, as JSON. */
+/** Where a run's own OpenBao store waits for this test: the five MERCBOT_OPENBAO_* settings (and the CA's), as JSON. */
 export const PROVIDED_OPENBAO = "MERCBOT_TEST_OPENBAO_STORE";
 
 /** The store this run was given (PROVIDED_OPENBAO), or null without one. */
@@ -27,7 +27,21 @@ export function providedOpenBao(env = process.env) {
     transitMount: read("MERCBOT_OPENBAO_TRANSIT_MOUNT").replace(/^\/+|\/+$/gu, ""),
     keyName: read("MERCBOT_OPENBAO_TRANSIT_KEY")
   };
-  return Object.values(settings).every(Boolean) ? settings : null;
+  if (!Object.values(settings).every(Boolean)) return null;
+  const caCertificate = read("MERCBOT_OPENBAO_CA_CERTIFICATE").replace(/\\n/gu, "\n");
+  return caCertificate ? { ...settings, caCertificate } : settings;
+}
+
+/**
+ * A fetch that reaches the OpenBao of `settings` as the keeper does: trusting only its private authority when they give
+ * one, else Node's own fetch.
+ * @param {{ caCertificate?: string }} settings
+ */
+export async function reaching({ caCertificate = "" }) {
+  if (!caCertificate) return fetch;
+  const { Agent, fetch: undiciFetch } = await import("undici");
+  const dispatcher = new Agent({ connect: { ca: caCertificate, rejectUnauthorized: true } });
+  return (address, init) => undiciFetch(address, { ...init, dispatcher });
 }
 
 /** The `bao` program on PATH, or null. */

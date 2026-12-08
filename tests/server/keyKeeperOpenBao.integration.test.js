@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { createOpenBaoKeeper } from "../../packages/account/src/server/openBaoKeeper.js";
-import { baoProgram, providedOpenBao, startDevOpenBao } from "../support/devOpenBao.mjs";
+import { baoProgram, providedOpenBao, reaching, startDevOpenBao } from "../support/devOpenBao.mjs";
 
 // Mercbot's OpenBao keeper of homes' Vault keys (D-285) on a real OpenBao (devOpenBao.mjs): the store a run is
 // given, else a dev-mode OpenBao set up as a deployment's is, where the `bao` program is installed. keyKeeper.integration
@@ -17,12 +17,13 @@ const skip = provided || program
   : "no OpenBao: this test runs where the `bao` program is installed, or given a store of its own (MERCBOT_TEST_OPENBAO_STORE)";
 
 /** The keeper on `settings`, its calls counted, on a clock the test moves. */
-function countedKeeper(settings) {
+async function countedKeeper(settings) {
   const clock = { at: Date.now() };
   const asked = [];
+  const reach = await reaching(settings);
   const counted = (address, init) => {
     asked.push(new URL(address).pathname);
-    return fetch(address, init);
+    return reach(address, init);
   };
   const keeper = createOpenBaoKeeper(settings, { fetch: counted, now: () => clock.at });
   const signIns = () => [asked.filter((p) => p === "/v1/auth/approle/login").length, asked.filter((p) => p === "/v1/auth/token/renew-self").length];
@@ -32,9 +33,10 @@ function countedKeeper(settings) {
 test("on a real OpenBao the keeper signs in with AppRole, locks a home's key for that home alone, renews, signs in again and is refused anything else", { skip }, async (context) => {
   const dev = provided ? null : await startDevOpenBao(context, { program, transitMount: MOUNT, keyName: KEY });
   const settings = provided || { url: dev.url, roleId: dev.roleId, secretId: dev.secretId, transitMount: MOUNT, keyName: KEY };
-  const login = await fetch(`${settings.url}/v1/auth/approle/login`, { method: "POST", body: JSON.stringify({ role_id: settings.roleId, secret_id: settings.secretId }) });
+  const reach = await reaching(settings);
+  const login = await reach(`${settings.url}/v1/auth/approle/login`, { method: "POST", body: JSON.stringify({ role_id: settings.roleId, secret_id: settings.secretId }) });
   const { client_token: token, lease_duration: lease } = (await login.json()).auth;
-  const { keeper, clock, signIns } = countedKeeper(settings);
+  const { keeper, clock, signIns } = await countedKeeper(settings);
   const key = randomBytes(32);
   const locked = await keeper.lock("11", key);
   const prefix = await keeper.currentPrefix();
@@ -55,7 +57,7 @@ test("on a real OpenBao the keeper signs in with AppRole, locks a home's key for
   // Its policy allows nothing else: the same role's token can't use or make another key, nor rotate, export or
   // reconfigure its own, nor read OpenBao's policies.
   const asked = async (method, apiPath) => {
-    const answer = await fetch(`${settings.url}/v1/${apiPath}`, { method, headers: { "x-vault-token": token }, ...(method === "POST" ? { body: "{}" } : {}) });
+    const answer = await reach(`${settings.url}/v1/${apiPath}`, { method, headers: { "x-vault-token": token }, ...(method === "POST" ? { body: "{}" } : {}) });
     await answer.body?.cancel();
     return answer.status;
   };
@@ -77,7 +79,7 @@ test("on a real OpenBao the keeper signs in with AppRole, locks a home's key for
 
 test("after a rotation of a dev-mode OpenBao's key, a home key is locked again under the newest version and still opens", { skip: provided ? "a given store can't be rotated by the test: it has no admin token there" : skip }, async (context) => {
   const dev = await startDevOpenBao(context, { program, transitMount: MOUNT, keyName: KEY });
-  const { keeper, clock } = countedKeeper({ url: dev.url, roleId: dev.roleId, secretId: dev.secretId, transitMount: MOUNT, keyName: KEY });
+  const { keeper, clock } = await countedKeeper({ url: dev.url, roleId: dev.roleId, secretId: dev.secretId, transitMount: MOUNT, keyName: KEY });
   const key = randomBytes(32);
   const locked = await keeper.lock("11", key);
   assert.equal(await keeper.currentPrefix(), "vault:v1:");

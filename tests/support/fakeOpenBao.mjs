@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import http from "node:http";
+import https from "node:https";
 
 // A stand-in for OpenBao (packages/account/src/server/openBaoKeeper.js, D-285), on a port the system picks, for tests only: never a real OpenBao. It
 // signs in with AppRole (`POST /v1/auth/approle/login`), renews a token (`POST /v1/auth/token/renew-self`), and answers
@@ -11,13 +12,14 @@ import http from "node:http";
 // with 400 a plaintext or context that isn't padded base64, and like its token store a renewal of a token that isn't
 // renewable ("lease is not renewable"). Tokens run out on the clock the test gives it. `rotate()` makes a new
 // version of its key and keeps the old ones, as OpenBao does; each ciphertext names its version (`vault:v<n>:`). It
-// counts the calls and keeps every token it issued.
+// counts the calls and keeps every token it issued. Given `tls` (a key and the certificate a test's own authority signed),
+// it answers over https instead.
 
 /**
  * @param {{ roleId: string, secretId: string, transitMount?: string, keyName: string, leaseSeconds?: number,
- *   renewable?: boolean, now?: () => number }} settings
+ *   renewable?: boolean, now?: () => number, tls?: { key: string, cert: string } }} settings
  */
-export async function startFakeOpenBao({ roleId, secretId, transitMount = "transit", keyName, leaseSeconds = 3600, renewable = true, now = Date.now }) {
+export async function startFakeOpenBao({ roleId, secretId, transitMount = "transit", keyName, leaseSeconds = 3600, renewable = true, now = Date.now, tls = null }) {
   const versions = [randomBytes(32)];
   const calls = { login: 0, renew: 0, encrypt: 0, decrypt: 0, rewrap: 0, keys: 0 };
   /** @type {Map<string, number>} each token it issued, and when it runs out */
@@ -56,7 +58,7 @@ export async function startFakeOpenBao({ roleId, secretId, transitMount = "trans
     return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
   };
   const prefix = `/v1/${transitMount}/`;
-  const server = http.createServer(async (request, response) => {
+  const server = (tls ? https : http).createServer(...(tls ? [tls] : []), async (request, response) => {
     let raw = "";
     for await (const chunk of request) raw += chunk;
     const body = JSON.parse(raw || "{}");
@@ -103,7 +105,7 @@ export async function startFakeOpenBao({ roleId, secretId, transitMount = "trans
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
-    url: `http://127.0.0.1:${server.address().port}`,
+    url: `${tls ? "https" : "http"}://127.0.0.1:${server.address().port}`,
     calls,
     /** Every token it issued, so a test can look for them where they must never be. */
     issued,

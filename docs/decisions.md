@@ -11529,6 +11529,20 @@ engine, without writing a keeper of its own:
   given as `MERCBOT_TEST_OPENBAO_STORE`), skipped elsewhere naming why. No test copy takes OpenBao's settings from its
   environment (`tests/support/testEnv.mjs`).
 
+*2026-12-08: OpenBao's private authority.* An OpenBao whose certificate a private authority signed (one per service,
+say) is reached with that authority's certificate as an optional sixth setting, `MERCBOT_OPENBAO_CA_CERTIFICATE`
+(PEM; not a secret; written on one line with `\n` for its line breaks, it is read with them). Given it, every call the
+keeper makes trusts that authority alone, never Node's own list or `NODE_EXTRA_CA_CERTS`, with the certificate's name
+checked against the address and `NODE_TLS_REJECT_UNAUTHORIZED` unable to turn the check off (undici's fetch with an
+`Agent` of its own, loaded on the first call). On its own it turns nothing on; without it nothing changes. A value that
+isn't PEM certificates Node can read is refused as the other unusable settings are (`openBaoRefusal`): the server
+starts, the keeper refuses every home key, and the reason, logged once, never repeats the value. Tests, in
+`keyKeeper.integration.test.js` against the stand-in over https with an authority openssl makes for the test: with the
+authority it works; without it, Node's own trust refuses; with another authority it is refused; a certificate that
+doesn't name the address is refused; a value that isn't a PEM certificate is refused, never repeated. A store given to
+`keyKeeperOpenBao.integration.test.js` may carry the authority's certificate too, and the test then reaches that
+OpenBao trusting it alone (`devOpenBao.mjs` `reaching`).
+
 ## D-286 — The messages around one message, a bounded window, for a system reader (2026-12-07)
 
 A caller that is shown one message of a chat sometimes needs the few messages around it to understand it, without

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createOpenBaoKeeper, openBaoKeeperFrom, openBaoSettings } from "../../packages/account/src/server/openBaoKeeper.js";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
@@ -18,8 +22,8 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // a mistake with some of them; it signs in once, renews before its token runs out and signs in again
 // when it can't, on a clock the test moves; a home key it locks opens only for that home, sent with that home's exact
 // id; it reaches OpenBao only at the address its settings give, over https in staging and production, and otherwise
-// refuses every home key; it reads only answers OpenBao could give; no message or log line carries a secret; and the
-// Vault works end to end on it.
+// refuses every home key; given its private authority's certificate it trusts that authority alone, its name checked;
+// it reads only answers OpenBao could give; no message or log line carries a secret; and the Vault works end to end on it.
 
 const ROLE_ID = "role-5f1d0c2e";
 const SECRET_ID = "secret-8b3a7e91";
@@ -65,7 +69,8 @@ test("OpenBao is off without its settings, and some but not all of them stops th
   assert.throws(() => openBaoSettings({ MERCBOT_OPENBAO_URL: "http://bao.internal:8200", MERCBOT_OPENBAO_ROLE_ID: ROLE_ID }), {
     message: "The vault's key keeper needs MERCBOT_OPENBAO_SECRET_ID, MERCBOT_OPENBAO_TRANSIT_MOUNT, MERCBOT_OPENBAO_TRANSIT_KEY as well: set all five OpenBao settings, or none."
   });
-  assert.deepEqual(openBaoSettings(ALL), { url: "http://bao.internal:8200", roleId: ROLE_ID, secretId: SECRET_ID, transitMount: MOUNT, keyName: KEY });
+  assert.deepEqual(openBaoSettings(ALL), { url: "http://bao.internal:8200", roleId: ROLE_ID, secretId: SECRET_ID, transitMount: MOUNT, keyName: KEY, caCertificate: "" });
+  assert.equal(openBaoSettings({ MERCBOT_OPENBAO_CA_CERTIFICATE: "-----BEGIN CERTIFICATE-----" }), null, "an authority's certificate alone turns nothing on");
   assert.throws(() => openBaoSettings({ ...ALL, MERCBOT_OPENBAO_TRANSIT_MOUNT: "transit/../sys" }), {
     message: "MERCBOT_OPENBAO_TRANSIT_MOUNT isn't a mount path: use letters, digits, '.', '_', '-' and '/'."
   });
@@ -507,6 +512,95 @@ test("an OpenBao address or key name the keeper can't use safely refuses every h
   assert.deepEqual(tried, []);
   assert.deepEqual(logged, [...Object.values(refusals), keyRefusal]);
   assert.ok(logged.every((line) => !line.includes("pa55word")));
+});
+
+const noOpenssl = spawnSync("openssl", ["version"]).error ? "these tests make their certificates with openssl, which isn't installed here" : false;
+
+/**
+ * A private authority and OpenBao's certificate it signed, for 127.0.0.1 alone, and another authority that signed
+ * nothing: made with openssl in a folder of the test's own, removed when the test ends.
+ */
+function authorities(context) {
+  const folder = mkdtempSync(join(tmpdir(), "mercbot-openbao-ca-"));
+  context.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = (name) => join(folder, name);
+  const openssl = (...args) => execFileSync("openssl", args, { stdio: "pipe" });
+  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
+  for (const name of ["ca", "other"]) {
+    openssl("req", "-x509", ...ec, "-keyout", file(`${name}.key`), "-out", file(`${name}.pem`), "-days", "1", "-subj", `/CN=Mercbot test ${name}`);
+  }
+  openssl("req", ...ec, "-keyout", file("bao.key"), "-out", file("bao.csr"), "-subj", "/CN=openbao");
+  writeFileSync(file("bao.ext"), "subjectAltName=IP:127.0.0.1\n");
+  openssl("x509", "-req", "-in", file("bao.csr"), "-CA", file("ca.pem"), "-CAkey", file("ca.key"), "-CAcreateserial", "-out", file("bao.pem"),
+    "-days", "1", "-extfile", file("bao.ext"));
+  const read = (name) => readFileSync(file(name), "utf8");
+  return { ca: read("ca.pem"), other: read("other.pem"), tls: { key: read("bao.key"), cert: read("bao.pem") } };
+}
+
+/** OpenBao over https, its certificate signed by a private authority, and its keeper in production given `ca` (or none). */
+async function behindPrivateAuthority(context, ca = (pems) => pems.ca, address = (bao) => bao.url) {
+  const pems = authorities(context);
+  const bao = await openBao(context, { tls: pems.tls });
+  const given = ca(pems);
+  const keeper = openBaoKeeperFrom({
+    ...ALL,
+    APP_ENV: "production",
+    MERCBOT_OPENBAO_URL: address(bao),
+    ...(given ? { MERCBOT_OPENBAO_CA_CERTIFICATE: given } : {})
+  });
+  return { bao, keeper };
+}
+
+/** The keeper's own failure, before anything was sent, from TLS refusing OpenBao's certificate with `code`. */
+const tlsRefused = (code) => (error) => error.message === "fetch failed" && error.cause?.code === code && error.unreachable === true;
+
+test("given its private authority's certificate, the keeper reaches OpenBao over https signed by that authority", { skip: noOpenssl }, async (context) => {
+  const { bao, keeper } = await behindPrivateAuthority(context);
+  const key = randomBytes(32);
+  assert.deepEqual(await keeper.unlock("11", await keeper.lock("11", key)), key);
+  assert.deepEqual([bao.calls.login, bao.calls.encrypt, bao.calls.decrypt], [1, 1, 1]);
+});
+
+test("without the authority's certificate, Node's own trust refuses OpenBao's certificate and nothing is sent", { skip: noOpenssl }, async (context) => {
+  const { bao, keeper } = await behindPrivateAuthority(context, () => "");
+  await assert.rejects(keeper.lock("11", randomBytes(32)), tlsRefused("UNABLE_TO_VERIFY_LEAF_SIGNATURE"));
+  assert.equal(bao.calls.login, 0);
+});
+
+test("given another authority's certificate, the keeper trusts that one alone and refuses OpenBao's", { skip: noOpenssl }, async (context) => {
+  const { bao, keeper } = await behindPrivateAuthority(context, (pems) => pems.other);
+  await assert.rejects(keeper.lock("11", randomBytes(32)), tlsRefused("UNABLE_TO_VERIFY_LEAF_SIGNATURE"));
+  assert.equal(bao.calls.login, 0);
+});
+
+test("OpenBao's certificate must name the address the keeper calls, even signed by its authority", { skip: noOpenssl }, async (context) => {
+  const { bao, keeper } = await behindPrivateAuthority(context, undefined, (fake) => fake.url.replace("127.0.0.1", "localhost"));
+  await assert.rejects(keeper.lock("11", randomBytes(32)), tlsRefused("ERR_TLS_CERT_ALTNAME_INVALID"));
+  assert.equal(bao.calls.login, 0);
+});
+
+test("an authority's certificate given on one line, its line breaks written \\n, is read as the certificate", { skip: noOpenssl }, async (context) => {
+  const { bao, keeper } = await behindPrivateAuthority(context, (pems) => pems.ca.trim().replaceAll("\n", "\\n"));
+  await keeper.lock("11", randomBytes(32));
+  assert.equal(bao.calls.encrypt, 1);
+});
+
+test("an authority's certificate that isn't a PEM certificate refuses every home key, never repeating it", async (context) => {
+  const logged = caughtWarnings(context);
+  const tried = fetchesTried(context);
+  const refusal = "MERCBOT_OPENBAO_CA_CERTIFICATE isn't a PEM certificate (-----BEGIN CERTIFICATE----- …), so the vault's key keeper refuses every home key until it is.";
+  const given = [
+    "s3cr3t-not-a-certificate",
+    "-----BEGIN CERTIFICATE-----\nczNjcjN0LW5vdC1kZXI=\n-----END CERTIFICATE-----",
+    "-----BEGIN PRIVATE KEY-----\nczNjcjN0LXByaXZhdGUta2V5\n-----END PRIVATE KEY-----"
+  ];
+  for (const value of given) {
+    const vaultKeeper = openBaoKeeperFrom({ ...ALL, APP_ENV: "development", MERCBOT_OPENBAO_CA_CERTIFICATE: value });
+    await assert.rejects(vaultKeeper.lock("11", randomBytes(32)), { message: refusal });
+  }
+  assert.deepEqual(tried, []);
+  assert.deepEqual(logged, given.map(() => refusal));
+  assert.ok(logged.every((line) => !line.includes("s3cr3t") && !line.includes("czNjcjN0")));
 });
 
 /** A home with its owner and a Vault built on the keeper given (null: Mercbot's own). */

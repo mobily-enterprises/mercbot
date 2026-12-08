@@ -488,7 +488,9 @@ Try again. Its rules and
   table `vault_home_keys`), stored only locked by a key keeper: a copy's (`mercbot.vault-keeper`, contract `VaultKeeper`
   in `types.js`), else OpenBao's transit engine when all five `MERCBOT_OPENBAO_*` settings are given (D-285,
   `openBaoKeeper.js`: AppRole sign-in, the home's id as derivation context, https outside this machine in staging and
-  production, some but not all five stopping the server), else Mercbot's own under `MERCBOT_VAULT_KEY`
+  production, some but not all five stopping the server; given `MERCBOT_OPENBAO_CA_CERTIFICATE`, PEM, it trusts that
+  private authority alone for OpenBao's certificate, its name checked, and one that isn't a PEM certificate refuses every
+  home key), else Mercbot's own under `MERCBOT_VAULT_KEY`
   (`localKeeper.js`); a keeper that fails is 503
   `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
   and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated

@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnvironment";
 
 // Mercbot's OpenBao keeper of each home's Vault key (D-264, D-285): OpenBao's transit engine, at the address whoever runs
@@ -11,8 +12,10 @@ import { isStagingOrProduction } from "@jskit-ai/kernel/shared/support/appEnviro
 // minutes, so a failure is one refused request, said to the person as the keeper being unreachable. It calls only the
 // address its settings give, over https in staging and production (or on this machine), never following a redirect,
 // and reads an answer only up to what OpenBao could send; settings it can't use safely leave the server starting and the
-// keeper refusing every home key. Every failure is the keeper's own (`unreachable`, so the Vault key upkeep stops at it
-// rather than try each home) except OpenBao refusing one lock with 400 to decrypt or rewrap: another home's, or damaged.
+// keeper refusing every home key. Given its private authority's certificate (MERCBOT_OPENBAO_CA_CERTIFICATE), it trusts
+// that authority alone for OpenBao's certificate, which must name OpenBao's address; without it, Node's own. Every
+// failure is the keeper's own (`unreachable`, so the Vault key upkeep stops at it rather than try each home) except
+// OpenBao refusing one lock with 400 to decrypt or rewrap: another home's, or damaged.
 
 /** The five settings the keeper reads, all or none. */
 export const OPENBAO_SETTINGS = Object.freeze([
@@ -22,6 +25,12 @@ export const OPENBAO_SETTINGS = Object.freeze([
   "MERCBOT_OPENBAO_TRANSIT_MOUNT",
   "MERCBOT_OPENBAO_TRANSIT_KEY"
 ]);
+
+/**
+ * The private authority that signed OpenBao's certificate, as PEM: optional, and on its own it turns nothing on. Given,
+ * the keeper trusts that authority alone; without it, Node's own trust.
+ */
+export const OPENBAO_CA_SETTING = "MERCBOT_OPENBAO_CA_CERTIFICATE";
 
 /** How long one call to OpenBao may take, and how long its newest key version is trusted before it's asked again. */
 const CALL_MS = 10 * 1000;
@@ -35,6 +44,9 @@ const REFUSED_SIGN_IN_MS = 60 * 1000;
 /** The most of an answer read: OpenBao's are a few hundred bytes, its key's description a few KB. */
 const ANSWER_KB = 64;
 
+/** One PEM certificate, and only that: OpenBao's authority (or a bundle of them) is given as nothing else. */
+const PEM_CERTIFICATE = /-----BEGIN CERTIFICATE-----[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----/gu;
+
 /** A mount path's segment: letters, digits, '.', '_' and '-', never `.` or `..`. */
 const SEGMENT = /^(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 
@@ -45,7 +57,8 @@ const keeperOwn = (error) => Object.assign(error instanceof Error ? error : new 
  * The settings OpenBao is reached with, or null when none is set (Mercbot's own keeper is then used). Some but
  * not all, or a mount that isn't a path is a mistake that stops the server, naming it.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
- * @returns {{ url: string, roleId: string, secretId: string, transitMount: string, keyName: string } | null}
+ * The authority's certificate given on one line, its line breaks written `\n`, is read with them.
+ * @returns {{ url: string, roleId: string, secretId: string, transitMount: string, keyName: string, caCertificate: string } | null}
  */
 export function openBaoSettings(env) {
   const value = (name) => String(env?.[name] ?? "").trim();
@@ -58,7 +71,8 @@ export function openBaoSettings(env) {
   if (!transitMount.split("/").every((segment) => SEGMENT.test(segment))) {
     throw new Error("MERCBOT_OPENBAO_TRANSIT_MOUNT isn't a mount path: use letters, digits, '.', '_', '-' and '/'.");
   }
-  return { url: url.replace(/\/+$/u, ""), roleId, secretId, transitMount, keyName };
+  const caCertificate = value(OPENBAO_CA_SETTING).replace(/\\n/gu, "\n");
+  return { url: url.replace(/\/+$/u, ""), roleId, secretId, transitMount, keyName, caCertificate };
 }
 
 /** Whether staging or production rules apply: APP_ENV says so, and one that's missing or unknown counts as production. */
@@ -73,15 +87,28 @@ function deployed(env) {
 /** This machine's own addresses, which plain http never leaves. */
 const onThisMachine = (hostname) => hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/u.test(hostname);
 
+/** Whether `text` is PEM certificates and nothing else, each one a certificate Node can read. */
+function pemCertificates(text) {
+  const blocks = text.match(PEM_CERTIFICATE) ?? [];
+  if (!blocks.length || text.replace(PEM_CERTIFICATE, "").trim()) return false;
+  try {
+    for (const block of blocks) new X509Certificate(block);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Why the keeper can't use these settings safely here, or "" when it can. The server still starts (a rollout always
  * rolls out), and the keeper refuses every home key: an address with a user name or password (a fetch error would
  * repeat it), one that isn't http(s)://host[:port][/path], plain http in staging and production unless it's on this
- * machine, or a transit key that isn't a key name. No reason repeats the address.
- * @param {{ url: string, keyName: string }} settings
+ * machine, a transit key that isn't a key name, or an authority's certificate that isn't a PEM certificate. No reason
+ * repeats the address or the certificate.
+ * @param {{ url: string, keyName: string, caCertificate?: string }} settings
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
-export function openBaoRefusal({ url, keyName }, env) {
+export function openBaoRefusal({ url, keyName, caCertificate = "" }, env) {
   let address = null;
   try {
     address = new URL(url);
@@ -100,16 +127,36 @@ export function openBaoRefusal({ url, keyName }, env) {
   if (!SEGMENT.test(keyName)) {
     return "MERCBOT_OPENBAO_TRANSIT_KEY isn't a key name (letters, digits, '.', '_' and '-'), so the vault's key keeper refuses every home key until it is.";
   }
+  if (caCertificate && !pemCertificates(caCertificate)) {
+    return `${OPENBAO_CA_SETTING} isn't a PEM certificate (-----BEGIN CERTIFICATE----- …), so the vault's key keeper refuses every home key until it is.`;
+  }
   return "";
 }
 
 /**
- * @param {{ url: string, roleId: string, secretId: string, transitMount: string, keyName: string }} settings
+ * A fetch that trusts only the authority given for the server's certificate, checking it names the address called
+ * (Node's default), whatever NODE_TLS_REJECT_UNAUTHORIZED or NODE_EXTRA_CA_CERTS say. undici loads on the first call.
+ * @param {string} ca
+ * @returns {typeof fetch}
+ */
+function trustingOnly(ca) {
+  /** @type {Promise<{ fetch: Function, dispatcher: object }> | null} */
+  let client = null;
+  return async (address, init) => {
+    client ??= import("undici").then(({ Agent, fetch }) => ({ fetch, dispatcher: new Agent({ connect: { ca, rejectUnauthorized: true } }) }));
+    const { fetch, dispatcher } = await client;
+    return fetch(address, { ...init, dispatcher });
+  };
+}
+
+/**
+ * @param {{ url: string, roleId: string, secretId: string, transitMount: string, keyName: string, caCertificate?: string }} settings
  * @param {{ fetch?: typeof fetch, now?: () => number, refusal?: string }} [options] the HTTP client and clock (tests
- *   pass their own), and openBaoRefusal's reason, which makes a keeper that refuses every home key and calls nothing
+ *   pass their own), and openBaoRefusal's reason, which makes a keeper that refuses every home key and calls nothing;
+ *   without a client of its own, one that trusts only the settings' authority when they give one, else Node's fetch
  * @returns {import("./types.js").VaultKeeper}
  */
-export function createOpenBaoKeeper(settings, { fetch: send = globalThis.fetch, now = Date.now, refusal = "" } = {}) {
+export function createOpenBaoKeeper(settings, { fetch: send = settings?.caCertificate ? trustingOnly(settings.caCertificate) : globalThis.fetch, now = Date.now, refusal = "" } = {}) {
   if (refusal) {
     const refuse = async () => {
       throw keeperOwn(new Error(refusal));

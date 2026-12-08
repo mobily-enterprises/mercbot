@@ -223,8 +223,9 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   engine then locks each home's Vault key, so a stolen copy of the database and the servers' files reveals no Vault
   value. Make the transit key with `derived=true`, and an AppRole whose policy allows only `update` on
   `<mount>/encrypt/<key>`, `…/decrypt/<key>` and `…/rewrap/<key>` and `read` on `<mount>/keys/<key>`. Use https (plain
-  http is refused in staging and production unless OpenBao is on the same machine); a private authority goes in
-  `NODE_EXTRA_CA_CERTS`. The upkeep moves existing home keys there; keep `MERCBOT_VAULT_KEY` set, and keep OpenBao's
+  http is refused in staging and production unless OpenBao is on the same machine); a private authority's certificate
+  (PEM) goes in the optional `MERCBOT_OPENBAO_CA_CERTIFICATE`, and the keeper then trusts that authority alone for
+  OpenBao, its certificate naming OpenBao's address. The upkeep moves existing home keys there; keep `MERCBOT_VAULT_KEY` set, and keep OpenBao's
   storage backed up, since keys it locked open only with it.
 - `MERCBOT_PUSH_SECRET`: any long random value, kept like the session secret. Mercbot derives the keys that sign its
   notifications to people's devices (web push, D-133) from it, so every server agrees and a restart keeps them; a new
