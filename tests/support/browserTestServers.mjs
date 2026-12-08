@@ -2,9 +2,13 @@
 // launcher, a local run's (`npm run test:e2e`) and a host's (`jskit browser-test-server`, the Stack's `test-app`), while
 // the production frontend builds, before any app server starts. It answers each worker's environment, which JSKIT gives
 // that worker's server (tests/support/start-test-app.mjs) and that worker's own process, where its specs read it:
-// - its own database: a copy of BROWSER_TEST_DB_NAME (`<name>`, `<name>_1`, ...), JSKIT's restore of the snapshot of
-//   the migrations and the three test users (knexfile.js's testDatabaseSchema), with the fixtures (fixtures.mjs) made
-//   once, on the first worker's, and each other worker's made again from it;
+// - its own database: BROWSER_TEST_DB_NAME or a copy of it (`<name>`, `<name>_1`, ...). Only the first worker's is
+//   restored from JSKIT's snapshot of the migrations and the three test users (knexfile.js's testDatabaseSchema); the
+//   fixtures (fixtures.mjs) are made once, there, and every other worker's is then made from it, all at once. Each
+//   copy (a DROP and a CREATE DATABASE ... TEMPLATE on PostgreSQL) waits for the database server's checkpoints, which
+//   on a shared, busy server take seconds each, and copies made together share them: eight workers' fifteen copies,
+//   one at a time (all eight from the snapshot first), took over four minutes there (8 Dec 2026), more than the host
+//   gives a Test Preview to start;
 // - its own data folder, in a temporary folder outside the source tree, holding the Test Preview's key
 //   (.data-test/mercbot.key, the one the Stack's Preview identity opens with: `tools/preview-identity .data-test`), so
 //   every worker's server opens with the same key, and the signIn module (browserTestSignIn.mjs) and the host's Preview
@@ -22,7 +26,7 @@ import { randomBytes } from "node:crypto";
 import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { prepareTestDatabases, restoreTestDatabase } from "@jskit-ai/database-runtime/server/testDatabases";
+import { prepareTestDatabases, requireDisposableDatabase, restoreTestDatabase, testDatabaseNames } from "@jskit-ai/database-runtime/server/testDatabases";
 // Loads .env into this process, as every Mercbot entry point does.
 import knexConfig, { testDatabaseSchema } from "../../knexfile.js";
 import { behaviourFingerprint } from "../../packages/bots/src/server/templateResults.js";
@@ -137,11 +141,12 @@ export default async function prepareTestPreviews({ workers, baseUrls }) {
   // The specs that open it read the same, from their worker's environment.
   const vaultKey = randomBytes(32).toString("base64");
 
-  const [{ databases, snapshot, summary }, prepared] = await Promise.all([
-    prepareTestDatabases({ knexConfig, environment: process.env, variable: "BROWSER_TEST_DB_NAME", count: workers, schema: testDatabaseSchema }),
+  // Every worker's database, checked disposable as JSKIT checks its own copies; only the first is restored here.
+  const databases = testDatabaseNames(requireDisposableDatabase(process.env, "BROWSER_TEST_DB_NAME", workers, { connected: knexConfig.connection.database }), workers);
+  const [{ snapshot, summary }, prepared] = await Promise.all([
+    prepareTestDatabases({ knexConfig, environment: process.env, variable: "BROWSER_TEST_DB_NAME", count: 1, schema: testDatabaseSchema }),
     Promise.all(baseUrls.map(async (baseUrl, index) => ({ baseUrl, index, standIns: await standIns(removed) })))
   ]);
-  if (databases.length < workers) throw new Error(`${summary}: one Test Preview a worker needs ${workers}.`);
   const environments = await Promise.all(prepared.map(async ({ baseUrl, index, standIns: services }) => {
     const env = {
       ...testPreviewEnv({ database: databases[index], dataDir: dataFolder(path.join(runDir, `worker-${index}`), key) }),
@@ -165,13 +170,17 @@ export default async function prepareTestPreviews({ workers, baseUrls }) {
   }));
 
   // The fixtures are made once, on the first worker's database, with a data folder of their own, and every other
-  // worker's database is made again from it (JSKIT's restore, from that database in place of the snapshot).
+  // worker's database is made from it (JSKIT's restore, from that database in place of the snapshot), all at once.
   const fixturesStarted = performance.now();
   const { MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH } = testPreviewEnv({ database: databases[0], dataDir: dataFolder(path.join(runDir, "fixtures"), key) });
   await makeFixtures({ ...process.env, ...environments[0], MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH, APP_ENV: "test" });
   const fixturesTook = seconds(fixturesStarted);
   const copiesStarted = performance.now();
-  for (const database of databases.slice(1)) await restoreTestDatabase(knexConfig, database, { ...snapshot, database: databases[0] });
+  const copies = databases.slice(1);
+  const copied = await Promise.allSettled(copies.map((database) =>
+    restoreTestDatabase(knexConfig, database, { ...snapshot, database: databases[0] }, copies.length)));
+  const failed = copied.find((result) => result.status === "rejected");
+  if (failed) throw new Error(`One Test Preview a worker needs ${workers} databases: ${failed.reason.message}`);
   console.log(`[browser-tests] ${summary}; fixtures ${fixturesTook}, ${databases.length - 1} copied in ${seconds(copiesStarted)}; ` +
     `${workers} Test Preview(s) prepared in ${seconds(started)}.`);
   return environments;
