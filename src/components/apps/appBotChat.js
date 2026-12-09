@@ -1,5 +1,6 @@
 import { openStream } from "@/components/mercbot/eventStream.js";
 import { homePath } from "@/components/mercbot/homeApi.js";
+import { inviteChoices } from "@/components/mercbot/chatMenus.js";
 
 // An app's chat with its bot (D-147): when the app offers it, what the chat suggests asking, what goes with a message,
 // and the news its button shows.
@@ -75,11 +76,8 @@ export const GUEST_LIMIT = 2;
 /** The bots in an app's chat besides the app's own, in the order they joined: shown beside it, each one taken out by its ×. */
 export const guestsOf = (chat, appBotId) => (chat?.bots || []).filter((bot) => String(bot.botId) !== String(appBotId));
 
-/** The home's bots the + offers for an app's chat: active ones not in it yet, by name. */
-export function guestChoices(chat, homeBots) {
-  const inIt = new Set((chat?.bots || []).map((bot) => String(bot.botId)));
-  return (homeBots || []).filter((bot) => !bot.archivedAt && !inIt.has(String(bot.id))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-}
+/** The home's bots the + offers for an app's chat: Invite's bots (active ones not in it yet, by name), without people. */
+export const guestChoices = (chat, homeBots) => inviteChoices(chat || {}, { people: [], bots: homeBots || [], me: "" }).map((choice) => choice.bot);
 
 /** The header's line: what the bot sees, and who else is in the chat once another bot is. */
 export function headLine(guests) {
