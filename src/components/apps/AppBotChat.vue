@@ -5,6 +5,7 @@ import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { botsApi } from "@/components/mercbot/botsApi.js";
+import { pageMatchesMedia } from "@/browser.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { GUEST_LIMIT, chipsFor, followChatNews, guestChoices, guestsOf, headLine, seesLine } from "./appBotChat.js";
 
@@ -104,7 +105,11 @@ async function changeMembers(key, change, fallback) {
     changing.value = "";
   }
 }
-const takeOut = (guest) => changeMembers(guest.botId, () => chatsApi.removeBot(chat.value.id, guest.botId), `${guest.name} wasn't taken out. Try again.`);
+// A bot taken out goes grey and does two backflips as it leaves (the owner, 9 Dec): it stays for the flips' time at least,
+// none with reduced motion, where it only goes grey.
+const LEAVING_MS = 900;
+const flips = () => (pageMatchesMedia("(prefers-reduced-motion: no-preference)") ? new Promise((resolve) => setTimeout(resolve, LEAVING_MS)) : null);
+const takeOut = (guest) => changeMembers(guest.botId, () => Promise.all([chatsApi.removeBot(chat.value.id, guest.botId), flips()]), `${guest.name} wasn't taken out. Try again.`);
 const bringIn = (bot) => changeMembers("add", () => chatsApi.addMembers(chat.value.id, { bots: [bot.id] }), `${bot.name} wasn't brought in. Try again.`);
 
 // A reply's wait for the chat's next news: each wakes as it comes, or as the chat closes.
@@ -308,7 +313,9 @@ watch(() => props.slug, () => {
       </div>
       <div v-if="chat" class="app-bot-chat__guests">
         <span v-for="guest in guests" :key="guest.botId" class="app-bot-chat__guest" :title="guest.name">
-          <MercbotAvatar :bot="guest" :size="24" />
+          <span class="app-bot-chat__guest-face" :class="{ 'app-bot-chat__guest-face--leaving': changing === guest.botId }">
+            <MercbotAvatar :bot="guest" :size="24" />
+          </span>
           <v-btn
             v-pending="changing === guest.botId"
             icon="$close"
@@ -418,6 +425,24 @@ watch(() => props.slug, () => {
 .app-bot-chat__guest {
   display: inline-flex;
   align-items: center;
+}
+.app-bot-chat__guest-face {
+  display: inline-flex;
+}
+.app-bot-chat__guest-face--leaving {
+  filter: grayscale(1);
+  opacity: 0.6;
+  animation: app-bot-chat-backflips 900ms cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes app-bot-chat-backflips {
+  to {
+    transform: rotateX(-720deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-bot-chat__guest-face--leaving {
+    animation: none;
+  }
 }
 .app-bot-chat__subtitle {
   overflow: hidden;

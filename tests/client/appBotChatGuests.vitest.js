@@ -75,6 +75,22 @@ describe("other bots in an app's chat", () => {
     panel.unmount();
   });
 
+  it("going out, stay for their backflips' time, greyed, unless motion is reduced", async () => {
+    const panel = await opened([PANTRY, MERCBOT]);
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    const leaving = panel.setup.takeOut(MERCBOT);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(panel.setup.changing).toBe("1");
+    expect(panel.setup.guests).toEqual([MERCBOT]);
+    await vi.advanceTimersByTimeAsync(100);
+    await leaving;
+    expect(panel.setup.guests).toEqual([]);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    panel.unmount();
+  });
+
   it("are brought in by the +, from the home's bots it loads, and a refusal is said in the panel with nothing changed", async () => {
     const panel = await opened([PANTRY, MERCBOT]);
     await panel.setup.loadChoices();
