@@ -32,6 +32,28 @@ export const REQUEST_SEARCH = Object.freeze({
     }
   },
   statuses: { type: "array", actualField: "status", filterOperator: "in" },
+  // Asked of one of the bots given: their first hand-offs in a chat they join (seatWindows.js startsFor).
+  toBotIds: { type: "array", items: { type: "id" }, actualField: "toBotId", filterOperator: "in" },
+  // The first card of its bot's requests in its chat (no request of the same chat to the same bot has an earlier
+  // message_id): where a bot joining that chat reads from (seatWindows.js startsFor).
+  firstCard: {
+    type: "boolean",
+    joinSources: { earlier: ({ owned }) => owned.botRequests },
+    applyFilter(query, _first, { column, joinSource }) {
+      const earlier = joinSource("earlier");
+      query.whereNotNull(column("messageId")).whereNotExists(earlier.query
+        .whereRaw("?? = ??", [earlier.column("conversationId"), column("conversationId")])
+        .whereRaw("?? = ??", [earlier.column("toBotId"), column("toBotId")])
+        .whereRaw("?? < ??", [earlier.column("messageId"), column("messageId")]));
+    }
+  },
+  // Asked before the request given (a lower id): a hand-off's thread (botRequests.js threadFor).
+  idBelow: {
+    type: "id",
+    applyFilter(query, id, { column }) {
+      query.where(column("id"), "<", String(id));
+    }
+  },
   nextStep: { type: "string", actualField: "nextStep" },
   stepWaiting: {
     type: "boolean",
@@ -162,6 +184,19 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
       { fromChatBotId: String(fromChatBotId), toBotId: String(toBotId), userId: String(userId), statuses: [...OPEN_REQUESTS] },
       options
     );
+  }
+
+  /**
+   * A bot's done hand-offs from one chat, asked before `beforeId` when given, newest first, at most `take`: a hand-off's
+   * thread (botRequests.js threadFor). One read, by the chat's done requests (ix_bot_requests_chat).
+   * @param {{ conversationId: string, toBotId: string, beforeId?: string | null }} where
+   * @param {number} take
+   * @param {CallOptions} options
+   */
+  async function doneRequests({ conversationId, toBotId, beforeId = null }, take, options) {
+    const filters = { conversationId: String(conversationId), toBotId: String(toBotId), status: "done", ...(beforeId ? { idBelow: String(beforeId) } : {}) };
+    const { records } = await botRequests.query({ filters, sort: ["-id"], page: { size: take } }, options);
+    return records;
   }
 
   /**
@@ -575,6 +610,7 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
     request,
     newestRequest,
     openRequestBetween,
+    doneRequests,
     createRequest,
     changeRequest,
     claimRequest,

@@ -3901,6 +3901,9 @@ When the Builder changes, the new one joins every app chat and the old one stays
 *Amended 2026-12-05 by D-263 (the review): a Vault card is the one card not answered only by the person whose message
 started the turn: any of the home's owners or admins who can open the chat may press its Add.*
 
+*Amended 2026-12-08 by D-291: an asked bot works on the brief and its own earlier hand-offs from the same chat (done,
+at most 5, clipped), never another chat's.*
+
 ## D-113 — Bots remember their public chats; private chats are one-way glass (2026-11-22)
 
 *Phase B2 of the rebuild, on D-112. It records the owner's D9 and D10 and the prompt's layout, and completes D-112's
@@ -4239,6 +4242,9 @@ The sidebar mixed chats, a Team page and a "New chat or bots" menu. The owner's 
 - **A copy's hook.** `extensions.js` `teamActions` (Team's buttons) is replaced by `peopleActions`, the People section's
   +, at most one, `{ component, visible }`; a copy still naming `teamActions` stops the shell at start-up, naming the
   fix.
+
+*Amended 2026-12-08 by D-291: a bot brought into a chat where it worked on hand-offs reads it from its first hand-off's
+card there when that is earlier than its last 30 messages.*
 
 ## D-118 — A Preview's bots use the real AI (2026-11-22)
 
@@ -11678,3 +11684,83 @@ Proved by `tests/server/fakeKeyMcp.test.js` (the stand-in answers as docs/mcp-ke
 one using another's own key, a person without a match told to connect their own, a member refused the home's key),
 `tests/server/connectorTools.test.js` (a person's own key wins over the home's) and `tests/client/appsCatalogue.vitest.js`
 (the home's key's line, and the choice offered only to owners and admins).
+
+## D-291 — Hand-offs keep a thread per chat, and a bot brought in reads from its first hand-off (the owner, 2026-12-08)
+*Amends D-112's brief-only rule for requests between bots, and D-117's 30-message window, only for the asked bot's own
+hand-offs from the same chat. D-113's one-way glass is unchanged: nothing crosses chats.*
+
+The owner (8 Dec), of a chat's bot handing work to another bot of the home: "pantry can talk to mercbot (following a
+thread, with the context passed) for a while, and then if it becomes long and involved, we can get mercbot in -- but at
+that point it should know BOTH the privates and the room's messages". Until then each hand-off (`ask_bot`, or
+`message_bot`'s pass) started from nothing: the asked bot read its brief alone, never its earlier hand-offs from the
+same chat, and a bot invited into that chat later read its last 30 messages, which might hold none of them. The owner
+chose: a bot brought in reads the chat from its first hand-off there; and the chat's bot offers to bring it in on a
+card, and the person taps yes.
+
+- **What a hand-off ended with** (`packages/bots/src/server/botRequests.js`). An ask keeps the answer `answer_request`
+  gave, as before. A pass now keeps in the same `bot_requests.answer` (no check ties it to `kind`, so no migration) the
+  text of the reply the asked bot posted in the chat, at most 4,000 characters (`postedReply`); a turn that posted none
+  keeps what it had. A pass whose turn ends on an approval card is `waiting_approval`, not done: the person's answer
+  gives it one more turn (`approvalAnswered`), after which it is done as any pass is. Its limits and deadline are D-46's.
+- **The thread** (`threadFor`, `threadText`; `records/workRepository.js` `doneRequests`, with the `idBelow` filter). A
+  new hand-off to a bot carries its earlier hand-offs to that bot from the same chat: only those `done`, asked before
+  this one, newest first, at most 5; each its kind, its brief (at most 1,200 characters) and what it ended with (at
+  most 1,500), the whole at most 8,000 characters, the oldest dropped first. It is one read, by the chat's done
+  requests (`ix_bot_requests_chat`). The asked bot's prompt (`targetPrompt`) puts it before the brief, as "Your earlier
+  work from this chat, newest first:" and a line for each, `- You were asked (pass|ask): "…". You ended with: "…"`.
+  The rest of the prompt is as it was, "You don't see the chat it came from" included: it still reads no chat history
+  and no summary.
+- **Only this chat.** The thread is read by the request's own chat (`conversation_id`), so another chat's hand-offs,
+  to the same bot or from the same asking bot, never enter it, and this chat's never enter another's. What it holds
+  was posted in this chat or answered to it already, so it shows the asked bot nothing this chat's people can't read.
+- **Joining** (`records/chatRepository.js` `addBots`, through `records/seatWindows.js` `startsFor`). A bot added to a
+  chat reads it from the earlier of its first hand-off's card there (the lowest `bot_requests.message_id` of the chat's
+  requests to it, whatever their status: the `toBotIds` and `firstCard` filters) and the 30-message window's start
+  (`startFor`); with no hand-off there, from the window as before. It is one read of the window and one of the first
+  cards, however many bots are added. When it reads from its card, its line in the chat says "<Bot> joined. It reads
+  from its first hand-off here. Ask it to read further back." (`chatInvites.js`); `read_further_back` works as before.
+- **The thread while seated** (`botReplies.js` `handOffsIn`). A bot seated in a chat carries, at the end of its state
+  note on each turn, "Your hand-off work in this chat before you joined:" and the same list of its done hand-offs from
+  this chat, with the same limits, so it knows both its hand-off work and the chat's messages, as the owner asked. A
+  request's seat (the asked bot isn't seated) has none.
+- **The card, `invite_bot`** (`roomTools.js`, beside `start_room`). In a person's own turn a bot seated in the chat has
+  `invite_bot { bot }`, one of the home's bots by name. It always asks, on a card for the person the bot works for:
+  "Bring <Bot> into this chat?", then what it will read, as adding it works that out (`startsFor`): "It will read the
+  chat from when it first worked on it here." when its first hand-off's card is earlier than its window, "It will read
+  the last 30 messages." otherwise, and "It will read the whole chat." in a chat of 30 messages or fewer. Their yes adds the bot as them through Invite's own add
+  (`chats.addMembers`, `chatInvites.js`), so whether they may add bots there decides (`requireMayInviteBots`); refused,
+  the card says why and nothing is added. The tool refuses in its answer, with no card: in the everyone chat and in a
+  one-to-one chat (each saying to offer `start_room` for a room with that bot instead), for itself, an archived bot, a
+  bot already in the chat and a name the home has no bot by. A bot working a hand-off from the chat isn't seated
+  there and isn't offered it, and it is one of the person's own tools (`botTools.js` `PERSONS_OWN_TOOLS`): work another
+  bot asked for offers it word for word and refuses it, so no bot is brought in on a bot's word. Every bot's rules
+  (`botAgent.js`) say to offer it when hand-offs to the same bot from the chat have grown long or involved (three or
+  more, or the person keeps going back and forth through it), or the person asks for that bot there, and never to add
+  a bot to a chat without that card. An app's chat (D-147) is a person's own chat with the app's bot but not a one-to-one
+  chat: the tool's description says another bot can be brought into it, and the app chat's note says to offer the card
+  when the person asks for another bot there (9 Dec: asked for Mercbot in a Shopping list chat, Pantry read "a person's
+  own chat with you" as one-to-one and offered a room instead).
+- **Wording.** A hand-off's later turn, carrying on from the steps it kept, reads Mercbot's own "(You're carrying on
+  with this request: …)" (`botReplies.js` `CARRYING_ON`), not JSKIT's note that a server stopped part-way, which a
+  person's reply carried on from a stopped server still reads. A bot working a hand-off from an app's chat isn't told it
+  is that app's bot (`botTurns.js`): only a bot seated there is. `botRequests.js`'s header no longer says the asked bot
+  joins the asking chat when it needs its computer: it never joins it and has no computer there (D-197).
+
+**What it amends.** D-112's "requests between bots work on the brief alone" now reads: on the brief and the asked
+bot's own earlier hand-offs from the same chat, done, within the limits above. D-117's window: a bot brought into a
+chat where it worked on hand-offs reads from its first one's card when that is earlier than its last 30 messages. A
+Private chat still never enters another chat's model input (D-113): the thread, the join and the card each read only
+the chat they are in.
+
+Tests: `tests/server/botRequestThread.integration.test.js` (a pass keeps the reply it posted, clipped to 4,000; an ask
+keeps its answer; a pass ending on an approval card waits and the person's yes gives it one more turn before it is
+done; a second hand-off carries the first's brief and answer; a hand-off from another chat carries nothing of this
+one's; at most the 5 newest; the 1,200, 1,500 and 8,000 character limits; only done hand-offs to the same bot; a
+seated bot's turns carry its thread from that chat and nothing from another),
+`tests/server/botWindow.integration.test.js` (a bot added where it worked on hand-offs reads from its first card, though
+it's older than the last 30 messages; a bot without one keeps the 30-message window),
+`tests/server/inviteBotCard.integration.test.js` (offered to a seated bot and not to one working a hand-off; the yes
+seats the bot as the person, reading from its first hand-off's card; the card for a bot with no hand-off there says
+the last 30 messages; a person who may not add bots gets the card's refusal and nothing is seated; each refusal, with no
+card) and `tests/server/botRequestsBrief.integration.test.js` (still no chat history, summary or direct chat in a
+hand-off; no app's-bot note for a hand-off from an app's chat; a hand-off's second turn carries on in Mercbot's words).

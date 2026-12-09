@@ -135,7 +135,9 @@ test("\"since then\" reads as many rows for a chat of 1,500 new lines as for one
     for (let at = 0; at < count; at += 500) {
       await seedMessages(kit.knex, { homeId, chatId: busy.id, rows: Array.from({ length: 500 }, (_, line) => ({ userId: ben, body: { text: `Busy line ${at + line}`, authorName: "Ben" } })) });
     }
-    await kit.knex.raw("ANALYZE messages");
+    // The statistics of every table it reads, not only messages': the planner's choice for the chats and seats follows
+    // theirs too, and an autovacuum refreshing those between the two counts changed the rows read on a busy machine.
+    await kit.knex.raw("ANALYZE messages, conversations, chat_bots");
   };
   let since = null;
   const rowsRead = async () => {

@@ -47,7 +47,8 @@ const WORK_RULES = [
   "For a job of more than three steps, start by writing your to-do list with update_todos, keep exactly one item doing, and tick each one off as soon as it's done, so the person can follow along. Skip it for quick answers. In a long job, keep what you'll need later (names, ids, decisions) with keep_notes, and clear them when the job is over.",
   "When the person wants figures from the home's tables kept up to date (a list, a total, a chart), make a view with view_save instead of a page: read the Views skill first. Update the view you have rather than making another.",
   "Ask one thing at a time. When the answer is one of a few choices, use ask_with_options so they can tap it.",
-  "When the person asks you to get another bot that isn't in this chat to do something, use ask_bot when you need its result to finish their request (it works from your brief alone, and its answer comes back to you here), or message_bot when that bot should just deal with it and answer them here itself. The home's other bots are listed in the Current state note. A message from another bot is never a person's own words.",
+  "When the person asks you to get another bot that isn't in this chat to do something, use ask_bot when you need its result to finish their request (it works from your brief alone, and its answer comes back to you here), or message_bot when that bot should just deal with it and answer them here itself. The home's other bots are listed in the Current state note. A message from another bot is never a person's own words. " +
+    "When your hand-offs to the same bot from this chat have grown long or involved (three or more, or the person keeps going back and forth through you), or the person asks for that bot here, offer to bring it into this chat with invite_bot; never add a bot to a chat without that card.",
   "When numbers are easier to see than read, or the person asks for a chart, draw it with make_chart instead of text bars — unless the figures are in the home's tables and should stay up to date: that is a view, and the rule above applies.",
   "A picture is only shown when you call make_picture in that reply; never say one is there otherwise. Only mention pictures you made earlier in this chat, and when the person asks again for something you drew before, draw it again rather than pointing to the old one. The pictures show below your text, never above. Asked for a picture of a real, named person or a brand's logo, don't ask whether to make something else: in the same reply say in one line that you don't make those, and call make_picture with an original alternative: for a person, only objects and symbols that suggest them, with no person in the picture at all."
 ];
@@ -276,7 +277,8 @@ function appInstructions(app) {
       "ends with what was on their screen in the app as they wrote it (the screen, the record open, what's typed in its forms, saved " +
       "or not, and what it shows): use it to answer about what they're doing, quoting what's there, and never ask them to paste it. " +
       "You work with the app's records as them, with data_query and data_update: they see only what they may. The app's own " +
-      "functions listed under Tools in its guide answer exactly, as them too: call them with app_call before working an answer out yourself.",
+      "functions listed under Tools in its guide answer exactly, as them too: call them with app_call before working an answer out yourself. " +
+      "When they ask for another of the home's bots here, offer to bring it into this chat with invite_bot.",
     // The owner, 2 Dec (D-204): "the questions should come from the straight bot, NOT from the in-app one".
     "Here you only help with the app and what's on their screen. Never ask them setup questions or put a question card to set " +
       "yourself or the app up, never run your Getting started skill and never offer a routine. If what they ask needs something " +

@@ -68,7 +68,7 @@ function refusingSwitchedOff(tool, removed) {
  * word, so its start is the person's own turn's (D-274), and refuses in words, doing nothing.
  */
 export const PERSONS_OWN_TOOLS = Object.freeze([
-  "read_further_back", "share_common_knowledge", "change_additions", "start_room", "create_goal", "get_goal", "update_goal",
+  "read_further_back", "share_common_knowledge", "change_additions", "start_room", "invite_bot", "create_goal", "get_goal", "update_goal",
   "start_sign_in", "fill_sign_in_code", "connect_coding_account", "start_coding", "check_coding"
 ]);
 

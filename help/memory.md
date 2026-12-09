@@ -9,7 +9,7 @@ Each bot keeps a **Rooms memory** of the **Public rooms it's in**: what was deci
 - soon after a lot has been said in the bot's Public chats since its memory was last made, but never more than every half an hour;
 - otherwise once a day, if anything was said at all.
 
-A bot's memory never holds a Private room, or anyone's private chat with a bot or with another person. It's the same in every chat the bot is in. A bot invited into a room after it started remembers it from the last 30 messages it read when it joined, not from the room's beginning.
+A bot's memory never holds a Private room, or anyone's private chat with a bot or with another person. It's the same in every chat the bot is in. A bot invited into a room after it started remembers it from where it started reading when it joined (its last 30 messages, or its first hand-off there), not from the room's beginning.
 
 ## What a bot reads when it answers
 

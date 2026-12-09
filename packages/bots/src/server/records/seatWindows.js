@@ -13,12 +13,13 @@ export const EARLIER_COUNTED = 1001;
 
 /**
  * Where a bot's seat reads its chat from (`chat_bots.reads_from_message_id`): a bot invited into a room with a long
- * history reads its latest BOT_WINDOW messages and what is said after, so it stays quick and cheap, and reads further
- * back when someone asks it to. Null reads the chat from its beginning. Every read goes through the caller's options:
+ * history reads its latest BOT_WINDOW messages and what is said after, so it stays quick and cheap, or from its first
+ * hand-off's card there when that's earlier (O22), and reads further back when someone asks it to. Null reads the chat
+ * from its beginning. Every read goes through the caller's options:
  * the inviter's when a bot joins, the model's reader for the bot in its chat in a turn.
  * @param {Record<string, ResourceHandle>} resources the records feature's handles
  */
-export function createSeatWindows({ messages, chatBots }) {
+export function createSeatWindows({ messages, chatBots, botRequests }) {
   /**
    * Where a bot joining a chat now reads it from: its BOT_WINDOW-th newest message, or null (its beginning) when it has
    * no more than that. One read of at most BOT_WINDOW ids, whatever the chat's length.
@@ -34,6 +35,34 @@ export function createSeatWindows({ messages, chatBots }) {
       page: { size: BOT_WINDOW }
     }, passedOn(options));
     return page.hasMore ? String(latest.at(-1).id) : null;
+  }
+
+  /**
+   * Where each of the bots joining a chat now reads it from (O22): its first hand-off's card there (the lowest
+   * bot_requests.message_id of the chat's requests to it) when that's earlier than the window's start (startFor), else
+   * that start. `firstHandOff` says it reads from its card. One read of the window and one of the bots' first cards,
+   * however many bots.
+   * @param {string} chatId
+   * @param {string[]} botIds
+   * @param {CallOptions} options
+   * @returns {Promise<Map<string, { readsFrom: string | null, firstHandOff: boolean }>>} by bot id
+   */
+  async function startsFor(chatId, botIds, options) {
+    const [windowStart, { records: firstCards }] = await Promise.all([
+      startFor(chatId, options),
+      botRequests.query({
+        filters: { conversationId: String(chatId), toBotIds: botIds.map(String), firstCard: true },
+        fields: ["toBotId", "messageId"],
+        page: { size: botIds.length }
+      }, passedOn(options))
+    ]);
+    const firstOf = new Map(firstCards.map((row) => [String(row.toBotId), String(row.messageId)]));
+    return new Map(botIds.map((botId) => {
+      const card = firstOf.get(String(botId));
+      // Null reads the whole chat, which no card is earlier than.
+      const earlier = card != null && windowStart != null && BigInt(card) < BigInt(windowStart);
+      return [String(botId), { readsFrom: earlier ? card : windowStart, firstHandOff: earlier }];
+    }));
   }
 
   /**
@@ -78,6 +107,7 @@ export function createSeatWindows({ messages, chatBots }) {
 
   return Object.freeze({
     startFor,
+    startsFor,
     readFurtherBack,
     windowOf
   });

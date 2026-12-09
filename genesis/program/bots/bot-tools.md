@@ -116,7 +116,12 @@ made, that bot answers the brief there by itself, once, in the background (`botT
 replies' own turns, as a reply to the proposing bot that counts toward the bot-to-bot limit, turns.md); the proposing
 bot doesn't answer its own brief, and a room with no other bot gets no reply.
 The card gets `done: {chatId}` and shows "Open the room"; the chat gets "Started the room <title>". A bot archived or a
-person who left the home since the card is refused by the create, and the chat gets "The room wasn't started" with why. Files saved during a reply become a
+person who left the home since the card is refused by the create, and the chat gets "The room wasn't started" with why.
+Beside it, a bot seated in the chat has `invite_bot {bot}` (D-291, `ROOM_ACTIONS.invite_bot`), which always asks the
+person to bring one of the home's bots into this chat and adds it as them through Invite's add; what it reads and what
+it refuses are in `genesis/program/bots/turns.md` (requests between bots). An app's chat isn't a one-to-one chat: the
+card works there, and the app chat's note (`botAgent.js` `chatKindNote`) says to offer it when the person asks for
+another bot. Files saved during a reply become a
 `files` card after its text and come back to the model as a note of their paths; the state note lists the 12 newest.
 An attached file is uploaded to `/files/chat/Uploads` and the message keeps its `path`; pictures (PNG, JPEG, GIF,
 WebP, up to 10 MB) attached to the message being answered reach the model as images; HEIC is refused with a request

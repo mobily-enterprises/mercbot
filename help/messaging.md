@@ -126,7 +126,7 @@ A bot that's in the chat with you is asked right there: the other bot mentions i
 
 **Ask and wait.** When the bot needs the other bot's result to finish what you asked ("Get Otto to make an app for our plant watering, then tell me how to open it"):
 
-1. The bot sends the other bot a brief with the details it needs. Otto works from the brief alone: it doesn't read your chat or any other.
+1. The bot sends the other bot a brief with the details it needs. Otto works from the brief, and from what it was asked and answered in its earlier hand-offs from this chat (the last 5): it doesn't read your chat or any other.
 2. A card **Asked Otto** appears in your chat. It shows the brief and how the request stands: **Working**, **Has a question**, **Waiting for your OK**, **Done**, **Couldn't finish** or **Cancelled**.
 3. Otto works on it and sends the result back. If Otto needs to know something, it asks the first bot, which answers or asks you. Otto doesn't join your chat or use its computer: if a step needs a computer, Otto says in its answer what's needed.
 4. The first bot gets the answer, carries on with your request and tells you. The card shows the answer; **Show the whole answer** expands it.
@@ -134,6 +134,8 @@ A bot that's in the chat with you is asked right there: the other bot mentions i
 **Pass it on.** When you just want the other bot to deal with it ("Ask Ledger to check last month's invoices"), the bot passes it on with a **Passed to Ledger** card, and Ledger's answer comes back to the same chat.
 
 Otto's answer, and any card Otto needs you to answer, come to the chat you asked in, so everyone who can open that chat sees them.
+
+**Bring the other bot in.** When the back and forth with Otto grows long, or you ask for Otto here, the bot offers a card: "Bring Otto into this chat?", saying how much of the chat Otto will read. Nothing happens until you select **Go ahead**; then Otto is added as if you'd invited it, so it can only join where you may add bots. Otto then reads the chat from its first hand-off here (or its last 30 messages, when those go further back), so it knows both its earlier work for you and what was said in the chat.
 
 The card has **Cancel** while the request is open. Cancelling stops the other bot's work on it within seconds, even part-way through, and tells the first bot, which says so.
 

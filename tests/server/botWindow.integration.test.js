@@ -4,6 +4,7 @@ import { HISTORY_LIMITS as LIMITS } from "../../packages/bots/src/server/botHist
 import { seedMessages } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
+import { queriesDuring } from "../support/queryCount.mjs";
 
 // A bot's history window, against the disposable test database, each test in a home of its own: a bot invited into a
 // room with more than 30 messages reads only the last 30 and what is said after it joined, with a line of Mercbot's
@@ -202,4 +203,80 @@ test("the state note counts the messages before a bot's start up to 1,000 and sa
   await kit.chats.addBot(past, ada, as);
   assert.equal((await kit.records.chats.windowOf(await seatOf(past), as)).earlier, 1001, "counted no further than 1,001");
   assert.match((await ask(past)).state, /: 1,000\+ earlier messages aren't in your view\./u);
+});
+
+// Joining a room where it already worked on hand-offs (O22): a bot added there reads from its first hand-off's card
+// (the lowest bot_requests.message_id of this chat and this bot) when that's earlier than its last 30 messages.
+/**
+ * Hand-offs to bots from a room, as the request rows botRequests.js keeps: the room's bot Pantry hands `brief` to `toBot`
+ * in `chatId`, its card at `messageId`, and it's done.
+ */
+function handOffsIn(kit, { homeId, pat }) {
+  const seats = new Map();
+  let pantry = null;
+  return async function handOff(chatId, toBot, messageId) {
+    pantry ??= (await botsOf(kit, homeId, pat, ["Pantry"]))[0];
+    if (!seats.has(chatId)) {
+      const [seat] = await kit.knex("chat_bots").insert({ conversation_id: chatId, workspace_id: homeId, bot_id: pantry, position: 0 }).returning("id");
+      seats.set(chatId, String(seat.id));
+    }
+    await kit.knex("bot_requests").insert({
+      workspace_id: homeId, user_id: pat, kind: "pass", conversation_id: chatId, from_chat_bot_id: seats.get(chatId), to_bot_id: toBot,
+      brief: "Plan the week's meals.", answer: "Here's the plan.", status: "done", message_id: messageId
+    });
+  };
+}
+
+test("a bot added to a room where it worked on hand-offs reads from its first hand-off's card, though that's older than the last 30 messages", async (context) => {
+  const { kit, homeId, pat, ada, as, room, ids, startOf, ask } = await setup(context);
+  const chat = await room("Kitchen", 61);
+  const all = await ids(chat);
+  const handOff = handOffsIn(kit, { homeId, pat });
+  await handOff(chat, ada, all[40]);
+  await handOff(chat, ada, all[10]);
+  await handOff(chat, ada, all[45]);
+  await kit.chats.addBot(chat, ada, as);
+
+  assert.equal(await startOf(chat), all[10], "its first card, before the 30th newest");
+  const line = await kit.knex("messages").where({ conversation_id: chat }).orderBy("id", "desc").first();
+  assert.deepEqual(line.body, { event: "bot_window", text: "Ada joined. It reads from its first hand-off here. Ask it to read further back." });
+  assert.equal((await ask(chat, `<@bot:${ada}> where were we?`)).timeline[0].id, all[10], "its turn reads from there");
+});
+
+test("a bot without hand-offs in a room keeps the 30-message window, though one added with it has some and it has one elsewhere", async (context) => {
+  const { kit, homeId, pat, ada, as, room, ids } = await setup(context);
+  const [bo] = await botsOf(kit, homeId, pat, ["Bo"]);
+  const elsewhere = await room("Elsewhere", 5);
+  const chat = await room("Kitchen", 61);
+  const all = await ids(chat);
+  const handOff = handOffsIn(kit, { homeId, pat });
+  await handOff(elsewhere, bo, (await ids(elsewhere))[1]);
+  await handOff(chat, ada, all[10]);
+  await kit.chats.addMembers(chat, { bots: [ada, bo] }, as);
+
+  const seats = await kit.knex("chat_bots").where({ conversation_id: chat }).whereIn("bot_id", [ada, bo]).select("bot_id", "reads_from_message_id");
+  const startOf = new Map(seats.map((seat) => [String(seat.bot_id), String(seat.reads_from_message_id)]));
+  assert.deepEqual([startOf.get(bo), startOf.get(ada)], [all.at(-30), all[10]]);
+  const lines = await kit.knex("messages").where({ conversation_id: chat, kind: "event" }).whereRaw("body->>'event' = 'bot_window'").orderBy("id").pluck("body");
+  assert.deepEqual(lines.map((body) => body.text).sort(), [
+    "Ada joined. It reads from its first hand-off here. Ask it to read further back.",
+    "Bo joined. It reads the last 30 messages; ask it to read further back."
+  ]);
+});
+
+test("adding several bots with hand-offs in a room costs the same statements as adding one: their first cards are read in one query", async (context) => {
+  const { kit, homeId, pat, ada, as, room, ids } = await setup(context);
+  const others = await botsOf(kit, homeId, pat, ["Bo", "Cy", "Di", "Ed"]);
+  const handOff = handOffsIn(kit, { homeId, pat });
+  const addAll = async (bots) => {
+    const chat = await room(`Room of ${bots.length}`, 61);
+    const all = await ids(chat);
+    for (const [index, bot] of bots.entries()) await handOff(chat, bot, all[10 + index]);
+    return queriesDuring(kit.knex, () => kit.chats.addMembers(chat, { bots }, as));
+  };
+  // A first add reads the database's index names once per server (its columns' unique keys); the two counted adds don't.
+  await addAll([ada]);
+  const one = await addAll([ada]);
+  const five = await addAll([ada, ...others]);
+  assert.equal(five, one, "the same statements for five bots as for one");
 });

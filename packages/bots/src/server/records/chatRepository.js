@@ -436,11 +436,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     return added;
   }
 
-  /**
-   * Bot rows added to a chat after the ones it has, skipping a bot already in it, each reading the chat from
-   * `readsFrom` (a message id; null for its beginning).
-   */
-  async function seatBots(chatId, botIds, addedBy, txOptions, readsFrom = null) {
+  /** Bot rows added to a chat after the ones it has, skipping one already in it, each reading from `readsFrom(botId)` (null: its start). */
+  async function seatBots(chatId, botIds, addedBy, txOptions, readsFrom = () => null) {
     const wanted = [...new Set(botIds.map(String))];
     if (!wanted.length) return [];
     const found = await bots.queryAll({ filters: { id: wanted }, fields: ["name", "archivedAt"] }, passedOn(txOptions));
@@ -451,8 +448,8 @@ export function createChatRepository({ resources, systemContext, profiles, membe
       if (bot.archivedAt) throw archivedBotRefusal({ name: bot.name });
     }
     const start = await nextBotPosition(chatBots, chatId, txOptions);
-    const at = (index) => ({ addedBy, position: start + index, readsFromMessageId: readsFrom });
-    const seat = (botId, index) => ({ conversationId: String(chatId), botId, ...at(index) });
+    const seat = (botId, index) =>
+      ({ conversationId: String(chatId), botId, addedBy, position: start + index, readsFromMessageId: readsFrom(botId) });
     // The new seats: a bot already in the chat keeps its own.
     return chatBots.createMany(wanted.map(seat), {
       ...passedOn(txOptions),
@@ -591,18 +588,19 @@ export function createChatRepository({ resources, systemContext, profiles, membe
   }
 
   /**
-   * Bots added to a chat by the caller, each reading only the chat's latest messages and what is said after (its window,
-   * seatWindows.js); one already in it is left as it is. Answers the new seats and whether the chat had more before
-   * them (`windowed`), for the line that says so.
+   * Bots added to a chat by the caller, each reading its latest messages and what is said after (seatWindows.js), or
+   * from its first hand-off's card when earlier (O22); one already in it is left as it is. Answers the new seats (with
+   * `firstHandOff`) and whether the chat had more before them (`windowed`), for the lines that say so.
    * @returns {Promise<{ seats: object[], windowed: boolean }>}
    */
   async function addBots(chatId, botIds, options) {
     if (!botIds.every(isId)) throw botNotFound();
     return conversations.withTransaction(passedOn(options), async (txOptions) => {
       await openForMembers(chatId, txOptions);
-      const readsFrom = await windows.startFor(chatId, txOptions);
-      const seats = await seatBots(chatId, botIds, personOrNull(txOptions), txOptions, readsFrom);
-      return { seats, windowed: seats.length > 0 && readsFrom !== null };
+      const starts = await windows.startsFor(chatId, botIds, txOptions);
+      const seats = (await seatBots(chatId, botIds, personOrNull(txOptions), txOptions, (botId) => starts.get(botId).readsFrom))
+        .map((seat) => ({ ...seat, firstHandOff: starts.get(String(seat.botId)).firstHandOff }));
+      return { seats, windowed: seats.some((seat) => seat.readsFromMessageId != null) };
     });
   }
 
@@ -829,6 +827,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     addBots,
     readFurtherBack: windows.readFurtherBack,
     windowOf: windows.windowOf,
+    startsFor: windows.startsFor,
     removePerson,
     removeBot,
     rename,

@@ -500,7 +500,8 @@ export function createBotTurns({
       // What it knows (D-107): in its instructions, and searched with its tools and in the current state.
       knowledge.forTurn(seat, call),
       // A person's own chat with an app's bot (D-147): the app's name, guide and brief, for the cached start of its prompt.
-      seat.chat?.bot_app_id ? apps.appBots.forTurn(String(seat.chat.bot_app_id), call) : null,
+      // Only a bot seated there is the app's bot: one working a hand-off from the chat works from outside it (O22).
+      seat.chat_bot_id && seat.chat?.bot_app_id ? apps.appBots.forTurn(String(seat.chat.bot_app_id), call) : null,
       // Only the chat's leader uses its computer (D-197).
       present ? leaderIn(present.bots, seat.chat.lead_chat_bot_id) : records.directory.leaderOf(seat.chat_id, call),
       tells ? roomsMemory.homeName(seat.workspace_id, call) : ""

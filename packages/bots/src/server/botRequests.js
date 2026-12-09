@@ -8,11 +8,11 @@ import { chatPlace } from "./botPicks.js";
 
 // Bots asking bots (D-46, O22). A bot in a chat sends another bot of the home a brief for the person it works for.
 // The asked bot works on the brief alone, with its own steps on the request: it never reads the asking chat. What it
-// posts, its cards and its answer go to the asking chat, under the asking chat's openers (D12, D13); if it needs its
-// computer, it joins the asking chat first, with a line. Its answer comes back to the asking bot, which carries on. One
-// card in the asking chat shows the request. Every next step is claimed through the database with a lease, so another
-// server carries on if one stops (D-15). message_bot hand-offs are requests of kind "pass": the asked bot answers the
-// person itself, in the asking chat.
+// posts, its cards and its answer go to the asking chat, under the asking chat's openers (D12, D13), but it works from
+// outside that chat: it never joins it, has no seat there and no computer, which is the chat's leader's alone (D-197).
+// Its answer comes back to the asking bot, which carries on. One card in the asking chat shows the request. Every next
+// step is claimed through the database with a lease, so another server carries on if one stops (D-15). message_bot
+// hand-offs are requests of kind "pass": the asked bot answers the person itself, in the asking chat.
 //
 // A message from a bot is never the person's own request: the turns run here are marked viaBot, so every action that
 // needs approval asks the person (botTools attempt()).
@@ -27,6 +27,30 @@ export const REQUEST_LIMITS = {
 };
 
 const isOpen = (request) => OPEN_REQUESTS.includes(request.status);
+// The most of a pass's posted reply its request keeps as what it ended with.
+const PASS_REPLY_CHARS = 4000;
+// A hand-off's thread (O22): at most this many earlier hand-offs, each brief and answer clipped, the whole at most
+// `chars` long, the oldest dropped first.
+const THREAD_LIMITS = Object.freeze({ requests: 5, briefChars: 1200, answerChars: 1500, chars: 8000 });
+const THREAD_HEADING = "Your earlier work from this chat, newest first:";
+
+/**
+ * The thread a bot carries of its earlier hand-offs from one chat: `heading`, then each request given (newest first) as
+ * its kind, brief and what it ended with, clipped; "" when there are none. Requests past the limits, the oldest first,
+ * are left out.
+ * @param {{ kind: string, brief: string, answer?: string | null }[]} requests done, newest first
+ * @param {string} [heading]
+ */
+export function threadText(requests, heading = THREAD_HEADING) {
+  let text = "";
+  for (const { kind, brief, answer } of requests.slice(0, THREAD_LIMITS.requests)) {
+    const ended = answer ? ` You ended with: "${answer.slice(0, THREAD_LIMITS.answerChars)}"` : "";
+    const next = `${text || heading}\n- You were asked (${kind}): "${brief.slice(0, THREAD_LIMITS.briefChars)}".${ended}`;
+    if (next.length > THREAD_LIMITS.chars) break;
+    text = next;
+  }
+  return text;
+}
 
 /** What the step of a request the person cancelled stops with (cancel), told apart from a hand-over (RunTakenOver). */
 class RequestCancelled extends Error {
@@ -276,8 +300,29 @@ export function createBotRequests({
     );
   }
 
-  /** The asked bot's brief (O22): all it reads of the request, besides its own steps on it. */
-  function targetPrompt(request, { asker, person }) {
+  /**
+   * The bot's thread from the request's own chat (O22): its earlier hand-offs from that chat (conversation_id) that are
+   * done, asked before this one, newest first, as threadText gives them; "" for none. Read through the request's own
+   * chat, so nothing of another chat's hand-offs enters it (D-113). Without an id (a seated bot's turn), every done one.
+   * @param {{ id?: string | null, conversationId: string, toBotId: string }} request
+   * @param {CallOptions} options
+   * @param {string} [heading]
+   */
+  async function threadFor(request, options, heading) {
+    const where = { conversationId: request.conversationId, toBotId: request.toBotId, beforeId: request.id ?? null };
+    return threadText(await work.doneRequests(where, THREAD_LIMITS.requests, options), heading);
+  }
+
+  /**
+   * The asked bot's prompt (O22): all it reads of the request, besides its own steps on it: its thread from this chat
+   * (threadText), when it has one, then the brief.
+   */
+  function targetPrompt(request, { asker, person, thread = "" }) {
+    const brief = briefPrompt(request, { asker, person });
+    return thread ? `${thread}\n\n${brief}` : brief;
+  }
+
+  function briefPrompt(request, { asker, person }) {
     if (request.kind === "pass") {
       return (
         `(${asker} passed on a task from ${person}: "${request.brief}". It comes from a bot, not in ${person}'s own words, so ` +
@@ -323,6 +368,11 @@ export function createBotRequests({
 
   const pendingApproval = (messages) =>
     messages.some((message) => message.kind === "choice" && message.body?.purpose === "approval" && !message.body?.chosen);
+  /** What a pass's turn ended with: the text of the reply it posted in the chat, clipped, or null when it posted none. */
+  const postedReply = (messages) => {
+    const text = messages.findLast((message) => message.kind === "text" && message.role === "bot")?.body?.text;
+    return text ? text.slice(0, PASS_REPLY_CHARS) : null;
+  };
 
   /**
    * One step of one request, already leased to this server, in the request's home for its person: the asked bot's turn
@@ -411,7 +461,8 @@ export function createBotRequests({
           await letGo();
           return;
         }
-        const prompt = targetPrompt({ ...working, reply: request.reply }, { asker: fromBot.name, person });
+        const thread = await threadFor(working, options);
+        const prompt = targetPrompt({ ...working, reply: request.reply }, { asker: fromBot.name, person, thread });
         // In the asking chat, in the turn that asked it (D-73).
         const payer = {
           userId: request.userId, botId: String(request.toBotId), workspaceId: request.workspaceId, ...chatPlace(seat.chat), turnId: request.turnId ?? null, purpose: "bot_request"
@@ -428,7 +479,14 @@ export function createBotRequests({
           }));
         const after = await work.request(request.id, options);
         if (after.kind === "pass") {
-          if (isOpen(after)) await change(after, { status: "done", nextStep: null, leaseUntil: null }, { status: "done" }, options);
+          // A pass keeps the reply it posted as what it ended with; one that ended on an approval card waits for the
+          // person, whose answer gives it one more turn (approvalAnswered). A turn that posted no reply keeps the last.
+          const answer = postedReply(appended) ?? after.answer ?? null;
+          const ending = pendingApproval(appended) ? "waiting_approval" : "done";
+          if (isOpen(after)) {
+            const ended = { status: ending, answer, nextStep: null, leaseUntil: null };
+            await change(after, ended, { status: ending }, options, { statuses: [...OPEN_REQUESTS] });
+          }
         } else if (after.status === "working") {
           // No answer yet: wait for the person's OK, or take another turn.
           await change(
@@ -595,6 +653,7 @@ export function createBotRequests({
     answerBot,
     openFor,
     approvalAnswered,
+    threadFor,
     runDue,
     start
   });

@@ -12,10 +12,10 @@ const { personOf } = createCallerReaders();
  * in it, bots by whoever may invite them (requireMayInviteBots), up to ADD_LIMIT of each, every one or none, in the
  * same statements however many. Those new to it are named in one line by whoever added them, "Pat added Kim and Ada."
  * (an event line of theirs, as a room's start line is, D-241), so the room says who was invited. Each new bot reads the
- * room's last BOT_WINDOW messages and what's said after; when there were more, a line of Mercbot's own (no one's, so
- * it marks nothing unread) says so. Both in the same transaction. Its people hear once of the members and once of the
- * lines. The chat routes' service's (chatMembers.js), with its readers, checks and notices. Someone who blocked the adder
- * isn't added (refuseBlocked, D-227).
+ * room's last BOT_WINDOW messages and what's said after, or from its first hand-off's card there when that's earlier
+ * (O22); when there were more, a line of Mercbot's own (no one's, so it marks nothing unread) says so. Both in the same
+ * transaction. Its people hear once of the members and once of the lines. The chat routes' service's (chatMembers.js),
+ * with its readers, checks and notices. Someone who blocked the adder isn't added (refuseBlocked, D-227).
  * @param {{ records: object, notices: object, openChat: Function, requireInChat: Function, requireMayInviteBots: Function,
  *   tell: Function, get: Function, refuseBlocked: Function }} parts
  */
@@ -48,7 +48,10 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
       const adderName = names.get(adder) || "Someone";
       const who = [...newPeople.map((id) => names.get(id) || "someone"), ...seats.map((seat) => botNames.get(String(seat.id)) || "a bot")];
       const addedLine = { kind: "event", role: "user", body: { event: "members_added", text: `${adderName} added ${listInWords(who)}.`, authorName: adderName } };
-      const windowLine = (seat) => `${botNames.get(String(seat.id)) || "The bot"} joined. It reads the last ${BOT_WINDOW} messages; ask it to read further back.`;
+      // One that worked on hand-offs here reads from the first one's card when that's earlier (O22).
+      const windowLine = (seat) => `${botNames.get(String(seat.id)) || "The bot"} joined. ${
+        seat.firstHandOff ? "It reads from its first hand-off here. Ask it" : `It reads the last ${BOT_WINDOW} messages; ask it`
+      } to read further back.`;
       const windows = windowed ? seats.map((seat) => ({ kind: "event", role: "system", body: { event: "bot_window", text: windowLine(seat) } })) : [];
       await messages.append(chat.id, [addedLine, ...windows], txOptions);
       return added;

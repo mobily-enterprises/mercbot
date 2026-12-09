@@ -90,3 +90,96 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
   const askerSaid = await kit.knex("messages").where({ conversation_id: chat, author_bot_id: ids.asker, kind: "text" }).orderBy("id").pluck("body");
   assert.equal(askerSaid.at(-1).text, "The market opens at 9.", "the asking bot carried on with the answer");
 });
+
+/**
+ * Every step of the chat's requests, each when it comes due at its real length (REQUEST_LIMITS), on the requests' clock,
+ * which the test moves back by each wait, with nothing running meanwhile, as if that time had passed; 2 minutes in all.
+ */
+async function runRequests(kit, chat) {
+  let moved = 0;
+  for (let round = 0; round < 40; round += 1) {
+    await kit.drain();
+    await kit.turns.requests.runDue();
+    await kit.drain();
+    const { pending, ms } = await kit.knex("bot_requests").where({ conversation_id: chat }).whereNotNull("next_step").first(
+      kit.knex.raw("count(*)::int as pending"),
+      kit.knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
+    );
+    if (!pending || moved + ms > 120_000) return;
+    moved += ms;
+    const back = kit.knex.raw("make_interval(secs => ?)", [(ms + 1) / 1000]);
+    await kit.knex("bot_requests").where({ conversation_id: chat }).update({
+      run_after: kit.knex.raw("run_after - ?", [back]),
+      lease_until: kit.knex.raw("lease_until - ?", [back]),
+      deadline_at: kit.knex.raw("deadline_at - ?", [back])
+    });
+  }
+}
+
+const PANTRY = { name: "Pantry", slug: "pantry", guide: "", brief: "Keep the shopping list." };
+
+// An app's chat note (D-147) tells the app's bot it is that bot; the asked bot works from outside the chat, so it never
+// reads that it is.
+test("a hand-off from an app's chat gives the asked bot no app's-bot note", async (context) => {
+  const apps = [];
+  const ids = {};
+  const kit = await startChatTurns(context, {
+    apps: { appBots: { forTurn: async () => PANTRY } },
+    reply: async (bot, history, tools, state, prompt) => {
+      apps.push([bot.name, bot.app ?? null]);
+      if (String(bot.id) === ids.asker) {
+        if (!prompt) await tools.askBot.execute({ bot: "Builder", brief: BRIEF });
+        return { text: prompt ? "The market opens at 9." : "I've asked the Builder.", transcript: [] };
+      }
+      await tools.answerRequest.execute({ answer: "It opens 9 to 5, Monday to Saturday." });
+      return { text: "Found it.", transcript: [] };
+    }
+  });
+  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
+  [ids.asker, ids.builder] = await botsOf(kit, homeId, pat, ["Asker", "Builder"]);
+  const { id: chat } = await seedChat(kit.knex, { homeId, kind: "private", people: [pat], bots: [ids.asker], madeBy: pat });
+  await kit.knex("conversations").where({ id: chat }).update({ bot_app_id: "a_pantry", title: "Pantry" });
+
+  const as = kit.as(pat, homeId);
+  const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
+  await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
+  await runRequests(kit, chat);
+
+  assert.deepEqual(apps, [["Asker", PANTRY], ["Builder", null], ["Asker", PANTRY]]);
+});
+
+// A request's later turn carries on from the steps its earlier turn kept: nothing was interrupted, so its note says it
+// carries on with the request, not that a server stopped.
+test("a hand-off's second turn carries on with the request in Mercbot's words, not as an interrupted reply", async (context) => {
+  const prompts = [];
+  const ids = {};
+  const kit = await startChatTurns(context, {
+    reply: async (bot, history, tools, state, prompt, options) => {
+      if (String(bot.id) === ids.asker) {
+        if (!prompt) await tools.askBot.execute({ bot: "Builder", brief: BRIEF });
+        return { text: prompt ? "The market opens at 9." : "I've asked the Builder.", transcript: [] };
+      }
+      prompts.push(prompt);
+      if (prompts.length === 1) {
+        const steps = [{ role: "assistant", content: [{ type: "text", text: "Looking for the market's website." }] }];
+        await options.onSteps(steps);
+        return { text: "", transcript: steps };
+      }
+      await tools.answerRequest.execute({ answer: "It opens 9 to 5, Monday to Saturday." });
+      return { text: "Found it.", transcript: [] };
+    }
+  });
+  const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
+  [ids.asker, ids.builder] = await botsOf(kit, homeId, pat, ["Asker", "Builder"]);
+  const { id: chat } = await seedChat(kit.knex, { homeId, kind: "private", people: [pat], bots: [ids.asker] });
+
+  const as = kit.as(pat, homeId);
+  const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
+  await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
+  await runRequests(kit, chat);
+
+  assert.equal(prompts.length, 2, "the asked bot had two turns");
+  assert.equal(prompts[1], "(You're carrying on with this request: pick up from where your steps stopped, without repeating what's done.)");
+  const request = await kit.knex("bot_requests").where({ conversation_id: chat }).first();
+  assert.deepEqual([request.status, request.turns], ["done", 2]);
+});

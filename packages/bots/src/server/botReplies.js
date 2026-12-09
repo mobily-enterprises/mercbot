@@ -20,6 +20,20 @@ import { askCardFor, tellAsked } from "./askCards.js";
 
 // A reply, a goal round, a follow-up or a held computer's warning turn claims its seat as its person's to stop (D-172).
 const STOPPABLE = Object.freeze({ stoppable: true });
+/**
+ * What a request's turn reads after the steps its earlier turns kept (O22): its next turn carries on from them as planned,
+ * so it isn't told a server stopped (CHECKS.resumed), which a person's reply carried on from a stopped server is.
+ */
+const CARRYING_ON = "(You're carrying on with this request: pick up from where your steps stopped, without repeating what's done.)";
+
+/**
+ * A bot seated in a chat where it worked on hand-offs carries them while it's a member (O22), at the end of its state
+ * note: its done ones from this chat alone, never another chat's (D-113), as botRequests.js threadFor gives them; "" for
+ * a request's seat (not seated) or when there are none.
+ */
+const handOffsIn = (requests, seat, call) => (seat.chat_bot_id
+  ? requests.threadFor({ conversationId: seat.chat_id, toBotId: seat.id }, call, "Your hand-off work in this chat before you joined:")
+  : "");
 
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
 const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "connect"]);
@@ -282,6 +296,7 @@ export function createBotReplies({
       : briefOnly
         ? briefOnly.steps || []
         : saved?.steps?.length && saved.input?.answers === asked && (saved.input?.prompt || "") === prompt ? saved.steps : [];
+    const resumedNote = resumed.length ? (briefOnly ? CARRYING_ON : CHECKS.resumed) : "";
     // What carries a person's reply on if its server stops (D-48), kept on its run from before its first step: a reply
     // whose server stopped before any step finished is started over by another server, not lost. One that keeps its
     // steps on a row of its own (a connect follow-up's) is carried on from there, so nothing of it goes on the run.
@@ -335,7 +350,8 @@ export function createBotReplies({
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader };
-      const state = await turns.currentState(seat, history, stateOf, call);
+      const [current, handOffs] = await Promise.all([turns.currentState(seat, history, stateOf, call), handOffsIn(requests, seat, call)]);
+      const state = handOffs ? `${current}\n${handOffs}` : current;
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
       const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)
@@ -357,7 +373,7 @@ export function createBotReplies({
         resumed.length ? [...seen, sofar] : seen,
         decided ? {} : stops.tools,
         state,
-        resumed.length ? CHECKS.resumed : prompt,
+        resumedNote || prompt,
         {
           summary,
           onSteps,
@@ -381,7 +397,7 @@ export function createBotReplies({
         await goals.openFor(seat, request, { timeZone, language });
       }
       // A reply carried on from a stopped server's steps keeps the note it read there, so it replays as it was (D-190).
-      transcript = [...resumed, ...(resumed.length ? [{ role: "user", content: CHECKS.resumed }] : []), ...transcript];
+      transcript = [...resumed, ...(resumedNote ? [{ role: "user", content: resumedNote }] : []), ...transcript];
       /**
        * A check sends the reply back once, carrying on from where it got to (D-48): the second pass
        * sees the first one's steps, so it neither redoes them nor says they didn't happen, and

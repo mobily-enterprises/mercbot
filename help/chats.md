@@ -133,7 +133,7 @@ Open **Chat details** to see who's in a room: **People** and **Bots**, each open
 - **In a Public room,** everyone in the home can open it already, but you can still **Invite** people and bots: whoever you invite joins it, so it's in their list and they hear what's said. If you're reading a Public room without being in it, its header has **Invite a bot**: anyone in the home can invite a bot into a Public room, or take one out again in **Chat details**.
 - **A person's card** opens from **People** in **Chat details**. Its arrow at the top goes back to **Chat details**. Your own card shows how everyone in the home sees you, and where to change your name and picture.
 - **The room says who was invited.** A line in it names them, by whoever invited them: "Anna added Ben Rossi and Chef."
-- **A bot invited into a room with a long history** reads only its last 30 messages and what's said after, so it stays quick. A line in the room says so: "Chef joined. It reads the last 30 messages; ask it to read further back." Ask it to read further back, and it reads up to 100 more messages each time.
+- **A bot invited into a room with a long history** reads only its last 30 messages and what's said after, so it stays quick. A line in the room says so: "Chef joined. It reads the last 30 messages; ask it to read further back." Ask it to read further back, and it reads up to 100 more messages each time. A bot that already worked on hand-offs from the room reads it from its first one instead, when that's further back: "Chef joined. It reads from its first hand-off here. Ask it to read further back."
 - The person who started the room, and the home's owners and admins, can take people out of it (the **×** beside them in **Chat details**; **Undo** in the message that follows brings them back), rename it and delete it, and archive it when it's Public.
 - Anyone can **Leave room**. A Public room you leave stays in **Rooms**, faded, and writing there again brings you back. A Private room you leave is gone from your list unless someone invites you back. When the last person leaves a Private room, it's deleted, and Mercbot says so first: "You're the last one here, so this room and everything in it will be deleted." A Public room stays even with nobody in it.
 - Your private chats with a person or a bot take nobody else, so they have no **Invite**.
@@ -203,7 +203,7 @@ The sidebar has it all now: people under **People**, bots under **Bots**, archiv
 
 ### A bot I invited doesn't know what was said earlier
 
-A bot invited into a room reads only its last 30 messages. Ask it to read further back, for example "read further back and catch up", and it reads up to 100 more each time.
+A bot invited into a room reads only its last 30 messages, or from its first hand-off there when it worked on one. Ask it to read further back, for example "read further back and catch up", and it reads up to 100 more each time.
 
 ## Related pages
 

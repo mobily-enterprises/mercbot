@@ -438,8 +438,8 @@ itself, in the asking chat. Neither reaches a bot seated in the asking chat (D-1
 this chat: mention it (@<Bot>) so it answers here", and no request or card is made; every bot's rules say to @-mention
 a bot that's present instead. Requests keep their own limits below, apart from the chat's bot-to-bot limit. Each is a `bot_requests` row (its asking seat, chat, steps and card, and the turn that asked it, `turn_id`, which every AI call of its steps is recorded in, D-73) with one
 `bot_request` card in the asking chat showing Starting, Working, Has a question, Waiting for your OK, Done, Couldn't
-finish or Cancelled (`MercbotRequestCard.vue`). The asked bot works on the brief alone, with its own steps on the
-request, and never reads the asking chat; what it posts, its cards and its answer go to the asking chat, under that
+finish or Cancelled (`MercbotRequestCard.vue`). The asked bot works on the brief and its own thread from the asking
+chat (below), with its own steps on the request, and never reads the asking chat's messages or summary; what it posts, its cards and its answer go to the asking chat, under that
 chat's readers (D12, D13). It never uses the asking chat's computer, which is that chat's leader's (D-197): its state note
 tells it to say in its answer what's needed there. Next
 steps are claimed with a 120-second lease and SKIP LOCKED by every serving server, woken by the `bots-requests`
@@ -457,6 +457,36 @@ runs, calls a tool or is posted: at once on the server running it, at the step's
 (`RequestCancelled`). A Cancel and the asked bot's answer each change the request only while it's still open, so the one
 that lands second changes nothing: a Cancel answers the request as it now is, and a late answer is told the request was
 cancelled or already finished.
+
+**Hand-off threads, and bringing the asked bot in** (D-291, O22). Each request keeps what it ended with in
+`bot_requests.answer`: an ask the answer `answer_request` gave, a pass the text of the reply the asked bot posted in the
+chat, at most 4,000 characters (`botRequests.js` `postedReply`; a turn that posted none keeps what it had). A pass whose
+turn ends on an approval card is `waiting_approval`, not done; the person's answer gives it one more turn
+(`approvalAnswered`), after which it is done. A new request carries the asked bot's thread from the same chat
+(`threadFor`, `threadText`): its earlier requests from that chat (`conversation_id`) to that bot, `done`, asked before
+this one (`records/workRepository.js` `doneRequests`, filter `idBelow`, one read by `ix_bot_requests_chat`), newest
+first, at most 5, each brief clipped to 1,200 characters and each answer to 1,500, the whole at most 8,000, the oldest
+dropped first. `targetPrompt` puts it before the brief, as "Your earlier work from this chat, newest first:" and
+`- You were asked (pass|ask): "…". You ended with: "…"` for each; the rest of the prompt is unchanged ("You don't see
+the chat it came from"), with no chat history and no summary (`briefOnly`). Read through the request's own chat, it
+holds nothing of another chat's hand-offs (D-113). A bot added to a chat (`records/chatRepository.js` `addBots`) reads
+it from the earlier of its first hand-off's card there and its 30-message window's start (`records/seatWindows.js`
+`startsFor`: one read of the window, one of the added bots' first cards, the `toBotIds` and `firstCard` filters, any
+status), and its join line says "<Bot> joined. It reads from its first hand-off here. Ask it to read further back."
+(`chatInvites.js`). While seated, each of its turns ends its state note with "Your hand-off work in this chat before
+you joined:" and the same list (`botReplies.js` `handOffsIn`); a request's seat (`chat_bot_id` null) gets none. The
+chat's bot brings it in only on a card: `invite_bot { bot }` (`roomTools.js`, `ROOM_ACTIONS.invite_bot`, always
+asking "Bring <Bot> into this chat?" with what it will read, as `startsFor` works it out: from when it first worked on it
+here, the last 30 messages, or the whole of a short chat) is offered in a person's own turn to a bot seated in the chat, never to a
+request's seat, and is one of `PERSONS_OWN_TOOLS` (`botTools.js`), refused in work another bot asked for. It refuses in
+its answer, with no card, the everyone chat and a one-to-one chat (offer `start_room` instead), itself, an archived
+bot, one already in the chat and an unknown name. The person's yes adds the bot as them through Invite's add
+(`chats.addMembers`), so `requireMayInviteBots` decides; a refusal shows on the card ("<Bot> wasn't brought in") and
+nothing is added. The bots' rules (`botAgent.js`) say to offer it when hand-offs to the same bot from the chat have
+grown long or involved (three or more, or the person keeps going back and forth), or the person asks for that bot,
+and never to add a bot without the card. A request's later turn, carrying on from its kept steps, reads "(You're
+carrying on with this request: …)" (`botReplies.js` `CARRYING_ON`), not `CHECKS.resumed`; and a request's seat in an
+app's chat gets no app's-bot note (`botTurns.js`: only `seat.chat_bot_id`).
 
 **A held computer's warning** (D-153, `holdWarning.js`, from the computers' `onHoldEnding`, registered in `botLoops.js`;
 its prompt in `replyPrompts.js`): a hand-over holds its computer awake for an hour at most
@@ -492,8 +522,8 @@ Nothing before the earliest point any of the chat's bots reads from is measured 
 bot joining a long room makes no model call over the history it doesn't read.
 
 **A bot's window** (D-117, `records/seatWindows.js`). A bot invited into a room with more than 30 messages reads it from
-its seat's start (`chat_bots.reads_from_message_id`, the 30th-newest message then; null, the beginning, for every
-other seat), as `genesis/program/bots/chats.md` says. A person's turn reads the chat after its summary only when the
+its seat's start (`chat_bots.reads_from_message_id`, the 30th-newest message then, or its first hand-off's card there
+when that is earlier, D-291; null, the beginning, for every other seat), as `genesis/program/bots/chats.md` says. A person's turn reads the chat after its summary only when the
 summary was written at or past the seat's start, else from the start with no summary; routines, watches and
 follow-ups read as before. Its state note then says "You read this chat from <time>: N earlier messages aren't in your
 view. If someone asks you to read further back, call read_further_back.", N counted up to 1,001 and said as "1,000+"
@@ -585,6 +615,8 @@ chat (`chatId`).
 - `tests/client/stopWork.vitest.js`
 - `tests/e2e/stop-work.spec.ts`
 - `tests/server/botRequestsBrief.integration.test.js`
+- `tests/server/botRequestThread.integration.test.js`
+- `tests/server/inviteBotCard.integration.test.js`
 - `tests/server/connectFollowUps.integration.test.js`
 - `tests/server/compaction.integration.test.js`
 - `tests/server/botGoals.integration.test.js`

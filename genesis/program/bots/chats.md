@@ -161,7 +161,9 @@ without a reload):
   and one coming back from the archive leaves the lead with the bot leading meanwhile (`leadershipStays`); the chats
   whose lead passed hear `chat` and `messages` (`tellLeadChanges`). A bot invited into a room reads it
   from its seat's start (`chat_bots.reads_from_message_id`, `records/seatWindows.js`): the room's 30th-newest message,
-  or its beginning (null) when it has 30 or fewer. Those new to the room are named in one event line by whoever added
+  or its beginning (null) when it has 30 or fewer, or its first hand-off's card there when that is earlier (D-291,
+  `startsFor`, whose line then says "<Bot> joined. It reads from its first hand-off here. Ask it to read further
+  back."). Those new to the room are named in one event line by whoever added
   them, "<Name> added Kim, Lee and Chef." (`members_added`, theirs as a room's start line is, so it's news to the
   others; D-241, `chatInvites.js`); when the room had more than 30, a line of Mercbot's own (no one's, so it marks
   nothing unread) says "<Bot> joined. It reads the last 30 messages; ask it to read further back.", in the same
