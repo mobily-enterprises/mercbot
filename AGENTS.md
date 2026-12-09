@@ -10,10 +10,10 @@ to the current release, so the two agree, unless this project's own rules say
 who moves its JSKIT versions: then follow them. Told to update, upgrade or bump
 JSKIT, or anything like it, run `npm run jskit:update`, or follow those rules,
 and move no JSKIT version by hand: never edit an `@jskit-ai/*` version in a
-`package.json` or run `npm install @jskit-ai/<package>@<version>`. A pattern
-whose owner runtime package is installed is also in that package's `patterns/`
-folder, at the app's version. Never install a runtime package only to read its
-documentation.
+`package.json` or run `npm install @jskit-ai/<package>@<version>`; add one with
+`npx jskit add <package>`. A pattern whose owner runtime package is installed is
+also in that package's `patterns/` folder, at the app's version. Never install a
+runtime package only to read its documentation.
 
 Read the guide's page before the work it covers:
 

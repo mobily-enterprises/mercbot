@@ -70,6 +70,8 @@ isn't a direct chat.
 app's bot its members, named after the app, made the first time the person opens it from the app (`appBotChat`, made
 once) or an app's script tells them something. It isn't a room: the sidebar lists it under the app (shell-navigation's
 Apps section). When the app's bot changes, the new one joins and the old one stays until someone removes it;
+Other bots can be brought in (the card, or the app panel's +), at most 2 besides the app's bot (`chatInvites.js`
+`APP_CHAT_GUESTS`, 409 `bots_app_chat_full`), and the panel shows each beside the app's bot with its × to take it out.
 `appBotChat` answers whether the bot joined it now (`joined`: "made", "seated" or null), so the app's own bot
 introduces itself once (D-148). An app's removal puts its chats away, its Builder's and every person's with its bot,
 archived at the moment it was removed (`putAwayAppChats`, the home's system context, a chat archived before left as it

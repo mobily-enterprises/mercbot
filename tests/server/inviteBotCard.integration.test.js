@@ -18,9 +18,9 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
  * turn (its tools, prompt and the bot as its turn sees it); `invite(name, chat)` has Pantry call invite_bot for `name` in `chat` (the room by
  * default), and answers what the tool said and the chat's newest card.
  */
-async function inviting(context, options = {}) {
+async function inviting(context, { names = ["Pantry", "Mercbot"], ...options } = {}) {
   const run = { pantry: async () => "OK.", mercbot: async () => "OK." };
-  const f = await askingChat(context, ["Pantry", "Mercbot"], {
+  const f = await askingChat(context, names, {
     together: true,
     ...options,
     reply: async (current, _history, tools, _state, prompt) => {
@@ -152,6 +152,32 @@ test("in an app's chat the bot is told it may bring another bot in, and the pers
   assert.equal(answer.status, "waiting_for_approval");
   await f.turns.chat.answerChoice(f.chat, String(card.id), ["Go ahead"], f.as);
   assert.equal(String((await f.seatOf(f.chat, f.bots.Mercbot.id)).added_by), f.pat);
+});
+
+// An app's chat takes the app's bot and at most 2 others (the owner, 9 Dec): Invite, the panel's + and the card alike,
+// refused with a sentence and nothing added, however the adds come.
+test("an app's chat takes at most 2 bots besides its own: a third is refused by Invite and by the card, and nothing is added", async (context) => {
+  const shopping = { name: "Shopping list", slug: "shopping-list", guide: "", brief: "Help with the list." };
+  const f = await inviting(context, { names: ["Pantry", "Mercbot", "Ledger", "Otto"], apps: { appBots: { forTurn: async () => shopping } } });
+  await f.knex("conversations").where({ id: f.chat }).update({ kind: "private", bot_app_id: "a_shopping", title: "Shopping list" });
+  await f.chats.addMembers(f.chat, { bots: [f.bots.Mercbot.id, f.bots.Ledger.id] }, f.as);
+  const seated = async () => (await f.knex("chat_bots").where({ conversation_id: f.chat }).count({ count: "*" }).first()).count;
+  assert.equal(Number(await seated()), 3);
+
+  const refusal = { statusCode: 409, code: "bots_app_chat_full", message: "This app's chat already has 2 other bots besides its own: take one out before bringing in another." };
+  await assert.rejects(f.chats.addMembers(f.chat, { bots: [f.bots.Otto.id] }, f.as), refusal);
+  assert.equal(Number(await seated()), 3, "nothing added");
+
+  const { card } = await f.invite(f.name("Otto"));
+  await f.turns.chat.answerChoice(f.chat, String(card.id), ["Go ahead"], f.as);
+  const line = await f.knex("messages").where({ conversation_id: f.chat, kind: "event" }).orderBy("id", "desc").first();
+  assert.equal(line.body.text, `${f.name("Otto")} wasn't brought in`);
+  assert.equal(Number(await seated()), 3, "nothing added by the card either");
+
+  // A room that isn't an app's chat takes them all.
+  await f.knex("conversations").where({ id: f.chat }).update({ bot_app_id: null });
+  await f.chats.addMembers(f.chat, { bots: [f.bots.Otto.id] }, f.as);
+  assert.equal(Number(await seated()), 4);
 });
 
 test("a person who may not add bots to the chat gets the card's refusal, and nothing is seated", async (context) => {

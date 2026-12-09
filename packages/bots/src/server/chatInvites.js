@@ -6,6 +6,8 @@ import { BOT_WINDOW } from "./records/seatWindows.js";
 import { createCallerReaders } from "./records/recordRows.js";
 
 const { personOf } = createCallerReaders();
+// An app's chat (D-147) takes its app's bot and at most this many others (the owner, 9 Dec).
+export const APP_CHAT_GUESTS = 2;
 
 /**
  * People of the home and bots (not an archived bot, D-108) added to a room at once, Invite's picks: people by someone
@@ -39,6 +41,12 @@ export function memberAdder({ records, notices, openChat, requireInChat, require
       const added = userIds.length > 0 && await chats.addPeople(chat.id, userIds, txOptions);
       const newPeople = added ? userIds.filter((id) => !before.has(id)) : [];
       const { seats, windowed } = botIds.length ? await chats.addBots(chat.id, botIds, txOptions) : { seats: [], windowed: false };
+      // Counted after the add, under its lock on the chat, so two adds at once can't both pass; refused, none is added.
+      if (seats.length && chat.bot_app_id && (await chats.bots(chat.id, txOptions)).length > APP_CHAT_GUESTS + 1) {
+        throw new BotsError(409, `This app's chat already has ${APP_CHAT_GUESTS} other bots besides its own: take one out before bringing in another.`, {
+          code: "bots_app_chat_full"
+        });
+      }
       // Routines waiting there with no bot become its leader's (D-197).
       if (botIds.length) await routinesTakenOver(records, chat.id, txOptions);
       if (!newPeople.length && !seats.length) return added;

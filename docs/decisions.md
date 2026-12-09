@@ -11739,7 +11739,13 @@ card, and the person taps yes.
   a bot to a chat without that card. An app's chat (D-147) is a person's own chat with the app's bot but not a one-to-one
   chat: the tool's description says another bot can be brought into it, and the app chat's note says to offer the card
   when the person asks for another bot there (9 Dec: asked for Mercbot in a Shopping list chat, Pantry read "a person's
-  own chat with you" as one-to-one and offered a room instead).
+  own chat with you" as one-to-one and offered a room instead). The app's panel (`AppBotChat.vue`) shows the other bots
+  in it beside the app's bot, each with its × to take it out (the chat's `removeBot`), and a + that brings another of the
+  home's active bots in through Invite's own add, without the card; its header line names them ("Mercbot is in this chat
+  too.") instead of "Only you see this chat." An app's chat takes at most 2 bots besides its own (`chatInvites.js`
+  `APP_CHAT_GUESTS`, counted under the add's lock, refused 409 `bots_app_chat_full` with nothing added, by Invite, the +
+  and the card alike). The owner's words, 9 Dec: "other bots invited (maximum 2) should appear on the right hand side of
+  pantry, and it should be possible to chuck them out", "also a + at the top to invite another bot without the card".
 - **Wording.** A hand-off's later turn, carrying on from the steps it kept, reads Mercbot's own "(You're carrying on
   with this request: …)" (`botReplies.js` `CARRYING_ON`), not JSKIT's note that a server stopped part-way, which a
   person's reply carried on from a stopped server still reads. A bot working a hand-off from an app's chat isn't told it

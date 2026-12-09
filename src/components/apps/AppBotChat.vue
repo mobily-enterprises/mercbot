@@ -4,13 +4,15 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
+import { botsApi } from "@/components/mercbot/botsApi.js";
 import { appsApi, errorText } from "./appsApi.js";
-import { chipsFor, followChatNews, seesLine } from "./appBotChat.js";
+import { GUEST_LIMIT, chipsFor, followChatNews, guestChoices, guestsOf, headLine, seesLine } from "./appBotChat.js";
 
 // An app's chat (D-147): the person's own chat with the app's bot, beside the app (a full screen on a phone). It is the
 // shell's chat view (MercbotChatPanel) on that one chat, with the screen's suggested questions as chips that fill the
 // message box, and every message sent with what's on the person's screen now (`snapshot`, appSnapshot.js). News of the
-// chat (a reply, a job's message) comes on the home's event stream while it's open.
+// chat (a reply, a job's message) comes on the home's event stream while it's open. Other bots brought into it (at most
+// GUEST_LIMIT) show beside the app's bot in its header, each with its × to take it out, and its + brings another in.
 const props = defineProps({
   slug: { type: String, required: true },
   // The app's bot: { name, color, shape }.
@@ -64,7 +66,46 @@ async function catchUp() {
   if (page.cursor) cursor = page.cursor;
   merge(page.messages);
   markRead();
+  // A bot brought in or taken out (a card's yes, another device) is said in an event line: the header follows it.
+  if (page.messages.some((message) => message.kind === "event")) await refreshChat();
 }
+
+/** The chat read again, for who is in it. */
+async function refreshChat() {
+  const asked = chat.value;
+  const fresh = (await chatsApi.get(asked.id)).chat;
+  if (chat.value === asked) chat.value = fresh;
+}
+
+// The other bots in the chat, beside the app's own, and the home's bots the + offers, read when it opens.
+const guests = computed(() => guestsOf(chat.value, props.bot.id));
+const homeBots = ref(null);
+const choices = computed(() => guestChoices(chat.value, homeBots.value));
+const memberProblem = ref("");
+const changing = ref("");
+async function loadChoices() {
+  memberProblem.value = "";
+  try {
+    homeBots.value = (await botsApi.list()).bots;
+  } catch (error) {
+    memberProblem.value = errorText(error, "The home's bots didn't load. Try again.");
+  }
+}
+/** A change to who is in the chat, then the chat read again; refused, the panel says why. */
+async function changeMembers(key, change, fallback) {
+  memberProblem.value = "";
+  changing.value = key;
+  try {
+    await change();
+    await refreshChat();
+  } catch (error) {
+    memberProblem.value = errorText(error, fallback);
+  } finally {
+    changing.value = "";
+  }
+}
+const takeOut = (guest) => changeMembers(guest.botId, () => chatsApi.removeBot(chat.value.id, guest.botId), `${guest.name} wasn't taken out. Try again.`);
+const bringIn = (bot) => changeMembers("add", () => chatsApi.addMembers(chat.value.id, { bots: [bot.id] }), `${bot.name} wasn't brought in. Try again.`);
 
 // A reply's wait for the chat's next news: each wakes as it comes, or as the chat closes.
 const newsWaits = new Set();
@@ -263,7 +304,34 @@ watch(() => props.slug, () => {
       <MercbotAvatar :bot="bot" :size="28" :state="status ? 'working' : 'idle'" />
       <div class="app-bot-chat__title">
         <span class="app-bot-chat__name">{{ bot.name }}</span>
-        <span class="app-bot-chat__subtitle" title="Sees what's on your screen as you write. Only you see this chat.">Sees what's on your screen as you write. Only you see this chat.</span>
+        <span class="app-bot-chat__subtitle" :title="headLine(guests)">{{ headLine(guests) }}</span>
+      </div>
+      <div v-if="chat" class="app-bot-chat__guests">
+        <span v-for="guest in guests" :key="guest.botId" class="app-bot-chat__guest" :title="guest.name">
+          <MercbotAvatar :bot="guest" :size="24" />
+          <v-btn
+            v-pending="changing === guest.botId"
+            icon="$close"
+            variant="text"
+            size="x-small"
+            :aria-label="`Take ${guest.name} out of this chat`"
+            @click="takeOut(guest)"
+          />
+        </span>
+        <v-menu v-if="guests.length < GUEST_LIMIT" content-class="mb-popover" @update:model-value="(open) => open && loadChoices()">
+          <template #activator="{ props: menu }">
+            <v-btn v-bind="menu" v-pending="changing === 'add'" icon="$add" variant="text" size="small" aria-label="Bring another bot into this chat" />
+          </template>
+          <v-list density="compact" aria-label="Bots to bring into this chat">
+            <v-list-item v-if="!homeBots" title="Loading the home's bots…" disabled />
+            <v-list-item v-else-if="!choices.length" title="No other bots to bring in" disabled />
+            <template v-else>
+              <v-list-item v-for="choice in choices" :key="choice.id" :title="choice.name" @click="bringIn(choice)">
+                <template #prepend><MercbotAvatar :bot="choice" :size="22" class="mr-3" /></template>
+              </v-list-item>
+            </template>
+          </v-list>
+        </v-menu>
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
@@ -271,6 +339,9 @@ watch(() => props.slug, () => {
     <v-alert v-if="olderProblem && chat" type="error" variant="tonal" density="compact" class="ma-3 app-bot-chat__older" data-testid="app-bot-chat-older-problem">
       {{ olderProblem }}
       <template #append><v-btn v-pending="readingOlder" variant="text" size="small" @click="loadOlder">Try again</v-btn></template>
+    </v-alert>
+    <v-alert v-if="memberProblem" type="error" variant="tonal" density="compact" class="ma-3" closable @click:close="memberProblem = ''">
+      {{ memberProblem }}
     </v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3">
       {{ problem }}
@@ -338,6 +409,16 @@ watch(() => props.slug, () => {
   min-width: 0;
 }
 .app-bot-chat__name,
+.app-bot-chat__guests {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.app-bot-chat__guest {
+  display: inline-flex;
+  align-items: center;
+}
 .app-bot-chat__subtitle {
   overflow: hidden;
   text-overflow: ellipsis;

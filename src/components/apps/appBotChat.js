@@ -68,3 +68,23 @@ export function seesLine(snapshot) {
 
 /** The questions shown as chips under the chat: the screen's, while the message box is empty. */
 export const chipsFor = (draft, suggestions) => (String(draft || "").trim() ? [] : [...(suggestions || [])]);
+
+// The most other bots an app's chat takes besides its own (the server's APP_CHAT_GUESTS, chatInvites.js).
+export const GUEST_LIMIT = 2;
+
+/** The bots in an app's chat besides the app's own, in the order they joined: shown beside it, each one taken out by its ×. */
+export const guestsOf = (chat, appBotId) => (chat?.bots || []).filter((bot) => String(bot.botId) !== String(appBotId));
+
+/** The home's bots the + offers for an app's chat: active ones not in it yet, by name. */
+export function guestChoices(chat, homeBots) {
+  const inIt = new Set((chat?.bots || []).map((bot) => String(bot.botId)));
+  return (homeBots || []).filter((bot) => !bot.archivedAt && !inIt.has(String(bot.id))).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+/** The header's line: what the bot sees, and who else is in the chat once another bot is. */
+export function headLine(guests) {
+  const seen = "Sees what's on your screen as you write.";
+  if (!guests.length) return `${seen} Only you see this chat.`;
+  const names = guests.map((guest) => guest.name);
+  return `${seen} ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} in this chat too.`;
+}
