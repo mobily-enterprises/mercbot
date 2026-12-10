@@ -27,7 +27,7 @@
     "lint": "eslint .",
     "test": "jskit test --databases --test-global-setup=./tests/support/nodeRun.mjs",
     "test:client": "vitest run tests/client",
-    "test:e2e": "playwright test tests/e2e",
+    "test:e2e": "playwright test",
     "db:prepare": "node ./scripts/prepare-database.js",
     "tools:install": "bash ./scripts/install-tools.sh",
     "files:import": "node ./scripts/files-import.mjs",
