@@ -15,6 +15,7 @@ import { browserTestConfig } from "@jskit-ai/jskit-catalog/browser-tests";
 // test host, 2 Dec).
 
 const harness = browserTestConfig({
+  testDir: "./tests/e2e",
   server: "node tests/support/start-test-app.mjs",
   prepare: "tests/support/browserTestServers.mjs",
   signIn: "tests/support/browserTestSignIn.mjs",
