@@ -5,6 +5,7 @@ import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { botsApi } from "@/components/mercbot/botsApi.js";
+import { botFace } from "@/components/mercbot/chatView.js";
 import { pageMatchesMedia } from "@/browser.js";
 import { appsApi, errorText } from "./appsApi.js";
 import { GUEST_LIMIT, chipsFor, followChatNews, guestChoices, guestsOf, headLine, seesLine } from "./appBotChat.js";
@@ -78,6 +79,13 @@ async function refreshChat() {
   if (chat.value === asked) chat.value = fresh;
 }
 
+// The bots working in the chat now, as the home's events say: the working line and the header show those, not always
+// the app's bot, as a bot brought in may be the one answering (the owner, 10 Dec). Before any event, the chat's one bot
+// is the one working.
+const workers = ref([]);
+const statusBots = computed(() => (status.value ? (chat.value?.bots || []).filter((member) => workers.value.includes(String(member.botId))).map(botFace) : []));
+const appBotWorking = computed(() => workers.value.includes(String(props.bot.id)) || (Boolean(status.value) && !workers.value.length && !guests.value.length));
+
 // The other bots in the chat, beside the app's own, and the home's bots the + offers, read when it opens.
 const guests = computed(() => guestsOf(chat.value, props.bot.id));
 const homeBots = ref(null);
@@ -133,6 +141,9 @@ function listen() {
     if (chatId !== String(chat.value?.id)) return;
     catchUp().catch(() => {});
     wakeNewsWaits();
+  }, ({ chatId, botId, working }) => {
+    if (chatId !== String(chat.value?.id)) return;
+    workers.value = working ? [...new Set([...workers.value, botId])] : workers.value.filter((id) => id !== botId);
   });
 }
 
@@ -295,6 +306,7 @@ watch(() => props.slug, () => {
   stopNews?.();
   stopNews = null;
   chat.value = null;
+  workers.value = [];
   wakeNewsWaits();
   messages.value = [];
   olderProblem.value = "";
@@ -306,7 +318,7 @@ watch(() => props.slug, () => {
 <template>
   <section class="app-bot-chat" :aria-label="`Chat with ${bot.name}`">
     <header class="app-bot-chat__head">
-      <MercbotAvatar :bot="bot" :size="28" :state="status ? 'working' : 'idle'" />
+      <MercbotAvatar :bot="bot" :size="28" :state="appBotWorking ? 'working' : 'idle'" />
       <div class="app-bot-chat__title">
         <span class="app-bot-chat__name">{{ bot.name }}</span>
         <span class="app-bot-chat__subtitle" :title="headLine(guests)">{{ headLine(guests) }}</span>
@@ -314,7 +326,7 @@ watch(() => props.slug, () => {
       <div v-if="chat" class="app-bot-chat__guests">
         <span v-for="guest in guests" :key="guest.botId" class="app-bot-chat__guest" :title="guest.name">
           <span class="app-bot-chat__guest-face" :class="{ 'app-bot-chat__guest-face--leaving': changing === guest.botId }">
-            <MercbotAvatar :bot="guest" :size="24" />
+            <MercbotAvatar :bot="guest" :size="24" :state="workers.includes(String(guest.botId)) ? 'working' : 'idle'" />
           </span>
           <v-btn
             v-pending="changing === guest.botId"
@@ -367,7 +379,7 @@ watch(() => props.slug, () => {
         :messages="messages"
         :me="me"
         :status="status"
-        :status-bots="status ? [bot] : []"
+        :status-bots="statusBots"
         :column-width="columnWidth"
         :has-older="hasOlder"
         :load-older="loadOlder"

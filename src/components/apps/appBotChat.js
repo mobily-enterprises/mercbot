@@ -10,23 +10,30 @@ const news = { source: null, path: "", followers: new Set() };
 
 /**
  * The chats whose messages change, as the home's event stream tells this page (useChatEvents' "messages"): `onNews(chatId)`
- * hears each. One stream a page, however many follow it (the frame's unread dot and its open chat), closed once none
+ * hears each, and `onWorking` each bot starting or stopping work in a chat (its "working": `{ chatId, botId,
+ * working }`). One stream a page, however many follow it (the frame's unread dot and its open chat), closed once none
  * does. Answers the stop.
  * @param {(chatId: string) => void} onNews
+ * @param {(work: { chatId: string, botId: string, working: boolean }) => void} [onWorking]
  */
-export function followChatNews(onNews) {
+export function followChatNews(onNews, onWorking = () => {}) {
   const path = homePath("/bot-events");
   if (news.source && news.path !== path) news.source.close();
   if (!news.source || news.path !== path) {
     const source = openStream(path, {
       messages: (event) => {
         const chatId = String(JSON.parse(event.data).chatId);
-        for (const follower of [...news.followers]) follower(chatId);
+        for (const follower of [...news.followers]) follower.onNews(chatId);
+      },
+      working: (event) => {
+        const { chatId, botId, working } = JSON.parse(event.data);
+        const work = { chatId: String(chatId), botId: String(botId), working: Boolean(working) };
+        for (const follower of [...news.followers]) follower.onWorking(work);
       }
     });
     Object.assign(news, { source, path });
   }
-  const follower = (chatId) => onNews(chatId);
+  const follower = { onNews, onWorking };
   news.followers.add(follower);
   return () => {
     if (!news.followers.delete(follower) || news.followers.size) return;

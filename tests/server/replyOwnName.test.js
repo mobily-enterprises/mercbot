@@ -32,3 +32,15 @@ test("a bot's own text replies read back as written, a lead left out and a reply
   assert.deepEqual(toModelHistory([own({ text: "I'll look.", lead: true })], { botId: "7" }), []);
   assert.deepEqual(toModelHistory([own({ text: "Watered.", transcript: steps })], { botId: "7" }), steps);
 });
+
+// A reply that is only PASS posts nothing, whatever the bot was asked (the owner, 10 Dec): a guest bot in a one-person
+// chat answers every message and may not pass, but one that copies the PASS it sees elsewhere said "PASS" as a message.
+test("a reply that is only PASS, in bold, quotes or with a full stop, is silence; a follow-up's PASS may lead its words", async () => {
+  const passOf = async (text, followUp = false) => {
+    const out = await generateReply({ id: "7", name: "Guide" }, ASKED, {}, "", "", { languageModel: answering(text), reasoning: {}, followUp });
+    return [out.text, Boolean(out.passed)];
+  };
+  for (const pass of ["PASS", "PASS.", "**PASS**", "`PASS`", "\"PASS\"", "Guide: PASS", " pass "]) assert.deepEqual(await passOf(pass), ["", true], pass);
+  assert.deepEqual(await passOf("PASS on the ham, but buy eggs."), ["PASS on the ham, but buy eggs.", false], "words after it are a reply");
+  assert.deepEqual(await passOf("**PASS** — nothing to add.", true), ["", true], "a follow-up's");
+});

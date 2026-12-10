@@ -775,8 +775,9 @@ export async function generateReply(
   });
   const out = { ...ran, transcript: storedSteps([...(ran.transcript.length ? turnAgain : []), ...ran.transcript]) };
   // A bot that copies the chat's "Name (bot):" lines starts with its own name; a follow-up with nothing to add says PASS.
+  // A reply that is only PASS is silence whatever the bot was asked: one that may not pass copies it from elsewhere.
   const text = String(out.text || "").replace(new RegExp(`^${escape(bot.name)}(?: \\(bot\\))?:\\s*`, "u"), "");
-  if (followUp && /^PASS\b/u.test(text.trim())) return { ...out, text: "", passed: true };
+  if (ONLY_PASS.test(text) || (followUp && LEADING_PASS.test(text))) return { ...out, text: "", passed: true };
   // The provider stopped mid-reply (its length limit, or an answer that broke off): the words so far aren't the reply.
   const cut = Boolean(text.trim()) && !out.account && CUT_SHORT.has(finished);
   return { ...out, text, ...(cut ? { cut: true } : {}) };
@@ -812,6 +813,10 @@ function sharingStart(model, instructions, starts) {
     }
   });
 }
+
+/** PASS as a whole reply, in any case, in bold or quotes or with a full stop; and PASS leading a follow-up's words. */
+const ONLY_PASS = /^[\s*_`"'“”]*pass[\s*_`"'“”.!]*$/iu;
+const LEADING_PASS = /^[\s*_`"'“”]*PASS\b/u;
 
 /** The reasons a model's last step gives when its words stopped before the reply ended (the AI SDK's finishReason). */
 const CUT_SHORT = new Set(["length", "error", "other", "unknown"]);
