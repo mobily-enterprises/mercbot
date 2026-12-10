@@ -66,6 +66,8 @@ const props = defineProps({
   columnWidth: { type: Number, required: true },
   findOpen: { type: Boolean, default: false },
   statusBots: { type: Array, default: () => [] },
+  // Each working bot's step, by bot.
+  statusSteps: { type: Object, default: () => ({}) },
   // Whether a bot working now works for the person: Stop on the status line ends it (D-172).
   stoppable: { type: Boolean, default: false },
   unreadAfter: { type: String, default: null },
@@ -481,6 +483,7 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           :status-mood="statusMood"
           :unread-after="unreadAfter"
           :status-bots="statusBots"
+          :status-steps="statusSteps"
           :stoppable="stoppable"
           :me="me"
           :people="people"

@@ -105,3 +105,29 @@ export function useThinkingWords(status) {
   const word = computed(() => (rolling.value ? words.value[index.value] : status()));
   return { rolling, index, words, word };
 }
+
+/** How long each of several working bots holds the status line before the next takes its turn. */
+export const TURN_MS = 3200;
+
+/**
+ * Whose turn it is on the status line, of `count` working bots: 0, 1, … again, a turn every TURN_MS while there are
+ * several; always 0 for one or none. The turns go on for someone who asks for less motion: only their movement stops.
+ * @param {() => number} count
+ */
+export function useTurns(count) {
+  const turn = ref(0);
+  let timer = null;
+  const stop = () => {
+    clearInterval(timer);
+    timer = null;
+  };
+  if (typeof window !== "undefined") {
+    watch(() => count() > 1, (several) => {
+      stop();
+      turn.value = 0;
+      if (several) timer = setInterval(() => { turn.value += 1; }, TURN_MS);
+    }, { immediate: true });
+  }
+  onScopeDispose(stop);
+  return computed(() => (count() > 1 ? turn.value % count() : 0));
+}

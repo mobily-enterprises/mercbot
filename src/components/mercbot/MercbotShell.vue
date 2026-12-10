@@ -236,7 +236,7 @@ const archived = useArchivedChats({
 });
 if (shellPreferences.archivedExpanded) archived.load().catch(() => {});
 const work = useChatWork({ store });
-const { workByChat, speakersByChat, moodByChat } = work;
+const { workByChat, speakersByChat, stepsByChat, moodByChat } = work;
 // Bots already working when the page opened show it, and their step, as on the pages open since they started (R9).
 work.chatFromServer(chats.value, { whole: true });
 // Inside a phone app, a bot's long work in a chat shows as a Live Activity (phoneActivities.js): followed as its steps
@@ -360,6 +360,8 @@ const statusBots = computed(() => (speakersByChat.value[currentChatId()] || [])
   .map((botId) => currentChat.value?.bots.find((bot) => String(bot.botId) === String(botId)))
   .filter(Boolean)
   .map(botFace));
+// Each working bot's own step, by its face's id: with several bots working, the line shows each one's.
+const statusSteps = computed(() => stepsByChat.value[currentChatId()] || {});
 // Stop on the status line (D-172): shown while a bot works here for this person, whose Stop ends it.
 const stoppable = computed(() => Boolean(currentChat.value) && work.worksFor(currentChatId(), me.value));
 const statusMood = computed(() => {
@@ -765,6 +767,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
             :status="status"
             :status-mood="statusMood"
             :status-bots="statusBots"
+            :status-steps="statusSteps"
             :stoppable="stoppable"
             :placeholder="placeholder"
             :unread-after="currentChat ? unreadAfterByChat[currentChat.id] || null : null"

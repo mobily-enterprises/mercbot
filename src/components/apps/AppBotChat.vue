@@ -30,7 +30,6 @@ const emit = defineEmits(["close"]);
 const chat = ref(null);
 const messages = ref([]);
 const draft = ref("");
-const status = ref("");
 const problem = ref("");
 const hasOlder = ref(false);
 // Older messages that didn't load: said at the chat's top, where they go, with Try again; what's shown stays.
@@ -76,15 +75,28 @@ async function catchUp() {
 async function refreshChat() {
   const asked = chat.value;
   const fresh = (await chatsApi.get(asked.id)).chat;
-  if (chat.value === asked) chat.value = fresh;
+  if (chat.value !== asked) return;
+  chat.value = fresh;
+  // An older read than the events heard may still say a stopped bot works: a read only adds, never takes one out.
+  steps.value = { ...stepsRead(fresh), ...steps.value };
 }
 
-// The bots working in the chat now, as the home's events say: the working line and the header show those, not always
-// the app's bot, as a bot brought in may be the one answering (the owner, 10 Dec). Before any event, the chat's one bot
-// is the one working.
-const workers = ref([]);
-const statusBots = computed(() => (status.value ? (chat.value?.bots || []).filter((member) => workers.value.includes(String(member.botId))).map(botFace) : []));
-const appBotWorking = computed(() => workers.value.includes(String(props.bot.id)) || (Boolean(status.value) && !workers.value.length && !guests.value.length));
+// The bots working in the chat now, each with the step it names ("" for none), as the chat read when it opened and the
+// home's events since say: the working line and the header show those, not always the app's bot, as a bot brought in
+// may be the one answering, and the line stays while any of them works, whichever reply came back first (the owner,
+// 10 Dec). Before any event, the chat's one bot is the one working while a reply is on its way.
+const steps = ref({});
+const workers = computed(() => Object.keys(steps.value));
+const stepsRead = (read) => Object.fromEntries((read?.bots || []).filter((member) => member.working).map((member) => [String(member.botId), member.working.status || ""]));
+// The chats with a reply of this page's own on its way, once per reply: the line stays until the last comes back.
+const replying = ref([]);
+const waiting = computed(() => replying.value.includes(chat.value?.id));
+const status = computed(() => {
+  if (workers.value.length === 1) return steps.value[workers.value[0]] || "Thinking it over";
+  return workers.value.length || waiting.value ? "Thinking it over" : "";
+});
+const statusBots = computed(() => (chat.value?.bots || []).filter((member) => workers.value.includes(String(member.botId))).map(botFace));
+const appBotWorking = computed(() => workers.value.includes(String(props.bot.id)) || (waiting.value && !workers.value.length && !guests.value.length));
 
 // The other bots in the chat, beside the app's own, and the home's bots the + offers, read when it opens.
 const guests = computed(() => guestsOf(chat.value, props.bot.id));
@@ -141,9 +153,10 @@ function listen() {
     if (chatId !== String(chat.value?.id)) return;
     catchUp().catch(() => {});
     wakeNewsWaits();
-  }, ({ chatId, botId, working }) => {
+  }, ({ chatId, botId, working, status: step }) => {
     if (chatId !== String(chat.value?.id)) return;
-    workers.value = working ? [...new Set([...workers.value, botId])] : workers.value.filter((id) => id !== botId);
+    const { [botId]: was, ...others } = steps.value;
+    steps.value = working ? { ...others, [botId]: step || was || "" } : others;
   });
 }
 
@@ -160,6 +173,7 @@ async function start() {
     const opened = (await chatsApi.get(made.id)).chat;
     if (!current()) return;
     chat.value = opened;
+    steps.value = stepsRead(opened);
     const page = await chatsApi.messages(chat.value.id);
     if (!current()) return;
     cursor = page.cursor ?? null;
@@ -219,7 +233,7 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
   // when that opens again.
   const asked = chat.value;
   const gone = () => closed || chat.value !== asked;
-  status.value = "Thinking it over";
+  replying.value = [...replying.value, asked.id];
   try {
     let result = await chatsApi.reply(asked.id, afterMessageId, { afterCard });
     const giveUpAt = Date.now() + REPLY_GIVE_UP_MS;
@@ -236,7 +250,8 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
     // Its Retry asks for the reply to the card again, when it was one (D-204).
     merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." }, ...(afterCard ? { afterCard } : {}) }]);
   } finally {
-    status.value = "";
+    const index = replying.value.indexOf(asked.id);
+    replying.value = replying.value.filter((id, at) => at !== index);
   }
 }
 
@@ -306,7 +321,7 @@ watch(() => props.slug, () => {
   stopNews?.();
   stopNews = null;
   chat.value = null;
-  workers.value = [];
+  steps.value = {};
   wakeNewsWaits();
   messages.value = [];
   olderProblem.value = "";
@@ -380,6 +395,7 @@ watch(() => props.slug, () => {
         :me="me"
         :status="status"
         :status-bots="statusBots"
+        :status-steps="steps"
         :column-width="columnWidth"
         :has-older="hasOlder"
         :load-older="loadOlder"

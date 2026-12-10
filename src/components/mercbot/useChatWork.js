@@ -12,6 +12,8 @@ const REPLY_GIVE_UP_MS = 20 * 60 * 1000;
 export function useChatWork({ store }) {
   const workByChat = ref({});
   const speakersByChat = ref({});
+  // The step each working bot is on, by chat and bot ("" until it names one): several bots in a chat each show their own.
+  const stepsByChat = ref({});
   // Whom each working bot works for, by chat and bot: its person's Stop ends it (D-172), so only they see Stop.
   const workingForByChat = ref({});
   const moodByChat = ref({});
@@ -45,21 +47,26 @@ export function useChatWork({ store }) {
 
   /**
    * A bot started or finished working in a chat (the "working" event): the bots shown working there, and whom each
-   * works for (`forUserId`, when the server named them).
+   * works for (`forUserId`, when the server named them), and the step it's on (`status`; one that names none keeps
+   * the bot's last).
    */
-  function botWorking(chatId, botId, working, forUserId = null) {
+  function botWorking(chatId, botId, working, forUserId = null, status = "") {
     const now = new Set(speakersByChat.value[chatId] || []);
     const workingFor = { ...(workingForByChat.value[chatId] || {}) };
+    const steps = { ...(stepsByChat.value[chatId] || {}) };
     if (working) {
       now.add(String(botId));
       if (forUserId) workingFor[String(botId)] = String(forUserId);
+      steps[String(botId)] = status || steps[String(botId)] || "";
     } else {
       now.delete(String(botId));
       delete workingFor[String(botId)];
+      delete steps[String(botId)];
       stoppedAt.set(`${chatId} ${botId}`, performance.now());
     }
     speakersByChat.value = { ...speakersByChat.value, [chatId]: [...now] };
     workingForByChat.value = { ...workingForByChat.value, [chatId]: workingFor };
+    stepsByChat.value = { ...stepsByChat.value, [chatId]: steps };
   }
 
   /** Whether a bot works for `userId` in the chat now: their Stop there has something to end (D-172). */
@@ -181,7 +188,7 @@ export function useChatWork({ store }) {
         }
       }
       if (!working.length) continue;
-      for (const bot of working) botWorking(chatId, bot.botId, true, bot.working.forUserId ?? null);
+      for (const bot of working) botWorking(chatId, bot.botId, true, bot.working.forUserId ?? null, bot.working.status || "");
       if (!["attention", "thinking", "working"].includes(moodByChat.value[chatId])) playMood(chatId, [["working", Infinity]]);
       const newest = working.filter((bot) => bot.working.status && bot.working.at).sort((a, b) => (a.working.at < b.working.at ? 1 : -1))[0];
       if (newest && !(saidAt.get(chatId) >= newest.working.at)) setWork(chatId, newest.working.status, newest.working.at);
@@ -192,6 +199,7 @@ export function useChatWork({ store }) {
   return {
     workByChat,
     speakersByChat,
+    stepsByChat,
     worksFor,
     moodByChat,
     setWork,

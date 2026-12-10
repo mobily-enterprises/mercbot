@@ -105,9 +105,11 @@ export function useChatScroll({ scroller, column, dock, messages, status, me, ch
   const dockHeight = ref(96);
   let resizes = null;
   onMounted(() => {
+    // A taller box (several lines written) makes room under the last message on the next render: the chat goes to the
+    // bottom after it, so the last line never sits under the box (the owner, 10 Dec).
     resizes = new ResizeObserver(() => {
       if (dock.value) dockHeight.value = dock.value.offsetHeight;
-      if (following.value) scrollToBottom("auto");
+      if (following.value) nextTick(() => scrollToBottom("auto"));
     });
     if (column.value) resizes.observe(column.value);
     if (dock.value) resizes.observe(dock.value);

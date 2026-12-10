@@ -11,10 +11,10 @@ const news = { source: null, path: "", followers: new Set() };
 /**
  * The chats whose messages change, as the home's event stream tells this page (useChatEvents' "messages"): `onNews(chatId)`
  * hears each, and `onWorking` each bot starting or stopping work in a chat (its "working": `{ chatId, botId,
- * working }`). One stream a page, however many follow it (the frame's unread dot and its open chat), closed once none
+ * working, status }`, `status` the step the bot names now, "" for none). One stream a page, however many follow it (the frame's unread dot and its open chat), closed once none
  * does. Answers the stop.
  * @param {(chatId: string) => void} onNews
- * @param {(work: { chatId: string, botId: string, working: boolean }) => void} [onWorking]
+ * @param {(work: { chatId: string, botId: string, working: boolean, status: string }) => void} [onWorking]
  */
 export function followChatNews(onNews, onWorking = () => {}) {
   const path = homePath("/bot-events");
@@ -26,8 +26,8 @@ export function followChatNews(onNews, onWorking = () => {}) {
         for (const follower of [...news.followers]) follower.onNews(chatId);
       },
       working: (event) => {
-        const { chatId, botId, working } = JSON.parse(event.data);
-        const work = { chatId: String(chatId), botId: String(botId), working: Boolean(working) };
+        const { chatId, botId, working, status } = JSON.parse(event.data);
+        const work = { chatId: String(chatId), botId: String(botId), working: Boolean(working), status: typeof status === "string" ? status : "" };
         for (const follower of [...news.followers]) follower.onWorking(work);
       }
     });

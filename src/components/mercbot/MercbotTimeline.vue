@@ -66,6 +66,8 @@ const props = defineProps({
   unreadAfter: { type: String, default: null },
   // The faces of the bots working now, from the shell.
   statusBots: { type: Array, default: () => [] },
+  // Each working bot's step, by its face's id ("" until it names one).
+  statusSteps: { type: Object, default: () => ({}) },
   // Whether a bot working now works for the person, whose Stop on the status line ends it (D-172).
   stoppable: { type: Boolean, default: false },
   // The signed-in person's id: their own messages are on the right.
@@ -994,6 +996,7 @@ const fileDate = (iso) => {
       class="mb-timeline__item mb-timeline__item--turn"
       :status="status"
       :faces="statusFaces"
+      :steps="statusSteps"
       :mood="statusMood"
       :stoppable="stoppable"
       @stop="emit('stop-work')"

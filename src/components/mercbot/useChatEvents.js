@@ -120,7 +120,7 @@ export function useChatEvents({ store, work, team, onDropped, onComputer, onRoom
   function onWorking(event) {
     const { chatId, botId, working, status, at = null, forUserId = null } = JSON.parse(event.data);
     if (working) work.workStarted(chatId);
-    work.botWorking(chatId, botId, working, forUserId);
+    work.botWorking(chatId, botId, working, forUserId, status);
     const alreadyWorking = ["attention", "thinking", "working"].includes(work.moodByChat.value[chatId]);
     const stillWorking = (work.speakersByChat.value[chatId] || []).length > 0;
     if (!working && !stillWorking) work.playMood(chatId, [["happy", 5000], ["settled", 3000]]);

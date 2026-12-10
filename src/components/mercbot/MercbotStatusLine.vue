@@ -2,20 +2,31 @@
 import { computed } from "vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
-import { useThinkingWords } from "./thinkingMotion.js";
+import { useThinkingWords, useTurns } from "./thinkingMotion.js";
 
 // A chat's working line: the faces of the bots working (or the chat's one bot, in its mood) and what they're doing, read
 // out as it changes, and, for the person they work for, Stop beside it, outside what is read out (D-172). While a bot
 // thinks it over, before its run names a step, the words roll through other thinking words (D-228); what is read out
-// stays "Thinking it over", and the words take the room of the longest, so Stop never moves.
+// stays "Thinking it over", and the words take the room of the longest, so Stop never moves. Several bots working take
+// turns (the owner, 10 Dec): each in turn steps forward from the huddle, its name and its own step (`steps`, by face id)
+// shown; what is read out names them all, once.
 const props = defineProps({
   status: { type: String, required: true },
   faces: { type: Array, required: true },
   mood: { type: String, default: "working" },
-  stoppable: { type: Boolean, default: false }
+  stoppable: { type: Boolean, default: false },
+  // Each working bot's own step, by its face's id: "" or none while it thinks it over.
+  steps: { type: Object, default: () => ({}) }
 });
 const emit = defineEmits(["stop"]);
-const { rolling, index, words, word } = useThinkingWords(() => props.status);
+const turn = useTurns(() => props.faces.length);
+const onStage = computed(() => (props.faces.length > 1 ? props.faces[turn.value] : null));
+const line = computed(() => (onStage.value ? props.steps[onStage.value.id] || props.status : props.status));
+const { rolling, index, words, word } = useThinkingWords(() => line.value);
+const together = computed(() => {
+  const names = props.faces.map((bot) => bot.name).filter(Boolean);
+  return `${[names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" and ")} are working`;
+});
 
 // Stop names what it stops for a screen reader: the bots working, or the chat's one bot.
 const stopLabel = computed(() => {
@@ -26,13 +37,30 @@ const stopLabel = computed(() => {
 
 <template>
   <div class="mb-status">
-    <span class="mb-status__line" role="status">
-      <span v-if="faces.length > 1" class="mb-status__group">
-        <span v-for="worker in faces" :key="worker.id" class="mb-status__member">
-          <MercbotAvatar :bot="worker" :size="25" state="working" />
+    <span v-if="onStage" class="mb-status__line" role="status">
+      <span class="d-sr-only">{{ together }}</span>
+      <span class="mb-status__group" aria-hidden="true">
+        <span v-for="worker in faces" :key="worker.id" class="mb-status__member" :class="{ 'mb-status__member--on': worker === onStage }">
+          <MercbotAvatar :bot="worker" :size="25" :state="worker === onStage ? 'working' : 'thinking'" />
         </span>
       </span>
-      <MercbotAvatar v-else-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
+      <span class="mb-status__turn" aria-hidden="true">
+        <Transition name="mb-status-turn" mode="out-in">
+          <span :key="onStage.id" class="mb-status__name">{{ onStage.name }}</span>
+        </Transition>
+        <span v-if="!rolling" class="mb-status__text">{{ line }}<span class="mb-status__glint" :data-words="line" /></span>
+        <span v-else class="mb-status__roll">
+          <span
+            v-for="(thought, at) in words"
+            :key="thought"
+            class="mb-status__word"
+            :class="{ 'mb-status__word--shown': thought === word, 'mb-status__word--gone': at === (index + words.length - 1) % words.length }"
+          >{{ thought }}<span class="mb-status__glint" :data-words="thought" /></span>
+        </span>
+      </span>
+    </span>
+    <span v-else class="mb-status__line" role="status">
+      <MercbotAvatar v-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
       <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}<span class="mb-status__glint" :data-words="status" aria-hidden="true" /></span>
       <span v-if="rolling" class="mb-status__roll" aria-hidden="true">
         <span
@@ -163,11 +191,62 @@ const stopLabel = computed(() => {
   flex: none;
 }
 
+/* The huddle: the bots stand close, the one whose turn it is a step forward, in front and lifted, the others a step back
+   and quieter, thinking. Only transforms and opacity move, so nothing around them shifts. */
 .mb-status__member {
   display: inline-flex;
+  opacity: 0.7;
+  transform: scale(0.88);
+  transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .mb-status__member + .mb-status__member {
-  margin-left: -8px;
+  margin-left: -6px;
+}
+
+.mb-status__member--on {
+  position: relative;
+  z-index: 1;
+  opacity: 1;
+  transform: translateY(-2px) scale(1.08);
+}
+
+/* Its name, then its step: the name slides in as its turn starts. */
+.mb-status__turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mb-status__name {
+  flex: none;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.mb-status-turn-enter-active,
+.mb-status-turn-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.mb-status-turn-enter-from {
+  opacity: 0;
+  transform: translateY(40%);
+}
+
+.mb-status-turn-leave-to {
+  opacity: 0;
+  transform: translateY(-40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-status__member,
+  .mb-status-turn-enter-active,
+  .mb-status-turn-leave-active {
+    transition: none;
+  }
 }
 </style>
