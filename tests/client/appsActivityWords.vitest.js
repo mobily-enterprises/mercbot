@@ -27,4 +27,15 @@ describe("the activity list's words", () => {
     ]).toEqual(["added the field Due date to Orders", "changed how Total is calculated", "added the field old_note to Orders"]);
     list.unmount();
   });
+
+  it("says an app was proposed to BotApps, linking to the proposal, and links only a secure address", async () => {
+    const list = bareMount(AppsActivity);
+    await promiseSteps();
+    const url = "https://github.com/mobily-enterprises/mercbot-botapps/pull/12";
+    const event = (proposed) => ({ id: "2", action: "app", via: { kind: "app", appId: "7" }, changes: { proposed } });
+    expect(list.setup.summary(event({ url, number: 12, kind: "new" }))).toBe("proposed it to BotApps:");
+    expect(list.setup.proposalOf(event({ url, number: 12, kind: "new" }))).toEqual({ url, label: "#12 on GitHub" });
+    expect(list.setup.proposalOf(event({ url: "javascript:alert(1)", number: 12, kind: "new" }))).toBe(null);
+    list.unmount();
+  });
 });

@@ -168,6 +168,8 @@ function summary(event) {
   if (c.builder) return `made ${c.builder.name} the Builder`;
   // An app that takes the bot its template now comes with (D-148), and apps removed and brought back (D-149), views too.
   if (c.appBot) return `gave ${c.appBot.app} its bot: ${c.appBot.app} now comes with ${c.appBot.bot}`;
+  // An app proposed to BotApps (D-300): the line ends with the link to the proposal (proposalOf).
+  if (c.proposed) return "proposed it to BotApps:";
   if (c.removedApp) return `removed the app ${c.removedApp.name}`;
   if (c.broughtBackApp) return `brought back the app ${c.broughtBackApp.name}${c.broughtBackApp.was ? ` (it was ${c.broughtBackApp.was})` : ""}`;
   if (c.retiredView) return `retired the view ${c.retiredView.name}`;
@@ -183,6 +185,11 @@ function summary(event) {
   }
   if (c.unlinkedCopy) return `unlinked this copy of Mercbot (“${c.unlinkedCopy.name}”) from ${c.unlinkedCopy.hub}`;
   return event.action;
+}
+// Where a proposal to BotApps can be followed, and its number: only a secure address is linked.
+function proposalOf(event) {
+  const proposed = event.changes?.proposed;
+  return proposed && /^https:\/\//u.test(String(proposed.url || "")) ? { url: proposed.url, label: `#${proposed.number} on GitHub` } : null;
 }
 const showChanges = (event) => ["create", "update"].includes(event.action);
 </script>
@@ -237,6 +244,7 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
     <v-card v-for="event in events" :key="event.id" flat class="pa-3 activity-event">
       <div class="activity-event__what">
         <strong>{{ who(event) }}</strong> {{ summary(event) }}
+        <a v-if="proposalOf(event)" :href="proposalOf(event).url" target="_blank" rel="noopener noreferrer">{{ proposalOf(event).label }}</a>
       </div>
       <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
       <div v-if="showChanges(event)" class="mt-1">

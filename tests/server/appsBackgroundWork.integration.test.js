@@ -29,6 +29,7 @@ test("a script job that keeps failing never keeps the layers' schedule from its 
     env: testServerEnv({ APP_ENV: "test" }),
     homes: home.workspaces,
     publishCheck: null,
+    proposals: null,
     connected: () => NO_CONNECTED_APPS
   });
   cleanup.after(() => runtime.scripts.close());

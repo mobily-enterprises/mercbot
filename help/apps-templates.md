@@ -253,6 +253,17 @@ Templates improve over time, but an app you installed never changes by itself: y
 
 You can also ask the Builder at any time, for example "Is my CRM up to date with its template?".
 
+## Propose your app to BotApps
+
+Made an app others would want, or improved a ready-made one (say, your Shopping list)? A home's owners and admins can propose it for Mercbot's ready-made apps, where a copy of Mercbot offers it:
+
+1. Open the app's details and choose **Propose to BotApps**.
+2. Say what the app does, or what you changed, in a sentence or more.
+3. **See exactly what's sent** shows the file that goes. Only the app's design goes: its screens, tables, scripts and their tests. None of your records.
+4. Press **Send**. The app's details and its **Activity** then link to your proposal on GitHub.
+
+Only a copy of Mercbot running for real sends a proposal; a development or test copy only logs it and says so. Only a published app can be proposed, and one that wouldn't pass the ready-made apps' own checks is refused first, saying why, so you can ask the Builder to fix it. Mercbot's team reviews each proposal: it's published as a ready-made app (or replaces the one it improves), or archived.
+
 ## Questions
 
 ### Can I install the same template twice?

@@ -43,7 +43,8 @@ const upgradeProblems = TEMPLATES.flatMap((template) => [
 ]);
 if (upgradeProblems.length) throw new Error(`The app templates' upgrades aren't sound: ${upgradeProblems.join(" ")}`);
 
-const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
+/** The ready-made app of `key` as this server has it now, the repository's newer one in place (D-216), or null. */
+export const templateNamed = (key) => TEMPLATES.find((template) => template.key === key) || null;
 
 /** The apps that ship with Mercbot, as read at start; the repository's newer ones take their place one by one (D-216). */
 export const BUNDLED_TEMPLATES = Object.freeze([...TEMPLATES]);
@@ -470,7 +471,7 @@ export async function upgradeAppData({ apps, gate, roleOf }, ctx, slugOrId, step
 }
 
 /** The home's tables a definition names (its queries, forms, lines and steps: `from`, `record`, `table`), by key. */
-function tablesNamed(definition, tables = []) {
+export function tablesNamed(definition, tables = []) {
   const keys = new Set(tables.filter((table) => !table.obsolete).map((table) => table.key));
   const named = new Set();
   const walk = (value, prop) => {

@@ -6,6 +6,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 
 - Main: `packages/apps/src/server/templates.js`
 - `packages/apps/src/server/appCatalogue.js`
+- `packages/apps/src/server/appAsTemplate.js`
+- `packages/apps/src/server/appProposals.js`
+- `packages/apps/src/server/proposalRoutes.js`
+- `packages/apps/src/server/proposalSender.js`
+- `src/components/apps/AppProposeDialog.vue`
 - `packages/apps/src/server/sampleDays.js`
 - `packages/apps/src/server/templateFollow.js`
 - `packages/apps/src/server/templateCopies.js`
@@ -16,6 +21,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `migrations/20261207120000_apps_forked.cjs`
 - `migrations/20261210120000_apps_template_upgrades.cjs`
 - `migrations/20261211120000_apps_unforked.cjs`
+- `migrations/20270125120000_audit_events_proposed_index.cjs`
 - `packages/apps/templates/appointments.json`
 - `packages/apps/templates/assets.json`
 - `packages/apps/templates/budget.json`
@@ -438,7 +444,33 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   a template whose sample has a date and no `sampleDay`, or a `sampleDay` that isn't a day, naming
   it. Nothing is removed or renamed.
 
+## Proposing an app (D-300)
+
+- `appAsTemplate` writes a home's published app as a ready-made app's file: its live definition by names, its tables
+  split into the catalogue's (`uses`, only fields the design or its template names as an extension) and its own, every id
+  back to a key, a copy's `<key>_copy_N` tables named back (`templateCopies.js` `copyNamedBack`), live scripts with their
+  tests (`scripts.js` `liveScripts`), library bots only; never `sample` or `sampleDay`. An improvement keeps its
+  template's key; a new app takes a free one from its name.
+- `appCatalogue.js` `templateProblems` runs, for one file, every check a BotApps repository commit runs (and, when given,
+  that each bot is a library bot); `catalogueProblems` uses it.
+- `appProposals.js` `proposeApp`: owners and admins only (403 first), a description of 20–4000 characters, never a view
+  (409 `apps_view_refused`, the preview too), the copy's
+  provider (501 only when the copy turns proposing off), the file's problems (422 `apps_propose_problems`), then the
+  provider's `{ url, number }` (502 in its words when it fails); one Activity entry `proposed` with the link. The app's
+  payload carries `canPropose` and its latest `proposal` (index `ix_audit_events_proposed`). Routes in
+  `proposalRoutes.js`: `POST …/apps/:slug/propose` and `GET …/apps/:slug/propose/preview`.
+- Every copy has a provider: a copy's own `mercbot.app-proposals` wins, else `proposalSender.js` posts to
+  `config.appProposals.address` (Mercbot Online's by default; `null` turns proposing off) in production only, and logs
+  elsewhere, answering `{ logged: true }` (no Activity entry).
+- `mercbot.apps` `checkTemplate(template)` checks any ready-made app's file as proposing does, each problem in words
+  (`appProposals.js` `check`), for a copy's own proposals address taking one from another copy.
+- App details (`AppDetailsPanel.vue`) offers Propose to BotApps (`AppProposeDialog.vue`) to owners and admins where the
+  copy has a provider: the kind, the description, the file that's sent, and the link once sent.
+
 ## Proved by
+
+- `tests/server/appAsTemplate.integration.test.js`, `tests/server/appProposalChecks.test.js`,
+  `tests/server/appProposeRoute.test.js`, `tests/server/appProposalSender.test.js`, `tests/client/appPropose.vitest.js`
 
 - `tests/server/appsTemplateTotals.test.js`
 - `tests/server/appsTemplateTotals.integration.test.js`

@@ -6,6 +6,8 @@ import { createAnyapi } from "./anyapi.js";
 import { createAppsRepository } from "./appsRepository.js";
 import { createAppsRuntime } from "./appsRuntime.js";
 import { refuseBodyType, registerRoutes } from "./registerRoutes.js";
+import { registerProposalRoutes } from "./proposalRoutes.js";
+import { proposalProvider } from "./proposalSender.js";
 import { createAppJobs } from "./appJobs.js";
 import { createAppCatalogue } from "./appCatalogue.js";
 import { withPlatformSearch } from "./platformTables.js";
@@ -36,7 +38,10 @@ const AppsFeature = defineFeature({
     // The app's configuration: whether its ready-made apps come from a repository (`appsCatalogue`, D-216).
     config: "runtime.config",
     // A copy's check of what a home publishes beyond itself (D-267): its apps' webhooks and its calendars' notices.
-    publishCheck: "mercbot.publish-check"
+    publishCheck: "mercbot.publish-check",
+    // A copy's way of proposing an app to BotApps (D-300): Mercbot Online files it with its own GitHub key. Without one,
+    // Mercbot's own sender posts it to the configured proposals address (proposalSender.js).
+    proposals: "mercbot.app-proposals"
   },
   // Connected apps for scripts (D-136): the bots' tools for one person, from a feature that itself requires apps.
   late: {
@@ -57,10 +62,15 @@ const AppsFeature = defineFeature({
    * @param {import("./types.js").AppConnected} capabilities.connectedApps late: read at call time, never here
    * @param {import("@local/account/publish-check").PublishCheck | null} capabilities.publishCheck a copy's check of what a
    *   home publishes beyond itself (D-267); none in Mercbot itself
+   * @param {import("./types.js").AppProposals | null} capabilities.proposals a copy's way of proposing an app to BotApps
+   *   (D-300), which wins over Mercbot's own sender; none in Mercbot itself
    */
   async setup(capabilities) {
     const { resources, systemContext, records, http, database, fastify, notices, env, uploads, workspaces } = capabilities;
     const { config = {}, publishCheck = null } = capabilities;
+    // The copy's own way of proposing, else Mercbot's sender to `appProposals.address` (D-300), or none when that is null.
+    const provided = capabilities.proposals ?? null;
+    const proposals = proposalProvider({ provided, config, env, fetch: globalThis.fetch, log: fastify.log });
     // Each home's AnyAPI declares its runtime tables from the home's registry, whoever asks first.
     const anyapi = createAnyapi({
       knex: database.knex,
@@ -68,7 +78,9 @@ const AppsFeature = defineFeature({
       loadTables: (workspaceId) => loadTables(resources, { context: systemContext("build a home's runtime tables").forWorkspace(workspaceId) })
     });
     const connected = () => capabilities.connectedApps;
-    const apps = createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck });
+    const apps = createAppsRuntime({
+      resources, systemContext, records, anyapi, notices, env, homes: workspaces, connected, publishCheck, proposals
+    });
     const reports = createAppsRepository(resources);
     // app_jobs: queued by apps (queueTask), claimed by the bots' app job runner in its system context, and finished
     // ones past their months pruned here (Q14).
@@ -104,6 +116,7 @@ const AppsFeature = defineFeature({
       catalogue.close();
     });
     registerRoutes(http, { appsRuntime: apps, notices, streams, uploads, catalogue });
+    registerProposalRoutes(http, { appsRuntime: apps });
     refuseBodyType(fastify);
     return {
       apps: Object.freeze({
@@ -140,6 +153,12 @@ const AppsFeature = defineFeature({
         updateFromTemplate: apps.updateFromTemplate,
         // What an app's template update would change, changing nothing (D-162): compareWithTemplate(options, slug).
         compareWithTemplate: apps.compareWithTemplate,
+        // An app's live design written out as a ready-made app's file, for proposing it to BotApps (D-300), none of the
+        // home's records: appAsTemplate(options, slug) answers { template, kind, improves }.
+        appAsTemplate: apps.appAsTemplate,
+        // A ready-made app's file checked as a home's proposal is (D-300), for a copy's own proposals address taking one
+        // from another copy: checkTemplate(template) answers each problem in words, none when it passes.
+        checkTemplate: apps.checkTemplate,
         // An app's records moved with an upgrade's steps, all or nothing, for an owner or admin (D-169):
         // upgradeAppData(ctx, slug, steps, { dryRun }).
         upgradeAppData: apps.upgradeAppData,

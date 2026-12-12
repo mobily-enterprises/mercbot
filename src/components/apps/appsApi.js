@@ -84,6 +84,11 @@ export const appsApi = {
   retireView: (slug) => post(`${app(slug)}/retire`),
   // Owners and admins remove an app (D-149); the Removed list holds removed apps and retired views ({ views, apps }).
   removeApp: (slug) => post(`${app(slug)}/remove`),
+  // Proposing it to BotApps (D-300), owners and admins: what would be sent ({ template, kind, improves }), sending
+  // nothing, and sending it with what it does or what changed ({ url, number }); a 422 apps_propose_problems carries
+  // params.problems [{ where, message }].
+  proposalPreview: (slug) => request(`${app(slug)}/propose/preview`),
+  proposeApp: (slug, description) => post(`${app(slug)}/propose`, { description }),
   // Has updates (D-162): an app that follows its template takes its latest version; a fork is refused (409).
   takeTemplateUpdate: (slug) => post(`${app(slug)}/template-update`),
   // Update all (D-221), a round of about 20 seconds leaving out the slugs `tried`:

@@ -31,3 +31,36 @@ export {};
  *   botName: (slug: string) => string | null
  * }} AppConnected
  */
+
+/**
+ * Proposing an app to BotApps (D-300): `mercbot.app-proposals`, offered by a copy that files proposals (Mercbot Online,
+ * with its own GitHub key; a copy never holds one), else Mercbot's own sender (proposalSender.js). `propose` files one
+ * proposal and answers where it can be followed, or `{ url: null, number: null, logged: true }` when it only logged it
+ * (outside production), or throws with its words. A proposal is only the app's design, written as a ready-made
+ * app's file (appAsTemplate.js): never a record, a home's people beyond the proposer, or any key.
+ * @typedef {{
+ *   propose: (proposal: AppProposal, context: AppProposalContext) =>
+ *     Promise<{ url: string, number: number } | { url: null, number: null, logged: true }>
+ * }} AppProposals
+ */
+
+/**
+ * @typedef {{
+ *   kind: "new" | "improvement",
+ *   key: string,
+ *   improves: string | null,
+ *   name: string,
+ *   description: string,
+ *   template: object
+ * }} AppProposal
+ */
+
+/**
+ * Who proposes, from where: the home, the owner or admin sending it, and the Mercbot release it comes from.
+ * @typedef {{
+ *   homeId: string,
+ *   homeName: string,
+ *   by: { id: string, name: string, email: string },
+ *   mercbotVersion: string
+ * }} AppProposalContext
+ */

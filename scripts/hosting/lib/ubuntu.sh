@@ -26,6 +26,14 @@ host_find_display_programs() { # sentence
   fi
 }
 
+# APT's own settings for a private APT folder: its settings folder is the private one, so the host's hooks are never
+# read, such as a container image's docker-clean, whose rm of the system's cache fails as a non-root account (apt
+# reads APT_CONFIG before its settings folder, where an -o option comes too late).
+private_apt_config() { # apt
+  mkdir -p "$1/etc/apt/apt.conf.d"
+  printf 'Dir::Etc::Parts "%s";\n' "$1/etc/apt/apt.conf.d" >"$1/apt.conf"
+}
+
 # The toolbox's Ubuntu packages (the arguments after the two folders), downloaded by the host's
 # apt into the private folder APT with the toolbox's own sources, keyring and installed list from
 # ROOTFS, so only what's missing comes down. Leaves the .deb files in ROOTFS/debs, which
@@ -40,10 +48,11 @@ host_toolbox_packages() {
   cp "$rootfs/etc/apt/sources.list.d/ubuntu.sources" "$apt/etc/apt/sources.list.d/"
   cp "$rootfs/usr/share/keyrings/ubuntu-archive-keyring.gpg" "$apt/etc/apt/trusted.gpg.d/"
   cp "$rootfs/var/lib/dpkg/status" "$apt/var/lib/dpkg/status"
+  private_apt_config "$apt"
   local apt_opts=(-o "Dir=$apt" -o "Dir::State::status=$apt/var/lib/dpkg/status" -o APT::Architecture=amd64
     -o Debug::NoLocking=1 -o Dir::Etc::Parts="$apt/etc/apt/apt.conf.d")
-  apt-get "${apt_opts[@]}" update -qq
-  apt-get "${apt_opts[@]}" install -y -qq --download-only --no-install-recommends "$@" >/dev/null
+  APT_CONFIG="$apt/apt.conf" apt-get "${apt_opts[@]}" update -qq
+  APT_CONFIG="$apt/apt.conf" apt-get "${apt_opts[@]}" install -y -qq --download-only --no-install-recommends "$@" >/dev/null
   mkdir -p "$rootfs/debs"
   cp "$apt"/var/cache/apt/archives/*.deb "$rootfs/debs/"
 }
@@ -69,10 +78,11 @@ host_apt_download() { # downloads package...
     "$apt/var/lib/apt/lists/partial" "$apt/var/cache/apt/archives/partial"
   cp /etc/apt/sources.list.d/*.sources "$apt/etc/apt/sources.list.d/" 2>/dev/null || true
   [ -f /etc/apt/sources.list ] && cp /etc/apt/sources.list "$apt/etc/apt/sources.list"
+  private_apt_config "$apt"
   local apt_opts=(-o "Dir::Etc=$apt/etc/apt" -o "Dir::State=$apt/var/lib/apt" -o "Dir::Cache=$apt/var/cache/apt"
     -o Debug::NoLocking=1 -o Dir::Etc::Parts="$apt/etc/apt/apt.conf.d" -o Dir::Etc::TrustedParts=/etc/apt/trusted.gpg.d)
-  apt-get "${apt_opts[@]}" update -qq
-  apt-get "${apt_opts[@]}" download "$@" >/dev/null
+  APT_CONFIG="$apt/apt.conf" apt-get "${apt_opts[@]}" update -qq
+  APT_CONFIG="$apt/apt.conf" apt-get "${apt_opts[@]}" download "$@" >/dev/null
 }
 
 # The programs bots' desktops run on the host beside the toolbox, the system's own where it has

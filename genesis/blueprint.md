@@ -226,6 +226,9 @@ and spacing. Beyond that, the Builder can give any app a completely different
 look of its own, with its own style sheet, without ever touching Mercbot around
 it. Ready-made templates (CRM, Stock, Leave requests, Hiring pipeline,
 Contact form, Bookings) install published and ready to use, and offer to be pinned.
+Owners and admins can propose one of their apps, new or an improved ready-made one, to
+Mercbot's ready-made apps, with what it is or what changed; only its design is sent, never
+records, and the person sees the link to their proposal.
 
 When an app needs logic that formulas can't express, the Builder writes a script
 with its tests, without being asked to: a button that does a job, data worked out

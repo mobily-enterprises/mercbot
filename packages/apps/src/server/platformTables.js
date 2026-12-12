@@ -225,6 +225,13 @@ const auditSearch = Object.freeze({
       query.whereRaw("??->>'appId' = ?", [column("via"), appId]);
     }
   },
+  // An app's proposals to BotApps (D-300), on their own index (ix_audit_events_proposed), whose predicate this is.
+  proposed: {
+    type: "boolean",
+    applyFilter(query, proposed, { column }) {
+      if (proposed) query.whereRaw("(??->>'proposed') IS NOT NULL", [column("changes")]);
+    }
+  },
   actorId: {
     type: "string",
     applyFilter(query, actorId, { column }) {

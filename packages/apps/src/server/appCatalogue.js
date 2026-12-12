@@ -7,7 +7,7 @@ import { upgradesProblems } from "./dataUpgrades.js";
 import { sampleDayProblems } from "./sampleDays.js";
 import { createScriptChecks } from "./scriptChecks.js";
 import { createScriptPool } from "./scriptPool.js";
-import { botsProblems, templateVersionNow, templateVersionOf, useTemplate } from "./templates.js";
+import { botsOf, botsProblems, templateVersionNow, templateVersionOf, useTemplate } from "./templates.js";
 
 // BotApps from their own repository (D-216, D-221): updating a ready-made app doesn't mean a redeploy. Each app is read
 // from the repository a copy's configuration names when it's opened, checked as the bundled apps are, and taken in only
@@ -63,45 +63,80 @@ export function templateTables(template) {
   }));
 }
 
+/** Where a problem with the whole app, rather than one of its parts, is. */
+const THE_APP = "the app";
+
+/** A templateProblems problem as a sentence says it: where it is, unless it is the whole app's, then what's wrong. */
+export const problemInWords = ({ where, message }) => (where === THE_APP ? message : `${where}: ${message}`);
+
+/** Whether an app has what every check reads: a key by KEY's rule, a name, a definition and its tables. */
+const isWhole = (template) => KEY.test(String(template?.key || "")) && Boolean(String(template.name || "").trim()) && Boolean(template.definition) && Array.isArray(template.tables);
+
 /**
- * What's wrong with a set of apps, each problem naming its app: none when every one is whole, passes the save check on
- * its own tables, has sound upgrades, a sample with dates names its sampleDay, and every script is well formed and passes
- * its own tests.
+ * What's wrong with one app, each problem in words with where it is: none when it is whole, no larger than
+ * MOST_FILE_BYTES, passes the save check on its own tables, has sound upgrades, names its bots well, a sample with dates
+ * names its sampleDay, and every script is well formed and passes its own tests. These are the checks a repository's
+ * commit runs; given `libraryBots` (a Set of slugs or a `knowsBot(slug)` test), each bot it names must be one of them.
+ * @param {any} template
+ * @param {{ checkScript: Function, runTests: Function }} scriptChecks
+ * @param {{ libraryBots?: ReadonlySet<string> | ((slug: string) => boolean) }} [options]
+ * @returns {Promise<Array<{ where: string, message: string }>>}
+ */
+export async function templateProblems(template, { checkScript, runTests }, { libraryBots } = {}) {
+  const atApp = (message) => ({ where: THE_APP, message });
+  if (!isWhole(template)) {
+    return [atApp("an app has a key (a–z, 0–9 and _), a name, a definition and its tables")];
+  }
+  const problems = [];
+  if (Buffer.byteLength(JSON.stringify(template), "utf8") > MOST_FILE_BYTES) problems.push(atApp(`it's larger than ${MOST_FILE_BYTES / 1024} KB`));
+  const botProblems = botsProblems(template);
+  problems.push(...[...upgradesProblems(template), ...botProblems].map(atApp));
+  if (libraryBots && !botProblems.length) {
+    const knows = typeof libraryBots === "function" ? libraryBots : (slug) => libraryBots.has(slug);
+    problems.push(...botsOf(template).filter((slug) => !knows(slug)).map((slug) => atApp(`its bot "${slug}" isn't in the library`)));
+  }
+  const tables = templateTables(template);
+  // A sample with dates names the day it was written for, which installing moves them on from.
+  const named = `${template.key}: `;
+  const unnamed = (problem) => (problem.startsWith(named) ? problem.slice(named.length) : problem);
+  problems.push(...sampleDayProblems(template, tables).map((problem) => atApp(unnamed(problem))));
+  const scripts = (template.scripts || []).map((script) => ({
+    key: script.key,
+    kind: script.kind,
+    params: script.settings?.params || [],
+    writes: scriptWrites(script.code)
+  }));
+  problems.push(...checkApp(template.definition, tables, { scripts }).map(({ path, message }) => ({ where: path, message })));
+  for (const script of template.scripts || []) {
+    const where = `script ${script.key}`;
+    const { errors } = checkScript(script, tables);
+    if (errors.length) {
+      problems.push(...errors.map((error) => ({ where, message: `${error.path}: ${error.message}` })));
+      continue;
+    }
+    const failed = (await runTests(script, tables)).filter((result) => !result.passed);
+    problems.push(...failed.map((result) => ({ where, message: `its test "${result.name}" failed` })));
+  }
+  return problems;
+}
+
+/**
+ * What's wrong with a set of apps, each problem naming its app: each one's templateProblems, and no two with one key.
  * @param {ReadonlyArray<any>} templates
  * @param {{ checkScript: Function, runTests: Function }} scriptChecks
  */
-export async function catalogueProblems(templates, { checkScript, runTests }) {
+export async function catalogueProblems(templates, scriptChecks) {
   const problems = [];
   const keys = new Set();
   if (!templates.length) problems.push("the repository has no apps in templates/");
   for (const template of templates) {
     const named = KEY.test(String(template?.key || "")) ? template.key : "an app";
-    if (!KEY.test(String(template?.key || "")) || !String(template.name || "").trim() || !template.definition || !Array.isArray(template.tables)) {
-      problems.push(`${named}: an app has a key (a–z, 0–9 and _), a name, a definition and its tables`);
-      continue;
+    const found = await templateProblems(template, scriptChecks);
+    if (isWhole(template)) {
+      if (keys.has(template.key)) problems.push(`${template.key}: two apps have this key`);
+      keys.add(template.key);
     }
-    if (keys.has(template.key)) problems.push(`${template.key}: two apps have this key`);
-    keys.add(template.key);
-    problems.push(...[...upgradesProblems(template), ...botsProblems(template)].map((problem) => `${template.key}: ${problem}`));
-    const tables = templateTables(template);
-    // A sample with dates names the day it was written for, which installing moves them on from.
-    problems.push(...sampleDayProblems(template, tables));
-    const scripts = (template.scripts || []).map((script) => ({
-      key: script.key,
-      kind: script.kind,
-      params: script.settings?.params || [],
-      writes: scriptWrites(script.code)
-    }));
-    problems.push(...checkApp(template.definition, tables, { scripts }).map((problem) => `${template.key}: ${problem.path}: ${problem.message}`));
-    for (const script of template.scripts || []) {
-      const { errors } = checkScript(script, tables);
-      if (errors.length) {
-        problems.push(...errors.map((error) => `${template.key}: script ${script.key}: ${error.path}: ${error.message}`));
-        continue;
-      }
-      const failed = (await runTests(script, tables)).filter((result) => !result.passed);
-      problems.push(...failed.map((result) => `${template.key}: script ${script.key}'s test "${result.name}" failed`));
-    }
+    problems.push(...found.map((problem) => `${named}: ${problemInWords(problem)}`));
   }
   return problems;
 }

@@ -270,3 +270,20 @@ test("the toolbox's Ubuntu base is checked against a sum pinned in the build scr
   assert.match(build, /^download "\$BOX\/downloads\/\$BASE" "\$BASE_SHA" "\$BASE_RELEASE\/\$BASE"$/mu);
   assert.match(build, /echo "\$2 {2}\$1" \| sha256sum -c --quiet -/u);
 });
+
+// A private APT folder reads its own settings only (ubuntu.sh private_apt_config): a host's own hooks, such as a container
+// image's docker-clean, whose rm of the system's cache fails as a non-root account, never run with the toolbox's apt.
+test("the toolbox's private apt reads its own settings folder, never the host's hooks", (context) => {
+  if (spawnSync("apt-config", ["dump"]).status !== 0) return context.skip("apt-config isn't on this machine: ubuntu.sh runs only where apt is");
+  const apt = mkdtempSync(path.join(os.tmpdir(), "private-apt-"));
+  context.after(() => rmSync(apt, { recursive: true, force: true }));
+  const dumped = bash(`host_refuse() { exit 1; }; . scripts/hosting/lib/ubuntu.sh; private_apt_config "${apt}"; APT_CONFIG="${apt}/apt.conf" apt-config dump`);
+  const host = bash("apt-config dump").stdout;
+  const hostOnly = host.split("\n").map((line) => line.split(" ")[0]).filter((key) => key && key.includes("::") && !dumped.stdout.includes(`${key} `));
+  assert.equal(dumped.status, 0, dumped.stderr);
+  assert.ok(dumped.stdout.includes(`Dir::Etc::parts "${apt}/etc/apt/apt.conf.d";`), "its own settings folder");
+  assert.ok(hostOnly.length > 0, "the host's own settings, such as its hooks, are left out");
+  for (const call of ["update -qq", "install -y -qq --download-only", "download \"$@\""]) {
+    assert.ok(read("scripts/hosting/lib/ubuntu.sh").split("\n").some((line) => line.includes("APT_CONFIG=\"$apt/apt.conf\" apt-get") && line.includes(call)), call);
+  }
+});

@@ -44,20 +44,17 @@ export function canStartFresh(template) {
 export const canShare = (template) => !(template.scripts || []).some((script) => script.kind === "job");
 
 /**
- * The template as copy `copy` installs it: each of its own tables is `<key>_copy_<copy>` wherever the template names it:
- * the tables, their links (`target`) and roll-ups (`from`); the screens' queries (`from`, `record`), forms, lines and
- * steps (`table`) and public tables; the sample's tables and links (`sample`); the scripts' settings (`table`), tests
- * (`records`, `table`) and code, which names tables as quoted words; and its upgrades' tables (D-169). Its key and
- * version stay the template's, so the copy follows it as any app does. No copy number: the template itself.
+ * The template with each table `renames` names (old key → new key) renamed wherever the template names a table: the
+ * tables, their links (`target`) and roll-ups (`from`); the screens' queries (`from`, `record`), forms, lines and steps
+ * (`table`) and public tables; the sample's tables and links (`sample`); the scripts' settings (`table`), tests
+ * (`records`, `table`) and code, which names tables as quoted words; and its upgrades' tables (D-169).
  * @param {object} template
- * @param {number | null} copy
+ * @param {Map<string, string>} renames
  */
-export function ownCopy(template, copy) {
-  if (!copy) return template;
-  const own = new Set(ownTables(template).map((table) => table.key));
-  const rename = (key) => (own.has(key) ? `${key}_copy_${copy}` : key);
+function withTablesRenamed(template, renames) {
+  const rename = (key) => renames.get(key) ?? key;
   const inCode = (code) =>
-    String(code).replace(/(["'`])([a-z][a-z0-9_]*)\1/gu, (all, quote, word) => (own.has(word) ? `${quote}${rename(word)}${quote}` : all));
+    String(code).replace(/(["'`])([a-z][a-z0-9_]*)\1/gu, (all, quote, word) => (renames.has(word) ? `${quote}${rename(word)}${quote}` : all));
   const definition = renameIn(template.definition, rename, { props: ["from", "record", "table"] });
   if (definition.public?.tables) {
     definition.public = { ...definition.public, tables: renameIn(definition.public.tables, rename, { maps: [null] }) };
@@ -81,4 +78,32 @@ export function ownCopy(template, copy) {
       }))
     } : {})
   };
+}
+
+/** Each of a template's own tables by its key, and the key copy `copy` gives it: `<key>_copy_<copy>`. */
+const copyKeys = (template, copy) => ownTables(template).map((table) => [table.key, `${table.key}_copy_${copy}`]);
+
+/**
+ * The template as copy `copy` installs it: each of its own tables is `<key>_copy_<copy>` wherever the template names it
+ * (withTablesRenamed). Its key and version stay the template's, so the copy follows it as any app does. No copy number:
+ * the template itself.
+ * @param {object} template
+ * @param {number | null} copy
+ */
+export function ownCopy(template, copy) {
+  if (!copy) return template;
+  return withTablesRenamed(template, new Map(copyKeys(template, copy)));
+}
+
+/**
+ * The other way (D-300): `design`, an app's design written out as a template's (appAsTemplate.js), from copy `copy` of
+ * `template`, with the copy's own tables named back as the template names them, everywhere ownCopy renamed them, so
+ * what's proposed is the template's, never one home's copy of it. No copy number: `design` as it is.
+ * @param {object} template the template the copy was made from
+ * @param {object} design
+ * @param {number | null} copy
+ */
+export function copyNamedBack(template, design, copy) {
+  if (!copy) return design;
+  return withTablesRenamed(design, new Map(copyKeys(template, copy).map(([key, copied]) => [copied, key])));
 }

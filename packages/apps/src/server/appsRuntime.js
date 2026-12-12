@@ -1,4 +1,6 @@
+import { appAsTemplate } from "./appAsTemplate.js";
 import { createAppConnectedAccess } from "./appConnectedAccess.js";
+import { createAppProposals } from "./appProposals.js";
 import { createAppIcon } from "./appIcon.js";
 import { createTemplateFollow } from "./templateFollow.js";
 import { createApps } from "./apps.js";
@@ -40,8 +42,13 @@ import { createWatches } from "./watches.js";
  * @param {import("@local/account/publish-check").PublishCheck | null} dependencies.publishCheck a copy's check of what a
  *   home publishes beyond itself (`mercbot.publish-check`, D-267): asked before an app's webhook takes a call and before a
  *   calendar's notice is taken; none takes every one
+ * @param {import("./types.js").AppProposals | null} dependencies.proposals a copy's way of proposing an app to BotApps
+ *   (`mercbot.app-proposals`, D-300, else Mercbot's own sender, proposalSender.js); none when the copy's configuration
+ *   turns proposing off, which then offers no Propose
  */
-export function createAppsRuntime({ resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck }) {
+export function createAppsRuntime({
+  resources, systemContext, records, anyapi, notices, env, homes, connected, publishCheck, proposals
+}) {
   const repository = createAppsRepository(resources);
   const registry = createRegistry({ resources, anyapi, notices, homes });
   const practices = createPractices({ resources, anyapi, systemContext });
@@ -177,6 +184,20 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
   const updateFromTemplateFor = (ctx, slugOrId) => updateFromTemplate(updating, ctx, slugOrId);
   // What an app's template update would change, changing nothing (D-162), and what it would do to its records (D-169).
   const compareWithTemplateFor = (options, slugOrId) => compareWithTemplate({ registry, apps, scripts, gate }, options, slugOrId);
+  // An app's design written out as a ready-made app's file, for proposing it to BotApps (D-300): its live scripts, and the
+  // library template each of the home's bots is on, which names the bot a new app comes with.
+  const proposing = { apps, appScripts: resources.appScripts, homeBots: (options) => records.directory.homeBotJobs(options) };
+  const appAsTemplateFor = (options, slug) => appAsTemplate(proposing, options, slug);
+  // Proposing one to BotApps (D-300): checked as the repository's commit checks it, its scripts' tests on the scripts' own
+  // sandbox, its bots in the library (the bots' names for their slugs, D-296), and sent through the copy's provider.
+  const appProposals = createAppProposals({
+    auditEvents: resources.auditEvents,
+    apps,
+    appAsTemplate: appAsTemplateFor,
+    scriptChecks: { checkScript: scripts.checkScript, runTests: scripts.runTests },
+    knowsBot: (slug) => connected().botName(slug) !== null,
+    proposals
+  });
   // An app's records moved by the Builder merging a fork by hand, with the upgrades' two kinds of step (D-169).
   const upgradeAppDataFor = (ctx, slugOrId, steps, how) => upgradeAppData({ apps, gate, roleOf: people.roleOf }, ctx, slugOrId, steps, how);
   // An app that follows its template takes its new version when an owner or admin says so (D-141, D-162); when its data
@@ -242,6 +263,14 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     templateStatus: templateStatusFor,
     updateFromTemplate: updateFromTemplateFor,
     compareWithTemplate: compareWithTemplateFor,
+    appAsTemplate: appAsTemplateFor,
+    // Proposing an app to BotApps (D-300): proposeApp(ctx, slug, description), what it would send (proposalPreview),
+    // whether a person may and the app's latest proposal (proposalOf), and any app's file checked as a proposal is
+    // (checkTemplate).
+    proposeApp: appProposals.propose,
+    proposalPreview: appProposals.preview,
+    proposalOf: appProposals.stateOf,
+    checkTemplate: appProposals.check,
     upgradeAppData: upgradeAppDataFor,
     takeTemplateUpdate: templateFollow.takeUpdate,
     catalog,

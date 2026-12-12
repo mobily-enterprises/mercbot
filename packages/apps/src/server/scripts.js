@@ -173,6 +173,18 @@ const show = (row, tables = []) => ({
   // In the app's draft (D-139): changed or new there and not live yet, or taken away there.
   ...(row.draft ? { draft: row.removed ? "removed" : "changed" } : {})
 });
+/**
+ * An app's live scripts alone, in key order, as the Logic tab shows them on the home's `tables`: none of its draft's
+ * changes, which aren't what people use yet (an app proposed to BotApps, D-300). One read, however many it has.
+ * @param {object} appScripts the app scripts' handle
+ * @param {string} appId
+ * @param {ReadonlyArray<object>} tables
+ * @param {object} options
+ */
+export async function liveScripts(appScripts, appId, tables, options) {
+  const rows = await appScripts.queryAll({ filters: { appId, draft: false }, sort: ["key"] }, passedOn(options));
+  return rows.map((row) => show(row, tables));
+}
 // What BotApp Center's Scripts tab and the home's recurring tasks read of a script and of its app (scripts.overview): never
 // its code and tests, which only the Logic tab shows.
 const LISTED_FIELDS = Object.freeze(["appId", "key", "kind", "summary", "settings", "enabled", "nextRunAt"]);
@@ -289,8 +301,7 @@ export function createScripts({
   async function test(input, options) {
     const tables = await registry.loadTables(options);
     const { errors } = checkScript(input, tables);
-    if (errors.length) return { errors, results: [] };
-    return { errors: [], results: await runTests(input, tables) };
+    return { errors, results: errors.length ? [] : await runTests(input, tables) };
   }
 
   /** Saves a script only when it's well formed and every test passes, to the app's draft (D-139). Audited; version + 1. */
@@ -819,6 +830,7 @@ export function createScripts({
     appOf,
     recordRound,
     checkScript,
+    runTests,
     test,
     save,
     remove,

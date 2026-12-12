@@ -130,7 +130,8 @@ const UPDATE_ALL_MS = 20_000;
 /**
  * What opening an app (GET /apps/:slug) reads besides the app, started together, as none needs another's answer: its
  * theme, its tables with whether this person may change each (`canChange`), its functions, its copies' updates, the
- * home's people and time zone, and an app's bot and this person's chat with it, or a view's details.
+ * home's people and time zone, and an app's bot, this person's chat with it, whether they may propose it to BotApps
+ * and its latest proposal (`canPropose`, `proposal`, D-300), or a view's details.
  */
 function openReads(appsRuntime, canChange, request, ctx, { app, definition, tables }) {
   const { apps, scripts, views, homePeople, homeZone, appBots } = appsRuntime;
@@ -144,7 +145,7 @@ function openReads(appsRuntime, canChange, request, ctx, { app, definition, tabl
     homeZone.zoneOf(ctx.options),
     view ? null : appBots.botFor(app, ctx.options),
     view ? null : appBots.chatNews(app, ctx.options),
-    view ? views.details(app, ctx.options) : {}
+    view ? views.details(app, ctx.options) : appsRuntime.proposalOf(app, ctx)
   ]);
 }
 

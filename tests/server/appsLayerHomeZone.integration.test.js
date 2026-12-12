@@ -48,6 +48,7 @@ test("the platform's turn of a linked calendar works out today as the home's day
     env: testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer home zone secret" }),
     homes: home.workspaces,
     publishCheck: null,
+    proposals: null,
     connected: () => google()
   });
   cleanup.after(() => runtime.scripts.close());
@@ -119,6 +120,7 @@ async function floatingHome(cleanup, slug, zone) {
     env: testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "layer floating zone secret" }),
     homes: home.workspaces,
     publishCheck: null,
+    proposals: null,
     connected: () => connected
   });
   cleanup.after(() => runtime.scripts.close());

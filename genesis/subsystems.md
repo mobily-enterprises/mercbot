@@ -438,7 +438,10 @@ and versions, the screens that run them, bots' watches and the tasks they queue 
 public screens and the visitor access that fences them, who may use what (with private tables, D-138), how apps look,
 templates, scripts with the web addresses they may call (saved into an app's draft, D-139), what an app sends by
 itself (D-137), and the shared tables' catalog every home builds on, with the Contacts and To-dos apps each home starts
-with (D-130). Records are stored with json-rest-api's AnyAPI, one tenant per
+with (D-130). A home's owners and admins can propose one of its published apps to the BotApps repository: its design
+only, written as a ready-made app's file and checked as the repository checks it, filed by a copy's
+`mercbot.app-proposals` provider or else posted by Mercbot's own sender to Mercbot Online's address (only in production),
+with the link kept in the app's Activity (D-300). Records are stored with json-rest-api's AnyAPI, one tenant per
 home; nothing is ever deleted. A record's files and pictures are set only through its data gate, which has the files
 subsystem write them to the home's Database files.
 

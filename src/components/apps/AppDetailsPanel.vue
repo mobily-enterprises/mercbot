@@ -11,6 +11,7 @@ import { actorName, whenText as when } from "./appRuntime.js";
 import AppTile from "./AppTile.vue";
 import AppUpdateDialog from "./AppUpdateDialog.vue";
 import AppRenameDialog from "./AppRenameDialog.vue";
+import AppProposeDialog from "./AppProposeDialog.vue";
 import { dataPlace, otherApps } from "./appDataPlace.js";
 import { toYaml } from "./yaml.js";
 import extensions from "../mercbot/extensions.js";
@@ -167,6 +168,21 @@ async function togglePin() {
   }
 }
 
+// Proposing it to BotApps (D-300): owners and admins, when this copy sends proposals (`canPropose`); its latest
+// proposal, as the app's details read it and then as the dialog sends one.
+const proposing = ref(false);
+const proposal = ref(null);
+watch(() => props.loaded.proposal, (latest) => {
+  proposal.value = latest || null;
+}, { immediate: true });
+function proposed(latest) {
+  proposal.value = latest;
+}
+function askAboutProposal(about) {
+  proposing.value = false;
+  emit("ask", about);
+}
+
 // Removing the app (D-149): owners and admins, once they've confirmed; the frame then leaves for Apps.
 const removing = ref(false);
 async function removeApp() {
@@ -278,6 +294,17 @@ async function restore() {
           <component :is="part.component" :loaded="loaded" :home="home" @narrowed="(result) => emit('narrowed', result)" @failed="(message) => emit('failed', message)" />
         </template>
         <template v-if="loaded.canManage">
+          <template v-if="loaded.canPropose">
+            <v-divider class="mb-3" />
+            <div class="mb-text-12 text-on-surface-variant">BotApps</div>
+            <div class="mb-2">Offer it to BotApps, where Mercbot's ready-made apps are kept.</div>
+            <div v-if="proposal" class="d-flex align-center flex-wrap ga-2 mb-2" data-testid="app-proposal">
+              <span>Proposed {{ when(proposal.at) }}</span>
+              <a :href="proposal.url" target="_blank" rel="noopener">See it on GitHub</a>
+            </div>
+            <v-btn size="small" variant="text" class="ml-n2 mb-4" data-testid="app-propose" @click="proposing = true">Propose to BotApps</v-btn>
+            <AppProposeDialog :app="proposing ? app : null" @close="proposing = false" @proposed="proposed" @ask="askAboutProposal" />
+          </template>
           <v-divider class="mb-3" />
           <div class="mb-text-12 text-on-surface-variant">Remove</div>
           <div class="mb-2">It leaves BotApp Center and the sidebar; its records stay, and it comes back as it was from Removed, in BotApp Center.</div>

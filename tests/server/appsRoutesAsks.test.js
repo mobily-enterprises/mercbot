@@ -16,9 +16,13 @@ const OWNER = ["workspace.settings.update"];
 /** A request of member 2 (Ben) in home 3, with `permissions`, as the routes read it. */
 const benAsks = (permissions, more = {}) => ({ workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, callOptions: async () => ({}), ...more });
 
-/** The runtime parts opening an app (GET /apps/:slug) reads, the app as `app` and its definition as `definition`. */
-function openingRuntime(app, definition = { home: "main", screens: {} }) {
+/**
+ * The runtime parts opening an app (GET /apps/:slug) reads, the app as `app` and its definition as `definition`; a copy
+ * that sends no proposals to BotApps (D-300) unless `proposalOf` says otherwise.
+ */
+function openingRuntime(app, definition = { home: "main", screens: {} }, proposalOf = async () => ({ canPropose: false, proposal: null })) {
   return {
+    proposalOf,
     apps: { get: async () => ({ app, version: { id: "9", number: 1, draft: false }, definition, tables: [] }), themeOf: async () => ({}) },
     gate: { canReach: async () => true },
     scripts: { functionCode: async () => null },
@@ -44,6 +48,23 @@ test("opening an app says it needs AI while its template needs it and AI isn't s
     (await opened(APP(null))).needsAi
   ];
   assert.deepEqual(needs, [true, false, false, false, false]);
+});
+
+// Proposing an app to BotApps (D-300): its page says whether this person may and its latest proposal, as the runtime
+// answers them for the app and this person; a view's page never asks.
+test("opening an app says whether this person may propose it to BotApps and its latest proposal, a view never", async () => {
+  const asked = [];
+  const proposal = { url: "https://github.com/mobily-enterprises/mercbot-botapps/pull/12", at: "2026-12-12T09:30:00.000Z" };
+  const proposalOf = async (app, ctx) => (asked.push([app.id, ctx.canManage]), { canPropose: true, proposal });
+  const open = async (app, permissions) => {
+    const runtime = { ...openingRuntime(app, undefined, proposalOf), views: { copyUpdates: async () => [], details: async () => ({ usedBy: [] }) } };
+    const { body } = await callRoute(appsRoutes(runtime).get(OPEN).handler, benAsks(permissions, { params: { slug: app.slug }, query: {} }));
+    return [body.canPropose, body.proposal, body.usedBy];
+  };
+  assert.deepEqual(await open(APP(null), OWNER), [true, proposal, undefined]);
+  assert.deepEqual(await open(APP(null), []), [true, proposal, undefined]);
+  assert.deepEqual(await open(APP(null, { kind: "view" }), OWNER), [undefined, undefined, []]);
+  assert.deepEqual(asked, [["a1", true], ["a1", false]]);
 });
 
 // An app's own files for its programs (D-146) stay on the server: the page gets their names, never what they hold.

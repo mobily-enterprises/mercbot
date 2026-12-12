@@ -11961,3 +11961,41 @@ workspace."
 
 Proved by `tests/server/homeBotsDirectory.test.js`, `tests/server/homeBotsDirectory.integration.test.js`,
 `tests/server/botTurnsStart.test.js` and `tests/server/botsQueryCounts.integration.test.js`.
+
+## D-300 — A home's app can be proposed to the BotApps repository, its design only (the owner, 2026-12-12)
+
+The owner: "I want users to be able to propose their improved apps. They could be brand new ones, or improvements to
+existing ones … The outcome can be Publish/replace or Archive … The user should provide a description", then "maybe
+the proposed apps could become github issues on the apps repository", choosing that Mercbot Online files them with its
+own GitHub key (a copy never holds one) and that only the app's design goes, never anyone's data.
+
+- **Who and what:** a home's owners and admins propose a published app, never a view (409 `apps_view_refused`)
+  (`appProposals.js` `proposeApp`, routes in `proposalRoutes.js`), with a description of 20–4000 characters. It goes as a ready-made app's file
+  (`appAsTemplate.js`): screens, tables, scripts and their tests, library bots; no records, no `sample`, no ids of the
+  home. An improvement keeps its template's key; a new app takes a free key from its name.
+- **Checked first:** the file must pass every check the repository runs on a commit (`appCatalogue.js`
+  `templateProblems`, D-216), its bots library bots; otherwise it is refused (422) with the problems in words, and the
+  dialog offers to ask the Builder.
+- **Filed by the copy's provider:** an optional `mercbot.app-proposals` capability (`propose(proposal, context)` →
+  `{ url, number }`), as `mercbot.publish-check` is (D-267); a copy without one uses Mercbot's own sender (below). Mercbot Online's provider
+  opens a pull request on `mobily-enterprises/mercbot-botapps` adding or replacing `templates/<key>.json` with the
+  description as its text: a pull request rather than an issue, since an issue holds at most 65,536 characters and a
+  file up to 512 KB; merging it is Publish/replace, closing it Archive.
+- **Kept in the home:** one Activity entry with the link ("proposed it to BotApps"), and the app's details show the
+  latest proposal (one read, `ix_audit_events_proposed`).
+- **Every copy sends** (the owner, 12 Dec: "mercbot command line should be able to send them too"; "if it's already
+  logged in, then it should have fewer checks"): a copy with no provider of its own uses Mercbot's sender
+  (`proposalSender.js`), which posts `{ proposal, context }`, without the proposer's email, to `config.appProposals.address`
+  (`https://mercbot.ai/api/app-proposals`, Mercbot Online's; a copy sets another or `null` to switch proposing off). A copy's
+  own provider wins: Mercbot Online's homes, signed in there, are filed directly with fewer checks, while its public address
+  checks anonymous copies harder. Only production sends (`appEnvironment`); development, staging and test log the
+  proposal and answer `{ logged: true }`, which writes no Activity entry and which the dialog says as "Logged, not sent:
+  this copy of Mercbot sends proposals only in production."
+- **The same check at a copy's own address:** `mercbot.apps` `checkTemplate(template)` answers what's wrong with any
+  ready-made app's file, each problem in words, exactly as proposing checks a home's (its scripts' checks and tests on
+  the scripts' sandbox, its bots in the library), so Mercbot Online's public address checks a proposal from another
+  copy as its own homes' are checked.
+
+Proved by `tests/server/appAsTemplate.integration.test.js`, `tests/server/appProposalChecks.test.js`,
+`tests/server/appProposeRoute.test.js`, `tests/server/appProposalSender.test.js` and `tests/client/appPropose.vitest.js`. Mercbot Online's provider is built in its
+own repository from this contract.
