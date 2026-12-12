@@ -313,6 +313,8 @@ describe("focus as invitations are answered from the keyboard", () => {
 
   it("goes back to the switcher after an Accept, as the menu closes", async () => {
     const menu = await switcher();
+    // The switcher's menu as it is once drawn in a browser: the switcher is its opener (MercbotMenu's opener()).
+    menu.setup.switcherMenu = { opener: () => document.getElementById("s-activator") };
     menu.setup.setOpen(true);
     await promiseSteps();
     await menu.setup.answer(useInvitations().invitations.value[0], "accept");

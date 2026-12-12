@@ -8,6 +8,7 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
+import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { fileKind, fileUrl, filesApi, formatSize, sendToFolder, storageApi } from "@/components/mercbot/filesApi.js";
 import { saidByServer } from "@/components/mercbot/accountApi.js";
@@ -503,15 +504,17 @@ function endDrag() {
                 <span class="mb-files__name" :title="nameOf(entry.path)">{{ nameOf(entry.path) }}</span>
                 <span v-if="!entry.folder" class="mb-files__meta">{{ formatSize(entry.size) }} · {{ when(entry.modified) }}</span>
               </button>
-              <v-menu content-class="mb-popover" location="bottom end">
-                <template #activator="{ props: menu }">
-                  <v-btn v-bind="menu" icon="$moreVert" size="x-small" variant="text" :loading="moving" :aria-label="`More for ${nameOf(entry.path)}`" />
+              <MercbotMenu location="bottom end">
+                <template #activator="{ props: opener }">
+                  <v-btn v-bind="opener" icon="$moreVert" size="x-small" variant="text" :loading="moving" :aria-label="`More for ${nameOf(entry.path)}`" />
                 </template>
-                <v-list density="compact" role="menu">
-                  <!-- readable-check: allow optional-call - optional operation: Download has only an href, which the link follows -->
-                  <v-list-item v-for="item in menuFor(entry)" :key="item.title" role="menuitem" :title="item.title" :href="item.href" :download="item.href ? nameOf(entry.path) : undefined" @click="item.action?.()" />
-                </v-list>
-              </v-menu>
+                <template #default="{ menu }">
+                  <v-list v-bind="menu" density="compact">
+                    <!-- readable-check: allow optional-call - optional operation: Download has only an href, which the link follows -->
+                    <v-list-item v-for="item in menuFor(entry)" :key="item.title" role="menuitem" :title="item.title" :href="item.href" :download="item.href ? nameOf(entry.path) : undefined" @click="item.action?.()" />
+                  </v-list>
+                </template>
+              </MercbotMenu>
             </li>
           </ul>
         </template>

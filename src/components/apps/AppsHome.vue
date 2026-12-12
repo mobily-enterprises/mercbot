@@ -5,6 +5,7 @@ import ShellUpButton from "@jskit-ai/shell-web/client/components/ShellUpButton";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotDialogFrame from "@/components/mercbot/MercbotDialogFrame.vue";
+import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import MercbotPill from "@/components/mercbot/MercbotPill.vue";
 import { shellPreferences } from "@/components/mercbot/shellPreferences.js";
 import AppIconPicker from "./AppIconPicker.vue";
@@ -365,19 +366,20 @@ async function newApp() {
             <div class="d-flex align-start ga-3">
               <AppTile :icon="app.icon" :color="app.color" :picture="app.picture" :size="44" />
               <v-spacer />
-              <v-menu content-class="mb-popover">
+              <MercbotMenu>
                 <template #activator="{ props: menuProps }">
                   <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`" @click.prevent />
                 </template>
-                <!-- To a screen reader a menu named as its button is, of menu items. -->
-                <v-list density="compact" role="menu" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`">
-                  <v-list-item v-if="state.canManage" role="menuitem" :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
-                  <v-list-item v-if="app.draftVersionId" role="menuitem" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
-                  <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$edit" title="Rename" @click="renaming = app" />
-                  <v-list-item role="menuitem" prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
-                  <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$archive" title="Remove app" @click="removing = app" />
-                </v-list>
-              </v-menu>
+                <template #default="{ menu }">
+                  <v-list v-bind="menu" density="compact">
+                    <v-list-item v-if="state.canManage" role="menuitem" :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
+                    <v-list-item v-if="app.draftVersionId" role="menuitem" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
+                    <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$edit" title="Rename" @click="renaming = app" />
+                    <v-list-item role="menuitem" prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
+                    <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$archive" title="Remove app" @click="removing = app" />
+                  </v-list>
+                </template>
+              </MercbotMenu>
             </div>
             <div class="apps-home__name mt-3">{{ app.name }}</div>
             <div class="d-flex align-center flex-wrap ga-2 mt-1">

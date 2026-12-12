@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { answered, connectTestDb, expect, openShell, pastIntro, shell, shots, test, type Page } from "./harness";
+import { answered, cleanupAfterEach, connectTestDb, expect, openShell, pastIntro, shell, shots, test, type Page } from "./harness";
 
 // New home (D-36, D-109, D-112) as a person meets it, on the Test Preview target. Create a home opens New home, which
 // asks only the home's name and address: no choice of who it's for or of how bots are shared, no teams, no cards,
@@ -11,6 +11,7 @@ import { answered, connectTestDb, expect, openShell, pastIntro, shell, shots, te
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/new-home.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const newHomeDialog = (page: Page) => page.getByRole("dialog", { name: "New home" });
 
@@ -18,7 +19,7 @@ const newHomeDialog = (page: Page) => page.getByRole("dialog", { name: "New home
 async function openNewHome(page: Page) {
   await openShell(page);
   await shell.sidebar(page).getByRole("button", { name: /^Home: .+\. Switch home$/u }).click();
-  await page.getByText("Create a home").click();
+  await page.getByRole("menuitem", { name: "Create a home" }).click();
   const dialog = newHomeDialog(page);
   await expect(dialog.getByRole("heading", { name: "New home" })).toBeVisible();
   return dialog;
@@ -38,56 +39,55 @@ test("New home asks only the name and the address, and the new home opens on the
   const knex = connectTestDb();
   const homeName = `Plain ${Date.now().toString(36)}`;
   let slug = "";
-  try {
-    const dialog = await openNewHome(page);
-    await expect(dialog.getByText("Your home starts with Mercbot, which helps you add the bots you need.", { exact: true })).toBeVisible();
-    const name = dialog.getByRole("textbox", { name: "Name your home" });
-    await expect(name, "the name has the keyboard").toBeFocused();
-    // Nothing but the name and the address: no choice of who it's for or how bots are shared, no teams, no cards, no
-    // Something else.
-    await expect(dialog.getByRole("radio")).toHaveCount(0);
-    await expect(dialog).not.toContainText(/Who's it for|Just me|Shared|Private|Mixed/u);
-    // Its only buttons: Close, Cancel and Create home, with no team or set to choose among them.
-    await expect(dialog.getByRole("button")).toHaveCount(3);
-    for (const button of ["Close", "Cancel", "Create home"]) await expect(dialog.getByRole("button", { name: button, exact: true })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /^(?:Busy household|Something else)/u })).toHaveCount(0);
-    await expect(dialog).not.toContainText(/\bA team\b/u);
-    const create = dialog.getByRole("button", { name: "Create home", exact: true });
-    await expect(create).toBeDisabled();
-    await name.fill(homeName);
-    await expect(create).toBeEnabled();
-    // The address follows the name, as JSKIT keeps it, said in bold to be for good (D-295).
-    const wanted = homeName.toLowerCase().replace(" ", "-");
-    await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue(wanted);
-    await expect(dialog.getByText(`Your home will be at ${new URL(page.url()).origin}/w/${wanted}`, { exact: true })).toBeVisible();
-    const forGood = dialog.getByText("This address can't be changed later.", { exact: true });
-    await expect(forGood).toBeVisible();
-    await expect(forGood).toHaveCSS("font-weight", "600");
-    // At a phone's width the dialog fills the screen (harness.ts shots: its check runs there, pictures or not).
-    await shots(page, testInfo, "new-home", () => expect.poll(() => dialog.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(390));
-
-    const made = answered(page, "POST", "/api/workspaces");
-    await create.click();
-    const answer = await made;
-    expect(answer.ok(), await answer.text()).toBe(true);
-    slug = String((await answer.json()).data.attributes.slug);
-    expect(slug, "the address asked for").toBe(wanted);
-    await expect(page).toHaveURL(new RegExp(`/w/${slug}(?:[?#]|$)`, "u"));
-    await pastIntro(page);
-    await expect(shell.sidebar(page).getByRole("button", { name: `Home: ${homeName}. Switch home` })).toBeVisible();
-    await expect(newHomeDialog(page)).toHaveCount(0);
-
-    // The person's welcome chat with Mercbot, the home's main bot, open, and the home's everyone chat, named after the
-    // home, the first row under Rooms. (What a new home starts with, just Mercbot, that chat at its welcome's start and
-    // the everyone chat: tests/server/welcomeChat.integration.test.js.)
-    await expect(shell.section(page, "Rooms").getByRole("listitem").getByRole("button").first()).toHaveAccessibleName(homeName);
-    await expect(shell.chatRow(page, "Mercbot")).toBeVisible();
-    await expect(shell.chat(page)).toHaveAttribute("aria-label", "Mercbot");
-  } finally {
+  cleanup.after(async () => {
     if (page.url() !== "about:blank") await page.goto("about:blank");
     await removeHome(knex, slug);
     await knex.destroy();
-  }
+  });
+  const dialog = await openNewHome(page);
+  await expect(dialog.getByText("Your home starts with Mercbot, which helps you add the bots you need.", { exact: true })).toBeVisible();
+  const name = dialog.getByRole("textbox", { name: "Name your home" });
+  await expect(name, "the name has the keyboard").toBeFocused();
+  // Nothing but the name and the address: no choice of who it's for or how bots are shared, no teams, no cards, no
+  // Something else.
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  await expect(dialog).not.toContainText(/Who's it for|Just me|Shared|Private|Mixed/u);
+  // Its only buttons: Close, Cancel and Create home, with no team or set to choose among them.
+  await expect(dialog.getByRole("button")).toHaveCount(3);
+  for (const button of ["Close", "Cancel", "Create home"]) await expect(dialog.getByRole("button", { name: button, exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^(?:Busy household|Something else)/u })).toHaveCount(0);
+  await expect(dialog).not.toContainText(/\bA team\b/u);
+  const create = dialog.getByRole("button", { name: "Create home", exact: true });
+  await expect(create).toBeDisabled();
+  await name.fill(homeName);
+  await expect(create).toBeEnabled();
+  // The address follows the name, as JSKIT keeps it, said in bold to be for good (D-295).
+  const wanted = homeName.toLowerCase().replace(" ", "-");
+  await expect(dialog.getByRole("textbox", { name: "Address" })).toHaveValue(wanted);
+  await expect(dialog.getByText(`Your home will be at ${new URL(page.url()).origin}/w/${wanted}`, { exact: true })).toBeVisible();
+  const forGood = dialog.getByText("This address can't be changed later.", { exact: true });
+  await expect(forGood).toBeVisible();
+  await expect(forGood).toHaveCSS("font-weight", "600");
+  // At a phone's width the dialog fills the screen (harness.ts shots: its check runs there, pictures or not).
+  await shots(page, testInfo, "new-home", () => expect.poll(() => dialog.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(390));
+
+  const made = answered(page, "POST", "/api/workspaces");
+  await create.click();
+  const answer = await made;
+  expect(answer.ok(), await answer.text()).toBe(true);
+  slug = String((await answer.json()).data.attributes.slug);
+  expect(slug, "the address asked for").toBe(wanted);
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}(?:[?#]|$)`, "u"));
+  await pastIntro(page);
+  await expect(shell.sidebar(page).getByRole("button", { name: `Home: ${homeName}. Switch home` })).toBeVisible();
+  await expect(newHomeDialog(page)).toHaveCount(0);
+
+  // The person's welcome chat with Mercbot, the home's main bot, open, and the home's everyone chat, named after the
+  // home, the first row under Rooms. (What a new home starts with, just Mercbot, that chat at its welcome's start and
+  // the everyone chat: tests/server/welcomeChat.integration.test.js.)
+  await expect(shell.section(page, "Rooms").getByRole("listitem").getByRole("button").first()).toHaveAccessibleName(homeName);
+  await expect(shell.chatRow(page, "Mercbot")).toBeVisible();
+  await expect(shell.chat(page)).toHaveAttribute("aria-label", "Mercbot");
 });
 
 // A person in no home yet (D-295): nobody gets a home made for them, so Mercbot's main address asks for their first
@@ -119,36 +119,35 @@ test("someone in no home makes their first one on Mercbot's first screen, its ad
     made.push(slug);
     return slug;
   }
-  try {
-    const screen = await startWithNoHome();
-    const address = screen.getByRole("textbox", { name: "Address" });
-    await expect(address, "the address has the keyboard").toBeFocused();
-    const forGood = screen.getByText("This address can't be changed later.", { exact: true });
-    await expect(forGood).toBeVisible();
-    await expect(forGood).toHaveCSS("font-weight", "600");
-    await address.fill(`First ${stamp}`);
-    const origin = new URL(page.url()).origin;
-    await expect(screen.getByText(`Your home will be at ${origin}/w/${wanted}`, { exact: true })).toBeVisible();
-    await screen.getByRole("textbox", { name: "Home name" }).fill(`First ${stamp}`);
-    await shots(page, testInfo, "first-home", () => expect(screen.getByRole("button", { name: "Create home", exact: true })).toBeVisible());
-    expect(await create(screen)).toBe(wanted);
-    await expect(page).toHaveURL(new RegExp(`/w/${wanted}(?:[?#]|$)`, "u"));
-    await pastIntro(page);
-    await expect(shell.sidebar(page).getByRole("button", { name: `Home: First ${stamp}. Switch home` })).toBeVisible();
-
-    // The same address again: the screen says it's taken, in place, and makes nothing.
-    const again = await startWithNoHome();
-    await again.getByRole("textbox", { name: "Address" }).fill(wanted);
-    await again.getByRole("textbox", { name: "Home name" }).fill(`Second ${stamp}`);
-    const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
-    await again.getByRole("button", { name: "Create home", exact: true }).click();
-    expect(await (await asked).json()).toEqual({ slug: wanted, free: false });
-    await expect(again.getByText("Another home has this address: choose another.", { exact: true })).toBeVisible();
-    await expect(page, "nothing is made").toHaveURL(`${origin}/`);
-    expect(await knex("workspaces").where({ slug: `${wanted}-2` }).count({ n: "*" })).toEqual([{ n: "0" }]);
-  } finally {
+  cleanup.after(async () => {
     if (page.url() !== "about:blank") await page.goto("about:blank");
     for (const slug of made) await removeHome(knex, slug);
     await knex.destroy();
-  }
+  });
+  const screen = await startWithNoHome();
+  const address = screen.getByRole("textbox", { name: "Address" });
+  await expect(address, "the address has the keyboard").toBeFocused();
+  const forGood = screen.getByText("This address can't be changed later.", { exact: true });
+  await expect(forGood).toBeVisible();
+  await expect(forGood).toHaveCSS("font-weight", "600");
+  await address.fill(`First ${stamp}`);
+  const origin = new URL(page.url()).origin;
+  await expect(screen.getByText(`Your home will be at ${origin}/w/${wanted}`, { exact: true })).toBeVisible();
+  await screen.getByRole("textbox", { name: "Home name" }).fill(`First ${stamp}`);
+  await shots(page, testInfo, "first-home", () => expect(screen.getByRole("button", { name: "Create home", exact: true })).toBeVisible());
+  expect(await create(screen)).toBe(wanted);
+  await expect(page).toHaveURL(new RegExp(`/w/${wanted}(?:[?#]|$)`, "u"));
+  await pastIntro(page);
+  await expect(shell.sidebar(page).getByRole("button", { name: `Home: First ${stamp}. Switch home` })).toBeVisible();
+
+  // The same address again: the screen says it's taken, in place, and makes nothing.
+  const again = await startWithNoHome();
+  await again.getByRole("textbox", { name: "Address" }).fill(wanted);
+  await again.getByRole("textbox", { name: "Home name" }).fill(`Second ${stamp}`);
+  const asked = answered(page, "GET", `/api/home-addresses/${wanted}`);
+  await again.getByRole("button", { name: "Create home", exact: true }).click();
+  expect(await (await asked).json()).toEqual({ slug: wanted, free: false });
+  await expect(again.getByText("Another home has this address: choose another.", { exact: true })).toBeVisible();
+  await expect(page, "nothing is made").toHaveURL(`${origin}/`);
+  expect(await knex("workspaces").where({ slug: `${wanted}-2` }).count({ n: "*" })).toEqual([{ n: "0" }]);
 });

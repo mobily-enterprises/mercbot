@@ -1,4 +1,4 @@
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test } from "./harness";
 
 // Work refused with what one person has to do first (meter.js refuseWork's ask, D-281), on the Test Preview target, at a
 // phone's width and a desktop's (the page resized in place), in a home of the test's own with Ben Rossi and the owner's
@@ -12,6 +12,7 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test } 
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/ask-card.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const STEP = "send the form that needs my agreement";
 const CARD = { title: "Agree to the test copy's terms", body: "This test copy asks you to agree before that step goes through.", action: "Agree" };
@@ -25,36 +26,35 @@ test("a refused step leaves its card for the person it names, whose action lets 
   await page.setViewportSize(PHONE);
   const knex = connectTestDb();
   const home = await homeWithBen(page, knex);
-  try {
-    const owner = await knex("users").where({ id: home.owner }).first("display_name", "email");
-    const name = owner.display_name || String(owner.email).split("@")[0];
-    const chat = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
-    await openShell(page, `?chat=${chat.id}`, home.path);
-    // The card: a region named by its question.
-    const card = shell.chat(page).getByRole("region", { name: CARD.title, exact: true });
-
-    await shell.composer(page).fill(`Use the web page to ${STEP}`);
-    await shell.composer(page).press("Enter");
-    await expect(shell.chat(page).getByText(told(name))).toHaveCount(1);
-    await expect(card).toHaveCount(1);
-    // The card's words and its action show at a phone's width and a computer's (the page resized in place); what the
-    // action does is the same at both, and taken once.
-    for (const size of [PHONE, COMPUTER]) {
-      await page.setViewportSize(size);
-      await expect(card.getByText(CARD.title, { exact: true }), `at ${size.width} px`).toBeVisible();
-      await expect(card.getByText(CARD.body, { exact: true }), `at ${size.width} px`).toBeVisible();
-      await expect(card.getByRole("button", { name: CARD.action }), `at ${size.width} px`).toBeVisible();
-    }
-
-    await card.getByRole("button", { name: CARD.action }).click();
-    await expect(card.getByText("Done", { exact: true })).toBeVisible();
-    await expect(card.getByRole("button", { name: CARD.action })).toHaveCount(0);
-    await expect(shell.chat(page).getByText(`Done on the web page: ${STEP}.`)).toHaveCount(1);
-    await expect(card).toHaveCount(1);
-    await page.setViewportSize(PHONE);
-    await expect(card.getByText("Done", { exact: true }), "done, at a phone's width").toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     await home.remove();
     await knex.destroy();
+  });
+  const owner = await knex("users").where({ id: home.owner }).first("display_name", "email");
+  const name = owner.display_name || String(owner.email).split("@")[0];
+  const chat = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
+  await openShell(page, `?chat=${chat.id}`, home.path);
+  // The card: a region named by its question.
+  const card = shell.chat(page).getByRole("region", { name: CARD.title, exact: true });
+
+  await shell.composer(page).fill(`Use the web page to ${STEP}`);
+  await shell.composer(page).press("Enter");
+  await expect(shell.chat(page).getByText(told(name))).toHaveCount(1);
+  await expect(card).toHaveCount(1);
+  // The card's words and its action show at a phone's width and a computer's (the page resized in place); what the
+  // action does is the same at both, and taken once.
+  for (const size of [PHONE, COMPUTER]) {
+    await page.setViewportSize(size);
+    await expect(card.getByText(CARD.title, { exact: true }), `at ${size.width} px`).toBeVisible();
+    await expect(card.getByText(CARD.body, { exact: true }), `at ${size.width} px`).toBeVisible();
+    await expect(card.getByRole("button", { name: CARD.action }), `at ${size.width} px`).toBeVisible();
   }
+
+  await card.getByRole("button", { name: CARD.action }).click();
+  await expect(card.getByText("Done", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: CARD.action })).toHaveCount(0);
+  await expect(shell.chat(page).getByText(`Done on the web page: ${STEP}.`)).toHaveCount(1);
+  await expect(card).toHaveCount(1);
+  await page.setViewportSize(PHONE);
+  await expect(card.getByText("Done", { exact: true }), "done, at a phone's width").toBeVisible();
 });

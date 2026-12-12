@@ -3,7 +3,7 @@ import path from "node:path";
 import { SETTLE_MS } from "../../packages/files/src/server/fileMoves.js";
 import { FILE_MOVES, passTestPreviewTimeout } from "../support/testPreviewClock.mjs";
 import type { Locator } from "@playwright/test";
-import { HOME, connectTestDb, expect, expectRefusal, openShell, settingsFromPalette, skipPause, test, type Page, keepShot } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, expectRefusal, openShell, settingsFromPalette, skipPause, test, type Page, keepShot } from "./harness";
 
 // A home's files kept in Google Drive (D-80), on the Test Preview target, whose Google is a local stand-in
 // (tests/support/fakeDrive.mjs): from Settings → Files the owner connects a Google Drive account in Connect apps and
@@ -18,6 +18,7 @@ const RCLONE = [path.resolve(process.env.MERCBOT_TOOLS_DIR || ".tools", "bin"), 
 test.describe.configure({ mode: "serial" });
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 async function openFilesSettings(page: Page) {
   await settingsFromPalette(page, "Files");
@@ -63,82 +64,7 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
   const keptMarks = await knex("home_plugins").where(drive);
   // The fixtures' home's files are a few kilobytes: the stand-in's 15 GiB less them is 15.0 GB free (fakeDrive.mjs).
   const folderLine = `In the folder “Mercbot – ${homeName}” of ${ACCOUNT}'s Google Drive. 15.0 GB free of 15.0 GB.`;
-  try {
-    await knex("file_storage").where({ workspace_id: homeId }).del();
-    await knex("plugin_accounts").where(drive).del();
-    await knex("home_plugins").where(drive).del();
-
-    // No Google Drive yet: Settings → Files leads to Connect apps, where the owner signs in. The page's clock, running as
-    // usual, is moved past Settings' rereads of a move (followMove).
-    await page.clock.install();
-    await openShell(page);
-    let settings = await openFilesSettings(page);
-    await settings.getByText("In Google Drive", { exact: true }).click();
-    await expect(settings.getByText("No Google Drive account is connected yet.")).toBeVisible();
-    await settings.getByRole("button", { name: "Connect Google Drive" }).click();
-    const modal = driveInConnectApps(page);
-    await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");
-    // Add to this home opens the Add account step (D-110, D-111).
-    await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
-    await signInAtStandIn(page, () => addAccountStep(page).getByRole("button", { name: "Sign in with Google" }).click());
-    await expect(modal.getByTestId("account-line").filter({ hasText: ACCOUNT })).toContainText("Connected");
-    await page.keyboard.press("Escape");
-    await expect(modal).toBeHidden();
-
-    // Chosen and saved: the home's files move to Mercbot's folder in that Drive, the screen following the move as it
-    // copies and checks them (tests/server/toolbox/fileMoves.toolbox.js).
-    settings = await openFilesSettings(page);
-    await settings.getByText("In Google Drive", { exact: true }).click();
-    await expect(settings.getByRole("button", { name: "Google Drive account" })).toContainText(ACCOUNT);
-    await settings.getByRole("button", { name: "Save" }).click();
-    await expect(settings.getByText(`Moving this home's files from Mercbot to Google Drive (${ACCOUNT})`)).toBeVisible();
-    await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
-    await keepShot(page, info.outputPath("drive-moving.png"));
-    await followMove(page, page.getByText(`This home's files are now kept in Google Drive (${ACCOUNT})`));
-    // The folder, and the Drive's space, looked at once the move ends, as when the page opens.
-    await expect(settings.getByText(folderLine, { exact: true })).toBeVisible();
-    await keepShot(page, info.outputPath("drive-chosen.png"));
-
-    // Google refused the next renewal (driveStorage.integration.test.js): the account needs signing in again.
-    await knex("plugin_accounts").where({ ...drive, label: ACCOUNT }).update({ status: "needs-auth", tokens: null, connected_at: null });
-
-    // The home's Files page says why, and links to signing in.
-    expectRefusal(`409 GET /api${HOME}/files?folder=${encodeURIComponent("/files/shared")}`);
-    await page.goto(`${HOME}/files`);
-    const signInLink = page.getByRole("link", { name: "Sign in again", exact: true });
-    await expect(page.getByText("This home's files are in Google Drive, which needs signing in again.")).toBeVisible();
-    await expect(signInLink).toBeVisible();
-    await keepShot(page, info.outputPath("files-sign-in-again.png"));
-
-    // Settings → Files says so too; the choice is kept.
-    await openShell(page);
-    settings = await openFilesSettings(page);
-    const alert = signedOut(settings);
-    await expect(alert).toContainText(`Google Drive (${ACCOUNT}) needs signing in again. The files are safe there`);
-    await expect(alert.getByRole("button", { name: "Sign in again" })).toBeVisible();
-    await page.keyboard.press("Escape");
-
-    // Sign in again from the Files page's link: Connect apps opens on Google Drive.
-    await page.goto(`${HOME}/files`);
-    await signInLink.click();
-    await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");
-    const row = modal.getByTestId("account-line").filter({ hasText: ACCOUNT });
-    await signInAtStandIn(page, () => row.getByRole("button", { name: "Sign in again" }).click());
-    await expect(row).toContainText("Connected");
-    await page.keyboard.press("Escape");
-    settings = await openFilesSettings(page);
-    await expect(settings.getByText(folderLine, { exact: true })).toBeVisible();
-    await expect(signedOut(settings)).toHaveCount(0);
-
-    // Back on Mercbot: the files move back from the Drive, as the later specs on this Test Preview expect them.
-    await settings.getByText("On Mercbot", { exact: true }).click();
-    await settings.getByRole("button", { name: "Save" }).click();
-    await expect(settings.getByText(`Moving this home's files from Google Drive (${ACCOUNT}) to Mercbot`)).toBeVisible();
-    // Moving them from the Drive first waits SETTLE_MS (15 s) for saves on their way through other servers' mounts
-    // (fileMoves.js): the Test Preview's clock passes it (testPreviewClock.mjs).
-    await passTestPreviewTimeout(knex, FILE_MOVES, SETTLE_MS);
-    await followMove(page, page.getByText("This home's files are now kept on Mercbot"));
-  } finally {
+  cleanup.after(async () => {
     // Away from the home first, so the page reads nothing of its storage while it's put back.
     if (page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
     await knex("file_storage").where({ workspace_id: homeId }).del();
@@ -147,5 +73,79 @@ test("a home's files go to Google Drive, and a Drive that needs signing in again
     if (keptAccounts.length) await knex("plugin_accounts").insert(keptAccounts.map((row) => ({ ...row, tokens: row.tokens === null ? null : JSON.stringify(row.tokens) })));
     if (keptMarks.length) await knex("home_plugins").insert(keptMarks);
     await knex.destroy();
-  }
+  });
+  await knex("file_storage").where({ workspace_id: homeId }).del();
+  await knex("plugin_accounts").where(drive).del();
+  await knex("home_plugins").where(drive).del();
+
+  // No Google Drive yet: Settings → Files leads to Connect apps, where the owner signs in. The page's clock, running as
+  // usual, is moved past Settings' rereads of a move (followMove).
+  await page.clock.install();
+  await openShell(page);
+  let settings = await openFilesSettings(page);
+  await settings.getByText("In Google Drive", { exact: true }).click();
+  await expect(settings.getByText("No Google Drive account is connected yet.")).toBeVisible();
+  await settings.getByRole("button", { name: "Connect Google Drive" }).click();
+  const modal = driveInConnectApps(page);
+  await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");
+  // Add to this home opens the Add account step (D-110, D-111).
+  await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
+  await signInAtStandIn(page, () => addAccountStep(page).getByRole("button", { name: "Sign in with Google" }).click());
+  await expect(modal.getByTestId("account-line").filter({ hasText: ACCOUNT })).toContainText("Connected");
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+
+  // Chosen and saved: the home's files move to Mercbot's folder in that Drive, the screen following the move as it
+  // copies and checks them (tests/server/toolbox/fileMoves.toolbox.js).
+  settings = await openFilesSettings(page);
+  await settings.getByText("In Google Drive", { exact: true }).click();
+  await expect(settings.getByRole("button", { name: "Google Drive account" })).toContainText(ACCOUNT);
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings.getByText(`Moving this home's files from Mercbot to Google Drive (${ACCOUNT})`)).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
+  await keepShot(page, info.outputPath("drive-moving.png"));
+  await followMove(page, page.getByText(`This home's files are now kept in Google Drive (${ACCOUNT})`));
+  // The folder, and the Drive's space, looked at once the move ends, as when the page opens.
+  await expect(settings.getByText(folderLine, { exact: true })).toBeVisible();
+  await keepShot(page, info.outputPath("drive-chosen.png"));
+
+  // Google refused the next renewal (driveStorage.integration.test.js): the account needs signing in again.
+  await knex("plugin_accounts").where({ ...drive, label: ACCOUNT }).update({ status: "needs-auth", tokens: null, connected_at: null });
+
+  // The home's Files page says why, and links to signing in.
+  expectRefusal(`409 GET /api${HOME}/files?folder=${encodeURIComponent("/files/shared")}`);
+  await page.goto(`${HOME}/files`);
+  const signInLink = page.getByRole("link", { name: "Sign in again", exact: true });
+  await expect(page.getByText("This home's files are in Google Drive, which needs signing in again.")).toBeVisible();
+  await expect(signInLink).toBeVisible();
+  await keepShot(page, info.outputPath("files-sign-in-again.png"));
+
+  // Settings → Files says so too; the choice is kept.
+  await openShell(page);
+  settings = await openFilesSettings(page);
+  const alert = signedOut(settings);
+  await expect(alert).toContainText(`Google Drive (${ACCOUNT}) needs signing in again. The files are safe there`);
+  await expect(alert.getByRole("button", { name: "Sign in again" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Sign in again from the Files page's link: Connect apps opens on Google Drive.
+  await page.goto(`${HOME}/files`);
+  await signInLink.click();
+  await expect(modal.getByRole("heading", { level: 2 })).toContainText("Google Drive");
+  const row = modal.getByTestId("account-line").filter({ hasText: ACCOUNT });
+  await signInAtStandIn(page, () => row.getByRole("button", { name: "Sign in again" }).click());
+  await expect(row).toContainText("Connected");
+  await page.keyboard.press("Escape");
+  settings = await openFilesSettings(page);
+  await expect(settings.getByText(folderLine, { exact: true })).toBeVisible();
+  await expect(signedOut(settings)).toHaveCount(0);
+
+  // Back on Mercbot: the files move back from the Drive, as the later specs on this Test Preview expect them.
+  await settings.getByText("On Mercbot", { exact: true }).click();
+  await settings.getByRole("button", { name: "Save" }).click();
+  await expect(settings.getByText(`Moving this home's files from Google Drive (${ACCOUNT}) to Mercbot`)).toBeVisible();
+  // Moving them from the Drive first waits SETTLE_MS (15 s) for saves on their way through other servers' mounts
+  // (fileMoves.js): the Test Preview's clock passes it (testPreviewClock.mjs).
+  await passTestPreviewTimeout(knex, FILE_MOVES, SETTLE_MS);
+  await followMove(page, page.getByText("This home's files are now kept on Mercbot"));
 });

@@ -14,7 +14,7 @@ const PETS = { slug: "pets", name: "Pet care", icon: "pets", color: "teal", pict
 /** The bar with Pet care's menu open, on a computer or a phone: its HTML and what it drew. */
 function menuOpen(computer) {
   return renderedWithPresses(MercbotAppSwitcher, { apps: [PETS], active: "", live: ["pets"], homeBase: "/w/home", computer }, {
-    drive: (setup) => { setup.menu = { open: true, app: PETS, target: null }; }
+    drive: (setup) => { setup.appMenu = { open: true, app: PETS, target: null }; }
   });
 }
 

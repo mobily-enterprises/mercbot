@@ -1,8 +1,9 @@
-import { connectTestDb, expect, focusRing, homeWithBen, openShell, pastIntro, settingsFromPalette, test, type Page } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, focusRing, homeWithBen, openShell, pastIntro, settingsFromPalette, test, type Page } from "./harness";
 
 // Settings lists Mercbot's own sections, the same for everyone in a home; the API guard fails the test on any of
 // the page's calls that the server refuses or leaves unanswered.
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 /** Opens the person's home (past the intro, for a new account) and Settings from the search palette. */
 async function openSettings(page: Page) {
@@ -75,17 +76,16 @@ test("Bots' common knowledge in a home with none says what it is and that there'
   // A home of the test's own, so no other spec's entries can be in it.
   const knex = connectTestDb();
   const home = await homeWithBen(page, knex);
-  try {
-    await openShell(page, "?settings=common-knowledge", home.path);
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await expect(settings.getByRole("heading", { name: "Bots' common knowledge" })).toBeVisible();
-    const knowledge = settings.getByRole("region", { name: "Bots' common knowledge" });
-    await expect(knowledge.getByText("Every bot in this home reads it in every chat.", { exact: true })).toBeVisible();
-    await expect(knowledge.getByText("No common knowledge yet. Ask a bot to tell every bot something, such as a date or an allergy; it asks you first.", { exact: true })).toBeVisible();
-    await expect(knowledge.getByRole("list", { name: "Common knowledge" })).toHaveCount(0);
-    await expect(knowledge.getByRole("alert")).toHaveCount(0);
-  } finally {
+  cleanup.after(async () => {
     await home.remove();
     await knex.destroy();
-  }
+  });
+  await openShell(page, "?settings=common-knowledge", home.path);
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Bots' common knowledge" })).toBeVisible();
+  const knowledge = settings.getByRole("region", { name: "Bots' common knowledge" });
+  await expect(knowledge.getByText("Every bot in this home reads it in every chat.", { exact: true })).toBeVisible();
+  await expect(knowledge.getByText("No common knowledge yet. Ask a bot to tell every bot something, such as a date or an allergy; it asks you first.", { exact: true })).toBeVisible();
+  await expect(knowledge.getByRole("list", { name: "Common knowledge" })).toHaveCount(0);
+  await expect(knowledge.getByRole("alert")).toHaveCount(0);
 });

@@ -42,7 +42,6 @@ const inPlaceMenu = vi.hoisted(() => async () => {
   });
 });
 vi.mock("vuetify/components/VMenu", async () => ({ VMenu: await inPlaceMenu() }));
-vi.mock("vuetify/components", async (importOriginal) => ({ ...(await importOriginal()), VMenu: await inPlaceMenu() }));
 
 const { default: MercbotAccountMenu } = await import("../../src/components/mercbot/MercbotAccountMenu.vue");
 

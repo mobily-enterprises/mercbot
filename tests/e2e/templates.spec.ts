@@ -1,4 +1,4 @@
-import { HOME, answered, deleteBot, directChat, expect, homeApi, shell, test, type Page } from "./harness";
+import { HOME, answered, cleanupAfterEach, deleteBot, directChat, expect, homeApi, shell, test, type Page } from "./harness";
 
 // The bot templates' honest badge (D-43, D-79), where people choose a bot: the gallery, a template's page, and the
 // preview before Add bot. A Test Preview's own results (tests/support/start-test-app.mjs) have Pantry, the weekly meal
@@ -7,6 +7,7 @@ import { HOME, answered, deleteBot, directChat, expect, homeApi, shell, test, ty
 // vibe64-helper playwright --target test-app test tests/e2e/templates.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const TESTED = "weekly-meal-planner";
 const UNTESTED = "plant-care";
@@ -93,14 +94,11 @@ test("the preview in Add bots shows the badge, and adding still works", async ({
   const added = answered(page, "POST", `/api${HOME}/bots`);
   await preview.getByRole("button", { name: "Create" }).click();
   const { bot } = (await (await added).json()) as { bot: { id: string } };
-  try {
-    await expect(preview).toBeHidden();
-    // The new bot's direct chat opens (D-112), where its greeting already is.
-    const chat = await directChat(page, String(bot.id));
-    await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
-    // Its template's greeting (bot-templates/weekly-meal-planner.json), after "Hi <the person's first name>,".
-    await expect(shell.chat(page)).toContainText("I'm Pantry. I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".");
-  } finally {
-    await deleteBot(page, String(bot.id));
-  }
+  cleanup.after(() => deleteBot(page, String(bot.id)));
+  await expect(preview).toBeHidden();
+  // The new bot's direct chat opens (D-112), where its greeting already is.
+  const chat = await directChat(page, String(bot.id));
+  await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
+  // Its template's greeting (bot-templates/weekly-meal-planner.json), after "Hi <the person's first name>,".
+  await expect(shell.chat(page)).toContainText("I'm Pantry. I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".");
 });

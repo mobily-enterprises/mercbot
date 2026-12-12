@@ -63,7 +63,7 @@ describe("a press and hold on a bar that goes", () => {
     const { setup } = bar;
     bar.unmount();
     vi.advanceTimersByTime(1000);
-    expect([letGo, setup.menu.open, vi.getTimerCount()]).toEqual([[], false, 0]);
+    expect([letGo, setup.appMenu.open, vi.getTimerCount()]).toEqual([[], false, 0]);
   });
 
   it("opens its menu after 500 ms while the bar is there", () => {
@@ -74,7 +74,7 @@ describe("a press and hold on a bar that goes", () => {
     const bar = bareMount(MercbotAppSwitcher, { apps: [app], active: "", live: ["pets"], homeBase: "/w/home", "onLet-go": (slug) => letGo.push(slug) });
     bar.setup.pressDown(app, { button: 0, pointerType: "touch", clientX: 10, clientY: 10, currentTarget: {} });
     vi.advanceTimersByTime(500);
-    expect([letGo, bar.setup.menu.open, bar.setup.menu.app.slug]).toEqual([["pets"], true, "pets"]);
+    expect([letGo, bar.setup.appMenu.open, bar.setup.appMenu.app.slug]).toEqual([["pets"], true, "pets"]);
     bar.unmount();
   });
 });

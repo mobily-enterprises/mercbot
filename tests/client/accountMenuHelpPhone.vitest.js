@@ -5,7 +5,7 @@ import { bareMount } from "./bareMount.js";
 
 // The account menu's Help and support on a phone: a submenu a phone can't hover to open, so it opens in the menu itself,
 // under its row, by a tap (or Enter), which leaves the menu open (MercbotInlineSubmenu.vue). On a computer it stays the
-// submenu that opens beside the row under the pointer. The window's width is the test's (Vuetify's display).
+// menu that opens beside the row under the pointer (MercbotMenu). The window's width is the test's (Vuetify's display).
 const display = vi.hoisted(() => ({ width: null }));
 vi.mock("vuetify", async () => {
   const { ref } = await import("vue");
@@ -20,7 +20,7 @@ vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () 
 
 const { default: MercbotAccountMenu } = await import("../../src/components/mercbot/MercbotAccountMenu.vue");
 const { default: MercbotInlineSubmenu } = await import("../../src/components/mercbot/MercbotInlineSubmenu.vue");
-const { VMenu } = await import("vuetify/components");
+const { default: MercbotMenu } = await import("../../src/components/mercbot/MercbotMenu.vue");
 
 /** What holds Help and support's items in the menu at `width`. */
 function helpHolderAt(width) {
@@ -41,11 +41,11 @@ const drawn = () => renderToString(createSSRApp({
 
 describe("the account menu's Help and support on a phone", () => {
   it("opens in the menu itself on a phone, and beside it on a computer", () => {
-    expect([helpHolderAt(390) === MercbotInlineSubmenu, helpHolderAt(1280) === VMenu]).toEqual([true, true]);
+    expect([helpHolderAt(390) === MercbotInlineSubmenu, helpHolderAt(1280) === MercbotMenu]).toEqual([true, true]);
   });
 
   it("shows its row alone, said to be closed, until it's tapped", async () => {
-    expect((await drawn()).replace(/<!--[^>]*-->/gu, "")).toBe("<button aria-expanded=\"false\" class=\"row\">Help and support</button>");
+    expect((await drawn()).replace(/<!--[^>]*-->/gu, "").replace(/ id="mb-inline-[^"]+"/u, "")).toBe("<button aria-expanded=\"false\" class=\"row\">Help and support</button>");
   });
 
   it("opens and closes its items with each tap of its row, and keeps the menu open", () => {
@@ -60,7 +60,7 @@ describe("the account menu's Help and support on a phone", () => {
     submenu.unmount();
   });
 
-  it("keeps the arrow keys among its items, and closes on the left arrow, back on its row", () => {
+  it("closes on the left arrow, back on its row, and leaves the other keys to the menu around it", () => {
     const submenu = bareMount(MercbotInlineSubmenu);
     const row = { focused: 0, focus() { this.focused += 1; } };
     submenu.setup.activatorProps.onClick({ currentTarget: row, stopPropagation() {} });
@@ -72,7 +72,7 @@ describe("the account menu's Help and support on a phone", () => {
     submenu.setup.onKeydown(tab);
     const stillOpen = submenu.setup.open;
     submenu.setup.onKeydown(left);
-    expect([down.stopped, tab.stopped, stillOpen, left.stopped, submenu.setup.open, row.focused]).toEqual([true, false, true, true, false, 1]);
+    expect([down.stopped, tab.stopped, stillOpen, left.stopped, submenu.setup.open, row.focused]).toEqual([false, false, true, true, false, 1]);
     submenu.unmount();
   });
 });

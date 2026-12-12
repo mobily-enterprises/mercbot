@@ -1,4 +1,4 @@
-import { HOME, answered, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
+import { HOME, answered, cleanupAfterEach, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
 
 // Add bots (D-109, which was New bot) as a person first meets it (D-112): from the + of the sidebar's Bots, it
 // opens on two ways to choose, and One bot's templates are calm: an area menu, no featured cards, no byline, and no
@@ -7,6 +7,7 @@ import { HOME, answered, deleteBot, expect, homeApi, openShell, shell, skipPause
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/new-bot.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const newBotDialog = (page: Page) => page.getByRole("dialog", { name: "Add bots" });
 const created = (page: Page) => answered(page, "POST", `/api${HOME}/bots`);
@@ -102,16 +103,13 @@ test("a new bot's direct chat opens once the bot exists, and it greets the perso
   await openShell(page);
   const name = `Pip ${Date.now().toString(36)}`;
   const { bot, chat } = await createBot(page, name);
-  try {
-    await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
-    await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
-    await expect(shell.chatChip(page, name)).toBeVisible();
-    // Its greeting, onboarding's first step, comes into its chat after its pause (intro-greet, 2.5 s).
-    await skipPause(page, 2500, () => expect(shell.chat(page).getByText(`I'm ${name}.`)).toBeVisible({ timeout: 1_000 }));
-    expect(earlyCalls).toEqual([]);
-  } finally {
-    await deleteBot(page, bot.id);
-  }
+  cleanup.after(() => deleteBot(page, bot.id));
+  await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
+  await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
+  await expect(shell.chatChip(page, name)).toBeVisible();
+  // Its greeting, onboarding's first step, comes into its chat after its pause (intro-greet, 2.5 s).
+  await skipPause(page, 2500, () => expect(shell.chat(page).getByText(`I'm ${name}.`)).toBeVisible({ timeout: 1_000 }));
+  expect(earlyCalls).toEqual([]);
 });
 
 // On a phone, the sidebar is a drawer: Add bots is reached through "Your chats", and the new bot's chat shows once
@@ -123,12 +121,9 @@ test("on a phone, Add bots is reached through Your chats, and the new bot's chat
   await page.getByRole("button", { name: "Your chats" }).click();
   const name = `Picky ${Date.now().toString(36)}`;
   const { bot, chat } = await createBot(page, name);
-  try {
-    await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
-    await expect(shell.chat(page, name).getByRole("textbox", { name: `Message ${name}`, exact: true })).toBeVisible();
-  } finally {
-    await deleteBot(page, bot.id);
-  }
+  cleanup.after(() => deleteBot(page, bot.id));
+  await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
+  await expect(shell.chat(page, name).getByRole("textbox", { name: `Message ${name}`, exact: true })).toBeVisible();
 });
 
 // Another bot of the home, made through the API, which this page doesn't make: the home hears of it ("bot",
@@ -162,28 +157,27 @@ test("a new bot joins the home's bots and its chat opens when news reads them ag
   const name = `Pip ${Date.now().toString(36)}`;
   let made: { id: string } | null = null;
   let other: { id: string } | null = null;
-  try {
-    await startNewBot(page, name);
-    await newBotDialog(page).getByRole("button", { name: "Create" }).click();
-    const reread = teamRead(page);
-    other = await anotherBot(page);
-    await reread;
-    const answer = created(page);
-    const opened = directOpened(page);
-    create.open();
-    made = (await (await answer).json()).bot;
-    const { chat } = await (await opened).json();
-    await expect(newBotDialog(page)).toBeHidden();
-    await expect(shell.chatRow(page, name)).toHaveCount(1);
-    await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
-    await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
-    await shell.chatChip(page, name).click();
-    await expect(shell.botCard(page, name), "the bots as read have the new bot").toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     create.open();
     if (made) await deleteBot(page, made.id);
     if (other) await deleteBot(page, other.id);
-  }
+  });
+  await startNewBot(page, name);
+  await newBotDialog(page).getByRole("button", { name: "Create" }).click();
+  const reread = teamRead(page);
+  other = await anotherBot(page);
+  await reread;
+  const answer = created(page);
+  const opened = directOpened(page);
+  create.open();
+  made = (await (await answer).json()).bot;
+  const { chat } = await (await opened).json();
+  await expect(newBotDialog(page)).toBeHidden();
+  await expect(shell.chatRow(page, name)).toHaveCount(1);
+  await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
+  await shell.chatChip(page, name).click();
+  await expect(shell.botCard(page, name), "the bots as read have the new bot").toBeVisible();
 });
 
 // The other order: a read of the bots that began before the new bot existed answers only after the bot has joined.
@@ -211,29 +205,28 @@ test("a new bot stays in the home's bots, its chat open, when a read of them beg
   const name = `Pip ${Date.now().toString(36)}`;
   let made: { id: string } | null = null;
   let other: { id: string } | null = null;
-  try {
-    await startNewBot(page, name);
-    await newBotDialog(page).getByRole("button", { name: "Create" }).click();
-    other = await anotherBot(page);
-    await teamReadStarted.opened;
-    const answer = created(page);
-    const opened = directOpened(page);
-    create.open();
-    made = (await (await answer).json()).bot;
-    const { chat } = await (await opened).json();
-    await expect(newBotDialog(page)).toBeHidden();
-    await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
-    teamAnswer.open();
-    // The held read's answer, as the page receives it.
-    await (await held.read?.response())?.finished();
-    await expect(shell.chatRow(page, name), "the new bot's chat stays listed and open").toHaveAttribute("aria-current", "page");
-    await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
-    await shell.chatChip(page, name).click();
-    await expect(shell.botCard(page, name), "the new bot stays in the home's bots").toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     create.open();
     teamAnswer.open();
     if (made) await deleteBot(page, made.id);
     if (other) await deleteBot(page, other.id);
-  }
+  });
+  await startNewBot(page, name);
+  await newBotDialog(page).getByRole("button", { name: "Create" }).click();
+  other = await anotherBot(page);
+  await teamReadStarted.opened;
+  const answer = created(page);
+  const opened = directOpened(page);
+  create.open();
+  made = (await (await answer).json()).bot;
+  const { chat } = await (await opened).json();
+  await expect(newBotDialog(page)).toBeHidden();
+  await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
+  teamAnswer.open();
+  // The held read's answer, as the page receives it.
+  await (await held.read?.response())?.finished();
+  await expect(shell.chatRow(page, name), "the new bot's chat stays listed and open").toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
+  await shell.chatChip(page, name).click();
+  await expect(shell.botCard(page, name), "the new bot stays in the home's bots").toBeVisible();
 });

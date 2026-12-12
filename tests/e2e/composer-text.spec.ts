@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
+import { cleanupAfterEach, composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test, type Page, keepShot } from "./harness";
 
 // The composer's text (D-114), on the Test Preview target, in a home of each test's own with a second person, Ben Rossi,
 // and the owner's bot Chef, and with scrollbars as a desktop draws them, taking room beside the text they scroll (the
@@ -13,6 +13,7 @@ import { composerFits, connectTestDb, expect, homeWithBen, openShell, seedChat, 
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/composer-text.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true, launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+const cleanup = cleanupAfterEach();
 
 /**
  * Runs `body` with the home's shell open on a room of a home of the test's own (homeWithBen), Workshop, with the owner,
@@ -21,15 +22,14 @@ test.use({ apiGuard: true, launchOptions: { ignoreDefaultArgs: ["--hide-scrollba
 async function inWorkshop(page: Page, body: () => Promise<void>) {
   const knex = connectTestDb();
   let home: Awaited<ReturnType<typeof homeWithBen>> | null = null;
-  try {
-    home = await homeWithBen(page, knex);
-    const room = await seedChat(knex, { homeId: home.homeId, title: `Workshop ${home.stamp}`, people: [home.owner, home.ben], bots: [home.chef] });
-    await openShell(page, `?chat=${room.id}`, home.path);
-    await body();
-  } finally {
+  cleanup.after(async () => {
     await home?.remove();
     await knex.destroy();
-  }
+  });
+  home = await homeWithBen(page, knex);
+  const room = await seedChat(knex, { homeId: home.homeId, title: `Workshop ${home.stamp}`, people: [home.owner, home.ben], bots: [home.chef] });
+  await openShell(page, `?chat=${room.id}`, home.path);
+  await body();
 }
 
 /**

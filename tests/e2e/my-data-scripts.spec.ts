@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, expect, homeApi, homeOpened, keepShot, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, homeApi, homeOpened, keepShot, test, type Page } from "./harness";
 
 // BotApp Center's Scripts at a phone's and a computer's width (the owner's phone test, 2026-12-07): each app with
 // scripts is one closed button, its name and how many scripts it has, in the apps' name order; opened (a click, or
@@ -10,6 +10,7 @@ import { HOME, connectTestDb, expect, homeApi, homeOpened, keepShot, test, type 
 // a run records it (scripts.js), and takes it away after.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/my-data-scripts.spec.ts
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 /** Leads' scripts, as the fixtures save them, by key: grade, lead_rules, promote, top. */
 const LEADS = [
@@ -78,26 +79,25 @@ for (const width of [390, 1280]) {
       const leads = await knex("apps").where({ workspace_id: home.id, name: "Leads" }).first("id");
       const promote = await knex("app_scripts").where({ workspace_id: home.id, app_id: leads.id, key: "promote", draft: false }).first("id");
       const [{ id }] = await knex("app_script_runs").insert({ workspace_id: home.id, script_id: promote.id, ok: false, error: "records.update: no such lead", via: {} }).returning("id");
-      try {
-        await page.goto(`${HOME}/apps?tab=scripts`);
-        await expect(appButtons(page)).toHaveText(["Calendar 4 scripts", "Leads 4 scripts · 1 failed"], { useInnerText: true });
-        const button = page.getByRole("button", { name: "Leads 4 scripts · 1 failed" });
-        await expect(button).toHaveAttribute("aria-expanded", "false");
-        const failed = button.getByText("· 1 failed", { exact: true });
-        const [colour, error] = await failed.evaluate((element) => {
-          const probe = document.createElement("span");
-          probe.style.color = "rgb(var(--v-theme-error))";
-          element.appendChild(probe);
-          const colours = [getComputedStyle(element).color, getComputedStyle(probe).color];
-          probe.remove();
-          return colours;
-        });
-        expect(colour).toBe(error);
-        await keepShot(page, testInfo.outputPath(`scripts-failed-${width}.png`), { animations: "disabled" });
-      } finally {
+      cleanup.after(async () => {
         await knex("app_script_runs").where({ id }).del();
         await knex.destroy();
-      }
+      });
+      await page.goto(`${HOME}/apps?tab=scripts`);
+      await expect(appButtons(page)).toHaveText(["Calendar 4 scripts", "Leads 4 scripts · 1 failed"], { useInnerText: true });
+      const button = page.getByRole("button", { name: "Leads 4 scripts · 1 failed" });
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+      const failed = button.getByText("· 1 failed", { exact: true });
+      const [colour, error] = await failed.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.color = "rgb(var(--v-theme-error))";
+        element.appendChild(probe);
+        const colours = [getComputedStyle(element).color, getComputedStyle(probe).color];
+        probe.remove();
+        return colours;
+      });
+      expect(colour).toBe(error);
+      await keepShot(page, testInfo.outputPath(`scripts-failed-${width}.png`), { animations: "disabled" });
     });
   });
 }

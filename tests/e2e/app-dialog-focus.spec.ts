@@ -1,7 +1,8 @@
-import { HOME, connectTestDb, deleteBot, expect, homeApi, test } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, homeApi, test } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 // A calendar adds as a list does, with its floating button (library.js), and an app's dialog gives focus back to what
 // opened it when it closes (AppDialog.vue), so someone on the keyboard keeps their place: Tab to Add a plan, Enter opens
@@ -9,25 +10,24 @@ test.use({ apiGuard: true });
 // and taken away after it, with the table and the bot its install brought (tests/support/homeAdditions.mjs).
 test("a calendar's Add a plan opens its form from the keyboard, and closing it gives focus back to the button", async ({ page }) => {
   const knex = connectTestDb();
+  cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
-  try {
-    // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
-    const { app, published } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
-    await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
-    const add = page.getByRole("button", { name: "Add a plan" });
-    await expect(add).toBeVisible();
-    await add.focus();
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog").filter({ hasText: "Add a plan" });
-    await expect(dialog.getByLabel("Title")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(add).toBeFocused();
-  } finally {
+  cleanup.after(async () => {
     for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
     await additions.remove(knex);
-    await knex.destroy();
-  }
+  });
+  // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
+  const { app, published } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
+  await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
+  const add = page.getByRole("button", { name: "Add a plan" });
+  await expect(add).toBeVisible();
+  await add.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog").filter({ hasText: "Add a plan" });
+  await expect(dialog.getByLabel("Title")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
 });
 
 // An add form open as the window crosses a phone's width and back (a tablet turned): the dialog fills the phone's screen
@@ -35,22 +35,21 @@ test("a calendar's Add a plan opens its form from the keyboard, and closing it g
 // screen on show, AppDialog.vue the form in it). To-dos is installed for the test and taken away after it.
 test("an open add form keeps what was typed as the window crosses a phone's width and back", async ({ page }) => {
   const knex = connectTestDb();
+  cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
-  try {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
-    const { app, published } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
-    await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
-    await page.getByRole("button", { name: "Add a to-do" }).click();
-    const dialog = page.getByRole("dialog").filter({ hasText: "Add a to-do" });
-    await dialog.getByLabel("Title").fill("Buy compost");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
-  } finally {
+  cleanup.after(async () => {
     for (const id of (await additions.made(knex)).bots) await deleteBot(page, id);
     await additions.remove(knex);
-    await knex.destroy();
-  }
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
+  const { app, published } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
+  await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
+  await page.getByRole("button", { name: "Add a to-do" }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "Add a to-do" });
+  await dialog.getByLabel("Title").fill("Buy compost");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(dialog.getByLabel("Title")).toHaveValue("Buy compost");
 });

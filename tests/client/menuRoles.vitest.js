@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // Every popup of actions or choices on Mercbot's screens is a menu to a screen reader and from the keyboard
-// (docs/ui-style.md, "Menus"): it is a MercbotMenu, whose list binds the slot's `menu` (role menu, named by its opener,
-// the keys) and whose rows are each a menuitem, or a menuitemradio or menuitemcheckbox saying whether it's checked. A
-// plain v-menu holding list rows is a list to a screen reader, and its keys stop at one v-list (twelve menus were, until
-// 12 Dec 2026). Read from every .vue file's template as written, so a screen added later is held to it too.
+// (docs/ui-style.md, "Menus"): it is a MercbotMenu, whose list binds its default slot's `menu` (role menu, named by its
+// opener, the keys) and whose rows are each a menuitem, or a menuitemradio or menuitemcheckbox saying whether it's
+// checked. A plain v-menu holding list rows is a list to a screen reader, and its keys stop at one v-list (twelve menus
+// were, until 12 Dec 2026). Read from every .vue file's template as written, so a screen added later is held to it too.
 const APP = fileURLToPath(new URL("../..", import.meta.url));
 const vueFiles = (dir) => readdirSync(path.join(APP, dir), { recursive: true })
   .filter((name) => name.endsWith(".vue") && !name.split(path.sep).includes("node_modules"))
@@ -68,7 +68,11 @@ function menuProblems(file) {
       if (rows.length && !file.endsWith("MercbotMenu.vue")) problems.push(`${file}:${menu.line} a plain v-menu of list rows: make it a MercbotMenu, its list binding the slot's menu`);
       continue;
     }
-    if (![...within(menu)].some((node) => /\sv-bind="menu"/u.test(node.attrs))) problems.push(`${file}:${menu.line} a MercbotMenu whose list doesn't bind the slot's menu: v-bind="menu" on its v-list`);
+    // The default slot's `menu`, by the name the slot gives it (`#default="{ menu }"`, or `{ menu: beside }` in a menu's).
+    const slot = menu.children.find((node) => node.tag === "template" && /(?:#default|v-slot(?::default)?)=/u.test(node.attrs));
+    const bound = /\{\s*menu\s*(?::\s*(\w+)\s*)?\}/u.exec(slot?.attrs ?? "");
+    const name = bound ? bound[1] ?? "menu" : null;
+    if (!name || ![...within(menu)].some((node) => new RegExp(`\\sv-bind="${name}"`, "u").test(node.attrs))) problems.push(`${file}:${menu.line} a MercbotMenu whose list doesn't bind the slot's menu: #default="{ menu }" and v-bind="menu" on its v-list`);
     for (const row of rows) {
       const role = /\srole="(menuitem|menuitemradio|menuitemcheckbox)"/u.exec(row.attrs)?.[1] ?? (/\s:role="/u.test(row.attrs) ? "bound" : null);
       if (!role) problems.push(`${file}:${row.line} a menu's row without a menu role: give it role="menuitem", or menuitemradio / menuitemcheckbox with aria-checked`);

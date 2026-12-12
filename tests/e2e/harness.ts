@@ -2,6 +2,7 @@ import { join } from "node:path";
 import knexLib from "knex";
 import type { Knex } from "knex";
 import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page, type Request as PageRequest, type Route, type TestInfo } from "@playwright/test";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { newHome as homeOfItsOwn, newPeople } from "../support/homes.mjs";
 import { settledScreen, stillAnimatingFindings } from "./readable";
 
@@ -389,6 +390,14 @@ export async function holdDraftReads(page: Page, path: string, which: (read: Rec
   };
 }
 
+/**
+ * A spec's cleanups, called once at its top: `cleanup.after(work)` releases what a test made (a bot, a home, a person, a
+ * chat, a connection) once the test ends, newest first, in an afterEach, which runs after a timed-out test too, where a
+ * finally in the test's body is skipped and what it made would stay behind for the next spec on the worker
+ * (tests/support/cleanupStack.mjs: one that fails doesn't stop the others, and fails the test).
+ */
+export const cleanupAfterEach = () => cleanupStack({ after: (work: () => unknown) => test.afterEach(work) });
+
 /** The fixtures' home: the first home of the copy's one person, at the address "you" (tests/support/fixtures.mjs). */
 export const HOME = "/w/you";
 
@@ -629,7 +638,7 @@ export async function sidebarEntry(page: Page, section: "People" | "Bots", name:
 export async function attachWithPlus(page: Page, files: Array<{ name: string; mimeType: string; buffer: Buffer }>) {
   const chooser = page.waitForEvent("filechooser");
   await shell.chat(page).getByRole("button", { name: "Add files and more" }).click();
-  await page.getByText("Attach files", { exact: true }).click();
+  await page.getByRole("menu", { name: "Add files and more" }).getByRole("menuitem", { name: "Attach files", exact: true }).click();
   await (await chooser).setFiles(files);
   for (const file of files) await expect(shell.chat(page).getByRole("button", { name: `Preview ${file.name}` })).not.toHaveAttribute("aria-disabled", "true");
 }
@@ -744,6 +753,23 @@ type HomeRows = Map<string, Map<string, Json>>;
 const FIRST_OPEN_DONE = ["starter_apps_at", "sample_calendar_at"];
 
 /**
+ * The home's first open's work (FIRST_OPEN_DONE), started by homeOpened and waited for, whichever read started it: its
+ * starter apps add fields to its tables (To-dos links Contacts, so the shared Contacts table's fields come too), so a
+ * spec reading a table of the fixtures' home reads it once they're in. Answers the home's id.
+ */
+export async function firstOpenDone(page: Page, knex: Knex, slug: string) {
+  const { id } = await knex("workspaces").where({ slug }).first("id");
+  const homeId = String(id);
+  await homeOpened(page, `/w/${slug}`);
+  // A read begun before homeOpened's (a page's, an earlier file's) may have taken the work: its marks are waited for.
+  await expect.poll(async () => {
+    const settings = await knex("app_settings").where({ workspace_id: homeId }).first(FIRST_OPEN_DONE);
+    return FIRST_OPEN_DONE.filter((mark) => !settings?.[mark]);
+  }, { message: `the home /w/${slug}: its first open's work isn't done: open it first (homeOpened, fix-hang.md)` }).toEqual([]);
+  return homeId;
+}
+
+/**
  * A home's rows kept once its first open's work is done, for a spec that changes the fixtures' home and must leave it as
  * it found it for the files after it on the same Test Preview. That work (To-dos, List items, Calendar with Planner:
  * seconds of installs, D-130, D-277) is started by the home's first read of its apps, homeOpened's, a page's, and
@@ -763,14 +789,7 @@ const FIRST_OPEN_DONE = ["starter_apps_at", "sample_calendar_at"];
  * `changes()` names each table whose rows differ from those kept.
  */
 export async function keepHome(page: Page, knex: Knex, slug: string) {
-  const { id } = await knex("workspaces").where({ slug }).first("id");
-  const homeId = String(id);
-  await homeOpened(page, `/w/${slug}`);
-  // A read begun before homeOpened's (a page's, an earlier file's) may have taken the work: its marks are waited for.
-  await expect.poll(async () => {
-    const settings = await knex("app_settings").where({ workspace_id: homeId }).first(FIRST_OPEN_DONE);
-    return FIRST_OPEN_DONE.filter((mark) => !settings?.[mark]);
-  }, { message: `the home /w/${slug}: its first open's work isn't done, and keepHome keeps a home only once it is: open it first (homeOpened, fix-hang.md)` }).toEqual([]);
+  const homeId = await firstOpenDone(page, knex, slug);
   const { rows: tables } = await knex.raw(`
     select c.relname as "table",
       coalesce((select array_agg(a.attname::text order by a.attnum) from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = c.oid and i.indisprimary), '{}') as "key",

@@ -75,10 +75,10 @@ test("a home's owner renames it in Settings → General, and the sidebar and the
   await page.keyboard.press("Escape");
   await expect(settings).toBeHidden();
   await shell.sidebar(page).getByRole("button", { name: `Home: ${renamed}. Switch home` }).click();
-  // The switcher's list of homes: this one by its new name, the home open.
-  const listed = page.getByRole("listitem").filter({ hasText: renamed });
+  // The switcher's menu of homes (docs/ui-style.md, "Menus"): this one by its new name, checked, the home open.
+  const listed = page.getByRole("menuitemradio").filter({ hasText: renamed });
   await expect(listed).toBeVisible();
-  await expect(listed).toHaveAttribute("aria-current", "page");
+  await expect(listed).toHaveAttribute("aria-checked", "true");
   await keepShot(page, testInfo.outputPath("home-switcher-renamed.png"));
 });
 

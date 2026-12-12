@@ -4,6 +4,7 @@ import AppTile from "../apps/AppTile.vue";
 import { frameKey, useAppFrames } from "../apps/useAppFrames.js";
 import { neighbourOf } from "../apps/useOpenApps.js";
 import MercbotTooltip from "./MercbotTooltip.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import { pressMoved } from "./appDrag.js";
 
 // The bar of open apps at the foot of the home's page (D-185, D-202), on a phone and a computer alike: the chats first,
@@ -58,11 +59,11 @@ const { sources, framed, keepFrame } = useAppFrames(layerProps, { on: "layer", e
 
 // Press and hold: the menu for that app, at its button; the tap that ends the hold doesn't also switch.
 const HOLD_MS = 500;
-const menu = ref({ open: false, app: null, target: null });
+const appMenu = ref({ open: false, app: null, target: null });
 let holding = null;
 let held = false;
 const letGo = () => clearTimeout(holding);
-const offer = (app, event) => { menu.value = { open: true, app, target: event.currentTarget }; };
+const offer = (app, event) => { appMenu.value = { open: true, app, target: event.currentTarget }; };
 
 // The keyboard's focus in the bar (D-202). Each button, by its app's slug ("" the chats'). Closing an app from the bar
 // (Delete, its menu, its ×) moves the focus to the next app, else the one before, else the chats. The focus that was in
@@ -88,8 +89,8 @@ watch(() => props.active, (now, before) => {
 watch(() => props.beside, (now, before) => {
   if (before && !now && focusLost()) focusButton(before);
 });
-watch(() => menu.value.open, (open) => {
-  const { app } = menu.value;
+watch(() => appMenu.value.open, (open) => {
+  const { app } = appMenu.value;
   if (!open && app && (focusLost() || document.activeElement.closest(".v-overlay__content"))) nextTick(() => buttons.get(app.slug)?.focus());
 });
 
@@ -253,19 +254,21 @@ function appLabel(app) {
     </MercbotTooltip>
     <!-- A context menu: it takes the focus as it opens, so the arrows and Enter work it from the keyboard. To a screen
          reader a menu named by its app, of menu items; its heading says the same for the eye. -->
-    <v-menu v-model="menu.open" :target="menu.target" location="top" context-menu content-class="mb-popover">
-      <v-list v-if="menu.app" density="compact" role="menu" :aria-label="menu.app.name">
-        <v-list-subheader aria-hidden="true">{{ menu.app.name }}</v-list-subheader>
-        <v-list-item
-          v-if="computer && menu.app.slug !== beside"
-          role="menuitem"
-          prepend-icon="$sideNavigation"
-          title="Keep beside the chats"
-          @click="emit('beside', menu.app.slug)"
-        />
-        <v-list-item role="menuitem" prepend-icon="$close" title="Close app" @click="close(menu.app.slug)" />
-      </v-list>
-    </v-menu>
+    <MercbotMenu v-model="appMenu.open" :target="appMenu.target" location="top" context-menu :label="appMenu.app?.name || ''">
+      <template #default="{ menu }">
+        <v-list v-if="appMenu.app" v-bind="menu" density="compact">
+          <v-list-subheader aria-hidden="true">{{ appMenu.app.name }}</v-list-subheader>
+          <v-list-item
+            v-if="computer && appMenu.app.slug !== beside"
+            role="menuitem"
+            prepend-icon="$sideNavigation"
+            title="Keep beside the chats"
+            @click="emit('beside', appMenu.app.slug)"
+          />
+          <v-list-item role="menuitem" prepend-icon="$close" title="Close app" @click="close(appMenu.app.slug)" />
+        </v-list>
+      </template>
+    </MercbotMenu>
   </nav>
 </template>
 

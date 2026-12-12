@@ -66,14 +66,19 @@ async function draw(props, { dark = false } = {}) {
 }
 
 describe("a page of a hundred messages", () => {
-  it("makes as many menus for a hundred messages as for two: React and More open one menu each, at the button pressed", async () => {
+  it("makes as many menus for a hundred messages as for two: React and More open one popup each, at the button pressed", async () => {
     const two = await draw({ messages: page(2) });
     const hundred = await draw({ messages: page(100) });
-    // The timeline's React and More menu, and its right-click menu.
-    expect([two.menus, hundred.menus]).toEqual([2, 2]);
+    // The timeline's React popup, its More menu and its right-click menu.
+    expect([two.menus, hundred.menus]).toEqual([3, 3]);
     expect(hundred.html.match(/aria-label="React"/gu)).toHaveLength(50);
     expect(hundred.html.match(/aria-label="More"/gu)).toHaveLength(100);
-    expect(hundred.html.match(/aria-haspopup="menu"/gu)).toHaveLength(150);
+    expect(hundred.html.match(/aria-haspopup="menu"/gu)).toHaveLength(100);
+  });
+
+  it("says React opens a picker of reactions, not a menu, as its popup is a row of buttons", async () => {
+    const { html } = await draw({ messages: page(2) });
+    expect(html.match(/<button[^>]*aria-label="React"[^>]*>/gu).map((button) => /aria-haspopup="([^"]*)"/u.exec(button)?.[1])).toEqual(["dialog"]);
   });
 
   it("reads each bot reply's Markdown once, however often the timeline is drawn again", async () => {

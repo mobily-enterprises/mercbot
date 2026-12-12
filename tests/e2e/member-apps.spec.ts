@@ -1,4 +1,4 @@
-import { connectTestDb, expect, openShell, othersHome, shell, test, type Page } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, openShell, othersHome, shell, test, type Page } from "./harness";
 import { startApps } from "../support/appsFeatures.mjs";
 import { bar } from "./appBar";
 
@@ -15,6 +15,7 @@ import { bar } from "./appBar";
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/member-apps.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const SCREENS = { home: "main", screens: { main: { content: [{ type: "text", value: "Hello from the app" }] } } };
 const WIDTHS = [{ name: "a phone", width: 390, height: 844 }, { name: "a computer", width: 1280, height: 800 }] as const;
@@ -70,27 +71,26 @@ for (const size of WIDTHS) {
   test(`on ${size.name}, a member sees the home's apps in the sidebar with no +, and opens one`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     const home = await kimsHome();
-    try {
-      await home.pins(["Trips"]);
-      await openShell(page, "", home.path);
-      await sidebarShown(page, size.width);
-      await appRowsAre(page, ["Trips", "Notes"]);
-      await expect(shell.section(page, "Apps").getByRole("button", { name: "Get BotApps" })).toHaveCount(0);
-
-      await shell.appRow(page, "Notes").click();
-      await expect(bar(page).getByTestId("switcher-notes")).toHaveAttribute("aria-current", "page");
-      await expect(page.frameLocator('[data-testid="switcher-frame-notes"]').getByText("Hello from the app")).toBeVisible();
-
-      // BotApp Center: the home's pins are its owners' and admins' to change, so a tile's menu has no Pin or Unpin.
-      await page.goto(`${home.path}/apps`);
-      await page.getByRole("button", { name: "App menu: Trips" }).click();
-      const menu = page.getByRole("menu", { name: "App menu: Trips", exact: true });
-      await expect(menu.getByRole("menuitem")).toHaveText(["Change picture"]);
-      await expect(menu.getByText(/Pin to sidebar|Unpin from sidebar/u)).toHaveCount(0);
-    } finally {
+    cleanup.after(async () => {
       if (page.url() !== "about:blank") await page.goto("about:blank");
       await home.remove();
-    }
+    });
+    await home.pins(["Trips"]);
+    await openShell(page, "", home.path);
+    await sidebarShown(page, size.width);
+    await appRowsAre(page, ["Trips", "Notes"]);
+    await expect(shell.section(page, "Apps").getByRole("button", { name: "Get BotApps" })).toHaveCount(0);
+
+    await shell.appRow(page, "Notes").click();
+    await expect(bar(page).getByTestId("switcher-notes")).toHaveAttribute("aria-current", "page");
+    await expect(page.frameLocator('[data-testid="switcher-frame-notes"]').getByText("Hello from the app")).toBeVisible();
+
+    // BotApp Center: the home's pins are its owners' and admins' to change, so a tile's menu has no Pin or Unpin.
+    await page.goto(`${home.path}/apps`);
+    await page.getByRole("button", { name: "App menu: Trips" }).click();
+    const menu = page.getByRole("menu", { name: "App menu: Trips", exact: true });
+    await expect(menu.getByRole("menuitem")).toHaveText(["Change picture"]);
+    await expect(menu.getByText(/Pin to sidebar|Unpin from sidebar/u)).toHaveCount(0);
   });
 
   // News of the owner's reaching an open page is the same at every width (the rows' order is checked at both above):
@@ -99,21 +99,20 @@ for (const size of WIDTHS) {
     test(`on ${size.name}, the owner's pin and new app reach a member's open page without a reload`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       const home = await kimsHome();
-      try {
-        await openShell(page, "", home.path);
-        await sidebarShown(page, size.width);
-        await appRowsAre(page, ["Notes", "Trips"]);
-        await page.evaluate(() => Object.assign(window, { stillThisPage: true }));
-
-        await home.pins(["Trips"]);
-        await appRowsAre(page, ["Trips", "Notes"]);
-        await home.publish("Budget");
-        await appRowsAre(page, ["Trips", "Budget", "Notes"]);
-        expect(await page.evaluate(() => (window as unknown as { stillThisPage?: boolean }).stillThisPage)).toBe(true);
-      } finally {
+      cleanup.after(async () => {
         if (page.url() !== "about:blank") await page.goto("about:blank");
         await home.remove();
-      }
+      });
+      await openShell(page, "", home.path);
+      await sidebarShown(page, size.width);
+      await appRowsAre(page, ["Notes", "Trips"]);
+      await page.evaluate(() => Object.assign(window, { stillThisPage: true }));
+
+      await home.pins(["Trips"]);
+      await appRowsAre(page, ["Trips", "Notes"]);
+      await home.publish("Budget");
+      await appRowsAre(page, ["Trips", "Budget", "Notes"]);
+      expect(await page.evaluate(() => (window as unknown as { stillThisPage?: boolean }).stillThisPage)).toBe(true);
     });
   }
 }

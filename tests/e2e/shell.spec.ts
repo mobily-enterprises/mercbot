@@ -1,5 +1,5 @@
 import type { Knex } from "knex";
-import { MADE_UP, botNamed, connectTestDb, directChat, expect, homeApi, homeWithBen, makeBot, makeChat, openShell, seedMessage, seedMessages, shell, sidebarEntry, test, type Page, type Route } from "./harness";
+import { MADE_UP, botNamed, cleanupAfterEach, connectTestDb, directChat, expect, homeApi, homeWithBen, makeBot, makeChat, openShell, seedMessage, seedMessages, shell, sidebarEntry, test, type Page, type Route } from "./harness";
 
 // The signed-in shell around a chat (D-112), on the Test Preview target: what it shows, the actions it offers and the
 // calls they make. The file works in a home of its own (homeWithBen), made by its first test and gone when its tests
@@ -12,6 +12,7 @@ const STAND_IN_TEXT = "This copy runs on a stand-in model, which only plays the 
 const STAND_IN_REPLY = new RegExp(`^${STAND_IN_TEXT.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}$`, "u");
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 // The file's own home, made once by the first test that needs it (ownHome), and the database connection that removes it.
 let own: Awaited<ReturnType<typeof homeWithBen>> | null = null;
@@ -268,28 +269,27 @@ test("a direct chat's details are its bot's card: its tabs read each, and it ren
   }
   await details.getByRole("tab", { name: "Details" }).click();
   calls.length = 0;
-  try {
-    await details.getByRole("button", { name: "Rename Otto", exact: true }).click();
-    const name = details.getByRole("textbox", { name: "Bot name" });
-    await name.fill("Otto Pinned");
-    await name.press("Enter");
-    await expect(details.getByRole("button", { name: "Rename Otto Pinned", exact: true })).toBeVisible();
-    await expect.soft(shell.chatRow(page, "Otto Pinned"), "the direct chat's row takes the bot's new name").toBeVisible();
-    await expect.soft(shell.chatChip(page, "Otto Pinned"), "and so does its header").toBeVisible();
-    await details.getByRole("button", { name: "Rename Otto Pinned", exact: true }).click();
-    await name.fill("Otto");
-    await name.press("Escape");
-    await expect(details.getByRole("button", { name: "Rename Otto Pinned", exact: true })).toBeVisible();
-    await details.getByRole("button", { name: "Rename Otto Pinned", exact: true }).click();
-    await name.fill("Otto");
-    await name.press("Enter");
-    await expect(details.getByRole("button", { name: "Rename Otto", exact: true })).toBeVisible();
-    await expect.soft(shell.chatRow(page, "Otto")).toBeVisible();
-    expect(calls.filter((call) => call.endsWith(" name"))).toEqual(["PATCH /bots/:id name", "PATCH /bots/:id name"]);
-  } finally {
+  cleanup.after(async () => {
     // Otto keeps its name for the tests after, whatever failed here.
     await (await homeApi(page, HOME_OF())).patch(`/bots/${otto.id}`, { name: "Otto" });
-  }
+  });
+  await details.getByRole("button", { name: "Rename Otto", exact: true }).click();
+  const name = details.getByRole("textbox", { name: "Bot name" });
+  await name.fill("Otto Pinned");
+  await name.press("Enter");
+  await expect(details.getByRole("button", { name: "Rename Otto Pinned", exact: true })).toBeVisible();
+  await expect.soft(shell.chatRow(page, "Otto Pinned"), "the direct chat's row takes the bot's new name").toBeVisible();
+  await expect.soft(shell.chatChip(page, "Otto Pinned"), "and so does its header").toBeVisible();
+  await details.getByRole("button", { name: "Rename Otto Pinned", exact: true }).click();
+  await name.fill("Otto");
+  await name.press("Escape");
+  await expect(details.getByRole("button", { name: "Rename Otto Pinned", exact: true })).toBeVisible();
+  await details.getByRole("button", { name: "Rename Otto Pinned", exact: true }).click();
+  await name.fill("Otto");
+  await name.press("Enter");
+  await expect(details.getByRole("button", { name: "Rename Otto", exact: true })).toBeVisible();
+  await expect.soft(shell.chatRow(page, "Otto")).toBeVisible();
+  expect(calls.filter((call) => call.endsWith(" name"))).toEqual(["PATCH /bots/:id name", "PATCH /bots/:id name"]);
 });
 
 test("the search palette lists chats then commands, and runs what is chosen", async ({ page }) => {
@@ -365,21 +365,20 @@ test("the status bar's colour follows a theme chosen in the shell", async ({ pag
   expect(await bar()).toEqual(["#f9f9ff", "#f9f9ff"]);
   const palette = page.getByRole("dialog", { name: "Search" });
   const options = palette.getByRole("listbox", { name: "Results" }).getByRole("option");
-  try {
-    for (const [theme, colour] of [["Dark", "#111318"], ["System", "#f9f9ff"]]) {
-      await page.keyboard.press("Control+k");
-      await page.keyboard.type("Theme");
-      await options.filter({ hasText: `Theme: ${theme}` }).click();
-      await expect(palette).toBeHidden();
-      await expect.poll(bar, `the bar after Theme: ${theme}`).toEqual([colour, colour]);
-    }
-  } finally {
+  cleanup.after(async () => {
     // The account's theme as the fixtures left it, whatever failed here (the shell's own call, botsApi.js).
     const { csrfToken } = await (await page.request.get("/api/session")).json();
     await page.request.patch("/api/settings/preferences", {
       headers: { "csrf-token": csrfToken, "content-type": "application/vnd.api+json", accept: "application/vnd.api+json" },
       data: JSON.stringify({ data: { type: "user-preferences", attributes: { theme: "system" } } })
     });
+  });
+  for (const [theme, colour] of [["Dark", "#111318"], ["System", "#f9f9ff"]]) {
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("Theme");
+    await options.filter({ hasText: `Theme: ${theme}` }).click();
+    await expect(palette).toBeHidden();
+    await expect.poll(bar, `the bar after Theme: ${theme}`).toEqual([colour, colour]);
   }
 });
 
@@ -490,43 +489,37 @@ async function twoNewChats(page: Page) {
 // one's news moved it there until the person picked one.
 test("with no chat in the address, the chat it opened on stays open when another chat's news puts that one first", async ({ page }) => {
   const made = await twoNewChats(page);
-  try {
-    await openShell(page, "", HOME_OF());
-    // The rooms' rows, the newest first (the section's own title and + are buttons too, outside its list).
-    const rows = shell.section(page, "Rooms").getByRole("listitem").getByRole("button");
-    await expect(rows.first()).toHaveAttribute("aria-label", made.newer.name);
-    await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
-    await made.news();
-    await expect(rows.first(), "the older chat's news puts it first").toHaveAttribute("aria-label", made.older.name);
-    await expect(shell.chatRow(page, made.newer.name), "the chat stays where it opened").toHaveAttribute("aria-current", "page");
-    await expect(shell.chat(page)).toHaveAttribute("aria-label", made.newer.name);
-    expect(new URL(page.url()).searchParams.has("chat")).toBe(false);
-  } finally {
-    await made.remove();
-  }
+  cleanup.after(() => made.remove());
+  await openShell(page, "", HOME_OF());
+  // The rooms' rows, the newest first (the section's own title and + are buttons too, outside its list).
+  const rows = shell.section(page, "Rooms").getByRole("listitem").getByRole("button");
+  await expect(rows.first()).toHaveAttribute("aria-label", made.newer.name);
+  await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
+  await made.news();
+  await expect(rows.first(), "the older chat's news puts it first").toHaveAttribute("aria-label", made.older.name);
+  await expect(shell.chatRow(page, made.newer.name), "the chat stays where it opened").toHaveAttribute("aria-current", "page");
+  await expect(shell.chat(page)).toHaveAttribute("aria-label", made.newer.name);
+  expect(new URL(page.url()).searchParams.has("chat")).toBe(false);
 });
 
 // 2026-11-11 review: picking the one already shown added a history entry, so Back could land on an address with
 // nothing named, which showed whichever was first by then.
 test("picking the chat already shown names it in place, adding no history entry, so Back returns to it", async ({ page }) => {
   const made = await twoNewChats(page);
-  try {
-    await openShell(page, "", HOME_OF());
-    await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
-    const entries = await page.evaluate(() => history.length);
-    await shell.chatRow(page, made.newer.name).click();
-    await expect(page).toHaveURL(shell.chatInAddress(made.newer.id));
-    const named = await page.evaluate(() => history.length);
-    expect.soft(named, "no new history entry").toBe(entries);
-    await shell.chatRow(page, made.older.name).click();
-    await expect(page).toHaveURL(shell.chatInAddress(made.older.id));
-    expect(await page.evaluate(() => history.length)).toBe(named + 1);
-    await page.goBack();
-    await expect(page).toHaveURL(shell.chatInAddress(made.newer.id));
-    await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
-  } finally {
-    await made.remove();
-  }
+  cleanup.after(() => made.remove());
+  await openShell(page, "", HOME_OF());
+  await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
+  const entries = await page.evaluate(() => history.length);
+  await shell.chatRow(page, made.newer.name).click();
+  await expect(page).toHaveURL(shell.chatInAddress(made.newer.id));
+  const named = await page.evaluate(() => history.length);
+  expect.soft(named, "no new history entry").toBe(entries);
+  await shell.chatRow(page, made.older.name).click();
+  await expect(page).toHaveURL(shell.chatInAddress(made.older.id));
+  expect(await page.evaluate(() => history.length)).toBe(named + 1);
+  await page.goBack();
+  await expect(page).toHaveURL(shell.chatInAddress(made.newer.id));
+  await expect(shell.chatRow(page, made.newer.name)).toHaveAttribute("aria-current", "page");
 });
 
 // A long chat opens on its newest 100 messages; scrolling up brings the older ones above, a page at a time, in order
@@ -535,27 +528,26 @@ test("a long chat opens on its newest messages, and scrolling up brings the olde
   const otto = await botNamed(page, "Otto", HOME_OF());
   const made = await makeChat(page, { title: `Long chat ${Date.now().toString(36)}`, bots: [String(otto.id)] }, HOME_OF());
   const knex = connectTestDb();
-  try {
-    const written = await seedLines(knex, { chatId: String(made.id), userId: String(made.madeBy), botId: String(otto.id), count: 230, text: (line) => `Line ${line}` });
-    const ours = new Set(written);
-    const shown = async () => (await shell.chat(page).locator("[data-message-id]").evaluateAll((items) => items.map((item) => item.getAttribute("data-message-id")))).filter((id) => ours.has(String(id)));
-
-    await openShell(page, "", HOME_OF());
-    await shell.chatRow(page, made.title).click();
-    await expect(shell.chat(page).getByText("Line 230", { exact: true })).toBeVisible();
-    expect(await shown()).toEqual(written.slice(-100));
-
-    // Scrolled up with the wheel over the messages, as a person scrolls, until every older page is in.
-    await shell.chat(page).getByText("Line 230", { exact: true }).hover();
-    await expect.poll(async () => {
-      await page.mouse.wheel(0, -100_000);
-      return (await shown()).length;
-    }).toBe(written.length);
-    expect(await shown(), "every message once, in order, across the page boundaries").toEqual(written);
-  } finally {
+  cleanup.after(async () => {
     await knex.destroy();
     await deleteChat(page, String(made.id));
-  }
+  });
+  const written = await seedLines(knex, { chatId: String(made.id), userId: String(made.madeBy), botId: String(otto.id), count: 230, text: (line) => `Line ${line}` });
+  const ours = new Set(written);
+  const shown = async () => (await shell.chat(page).locator("[data-message-id]").evaluateAll((items) => items.map((item) => item.getAttribute("data-message-id")))).filter((id) => ours.has(String(id)));
+
+  await openShell(page, "", HOME_OF());
+  await shell.chatRow(page, made.title).click();
+  await expect(shell.chat(page).getByText("Line 230", { exact: true })).toBeVisible();
+  expect(await shown()).toEqual(written.slice(-100));
+
+  // Scrolled up with the wheel over the messages, as a person scrolls, until every older page is in.
+  await shell.chat(page).getByText("Line 230", { exact: true }).hover();
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, -100_000);
+    return (await shown()).length;
+  }).toBe(written.length);
+  expect(await shown(), "every message once, in order, across the page boundaries").toEqual(written);
 });
 
 // Find in chat on a long chat: the server counts the matches in the pages not loaded yet, so opening find
@@ -567,41 +559,40 @@ test("find in chat counts the whole chat and brings older pages down only to the
   const word = `zq${Date.now().toString(36)}`;
   const holding = new Set([5, 120, 200]);
   const knex = connectTestDb();
-  try {
-    await seedLines(knex, { chatId: String(made.id), userId: String(made.madeBy), botId: String(otto.id), count: 230, text: (line) => (holding.has(line) ? `Line ${line} ${word}` : `Line ${line}`) });
-    const olderPages: string[] = [];
-    page.on("request", (request) => {
-      if (/\/messages\?(.*&)?before=/u.test(request.url())) olderPages.push(request.url());
-    });
-
-    await openShell(page, "", HOME_OF());
-    await shell.chatRow(page, made.title).click();
-    await expect(shell.chat(page).getByText("Line 230", { exact: true })).toBeVisible();
-    await page.keyboard.press("Control+f");
-    const find = shell.chat(page).getByRole("search");
-    const field = find.getByRole("searchbox", { name: "Find in chat" });
-    // Where it is among the matches, as "2/3".
-    const counter = find.getByText(/^\d+\/\d+$/u);
-    await field.fill(word);
-    await expect(counter, "typing jumps to the last match, counting the whole chat").toHaveText("3/3");
-    expect(olderPages, "finding reads no older page").toEqual([]);
-
-    await field.press("Shift+Enter");
-    await expect(counter).toHaveText("2/3");
-    await expect(shell.chat(page).getByText(`Line 120 ${word}`)).toBeInViewport();
-    await field.press("Enter");
-    await expect(counter).toHaveText("3/3");
-    await expect(shell.chat(page).getByText(`Line 200 ${word}`)).toBeInViewport();
-    await field.press("Enter");
-    await expect(counter, "next wraps round to the first match").toHaveText("1/3");
-    await expect(shell.chat(page).getByText(`Line 5 ${word}`)).toBeInViewport();
-    await field.press("Shift+Enter");
-    await expect(counter, "and previous wraps round to the last").toHaveText("3/3");
-    await expect(shell.chat(page).getByText(`Line 200 ${word}`)).toBeInViewport();
-  } finally {
+  cleanup.after(async () => {
     await knex.destroy();
     await deleteChat(page, String(made.id));
-  }
+  });
+  await seedLines(knex, { chatId: String(made.id), userId: String(made.madeBy), botId: String(otto.id), count: 230, text: (line) => (holding.has(line) ? `Line ${line} ${word}` : `Line ${line}`) });
+  const olderPages: string[] = [];
+  page.on("request", (request) => {
+    if (/\/messages\?(.*&)?before=/u.test(request.url())) olderPages.push(request.url());
+  });
+
+  await openShell(page, "", HOME_OF());
+  await shell.chatRow(page, made.title).click();
+  await expect(shell.chat(page).getByText("Line 230", { exact: true })).toBeVisible();
+  await page.keyboard.press("Control+f");
+  const find = shell.chat(page).getByRole("search");
+  const field = find.getByRole("searchbox", { name: "Find in chat" });
+  // Where it is among the matches, as "2/3".
+  const counter = find.getByText(/^\d+\/\d+$/u);
+  await field.fill(word);
+  await expect(counter, "typing jumps to the last match, counting the whole chat").toHaveText("3/3");
+  expect(olderPages, "finding reads no older page").toEqual([]);
+
+  await field.press("Shift+Enter");
+  await expect(counter).toHaveText("2/3");
+  await expect(shell.chat(page).getByText(`Line 120 ${word}`)).toBeInViewport();
+  await field.press("Enter");
+  await expect(counter).toHaveText("3/3");
+  await expect(shell.chat(page).getByText(`Line 200 ${word}`)).toBeInViewport();
+  await field.press("Enter");
+  await expect(counter, "next wraps round to the first match").toHaveText("1/3");
+  await expect(shell.chat(page).getByText(`Line 5 ${word}`)).toBeInViewport();
+  await field.press("Shift+Enter");
+  await expect(counter, "and previous wraps round to the last").toHaveText("3/3");
+  await expect(shell.chat(page).getByText(`Line 200 ${word}`)).toBeInViewport();
 });
 
 // Signing in from a bot's connect card: its button opens the explainer, which ends in the same Add account step as
@@ -625,58 +616,57 @@ test("signing in from a connect card marks it for the bot to carry on, and a con
   const made = await makeChat(page, { title: `Connect card ${Date.now().toString(36)}`, bots: [String(otto.id)] }, HOME_OF());
   const knex = connectTestDb();
   let added = "";
-  try {
-    const homeId = await homeOf(knex, String(made.id));
-    const homeName = String((await knex("workspaces").where({ id: homeId }).first()).name);
-    // A reply's card is for the person whose message started the work (botReplies.js), who alone answers it.
-    const madeBy = String((await knex("conversations").where({ id: made.id }).first()).made_by);
-    const person = { id: madeBy, name: String((await knex("users").where({ id: madeBy }).first()).display_name) };
-    const card = (status: string, task: string) => seedMessage(knex, {
-      homeId,
-      chatId: String(made.id),
-      kind: "connect",
-      botId: String(otto.id),
-      body: {
-        app: "Google Drive",
-        plugin: { id: "google-drive", logo: "googledrive", color: "#4285F4", icon: "folder" },
-        subtitle: "Let your bot use Google Drive for you",
-        footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
-        button: "Authorize",
-        status,
-        task,
-        for: person
-      }
-    });
-    await card("connected", "save the notes");
-    const waiting = await card("waiting", "save the list");
-
-    await openShell(page, "", HOME_OF());
-    await shell.chatRow(page, made.title).click();
-    // Each card a region named for the app it connects.
-    const cards = shell.chat(page).getByRole("region", { name: "Connect Google Drive", exact: true });
-    await expect(cards).toHaveCount(2);
-    await expect(cards.nth(0).getByText("Connected")).toBeVisible();
-    await expect(cards.nth(0).getByRole("button")).toHaveCount(0);
-    await cards.nth(1).getByRole("button", { name: "Authorize" }).click();
-    const step = page.getByRole("dialog", { name: "Connect Google Drive to Mercbot" });
-    await expect(step).toContainText("A Google window opens so you can pick the account.");
-    await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
-    await expect(step.getByRole("radio")).toHaveCount(0);
-    await expect(step.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
-    await step.getByRole("textbox", { name: "Label for the new account (optional)" }).fill("Card");
-    await step.getByRole("button", { name: "Sign in with Google" }).click();
-    await expect.poll(async () => (await knex("messages").where({ id: waiting }).first()).body.status).toBe("connecting");
-    // The account made, the home's, labelled as asked; its sign-in opens in a window of its own, at Connect's page for
-    // it in this home (pluginsApi.js openSignIn).
-    const account = await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "google-drive", name: "Card" }).first();
-    added = String(account.id);
-    const opened = await page.evaluate(() => (window as unknown as { openedSignIns: string[] }).openedSignIns);
-    expect(opened).toEqual([`/account/connect?${new URLSearchParams({ plugin: "google-drive", home: own!.slug, account: added })}`]);
-  } finally {
+  cleanup.after(async () => {
     if (added) await knex("plugin_accounts").where({ id: added }).del();
     await knex.destroy();
     await page.goto("about:blank");
     await api.del(`/chats/${made.id}`);
     if (!wasInstalled) await api.answer("DELETE", "/plugins/google-drive");
-  }
+  });
+  const homeId = await homeOf(knex, String(made.id));
+  const homeName = String((await knex("workspaces").where({ id: homeId }).first()).name);
+  // A reply's card is for the person whose message started the work (botReplies.js), who alone answers it.
+  const madeBy = String((await knex("conversations").where({ id: made.id }).first()).made_by);
+  const person = { id: madeBy, name: String((await knex("users").where({ id: madeBy }).first()).display_name) };
+  const card = (status: string, task: string) => seedMessage(knex, {
+    homeId,
+    chatId: String(made.id),
+    kind: "connect",
+    botId: String(otto.id),
+    body: {
+      app: "Google Drive",
+      plugin: { id: "google-drive", logo: "googledrive", color: "#4285F4", icon: "folder" },
+      subtitle: "Let your bot use Google Drive for you",
+      footnote: "Your bot asks before anything it can't undo, as Settings → Permissions says. You can remove the account in Connect apps at any time.",
+      button: "Authorize",
+      status,
+      task,
+      for: person
+    }
+  });
+  await card("connected", "save the notes");
+  const waiting = await card("waiting", "save the list");
+
+  await openShell(page, "", HOME_OF());
+  await shell.chatRow(page, made.title).click();
+  // Each card a region named for the app it connects.
+  const cards = shell.chat(page).getByRole("region", { name: "Connect Google Drive", exact: true });
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0).getByText("Connected")).toBeVisible();
+  await expect(cards.nth(0).getByRole("button")).toHaveCount(0);
+  await cards.nth(1).getByRole("button", { name: "Authorize" }).click();
+  const step = page.getByRole("dialog", { name: "Connect Google Drive to Mercbot" });
+  await expect(step).toContainText("A Google window opens so you can pick the account.");
+  await expect(step).toContainText(`Everyone in ${homeName}, and their bots, can use the account you connect.`);
+  await expect(step.getByRole("radio")).toHaveCount(0);
+  await expect(step.getByRole("button", { name: "Sign in with Google" })).toBeEnabled();
+  await step.getByRole("textbox", { name: "Label for the new account (optional)" }).fill("Card");
+  await step.getByRole("button", { name: "Sign in with Google" }).click();
+  await expect.poll(async () => (await knex("messages").where({ id: waiting }).first()).body.status).toBe("connecting");
+  // The account made, the home's, labelled as asked; its sign-in opens in a window of its own, at Connect's page for
+  // it in this home (pluginsApi.js openSignIn).
+  const account = await knex("plugin_accounts").where({ workspace_id: homeId, plugin_id: "google-drive", name: "Card" }).first();
+  added = String(account.id);
+  const opened = await page.evaluate(() => (window as unknown as { openedSignIns: string[] }).openedSignIns);
+  expect(opened).toEqual([`/account/connect?${new URLSearchParams({ plugin: "google-drive", home: own!.slug, account: added })}`]);
 });

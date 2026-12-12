@@ -1,4 +1,4 @@
-import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
+import { cleanupAfterEach, connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
 import { KEPT, bar, beside, drag, kept } from "./appBar";
 
 // Apps kept open (D-185, D-202), and a chat's computer minimised (D-197), on the Test Preview target: its fixtures give the
@@ -17,6 +17,7 @@ import { KEPT, bar, beside, drag, kept } from "./appBar";
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps-kept-open.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const onShow = (page: Page) => page.frameLocator('[data-testid="switcher-frame-contacts"]');
 
@@ -83,15 +84,7 @@ test("on a computer, an open app's Ask Builder opens the Builder's chat in the c
   const knex = connectTestDb();
   const appChats = () => knex("conversations").whereIn("app_id", knex("apps").select("id").where({ slug: "contacts" })).pluck("id");
   const had = (await appChats()).map(String);
-  try {
-    await contactsOpen(page);
-    await onShow(page).getByRole("button", { name: "Ask Builder" }).click();
-    await expect(page).toHaveURL(/[?&]chat=\d+/u);
-    // Asked from its list, whose navigation label is People (tests/support/fixtures.mjs).
-    await expect(shell.composer(page)).toHaveValue('About the app "Contacts", its People screen: ');
-    await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
-    await expect(bar(page).getByTestId("switcher-contacts")).toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     const made = (await appChats()).map(String).filter((id) => !had.includes(id));
     if (made.length) {
       // Away from the chat first, so the page reads nothing of it while it goes.
@@ -99,7 +92,14 @@ test("on a computer, an open app's Ask Builder opens the Builder's chat in the c
       await knex("conversations").whereIn("id", made).del();
     }
     await knex.destroy();
-  }
+  });
+  await contactsOpen(page);
+  await onShow(page).getByRole("button", { name: "Ask Builder" }).click();
+  await expect(page).toHaveURL(/[?&]chat=\d+/u);
+  // Asked from its list, whose navigation label is People (tests/support/fixtures.mjs).
+  await expect(shell.composer(page)).toHaveValue('About the app "Contacts", its People screen: ');
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-contacts")).toBeVisible();
 });
 
 test("on a computer, BotApp Center's tile opens the app the same way, and it's dragged beside the chats and back", async ({ page }) => {
@@ -174,57 +174,7 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
 test("a computer minimised is a small card while the person chats, and opening another chat's puts it away", async ({ page }) => {
   const knex = connectTestDb();
   const chatIds: string[] = [];
-  try {
-    const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
-    const homeId = String(home.id);
-    const me = String(home.owner_user_id);
-    const botId = async (name: string) => String((await knex("bots").where({ workspace_id: homeId, name }).first()).id);
-    const stamp = Date.now().toString(36);
-    const [errands, garden] = [`Errands ${stamp}`, `Garden ${stamp}`];
-    chatIds.push((await seedChat(knex, { homeId, title: errands, people: [me], bots: [await botId("Otto")], madeBy: me })).id);
-    chatIds.push((await seedChat(knex, { homeId, title: garden, people: [me], bots: [await botId("Vera")], madeBy: me })).id);
-    /** A chat's details at its Computer tab, and Watch there. */
-    const watch = async (title: string) => {
-      await shell.chatChip(page, title).click();
-      const details = shell.details(page, "Chat details");
-      await details.getByRole("tab", { name: "Computer", exact: true }).click();
-      await details.getByRole("region", { name: "This chat's computer" }).getByRole("button", { name: "Watch", exact: true }).click();
-    };
-    const live = () => page.getByRole("dialog", { name: "This chat's computer" });
-
-    await openShell(page, `?chat=${chatIds[0]}`);
-    await watch(errands);
-    await expect(live().getByText(/^Run by Otto · /u)).toBeVisible();
-    await live().getByRole("button", { name: "Minimise the live view" }).click();
-    // The small card, a region named as the chat details' Computer tab is, but with its Restore.
-    const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.getByRole("button", { name: "Restore the live view" }) });
-    // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
-    await expect(card.getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
-    await expect(live()).toHaveCount(0);
-    // The chats take keys and clicks again, and Escape is theirs.
-    const box = shell.chat(page).getByRole("textbox").first();
-    await box.click();
-    await page.keyboard.type("Still here");
-    await expect(box).toHaveValue("Still here");
-    await box.fill("");
-    await page.keyboard.press("Escape");
-    await expect(card).toBeVisible();
-
-    await card.getByRole("button", { name: "Restore the live view" }).click();
-    await expect(live()).toBeVisible();
-    await live().getByRole("button", { name: "Minimise the live view" }).click();
-
-    // Another chat's computer opens in its place: one at a time.
-    await shell.chatRow(page, garden).click();
-    await watch(garden);
-    await expect(live()).toBeVisible();
-    await expect(live().getByText(/^Run by Vera · /u)).toBeVisible();
-    await expect(live()).toHaveCount(1);
-    await expect(card).toHaveCount(0);
-    await live().getByRole("button", { name: "Close the live view" }).click();
-    await expect(live()).toHaveCount(0);
-    await expect(card).toHaveCount(0);
-  } finally {
+  cleanup.after(async () => {
     if (page.url() !== "about:blank") await page.goto("about:blank");
     // Through the server first, so the computers it woke go to sleep with the chats; the rows go either way.
     for (const chatId of chatIds) {
@@ -232,7 +182,56 @@ test("a computer minimised is a small card while the person chats, and opening a
       await knex("conversations").where({ id: chatId }).del();
     }
     await knex.destroy();
-  }
+  });
+  const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
+  const homeId = String(home.id);
+  const me = String(home.owner_user_id);
+  const botId = async (name: string) => String((await knex("bots").where({ workspace_id: homeId, name }).first()).id);
+  const stamp = Date.now().toString(36);
+  const [errands, garden] = [`Errands ${stamp}`, `Garden ${stamp}`];
+  chatIds.push((await seedChat(knex, { homeId, title: errands, people: [me], bots: [await botId("Otto")], madeBy: me })).id);
+  chatIds.push((await seedChat(knex, { homeId, title: garden, people: [me], bots: [await botId("Vera")], madeBy: me })).id);
+  /** A chat's details at its Computer tab, and Watch there. */
+  const watch = async (title: string) => {
+    await shell.chatChip(page, title).click();
+    const details = shell.details(page, "Chat details");
+    await details.getByRole("tab", { name: "Computer", exact: true }).click();
+    await details.getByRole("region", { name: "This chat's computer" }).getByRole("button", { name: "Watch", exact: true }).click();
+  };
+  const live = () => page.getByRole("dialog", { name: "This chat's computer" });
+
+  await openShell(page, `?chat=${chatIds[0]}`);
+  await watch(errands);
+  await expect(live().getByText(/^Run by Otto · /u)).toBeVisible();
+  await live().getByRole("button", { name: "Minimise the live view" }).click();
+  // The small card, a region named as the chat details' Computer tab is, but with its Restore.
+  const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.getByRole("button", { name: "Restore the live view" }) });
+  // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
+  await expect(card.getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
+  await expect(live()).toHaveCount(0);
+  // The chats take keys and clicks again, and Escape is theirs.
+  const box = shell.chat(page).getByRole("textbox").first();
+  await box.click();
+  await page.keyboard.type("Still here");
+  await expect(box).toHaveValue("Still here");
+  await box.fill("");
+  await page.keyboard.press("Escape");
+  await expect(card).toBeVisible();
+
+  await card.getByRole("button", { name: "Restore the live view" }).click();
+  await expect(live()).toBeVisible();
+  await live().getByRole("button", { name: "Minimise the live view" }).click();
+
+  // Another chat's computer opens in its place: one at a time.
+  await shell.chatRow(page, garden).click();
+  await watch(garden);
+  await expect(live()).toBeVisible();
+  await expect(live().getByText(/^Run by Vera · /u)).toBeVisible();
+  await expect(live()).toHaveCount(1);
+  await expect(card).toHaveCount(0);
+  await live().getByRole("button", { name: "Close the live view" }).click();
+  await expect(live()).toHaveCount(0);
+  await expect(card).toHaveCount(0);
 });
 
 test("in BotApp Center, a tile's App menu opens the menu and doesn't open the app", async ({ page }) => {
@@ -258,35 +257,34 @@ test("an app open in the bar and removed in BotApp Center is gone from the bar w
   // The removed app's frame, loaded with the home before the bar drops it, may ask for it once.
   expectRefusal(`404 GET /api${HOME}/apps/second-report`);
   let removed = false;
-  try {
-    await noAppsOpen(page, { apps: true });
-    await page.getByTestId("app-tile-second-report").click();
-    await expect(bar(page).getByTestId("switcher-second-report")).toHaveAttribute("aria-current", "page");
-
-    await page.goto(`${HOME}/apps`);
-    await page.getByRole("button", { name: "App menu: Second report" }).click();
-    await menu(page, "App menu: Second report").getByRole("menuitem", { name: "Remove app" }).click();
-    const question = shell.question(page, "Remove Second report?");
-    await expect(question).toBeVisible();
-    await question.getByRole("button", { name: "Remove app", exact: true }).click();
-    await expect(said(page, "Second report is removed")).toHaveText("Second report is removed. Bring it back any time from Removed.");
-    removed = true;
-
-    await openShell(page);
-    await expect.poll(() => kept(page)).toEqual({ apps: [], active: "", beside: "" });
-    await expect(bar(page)).toHaveCount(0);
-
-    // As it was: back from BotApp Center's Removed.
-    await page.goto(`${HOME}/apps`);
-    const removedChip = page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Removed" });
-    await removedChip.click();
-    await expect(removedChip).toHaveAttribute("aria-pressed", "true");
-    await page.locator('[data-removed="second-report"]').getByRole("button", { name: "Bring back" }).click();
-    await expect(said(page, "Second report is back")).toHaveText("Second report is back.");
-    removed = false;
-  } finally {
+  cleanup.after(async () => {
     if (removed) await (await homeApi(page)).answer("POST", "/apps/retired/second-report/bring-back").catch(() => null);
-  }
+  });
+  await noAppsOpen(page, { apps: true });
+  await page.getByTestId("app-tile-second-report").click();
+  await expect(bar(page).getByTestId("switcher-second-report")).toHaveAttribute("aria-current", "page");
+
+  await page.goto(`${HOME}/apps`);
+  await page.getByRole("button", { name: "App menu: Second report" }).click();
+  await menu(page, "App menu: Second report").getByRole("menuitem", { name: "Remove app" }).click();
+  const question = shell.question(page, "Remove Second report?");
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Remove app", exact: true }).click();
+  await expect(said(page, "Second report is removed")).toHaveText("Second report is removed. Bring it back any time from Removed.");
+  removed = true;
+
+  await openShell(page);
+  await expect.poll(() => kept(page)).toEqual({ apps: [], active: "", beside: "" });
+  await expect(bar(page)).toHaveCount(0);
+
+  // As it was: back from BotApp Center's Removed.
+  await page.goto(`${HOME}/apps`);
+  const removedChip = page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Removed" });
+  await removedChip.click();
+  await expect(removedChip).toHaveAttribute("aria-pressed", "true");
+  await page.locator('[data-removed="second-report"]').getByRole("button", { name: "Bring back" }).click();
+  await expect(said(page, "Second report is back")).toHaveText("Second report is back.");
+  removed = false;
 });
 
 /**
@@ -299,25 +297,24 @@ async function withOrdersChat(page: Page, run: (said: string) => Promise<void>) 
   let chatId = "";
   let made = false;
   let message = "";
-  try {
-    await openShell(page);
-    const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
-    const [homeId, me] = [String(home.id), String(home.owner_user_id)];
-    const api = await homeApi(page);
-    const orders = (await api.get("/apps")).apps.find((app: { slug: string }) => app.slug === "orders");
-    const had = await knex("conversations").where({ bot_app_id: String(orders.id), made_by: me }).first("id");
-    await expect.poll(async () => (await api.answer("POST", "/apps/orders/bot-chat")).status(), { message: "the home's main bot takes the Orders app's chat" }).toBe(200);
-    chatId = String((await api.post("/apps/orders/bot-chat")).chat.id);
-    made = !had;
-    const said = `Order more paper ${Date.now().toString(36)}`;
-    message = await seedMessage(knex, { homeId, chatId, userId: me, body: { text: said } });
-    await run(said);
-  } finally {
+  cleanup.after(async () => {
     if (page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
     if (message) await knex("messages").where({ id: message }).del();
     if (made) await knex("conversations").where({ id: chatId }).del();
     await knex.destroy();
-  }
+  });
+  await openShell(page);
+  const home = await knex("workspaces").where({ slug: HOME.split("/").pop() }).first();
+  const [homeId, me] = [String(home.id), String(home.owner_user_id)];
+  const api = await homeApi(page);
+  const orders = (await api.get("/apps")).apps.find((app: { slug: string }) => app.slug === "orders");
+  const had = await knex("conversations").where({ bot_app_id: String(orders.id), made_by: me }).first("id");
+  await expect.poll(async () => (await api.answer("POST", "/apps/orders/bot-chat")).status(), { message: "the home's main bot takes the Orders app's chat" }).toBe(200);
+  chatId = String((await api.post("/apps/orders/bot-chat")).chat.id);
+  made = !had;
+  const said = `Order more paper ${Date.now().toString(36)}`;
+  message = await seedMessage(knex, { homeId, chatId, userId: me, body: { text: said } });
+  await run(said);
 }
 
 // One rule, the row's words (sidebarApps.vitest.js proves the rows it lists): the sidebar on a computer, then the drawer

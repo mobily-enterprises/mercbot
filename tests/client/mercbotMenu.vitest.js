@@ -5,8 +5,8 @@ import { renderedWithPresses } from "./ssrPresses.js";
 
 // The one menu of Mercbot's screens (MercbotMenu.vue, docs/ui-style.md "Menus"), as a screen reader and the keyboard
 // meet it: its opener says it opens a menu and whether it's open, the menu is named by its opener (or, at a target, by
-// its label), and its keys are WAI-ARIA's menu button pattern's. Vuetify's menu is drawn in place, open, beside the opener
-// Vuetify's own menu draws; the page and its elements are stand-ins.
+// its label), and its keys are WAI-ARIA's menu button pattern's. Vuetify's menu is drawn in place, open, beside the
+// opener Vuetify's own menu draws; the page and its elements are stand-ins.
 vi.mock("vuetify/components/VMenu", async (original) => (await import("./menuPattern.js")).drawnOpen(await original()));
 const { default: MercbotMenu } = await import("../../src/components/mercbot/MercbotMenu.vue");
 
@@ -86,11 +86,40 @@ describe("a menu's keys", () => {
     ]).toEqual(["Rename", "Rename", "Rename", "Rename"]);
   });
 
+  it("pick a link row at Space, as Enter does, which Vuetify's row doesn't", async () => {
+    const press = await pressed();
+    const clicked = [];
+    const link = { tagName: "A", click: () => clicked.push("Download a copy") };
+    expect([press(" ", "Rename", { target: link }), clicked]).toEqual(["Rename", ["Download a copy"]]);
+  });
+
   it("close the menu at Tab", async () => {
     const closed = [];
     const { drawn } = await things({ open: true, onUpdate: (value) => closed.push(value) });
     vi.stubGlobal("document", { activeElement: null, getElementById: () => null });
     drawn.find((each) => each.name === "MercbotMenu").setup.menu.onKeydownCapture({ key: "Tab", stopImmediatePropagation() {} });
     expect(closed).toEqual([false]);
+  });
+});
+
+describe("Down and Up on a menu's opener", () => {
+  /** What Down or Up on the opener of a menu `open` or not does: whether the menu was asked to open, and the key taken. */
+  async function onOpener(key, open = false) {
+    const opened = [];
+    const { drawn } = await things({ open, onUpdate: (value) => opened.push(value) });
+    const event = { key, taken: [], preventDefault() { this.taken.push("browser"); }, stopImmediatePropagation() { this.taken.push("Vuetify"); } };
+    drawn.find((each) => each.name === "MercbotMenu").setup.openerProps({}).onKeydown(event);
+    return { opened, taken: event.taken };
+  }
+
+  it("open the menu, the key taken from the browser and from Vuetify's own", async () => {
+    expect([await onOpener("ArrowDown"), await onOpener("ArrowUp")]).toEqual([
+      { opened: [true], taken: ["browser", "Vuetify"] },
+      { opened: [true], taken: ["browser", "Vuetify"] }
+    ]);
+  });
+
+  it("leave another key to the opener", async () => {
+    expect(await onOpener("Enter")).toEqual({ opened: [], taken: [] });
   });
 });

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { HOME, expect, test, type Page } from "./harness";
+import { HOME, connectTestDb, expect, firstOpenDone, test, type Page } from "./harness";
 
 // A menu from the keyboard alone (docs/ui-style.md, "Menus"; WAI-ARIA's menu button pattern), on the Test Preview target:
 // a table of My data's Export, on the fixtures' Contacts table. Enter or Space on Export opens its menu with the focus on
@@ -15,8 +15,17 @@ const exportButton = (page: Page) => page.getByRole("button", { name: "Export" }
 const exportMenu = (page: Page) => page.getByRole("menu", { name: "Export" });
 const item = (page: Page, name: string) => exportMenu(page).getByRole("menuitem", { name });
 
-/** The Contacts table, read, with the focus on Export. */
+/**
+ * The Contacts table, read once the home's first open has added its starter apps' fields (To-dos links Contacts, so
+ * the shared table's come too; firstOpenDone), with the focus on Export.
+ */
 async function onExport(page: Page) {
+  const knex = connectTestDb();
+  try {
+    await firstOpenDone(page, knex, HOME.slice("/w/".length));
+  } finally {
+    await knex.destroy();
+  }
   await page.goto(`${HOME}/apps/data/contacts`);
   await expect(page.getByRole("row", { name: /Ana Ruiz/u })).toBeVisible();
   await exportButton(page).focus();
@@ -61,7 +70,7 @@ test("Enter on an item picks it: the menu closes back on Export and the table do
   await expect(item(page, "CSV (.csv)")).toBeFocused();
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
   expect(download.suggestedFilename()).toBe("contacts.csv");
-  expect((await readFile(await download.path(), "utf8")).replace(/^\uFEFF/u, "").split(/\r?\n/u)[0]).toBe("Name,Email,Stage,Notes,Visits,Spent");
+  expect((await readFile(await download.path(), "utf8")).replace(/^\uFEFF/u, "").split(/\r?\n/u)[0]).toBe("Name,Email,Stage,Notes,Visits,Spent,First name,Last name,Photo,Organisation,Role,Phone,Mobile,Address,Website,Birthday,Tags,Owner,Last contacted,Comes from");
   await expect(exportMenu(page)).toBeHidden();
   await expect(exportButton(page)).toBeFocused();
 });

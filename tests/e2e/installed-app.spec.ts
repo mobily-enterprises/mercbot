@@ -1,10 +1,11 @@
-import { HOME, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, optInNotifyNudge, shell, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, optInNotifyNudge, shell, test, type Page } from "./harness";
 
 // Mercbot as an app people install from the website (D-133): the service worker (the manifest is
 // appManifest*.test.js's), the offline page, Install app and the iPhone guide, Settings → General → Notifications on a
 // device whose push service is a stand-in, through push-core's routes (D-262), the question as Mercbot opens and the
 // bar while they're off, a pushed notification shown by JSKIT's worker and opening its chat, and sharing into a chat.
 // The invitation to install on a phone is install-section.spec.ts (D-157).
+const cleanup = cleanupAfterEach();
 
 /** push-core's routes, the signed-in person's own in no home (/api/push…). */
 const pushApi = (page: Page) => homeApi(page, "");
@@ -189,56 +190,55 @@ test.describe("notifications", () => {
     await standInPush(page);
     const settings = await openNotifications(page);
     const api = await pushApi(page);
-    try {
-      const on = settings.getByRole("switch", { name: "Notifications on this device" });
-      await expect(on).toHaveAttribute("aria-checked", "false");
-      // The server keeps this device's save until the switch is checked while it waits, as on a busy server.
-      let release = () => {};
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let saves = 0;
-      await page.route((url) => url.pathname.endsWith("/push/devices"), async (route) => {
-        saves += 1;
-        await held;
-        await route.continue();
-      });
-      await on.click();
-      // While it saves, the switch reads and looks busy, keeps the keyboard's focus, and ignores Space and Enter.
-      await expect(on).toBeDisabled();
-      // Disabled as every control is (docs/ui-style.md, section 1): its track on-surface at 12%.
-      await expect(on).toHaveCSS("background-color", /, 0\.12\)$/u);
-      await expect(on).toBeFocused();
-      await page.keyboard.press("Space");
-      await page.keyboard.press("Enter");
-      release();
-      await expect(on).toHaveAttribute("aria-checked", "true");
-      await expect(settings.getByText("· This device")).toBeVisible();
-      expect(saves, "Space and Enter while it saved changed nothing").toBe(1);
-      // From the keyboard, a switch shows a ring of its own, which reads in light and dark alike.
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Shift+Tab");
-      await expect(on).toBeFocused();
-      await expect(on).toHaveCSS("outline-style", "solid");
-      await expect(on).toHaveCSS("outline-width", "2px");
-      expect((await api.get("/push")).devices.map((device: { kind: string }) => device.kind)).toEqual(["webpush"]);
-
-      await settings.getByRole("button", { name: "Send a test notification" }).click();
-      await expect.poll(() => page.evaluate(() => (window as unknown as { shown: Array<{ title: string, body: string }> }).shown.map((note) => [note.title, note.body])))
-        .toEqual([["Mercbot", "Notifications work on this device."]]);
-
-      await settings.getByRole("switch", { name: "Messages and mentions" }).click();
-      await settings.getByRole("switch", { name: "Show message text" }).click();
-      await settings.getByRole("switch", { name: "Quiet hours" }).click();
-      await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ kindsOff: ["messages"], showText: false, quietFrom: "22:00", quietTo: "07:00" });
-
-      await settings.getByRole("button", { name: /^Remove / }).click();
-      await expect(on).toHaveAttribute("aria-checked", "false");
-      expect((await api.get("/push")).devices).toEqual([]);
-    } finally {
+    cleanup.after(async () => {
       // The fixture home's settings as the other tests find them, whatever failed here.
       await api.put("/push/settings", DEFAULT_PUSH_SETTINGS);
-    }
+    });
+    const on = settings.getByRole("switch", { name: "Notifications on this device" });
+    await expect(on).toHaveAttribute("aria-checked", "false");
+    // The server keeps this device's save until the switch is checked while it waits, as on a busy server.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let saves = 0;
+    await page.route((url) => url.pathname.endsWith("/push/devices"), async (route) => {
+      saves += 1;
+      await held;
+      await route.continue();
+    });
+    await on.click();
+    // While it saves, the switch reads and looks busy, keeps the keyboard's focus, and ignores Space and Enter.
+    await expect(on).toBeDisabled();
+    // Disabled as every control is (docs/ui-style.md, section 1): its track on-surface at 12%.
+    await expect(on).toHaveCSS("background-color", /, 0\.12\)$/u);
+    await expect(on).toBeFocused();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Enter");
+    release();
+    await expect(on).toHaveAttribute("aria-checked", "true");
+    await expect(settings.getByText("· This device")).toBeVisible();
+    expect(saves, "Space and Enter while it saved changed nothing").toBe(1);
+    // From the keyboard, a switch shows a ring of its own, which reads in light and dark alike.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(on).toBeFocused();
+    await expect(on).toHaveCSS("outline-style", "solid");
+    await expect(on).toHaveCSS("outline-width", "2px");
+    expect((await api.get("/push")).devices.map((device: { kind: string }) => device.kind)).toEqual(["webpush"]);
+
+    await settings.getByRole("button", { name: "Send a test notification" }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { shown: Array<{ title: string, body: string }> }).shown.map((note) => [note.title, note.body])))
+      .toEqual([["Mercbot", "Notifications work on this device."]]);
+
+    await settings.getByRole("switch", { name: "Messages and mentions" }).click();
+    await settings.getByRole("switch", { name: "Show message text" }).click();
+    await settings.getByRole("switch", { name: "Quiet hours" }).click();
+    await expect.poll(async () => (await api.get("/push")).settings).toMatchObject({ kindsOff: ["messages"], showText: false, quietFrom: "22:00", quietTo: "07:00" });
+
+    await settings.getByRole("button", { name: /^Remove / }).click();
+    await expect(on).toHaveAttribute("aria-checked", "false");
+    expect((await api.get("/push")).devices).toEqual([]);
   });
 
   // The owner, 29 Nov: notifications are the most important thing on Mercbot, and nobody turns them on in Settings.
@@ -246,18 +246,17 @@ test.describe("notifications", () => {
     await standInPush(page);
     await optInNotifyNudge(page);
     const api = await pushApi(page);
-    try {
-      await openShell(page);
-      const ask = page.getByTestId("notify-ask");
-      await expect(ask).toContainText("Turn on notifications");
-      await ask.getByRole("button", { name: "Turn on" }).click();
-      await expect(ask).toBeHidden();
-      await expect.poll(async () => (await api.get("/push")).devices.length).toBe(1);
-      await expect(page.getByTestId("notify-bar")).toBeHidden();
-    } finally {
+    cleanup.after(async () => {
       // No device of this test's left for the next, whatever failed here.
       for (const device of (await api.get("/push")).devices) await api.del(`/push/devices/${device.id}`);
-    }
+    });
+    await openShell(page);
+    const ask = page.getByTestId("notify-ask");
+    await expect(ask).toContainText("Turn on notifications");
+    await ask.getByRole("button", { name: "Turn on" }).click();
+    await expect(ask).toBeHidden();
+    await expect.poll(async () => (await api.get("/push")).devices.length).toBe(1);
+    await expect(page.getByTestId("notify-bar")).toBeHidden();
   });
 
   // The hour passes on the page's clock (page.clock), which the bar reads each minute (MercbotNotifyNudge.vue), never in
@@ -303,70 +302,64 @@ test.describe("notifications", () => {
 test("a pushed notification shows with Mercbot's icon, and opening it goes to its chat in the window already open", async ({ page, context }) => {
   // A bot of the test's own, with the person's direct chat with it, deleted after.
   const bot = await makeBot(page, `Notes ${Date.now().toString(36)}`);
-  try {
-    await shellUnderWorker(page);
-    const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
-    const url = `${HOME}?chat=${bot.chatId}`;
-    // A push as push-core sends it, at the worker as the push service delivers it: JSKIT's worker shows it.
-    // The device's notification and app badge are stand-ins too: headless Chromium's worker dies setting an app badge
-    // (navigator.setAppBadge), and Playwright then reports "Service worker restarted".
-    const { shown, badges } = await worker.evaluate(async (message) => {
-      const kept: unknown[] = [];
-      const counts: number[] = [];
-      self.registration.showNotification = async (title: string, options?: NotificationOptions) => {
-        kept.push({ title, body: options?.body, tag: options?.tag, icon: options?.icon, badge: options?.badge });
-      };
-      Object.defineProperty(self.navigator, "setAppBadge", { configurable: true, value: async (count: number) => { counts.push(count); } });
-      const work: Promise<unknown>[] = [];
-      const event = Object.assign(new Event("push"), { data: { json: () => message }, waitUntil: (done: Promise<unknown>) => work.push(done) });
-      self.dispatchEvent(event);
-      await Promise.all(work);
-      return { shown: kept, badges: counts };
-    }, { kind: "messages", title: "Chef", body: "Dinner at 7?", url, group: `chat-${bot.chatId}`, badge: 1 });
-    expect(shown).toEqual([{ title: "Chef", body: "Dinner at 7?", tag: `chat-${bot.chatId}`, icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" }]);
-    expect(badges, "the app's badge counts what is unread").toEqual([1]);
-    // The worker's notificationclick, as the device calls it when the person opens the notification.
-    await worker.evaluate((page) => {
-      const notification = { data: { url: page, data: {} }, close: () => {} };
-      const event = Object.assign(new Event("notificationclick"), { notification, action: "", waitUntil: (work: Promise<unknown>) => work });
-      self.dispatchEvent(event);
-    }, url);
-    await expect(page).toHaveURL(new RegExp(`chat=${bot.chatId}`, "u"));
-    await expect(shell.chat(page)).toBeVisible();
-  } finally {
-    await deleteBot(page, bot.id);
-  }
+  cleanup.after(() => deleteBot(page, bot.id));
+  await shellUnderWorker(page);
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  const url = `${HOME}?chat=${bot.chatId}`;
+  // A push as push-core sends it, at the worker as the push service delivers it: JSKIT's worker shows it.
+  // The device's notification and app badge are stand-ins too: headless Chromium's worker dies setting an app badge
+  // (navigator.setAppBadge), and Playwright then reports "Service worker restarted".
+  const { shown, badges } = await worker.evaluate(async (message) => {
+    const kept: unknown[] = [];
+    const counts: number[] = [];
+    self.registration.showNotification = async (title: string, options?: NotificationOptions) => {
+      kept.push({ title, body: options?.body, tag: options?.tag, icon: options?.icon, badge: options?.badge });
+    };
+    Object.defineProperty(self.navigator, "setAppBadge", { configurable: true, value: async (count: number) => { counts.push(count); } });
+    const work: Promise<unknown>[] = [];
+    const event = Object.assign(new Event("push"), { data: { json: () => message }, waitUntil: (done: Promise<unknown>) => work.push(done) });
+    self.dispatchEvent(event);
+    await Promise.all(work);
+    return { shown: kept, badges: counts };
+  }, { kind: "messages", title: "Chef", body: "Dinner at 7?", url, group: `chat-${bot.chatId}`, badge: 1 });
+  expect(shown).toEqual([{ title: "Chef", body: "Dinner at 7?", tag: `chat-${bot.chatId}`, icon: "/app-icons/icon-192.png", badge: "/app-icons/badge-96.png" }]);
+  expect(badges, "the app's badge counts what is unread").toEqual([1]);
+  // The worker's notificationclick, as the device calls it when the person opens the notification.
+  await worker.evaluate((page) => {
+    const notification = { data: { url: page, data: {} }, close: () => {} };
+    const event = Object.assign(new Event("notificationclick"), { notification, action: "", waitUntil: (work: Promise<unknown>) => work });
+    self.dispatchEvent(event);
+  }, url);
+  await expect(page).toHaveURL(new RegExp(`chat=${bot.chatId}`, "u"));
+  await expect(shell.chat(page)).toBeVisible();
 });
 
 test("what another app shares goes to the chat chosen, in its message box", async ({ page }) => {
   // A bot of the test's own, with the person's direct chat with it, deleted after.
   const bot = await makeBot(page, `Woods ${Date.now().toString(36)}`);
-  try {
-    await shellUnderWorker(page);
-    // Another app's share: a form posted to /share, as the device sends it to the installed app.
-    await page.evaluate(() => {
-      const form = Object.assign(document.createElement("form"), { method: "POST", action: "/share", enctype: "multipart/form-data" });
-      for (const [name, value] of [["title", "Dinner ideas"], ["text", "Try this"], ["url", "https://example.test/recipe"]]) {
-        form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
-      }
-      const files = Object.assign(document.createElement("input"), { type: "file", name: "files" });
-      const list = new DataTransfer();
-      list.items.add(new File(["oak, pine"], "woods.txt", { type: "text/plain" }));
-      files.files = list.files;
-      form.append(files);
-      document.body.append(form);
-      form.submit();
-    });
-    const picker = page.getByRole("dialog", { name: "Send to a chat" });
-    await expect(picker).toContainText("woods.txt");
-    await picker.getByPlaceholder("Find a chat").fill(bot.name);
-    // The chat found: the person's direct chat with the bot, named after it.
-    await picker.getByRole("listitem").filter({ hasText: new RegExp(`^${bot.name}$`, "u") }).click();
-    await expect(picker).toBeHidden();
-    await expect(page).toHaveURL(new RegExp(`chat=${bot.chatId}`, "u"));
-    await expect(shell.composer(page)).toHaveValue("Dinner ideas\nTry this\nhttps://example.test/recipe");
-    await expect(shell.chat(page)).toContainText("woods.txt");
-  } finally {
-    await deleteBot(page, bot.id);
-  }
+  cleanup.after(() => deleteBot(page, bot.id));
+  await shellUnderWorker(page);
+  // Another app's share: a form posted to /share, as the device sends it to the installed app.
+  await page.evaluate(() => {
+    const form = Object.assign(document.createElement("form"), { method: "POST", action: "/share", enctype: "multipart/form-data" });
+    for (const [name, value] of [["title", "Dinner ideas"], ["text", "Try this"], ["url", "https://example.test/recipe"]]) {
+      form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+    }
+    const files = Object.assign(document.createElement("input"), { type: "file", name: "files" });
+    const list = new DataTransfer();
+    list.items.add(new File(["oak, pine"], "woods.txt", { type: "text/plain" }));
+    files.files = list.files;
+    form.append(files);
+    document.body.append(form);
+    form.submit();
+  });
+  const picker = page.getByRole("dialog", { name: "Send to a chat" });
+  await expect(picker).toContainText("woods.txt");
+  await picker.getByPlaceholder("Find a chat").fill(bot.name);
+  // The chat found: the person's direct chat with the bot, named after it.
+  await picker.getByRole("listitem").filter({ hasText: new RegExp(`^${bot.name}$`, "u") }).click();
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`chat=${bot.chatId}`, "u"));
+  await expect(shell.composer(page)).toHaveValue("Dinner ideas\nTry this\nhttps://example.test/recipe");
+  await expect(shell.chat(page)).toContainText("woods.txt");
 });

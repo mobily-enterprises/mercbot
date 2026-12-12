@@ -3,7 +3,7 @@ import test from "node:test";
 import { createAppProposals } from "../../packages/apps/src/server/appProposals.js";
 import { homeIdOf } from "../../packages/apps/src/server/callOptions.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
-import { appsHome, botsOf, holdRegistryClock } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf, holdRegistryClock } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 import { asOwner } from "../support/templateTests.mjs";
@@ -39,11 +39,11 @@ const SPENT = {
 };
 
 /**
- * The bots' records as the apps read them (botsOf), with the bots in use and the library template each is on, as the
+ * The bots' records as the apps read them (botDirectoryOf), with the bots in use and the library template each is on, as the
  * bots' directory answers them (homeBotJobs): the bot a new app comes with is named by its library template.
  */
 function botRecords(knex) {
-  const { directory, rules } = botsOf(knex);
+  const { directory, rules } = botDirectoryOf(knex);
   return {
     rules,
     directory: {

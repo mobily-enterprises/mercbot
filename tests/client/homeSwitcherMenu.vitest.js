@@ -44,12 +44,11 @@ async function opened(invitations = []) {
   return renderedWithPresses(MercbotHomeSwitcher, {});
 }
 
-/** Each element with `role` in `html`: [its role, its name, by aria-label or the words its aria-labelledby names]. */
+/** The name of each group in `html`: its aria-label, or the words of the element its aria-labelledby names. */
 function groups(html) {
   return [...html.matchAll(/<[\w-]+\s[^>]*role="group"[^>]*>/gu)].map(([tag]) => {
     const found = attributes(tag);
-    const named = found["aria-labelledby"] ? new RegExp(`id="${found["aria-labelledby"]}"[^>]*>([^<]*)<`, "u").exec(html)?.[1] : found["aria-label"];
-    return named;
+    return found["aria-labelledby"] ? new RegExp(`id="${found["aria-labelledby"]}"[^>]*>([^<]*)<`, "u").exec(html)?.[1] : found["aria-label"];
   });
 }
 

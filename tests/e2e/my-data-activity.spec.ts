@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { HOME, connectTestDb, expect, keepShot, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, keepShot, test, type Page } from "./harness";
 
 // BotApp Center's Activity at a phone's and a computer's width (the owner's phone test, 2026-12-07): under 600px the
 // filters are one Filters button opening a sheet whose fields each show their whole label, applied with Apply and taken
@@ -9,6 +9,7 @@ import { HOME, connectTestDb, expect, keepShot, test, type Page } from "./harnes
 // and for the filters one in January and one in March 2026, older than any the fixtures made.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/my-data-activity.spec.ts
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const PREFIX = "published version 7: ";
 const SUMMARY = "Adds a notes field to every contact, so the people in this home can keep what they agreed with each person in their own words, see who wrote each note and when, find a note again from the contact's page, and print a contact with its notes for a meeting, a call or a visit at home";
@@ -80,47 +81,41 @@ test.describe("on a phone, 390 px", () => {
     const made = await changes([[3, "In January", "2026-01-15T12:00:00Z"], [4, "In March", "2026-03-15T12:00:00Z"]]);
     const january = page.getByText(`${made.who} published version 3: In January`, { exact: true });
     const march = page.getByText(`${made.who} published version 4: In March`, { exact: true });
-    try {
-      await page.goto(`${HOME}/apps?tab=activity`);
-      await expect(march).toBeVisible();
-      await expect(january).toBeVisible();
-      await page.getByRole("button", { name: "Filters", exact: true }).click();
-      const sheet = page.getByRole("dialog", { name: "Filters" });
-      await sheet.getByLabel("From").fill("2026-01-01");
-      await sheet.getByLabel("To").fill("2026-01-31");
-      const read = page.waitForRequest((request) => request.url().includes("/app-activity"));
-      await sheet.getByRole("button", { name: "Apply" }).click();
-      const asked = new URL((await read).url()).searchParams;
-      expect([asked.get("from"), asked.get("to")]).toEqual(["2026-01-01", "2026-01-31"]);
-      await expect(sheet).toBeHidden();
-      await expect(january).toBeVisible();
-      await expect(march).toHaveCount(0);
-      const counted = page.getByRole("button", { name: "Filters: 2 on" });
-      await expect(counted).toHaveText("Filters2");
+    cleanup.after(() => made.remove());
+    await page.goto(`${HOME}/apps?tab=activity`);
+    await expect(march).toBeVisible();
+    await expect(january).toBeVisible();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    await sheet.getByLabel("From").fill("2026-01-01");
+    await sheet.getByLabel("To").fill("2026-01-31");
+    const read = page.waitForRequest((request) => request.url().includes("/app-activity"));
+    await sheet.getByRole("button", { name: "Apply" }).click();
+    const asked = new URL((await read).url()).searchParams;
+    expect([asked.get("from"), asked.get("to")]).toEqual(["2026-01-01", "2026-01-31"]);
+    await expect(sheet).toBeHidden();
+    await expect(january).toBeVisible();
+    await expect(march).toHaveCount(0);
+    const counted = page.getByRole("button", { name: "Filters: 2 on" });
+    await expect(counted).toHaveText("Filters2");
 
-      await counted.click();
-      const cleared = page.waitForRequest((request) => request.url().includes("/app-activity"));
-      await sheet.getByRole("button", { name: "Clear" }).click();
-      const again = new URL((await cleared).url()).searchParams;
-      expect([again.get("from"), again.get("to")]).toEqual([null, null]);
-      await expect(page.getByRole("button", { name: "Filters", exact: true })).toHaveText("Filters");
-      await expect(march).toBeVisible();
-      await expect(january).toBeVisible();
-    } finally {
-      await made.remove();
-    }
+    await counted.click();
+    const cleared = page.waitForRequest((request) => request.url().includes("/app-activity"));
+    await sheet.getByRole("button", { name: "Clear" }).click();
+    const again = new URL((await cleared).url()).searchParams;
+    expect([again.get("from"), again.get("to")]).toEqual([null, null]);
+    await expect(page.getByRole("button", { name: "Filters", exact: true })).toHaveText("Filters");
+    await expect(march).toBeVisible();
+    await expect(january).toBeVisible();
   });
 
   test("a 300-character description is shown whole, and the page never scrolls sideways", async ({ page }, testInfo) => {
     const change = await longChange();
-    try {
-      await page.goto(`${HOME}/apps?tab=activity`);
-      await descriptionShownWhole(page, change.who, 390);
-      expect(await pageFits(page)).toBe(true);
-      await keepShot(page, testInfo.outputPath("activity-390.png"), { animations: "disabled" });
-    } finally {
-      await change.remove();
-    }
+    cleanup.after(() => change.remove());
+    await page.goto(`${HOME}/apps?tab=activity`);
+    await descriptionShownWhole(page, change.who, 390);
+    expect(await pageFits(page)).toBe(true);
+    await keepShot(page, testInfo.outputPath("activity-390.png"), { animations: "disabled" });
   });
 });
 
@@ -136,13 +131,10 @@ test.describe("on a computer, 1280 px", () => {
 
   test("a 300-character description is shown whole", async ({ page }, testInfo) => {
     const change = await longChange();
-    try {
-      await page.goto(`${HOME}/apps?tab=activity`);
-      await descriptionShownWhole(page, change.who, 1280);
-      expect(await pageFits(page)).toBe(true);
-      await keepShot(page, testInfo.outputPath("activity-1280.png"), { animations: "disabled" });
-    } finally {
-      await change.remove();
-    }
+    cleanup.after(() => change.remove());
+    await page.goto(`${HOME}/apps?tab=activity`);
+    await descriptionShownWhole(page, change.who, 1280);
+    expect(await pageFits(page)).toBe(true);
+    await keepShot(page, testInfo.outputPath("activity-1280.png"), { animations: "disabled" });
   });
 });

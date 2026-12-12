@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { attachWithPlus, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test } from "./harness";
+import { attachWithPlus, cleanupAfterEach, connectTestDb, expect, homeWithBen, openShell, seedChat, shell, test } from "./harness";
 
 // Files dragged over a chat (D-114, 2026-12-07), on the Test Preview target, in a home of each test's own with a second
 // person, Ben Rossi. Files dragged from the computer over a chat show its drop zone ("Drop to add to this chat");
@@ -10,6 +10,7 @@ import { attachWithPlus, connectTestDb, expect, homeWithBen, openShell, seedChat
 // with the width: the zone over the chat, and a drop outside it.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/chat-drop.spec.ts
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const DROP = "Drop to add to this chat";
 const REFUSED = "You can't add files to this chat";
@@ -43,89 +44,87 @@ const sizeOf = (page: Page, name: string, size: string) => shell.chat(page).getB
 test("files dropped on a chat are attached as the + button attaches them, and go with the message", async ({ page }) => {
   const knex = connectTestDb();
   let home: Awaited<ReturnType<typeof homeWithBen>> | null = null;
-  try {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    home = await homeWithBen(page, knex);
-    const garden = await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.owner, home.ben] });
-    await openShell(page, `?chat=${garden.id}`, home.path);
-    await expect(shell.composer(page)).toBeVisible();
-    const address = page.url();
-
-    // Text dragged over the chat shows nothing, and is left to the browser.
-    expect(await drag(shell.chat(page), ["dragenter", "dragover"])).toEqual([false, false]);
-    await expect(zone(page)).toHaveCount(0);
-
-    // Files dragged over it show the zone, which goes when the drag leaves the window.
-    expect(await drag(shell.chat(page), ["dragenter", "dragover"], FILES)).toEqual([true, true]);
-    await expect(zone(page)).toHaveText(DROP);
-    await drag(shell.chat(page), ["dragleave"], FILES);
-    await expect(zone(page)).toHaveCount(0);
-
-    // Dropped, both go up into the chat's folder and show in the message box, beside one the + button attached.
-    await attachWithPlus(page, [{ name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from("dig, sow, water\n") }]);
-    await expect(sizeOf(page, "plan.txt", "16 B")).toBeVisible();
-    await expect.poll(() => waiting(page)).toEqual(["plan.txt"]);
-    await drag(shell.chat(page), ["dragenter", "dragover"], FILES);
-    await expect(zone(page)).toBeVisible();
-    expect(await drag(shell.chat(page), ["drop"], FILES)).toEqual([true]);
-    await expect(zone(page)).toHaveCount(0);
-    await expect.poll(() => waiting(page)).toEqual(["plan.txt", "beds.md", "seeds.txt"]);
-    for (const [name, size] of [["plan.txt", "16 B"], ["beds.md", "18 B"], ["seeds.txt", "13 B"]]) await expect(sizeOf(page, name, size)).toBeVisible();
-    await expect(shell.composer(page)).toBeFocused();
-    await shell.composer(page).fill("the garden's plans");
-    const send = shell.chat(page).getByRole("button", { name: "Send message" });
-    await expect(send).toBeEnabled();
-    await send.click();
-    await expect.poll(() => waiting(page)).toEqual([]);
-    await expect.poll(async () => {
-      const sent = await knex("messages").where({ conversation_id: garden.id, role: "user", kind: "text" }).orderBy("id").first();
-      return sent?.body.attachments.map((file: { path: string }) => file.path) ?? null;
-    }).toEqual(["/files/chat/Uploads/plan.txt", "/files/chat/Uploads/beds.md", "/files/chat/Uploads/seeds.txt"]);
-
-    // A file dropped outside the chat (on the sidebar's place) leaves the page where it was.
-    expect(await drag(shell.sidebar(page), ["dragover", "drop"], FILES)).toEqual([true, true]);
-    await expect(page).toHaveURL(address);
-    await expect(shell.composer(page)).toBeVisible();
-
-    // At a phone's width (the page resized in place), what varies with it: the zone shows over the chat, which fills
-    // the screen, and goes when the drag leaves; a file dropped on the page itself leaves it where it was.
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(shell.composer(page)).toBeVisible();
-    expect(await drag(shell.chat(page), ["dragenter", "dragover"], FILES)).toEqual([true, true]);
-    await expect(zone(page)).toHaveText(DROP);
-    await drag(shell.chat(page), ["dragleave"], FILES);
-    await expect(zone(page)).toHaveCount(0);
-    expect(await drag(page.locator("body"), ["dragover", "drop"], FILES)).toEqual([true, true]);
-    await expect(page).toHaveURL(address);
-    await expect(shell.composer(page)).toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     await home?.remove();
     await knex.destroy();
-  }
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  home = await homeWithBen(page, knex);
+  const garden = await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.owner, home.ben] });
+  await openShell(page, `?chat=${garden.id}`, home.path);
+  await expect(shell.composer(page)).toBeVisible();
+  const address = page.url();
+
+  // Text dragged over the chat shows nothing, and is left to the browser.
+  expect(await drag(shell.chat(page), ["dragenter", "dragover"])).toEqual([false, false]);
+  await expect(zone(page)).toHaveCount(0);
+
+  // Files dragged over it show the zone, which goes when the drag leaves the window.
+  expect(await drag(shell.chat(page), ["dragenter", "dragover"], FILES)).toEqual([true, true]);
+  await expect(zone(page)).toHaveText(DROP);
+  await drag(shell.chat(page), ["dragleave"], FILES);
+  await expect(zone(page)).toHaveCount(0);
+
+  // Dropped, both go up into the chat's folder and show in the message box, beside one the + button attached.
+  await attachWithPlus(page, [{ name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from("dig, sow, water\n") }]);
+  await expect(sizeOf(page, "plan.txt", "16 B")).toBeVisible();
+  await expect.poll(() => waiting(page)).toEqual(["plan.txt"]);
+  await drag(shell.chat(page), ["dragenter", "dragover"], FILES);
+  await expect(zone(page)).toBeVisible();
+  expect(await drag(shell.chat(page), ["drop"], FILES)).toEqual([true]);
+  await expect(zone(page)).toHaveCount(0);
+  await expect.poll(() => waiting(page)).toEqual(["plan.txt", "beds.md", "seeds.txt"]);
+  for (const [name, size] of [["plan.txt", "16 B"], ["beds.md", "18 B"], ["seeds.txt", "13 B"]]) await expect(sizeOf(page, name, size)).toBeVisible();
+  await expect(shell.composer(page)).toBeFocused();
+  await shell.composer(page).fill("the garden's plans");
+  const send = shell.chat(page).getByRole("button", { name: "Send message" });
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect.poll(() => waiting(page)).toEqual([]);
+  await expect.poll(async () => {
+    const sent = await knex("messages").where({ conversation_id: garden.id, role: "user", kind: "text" }).orderBy("id").first();
+    return sent?.body.attachments.map((file: { path: string }) => file.path) ?? null;
+  }).toEqual(["/files/chat/Uploads/plan.txt", "/files/chat/Uploads/beds.md", "/files/chat/Uploads/seeds.txt"]);
+
+  // A file dropped outside the chat (on the sidebar's place) leaves the page where it was.
+  expect(await drag(shell.sidebar(page), ["dragover", "drop"], FILES)).toEqual([true, true]);
+  await expect(page).toHaveURL(address);
+  await expect(shell.composer(page)).toBeVisible();
+
+  // At a phone's width (the page resized in place), what varies with it: the zone shows over the chat, which fills
+  // the screen, and goes when the drag leaves; a file dropped on the page itself leaves it where it was.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(shell.composer(page)).toBeVisible();
+  expect(await drag(shell.chat(page), ["dragenter", "dragover"], FILES)).toEqual([true, true]);
+  await expect(zone(page)).toHaveText(DROP);
+  await drag(shell.chat(page), ["dragleave"], FILES);
+  await expect(zone(page)).toHaveCount(0);
+  expect(await drag(page.locator("body"), ["dragover", "drop"], FILES)).toEqual([true, true]);
+  await expect(page).toHaveURL(address);
+  await expect(shell.composer(page)).toBeVisible();
 });
 
 test("files dragged over an archived chat are refused there, and nothing goes up", async ({ page }) => {
   const knex = connectTestDb();
   let home: Awaited<ReturnType<typeof homeWithBen>> | null = null;
-  try {
-    await page.setViewportSize({ width: 1280, height: 800 });
-    home = await homeWithBen(page, knex);
-    const shed = await seedChat(knex, { homeId: home.homeId, title: `Shed ${home.stamp}`, people: [home.owner, home.ben] });
-    await knex("conversations").where({ id: shed.id }).update({ archived_at: new Date(), archived_by: home.owner });
-    await openShell(page, `?chat=${shed.id}`, home.path);
-    await expect(shell.chat(page).getByText("This chat is archived, so it's read-only.")).toBeVisible();
-    const uploads: string[] = [];
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname.endsWith("/files/upload")) uploads.push(request.url());
-    });
-    await drag(shell.chat(page), ["dragenter", "dragover"], FILES);
-    await expect(zone(page)).toHaveText(REFUSED);
-    expect(await drag(shell.chat(page), ["drop"], FILES)).toEqual([true]);
-    await expect(zone(page)).toHaveCount(0);
-    expect(await waiting(page)).toEqual([]);
-    expect(uploads).toEqual([]);
-  } finally {
+  cleanup.after(async () => {
     await home?.remove();
     await knex.destroy();
-  }
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  home = await homeWithBen(page, knex);
+  const shed = await seedChat(knex, { homeId: home.homeId, title: `Shed ${home.stamp}`, people: [home.owner, home.ben] });
+  await knex("conversations").where({ id: shed.id }).update({ archived_at: new Date(), archived_by: home.owner });
+  await openShell(page, `?chat=${shed.id}`, home.path);
+  await expect(shell.chat(page).getByText("This chat is archived, so it's read-only.")).toBeVisible();
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/files/upload")) uploads.push(request.url());
+  });
+  await drag(shell.chat(page), ["dragenter", "dragover"], FILES);
+  await expect(zone(page)).toHaveText(REFUSED);
+  expect(await drag(shell.chat(page), ["drop"], FILES)).toEqual([true]);
+  await expect(zone(page)).toHaveCount(0);
+  expect(await waiting(page)).toEqual([]);
+  expect(uploads).toEqual([]);
 });

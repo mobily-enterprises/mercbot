@@ -7,6 +7,7 @@ import { TONE_COLOURS, TONE_ICONS, namedColourStyle } from "./appColours.js";
 import AppSwipeRow from "./AppSwipeRow.vue";
 import AppEmpty from "./AppEmpty.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
+import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import { groupRows } from "./appLists.js";
 import { bleedsToKeyline, initialOf, itemTap, keepsLeadingSlot, lineCount, listEntries, opensScreen, rowMoves, tickPlace, tickSnackbar, undoWords } from "./appListItems.js";
 import { FIELD_REFERENCE, ICON_PATHS, dayText, isDay, showValue } from "./appRuntime.js";
@@ -300,24 +301,26 @@ function undoLast() {
                     class="app-list__action"
                     @click="pressButton(entry.record)"
                   >{{ trailing.button.label }}</v-btn>
-                  <v-menu v-if="trailing.menu?.some((item) => !item.hidden)" location="bottom end" content-class="mb-popover">
+                  <MercbotMenu v-if="trailing.menu?.some((item) => !item.hidden)" location="bottom end">
                     <template #activator="{ props: activator }">
                       <v-btn v-bind="activator" icon="$moreVert" variant="text" size="small" class="app-list__action" :aria-label="`More actions for ${shown(node.title, entry.record)}`" v-pending="isPending(entry.record, 'menu')" />
                     </template>
-                    <!-- Material 3's menu: 48dp items, and a menu of menu items to a screen reader. -->
-                    <v-list role="menu" :aria-label="`More actions for ${shown(node.title, entry.record)}`">
-                      <template v-for="(item, place) in trailing.menu" :key="place">
-                        <v-list-item
-                          v-if="!item.hidden"
-                          role="menuitem"
-                          :prepend-icon="ICON_PATHS[item.icon]"
-                          :title="item.label"
-                          class="app-list__menu-item"
-                          @click="run(`trailing/menu/${place}/do`, entry.record, 'menu')"
-                        />
-                      </template>
-                    </v-list>
-                  </v-menu>
+                    <!-- Material 3's menu: 48dp items, and a menu of menu items to a screen reader, named by its button. -->
+                    <template #default="{ menu }">
+                      <v-list v-bind="menu">
+                        <template v-for="(item, place) in trailing.menu" :key="place">
+                          <v-list-item
+                            v-if="!item.hidden"
+                            role="menuitem"
+                            :prepend-icon="ICON_PATHS[item.icon]"
+                            :title="item.label"
+                            class="app-list__menu-item"
+                            @click="run(`trailing/menu/${place}/do`, entry.record, 'menu')"
+                          />
+                        </template>
+                      </v-list>
+                    </template>
+                  </MercbotMenu>
                   <MercbotTooltip v-if="node.swipe && swipeIcon" :text="node.swipe.label">
                     <template #default="{ props: tip }">
                       <v-btn

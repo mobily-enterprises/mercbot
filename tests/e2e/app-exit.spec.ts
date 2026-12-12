@@ -1,4 +1,4 @@
-import { HOME, PRACTICE_BANNER, botNamed, connectTestDb, deleteBot, directChat, expect, homeApi, keepShot, makeChat, openShell, practiceBanner, shell, test, type Page } from "./harness";
+import { HOME, PRACTICE_BANNER, botNamed, cleanupAfterEach, connectTestDb, deleteBot, directChat, expect, homeApi, keepShot, makeChat, openShell, practiceBanner, shell, test, type Page } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 import { bar } from "./appBar";
 
@@ -15,6 +15,7 @@ import { bar } from "./appBar";
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/app-exit.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 // The app's close: the shell's button in the app's bar, a close named for where it goes.
 const close = (page: Page) => page.getByTestId("jskit-shell-back");
@@ -141,54 +142,53 @@ async function neverPublished(knex: ReturnType<typeof connectTestDb>, appId: str
 // made for it, so whatever ran before, the path is the same. Both go when it ends.
 test("from a room, BotApp Center's close goes to the room, and an app's draft opens from its tile above the bar", async ({ page }) => {
   const knex = connectTestDb();
+  cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
-  try {
-    const title = `Pets ${Date.now().toString(36)}`;
-    await makeChat(page, { title });
-    const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
-    await neverPublished(knex, app.id);
-    await openShell(page);
-    await shell.chatRow(page, title).click();
-    await expect(page).toHaveURL(/[?&]chat=/u);
-    await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
-    const roomUrl = page.url();
-    const appsAddress = new RegExp(`${HOME}/apps$`, "u");
-
-    await botAppCenter(page).click();
-    await expect(page).toHaveURL(appsAddress);
-    await expectClose(page, `Back to ${title}`);
-    // BotApp Center's own close: the room in one press.
-    await close(page).click();
-    await expect(page).toHaveURL(roomUrl);
-    await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
-
-    // An app never published opens its draft from its tile, above the bar, where it's previewed and published.
-    await botAppCenter(page).click();
-    await page.getByTestId(`app-tile-${app.slug}`).click();
-    const draft = page.frameLocator(`[data-testid="switcher-frame-${app.slug}"]`);
-    await expect(page.getByTestId(`switcher-frame-${app.slug}`)).toHaveAttribute("src", new RegExp(`/apps/${app.slug}\\?version=draft&in=panel&on=layer$`, "u"));
-    await expect(draft.getByRole("alert").filter({ hasText: PRACTICE_BANNER })).toBeVisible();
-    // On a computer's own screen the app's navigation is its rail of links.
-    const places = draft.getByRole("navigation", { name: "App" });
-    for (const name of ["By location", "Items"]) {
-      await places.getByRole("link", { name }).click();
-      await expect(places.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
-    }
-
-    // Opened live (a pin, a link) with only a draft, it says so, and its draft is one click away.
-    await page.goto(`${HOME}/apps/${app.slug}`);
-    const problem = page.getByTestId("app-frame-problem");
-    await expect(problem).toContainText("This app hasn't been published yet.");
-    await problem.getByRole("link", { name: "Open the draft" }).click();
-    await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}\\?version=draft$`, "u"));
-    await expect(practiceBanner(page)).toBeVisible();
-  } finally {
+  cleanup.after(async () => {
     // Left first, so the page doesn't go on reading what goes (the API guard would see that).
     await page.goto("about:blank");
     const { bots, chats } = await additions.made(knex);
     for (const id of bots) await deleteBot(page, id);
     for (const id of chats) await (await homeApi(page)).del(`/chats/${id}`);
     await additions.remove(knex);
-    await knex.destroy();
+  });
+  const title = `Pets ${Date.now().toString(36)}`;
+  await makeChat(page, { title });
+  const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
+  await neverPublished(knex, app.id);
+  await openShell(page);
+  await shell.chatRow(page, title).click();
+  await expect(page).toHaveURL(/[?&]chat=/u);
+  await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
+  const roomUrl = page.url();
+  const appsAddress = new RegExp(`${HOME}/apps$`, "u");
+
+  await botAppCenter(page).click();
+  await expect(page).toHaveURL(appsAddress);
+  await expectClose(page, `Back to ${title}`);
+  // BotApp Center's own close: the room in one press.
+  await close(page).click();
+  await expect(page).toHaveURL(roomUrl);
+  await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
+
+  // An app never published opens its draft from its tile, above the bar, where it's previewed and published.
+  await botAppCenter(page).click();
+  await page.getByTestId(`app-tile-${app.slug}`).click();
+  const draft = page.frameLocator(`[data-testid="switcher-frame-${app.slug}"]`);
+  await expect(page.getByTestId(`switcher-frame-${app.slug}`)).toHaveAttribute("src", new RegExp(`/apps/${app.slug}\\?version=draft&in=panel&on=layer$`, "u"));
+  await expect(draft.getByRole("alert").filter({ hasText: PRACTICE_BANNER })).toBeVisible();
+  // On a computer's own screen the app's navigation is its rail of links.
+  const places = draft.getByRole("navigation", { name: "App" });
+  for (const name of ["By location", "Items"]) {
+    await places.getByRole("link", { name }).click();
+    await expect(places.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
   }
+
+  // Opened live (a pin, a link) with only a draft, it says so, and its draft is one click away.
+  await page.goto(`${HOME}/apps/${app.slug}`);
+  const problem = page.getByTestId("app-frame-problem");
+  await expect(problem).toContainText("This app hasn't been published yet.");
+  await problem.getByRole("link", { name: "Open the draft" }).click();
+  await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}\\?version=draft$`, "u"));
+  await expect(practiceBanner(page)).toBeVisible();
 });

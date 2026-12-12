@@ -401,8 +401,8 @@ current destination's 600).
 - **Focus ring:** `outline: 2px solid` `secondary` with `outline-offset: 2px` on `:focus-visible`, always; `-2px` only
   inside a tight list where a 2px offset would be clipped. No other colour.
 - Every icon-only control has a name (`MercbotIconButton.vue`'s `label`), shown as its tooltip too.
-- **Menus:** a popup of actions (Export, a row's ⋮, the composer's +) or of choices (Sort, a category) is a menu, as
-  WAI-ARIA's menu button pattern has it, through one component, `MercbotMenu.vue`, never a plain `v-menu` of list rows
+- **Menus (D-302):** a popup of actions (Export, a row's ⋮, the composer's +) or of choices (Sort, a category) is a
+  menu, as WAI-ARIA's menu button pattern has it, through one component, `MercbotMenu.vue`, never a plain `v-menu` of list rows
   (`tests/client/menuRoles.vitest.js` refuses one). Its opener binds the activator slot's `props`: Vuetify's
   `aria-haspopup="menu"` and `aria-expanded`, and the id the menu is named by (a menu opened at a `target` has a
   `label`). Its `v-list` binds the default slot's `menu`: `role="menu"` and the keys. Each row is a `menuitem`; one of a

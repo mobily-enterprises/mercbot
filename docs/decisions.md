@@ -2393,6 +2393,23 @@ during a page's first publish had found no page and moved the place, or removed 
 the test pass). The transaction stays open through the upload, holding a connection, and isn't run again on a deadlock,
 as an upload isn't repeated. Tests: `tests/server/websitesPublishFailure.integration.test.js`.*
 
+*Amended 2026-12-12 (the owner's answer to the test pass's review): a home's website is held by a lease instead of its
+row locked FOR UPDATE through the upload, which kept a database connection, and every waiting publish's, for as long as
+an upload took (minutes to S3-compatible storage), so a few slow publishes could stall a server's pool. A publish or an
+unpublish claims the lease (`home_websites.publishing_until`, `publishing_by`) in one short transaction while it is free
+(none, or ended) on the database's clock, a publish reserving its page's publication there; the copy goes up, or comes
+off, with no transaction open and no connection held; and a second short transaction records it and lets the lease go.
+Saving or removing the website claims and lets go in its one transaction, reading its pages again inside it, so the
+place never moves and the website never goes from under a page being published. Anything that finds the lease held is
+refused instead of waiting: 409 `websites_busy`, "Another publish or change of the home's website is under way: try
+again in a moment." A lease lasts 120 seconds and is renewed every 30 while its upload runs, since an upload has no
+shorter bound (each S3 request may take 140 seconds and a page about 14 of them); one whose server stopped is taken over
+2 minutes later at most. A first publish that fails takes its reservation back as it lets go. The follow-up of moved and
+deleted pages claims no lease, as it runs inside the move and may neither wait nor be refused, and opens no transaction
+while copies come off: each is taken off only while it holds its own publication's marker, and a publish whose page was
+deleted meanwhile finds its publication gone, takes its copy back off and answers 404 `websites_page_not_found`. This
+replaces the FOR UPDATE hold of the amendment above. Tests: `tests/server/websitesPublishFailure.integration.test.js`.*
+
 ## D-85 — A copy built on Mercbot may say where bots' computers run (2026-11-13)
 
 Mercbot runs each bot's computer on the server that needs it, and several servers pass a computer's work to the one
@@ -4151,6 +4168,14 @@ through it (the file tools, a download, an export, the office apps' sandboxes) i
 Do the job without changing it, or say what's needed."); make_picture says so before anything is checked or drawn. The
 bot's own folder, /files/bot, is written as the chat allows. Proof: `tests/server/botsWorkFiles.test.js`,
 `tests/server/files.test.js` ("work another bot asked for only reads /files/chat and /files/shared, …").*
+
+*Amended 2026-12-12 (the test pass's review, the owner's answer): one way stays open, by the owner's choice. The chat's
+computer is the leader's in asked work too (D-197: other bots ask the leader for anything on it), and its desktop is one
+sandbox per chat, bound at its start with /files/chat writable and as its home (`desktopSandbox.js`), so its browser's
+downloads land in /files/chat/Downloads in any turn (D-25). A download link clicked, or a file the browser can't show
+opened, during work another bot asked for therefore writes there. Refusing downloads for asked work's browser steps
+(Chrome's `Browser.setDownloadBehavior`) was offered and declined: the owner accepts this exception, so the rule above
+covers the file store's writers and the commands, not the computer's browser.*
 
 *Amended 2026-12-12 (the deep review, the owner's answer), R4's cards: a person's message closes their own newest open
 choice card, marked inactive, wherever it is in the chat; before, only the chat's newest choice card, so another
@@ -12593,3 +12618,23 @@ refused for a claimant; an owner's put-away and a draft's go through), the rule'
 reads says so: its skill's rule line (building-apps.md), the script writer's guide (a rule's `action` may be
 `markObsolete`, with `record` and `previous` the record as it is) and the app guide, which says such a rule runs
 "before a <table> record is put away" (appGuide.js); `tests/server/rulePutAwayGuidance.test.js`.
+
+## D-302 — Every popup of actions or choices is a menu, through one component (the owner, 2026-12-12)
+
+The owner decided, on the test pass's review of the client (rv-client finding 3), that the twelve popups found as plain
+lists in a v-menu (Export and a record's ⋮ in My data, Vault's New item, Connect apps' More category chip and a skill's
+Publish, a draft's Needs approval, a page's More, Recurring tasks' Sort and a task's ⋯, the composer's +, Bring another
+bot, a card's Move to), and the home switcher and the account menu with their own keyboard handling, become
+screen-reader and keyboard friendly through one shared pattern, not twelve copies. `MercbotMenu.vue` wraps Vuetify's
+v-menu: the opener says it opens a menu and whether it's open (Vuetify's aria-haspopup="menu", aria-expanded), the popup
+is role menu named by its opener (a menu at a target by its label), its rows menuitem, menuitemradio for one of a choice
+and menuitemcheckbox for a setting, both with aria-checked, a row that can't be chosen aria-disabled and still
+reachable. Keys, as WAI-ARIA's menu button pattern: Enter or Space on the opener opens on the first item, Down and Up on
+the first and last; Up and Down move, wrapping, Home and End jump, Enter and Space pick, Escape closes with the focus
+back on the opener, Tab closes and moves on. Vuetify's own behaviour is kept where it has it (the opener's ARIA, Escape
+and the focus's return, Enter and Space on a row); the component adds only what Vuetify lacks. Every other popup of list
+rows (22 in all, the six already given menu roles among them) uses it too. Guard: `tests/client/menuRoles.vitest.js`
+refuses a plain v-menu of list rows and a menu row without a menu role; `tests/e2e/menu-keyboard.spec.ts` drives one
+menu by keyboard alone; each menu's client test checks its roles, name and keys. Reasons: one pattern a screen reader
+and a keyboard meet the same way everywhere; Vuetify reused rather than replaced; the guard keeps a new screen from
+adding a list again. See `docs/ui-style.md` section 10, "Menus".

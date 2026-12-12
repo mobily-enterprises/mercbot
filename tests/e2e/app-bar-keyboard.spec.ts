@@ -66,9 +66,8 @@ test("Shift+F10 on an app's button opens its menu with the focus in it, and Esca
   await expect(button).toHaveAttribute("aria-keyshortcuts", "Delete Shift+F10");
   await button.press("Shift+F10");
   await expect(barMenu(page, "Orders").getByRole("menuitem")).toHaveText(["Keep beside the chats", "Close app"]);
-  // The focus is on the menu's popover, which holds the menu and takes the focus as it opens, so the arrows reach its
-  // items: the menu named Orders is in what's focused.
-  await expect.poll(() => page.evaluate(() => document.activeElement?.querySelector('[role="menu"]')?.getAttribute("aria-label") ?? null)).toBe("Orders");
+  // The focus is on the menu's first item as it opens (docs/ui-style.md, "Menus"), so the arrows move from it.
+  await expect(barMenu(page, "Orders").getByRole("menuitem", { name: "Keep beside the chats" })).toBeFocused();
 
   await page.keyboard.press("Escape");
   await expect(barMenu(page, "Orders")).toBeHidden();

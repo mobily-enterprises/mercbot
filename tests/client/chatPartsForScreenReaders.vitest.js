@@ -30,7 +30,7 @@ const { buildSidebarModel, toChatRow } = await import("../../src/components/merc
 const ITEMS = [
   { title: "Pin", icon: "$keepFilled", run: () => {} },
   { divider: true },
-  { title: "Move to", icon: "$driveFileMove", submenu: [{ title: "Work", checked: true, run: () => {} }, { title: "Unassigned", run: () => {} }] },
+  { title: "Move to", icon: "$driveFileMove", submenu: [{ title: "Work", checked: true, run: () => {} }, { title: "Unassigned", checked: false, run: () => {} }] },
   { title: "Delete", icon: "$delete", danger: true, run: () => {} }
 ];
 const PANTRY = { id: "1", name: "Pantry", color: "#2E7D32", shape: "round" };
@@ -57,10 +57,10 @@ describe("a right-click menu", () => {
     expect(elements(html, /class="v-list[\s"]/u).map((list) => list.role)).toEqual(["menu", "menu"]);
   });
 
-  it("has a menu item for each row, a submenu's rows too", async () => {
+  it("has a menu item for each row, and a menuitemradio for each of a submenu's choices", async () => {
     const { html } = await rendered(MercbotContextMenu, { modelValue: true, items: ITEMS });
     expect(rolesOf(html, /class="v-list-item[\s"]/u)).toEqual([
-      ["menuitem", "Pin"], ["menuitem", "Move to"], ["menuitem", "Work"], ["menuitem", "Unassigned"], ["menuitem", "Delete"]
+      ["menuitem", "Pin"], ["menuitem", "Move to"], ["menuitemradio", "Work"], ["menuitemradio", "Unassigned"], ["menuitem", "Delete"]
     ]);
   });
 });

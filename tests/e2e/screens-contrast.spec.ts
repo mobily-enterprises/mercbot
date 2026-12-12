@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { HOME, botNamed, connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page } from "./harness";
+import { HOME, botNamed, cleanupAfterEach, connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page } from "./harness";
 import { axeContrastFindings, type Excuse, expectAxeContrast } from "./axe";
 import { FINISH_ROUNDS, expectReadable, inEachSchemeAndWidth, settledScreen, stillAnimatingFindings, unreadableTextOnceSettled } from "./readable";
 
@@ -14,6 +14,8 @@ import { FINISH_ROUNDS, expectReadable, inEachSchemeAndWidth, settledScreen, sti
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/screens-contrast.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
+
 // The tests share nothing (the groups only read; the room's test makes its own home), so they spread over the workers:
 // run one after another, the file took 3.3 minutes of a 6.6-minute run (test pass, 2026-12-12).
 test.describe.configure({ mode: "parallel" });
@@ -310,36 +312,35 @@ test("every text of a room, its details and a member's card is readable, light a
   await page.goto(HOME);
   const knex = connectTestDb();
   const home = await homeWithBen(page, knex);
-  try {
-    const title = `Allotment ${home.stamp}`;
-    const room = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef], madeBy: home.owner });
-    await seedMessages(knex, {
-      homeId: home.homeId,
-      chatId: room.id,
-      rows: [
-        { kind: "event", userId: home.owner, body: { event: "room_started", text: "You started this room.", authorName: "You" } },
-        { body: { text: "Could you plan Saturday's dinner for four?" }, userId: home.owner },
-        { body: { text: "**Saturday's dinner**\n\n- Soup to start\n- Mushroom risotto\n- Pears in red wine\n\nThe risotto needs `320 g` of rice; see [the recipe](https://example.test/risotto)." }, botId: home.chef },
-        { body: { text: "Sounds good, I'll bring the pears." }, userId: home.ben }
-      ]
-    });
-
-    await openShell(page, `?chat=${room.id}`, home.path);
-    await expect(shell.chat(page).getByText("Sounds good, I'll bring the pears.")).toBeVisible();
-    // Details start closed in a new browser (shellPreferences.js detailsOpen), and its button opens them.
-    const details = shell.details(page, "Chat details");
-    await expect(details).toBeHidden();
-    await shell.chatChip(page, title).click({ timeout: 10_000 });
-    await expect(details).toBeVisible();
-    await expectEveryTextReadable(page, "A room and its details");
-
-    await page.goto(`${home.path}?chat=${room.id}&member=person:${home.ben}`);
-    await expect(shell.details(page, "Ben Rossi's card")).toBeVisible();
-    await expectEveryTextReadable(page, "A member's card");
-  } finally {
+  cleanup.after(async () => {
     await home.remove();
     await knex.destroy();
-  }
+  });
+  const title = `Allotment ${home.stamp}`;
+  const room = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef], madeBy: home.owner });
+  await seedMessages(knex, {
+    homeId: home.homeId,
+    chatId: room.id,
+    rows: [
+      { kind: "event", userId: home.owner, body: { event: "room_started", text: "You started this room.", authorName: "You" } },
+      { body: { text: "Could you plan Saturday's dinner for four?" }, userId: home.owner },
+      { body: { text: "**Saturday's dinner**\n\n- Soup to start\n- Mushroom risotto\n- Pears in red wine\n\nThe risotto needs `320 g` of rice; see [the recipe](https://example.test/risotto)." }, botId: home.chef },
+      { body: { text: "Sounds good, I'll bring the pears." }, userId: home.ben }
+    ]
+  });
+
+  await openShell(page, `?chat=${room.id}`, home.path);
+  await expect(shell.chat(page).getByText("Sounds good, I'll bring the pears.")).toBeVisible();
+  // Details start closed in a new browser (shellPreferences.js detailsOpen), and its button opens them.
+  const details = shell.details(page, "Chat details");
+  await expect(details).toBeHidden();
+  await shell.chatChip(page, title).click({ timeout: 10_000 });
+  await expect(details).toBeVisible();
+  await expectEveryTextReadable(page, "A room and its details");
+
+  await page.goto(`${home.path}?chat=${room.id}&member=person:${home.ben}`);
+  await expect(shell.details(page, "Ben Rossi's card")).toBeVisible();
+  await expectEveryTextReadable(page, "A member's card");
 });
 
 // The checks see a screen's text: a text no one can read, put at the top of a help page's article, is named by both;

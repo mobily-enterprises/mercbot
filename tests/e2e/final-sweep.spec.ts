@@ -1,5 +1,5 @@
 import { type Knex } from "knex";
-import { HOME, MADE_UP, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, seedMessage, shell, skipPause, test, type Page } from "./harness";
+import { HOME, MADE_UP, cleanupAfterEach, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, seedMessage, shell, skipPause, test, type Page } from "./harness";
 
 // The final sweep's finishing touches, on the Test Preview target: the "new messages" pill while scrolled up,
 // the right-click menus on messages and pictures, how the person's own messages lay out on a phone and on a
@@ -10,6 +10,7 @@ import { HOME, MADE_UP, connectTestDb, deleteBot, expect, homeApi, makeBot, open
 const STAND_IN_REPLY = /runs on a stand-in model, which only plays the bot templates/u;
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts). Copy reads the clipboard.
 test.use({ apiGuard: true, permissions: ["clipboard-read", "clipboard-write"] });
+const cleanup = cleanupAfterEach();
 
 const { chat, menuItems } = shell;
 const clipboardText = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -28,14 +29,13 @@ async function withBot(page: Page, label: string, run: (made: Made) => Promise<v
   const api = await homeApi(page);
   const bot = await makeBot(page, `${label} ${Date.now().toString(36)}`);
   const knex = connectTestDb();
-  try {
-    const row = await knex("conversations").where({ id: bot.chatId }).first();
-    const chatOf = { id: bot.chatId, homeId: String(row.workspace_id), personId: String(row.direct_user_id) };
-    await run({ bot: { id: bot.id }, name: bot.name, chat: chatOf, headers: api.headers, knex });
-  } finally {
+  cleanup.after(async () => {
     await knex.destroy();
     await deleteBot(page, bot.id);
-  }
+  });
+  const row = await knex("conversations").where({ id: bot.chatId }).first();
+  const chatOf = { id: bot.chatId, homeId: String(row.workspace_id), personId: String(row.direct_user_id) };
+  await run({ bot: { id: bot.id }, name: bot.name, chat: chatOf, headers: api.headers, knex });
 }
 
 // Messages written into the person's chat with the bot, oldest first: [kind, role, body, and when, if not now]. A

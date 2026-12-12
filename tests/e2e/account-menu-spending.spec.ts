@@ -5,7 +5,9 @@ import { connectTestDb, expect, homeApi, keepShot, newHome, openShell, removeHom
 // Settings → Spending. On a computer the box opens beside the row, under the pointer; on a phone, which has no pointer
 // to hover with, it is in the menu under the row, the menu as wide as the phone allows and each item 48px tall.
 // Help and support's items, beside their row on a computer, open under it on a phone at a tap or Enter, the menu staying
-// open, each a 48px target a tap reaches.
+// open, each a 48px target a tap reaches. The account menu is a menu named by the account button, its rows menu items
+// (docs/ui-style.md, "Menus"); on a computer the box and Help and support are menus beside their rows, named by them,
+// which the right arrow goes into.
 // The home is the file's own, a new home of the copy's one person, whose month holds $1.23 of use, added straight to
 // its monthly totals as recording does; it goes when the file's tests end. "This month" is the server's (spending.js
 // reads its own clock), which the spec can't move: the use goes into the month the server says it reads, and the next
@@ -78,8 +80,8 @@ const monthName = (page: Page, month: string) => page.evaluate((shown) => new Da
 /** The account button, named by the person's name. */
 const accountButton = (page: Page) => page.getByRole("button", { name: personName, exact: true });
 
-/** The menu's row with these words, and their items: a list item each, found by its whole words. */
-const menuRow = (page: Page, words: RegExp) => page.getByRole("listitem").filter({ hasText: words });
+/** The menu's row with these words, and their items: a menu item each, found by its whole words. */
+const menuRow = (page: Page, words: RegExp) => page.getByRole("menuitem").filter({ hasText: words });
 
 /** The menu's Spending row: its word and this month's figure. */
 const spendingRow = (page: Page) => menuRow(page, /^Spending\$/u);
@@ -98,14 +100,16 @@ async function expectTheRow(page: Page) {
   return row;
 }
 
-/** The box's words: the month and its figure, whose it is, and its items. The box is the group named Spending. */
-async function expectTheBox(page: Page, month: string) {
-  const box = page.getByRole("group", { name: "Spending", exact: true });
+/**
+ * The box's words: the month and its figure, whose it is, and its items. The box is the menu its row opens on a computer,
+ * named by the row, and the group named Spending in the menu on a phone.
+ */
+async function expectTheBox(page: Page, month: string, box: ReturnType<Page["locator"]>) {
   await expect(box).toBeVisible();
   await expect(box.getByText(await monthName(page, month), { exact: true })).toBeVisible();
   await expect(box.getByText("$1.23", { exact: true })).toBeVisible();
   await expect(box.getByText("Everyone in this home", { exact: true })).toBeVisible();
-  await expect(box.getByRole("listitem")).toHaveText(["See spending"]);
+  await expect(box.getByRole("menuitem")).toHaveText(["See spending"]);
   return box;
 }
 
@@ -140,7 +144,7 @@ test.describe("at a computer's width", () => {
     await accountButton(page).click();
     const row = await expectTheRow(page);
     await row.hover();
-    const box = await expectTheBox(page, month);
+    const box = await expectTheBox(page, month, page.getByRole("menu", { name: /^Spending\s*\$1\.23$/u }));
     await keepShot(page, testInfo.outputPath("account-menu-spending-1280.png"));
     await seeSpending(page, box);
   });
@@ -155,6 +159,24 @@ test.describe("at a computer's width", () => {
     await items.filter({ hasText: "About Mercbot" }).click();
     await aboutOpens(page);
   });
+
+  test("from the keyboard, Enter opens the menu on Spending, the down arrow reaches Help and support, the right arrow goes into its menu and Escape comes back", async ({ page }) => {
+    await openOwnHome(page);
+    await accountButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(spendingRow(page)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(helpRow(page)).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    const help = page.getByRole("menu", { name: "Help and support", exact: true });
+    await expect(help.getByRole("menuitem")).toHaveText(HELP_ITEMS);
+    await expect(help.getByRole("menuitem", { name: "Help centre" })).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(help.getByRole("menuitem", { name: "About Mercbot" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(help).toBeHidden();
+    await expect(helpRow(page)).toBeFocused();
+  });
 });
 
 test.describe("on a phone", () => {
@@ -165,18 +187,17 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: /^Your chats/u }).first().tap();
     await accountButton(page).tap();
     await expectTheRow(page);
-    const box = await expectTheBox(page, month);
+    const box = await expectTheBox(page, month, page.getByRole("group", { name: "Spending", exact: true }));
 
     // The menu fills the phone's width but for 16px each side, nothing in it wider than it, and every item a 48px target.
-    // The menu is the list that holds Help and support (the box's and Help's own items are lists of their own in it).
-    const menu = page.getByRole("list").filter({ has: page.getByText("Help and support", { exact: true }) });
+    const menu = page.getByRole("menu", { name: personName, exact: true });
     // Measured once the menu has grown to its size (it opens from a little smaller).
     await expect.poll(async () => {
       const edges = await menu.boundingBox();
       return edges && [Math.round(edges.x), Math.round(edges.width)];
     }).toEqual([16, 358]);
     expect(await menu.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true);
-    const heights = await menu.getByRole("listitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().height)));
+    const heights = await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().height)));
     expect(heights.filter((height) => height < 48)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
     await keepShot(page, testInfo.outputPath("account-menu-spending-390.png"));

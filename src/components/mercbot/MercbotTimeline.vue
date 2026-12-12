@@ -28,6 +28,7 @@ import MercbotGithubRepoPick from "./MercbotGithubRepoPick.vue";
 import MercbotRoomProposal from "./MercbotRoomProposal.vue";
 import MercbotLightbox from "./MercbotLightbox.vue";
 import MercbotContextMenu from "./MercbotContextMenu.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotStatusLine from "./MercbotStatusLine.vue";
 import MercbotWorkingScreen from "./MercbotWorkingScreen.vue";
 import MercbotTinyCloud from "./MercbotTinyCloud.vue";
@@ -193,11 +194,17 @@ function openMessageMenu(event, message) {
     message
   };
 }
-// A message's React and More: one menu of each for the whole timeline, opened at the button pressed, rather than two
-// menus made with every message (a page of a hundred made three hundred components for them, speed pass). Pressing
-// the button again closes it, and closing gives the focus back to the button when it was in the menu.
+// A message's React and More: one popup of each for the whole timeline, opened at the button pressed, rather than two
+// made with every message (a page of a hundred made three hundred components for them, speed pass). React's is a row
+// of reaction buttons; More's a menu (MercbotMenu) named More, as its button is. Pressing the button again closes it,
+// and closing gives the focus back to the button when it was in the popup: neither has an opener of its own, which
+// Vuetify would give it back to.
 const ACTION_MENU_ID = `mb-message-actions-${useId()}`;
 const actionMenu = ref({ open: false, kind: "", target: null, message: null });
+const actionShown = (kind) => actionMenu.value.open && actionMenu.value.kind === kind;
+function setActionShown(open) {
+  if (!open) actionMenu.value = { ...actionMenu.value, open: false };
+}
 // What a copy built on Mercbot adds to a message's menus (extensions.js messageActions, D-226), in both of them.
 const addedTo = (message) => addedItems(extensions.messageActions, message, { chat: props.chat, me: props.me });
 const moreAdded = computed(() => (actionMenu.value.message ? addedTo(actionMenu.value.message) : []));
@@ -620,7 +627,7 @@ const fileDate = (iso) => {
           </span>
         </div>
 
-        <!-- React and More open the timeline's one menu of each (actionMenu), at the button pressed. -->
+        <!-- React opens the timeline's one picker of reactions (a dialog, its popup being a row of buttons) and More its one menu (actionMenu), at the button pressed. -->
         <div
           v-if="!message.pending && !message.failed"
           class="mb-actions"
@@ -638,7 +645,7 @@ const fileDate = (iso) => {
             density="comfortable"
             class="mb-action"
             aria-label="React"
-            aria-haspopup="menu"
+            aria-haspopup="dialog"
             :aria-expanded="String(actionOpen(message, 'react'))"
             :aria-controls="actionOpen(message, 'react') ? ACTION_MENU_ID : undefined"
             @pointerdown="pressAction"
@@ -934,13 +941,14 @@ const fileDate = (iso) => {
       <span class="mb-tooltip__text">{{ actionTip.text }}</span>
     </v-tooltip>
     <v-menu
-      v-model="actionMenu.open"
+      :model-value="actionShown('react')"
       :target="actionMenu.target"
       location="bottom"
       :offset="4"
-      :content-class="actionMenu.kind === 'react' ? 'mb-popover mb-react-popover' : 'mb-popover'"
+      content-class="mb-popover mb-react-popover"
+      @update:model-value="setActionShown"
     >
-      <div v-if="actionMenu.kind === 'react' && actionMenu.message" :id="ACTION_MENU_ID" class="mb-react">
+      <div v-if="actionMenu.kind === 'react' && actionMenu.message" :id="ACTION_MENU_ID" class="mb-react" role="dialog" aria-label="Reactions">
         <button
           v-for="emoji in QUICK_REACTIONS"
           :key="emoji"
@@ -954,11 +962,11 @@ const fileDate = (iso) => {
         </button>
         <v-menu location="bottom" :offset="4" content-class="mb-popover mb-react-popover">
           <template #activator="{ props: moreProps }">
-            <button v-bind="moreProps" type="button" class="mb-react__emoji" aria-label="More reactions">
+            <button v-bind="moreProps" type="button" class="mb-react__emoji" aria-label="More reactions" aria-haspopup="dialog">
               <v-icon icon="$addReaction" size="18" />
             </button>
           </template>
-          <div class="mb-react">
+          <div class="mb-react" role="dialog" aria-label="More reactions">
             <button
               v-for="emoji in MORE_REACTIONS"
               :key="emoji"
@@ -973,18 +981,22 @@ const fileDate = (iso) => {
           </div>
         </v-menu>
       </div>
-      <v-list v-else-if="actionMenu.message" :id="ACTION_MENU_ID" density="compact" class="py-1" width="200">
-        <v-list-item min-height="32" class="px-3" @click="emit('copy', { text: plainText(actionMenu.message), what: 'Message' })">
-          <span class="mb-menu-text">Copy</span>
-        </v-list-item>
-        <v-list-item v-if="offersRequestId(actionMenu.message)" min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
-          <span class="mb-menu-text">Copy request ID</span>
-        </v-list-item>
-        <v-list-item v-for="item in moreAdded" :key="item.title" min-height="32" class="px-3" @click="item.run()">
-          <span class="mb-menu-text">{{ item.title }}</span>
-        </v-list-item>
-      </v-list>
     </v-menu>
+    <MercbotMenu :model-value="actionShown('more')" :target="actionMenu.target" location="bottom" :offset="4" label="More" @update:model-value="setActionShown">
+      <template #default="{ menu }">
+        <v-list v-if="actionMenu.kind === 'more' && actionMenu.message" v-bind="menu" :id="ACTION_MENU_ID" density="compact" class="py-1" width="200">
+          <v-list-item role="menuitem" min-height="32" class="px-3" @click="emit('copy', { text: plainText(actionMenu.message), what: 'Message' })">
+            <span class="mb-menu-text">Copy</span>
+          </v-list-item>
+          <v-list-item v-if="offersRequestId(actionMenu.message)" role="menuitem" min-height="32" class="px-3" @click="emit('copy', { text: `req_${actionMenu.message.id}`, what: 'Request ID' })">
+            <span class="mb-menu-text">Copy request ID</span>
+          </v-list-item>
+          <v-list-item v-for="item in moreAdded" :key="item.title" role="menuitem" min-height="32" class="px-3" @click="item.run()">
+            <span class="mb-menu-text">{{ item.title }}</span>
+          </v-list-item>
+        </v-list>
+      </template>
+    </MercbotMenu>
     <MercbotLightbox
       v-if="lightbox"
       :src="lightbox.src"

@@ -1,6 +1,6 @@
 import type { Knex } from "knex";
 import type { TestInfo } from "@playwright/test";
-import { answered, connectTestDb, expect, focusRing, homeApi, homeWithBen, keepsShots, openShell, seedChat, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
+import { answered, cleanupAfterEach, connectTestDb, expect, focusRing, homeApi, homeWithBen, keepsShots, openShell, seedChat, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
 
 // Pinned rooms in the sidebar (D-112, D-135, D-189, D-207), on the Test Preview target, in a home of each test's own.
 // The person's pinned rooms are in Rooms, under the everyone chat and above every other room: each a row like any other,
@@ -15,6 +15,7 @@ import { answered, connectTestDb, expect, focusRing, homeApi, homeWithBen, keeps
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/pinned-chats.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 type Home = Awaited<ReturnType<typeof homeWithBen>>;
 type Room = { id: string; title: string };
@@ -44,13 +45,12 @@ async function box(target: ReturnType<Page["locator"]>) {
 async function withPins(page: Page, pins: string[], body: (home: Home, rooms: Record<string, Room>) => Promise<void>, { everyone = false } = {}) {
   const knex: Knex = connectTestDb();
   let home: Home | null = null;
-  try {
-    home = await homeWithBen(page, knex);
-    await body(home, await pinnedRooms(page, knex, home, pins, { everyone }));
-  } finally {
+  cleanup.after(async () => {
     await home?.remove();
     await knex.destroy();
-  }
+  });
+  home = await homeWithBen(page, knex);
+  await body(home, await pinnedRooms(page, knex, home, pins, { everyone }));
 }
 
 /** The rooms withPins makes in `home`, by title: Garden, Bathroom, then `pins` pinned in that order. */
@@ -161,17 +161,19 @@ test("a room's Move to shows the sections beside its menu, which stays open, and
     await openShell(page, `?chat=${rooms.Bathroom.id}`, home.path);
     await roomRow(page, "Garden").click({ button: "right" });
     const item = (name: string) => shell.menuItems(page).filter({ hasText: new RegExp(`^${name}$`, "u") });
+    // A section is one of a choice: a menuitemradio, the one the room is in checked (MercbotContextMenu.vue).
+    const choice = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
 
     // A click on Move to, as on any row that only leads on, leaves the menu open, with the sections beside it.
     await item("Move to").click();
-    await expect(item("Renovation")).toBeVisible();
-    await expect(item("Unassigned")).toBeVisible();
+    await expect(choice("Renovation")).toBeVisible();
+    await expect(choice("Unassigned")).toBeVisible();
     await expect(item("Move to"), "the room's menu is still open").toBeVisible();
     await expect(item("Pin")).toBeVisible();
 
     const moved = answered(page, "PATCH", `/api${home.path}/chats/${rooms.Garden.id}/place`);
-    await item("Renovation").click();
-    await expect(shell.menuItems(page), "both menus closed").toHaveCount(0);
+    await choice("Renovation").click();
+    await expect(page.getByRole("menu"), "both menus closed").toHaveCount(0);
     const answer = await moved;
     expect(answer.ok()).toBe(true);
     expect(answer.request().postDataJSON()).toEqual({ sectionId: renovation.id });
@@ -180,12 +182,11 @@ test("a room's Move to shows the sections beside its menu, which stays open, and
 
     await roomRow(page, "Garden").click({ button: "right" });
     await item("Move to").hover();
-    // The section it's in is the current one, as a screen reader hears it (MercbotContextMenu.vue: aria-current), and
-    // the only one ticked.
-    await expect(shell.menuItems(page).and(page.locator("[aria-current='true']"))).toHaveText(["Renovation"]);
-    const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
-    await expect(row("Renovation").locator(".v-icon"), "the room's section is checked").toHaveCSS("opacity", "1");
-    await expect(row("Unassigned").locator(".v-icon")).toHaveCSS("opacity", "0");
+    // The section it's in is the checked one, as a screen reader hears it (MercbotContextMenu.vue: a menuitemradio,
+    // aria-checked), and the only one ticked.
+    await expect(page.getByRole("menuitemradio", { checked: true })).toHaveText(["Renovation"]);
+    await expect(choice("Renovation").locator(".v-icon"), "the room's section is checked").toHaveCSS("opacity", "1");
+    await expect(choice("Unassigned").locator(".v-icon")).toHaveCSS("opacity", "0");
     await page.keyboard.press("Escape");
   });
 });

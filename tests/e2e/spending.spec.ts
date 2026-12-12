@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Locator } from "@playwright/test";
-import { connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { cleanupAfterEach, connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // Spending (D-73, D-76) on the Test Preview target: what the home's work cost at its AI providers, by kind, bot and
 // person, for any period and as a CSV; no bot shows a price beside it, and a use whose cost its provider didn't report
@@ -12,6 +12,7 @@ import { connectTestDb, deleteBot, expect, makeBot, newHome, openShell, shell, s
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/spending.spec.ts
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 // The file's home's address, once a test has made it.
 let ownHomeAddress = "";
@@ -148,83 +149,80 @@ test("the person sees what the home's work cost by kind, bot and person, and no 
   page.on("request", (request) => {
     if (new URL(request.url()).pathname.endsWith("/spending/bots")) perBot.push(request.url());
   });
-  try {
-    // The chart drawn at once, so the screenshots show its bars at their height rather than growing.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await onTheDay(page, use.day);
-    await openShell(page, "", use.home);
-    // No bot shows what it cost (the owner, 2026-11-20: "unnecessary and inappropriate to see"): nothing beside its chat
-    // in the sidebar's Bots with the pointer over it or the keyboard on it (D3), in its chat or on
-    // its card, or in search. What Otto cost is in Settings → Spending's totals by bot, below.
-    const sidebar = shell.sidebar(page);
-    const otto = await sidebarEntry(page, "Bots", "Otto");
-    await otto.hover();
-    await keepShot(page, testInfo.outputPath("sidebar-hover.png"));
-    // Onto Otto's chat with the keyboard, from whatever comes before it.
-    await otto.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(otto).toBeFocused();
-    await expect(sidebar).not.toContainText(MONEY);
-    await expect(sidebar.locator('[title*="this month"], [title*="all time"]')).toHaveCount(0);
-    await otto.click();
-    const chat = shell.chat(page);
-    await shell.chatChip(page, "Otto").click();
-    const details = shell.details(page, "Otto's card");
-    await expect(details).toBeVisible();
-    await expect(chat).not.toContainText(MONEY);
-    await expect(details).not.toContainText(MONEY);
-    await page.keyboard.press("Control+k");
-    const palette = page.getByRole("dialog", { name: "Search" });
-    await palette.getByRole("combobox", { name: "Search" }).fill("Otto");
-    await expect(palette.getByRole("option").filter({ hasText: "Otto" }).first()).toBeVisible();
-    await expect(palette).not.toContainText(MONEY);
-    await page.keyboard.press("Escape");
-    await expect(palette).toBeHidden();
-    expect(perBot, "the page never asks for each bot's spending").toEqual([]);
+  cleanup.after(() => use.remove());
+  // The chart drawn at once, so the screenshots show its bars at their height rather than growing.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await onTheDay(page, use.day);
+  await openShell(page, "", use.home);
+  // No bot shows what it cost (the owner, 2026-11-20: "unnecessary and inappropriate to see"): nothing beside its chat
+  // in the sidebar's Bots with the pointer over it or the keyboard on it (D3), in its chat or on
+  // its card, or in search. What Otto cost is in Settings → Spending's totals by bot, below.
+  const sidebar = shell.sidebar(page);
+  const otto = await sidebarEntry(page, "Bots", "Otto");
+  await otto.hover();
+  await keepShot(page, testInfo.outputPath("sidebar-hover.png"));
+  // Onto Otto's chat with the keyboard, from whatever comes before it.
+  await otto.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(otto).toBeFocused();
+  await expect(sidebar).not.toContainText(MONEY);
+  await expect(sidebar.locator('[title*="this month"], [title*="all time"]')).toHaveCount(0);
+  await otto.click();
+  const chat = shell.chat(page);
+  await shell.chatChip(page, "Otto").click();
+  const details = shell.details(page, "Otto's card");
+  await expect(details).toBeVisible();
+  await expect(chat).not.toContainText(MONEY);
+  await expect(details).not.toContainText(MONEY);
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Search" });
+  await palette.getByRole("combobox", { name: "Search" }).fill("Otto");
+  await expect(palette.getByRole("option").filter({ hasText: "Otto" }).first()).toBeVisible();
+  await expect(palette).not.toContainText(MONEY);
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  expect(perBot, "the page never asks for each bot's spending").toEqual([]);
 
-    // The account menu's first row is this month's spending, whose it is, and the way to Settings → Spending.
-    // The account button is named by the person.
-    await page.getByRole("button", { name: use.person, exact: true }).click();
-    await page.getByText("Spending", { exact: true }).hover();
-    // The box beside the row: a group named Spending (MercbotSpendingBox.vue).
-    const menu = page.getByRole("group", { name: "Spending", exact: true });
-    await expect(menu.getByText("$1.88", { exact: true })).toBeVisible();
-    await expect(menu.getByText("Everyone in this home", { exact: true })).toBeVisible();
-    await expect(menu.getByRole("listitem")).toHaveText(["See spending"]);
-    await keepShot(page, testInfo.outputPath("menu.png"));
-    await menu.getByText("See spending", { exact: true }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await expect(settings.getByRole("heading", { name: "Spending", exact: true, level: 2 })).toBeVisible();
+  // The account menu's first row is this month's spending, whose it is, and the way to Settings → Spending.
+  // The account button is named by the person.
+  await page.getByRole("button", { name: use.person, exact: true }).click();
+  await page.getByText("Spending", { exact: true }).hover();
+  // The box beside the row: the menu the row opens, named by it (MercbotSpendingBox.vue).
+  const menu = page.getByRole("menu", { name: /^Spending\s*\$1\.88$/u });
+  await expect(menu.getByText("$1.88", { exact: true })).toBeVisible();
+  await expect(menu.getByText("Everyone in this home", { exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText(["See spending"]);
+  await keepShot(page, testInfo.outputPath("menu.png"));
+  await menu.getByText("See spending", { exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { name: "Spending", exact: true, level: 2 })).toBeVisible();
 
-    // This month, the report, the home's commands' internet today (D-127) and how it's counted: nothing else, each a
-    // section named by its heading.
-    await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["This month", "Spending", "Internet today", "How spending is counted"]);
-    for (const part of ["This month", "Spending", "Internet today", "How spending is counted"]) {
-      await expect(settings.getByRole("region", { name: part, exact: true })).toBeVisible();
-    }
-    await expect(settings.getByTestId("month-spending")).toHaveText("$1.88");
-    await expect(settings.getByText(/^This home in /u)).toBeVisible();
-    const spending = settings.getByTestId("spending");
-    await expect(spending.getByTestId("report-total")).toHaveText("$1.88");
-    await expectLine(spending, "Otto", ["$1.88"]);
-    // The premium and the economy AI are one "AI" line (Q32): 3 and 5 calls, $1.23 and $0.45.
-    await expectLine(spending, "AI", ["8 AI calls", "$1.68"]);
-    await expectLine(spending, "Pictures", ["2 pictures", "$0.20"]);
-    await expectLine(spending, "Computer time", ["1 h 30 min awake", "$0.00"]);
-    await expect(spending.getByTestId("report-person")).toHaveCount(2);
-    await expectLine(spending, "Bots' own work", ["$0.45"]);
-    await expectLine(spending, use.person, ["$1.43"]);
-    await expect(spending.getByText("Bots' own work is what nobody asked for at the time: the chats' computers, and bots tidying their memory.", { exact: true })).toBeVisible();
-    await expect(settings.getByText("Spending is what your own keys' work costs at the AI providers, as each provider reports it; a use whose cost its provider didn't report is shown as unknown, never as $0. The time chats' computers are awake and bots' commands run is counted as use, with no cost. Days and months are UTC's.", { exact: true })).toBeVisible();
-    await keepShot(page, testInfo.outputPath("spending-wide.png"));
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(spending).toBeVisible();
-    expect(await fitsTheWidth(page)).toBe(true);
-    await keepShot(page, testInfo.outputPath("spending-phone.png"), { fullPage: true });
-  } finally {
-    await use.remove();
+  // This month, the report, the home's commands' internet today (D-127) and how it's counted: nothing else, each a
+  // section named by its heading.
+  await expect(settings.getByRole("heading", { level: 3 })).toHaveText(["This month", "Spending", "Internet today", "How spending is counted"]);
+  for (const part of ["This month", "Spending", "Internet today", "How spending is counted"]) {
+    await expect(settings.getByRole("region", { name: part, exact: true })).toBeVisible();
   }
+  await expect(settings.getByTestId("month-spending")).toHaveText("$1.88");
+  await expect(settings.getByText(/^This home in /u)).toBeVisible();
+  const spending = settings.getByTestId("spending");
+  await expect(spending.getByTestId("report-total")).toHaveText("$1.88");
+  await expectLine(spending, "Otto", ["$1.88"]);
+  // The premium and the economy AI are one "AI" line (Q32): 3 and 5 calls, $1.23 and $0.45.
+  await expectLine(spending, "AI", ["8 AI calls", "$1.68"]);
+  await expectLine(spending, "Pictures", ["2 pictures", "$0.20"]);
+  await expectLine(spending, "Computer time", ["1 h 30 min awake", "$0.00"]);
+  await expect(spending.getByTestId("report-person")).toHaveCount(2);
+  await expectLine(spending, "Bots' own work", ["$0.45"]);
+  await expectLine(spending, use.person, ["$1.43"]);
+  await expect(spending.getByText("Bots' own work is what nobody asked for at the time: the chats' computers, and bots tidying their memory.", { exact: true })).toBeVisible();
+  await expect(settings.getByText("Spending is what your own keys' work costs at the AI providers, as each provider reports it; a use whose cost its provider didn't report is shown as unknown, never as $0. The time chats' computers are awake and bots' commands run is counted as use, with no cost. Days and months are UTC's.", { exact: true })).toBeVisible();
+  await keepShot(page, testInfo.outputPath("spending-wide.png"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(spending).toBeVisible();
+  expect(await fitsTheWidth(page)).toBe(true);
+  await keepShot(page, testInfo.outputPath("spending-phone.png"), { fullPage: true });
 });
 
 test("the person reads what was spent by month, day and week, and an older month, and downloads it as a CSV", async ({ page }, testInfo) => {
@@ -236,73 +234,72 @@ test("the person reads what was spent by month, day and week, and an older month
     ["person", "images", { calls: 10, images: 10, cost_nano: 1_550_000_000 }],
     ["nobody", "economy", { calls: 40, cost_nano: 4_450_000_000 }]
   ], { monthsBack: [{ months: 14, uses: [["person", "premium", { calls: 30, cost_nano: 15_000_000_000 }]] }] });
-  try {
-    // The chart drawn at once, so its screenshot shows the bars at their height rather than growing.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await onTheDay(page, use.day);
-    await openShell(page, "", use.home);
-    const settings = await openSpending(page);
-    const report = settings.getByTestId("spending");
-    await expect(report.getByTestId("report-total")).toHaveText("$21.00");
-    await expectLine(report, "AI", ["70 AI calls", "$19.45"]);
-    await expectLine(report, "Pictures", ["10 pictures", "$1.55"]);
-    await expectLine(report, use.bot.name, ["$21.00"]);
-    await expect(report.getByTestId("report-person")).toHaveCount(2);
-    await expectLine(report, "Bots' own work", ["$4.45"]);
-    await expectLine(report, use.person, ["$16.55"]);
-    await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toBeVisible();
-    await report.scrollIntoViewIfNeeded();
-    await keepShot(page, testInfo.outputPath("report-month.png"));
-
-    // The same day alone, then its week. Which arrow stops where, a period with nothing spent, a custom range's problems
-    // and an older month's note are the report's own rules, in tests/client/spendingReportStates.vitest.js.
-    await choosePeriod(settings, "Day");
-    await expect(report.getByTestId("report-total")).toHaveText("$21.00");
-    // A day has no chart, and its total is the week's too, so the week's chart is what shows the week's report has
-    // come, before the next menu opens over where it is drawn.
-    const chart = report.getByRole("img", { name: /^Bar chart of spending by day/u });
-    await expect(chart).toHaveCount(0);
-    await choosePeriod(settings, "Week");
-    await expect(chart).toBeVisible();
-    await expect(report.getByTestId("report-total")).toHaveText("$21.00");
-
-    // The CSV of this month: a line per day (UTC), bot, person and kind; the test's bot has three.
-    await choosePeriod(settings, "Month");
-    const [download] = await Promise.all([page.waitForEvent("download"), report.getByTestId("spending-csv").click()]);
-    expect(download.suggestedFilename()).toMatch(/^mercbot-spending-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.csv$/u);
-    const csv = (await readFile(await download.path(), "utf8")).trim().split("\r\n");
-    expect(csv[0]).toBe("Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost");
-    const lines = csv.slice(1).filter((line) => line.includes(`,${use.bot.name},`));
-    expect(lines).toHaveLength(3);
-    const bot = use.bot.name;
-    // The premium and the economy AI are each "AI" (Q32): nobody's, then the person's, one line each.
-    expect(lines.filter((line) => line.includes(",AI,"))).toEqual([
-      `${use.day},${bot},Bots' own work,AI,40,0,0,4.45,0`,
-      `${use.day},${bot},${use.person},AI,30,0,0,15,0`
-    ]);
-    // The person's line, named as the report names them (their display name, else their email's first part).
-    expect(lines.filter((line) => line.includes(",Pictures,"))).toEqual([`${use.day},${bot},${use.person},Pictures,10,10,0,1.55,0`]);
-
-    // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
-    for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();
-    await expect(report.getByTestId("report-total")).toHaveText("$15.00");
-    await expect(report).toContainText("Everyone in this home, the whole month in UTC.");
-    await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toHaveCount(0);
-    await report.scrollIntoViewIfNeeded();
-    await keepShot(page, testInfo.outputPath("report-old-month.png"));
-    for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Later" }).click();
-    await expect(report.getByTestId("report-total")).toHaveText("$21.00");
-    await expect(report).toContainText("Everyone in this home, by day in UTC.");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(report).toBeVisible();
-    expect(await fitsTheWidth(page)).toBe(true);
-    await keepShot(page, testInfo.outputPath("phone-report.png"));
-  } finally {
+  cleanup.after(async () => {
     // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
     await page.goto("about:blank");
     await use.remove();
-  }
+  });
+  // The chart drawn at once, so its screenshot shows the bars at their height rather than growing.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await onTheDay(page, use.day);
+  await openShell(page, "", use.home);
+  const settings = await openSpending(page);
+  const report = settings.getByTestId("spending");
+  await expect(report.getByTestId("report-total")).toHaveText("$21.00");
+  await expectLine(report, "AI", ["70 AI calls", "$19.45"]);
+  await expectLine(report, "Pictures", ["10 pictures", "$1.55"]);
+  await expectLine(report, use.bot.name, ["$21.00"]);
+  await expect(report.getByTestId("report-person")).toHaveCount(2);
+  await expectLine(report, "Bots' own work", ["$4.45"]);
+  await expectLine(report, use.person, ["$16.55"]);
+  await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toBeVisible();
+  await report.scrollIntoViewIfNeeded();
+  await keepShot(page, testInfo.outputPath("report-month.png"));
+
+  // The same day alone, then its week. Which arrow stops where, a period with nothing spent, a custom range's problems
+  // and an older month's note are the report's own rules, in tests/client/spendingReportStates.vitest.js.
+  await choosePeriod(settings, "Day");
+  await expect(report.getByTestId("report-total")).toHaveText("$21.00");
+  // A day has no chart, and its total is the week's too, so the week's chart is what shows the week's report has
+  // come, before the next menu opens over where it is drawn.
+  const chart = report.getByRole("img", { name: /^Bar chart of spending by day/u });
+  await expect(chart).toHaveCount(0);
+  await choosePeriod(settings, "Week");
+  await expect(chart).toBeVisible();
+  await expect(report.getByTestId("report-total")).toHaveText("$21.00");
+
+  // The CSV of this month: a line per day (UTC), bot, person and kind; the test's bot has three.
+  await choosePeriod(settings, "Month");
+  const [download] = await Promise.all([page.waitForEvent("download"), report.getByTestId("spending-csv").click()]);
+  expect(download.suggestedFilename()).toMatch(/^mercbot-spending-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.csv$/u);
+  const csv = (await readFile(await download.path(), "utf8")).trim().split("\r\n");
+  expect(csv[0]).toBe("Day,Bot,Person,Kind,Uses,Pictures,Seconds,Spent (USD),Uses of unknown cost");
+  const lines = csv.slice(1).filter((line) => line.includes(`,${use.bot.name},`));
+  expect(lines).toHaveLength(3);
+  const bot = use.bot.name;
+  // The premium and the economy AI are each "AI" (Q32): nobody's, then the person's, one line each.
+  expect(lines.filter((line) => line.includes(",AI,"))).toEqual([
+    `${use.day},${bot},Bots' own work,AI,40,0,0,4.45,0`,
+    `${use.day},${bot},${use.person},AI,30,0,0,15,0`
+  ]);
+  // The person's line, named as the report names them (their display name, else their email's first part).
+  expect(lines.filter((line) => line.includes(",Pictures,"))).toEqual([`${use.day},${bot},${use.person},Pictures,10,10,0,1.55,0`]);
+
+  // A month older than the day-by-day totals: its monthly totals, described as the whole month, without a chart.
+  for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Earlier" }).click();
+  await expect(report.getByTestId("report-total")).toHaveText("$15.00");
+  await expect(report).toContainText("Everyone in this home, the whole month in UTC.");
+  await expect(report.getByRole("img", { name: /^Bar chart of spending by day/u })).toHaveCount(0);
+  await report.scrollIntoViewIfNeeded();
+  await keepShot(page, testInfo.outputPath("report-old-month.png"));
+  for (let back = 0; back < 14; back += 1) await report.getByRole("button", { name: "Later" }).click();
+  await expect(report.getByTestId("report-total")).toHaveText("$21.00");
+  await expect(report).toContainText("Everyone in this home, by day in UTC.");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(report).toBeVisible();
+  expect(await fitsTheWidth(page)).toBe(true);
+  await keepShot(page, testInfo.outputPath("phone-report.png"));
 });
 
 test("the person sees how much of the home's internet its bots' commands used today, and when it starts again", async ({ page }, testInfo) => {
@@ -313,30 +310,29 @@ test("the person sees how much of the home's internet its bots' commands used to
   const row = await knex("workspaces").where({ slug: home.slice("/w/".length) }).first();
   const today = new Date().toISOString().slice(0, 10);
   const GB = 1024 ** 3;
-  try {
-    await knex("internet_days").insert({ workspace_id: row.id, day: today, bytes_in: 1.5 * GB, bytes_out: 0.5 * GB, connections: 40 });
-    await openShell(page, "", home);
-    let settings = await openSpending(page);
-    const internet = settings.getByRole("region", { name: "Internet today" });
-    await expect(internet.getByTestId("internet-today")).toHaveText("2.0 GB of 20.0 GB");
-    await expect(internet.getByRole("progressbar", { name: "2.0 GB of 20.0 GB of internet used today" })).toHaveAttribute("aria-valuenow", "10");
-    await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again at midnight UTC.");
-    await expect(internet.getByText("Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute. A bot whose command goes past one is told why in its output.", { exact: true })).toBeVisible();
-    await internet.scrollIntoViewIfNeeded();
-    await keepShot(page, testInfo.outputPath("internet-today.png"));
-
-    // The whole day used: the bar is full, and it says when commands reach the internet again.
-    await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });
-    await openShell(page, "", home);
-    settings = await openSpending(page);
-    await expect(settings.getByTestId("internet-today")).toHaveText("20.0 GB of 20.0 GB");
-    await expect(settings.getByTestId("internet-ways")).toHaveText("Received 19.5 GB, sent 512.0 MB. Used up: commands reach the internet again at midnight UTC.");
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(await fitsTheWidth(page)).toBe(true);
-  } finally {
+  cleanup.after(async () => {
     await knex("internet_days").where({ workspace_id: row.id }).del();
     await knex.destroy();
-  }
+  });
+  await knex("internet_days").insert({ workspace_id: row.id, day: today, bytes_in: 1.5 * GB, bytes_out: 0.5 * GB, connections: 40 });
+  await openShell(page, "", home);
+  let settings = await openSpending(page);
+  const internet = settings.getByRole("region", { name: "Internet today" });
+  await expect(internet.getByTestId("internet-today")).toHaveText("2.0 GB of 20.0 GB");
+  await expect(internet.getByRole("progressbar", { name: "2.0 GB of 20.0 GB of internet used today" })).toHaveAttribute("aria-valuenow", "10");
+  await expect(internet.getByTestId("internet-ways")).toHaveText("Received 1.5 GB, sent 512.0 MB. It starts again at midnight UTC.");
+  await expect(internet.getByText("Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute. A bot whose command goes past one is told why in its output.", { exact: true })).toBeVisible();
+  await internet.scrollIntoViewIfNeeded();
+  await keepShot(page, testInfo.outputPath("internet-today.png"));
+
+  // The whole day used: the bar is full, and it says when commands reach the internet again.
+  await knex("internet_days").where({ workspace_id: row.id, day: today }).update({ bytes_in: 19.5 * GB, bytes_out: 0.5 * GB });
+  await openShell(page, "", home);
+  settings = await openSpending(page);
+  await expect(settings.getByTestId("internet-today")).toHaveText("20.0 GB of 20.0 GB");
+  await expect(settings.getByTestId("internet-ways")).toHaveText("Received 19.5 GB, sent 512.0 MB. Used up: commands reach the internet again at midnight UTC.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await fitsTheWidth(page)).toBe(true);
 });
 
 // A reply's call whose provider reports no cost is recorded as of unknown cost, never $0 (replyUsage.integration.test.js,
@@ -344,14 +340,13 @@ test("the person sees how much of the home's internet its bots' commands used to
 test("a bot's use of unknown cost shows as Unknown in Spending, never $0", async ({ page }) => {
   const home = await ownHome(page);
   const use = await writeUse(page, home, `Counted ${Date.now().toString(36)}`, [["person", "premium", { calls: 1, cost_nano: 0, unknown_cost_calls: 1 }]]);
-  try {
-    await onTheDay(page, use.day);
-    await openShell(page, "", use.home);
-    const settings = await openSpending(page);
-    await expectLine(settings.getByTestId("spending"), use.bot.name, ["Unknown"]);
-  } finally {
+  cleanup.after(async () => {
     // Left first, so the page doesn't go on reading the bot once it's gone (the API guard would see that).
     await page.goto("about:blank");
     await use.remove();
-  }
+  });
+  await onTheDay(page, use.day);
+  await openShell(page, "", use.home);
+  const settings = await openSpending(page);
+  await expectLine(settings.getByTestId("spending"), use.bot.name, ["Unknown"]);
 });

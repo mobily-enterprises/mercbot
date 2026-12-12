@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { newHome, newPeople } from "../support/homes.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { serveFolder } from "../support/staticSite.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -302,18 +303,18 @@ test("no database connection is held in a transaction while a page uploads", asy
 });
 
 // A slow upload (a big page to S3-compatible storage) outlasts the lease's 120 seconds: its server renews it every 30,
-// on a clock the test moves, so no other publish takes the website over meanwhile.
+// on a clock the test moves (websites.js's own timers, moduleClock), so no other publish takes the website over meanwhile.
 test("a publish under way renews its lease on the website every 30 seconds", async (context) => {
   const { knex, websites, options, page, web, website, lease } = await siteWithPage(context, "lease-renewed");
-  context.mock.timers.enable({ apis: ["setInterval"] });
+  const clock = moduleClock(context, "websites.js");
   const held = renames(context);
   const publishing = websites.publish({ ...page, confirmed: true }, options);
   await held.reached();
   await website().update({ publishing_until: knex.raw("now() + interval '1 second'") }); // about to end
   const left = async () => (await website().first(knex.raw("round(extract(epoch from publishing_until - now()))::int as s"))).s;
-  context.mock.timers.tick(29_999);
+  await clock.advance(29_999);
   const before = await left();
-  context.mock.timers.tick(1);
+  await clock.advance(1);
   let after = await left();
   while (after === before) {
     await new Promise((resolve) => setImmediate(resolve));

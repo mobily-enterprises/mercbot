@@ -56,6 +56,15 @@ describe("an app's bar More", () => {
   it("moves with the arrows, wrapping, Home and End, and leaves with Tab; Enter, Space and Escape are Vuetify's", async () => {
     expect(keysIn((await barMore()).drawn, 3)).toEqual(menuKeys(3));
   });
+
+  it("says an entry that can't be chosen is unavailable, a menu item the keys still reach", async () => {
+    const groups = [[{ key: "export", title: "Export", disabled: true, select: () => {} }, { key: "print", title: "Print", select: () => {} }]];
+    const { html } = await renderedWithPresses(AppMoreMenu, { groups });
+    expect([menusIn(html)[0].items, /aria-disabled="true"[^>]*tabindex="-1"|tabindex="-1"[^>]*aria-disabled="true"/u.test(html)]).toEqual([
+      [["menuitem", "Export", "aria-disabled=true"], ["menuitem", "Print"]],
+      true
+    ]);
+  });
 });
 
 describe("a list row's ⋮ in an app", () => {

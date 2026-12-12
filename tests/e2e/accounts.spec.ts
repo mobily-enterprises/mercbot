@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { HOME, connectTestDb, expect, openShell, test, type Page, keepShot } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, openShell, test, type Page, keepShot } from "./harness";
 import { newPeople } from "../support/homes.mjs";
 
 // One account workflow for every app (D-110), on the Test Preview target, whose Google is a local stand-in
@@ -15,6 +15,7 @@ const ADDRESS = "pat@example.com";
 const STARTS_SIGN_IN = /^(Sign in\b|Authorize$|Connect$|Reconnect$|Try again$)/u;
 // Any refused API call from the page, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 type Db = ReturnType<typeof connectTestDb>;
 
@@ -231,25 +232,24 @@ test("on a phone the sign-in takes the tab and comes back to the app, connected"
   await page.setViewportSize({ width: 390, height: 844 });
   const knex = connectTestDb();
   const aside = await asideDrive(knex);
-  try {
-    await openShell(page);
-    const modal = await openDrive(page);
-    await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
-    const step = addAccountStep(modal);
-    await expect(step).toContainText("Google's sign-in opens here, then brings you back.");
-    await keepShot(page, info.outputPath("phone-add-account-step.png"));
-    let windows = 0;
-    page.context().on("page", () => { windows += 1; });
-    await step.getByRole("button", { name: "Sign in with Google" }).click();
-    // Back on Mercbot, in this tab, with Connect apps open on the app and the account connected.
-    await expect(lineOf(page.getByRole("dialog", { name: "Google Drive" }), ADDRESS)).toContainText("Connected");
-    await expect(page).toHaveURL(new RegExp(`${HOME}$`, "u"));
-    expect(windows).toBe(0);
-    await keepShot(page, info.outputPath("phone-back-connected.png"));
-  } finally {
+  cleanup.after(async () => {
     await aside.restore();
     await knex.destroy();
-  }
+  });
+  await openShell(page);
+  const modal = await openDrive(page);
+  await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
+  const step = addAccountStep(modal);
+  await expect(step).toContainText("Google's sign-in opens here, then brings you back.");
+  await keepShot(page, info.outputPath("phone-add-account-step.png"));
+  let windows = 0;
+  page.context().on("page", () => { windows += 1; });
+  await step.getByRole("button", { name: "Sign in with Google" }).click();
+  // Back on Mercbot, in this tab, with Connect apps open on the app and the account connected.
+  await expect(lineOf(page.getByRole("dialog", { name: "Google Drive" }), ADDRESS)).toContainText("Connected");
+  await expect(page).toHaveURL(new RegExp(`${HOME}$`, "u"));
+  expect(windows).toBe(0);
+  await keepShot(page, info.outputPath("phone-back-connected.png"));
 });
 
 // The person closes the sign-in window once it has gone to Google, before Google answers: the account stays the
@@ -260,47 +260,46 @@ test("a sign-in window closed before it's done leaves the account needing sign-i
   await page.setViewportSize({ width: 1280, height: 800 });
   const knex = connectTestDb();
   const aside = await asideDrive(knex);
-  try {
-    await openShell(page);
-    const mercbot = new URL(page.url()).origin;
-    let reachedGoogle = () => {};
-    const atGoogle = new Promise<void>((resolve) => {
-      reachedGoogle = resolve;
-    });
-    await page.context().route((url) => url.origin !== mercbot && url.pathname === "/authorize", (route) => {
-      reachedGoogle();
-      return route.abort();
-    });
-    const modal = await openDrive(page);
-    await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
-    const opened = page.context().waitForEvent("page");
-    await addAccountStep(modal).getByRole("button", { name: "Sign in with Google" }).click();
-    const signIn = await opened;
-    await atGoogle;
-    await signIn.close();
-
-    // Back in Connect apps, read again as the person finds it.
-    await page.keyboard.press("Escape");
-    await openDrive(page);
-    const line = modal.getByTestId("account-line");
-    await expect(line).toHaveCount(1);
-    await expect(line).toContainText("Needs sign-in");
-    await expect.poll(() => signInControls(modal)).toEqual([1, 0]);
-    await expect(line.getByRole("button", { name: "Reconnect" })).toBeVisible();
-    const row = await knex("plugin_accounts").where({ workspace_id: aside.homeId, plugin_id: APP }).first("status", "sign_in_state");
-    expect([row.status, row.sign_in_state]).toEqual(["needs-auth", "started"]);
-    expect(page.context().pages().length, "no sign-in window stays open").toBe(1);
-
-    // Connect apps still waits for this account's sign-in, reading it every 3 seconds: closed, and its last read
-    // answered, before the account the test made is taken away, so the page never asks for an account that's gone.
-    await page.keyboard.press("Escape");
-    await expect(modal).toBeHidden();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { e2ePending: () => string[] }).e2ePending())).toEqual([]);
-  } finally {
+  cleanup.after(async () => {
     await page.context().unrouteAll({ behavior: "ignoreErrors" });
     await aside.restore();
     await knex.destroy();
-  }
+  });
+  await openShell(page);
+  const mercbot = new URL(page.url()).origin;
+  let reachedGoogle = () => {};
+  const atGoogle = new Promise<void>((resolve) => {
+    reachedGoogle = resolve;
+  });
+  await page.context().route((url) => url.origin !== mercbot && url.pathname === "/authorize", (route) => {
+    reachedGoogle();
+    return route.abort();
+  });
+  const modal = await openDrive(page);
+  await modal.getByRole("button", { name: "Add to this home", exact: true }).click();
+  const opened = page.context().waitForEvent("page");
+  await addAccountStep(modal).getByRole("button", { name: "Sign in with Google" }).click();
+  const signIn = await opened;
+  await atGoogle;
+  await signIn.close();
+
+  // Back in Connect apps, read again as the person finds it.
+  await page.keyboard.press("Escape");
+  await openDrive(page);
+  const line = modal.getByTestId("account-line");
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText("Needs sign-in");
+  await expect.poll(() => signInControls(modal)).toEqual([1, 0]);
+  await expect(line.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  const row = await knex("plugin_accounts").where({ workspace_id: aside.homeId, plugin_id: APP }).first("status", "sign_in_state");
+  expect([row.status, row.sign_in_state]).toEqual(["needs-auth", "started"]);
+  expect(page.context().pages().length, "no sign-in window stays open").toBe(1);
+
+  // Connect apps still waits for this account's sign-in, reading it every 3 seconds: closed, and its last read
+  // answered, before the account the test made is taken away, so the page never asks for an account that's gone.
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { e2ePending: () => string[] }).e2ePending())).toEqual([]);
 });
 
 test("the page a sign-in ends on: Try again from where it began, else Close, which says to close the tab when it can't", async ({ page }, info) => {

@@ -1,4 +1,4 @@
-import { HOME, connectTestDb, expect, homeApi, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, expect, homeApi, test, type Page } from "./harness";
 import { startApps } from "../support/appsFeatures.mjs";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
@@ -11,6 +11,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // taken away when the test ends (tests/support/homeAdditions.mjs). Runs on the Test Preview target:
 // vibe64-helper playwright --target test-app test tests/e2e/app-first-screen.spec.ts
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const TOPICS = [
   "Anaesthesia and analgesia", "Animal behaviour", "Animal husbandry", "Clinical pathology", "Communication", "Dentistry",
@@ -29,54 +30,53 @@ const PICKED = "=state.topics == \"\" || topic in state.topics.split(\",\")";
 /** The Vet app on the fixtures' home, made and published as the Builder's save does, with its 23 topics and a question. */
 async function vetApp(page: Page) {
   const knex = connectTestDb();
+  cleanup.after(() => knex.destroy());
   const additions = await homeAdditions(knex);
+  cleanup.after(() => additions.remove(knex));
   const server = await startApps({ knex });
+  cleanup.after(async () => {
+    await page.goto("about:blank");
+    await server.stop();
+  });
   const home = await knex("workspaces").where({ slug: "you" }).first();
   const options = server.memberOptions(String(home.owner_user_id), { id: String(home.id), slug: "you" }, { role: "owner", permissions: ["workspace.settings.update"] });
   const actor = { type: "person", id: String(home.owner_user_id), name: "You" };
-  try {
-    await server.apps.registry.createTable(actor, { key: "vet_topics", label: "Topics", fields: [{ key: "name", type: "text", required: true }] }, options);
-    await server.apps.registry.createTable(actor, { key: "vet_questions", label: "Questions", fields: [{ key: "question", type: "text", required: true }, { key: "topic", type: "link", target: "vet_topics" }] }, options);
-    await server.apps.registry.createTable(actor, { key: "vet_answers", label: "Answers", fields: [{ key: "letter", type: "text", required: true }, { key: "text", type: "text" }, { key: "topic", type: "link", target: "vet_topics" }] }, options);
-    const api = await homeApi(page);
-    const create = async (table: string, values: Record<string, unknown>) => {
-      const answer = await api.post(`/app-data/tables/${table}/records`, { values });
-      return answer.record ?? answer;
-    };
-    const topics: Record<string, string> = {};
-    for (const name of TOPICS) topics[name] = String((await create("vet_topics", { name })).id);
-    await create("vet_questions", { question: QUESTION, topic: topics.Pharmacology });
-    for (const [index, text] of ANSWERS.entries()) await create("vet_answers", { letter: "ABCD"[index], text, topic: topics.Pharmacology });
-    const app = await server.apps.apps.createApp(actor, { name: "Vet Nursing Practice" }, options);
-    const definition = {
-      home: "practice",
-      navigation: { items: [{ screen: "practice", label: "Practice", icon: "idea" }] },
-      screens: {
-        practice: {
-          state: { topics: { type: "string", default: "" } },
-          data: {
-            topics: { from: "vet_topics", sort: "name" },
-            questions: { from: "vet_questions", where: PICKED, limit: 1 },
-            answers: { from: "vet_answers", where: PICKED, sort: "letter" }
-          },
-          content: [
-            { type: "select", label: "Topics", bind: "state.topics", rows: "=data.topics", option: "=row.name", multiple: true },
-            { type: "list", rows: "=data.questions", title: "=row.question", empty: "No question for these topics yet." },
-            { type: "list", rows: "=data.answers", title: "=row.text", leading: { avatar: "=row.letter" }, empty: "No answers for these topics yet." }
-          ]
-        }
-      },
-      style: `:root { background: ${PAWS}, rgb(var(--v-theme-surface)) }`
-    };
-    expect((await server.apps.apps.saveDraft(actor, app.slug, definition, "Practice", options)).errors).toEqual([]);
-    await server.apps.apps.publish(actor, app.slug, { canManage: true }, options);
-    return { slug: app.slug, knex, additions, server };
-  } catch (error) {
-    await server.stop();
-    await additions.remove(knex);
-    await knex.destroy();
-    throw error;
-  }
+  await server.apps.registry.createTable(actor, { key: "vet_topics", label: "Topics", fields: [{ key: "name", type: "text", required: true }] }, options);
+  await server.apps.registry.createTable(actor, { key: "vet_questions", label: "Questions", fields: [{ key: "question", type: "text", required: true }, { key: "topic", type: "link", target: "vet_topics" }] }, options);
+  await server.apps.registry.createTable(actor, { key: "vet_answers", label: "Answers", fields: [{ key: "letter", type: "text", required: true }, { key: "text", type: "text" }, { key: "topic", type: "link", target: "vet_topics" }] }, options);
+  const api = await homeApi(page);
+  const create = async (table: string, values: Record<string, unknown>) => {
+    const answer = await api.post(`/app-data/tables/${table}/records`, { values });
+    return answer.record ?? answer;
+  };
+  const topics: Record<string, string> = {};
+  for (const name of TOPICS) topics[name] = String((await create("vet_topics", { name })).id);
+  await create("vet_questions", { question: QUESTION, topic: topics.Pharmacology });
+  for (const [index, text] of ANSWERS.entries()) await create("vet_answers", { letter: "ABCD"[index], text, topic: topics.Pharmacology });
+  const app = await server.apps.apps.createApp(actor, { name: "Vet Nursing Practice" }, options);
+  const definition = {
+    home: "practice",
+    navigation: { items: [{ screen: "practice", label: "Practice", icon: "idea" }] },
+    screens: {
+      practice: {
+        state: { topics: { type: "string", default: "" } },
+        data: {
+          topics: { from: "vet_topics", sort: "name" },
+          questions: { from: "vet_questions", where: PICKED, limit: 1 },
+          answers: { from: "vet_answers", where: PICKED, sort: "letter" }
+        },
+        content: [
+          { type: "select", label: "Topics", bind: "state.topics", rows: "=data.topics", option: "=row.name", multiple: true },
+          { type: "list", rows: "=data.questions", title: "=row.question", empty: "No question for these topics yet." },
+          { type: "list", rows: "=data.answers", title: "=row.text", leading: { avatar: "=row.letter" }, empty: "No answers for these topics yet." }
+        ]
+      }
+    },
+    style: `:root { background: ${PAWS}, rgb(var(--v-theme-surface)) }`
+  };
+  expect((await server.apps.apps.saveDraft(actor, app.slug, definition, "Practice", options)).errors).toEqual([]);
+  await server.apps.apps.publish(actor, app.slug, { canManage: true }, options);
+  return { slug: app.slug };
 }
 
 /** The screen's Topics select, the combobox named by its label. */
@@ -161,47 +161,40 @@ async function pawContrast(page: Page) {
 
 test("a question screen with a 23-topic multi-select shows its question and answers in the first screen, over faint paws", async ({ page }) => {
   const made = await vetApp(page);
-  try {
-    for (const width of [390, 1280]) {
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
-      await page.goto(`${HOME}/apps/${made.slug}`);
-      const shown = await layout(page);
-      // One outlined line with its ▾ (Vuetify's comfortable outlined field, 48 px, and its 24 px icon); the question and
-      // answers in order, the last above the window's foot, nothing scrolled.
-      const { lastBottom, ...rest } = shown;
-      expect({ ...rest, firstScreen: lastBottom <= shown.windowHeight }, `at ${width}px`).toEqual({
-        select: { outlined: true, arrow: 24, height: 48 },
-        inOrder: true,
-        windowHeight: width === 390 ? 844 : 800,
-        scrolled: 0,
-        firstScreen: true
-      });
-      // The paws as drawn: PINK at 5 % over the page, as near as a pixel's whole bytes give, within D-283's 1.15:1.
-      const paws = await pawContrast(page);
-      expect(paws, "the paws are drawn").not.toBeNull();
-      expect(paws!.ratio, `the paws at ${width}px`).toBeCloseTo(expectedPawContrast(paws!.background), 2);
-      expect(paws!.ratio, `the paws stay within 1.15:1 of the page at ${width}px`).toBeLessThanOrEqual(1.15);
-    }
-
-    // Ticking topics narrows the question: Surgical nursing has none, Pharmacology has it back.
-    // A click on the field, as a person clicks it: Vuetify draws its field over the select's input, which takes the click
-    // (so Playwright's own check that the input itself gets it is skipped).
-    await topicsSelect(page).click({ force: true });
-    const menu = page.getByRole("listbox");
-    // Every topic, by name (the screen's query sorts them so).
-    await expect(menu.getByRole("option")).toHaveText([...TOPICS].sort());
-    await menu.getByRole("option", { name: "Surgical nursing" }).click();
-    // Both lists say so, the platform's words for a screen value narrowing them to nothing, with Clear filters.
-    await expect(page.getByRole("main").getByText("Nothing matches these filters.")).toHaveCount(2);
-    await menu.getByRole("option", { name: "Pharmacology" }).click();
-    for (const line of lines(page)) await expect(line).toBeVisible();
-    await page.keyboard.press("Escape");
-    // The field shows the first picked and how many more.
-    await expect(page.getByRole("main").getByText("Surgical nursing +1", { exact: true })).toBeVisible();
-  } finally {
-    await page.goto("about:blank");
-    await made.server.stop();
-    await made.additions.remove(made.knex);
-    await made.knex.destroy();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto(`${HOME}/apps/${made.slug}`);
+    const shown = await layout(page);
+    // One outlined line with its ▾ (Vuetify's comfortable outlined field, 48 px, and its 24 px icon); the question and
+    // answers in order, the last above the window's foot, nothing scrolled.
+    const { lastBottom, ...rest } = shown;
+    expect({ ...rest, firstScreen: lastBottom <= shown.windowHeight }, `at ${width}px`).toEqual({
+      select: { outlined: true, arrow: 24, height: 48 },
+      inOrder: true,
+      windowHeight: width === 390 ? 844 : 800,
+      scrolled: 0,
+      firstScreen: true
+    });
+    // The paws as drawn: PINK at 5 % over the page, as near as a pixel's whole bytes give, within D-283's 1.15:1.
+    const paws = await pawContrast(page);
+    expect(paws, "the paws are drawn").not.toBeNull();
+    expect(paws!.ratio, `the paws at ${width}px`).toBeCloseTo(expectedPawContrast(paws!.background), 2);
+    expect(paws!.ratio, `the paws stay within 1.15:1 of the page at ${width}px`).toBeLessThanOrEqual(1.15);
   }
+
+  // Ticking topics narrows the question: Surgical nursing has none, Pharmacology has it back.
+  // A click on the field, as a person clicks it: Vuetify draws its field over the select's input, which takes the click
+  // (so Playwright's own check that the input itself gets it is skipped).
+  await topicsSelect(page).click({ force: true });
+  const menu = page.getByRole("listbox");
+  // Every topic, by name (the screen's query sorts them so).
+  await expect(menu.getByRole("option")).toHaveText([...TOPICS].sort());
+  await menu.getByRole("option", { name: "Surgical nursing" }).click();
+  // Both lists say so, the platform's words for a screen value narrowing them to nothing, with Clear filters.
+  await expect(page.getByRole("main").getByText("Nothing matches these filters.")).toHaveCount(2);
+  await menu.getByRole("option", { name: "Pharmacology" }).click();
+  for (const line of lines(page)) await expect(line).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The field shows the first picked and how many more.
+  await expect(page.getByRole("main").getByText("Surgical nursing +1", { exact: true })).toBeVisible();
 });

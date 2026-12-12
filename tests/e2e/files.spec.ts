@@ -1,4 +1,4 @@
-import { HOME, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, shell, test, type Page, keepShot } from "./harness";
+import { HOME, cleanupAfterEach, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, shell, test, type Page, keepShot } from "./harness";
 
 // The file browser (D-47, D-112 R6), on the Test Preview target: in the direct chat with a bot of the test's own, its
 // card's Files opens at the bot's own files, with the places as a picker (the card is narrow); a file uploaded into This
@@ -8,6 +8,7 @@ import { HOME, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, sh
 // with: vibe64-helper playwright --target test-app test tests/e2e/files.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 /** A file's row in the browser: the list item with its name. */
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
@@ -38,84 +39,7 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
   const own = `${bot.name}'s files`;
   const name = `notes-${Date.now()}.txt`;
   const renamed = `renamed-${name}`;
-  try {
-    // In a direct chat Details is the bot's card: its Files opens at the bot's own files, the places a picker above them.
-    // A page of the test's own has the details closed (the person's preference, until they open them): its chip opens them.
-    await openShell(page, `?chat=${bot.chatId}`);
-    await shell.chatChip(page, bot.name).click();
-    const card = shell.botCard(page, bot.name);
-    await expect(card).toBeVisible();
-    await card.getByRole("tab", { name: "Files" }).click();
-    // A bot's files are "<Name>'s files" in a picker and its folders' first crumb (905ca08, feaed2c); "<Name>" in the column.
-    await expect(crumbHere(card)).toHaveText(own);
-    // The place picker, opened from the keyboard as pick() opens its own.
-    await card.getByRole("combobox", { name: "Place" }).press("Enter");
-    for (const label of ["This chat", "Home files", own]) await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
-    await page.getByRole("option", { name: "This chat", exact: true }).click();
-    await expect(crumbHere(card)).toHaveText("This chat");
-    await expect(card).not.toContainText(new RegExp(`Just me|Everyone using ${bot.name}`, "u"));
-
-    // Upload into This chat.
-    const chooser = page.waitForEvent("filechooser");
-    await card.getByRole("button", { name: "Upload to This chat" }).click();
-    await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from("hello from the test") });
-    await expect(row(page, name)).toBeVisible();
-    await keepShot(page, info.outputPath("chat-files.png"));
-
-    // Move it to Home files: the place picker, then Move here. Out of a private chat it asks first (D-120, 905ca08): the
-    // server's 409 until Move, the question's yes, sends it again, confirmed.
-    expectRefusal(`409 POST /api${HOME}/files/transfer`);
-    await chooseFromMenu(page, name, "Move to…");
-    await pick(page, `Move ${name} to…`, "Home files", "Move here");
-    const question = shell.question(page, "Let more people see it?");
-    await expect(question).toBeVisible();
-    await expect(question.getByText("Everyone who can open Home files will see this file.", { exact: true })).toBeVisible();
-    await question.getByRole("button", { name: "Move", exact: true }).click();
-    await expect(row(page, name)).toHaveCount(0);
-
-    // The home's Files page, from the sidebar's Home files: the places column, at Home files, with the file there.
-    await shell.sidebar(page).getByRole("button", { name: "Home files", exact: true }).click();
-    // The place open is in its address, so a reload comes back to it.
-    await expect(page).toHaveURL(new RegExp(`${HOME}/files\\?place=home$`, "u"));
-    await expect(place(page, "Home files")).toHaveAttribute("aria-current", "true");
-    await expect(place(page, bot.name)).toBeVisible();
-    await expect(row(page, name)).toBeVisible();
-    await keepShot(page, info.outputPath("home-files.png"));
-    await chooseFromMenu(page, name, "Rename");
-    const renaming = page.getByRole("dialog", { name: "Rename" });
-    await renaming.getByRole("textbox", { name: "Name" }).fill(renamed);
-    await renaming.getByRole("button", { name: "Rename" }).click();
-    await expect(row(page, renamed)).toBeVisible();
-
-    // Copy to… the bot's files: the original stays.
-    await chooseFromMenu(page, renamed, "Copy to…");
-    await pick(page, `Copy ${renamed} to…`, own, "Copy here");
-    await expect(row(page, renamed)).toBeVisible();
-    await place(page, bot.name).click();
-    await expect(crumbHere(page)).toHaveText(own);
-    await expect(row(page, renamed)).toBeVisible();
-    await chooseFromMenu(page, renamed, "Delete");
-    await page.getByRole("button", { name: /^Delete$/u }).click();
-    await expect(row(page, renamed)).toHaveCount(0);
-
-    // Dragged onto the bot, without a key held: a move.
-    await place(page, "Home files").click();
-    await expect(row(page, renamed)).toBeVisible();
-    await row(page, renamed).dragTo(place(page, bot.name));
-    await expect(row(page, renamed)).toHaveCount(0);
-    await place(page, bot.name).click();
-    await expect(row(page, renamed)).toBeVisible();
-    await chooseFromMenu(page, renamed, "Delete");
-    await page.getByRole("button", { name: /^Delete$/u }).click();
-    await expect(row(page, renamed)).toHaveCount(0);
-
-    // The same page on a phone: the places are a picker at the top.
-    const desk = page.viewportSize();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole("combobox", { name: "Place" })).toBeVisible();
-    await keepShot(page, info.outputPath("home-files-phone.png"));
-    if (desk) await page.setViewportSize(desk);
-  } finally {
+  cleanup.after(async () => {
     // Whatever of the file a failed test left in Home files goes (its other copies go with the bot); one that's gone
     // already is refused, which is no matter here.
     if (!page.isClosed()) {
@@ -124,5 +48,81 @@ test("a file moves from a chat's folder to Home files, is renamed, copied, dragg
       for (const left of [name, renamed]) await api.answer("DELETE", `/files?path=${encodeURIComponent(`/files/shared/${left}`)}`);
       await deleteBot(page, bot.id);
     }
-  }
+  });
+  // In a direct chat Details is the bot's card: its Files opens at the bot's own files, the places a picker above them.
+  // A page of the test's own has the details closed (the person's preference, until they open them): its chip opens them.
+  await openShell(page, `?chat=${bot.chatId}`);
+  await shell.chatChip(page, bot.name).click();
+  const card = shell.botCard(page, bot.name);
+  await expect(card).toBeVisible();
+  await card.getByRole("tab", { name: "Files" }).click();
+  // A bot's files are "<Name>'s files" in a picker and its folders' first crumb (905ca08, feaed2c); "<Name>" in the column.
+  await expect(crumbHere(card)).toHaveText(own);
+  // The place picker, opened from the keyboard as pick() opens its own.
+  await card.getByRole("combobox", { name: "Place" }).press("Enter");
+  for (const label of ["This chat", "Home files", own]) await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
+  await page.getByRole("option", { name: "This chat", exact: true }).click();
+  await expect(crumbHere(card)).toHaveText("This chat");
+  await expect(card).not.toContainText(new RegExp(`Just me|Everyone using ${bot.name}`, "u"));
+
+  // Upload into This chat.
+  const chooser = page.waitForEvent("filechooser");
+  await card.getByRole("button", { name: "Upload to This chat" }).click();
+  await (await chooser).setFiles({ name, mimeType: "text/plain", buffer: Buffer.from("hello from the test") });
+  await expect(row(page, name)).toBeVisible();
+  await keepShot(page, info.outputPath("chat-files.png"));
+
+  // Move it to Home files: the place picker, then Move here. Out of a private chat it asks first (D-120, 905ca08): the
+  // server's 409 until Move, the question's yes, sends it again, confirmed.
+  expectRefusal(`409 POST /api${HOME}/files/transfer`);
+  await chooseFromMenu(page, name, "Move to…");
+  await pick(page, `Move ${name} to…`, "Home files", "Move here");
+  const question = shell.question(page, "Let more people see it?");
+  await expect(question).toBeVisible();
+  await expect(question.getByText("Everyone who can open Home files will see this file.", { exact: true })).toBeVisible();
+  await question.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(row(page, name)).toHaveCount(0);
+
+  // The home's Files page, from the sidebar's Home files: the places column, at Home files, with the file there.
+  await shell.sidebar(page).getByRole("button", { name: "Home files", exact: true }).click();
+  // The place open is in its address, so a reload comes back to it.
+  await expect(page).toHaveURL(new RegExp(`${HOME}/files\\?place=home$`, "u"));
+  await expect(place(page, "Home files")).toHaveAttribute("aria-current", "true");
+  await expect(place(page, bot.name)).toBeVisible();
+  await expect(row(page, name)).toBeVisible();
+  await keepShot(page, info.outputPath("home-files.png"));
+  await chooseFromMenu(page, name, "Rename");
+  const renaming = page.getByRole("dialog", { name: "Rename" });
+  await renaming.getByRole("textbox", { name: "Name" }).fill(renamed);
+  await renaming.getByRole("button", { name: "Rename" }).click();
+  await expect(row(page, renamed)).toBeVisible();
+
+  // Copy to… the bot's files: the original stays.
+  await chooseFromMenu(page, renamed, "Copy to…");
+  await pick(page, `Copy ${renamed} to…`, own, "Copy here");
+  await expect(row(page, renamed)).toBeVisible();
+  await place(page, bot.name).click();
+  await expect(crumbHere(page)).toHaveText(own);
+  await expect(row(page, renamed)).toBeVisible();
+  await chooseFromMenu(page, renamed, "Delete");
+  await page.getByRole("button", { name: /^Delete$/u }).click();
+  await expect(row(page, renamed)).toHaveCount(0);
+
+  // Dragged onto the bot, without a key held: a move.
+  await place(page, "Home files").click();
+  await expect(row(page, renamed)).toBeVisible();
+  await row(page, renamed).dragTo(place(page, bot.name));
+  await expect(row(page, renamed)).toHaveCount(0);
+  await place(page, bot.name).click();
+  await expect(row(page, renamed)).toBeVisible();
+  await chooseFromMenu(page, renamed, "Delete");
+  await page.getByRole("button", { name: /^Delete$/u }).click();
+  await expect(row(page, renamed)).toHaveCount(0);
+
+  // The same page on a phone: the places are a picker at the top.
+  const desk = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("combobox", { name: "Place" })).toBeVisible();
+  await keepShot(page, info.outputPath("home-files-phone.png"));
+  if (desk) await page.setViewportSize(desk);
 });

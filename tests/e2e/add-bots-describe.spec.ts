@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, removeHome, shell, test } from "./harness";
+import { addBotsShots, addedNote, answered, cleanupAfterEach, connectTestDb, expect, homeApi, newHome, noApps, openShell, removeHome, shell, test } from "./harness";
 
 // Add bots' Describe what you need and Suggested bots (D-109) as a person meets it, on the Test Preview target, in a
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
@@ -13,6 +13,7 @@ import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newH
 // botPlans.test.js). Screenshots light, dark and phone. Each test deletes the home it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/add-bots-describe.spec.ts
 test.use({ apiGuard: true });
+const cleanup = cleanupAfterEach();
 
 const REQUEST = "I run a small shop and need help with stock, reviews and the staff rota";
 
@@ -43,110 +44,102 @@ async function openAddBots(page: Page) {
 
 test("Describe what you need suggests library and new bots, checked before Add makes them with their templates", async ({ page }, testInfo) => {
   const knex = connectTestDb();
-  let homeId = "";
-  try {
-    const home = await shopHome(page, knex);
-    homeId = home.homeId;
-    const { api, welcome, everyone } = home;
-    await openShell(page, `?chat=${welcome.id}`, home.path);
+  cleanup.after(() => knex.destroy());
+  const home = await shopHome(page, knex);
+  const { homeId } = home;
+  cleanup.after(() => removeHome(knex, homeId, { page }));
+  const { api, welcome, everyone } = home;
+  await openShell(page, `?chat=${welcome.id}`, home.path);
 
-    const drafts: Array<{ bot: { name: string } }> = [];
-    page.on("request", (request) => {
-      if (request.method() === "POST" && request.url().endsWith("/bots/templates/draft")) drafts.push(request.postDataJSON());
-    });
-    const dialog = await openAddBots(page);
-    const describe = dialog.getByRole("textbox", { name: "Describe what you need" });
-    await expect(describe).toHaveAttribute("placeholder", /dog-grooming salon/u);
-    await expect(dialog.getByText("or choose yourself")).toBeVisible();
-    await describe.fill(REQUEST);
-    await addBotsShots(page, testInfo, "add-bots-describe");
+  const drafts: Array<{ bot: { name: string } }> = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/bots/templates/draft")) drafts.push(request.postDataJSON());
+  });
+  const dialog = await openAddBots(page);
+  const describe = dialog.getByRole("textbox", { name: "Describe what you need" });
+  await expect(describe).toHaveAttribute("placeholder", /dog-grooming salon/u);
+  await expect(dialog.getByText("or choose yourself")).toBeVisible();
+  await describe.fill(REQUEST);
+  await addBotsShots(page, testInfo, "add-bots-describe");
 
-    const planned = answered(page, "POST", /\/bots\/plan$/u);
-    await dialog.getByRole("button", { name: "Suggest bots" }).click();
-    expect((await planned).request().postDataJSON()).toEqual({ describe: REQUEST });
-    await expect(dialog.getByRole("heading", { name: "Suggested bots" })).toBeVisible();
-    await expect(dialog.getByText(`For: “${REQUEST}”`)).toBeVisible();
-    const library = dialog.getByRole("region", { name: "From Mercbot's library" });
-    const fresh = dialog.getByRole("region", { name: "New, written for this home" });
-    for (const name of ["Kindly", "Restock"]) await expect(library.getByRole("checkbox", { name: `Add ${name}` })).toBeChecked();
-    await expect(library.getByText("Why: You mentioned stock.")).toBeVisible();
-    await expect(fresh.getByRole("checkbox", { name: "Add Rota" })).toBeChecked();
-    await expect(fresh.getByText("Learns as it works: What matters most to them in this job; How often they want to hear from you")).toBeVisible();
-    expect(drafts.map((draft) => draft.bot.name), "one call per new bot, as soon as the plan shows").toEqual(["Rota"]);
-    await expect(dialog.getByRole("textbox", { name: "Section in your sidebar" }), "bots go in Bots, never in a section").toHaveCount(0);
-    await fresh.getByRole("button", { name: "Read it all" }).click();
-    await expect(fresh.getByText("You are Rota. Your job: Helps with rota. Ask before anything leaves this chat, and say what you did.")).toBeVisible();
-    await addBotsShots(page, testInfo, "suggested-bots");
+  const planned = answered(page, "POST", /\/bots\/plan$/u);
+  await dialog.getByRole("button", { name: "Suggest bots" }).click();
+  expect((await planned).request().postDataJSON()).toEqual({ describe: REQUEST });
+  await expect(dialog.getByRole("heading", { name: "Suggested bots" })).toBeVisible();
+  await expect(dialog.getByText(`For: “${REQUEST}”`)).toBeVisible();
+  const library = dialog.getByRole("region", { name: "From Mercbot's library" });
+  const fresh = dialog.getByRole("region", { name: "New, written for this home" });
+  for (const name of ["Kindly", "Restock"]) await expect(library.getByRole("checkbox", { name: `Add ${name}` })).toBeChecked();
+  await expect(library.getByText("Why: You mentioned stock.")).toBeVisible();
+  await expect(fresh.getByRole("checkbox", { name: "Add Rota" })).toBeChecked();
+  await expect(fresh.getByText("Learns as it works: What matters most to them in this job; How often they want to hear from you")).toBeVisible();
+  expect(drafts.map((draft) => draft.bot.name), "one call per new bot, as soon as the plan shows").toEqual(["Rota"]);
+  await expect(dialog.getByRole("textbox", { name: "Section in your sidebar" }), "bots go in Bots, never in a section").toHaveCount(0);
+  await fresh.getByRole("button", { name: "Read it all" }).click();
+  await expect(fresh.getByText("You are Rota. Your job: Helps with rota. Ask before anything leaves this chat, and say what you did.")).toBeVisible();
+  await addBotsShots(page, testInfo, "suggested-bots");
 
-    // Not quite right? plans again from the plan before; Rota's template is kept, and only Payroll's is written.
-    const changed = answered(page, "POST", /\/bots\/plan$/u);
-    await dialog.getByRole("textbox", { name: "Not quite right?" }).fill("Add someone for the payroll");
-    await dialog.getByRole("button", { name: "Change", exact: true }).click();
-    const asked = (await changed).request().postDataJSON();
-    expect([asked.describe, asked.change, asked.plan.bots.map((bot: { key: string }) => bot.key)])
-      .toEqual([REQUEST, "Add someone for the payroll", ["library:review-replies", "library:shop-stock-keeper", "new:rota"]]);
-    await expect(fresh.getByRole("checkbox", { name: "Add Payroll" })).toBeChecked();
-    await expect(fresh.getByText(/Learns as it works: /u)).toHaveCount(2);
-    expect(drafts.map((draft) => draft.bot.name)).toEqual(["Rota", "Payroll"]);
+  // Not quite right? plans again from the plan before; Rota's template is kept, and only Payroll's is written.
+  const changed = answered(page, "POST", /\/bots\/plan$/u);
+  await dialog.getByRole("textbox", { name: "Not quite right?" }).fill("Add someone for the payroll");
+  await dialog.getByRole("button", { name: "Change", exact: true }).click();
+  const asked = (await changed).request().postDataJSON();
+  expect([asked.describe, asked.change, asked.plan.bots.map((bot: { key: string }) => bot.key)])
+    .toEqual([REQUEST, "Add someone for the payroll", ["library:review-replies", "library:shop-stock-keeper", "new:rota"]]);
+  await expect(fresh.getByRole("checkbox", { name: "Add Payroll" })).toBeChecked();
+  await expect(fresh.getByText(/Learns as it works: /u)).toHaveCount(2);
+  expect(drafts.map((draft) => draft.bot.name)).toEqual(["Rota", "Payroll"]);
 
-    await library.getByRole("checkbox", { name: "Add Kindly" }).uncheck();
-    await noApps(dialog);
-    const added = answered(page, "POST", /\/bots\/batch$/u);
-    await dialog.getByRole("button", { name: "Add 3 bots" }).click();
-    const batch = (await added).request().postDataJSON();
-    expect(batch, "no section").not.toHaveProperty("section");
-    expect(batch.bots.map((bot: { library?: string, name?: string }) => bot.library || bot.name)).toEqual(["shop-stock-keeper", "Rota", "Payroll"]);
-    expect(batch.bots.slice(1).map((bot: { draft: { tag: string } }) => bot.draft.tag)).toEqual(["rota", "payroll"]);
-    const answer = await (await added).json();
-    expect([answer.added.length, answer.skipped]).toEqual([3, []]);
-    await expect(dialog).toBeHidden();
-    await expect(page.getByText(addedNote(answer))).toBeVisible();
-    // A section of seven or fewer shows every entry, with none under "N more" (4c94837). Planner came with the home's
-    // Calendar as the page first opened it (D-277).
-    const bots = shell.section(page, "Bots");
-    // Mercbot, then the three and Calendar's Planner by name, in order.
-    await shell.expectRows(bots, ["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
-    await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
-    await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
-    expect((await api.get("/chats?hidden=1")).chats.map((chat: { id: string }) => String(chat.id)).sort(), "they make no chats")
-      .toEqual([String(welcome.id), everyone].sort());
-    expect((await api.get("/chats?archived=only")).chats, "not even archived ones").toEqual([]);
-    await shell.chatRow(page, "Mercbot").click();
-    await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Rota and Payroll. Start a chat with one of them whenever you like."))
-      .toBeVisible();
-    const templates = await knex("home_templates").where({ workspace_id: homeId }).orderBy("tag").select("id", "tag");
-    expect(templates.map((row) => row.tag)).toEqual(["payroll", "rota"]);
-    const onThem = await knex("bots").where({ workspace_id: homeId }).whereIn("home_template_id", templates.map((row) => row.id)).count("* as n").first();
-    expect(Number(onThem?.n)).toBe(2);
-  } finally {
-    if (homeId) await removeHome(knex, homeId, { page });
-    await knex.destroy();
-  }
+  await library.getByRole("checkbox", { name: "Add Kindly" }).uncheck();
+  await noApps(dialog);
+  const added = answered(page, "POST", /\/bots\/batch$/u);
+  await dialog.getByRole("button", { name: "Add 3 bots" }).click();
+  const batch = (await added).request().postDataJSON();
+  expect(batch, "no section").not.toHaveProperty("section");
+  expect(batch.bots.map((bot: { library?: string, name?: string }) => bot.library || bot.name)).toEqual(["shop-stock-keeper", "Rota", "Payroll"]);
+  expect(batch.bots.slice(1).map((bot: { draft: { tag: string } }) => bot.draft.tag)).toEqual(["rota", "payroll"]);
+  const answer = await (await added).json();
+  expect([answer.added.length, answer.skipped]).toEqual([3, []]);
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(addedNote(answer))).toBeVisible();
+  // A section of seven or fewer shows every entry, with none under "N more" (4c94837). Planner came with the home's
+  // Calendar as the page first opened it (D-277).
+  const bots = shell.section(page, "Bots");
+  // Mercbot, then the three and Calendar's Planner by name, in order.
+  await shell.expectRows(bots, ["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
+  await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
+  await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
+  expect((await api.get("/chats?hidden=1")).chats.map((chat: { id: string }) => String(chat.id)).sort(), "they make no chats")
+    .toEqual([String(welcome.id), everyone].sort());
+  expect((await api.get("/chats?archived=only")).chats, "not even archived ones").toEqual([]);
+  await shell.chatRow(page, "Mercbot").click();
+  await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Rota and Payroll. Start a chat with one of them whenever you like."))
+    .toBeVisible();
+  const templates = await knex("home_templates").where({ workspace_id: homeId }).orderBy("tag").select("id", "tag");
+  expect(templates.map((row) => row.tag)).toEqual(["payroll", "rota"]);
+  const onThem = await knex("bots").where({ workspace_id: homeId }).whereIn("home_template_id", templates.map((row) => row.id)).count("* as n").first();
+  expect(Number(onThem?.n)).toBe(2);
 });
 
 test("in a home with Restock, Add bots asks what's missing, and its suggestion shows Restock already there, unticked", async ({ page }, testInfo) => {
   const knex = connectTestDb();
-  let homeId = "";
-  try {
-    const home = await shopHome(page, knex);
-    homeId = home.homeId;
-    // Restock, from the library, as Add bots adds it.
-    const { added } = await home.api.post("/bots/batch", { bots: [{ library: "shop-stock-keeper" }] });
-    expect(added).toHaveLength(1);
-    await openShell(page, `?chat=${home.welcome.id}`, home.path);
+  cleanup.after(() => knex.destroy());
+  const home = await shopHome(page, knex);
+  const { homeId } = home;
+  cleanup.after(() => removeHome(knex, homeId, { page }));
+  // Restock, from the library, as Add bots adds it.
+  const { added } = await home.api.post("/bots/batch", { bots: [{ library: "shop-stock-keeper" }] });
+  expect(added).toHaveLength(1);
+  await openShell(page, `?chat=${home.welcome.id}`, home.path);
 
-    const again = await openAddBots(page);
-    await expect(again.getByRole("textbox", { name: "Describe what you need" })).toHaveAttribute("placeholder", "What's missing? For example, help with payroll");
-    await again.getByRole("textbox", { name: "Describe what you need" }).fill("stock and reviews");
-    await again.getByRole("button", { name: "Suggest bots" }).click();
-    const there = again.getByRole("checkbox", { name: "Restock, already in this home" });
-    await expect(there).toBeDisabled();
-    await expect(there).not.toBeChecked();
-    await expect(again.getByRole("checkbox", { name: "Add Kindly" })).toBeChecked();
-    await expect(again.getByRole("button", { name: "Add 1 bot" })).toBeEnabled();
-    await addBotsShots(page, testInfo, "suggested-bots-more");
-  } finally {
-    if (homeId) await removeHome(knex, homeId, { page });
-    await knex.destroy();
-  }
+  const again = await openAddBots(page);
+  await expect(again.getByRole("textbox", { name: "Describe what you need" })).toHaveAttribute("placeholder", "What's missing? For example, help with payroll");
+  await again.getByRole("textbox", { name: "Describe what you need" }).fill("stock and reviews");
+  await again.getByRole("button", { name: "Suggest bots" }).click();
+  const there = again.getByRole("checkbox", { name: "Restock, already in this home" });
+  await expect(there).toBeDisabled();
+  await expect(there).not.toBeChecked();
+  await expect(again.getByRole("checkbox", { name: "Add Kindly" })).toBeChecked();
+  await expect(again.getByRole("button", { name: "Add 1 bot" })).toBeEnabled();
+  await addBotsShots(page, testInfo, "suggested-bots-more");
 });

@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { registerSecurityHeaders } from "@jskit-ai/kernel/server/http";
 import { config } from "../../config/server.js";
-import { HOME, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, settingsFromPalette, shell, test, type Page } from "./harness";
+import { HOME, cleanupAfterEach, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, settingsFromPalette, shell, test, type Page } from "./harness";
 
 // Staging and production enforce Mercbot's content policy (config/server.js): the browser runs only Mercbot's own
 // scripts and connects only to Mercbot. The Test Preview runs as a test server, which sends no policy, so each of
@@ -48,6 +48,7 @@ async function underPolicy(page: Page, policy: string) {
 // Each test walks one part of Mercbot's screens under the policy, and they share nothing, so they spread over the workers
 // (test pass, 2026-12-12: all of them in one test took 24 s beside eight other specs, and twice that in a busier run).
 test.describe.configure({ mode: "parallel" });
+const cleanup = cleanupAfterEach();
 
 let policy = "";
 test.beforeAll(async () => {
@@ -66,27 +67,24 @@ test("production's content policy blocks nothing on the shell, a chat with a bot
   // A chat with a bot, a message and its reply.
   const api = await homeApi(page);
   const bot = await makeBot(page, `Policy ${Date.now().toString(36)}`);
-  try {
-    await openShell(page, `?chat=${bot.chatId}`);
-    await shell.composer(page).fill("Hello there");
-    await shell.composer(page).press("Enter");
-    await expect(shell.chat(page).getByText("Hello there")).toBeVisible();
-    // A bot on Mercbot's General helper, which the stand-in model plays as no template of its gallery (tools/standInModel.mjs).
-    await expect(shell.chat(page).getByText("This copy runs on a stand-in model, which only plays the bot templates' first steps.", { exact: true })).toBeVisible();
+  cleanup.after(() => deleteBot(page, bot.id));
+  await openShell(page, `?chat=${bot.chatId}`);
+  await shell.composer(page).fill("Hello there");
+  await shell.composer(page).press("Enter");
+  await expect(shell.chat(page).getByText("Hello there")).toBeVisible();
+  // A bot on Mercbot's General helper, which the stand-in model plays as no template of its gallery (tools/standInModel.mjs).
+  await expect(shell.chat(page).getByText("This copy runs on a stand-in model, which only plays the bot templates' first steps.", { exact: true })).toBeVisible();
 
-    // A page the bot wrote, open in place of the chat in its sealed frame.
-    const path = "/files/bot/Pages/plain.html";
-    const upload = await page.request.post(`/api${HOME}/files/upload?folder=${encodeURIComponent("/files/bot/Pages")}&bot=${bot.id}`, {
-      headers: api.headers,
-      multipart: { file: { name: "plain.html", mimeType: "text/html", buffer: Buffer.from("<!DOCTYPE html><title>Plain</title><h1>Plain page</h1><script>document.body.dataset.ran = 1;</script>") } }
-    });
-    expect(upload.ok(), await upload.text()).toBe(true);
-    await openShell(page, `?chat=${bot.chatId}&page=${encodeURIComponent(path)}&pageBot=${bot.id}&pageChat=${bot.chatId}`);
-    const view = page.getByRole("region", { name: /^Page: /u });
-    await expect(view.getByTitle("Page", { exact: true }).contentFrame().getByRole("heading", { name: "Plain page" })).toBeVisible();
-  } finally {
-    await deleteBot(page, bot.id);
-  }
+  // A page the bot wrote, open in place of the chat in its sealed frame.
+  const path = "/files/bot/Pages/plain.html";
+  const upload = await page.request.post(`/api${HOME}/files/upload?folder=${encodeURIComponent("/files/bot/Pages")}&bot=${bot.id}`, {
+    headers: api.headers,
+    multipart: { file: { name: "plain.html", mimeType: "text/html", buffer: Buffer.from("<!DOCTYPE html><title>Plain</title><h1>Plain page</h1><script>document.body.dataset.ran = 1;</script>") } }
+  });
+  expect(upload.ok(), await upload.text()).toBe(true);
+  await openShell(page, `?chat=${bot.chatId}&page=${encodeURIComponent(path)}&pageBot=${bot.id}&pageChat=${bot.chatId}`);
+  const view = page.getByRole("region", { name: /^Page: /u });
+  await expect(view.getByTitle("Page", { exact: true }).contentFrame().getByRole("heading", { name: "Plain page" })).toBeVisible();
 
   expect(blocked).toEqual([]);
 });

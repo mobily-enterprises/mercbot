@@ -109,7 +109,8 @@ files are kept.
   sandboxes (403
   `files_asked_only_reads`, `params.folder`: "This is work another bot asked for, so you only read /files/chat: nothing
   was changed there. Do the job without changing it, or say what's needed."), and writes `/files/bot` as the chat allows
-  (D-112 amended 2026-12-12). `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
+  (D-112 amended 2026-12-12). The chat's computer is the exception the owner accepted: its desktop binds `/files/chat`
+  writable for every turn, so its browser's downloads land in `/files/chat/Downloads` in asked work too (D-112). `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
   folder. When an account is deleted (JSKIT's `account.deleting`, once every package agreed), the homes the person
   owns, which go with it, are emptied from Mercbot's own storage; a home kept in the person's own Google Drive or
   WebDAV keeps its files (`accountFiles.js`, two reads whatever the number of homes). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by

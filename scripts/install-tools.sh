@@ -88,7 +88,8 @@ fetch() { # url sha256 name
 # OpenBao for the tests alone (--test-tools): the release's own build, its sum from the release's checksums.txt.
 install_openbao() { # dir
   local name="openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz"
-  fetch "https://github.com/openbao/openbao/releases/download/v$OPENBAO_VERSION/$name" "$OPENBAO_SHA" "$name"
+  local base="https://github.com/openbao/openbao/releases/download/v$OPENBAO_VERSION"
+  fetch "$base/$name" "$OPENBAO_SHA" "$name"
   mkdir -p "$1/bin"
   tar -xzf "$DOWNLOADS/$name" -C "$1/bin" bao
   echo "OpenBao $OPENBAO_VERSION installed"

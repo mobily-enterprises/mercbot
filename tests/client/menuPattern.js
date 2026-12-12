@@ -63,16 +63,20 @@ export function menusIn(html) {
 /**
  * What the keys do in the `index`th menu drawn (renderedWithPresses' `drawn`: MercbotMenu's own keydown listener, the
  * `menu` its slot binds), over stand-ins for its `count` items in a stand-in page: for each key, from each item, where
- * the focus goes (an item's index, or "opener"), or "left" where the key is left to the browser and Vuetify: Vuetify's
- * row turns Enter and Space into its click, and Vuetify's menu closes at Escape, back on its opener. Tab is taken from
- * Vuetify but not from the browser, which moves on from where the menu left the focus: "opener, moving on".
+ * the focus goes (an item's index, or "opener": its opener, or for a menu at a target what had the focus as it
+ * opened), or "left" where the key is left to the browser and Vuetify: Vuetify's row turns Enter and Space into its
+ * click, and Vuetify's menu closes at Escape, back on its opener. Tab is taken from Vuetify but not from the browser,
+ * which moves on from where the menu left the focus: "opener, moving on".
  */
 export function keysIn(drawn, count, index = 0) {
-  const menu = drawn.filter((each) => each.name === "MercbotMenu")[index]?.setup.menu;
-  if (!menu) throw new Error(`No menu ${index} was drawn`);
+  const setup = drawn.filter((each) => each.name === "MercbotMenu")[index]?.setup;
+  if (!setup) throw new Error(`No menu ${index} was drawn`);
+  const { menu } = setup;
   const page = { activeElement: null, getElementById: (id) => (id === menu["aria-labelledby"] ? opener : null) };
   const standIn = (label) => ({ label, focus() { page.activeElement = this; }, contains(other) { return other === this; } });
   const opener = standIn("opener");
+  // A menu opened at a target has no opener of its own: what had the focus as it opened (the button pressed) is.
+  if (!menu["aria-labelledby"]) setup.focusedBefore = opener;
   const items = Array.from({ length: count }, (_, at) => standIn(at));
   const element = { querySelectorAll: () => items };
   vi.stubGlobal("document", page);

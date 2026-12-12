@@ -3,7 +3,8 @@
 // Mercbot gives, in error when it needs attention), then its items, each leading to Settings → Spending. On a computer
 // it opens beside the menu's Spending row; on a phone it sits in the menu under the row, its items 48px tall
 // (MercbotAccountMenu.vue). Choosing an item sends `see` with its words, and the menu opens the section that item leads to.
-// It is a group named Spending, as its row is, so a screen reader finds the box by that name.
+// It is a group named Spending, as its row is, so a screen reader finds the box by that name; beside the menu on a computer
+// it is the menu its row opens, and the account menu binds it as one (MercbotMenu). Its items are menu items either way.
 defineProps({
   // { figure, month, note, attention, items }, as the menu words them.
   spending: { type: Object, required: true },
@@ -20,8 +21,8 @@ const emit = defineEmits(["see"]);
     </div>
     <p class="mb-spending__note" :class="{ 'mb-spending__note--attention': spending.attention }">{{ spending.note }}</p>
     <v-divider class="my-1" />
-    <v-list density="compact" class="py-0 bg-transparent">
-      <v-list-item v-for="item in spending.items" :key="item" :min-height="phone ? 48 : 32" class="px-3" @click="emit('see', item)">
+    <v-list density="compact" class="py-0 bg-transparent" role="none">
+      <v-list-item v-for="item in spending.items" :key="item" :min-height="phone ? 48 : 32" class="px-3" role="menuitem" @click="emit('see', item)">
         <span class="mb-spending__item">{{ item }}</span>
       </v-list-item>
     </v-list>

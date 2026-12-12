@@ -310,7 +310,7 @@ test("every download the install makes is checked against a sum pinned in the sc
   const install = read("scripts/install-tools.sh");
   assert.doesNotMatch(install, /SHA256SUMS/u);
   const calls = install.split("\n").filter((line) => /^\s*fetch "/u.test(line));
-  assert.equal(calls.length, 7, "rclone, an ArtCraft app, PdfCraft's command line, gVisor and Piper's three");
+  assert.equal(calls.length, 8, "OpenBao, rclone, an ArtCraft app, PdfCraft's command line, gVisor and Piper's three");
   // Each names its file and a sum the script pins (fetch checks it, and deletes a file that doesn't match).
   const pinned = new Set([...install.matchAll(/^\s*(?:local\s+)?(\w+_SHA)="[0-9a-f]{64}"/gmu)].map(([, name]) => name).concat("sum"));
   for (const call of calls) {
@@ -319,7 +319,7 @@ test("every download the install makes is checked against a sum pinned in the sc
   }
   assert.match(install, /printf '%s {2}%s\\n' "\$sum" "\$name" \| sha256sum -c --quiet -/u);
   const sums = [...install.matchAll(/\b[0-9a-f]{64}\b/gu)].map(([sum]) => sum);
-  assert.equal(sums.length, 10, "rclone, gVisor, four apps, PdfCraft's command line and Piper's three");
+  assert.equal(sums.length, 11, "OpenBao, rclone, gVisor, four apps, PdfCraft's command line and Piper's three");
 });
 
 test("the toolbox's Ubuntu base is checked against a sum pinned in the build script", () => {
