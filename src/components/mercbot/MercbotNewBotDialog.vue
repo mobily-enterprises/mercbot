@@ -385,7 +385,7 @@ function onKeydown(event) {
                   v-if="appChoice?.canManage"
                   v-model="withApp"
                   class="mb-newbot__app mb-checkbox"
-                  :label="`Also set up the ${appChoice.name} app it works with, as a draft for you to review`"
+                  :label="`Also set up the ${appChoice.name} app it works with, ready to use`"
                   color="link"
                   density="compact"
                   hide-details

@@ -57,9 +57,9 @@ async function addBots(drive = () => {}) {
 }
 
 describe("a library bot's app, for an owner or admin", () => {
-  it("is offered, ticked, as a draft to review", async () => {
+  it("is offered, ticked, ready to use", async () => {
     const { text, setup } = await addBots();
-    expect(text).toContain("Also set up the Meals app it works with, as a draft for you to review");
+    expect(text).toContain("Also set up the Meals app it works with, ready to use");
     expect(setup.withApp).toBe(true);
   });
 

@@ -40,11 +40,13 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
   try {
     const { slug } = await newHome(page, `Corner ${Date.now().toString(36)}`);
     homeId = String((await knex("workspaces").where({ slug }).first()).id);
-    // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test.
+    // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test, and the
+    // home's everyone chat made with it (D-294). The shell opens on the welcome chat, as at that first visit.
     const api = await homeApi(page, `/w/${slug}`);
     const { chat: welcome } = await api.post("/chats/welcome");
     await knex("conversations").where({ id: welcome.id }).update({ onboarding_step: null });
-    await openShell(page, "", `/w/${slug}`);
+    const everyone = String((await knex("conversations").where({ workspace_id: homeId, everyone: true }).first()).id);
+    await openShell(page, `?chat=${welcome.id}`, `/w/${slug}`);
 
     const dialog = await openTeams(page);
     // Two for home and life, then the ten for work (D-109).
@@ -86,8 +88,8 @@ test("A ready-made set adds the bots ticked to the home in the set's order, intr
     await expect(shell.section(page, "Bots").getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(await botNames(page), "Mercbot, then the three and Calendar's Planner by name").toHaveText(["Mercbot", "Chorus", "Docket", "Planner", "Restock"]);
     await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
-    const chatsNow = async () => (await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id));
-    expect(await chatsNow(), "they make no chats: only the welcome chat").toEqual([String(welcome.id)]);
+    const chatsNow = async () => (await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)).sort();
+    expect(await chatsNow(), "they make no chats: only the welcome chat and the home's everyone chat").toEqual([String(welcome.id), everyone].sort());
 
     // The welcome chat introduces them, a [Message] for each; Restock's opens its direct chat.
     await shell.chatRow(page, "Mercbot").click();

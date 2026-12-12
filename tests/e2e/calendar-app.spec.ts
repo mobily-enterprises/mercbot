@@ -13,8 +13,9 @@ test("an event of the home's own shows on Today and the agenda, and Change saves
   const additions = await homeAdditions(knex);
   try {
     const api = await homeApi(page);
-    const { app } = await api.post("/apps-templates/calendar/install", { again: true });
-    await api.post(`/apps/${app.slug}/publish`, {});
+    // Installed, it is published at once (D-293).
+    const { app, published, publishError } = await api.post("/apps-templates/calendar/install", { again: true });
+    expect(published, publishError).toBe(true);
     // Now, so the event is on Today whatever the hour the test runs at and whatever the home's time zone (an hour from
     // now is tomorrow after 23:00).
     const soon = new Date();
@@ -47,8 +48,9 @@ test("an event of the home's own shows on Today and the agenda, and Change saves
 /** The Calendar app installed from its template and published, as the Apps screen does it: its address. */
 async function calendarApp(page: Page) {
   const api = await homeApi(page);
-  const { app } = await api.post("/apps-templates/calendar/install", { again: true });
-  await api.post(`/apps/${app.slug}/publish`, {});
+  // Installed, it is published at once (D-293).
+  const { app, published, publishError } = await api.post("/apps-templates/calendar/install", { again: true });
+  expect(published, publishError).toBe(true);
   return String(app.slug);
 }
 

@@ -22,8 +22,9 @@ The first time you open Mercbot, three short slides introduce it. Then your firs
 1. The bot greets you by your first name.
 2. It asks you to pick a name for it. Choose one of its suggestions. The new name shows everywhere at once, and you can rename it later.
 3. It asks "What's this home for? I can suggest a few bots to help with it." **Describe what I need** or **Show me ready-made sets** opens **Add bots**, where nothing is added until you say so; **Not now**, or typing a message instead, skips it.
-4. It asks "Will anyone else use this home?" **Just me** changes nothing. **Me and other people** makes a chat for everyone in the home, with the bot in it.
-5. It explains how it works and offers to connect your email. You can do that now with the card in the chat, or skip it and just tell the bot what you need.
+4. It explains how it works and offers to connect your email. You can do that now with the card in the chat, or skip it and just tell the bot what you need.
+
+Your home also has its chat for everyone from the start: named after the home, with everyone in it and your main bot, it's always the first row under **Rooms**. See [The everyone chat](/help/chats#the-everyone-chat).
 
 This first bot is your main bot, and a member of your home: you'll find it first under **Bots** in the sidebar. You can add more later with the **+** beside **Bots**: describe what you need, or choose a bot or a ready-made set yourself.
 

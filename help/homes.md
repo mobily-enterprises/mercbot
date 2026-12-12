@@ -4,7 +4,7 @@ Everything in Mercbot lives in a home: its people and bots, their chats, files a
 
 ## What a home holds
 
-Mercbot makes your first home, called "*your first name*'s home", with you as its owner, and you can rename it or create more. Each home is separate: its people, bots, chats, files and data aren't visible from your other homes.
+The first time you open Mercbot you make your first home: you choose its address, the name in every link to it, and its name, with you as its owner. **A home's address can't be changed later**, so choose it with care; its name you can rename any time in Settings. You can create more homes the same way. Each home is separate: its people, bots, chats, files and data aren't visible from your other homes.
 
 | Belongs to the home | Stays yours alone |
 |---|---|
@@ -91,7 +91,7 @@ A bot in a chat uses only what everyone who can open that chat can also open: in
 
 ### The chat for everyone
 
-Mercbot's welcome chat asks a home's owners and admins "Will anyone else use this home?" **Just me** makes nothing. **Me and other people** makes a chat for everyone in the home, named after the home, with the main bot in it. Everyone who joins the home is in it, and it's always the first row under each person's **Rooms**. You leave it only by leaving the home, and nobody can take a person out of it; the person who started it and the home's owners and admins can take a bot out. See [The everyone chat](/help/chats#the-everyone-chat).
+Every home has a chat for everyone in it from the start, named after the home, with the main bot in it. Everyone who joins the home is in it, and it's always the first row under each person's **Rooms**. You leave it only by leaving the home, and nobody can take a person out of it; the person who started it and the home's owners and admins can take a bot out. See [The everyone chat](/help/chats#the-everyone-chat).
 
 ## The home's connected accounts
 
@@ -149,7 +149,7 @@ Spending is only reported: the home's bots never stop because of it.
 A checklist for a new family or team home:
 
 1. Create the home and give it a name everyone will recognise.
-2. In the welcome chat, answer **Me and other people**, so the home has a chat for everyone. Then add the bots you need with the **+** beside **Bots** in the sidebar. Where your copy of Mercbot lets people join a home, the **+** beside **People** invites them.
+2. Add the bots you need with the **+** beside **Bots** in the sidebar. The home's chat for everyone is already there, first under **Rooms**. Where your copy of Mercbot lets people join a home, the **+** beside **People** invites them.
 3. Connect the accounts the home will share (the family calendar, the shared inbox). Remind everyone that an account they connect here is used by everyone in the home.
 4. Choose where the home keeps its files, if you'd rather use your own storage.
 5. Pick a Builder for Apps. Everyone in the home sees all of its apps and data, so keep anything some members mustn't read out of them.

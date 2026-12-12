@@ -35,6 +35,7 @@ opens, the home's everyone chat, and search across the chats a person can open.
 - `migrations/20261122160000_chat_bots_join_in.cjs`
 - `migrations/20261123120000_rooms_people_bots.cjs`
 - `migrations/20261124120000_bots_join_in_on.cjs`
+- `migrations/20270124120000_everyone_chat_for_every_home.cjs`
 - `packages/bots/src/server/handOverNotes.js`
 - `src/components/mercbot/chatsApi.js`
 - `src/components/mercbot/useChatTyping.js`
@@ -254,9 +255,11 @@ without a reload):
   person has typed there, to read, change and send as their first message. Nothing links the new room to the direct
   chat, which stays as it was.
 
-**The everyone chat** (O9). When a home's owner or admin answers the welcome chat's "Will anyone else use this home?"
-with "Me and other people", the home gets one Public chat with every active member in it and the main bot, titled with
-the home's name. It is the first row of everyone's Rooms, in no section, with a pin mark (D-135), and counts as pinned
+**The everyone chat** (O9, D-294). Every home has one, its default room: the home's first welcome makes it with the main
+bot (`onboarding.welcome`, `records.chats.makeEveryoneChat`, once per home on `ux_conversations_everyone`), and
+migration `20270124120000_everyone_chat_for_every_home.cjs` gave one to each home from before that had its main bot but
+none. It is one Public chat with every active member in it and the main bot, titled with the home's name (cut to 80
+characters, "Everyone" for a home with none), and everyone in the home hears it made. It is the first row of everyone's Rooms, in no section, with a pin mark (D-135), and counts as pinned
 for each of them, with no position; `pinned` doesn't move it, and it is never among a person's pinned chats. Nobody leaves it or is taken out of it, and it isn't archived or deleted, but by leaving the home; its bots can be
 taken out. The page offers no Leave, Unpin, Archive, Unarchive or Delete for it (`chatMenus.js` `chatRights`); the
 server refuses each with 409 `bots_chat_everyone` saying what was refused and why ("Everyone in the home is in this

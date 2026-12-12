@@ -1,0 +1,152 @@
+<script setup>
+import { ref, shallowRef, watch } from "vue";
+import { saidByServer } from "./accountApi.js";
+import { ADDRESS_TAKEN, homeAddressOf, homeSlugProblem, toHomeSlug } from "./homeAddress.js";
+import { HOME_NAME_MAX, homeNameProblem, useHomes } from "./homesApi.js";
+import MercbotHomeAddress from "./MercbotHomeAddress.vue";
+import MercbotPill from "./MercbotPill.vue";
+
+// A person's first home, made by them (D-295): the first thing Mercbot asks, with no home yet, is the home's address,
+// said to be for good, then its name, which can be renamed later (D-103). Create home makes it at that address and says
+// `made` with it; one another home already has gets JSKIT's "-2", which the screen says, with Go to home, before going
+// on. A refusal is said in place, keeping what was typed; while it's made, Create home says it's unavailable but keeps
+// the keyboard's focus. It is a Front page (docs/ui-style.md): a display-size title and the 48px pill.
+const props = defineProps({
+  homes: { type: Array, default: () => [] }
+});
+const emit = defineEmits(["made"]);
+const { create, addressTaken } = useHomes();
+
+const address = ref("");
+const name = ref("");
+const addressProblem = ref("");
+const nameProblem = ref("");
+const problem = ref("");
+const busy = ref(false);
+const moved = shallowRef(null);
+
+watch(address, () => { addressProblem.value = ""; });
+watch(name, () => { nameProblem.value = ""; });
+
+async function make() {
+  if (busy.value) return;
+  if (moved.value) return emit("made", moved.value);
+  const slug = toHomeSlug(address.value);
+  addressProblem.value = homeSlugProblem(slug, props.homes);
+  nameProblem.value = homeNameProblem(name.value);
+  if (addressProblem.value || nameProblem.value) return;
+  busy.value = true;
+  problem.value = "";
+  try {
+    // Taken by anyone's home, it's said here, before anything is made (D-295).
+    if (await addressTaken(slug)) {
+      addressProblem.value = ADDRESS_TAKEN;
+      return;
+    }
+    const home = await create(name.value.trim(), slug);
+    if (home.slug === slug) emit("made", home);
+    else moved.value = home;
+  } catch (error) {
+    problem.value = saidByServer(error, "Your home couldn't be made. Try again.");
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <main class="mb-first-home">
+    <form class="mb-first-home__stage" @submit.prevent="make">
+      <h1 class="mb-first-home__title">Make your home</h1>
+      <p class="mb-first-home__lead">Your home is where you and your bots work. First, choose its address.</p>
+      <MercbotHomeAddress id="mb-first-home-address" autofocus v-model="address" :problem="addressProblem" :readonly="Boolean(moved)" />
+      <v-text-field
+        id="mb-first-home-name"
+        v-model="name"
+        label="Home name"
+        :maxlength="HOME_NAME_MAX"
+        :readonly="Boolean(moved)"
+        :error-messages="nameProblem"
+        hint="You can rename it any time in Settings."
+        persistent-hint
+        placeholder="For example, The Smiths"
+        persistent-placeholder
+        autocomplete="off"
+        variant="outlined" density="comfortable"
+      />
+      <p v-if="moved" class="mb-first-home__moved" role="status">
+        Another home has that address, so yours is at {{ homeAddressOf(moved.slug) }}.
+      </p>
+      <p v-if="problem" class="mb-first-home__problem" role="alert">{{ problem }}</p>
+      <MercbotPill type="submit" tone="dark" class="mb-first-home__button" :aria-disabled="busy ? 'true' : undefined">
+        {{ moved ? "Go to home" : busy ? "Creating…" : "Create home" }}
+      </MercbotPill>
+    </form>
+  </main>
+</template>
+
+<style scoped>
+.mb-first-home {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: rgb(var(--v-theme-background));
+  color: rgb(var(--v-theme-on-background));
+}
+
+.mb-first-home__stage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(420px, calc(100vw - 48px));
+  margin: max(24px, calc((100vh - 760px) / 2 + 100px)) auto 24px;
+}
+
+/* The Front page's display size, as the intro's titles (MercbotIntro.vue). */
+.mb-first-home__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 37px;
+  text-align: center;
+}
+
+.mb-first-home__lead {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  color: rgb(var(--v-theme-on-surface-variant));
+}
+
+.mb-first-home__moved,
+.mb-first-home__problem {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.mb-first-home__problem {
+  color: rgb(var(--v-theme-error));
+}
+
+/* The Front page's pill (docs/ui-style.md, "Front page"): 48px high, half that round, 15px/600, 288px wide. */
+.mb-first-home__button {
+  align-self: center;
+  justify-content: center;
+  width: 288px;
+  max-width: 100%;
+  height: 48px;
+  margin-top: 8px;
+  border-radius: 24px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .mb-first-home__title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+}
+</style>

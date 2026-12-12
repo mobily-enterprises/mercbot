@@ -63,7 +63,13 @@ test("someone removed from a home takes the accounts they connected there, and t
   const homeId = String(created.body.data.id);
   made.push(homeId);
   await knex("workspace_memberships").insert([ben, cy].map((who) => ({ workspace_id: homeId, user_id: who.id, role_sid: "member", status: "active" })));
-  const bensFirstHome = String((await knex("workspaces").where({ owner_user_id: ben.id, is_personal: true }).first()).id);
+  const bensOwn = await ben.request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: "Ben's home" } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
+  assert.equal(bensOwn.status, 200, JSON.stringify(bensOwn.body));
+  const bensFirstHome = String(bensOwn.body.data.id);
+  made.push(bensFirstHome);
 
   // Each connected an account there, and Ben one in his own first home too.
   const account = (who, homeOf, pluginId, label) => ({ user_id: who.id, workspace_id: homeOf, plugin_id: pluginId, name: "", label, status: "connected" });

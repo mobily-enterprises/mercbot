@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The welcome chat's tone question: a choice card (purpose "home-tone") that waits on the person, like the question about
-// the home's people; once it is answered the server's chat is at "tone-set", which the page advances after the bot's
-// short typing pause, as it does "people-offer". The step's route is a stand-in that notes what it is asked; the pause
-// passes on a clock the test moves.
+// what the home is for; once it is answered the server's chat is at "tone-set", which the page advances after the bot's
+// short typing pause. The step's route is a stand-in that notes what it is asked; the pause passes on a clock the test
+// moves.
 const asked = vi.hoisted(() => []);
 vi.mock("../../src/components/mercbot/chatsApi.js", async (importOriginal) => ({
   ...(await importOriginal()),

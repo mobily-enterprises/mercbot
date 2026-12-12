@@ -475,6 +475,8 @@ pre-bundling must never reload a page mid-session.
 
 ## D-36 — Homes (2026-10-27)
 
+*Amended by D-295 (2026-12-12): the first home is made by the person, not automatically, and a home's address is chosen when it's made and never changes.*
+
 *Superseded by D-112 (2026-11-22) for its three modes, the home notebook, each person's own conversation and what bots
 remember about a person: chats are Public or Private, and a home's bots are its members as its people are. Homes,
 their roles and their one person on a person's own copy stand.*
@@ -3704,6 +3706,8 @@ accounts into a person's own and the home's, and D-110's switch.
   each branch), and the browser specs `accounts.spec.ts`, `sedna.spec.ts` and `shell.spec.ts`.
 
 ## D-112 — Chats are the core: members, Public and Private chats (2026-11-22)
+
+*Amended by D-294 (2026-12-12): every home has its everyone chat from its first welcome; the welcome no longer asks whether anyone else will use the home.*
 
 *Supersedes D-36's three modes, home notebook and per-person conversations, D-46's groups (it keeps "bots aren't
 permission" and the request limits), D-99, D-100, D-101 (generalised to archiving a chat) and D-102 (bots joining in
@@ -8080,6 +8084,8 @@ it feels under real fingers.
 
 ## D-202 — An app opens one way: its own screen and a bar of open apps, and on a computer one beside the chats (2026-12-02)
 
+*Amended 2026-12-12: a chat chosen in the sidebar (a room, a person or a bot, the one behind the app too) while an app is on show over the chats shows the chats, the app staying in the bar (`MercbotShell.vue` `selectChat`, `tests/client/shellPicksChat.vitest.js`). The owner: "if you are in an app and you click on a bot or a room, you don't open them -- the app stays there, overlaying everything".*
+
 *The owner: "I want to unify the way apps come up … IDEALLY, they will always have their own screen", "The app bar
 takes too much space", "a desktop user should be able to magically drag one out — and then collapse it back in. Phone
 users shouldn't have that freedom", "Apps should be My apps, Data should be My data; Template should become Get apps,
@@ -11805,3 +11811,76 @@ them and shows the new answer, seen failing without the runtime's values; a valu
 starts afresh; the values by params, given back once; Back, Forward and Up return, a plain move doesn't). In Preview, Contacts with "Zed" in its search keeps it on Back and on Up from a contact, at 1280 (the
 list beside the contact, then on through Edit, Save and Up, the renamed contact listed) and at 390 (no list beside it),
 and opened afresh it is empty.
+
+## D-293 — An app installed from BotApp Center is published at once, and offers to be pinned (the owner, 2026-12-12)
+
+*Amends D-35 (stage 3) and D-141: a template picked from Get BotApps no longer stays a draft.*
+
+The owner: "Once a user picks an app, that should already be published. The fact that it's a 'draft' confuses people.
+An installed app should be immediately usable", and "a dialog that asks the user if they want to pin the app, so that
+they have it available".
+
+- **Published at once.** The install route (`registerRoutes.js`, `POST …/apps-templates/:key/install`) publishes the
+  app it installed through `appsRuntime.publishDraft`, its tests first (D-175), as the starter apps are; it answers
+  `published: true`. A publish refused (its tests or its save check) leaves the draft and answers `published: false`
+  with `publishError`, the refusal's words: the install itself stands. An install with errors stays a draft, as before.
+  The Builder's `template_install` still leaves a draft for its card (a bot's change is a person's to publish, D-71).
+- **Ready, in words.** The note on the app's first load says it's installed and ready, with its bot (D-148); a draft
+  keeps the draft's words with why. Add bots' offer to set up a bot's app says "ready to use", and its result says the
+  app is installed and ready (`useNewBot.js`).
+- **Pin it?** Before the app opens, a dialog asks whether to pin it to the sidebar (`AppsTemplates.vue`): Pin adds it
+  to the home's pins as read now, up to their 8 (past that it says to unpin one first), Not now leaves them; the app
+  opens either way, and a pin that fails says so. Installing and pinning are both owners' and admins' (D-35).
+
+Proved by `tests/server/appsTemplateInstallRoute.test.js` (published, refused, install errors, a server failure),
+`tests/client/appsTemplatesWords.vitest.js` (the words, the offer before the app opens, Pin, Not now, eight pinned, a
+failed pin), `tests/client/teams.vitest.js`, `tests/client/newBotAppChoice.vitest.js`, and
+`tests/server/appsTemplates.integration.test.js`, `tests/server/appsTests.integration.test.js` and `tests/e2e/apps.spec.ts`.
+
+## D-294 — Every home has its everyone chat, its default room, from the start (the owner, 2026-12-12)
+
+*Amends D-112 and D-135's "Me and other people makes the home's everyone chat".*
+
+The owner: "Where is the default room?!? We used to have a default room, always pinned. What happened to it?" Since
+D-112 the everyone chat was made only when an owner or admin answered Me and other people in the welcome chat; Just me,
+the usual answer on a one-person copy (D-81), made nothing, so most homes had no default room.
+
+- **Made with the first welcome** (`onboarding.js` `welcome`), in its transaction, right after the main bot: Public,
+  named after the home, every member and the main bot in it, pinned first under Rooms for each person (D-135), and
+  nobody leaves it. The welcome no longer asks whether anyone else will use the home: its card and steps went, and what
+  the home is for goes straight on to how it works.
+- **Homes made before** got theirs from a migration (`20270124120000_everyone_chat_for_every_home.cjs`): each home past
+  its welcome (it has a main bot) with no everyone chat, its active members and main bot seated as the repository seats
+  them, and a welcome chat waiting on the removed step moved on. It adds only, and a second run changes nothing.
+- **The welcome chat still opens first.** A home's page asks for the welcome while the person has no chat but the
+  everyone chat, and opens the shell on the welcome chat unless the address names a chat.
+
+Proved by `tests/server/welcomeChat.integration.test.js`, `tests/server/everyoneChatForEveryHome.integration.test.js`,
+`tests/server/firstUse.integration.test.js`, `tests/server/onboarding.test.js` and the browser specs
+`chats-first-run.spec.ts`, `new-home.spec.ts` and `chats-people.spec.ts`.
+
+## D-295 — A home's address is chosen when it's made and never changes; the first home is the person's to make (the owner, 2026-12-12)
+
+*Amends D-36 (a first home made as Mercbot opens) and D-109 (New home asks only the name). D-103 is unchanged: the
+name stays renamable.*
+
+The owner: "The FIRST thing that must be asked … is the [slug] OF THIS WORKSPACE. With a bold warning that it CANNOT be
+changed", "The slug must be decided and that CANNOT be changed", and, of a home made before the question: "isn't the
+very first question asked once already IN the workspace?" The first home was made automatically, its address from the
+computer's user name, before anything was asked.
+
+- **No home is made automatically** (`config/public.js`, JSKIT's personal workspace off). With no home, Mercbot's main
+  address shows the first-home screen (`MercbotFirstHome.vue`): the address first, shown whole as it will be, with
+  "**This address can't be changed later.**" in bold beside the warning icon, then the name ("You can rename it any time
+  in Settings."), then Create home; the home is made with both and opens, and its welcome runs as before.
+- **New home asks the same** (`MercbotNewHomeDialog.vue`): the address follows the name until the person types their
+  own, with the same warning (`MercbotHomeAddress.vue`, `homeAddress.js`, JSKIT's slug rules).
+- **A taken address is said before anything is made.** JSKIT gives a requested address that is taken "-2" without
+  saying so, so both screens ask first (`GET /api/home-addresses/:slug`, `HomeAddressesFeature.js`, read as JSKIT reads
+  it, a deleted home's address included) and say "Another home has this address: choose another." in place; should two
+  people take the same address in the same moment, the screen says the address the home got. Reported to jskit-ai: a
+  requested address that is taken should be refused, not changed; the check goes once JSKIT's release refuses it.
+- **Nothing changes an address.** JSKIT's update takes only the name and avatar.
+
+Proved by `tests/client/firstHome.vitest.js`, `tests/client/startPage.vitest.js`, `tests/client/settingsStates.vitest.js`
+(New home), `tests/server/homeAddressRoutes.test.js`, `tests/server/homeRename.integration.test.js` and `tests/e2e/new-home.spec.ts`.

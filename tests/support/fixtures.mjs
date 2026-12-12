@@ -11,7 +11,7 @@ const { tenantOf } = anyapiTestables;
 // Test Preview fixtures, made once a browser run by its prepare module (browserTestServers.mjs) on the first worker's
 // copy of the browser test database, which every other worker's is made again from. 1) The person
 // (testPreviewExtensions.mjs testPreviewOwner): Mercbot's one person, you@mercbot.localhost, made by a temporary API
-// server's start and opened with its key, which gives them their personal home. 2) That home gets fresh Apps data: a Contacts table with
+// server's start and opened with its key, with their first home, made as on Mercbot's first screen (D-295). 2) That home gets fresh Apps data: a Contacts table with
 // three people, a bot called Otto, and a published Contacts app pinned in the sidebar (a list with an "Ask Otto"
 // button, an edit screen, a chart of people by stage, and a public contact form with a thank-you
 // screen, not yet made public), plus an unpublished draft that adds a Notes column. A second app,
@@ -27,15 +27,15 @@ const { tenantOf } = anyapiTestables;
 // and shares the third on a person's screen; a Second report shares the second too.
 if (!process.env.TEST_DB_NAME || process.env.DB_NAME !== process.env.TEST_DB_NAME) throw new Error("Only for the test database.");
 // The person whose home the fixtures fill (testPreviewOwner: Mercbot's one person, or whom a copy built on Mercbot
-// names), made with their personal home.
+// names), made with their first home.
 const owner = await testPreviewOwner();
 
 const knex = await connectTestDatabase();
 let started = null;
 try {
   const user = await knex("users").where({ email: owner }).first();
-  const home = user && (await knex("workspaces").where({ owner_user_id: user.id, is_personal: true }).first());
-  if (!home) throw new Error(`The fixtures' person, ${owner}, has no personal home.`);
+  const home = user && (await knex("workspaces").where({ owner_user_id: user.id }).orderBy("id").first());
+  if (!home) throw new Error(`The fixtures' person, ${owner}, has no home.`);
   const workspaceId = home.id;
   // Everyone here has seen the apps tour (D-278), so it never covers a spec's screens; the specs about it
   // (apps-tour.spec.ts, chats-first-run.spec.ts) make it due for their own run and put this back.

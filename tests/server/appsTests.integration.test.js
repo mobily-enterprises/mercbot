@@ -231,6 +231,26 @@ test("a template update whose new tests fail changes nothing, warns the person a
   assert.equal((await lab.apps.apps.get(lab.app.slug, {}, lab.options)).definition.tests, undefined);
 });
 
+// Get BotApps' Install publishes the app at once (D-293), its tests first, as every publishing runs them (D-175): one
+// whose tests fail stays the draft it is, and the install stands, answering why in publishing's own words.
+test("a template installed from Get BotApps whose tests fail stays a draft, and its install says why", async (context) => {
+  const cleanup = cleanupStack(context);
+  const knex = await connectTestDatabase();
+  cleanup.after(() => knex.destroy());
+  const home = await appsHome(cleanup, { slug: "tests-install-fails", knex, records: await startBotRecords(knex, cleanup), extras: { inputs: { "mercbot.app-connected": NO_CONNECTED_APPS } } });
+  await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const template = labTemplate("tests-install-fails", [LAB_PASSES, LAB_FAILS]);
+  cleanup.after(() => { TEMPLATES.splice(TEMPLATES.indexOf(template), 1); });
+  const owner = home.browser({ member: { userId: home.userId, workspace: home.workspace, role: "owner" } });
+  const installed = await owner("POST", `/api/w/${home.workspace.slug}/apps-templates/${template.key}/install`, {});
+  assert.equal(installed.status, 200, JSON.stringify(installed.body));
+  assert.deepEqual([installed.body.errors, installed.body.published, installed.body.publishError], [[], false,
+    'Not published: Test "A note is shouted", step 1: expected the screen main to show "CALL ANA!"; it shows "Note", "Call Ana". ' +
+      "Tests: 1 of 2 pass. Ask the Builder to fix the app or the test, then publish again."]);
+  const row = await knex("apps").where({ id: installed.body.app.id }).first("live_version_id", "draft_version_id");
+  assert.deepEqual([row.live_version_id, typeof row.draft_version_id], [null, "string"], "a draft, never published");
+});
+
 test("a template update whose new tests pass goes through, with its tests in the app", async (context) => {
   const lab = await labHome(context, "tests-update-passes");
   lab.template.definition = { ...lab.template.definition, tests: [LAB_PASSES] };

@@ -1,5 +1,10 @@
+import os from "node:os";
 import { SINGLE_USER_EMAIL } from "../../packages/account/src/server/thisCopy.js";
+import { firstHomeName } from "../../packages/homes/src/server/firstHomeName.js";
 import { loadKey } from "../../packages/single-user/src/server/key.js";
+import { browser } from "./browser.mjs";
+
+const JSON_API = "application/vnd.api+json";
 
 // What a copy built on Mercbot adds to its Test Previews and the browser suite's fixtures (fixtures.mjs): the settings
 // it needs and the stand-ins for the outside services it reaches, the person whose home the fixtures fill, and what it
@@ -20,9 +25,10 @@ export async function testPreviewExtensions() {
 }
 
 /**
- * Makes the person whose home the fixtures fill, with their personal home, on the test database, and answers their
- * email. Mercbot's one person is made by its first start and gets their home when they first open it with its key, as
- * `mercbot open` does.
+ * Makes the person whose home the fixtures fill, with their first home, on the test database, and answers their
+ * email. Mercbot's one person is made by its first start and signed in when they first open it with its key, as
+ * `mercbot open` does; they make their first home on Mercbot's first screen (D-295), here at the address "you" (the
+ * browser suite's HOME, /w/you), called after them as Mercbot suggests.
  * @returns {Promise<string>}
  */
 export async function testPreviewOwner() {
@@ -30,8 +36,19 @@ export async function testPreviewOwner() {
   const { startServer } = await import("../../server.js");
   const api = await startServer({ host: "127.0.0.1", port: 0, role: "web" });
   try {
-    const opened = await fetch(`http://127.0.0.1:${api.server.address().port}/open?key=${loadKey(process.env)}`);
-    if (opened.status !== 200) throw new Error(`Opening the Test Preview with its key failed (${opened.status}): ${await opened.text()}`);
+    const request = browser(api);
+    const opened = await request("GET", `/open?key=${loadKey(process.env)}`);
+    if (opened.status !== 200) throw new Error(`Opening the Test Preview with its key failed (${opened.status}): ${opened.body}`);
+    await request("GET", "/api/session");
+    const homes = await request("GET", "/api/workspaces", { headers: { accept: JSON_API } });
+    if (!homes.body?.data?.length) {
+      const name = firstHomeName({ displayName: os.userInfo().username });
+      const made = await request("POST", "/api/workspaces", {
+        json: { data: { type: "workspaces", attributes: { name, slug: "you" } } },
+        headers: { "content-type": JSON_API, accept: JSON_API }
+      });
+      if (made.body?.data?.attributes?.slug !== "you") throw new Error(`Making the Test Preview's home failed (${made.status}): ${JSON.stringify(made.body)}`);
+    }
   } finally {
     await api.close();
   }

@@ -11,8 +11,9 @@ import { queriesDuring } from "../support/queryCount.mjs";
 import { asOwner } from "../support/templateTests.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
-// Installing ready-made apps (D-35, stage 3): tables reused or added, never removed; the app is a
-// draft; sample records go through the data gate; a clash is reported for the Builder to fix.
+// Installing ready-made apps (D-35, stage 3): tables reused or added, never removed; the runtime's install (the
+// Builder's) makes the app a draft, which Get BotApps' Install publishes at once (D-293); sample records go through the
+// data gate; a clash is reported for the Builder to fix.
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
@@ -37,7 +38,7 @@ test("installing ready-made apps", async (context) => {
     assert.deepEqual((await tables()).deals, ["title", "contact", "organisation", "amount", "stage", "closes", "owner"]);
     assert.deepEqual((await tables()).crm_contacts, ["contact", "stage", "source", "value", "next_step", "next_step_date"]);
   });
-  await context.test("a template installs as a draft, not published", async () => {
+  await context.test("the runtime's install (the Builder's) makes a draft, not published", async () => {
     const draft = await apps.get("crm", { version: "draft" }, options);
     assert.equal(draft.version.draft, true, "a draft, not published");
     assert.equal((await apps.get("crm", {}, options)).definition, null);
@@ -238,7 +239,8 @@ test("the CRM's sample puts its contacts in the pipeline and their deals on thei
   assert.deepEqual(deals, [["Support plan", "Ben Okafor"], ["Website refresh", "Ana Ruiz"]]);
 });
 
-// The Templates tab's Install (an owner's), through its route: a template on the shared tables makes them (D-130).
+// The Templates tab's Install (an owner's), through its route: a template on the shared tables makes them (D-130), and
+// the app is published at once, ready to use, with no draft left (D-293).
 test("installing the CRM from the Templates tab makes the shared tables it uses", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl-route" });
   const { userId, workspace, apps: capability, options } = home;
@@ -248,6 +250,19 @@ test("installing the CRM from the Templates tab makes the shared tables it uses"
   assert.deepEqual(installed.body.errors, []);
   const keys = (await capability.registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => table.key).sort();
   assert.deepEqual(keys, ["address_books", "contact_sources", "contacts", "crm_contacts", "deals", "organisations"]);
+});
+
+test("installing a template from the Templates tab publishes it at once, leaving no draft", async (context) => {
+  const home = await appsHome(context, { slug: "apps-tpl-route-live" });
+  const { knex, userId, workspace, apps: capability, options } = home;
+  const call = home.browser({ member: { userId, workspace, role: "owner" } });
+  const installed = await call("POST", `/api/w/${workspace.slug}/apps-templates/contacts/install`, {});
+  assert.equal(installed.status, 200, JSON.stringify(installed.body));
+  assert.deepEqual([installed.body.errors, installed.body.published, installed.body.publishError], [[], true, undefined]);
+  const live = await capability.apps.get(installed.body.app.slug, {}, options);
+  assert.deepEqual([live.version.number, live.version.draft], [1, false], "its first live version");
+  const row = await knex("apps").where({ id: installed.body.app.id }).first("draft_version_id");
+  assert.equal(row.draft_version_id, null, "no draft left");
 });
 
 // An app remembers the template it came from (D-130), so the Builder can tell when the template has improved and bring

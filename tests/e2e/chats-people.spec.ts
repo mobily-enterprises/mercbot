@@ -23,9 +23,17 @@ test.use({ apiGuard: true });
 
 type Home = Awaited<ReturnType<typeof homeWithShopper>>;
 
-/** The home's everyone chat (O9): public, named after the home, with everyone in it and Chef, as the welcome chat makes it. */
-const everyoneChat = (knex: Knex, home: Home) =>
-  seedChat(knex, { homeId: home.homeId, everyone: true, title: home.name, people: [home.owner, home.ben], bots: [home.chef] });
+/**
+ * The home's everyone chat (O9, D-294): public, named after the home, with everyone in it and Chef; then the owner's
+ * welcome chat with the home's main bot, its welcome over, as the home's first welcome leaves them both. With a chat of
+ * their own besides the everyone chat, the owner's page goes straight to the shell.
+ */
+async function everyoneChat(knex: Knex, home: Home) {
+  const everyone = await seedChat(knex, { homeId: home.homeId, everyone: true, title: home.name, people: [home.owner, home.ben], bots: [home.chef] });
+  const main = await knex("bots").where({ workspace_id: home.homeId, is_main: true }).first();
+  await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: String(main.id) } });
+  return everyone;
+}
 
 const kindLine = {
   public: (home: Home) => `Everyone in ${home.name} can open it, and its bots remember what's said here in their other chats.`,
@@ -186,7 +194,8 @@ test("New room is Public unless Private is picked and needs a name; a private ro
     await expect(newRoom.getByRole("textbox", { name: "Name" })).toHaveAttribute("aria-invalid", "true");
     const unnamed = await (await homeApi(page, home.path)).answer("POST", "/chats", { kind: "public", title: "  ", people: [], bots: [] });
     expect([unnamed.status(), (await unnamed.json()).code]).toEqual([400, "bots_chat_needs_title"]);
-    expect(await knex("conversations").where({ workspace_id: home.homeId }).count({ count: "*" }).first(), "only the everyone chat").toEqual({ count: "1" });
+    expect(await knex("conversations").where({ workspace_id: home.homeId }).whereNull("direct_bot_id").count({ count: "*" }).first(), "only the everyone chat")
+      .toEqual({ count: "1" });
 
     // Private, called Kitchen reno: made with its maker alone and its start line, then Invite opens by itself.
     await kinds.locator("label").filter({ hasText: "Private" }).click();

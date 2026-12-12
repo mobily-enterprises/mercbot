@@ -2,11 +2,12 @@ import type { Knex } from "knex";
 import { addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, shell, shots, sidebarEntry, skipPause, test, type Page } from "./harness";
 
 // A person's first visit to a new home (plan 4.1, D4, D-109, D-112), on the Test Preview target, in a home of the test's
-// own. Their welcome chat is made at once: their direct chat with the home's main bot, Mercbot, made with it, Private,
-// and nothing else in the list. Mercbot greets them, asks to be named and is renamed, asks how the home's bots should
-// sound (the home's tone, D-276: Neutral is kept and said back), then asks what the home is for:
-// Show me ready-made sets opens Add bots on its sets, and Small shop's three bots ticked join the home, introduced in the
-// welcome chat, with no chats of their own; then whether anyone else will use the home: Just me makes no everyone chat.
+// own. Their welcome chat is made at once, and opens: their direct chat with the home's main bot, Mercbot, made with it,
+// Private; and with it the home's everyone chat, its default room (D-294), named after the home, the person and Mercbot
+// in it, the first row under Rooms; nothing else is in the list. Mercbot greets them, asks to be named and is renamed,
+// asks how the home's bots should sound (the home's tone, D-276: Neutral is kept and said back), then asks what the home
+// is for: Show me ready-made sets opens Add bots on its sets, and Small shop's three bots ticked join the home, introduced
+// in the welcome chat, with no chats of their own; then it goes on to how it works, asking nothing about the home's people.
 // Planner, the bot of the sample Calendar every new home gets at its first open (D-277), is there from the start, unannounced,
 // and the welcome chat still asks what the home is for.
 // The sidebar's Bots lists the main bot, then the others, all shown as a section of seven or fewer is, and People isn't there
@@ -41,7 +42,7 @@ async function lakesideHome(page: Page, knex: Knex) {
     }
     await knex("workspaces").where({ id: homeId }).del();
   };
-  return { slug, path: `/w/${slug}`, homeId, owner: String(home.owner_user_id), remove };
+  return { slug, path: `/w/${slug}`, homeId, name: String(home.name), owner: String(home.owner_user_id), remove };
 }
 
 test("a new home's welcome chat names its main bot, picks a ready-made set, and a bot's row in Bots opens its direct chat", async ({ page }, testInfo) => {
@@ -64,7 +65,8 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     const api = await homeApi(page, home.path);
     await page.clock.install();
 
-    // The first visit makes the welcome chat: the person's direct chat with Mercbot, made with it, and the only chat.
+    // The first visit makes the welcome chat, the person's direct chat with Mercbot, made with it, and the home's everyone
+    // chat; the welcome chat opens.
     const welcomed = answered(page, "POST", new RegExp(`^/api${home.path}/chats/welcome$`, "u"));
     // The home's first read of its apps adds its starter apps, the sample Calendar with its bot Planner among them (D-277).
     const appsListed = answered(page, "GET", new RegExp(`^/api${home.path}/apps$`, "u"));
@@ -77,8 +79,19 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     expect(made.map((bot) => [bot.name, bot.is_main])).toEqual([["Mercbot", true], ["Planner", false]]);
     const mainId = String(made[0].id);
     expect(welcome.directBotId).toBe(mainId);
-    expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id))).toEqual([String(welcome.id)]);
+    const [everyone] = await knex("conversations").where({ workspace_id: home.homeId, everyone: true });
+    expect([everyone.kind, everyone.title, String(everyone.made_by)]).toEqual(["public", home.name, home.owner]);
+    expect((await knex("chat_people").where({ conversation_id: everyone.id }).pluck("user_id")).map(String)).toEqual([home.owner]);
+    expect((await knex("chat_bots").where({ conversation_id: everyone.id }).pluck("bot_id")).map(String)).toEqual([mainId]);
+    const listed = async () => (await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)).sort();
+    const both = [String(welcome.id), String(everyone.id)].sort();
+    expect(await listed()).toEqual(both);
+    const rooms = shell.section(page, "Rooms").locator("button.mb-row");
+    await expect(rooms).toHaveCount(1);
+    await expect(rooms.first()).toHaveAccessibleName(home.name);
+    await expect(rooms.first().locator(".mb-row__pin")).toBeVisible();
     await expect(shell.chatRow(page, "Mercbot")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`[?&]chat=${welcome.id}\\b`, "u"));
     await expect(shell.chat(page)).toHaveAttribute("aria-label", "Mercbot");
 
     // After its pause (start, 6 s), Mercbot greets the person and asks to be named: two names to pick from, or Mercbot.
@@ -136,16 +149,12 @@ test("a new home's welcome chat names its main bot, picks a ready-made set, and 
     await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Chorus and Docket. Start a chat with one of them whenever you like."))
       .toBeVisible();
     await expect(shell.chat(page).locator(".mb-bubble__team-member")).toHaveText([/Restock/u, /Chorus/u, /Docket/u]);
-    expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id))).toEqual([String(welcome.id)]);
+    expect(await listed()).toEqual(both);
 
-    // Then, after its pause (people-offer, 1.5 s), whether anyone else will use the home: Just me makes no everyone chat,
-    // and the welcome chat carries on.
-    const people = card(page, "Will anyone else use this home?");
-    await skipPause(page, 1500, () => expect(people.options).toHaveText([/Just me$/u, /Me and other people$/u], { timeout: 1_000 }));
-    await people.options.filter({ hasText: "Just me" }).click();
-    // About comes after its pause (2 s).
-    await skipPause(page, 2000, () => expect(shell.chat(page).getByText("A bit about how I work:")).toBeVisible({ timeout: 1_000 }));
-    expect(await knex("conversations").where({ workspace_id: home.homeId, everyone: true }).first()).toBeUndefined();
+    // Then, after its pause (about, 1.5 s), how it works: nothing is asked about the home's people, whose everyone chat is
+    // there from the start.
+    await skipPause(page, 1500, () => expect(shell.chat(page).getByText("A bit about how I work:")).toBeVisible({ timeout: 1_000 }));
+    await expect(card(page, "Will anyone else use this home?").card).toHaveCount(0);
 
     // Once the welcome has said all it says (connect, 2.5 s, then settle, 2.5 s), the apps tour starts on its first card
     // (D-278), which the person skips here (apps-tour.spec.ts walks it): it's seen.

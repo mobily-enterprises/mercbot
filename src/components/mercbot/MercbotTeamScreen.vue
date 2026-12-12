@@ -169,7 +169,7 @@ defineExpose({ back, add });
             </label>
             <label v-if="appOf(apps, bot) && !bot.inHome && !unticked.has(bot.slug)" class="mb-team__app">
               <v-checkbox-btn :model-value="!withoutApp.has(bot.slug)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.slug)" />
-              <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
+              <span>Also set up its {{ appOf(apps, bot).name }} app, ready to use</span>
             </label>
           </li>
         </ul>

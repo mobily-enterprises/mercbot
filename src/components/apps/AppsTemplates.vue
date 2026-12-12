@@ -9,11 +9,13 @@ import { appsApi, errorText } from "./appsApi.js";
 import AppTile from "./AppTile.vue";
 import { TEMPLATE_AUDIENCES, matchesTemplate } from "./templateFilter.js";
 import { useOpenApp } from "./useOpenApps.js";
+import { appsChanged } from "./usePinnedApps.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 
 // Ready-made apps (D-35, stage 3). Installing one adds its tables (reusing any this home already
-// has) and saves the app as a draft to preview and publish, like any change. Owners and admins
-// install; anyone can ask the Builder to install and adapt one.
+// has) and publishes the app at once, ready to use, offering to pin it (D-293); one whose draft
+// needs the Builder, or whose tests fail, stays a draft. Owners and admins install; anyone can ask
+// the Builder to install and adapt one.
 const emit = defineEmits(["notify"]);
 const route = useRoute();
 const router = useRouter();
@@ -99,18 +101,49 @@ function installCopy() {
   install(template, false, { again: true, fresh: template.fresh && (fresh.value || !template.share) });
 }
 
+// The app just installed, offered to be pinned to everyone's sidebar before it opens (D-293). Pin adds it to the home's
+// pins, read afresh, unless the sidebar's 8 are taken; Not now, Escape or a click outside open it unpinned.
+const MOST_PINS = 8;
+const offered = ref(null);
+async function answerPin(pin) {
+  const offer = offered.value;
+  if (!offer) return;
+  offered.value = null;
+  let notice = offer.notice;
+  if (pin) {
+    try {
+      const { pins } = await appsApi.list();
+      const id = String(offer.app.id);
+      if (pins.length >= MOST_PINS && !pins.includes(id)) {
+        notice = { ...notice, text: `${notice.text} It isn't pinned: the sidebar holds ${MOST_PINS} pinned apps, so unpin one first.` };
+      } else if (!pins.includes(id)) {
+        await appsApi.setPins([...pins, id]);
+        appsChanged();
+      }
+    } catch (error) {
+      emit("notify", errorText(error, `${offer.app.name} couldn't be pinned.`), "error");
+    }
+  }
+  leaveNotice(offer.app.slug, notice);
+  openApp(offer.app, offer.address);
+}
+
 async function install(template, sample, copy = {}) {
   installing.value = template.key;
   try {
-    const { app, errors, skipped, aiOn, bot } = await appsApi.installTemplate(template.key, sample, copy);
-    // The draft opens at once, the one way an app opens (D-202), and shows this note (left for its first load). What it
-    // needs is said, unless the install switched it on (its AI, D-136), and so is the bot it came with (D-148).
+    const { app, errors, skipped, aiOn, bot, published, publishError } = await appsApi.installTemplate(template.key, sample, copy);
+    // The app opens once the pin is answered, the one way an app opens (D-202): live when published (D-293), else its
+    // draft, and shows this note (left for its first load). What it needs is said, unless the install switched it on
+    // (its AI, D-136), and so is the bot it came with (D-148).
     const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
+    const withBot = bot ? `, with its bot, ${bot.name}` : "";
+    const left = skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
-      : { text: `${app.name} is ready as a draft${bot ? `, with its bot, ${bot.name}` : ""}.${needs} Preview it, then publish.${skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : ""}` };
-    leaveNotice(app.slug, notice);
-    openApp(app, `/apps/${app.slug}?version=draft`);
+      : published
+        ? { text: `${app.name} is installed and ready${withBot}.${needs}${left}` }
+        : { text: `${app.name} is ready as a draft${withBot}.${needs}${publishError ? ` ${publishError}` : " Preview it, then publish."}${left}` };
+    offered.value = { app, notice, address: published ? `/apps/${app.slug}` : `/apps/${app.slug}?version=draft` };
   } catch (error) {
     emit("notify", errorText(error, "That template couldn't be installed."), "error");
   } finally {
@@ -129,7 +162,7 @@ async function install(template, sample, copy = {}) {
   </v-alert>
   <div v-else>
     <div class="text-on-surface-variant mb-4">
-      {{ canManage ? "Each installs as a draft: its tables are added (or reused if this home has them already), and you preview it before publishing." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
+      {{ canManage ? "Each installs ready to use: its tables are added, or reused if this home has them already." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
     </div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
       <v-chip-group v-model="audience" mandatory aria-label="Kind of use">
@@ -242,6 +275,13 @@ async function install(template, sample, copy = {}) {
         <MercbotPill tone="dark" @click="installCopy">Add the copy</MercbotPill>
       </template>
     </MercbotDialogFrame>
+    <MercbotDialogFrame :open="Boolean(offered)" :title="`Pin ${offered?.app.name || ''} to the sidebar?`" @close="answerPin(false)">
+      <p class="apps-templates__offer">Pinned apps stay at the top of everyone's Apps in this home, so it's always one tap away.</p>
+      <template #actions>
+        <MercbotPill @click="answerPin(false)">Not now</MercbotPill>
+        <MercbotPill tone="dark" @click="answerPin(true)">Pin</MercbotPill>
+      </template>
+    </MercbotDialogFrame>
   </div>
 </template>
 
@@ -277,6 +317,12 @@ a.apps-shared-tables__name:focus-visible {
   font-size: 18px;
   line-height: 24px;
   font-weight: 600;
+}
+.apps-templates__offer {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 .apps-templates__search {
   flex: 1 1 220px;

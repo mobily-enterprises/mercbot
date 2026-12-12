@@ -8,7 +8,7 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // BotApp Center's close is the close of the whole apps area, named for where it goes (a chat by its name: a direct chat's
 // is its bot's), and one click leaves for the place it was entered from. An app's address opened as a page (a deep link,
 // a bookmark) moves between its places replacing its history entry, and its close goes to the home's chats. The tests
-// change no records; the last installs the Stock template as a draft of its own. Screenshots of BotApp Center's close, its
+// change no records; the last installs the Stock template and makes it a draft never published, as the Builder leaves one. Screenshots of BotApp Center's close, its
 // name showing, light, dark and at a phone's width, are the output. The last takes away what it made after it: the room,
 // and the app with the table and the bot its install brought (tests/support/homeAdditions.mjs).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/app-exit.spec.ts
@@ -110,10 +110,21 @@ test("BotApp Center's close goes to the chat it was entered from, Ctrl+[ too, an
   await expect(page.getByRole("navigation", { name: "App switcher" }).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
 });
 
+/**
+ * App `appId` as the Builder leaves an app it made: a draft, never published. An install from Get BotApps is published
+ * at once (D-293), so its one version is made the draft again.
+ */
+async function neverPublished(knex: ReturnType<typeof connectTestDb>, appId: string) {
+  const { live_version_id: versionId } = await knex("apps").where({ id: appId }).first("live_version_id");
+  if (versionId === null) return; // its publishing refused (its tests failing here), it's a draft already
+  await knex("app_versions").where({ id: versionId }).update({ number: null, published_at: null });
+  await knex("apps").where({ id: appId }).update({ live_version_id: null, draft_version_id: versionId });
+}
+
 // A close goes back one level (D-123, D-158, D-202), as the owner met it: a room, then BotApp Center, whose draft tile opens
-// the draft above the bar. The app is a Stock template installed as a draft for the test (its tabs By location and
-// Items), a copy of its own (again) when an earlier file installed Stock in the home, and the room one made for it, so
-// whatever ran before, the path is the same. Both go when it ends.
+// the draft above the bar. The app is a Stock template installed for the test and made a draft never published (its tabs
+// By location and Items), a copy of its own (again) when an earlier file installed Stock in the home, and the room one
+// made for it, so whatever ran before, the path is the same. Both go when it ends.
 test("from a room, BotApp Center's close goes to the room, and an app's draft opens from its tile above the bar", async ({ page }) => {
   const knex = connectTestDb();
   const additions = await homeAdditions(knex);
@@ -121,6 +132,7 @@ test("from a room, BotApp Center's close goes to the room, and an app's draft op
     const title = `Pets ${Date.now().toString(36)}`;
     await makeChat(page, { title });
     const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
+    await neverPublished(knex, app.id);
     await openShell(page);
     await shell.chatRow(page, title).click();
     await expect(page).toHaveURL(/[?&]chat=/u);

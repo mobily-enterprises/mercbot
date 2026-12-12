@@ -66,9 +66,8 @@ and a home the person doesn't belong to shows a not-yours card that offers their
 with invitations on, "Ask someone in it to invite you, or go back to a home you're in."). While the homes load, `/` and a home's address show
 the shell's loading look (the background and the sidebar's column, `MercbotShellLoading.vue`), never a blank page, as
 the home's first page does while its chats load; a chats read that fails says "Mercbot couldn't load your chats." on
-that look, with Try again. A person in no home reads "You're not in any home yet" and, in a person's own copy, which has no invitations (D-81),
-"Mercbot makes your first home as it opens. Open it again with `mercbot open` on this computer."; with invitations on,
-"Ask someone in a home to invite you: their invitation brings you into it.". The home layout joins JSKIT's navigation
+that look, with Try again. A person in no home makes their first one there (D-295, `MercbotFirstHome.vue`, `genesis/program/homes/homes.md`):
+its address, for good, then its name, and goes into it. The home layout joins JSKIT's navigation
 trail (D-64): its inner pages (Apps, an app, a table, Files) declare their parent in route meta and show
 shell-web's Up arrow first in their own top bar, which an app makes its close (D-106,
 `genesis/program/apps/screens.md`), and the chat, the home's top-level page, has none. Ctrl+[ does what the arrow does,

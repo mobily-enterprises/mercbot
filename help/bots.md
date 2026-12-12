@@ -224,7 +224,7 @@ Select a template to open its page. It shows who made it, what it's for and its 
 
 1. Select **Add to Mercbot** on the template's page (or **Add** in the gallery).
 2. Mercbot opens **Add bots** with that template chosen, showing the whole bot with its badge: its instructions, every skill's steps, its routines and the connected apps it can use, all laid out. Read it through.
-3. If the template is made to work with an app in BotApp Center and you're an owner or admin of the home, you can tick the box to also set up that app as a draft for you to review.
+3. If the template is made to work with an app in BotApp Center and you're an owner or admin of the home, you can tick the box to also set up that app, installed and ready to use.
 4. Select **Next**, change the name, cloud or colour if you like, and select **Create bot**. **Back** or the close button leaves without adding anything.
 
 Nothing is added until you select **Create bot**. The new bot joins your current home, follows the template with no additions yet, and opens your chat with it, with its own greeting. It doesn't ask setup questions: tell it what you need and it gets to work, learning your details as it goes. It offers its routine once it has done a first piece of work you like, and makes it only when you say yes.

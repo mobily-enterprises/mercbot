@@ -9,12 +9,13 @@ config.surfaceDefaultId = "start";
 config.webRootAllowed = "yes";
 config.surfaceAccessPolicies = surfaceAccessPolicies;
 
-// Homes (D-36): every person gets a first home, lives in one or more homes (JSKIT workspaces) and may create more.
+// Homes (D-36): every person lives in one or more homes (JSKIT workspaces) and may create more. Nobody gets a home made
+// for them: a person makes their first one, choosing its address for good, as Mercbot first opens (D-295).
 // Nobody is invited into a home here, so JSKIT serves no invitation routes; a copy serving many people turns
 // invitations on in config/extensions.js. JSKIT asks how long an invitation would last even with them off. Homes start
 // with Mercbot's own colours, which JSKIT themes the page from.
 config.tenancyMode = "workspaces";
-config.tenancyPolicy = { workspace: { allowSelfCreate: true, autoProvision: true } };
+config.tenancyPolicy = { workspace: { allowSelfCreate: true, autoProvision: false } };
 config.roleCatalog = roleCatalog;
 config.workspaceInvitations = { enabled: false };
 config.workspaceMembers = { defaults: { inviteExpiresInMs: 7 * 24 * 60 * 60 * 1000 } };

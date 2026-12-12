@@ -20,7 +20,12 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: routes }));
 vi.mock("../../src/components/mercbot/vaultPhoto.js", () => ({ photoFrom: (...args) => api.photoFrom(...args), photoFromFile: (...args) => api.photoFromFile(...args) }));
 vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   ...(await original()),
-  useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [] })
+  useHomes: () => ({
+    create: (...args) => api.createHome(...args),
+    addressTaken: async (slug) => (api.taken || []).includes(slug),
+    manages: computed(() => true),
+    load: async () => (api.homes ? api.homes() : [])
+  })
 }));
 vi.mock("vuetify", async (original) => ({ ...(await original()), useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push: async () => {}, replace: async () => {} }) }));
@@ -302,10 +307,79 @@ describe("New home", () => {
     expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-newhome-name">(?:<!--[^>]*-->)*Name your home(?:<!--[^>]*-->)*<\/label>/u);
   });
 
+  // Its address (D-295): it follows the name until the person types one, is shown as JSKIT keeps it, is said in bold to
+  // be for good, and is the one asked for; one of the person's homes has refused in place, and one JSKIT moved said.
+  it("asks the home's address, saying in bold that it can't be changed", async () => {
+    const { html, text } = await place(MercbotNewHomeDialog, { open: true }, (setup) => { setup.name = "The Smiths"; setup.address = "the-smiths"; });
+    expect(html).toMatch(/<label class="v-label v-field-label[^"]*"[^>]*for="mb-newhome-address">(?:<!--[^>]*-->)*Address(?:<!--[^>]*-->)*<\/label>/u);
+    expect(text).toContain("Your home will be at /w/the-smiths");
+    expect(html).toMatch(/<p class="mb-home-address__warning"><i [^>]*aria-hidden="true"><svg[\s\S]*?<\/i><strong>This address can't be changed later\.<\/strong><\/p>/u);
+  });
+
+  it("makes the address follow the name until the person types one of their own", async () => {
+    const dialog = bareMount(MercbotNewHomeDialog, { open: false });
+    dialog.setup.open = true;
+    await nextTurn();
+    dialog.setup.name = "The Smiths' place";
+    await nextTurn();
+    const followed = dialog.setup.address;
+    dialog.setup.typeAddress("smiths");
+    dialog.setup.name = "Smiths";
+    await nextTurn();
+    expect([followed, dialog.setup.address]).toEqual(["the-smiths-place", "smiths"]);
+    dialog.unmount();
+  });
+
+  it("makes the home at the address asked for, as JSKIT keeps it", async () => {
+    const asked = [];
+    api.createHome = async (name, slug) => { asked.push([name, slug]); return { slug }; };
+    await place(MercbotNewHomeDialog, { open: true }, async (setup) => {
+      setup.name = "The Smiths";
+      setup.address = "Smiths Place";
+      await setup.createHome();
+    });
+    expect(asked).toEqual([["The Smiths", "smiths-place"]]);
+  });
+
+  it("refuses an address one of the person's homes has, in place, making nothing", async () => {
+    api.homes = () => [{ slug: "smiths" }];
+    api.createHome = async () => { throw new Error("Nothing is made."); };
+    const { setup, text } = await place(MercbotNewHomeDialog, { open: true }, async (state) => {
+      state.name = "The Smiths";
+      state.address = "smiths";
+      await state.createHome();
+    });
+    expect([setup.addressProblem, setup.problem, text.includes("You already have a home at this address.")]).toEqual(["You already have a home at this address.", "", true]);
+  });
+
+  it("refuses an address another home anywhere has, in place, making nothing", async () => {
+    api.taken = ["smiths"];
+    api.createHome = async () => { throw new Error("Nothing is made."); };
+    const { setup } = await place(MercbotNewHomeDialog, { open: true }, async (state) => {
+      state.name = "The Smiths";
+      state.address = "smiths";
+      await state.createHome();
+    });
+    api.taken = [];
+    expect([setup.addressProblem, setup.problem]).toEqual(["Another home has this address: choose another.", ""]);
+  });
+
+  it("says the address the home got when another home had the one asked for, with Go to home", async () => {
+    api.createHome = async () => ({ slug: "smiths-2" });
+    const { html, text } = await place(MercbotNewHomeDialog, { open: true }, async (setup) => {
+      setup.name = "The Smiths";
+      setup.address = "smiths";
+      await setup.createHome();
+    });
+    expect(text).toContain("Another home has that address, so yours is at /w/smiths-2.");
+    expect([buttonNamed(html, "Go to home") !== null, buttonNamed(html, "Cancel")]).toEqual([true, null]);
+  });
+
   it("keeps Create home focusable, marked unavailable, while the home is made", async () => {
     api.createHome = never;
     const { html } = await place(MercbotNewHomeDialog, { open: true }, (setup) => {
       setup.name = "The Smiths";
+      setup.address = "the-smiths";
       setup.createHome();
     });
     expect(keepsFocus(buttonNamed(html, "Creating…"))).toEqual(["enabled", "true"]);

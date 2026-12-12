@@ -106,9 +106,9 @@ A home's owners and admins install templates from Get BotApps:
 
 1. Find the template you want.
 2. Press **Install**. Where a template offers it, press **With sample data** instead to add a couple of example records, so you can see how it looks in use.
-3. The new app opens as a draft, with a note such as "CRM is ready as a draft. Preview it, then publish.", which also says what it needs switched on, if anything, and names the bot it comes with, if it has one: "Stock is ready as a draft, with its bot, Restock."
-4. Look around the draft. A draft preview works on practice data, a copy of your records: you can add and change records there freely, and none of it reaches your real records. **Reset practice data** starts the copy again. With **With sample data**, the sample records are added to your real tables when you install, so the preview shows them too.
-5. Press **Publish** when you're happy, or ask the Builder for changes first.
+3. Mercbot asks whether to pin the app to the sidebar, so it's always one tap away for everyone in the home: press **Pin** or **Not now**. The sidebar holds up to 8 pinned apps.
+4. The app opens ready to use, already published, with a note such as "Stock is installed and ready, with its bot, Restock.", which also says what it needs switched on, if anything. With **With sample data**, the sample records are in your real tables.
+5. If its checks refuse to publish it, it stays a draft and the note says why: ask the Builder to fix it, then press **Publish**.
 
 Everyone else in the home can ask the Builder instead: "Install the Leave requests template." The Builder installs it in the same way and posts the usual draft card with **Preview** and **Publish**.
 

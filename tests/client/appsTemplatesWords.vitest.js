@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
 // Get BotApps (D-35, D-141) names one thing one way: what the home has already is "In this home", a template's and a
@@ -12,12 +12,17 @@ vi.mock("vue", async (importOriginal) => {
 const route = vi.hoisted(() => ({ query: {} }));
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
-vi.mock("../../src/components/apps/useOpenApps.js", () => ({ useOpenApp: () => () => {} }));
+const opened = vi.hoisted(() => []);
+vi.mock("../../src/components/apps/useOpenApps.js", () => ({ useOpenApp: () => (app, address) => opened.push([app.slug, address]) }));
+const pinning = vi.hoisted(() => ({ pins: [], set: [], changed: 0, fail: null }));
+vi.mock("../../src/components/apps/usePinnedApps.js", () => ({ appsChanged: () => (pinning.changed += 1) }));
 const notices = vi.hoisted(() => []);
 vi.mock("../../src/components/apps/appEmbed.js", () => ({ leaveNotice: (slug, notice) => notices.push([slug, notice]) }));
 const template = (key, name, extra) => ({ key, name, description: `${name} for the home`, icon: "apps", color: "#1E5BD8", audiences: ["family"], abilities: [], tables: ["contacts"], tableNames: ["Contacts"], screens: 2, ...extra });
 const listed = vi.hoisted(() => ({ canManage: true }));
 const asked = vi.hoisted(() => ({ calls: [] }));
+// The install's answer: published at once (D-293) unless a test says otherwise.
+const installs = vi.hoisted(() => ({ answer: null }));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askInChat: async (router, where) => asked.calls.push(where) }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
@@ -28,7 +33,15 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
       canManage: listed.canManage
     }),
     builder: async () => ({ builder: { id: "3", name: "Mercbot" } }),
-    installTemplate: async () => ({ app: { slug: "stock", name: "Stock" }, errors: [], skipped: 0, aiOn: false, bot: { id: "8", name: "Restock" } })
+    installTemplate: async () => installs.answer,
+    list: async () => {
+      if (pinning.fail) throw pinning.fail;
+      return { apps: [], pins: pinning.pins };
+    },
+    setPins: async (appIds) => {
+      pinning.set.push(appIds);
+      return { pins: appIds };
+    }
   }
 }));
 const { default: AppsTemplates } = await import("../../src/components/apps/AppsTemplates.vue");
@@ -76,13 +89,74 @@ describe("Get BotApps' cards", () => {
   });
 });
 
-// Installing a template that comes with its bot says so (UX pass), rather than adding the bot without a word.
+const installed = (extra = {}) => ({
+  app: { id: "40", slug: "stock", name: "Stock" }, errors: [], skipped: 0, aiOn: false, bot: { id: "8", name: "Restock" }, published: true, ...extra
+});
+beforeEach(() => {
+  installs.answer = installed();
+  notices.length = 0;
+  opened.length = 0;
+  Object.assign(pinning, { pins: [], set: [], changed: 0, fail: null });
+});
+/** Installs Stock, then answers the pin offer (`pin`): what was open and offered between the two; `onNotify` hears the tab's notes. */
+async function installStock(pin, onNotify = () => {}) {
+  let between = null;
+  await rendered(AppsTemplates, { onNotify }, async (setup) => {
+    await setup.install({ key: "stock", name: "Stock", needs: null }, false);
+    between = { opened: opened.length, offered: setup.offered?.app.name ?? null };
+    await setup.answerPin(pin);
+  });
+  return between;
+}
+
+// Installing a template that comes with its bot says so (UX pass), rather than adding the bot without a word; it's
+// published at once and opens live, ready to use (D-293), or stays a draft, saying why, when publishing it was refused.
 describe("installing a template with its bot", () => {
-  it("says the draft is ready with its bot, by name", async () => {
-    notices.length = 0;
-    await render({}, async (setup) => {
-      await setup.install({ key: "stock", name: "Stock", needs: null }, false);
-    });
-    expect(notices).toEqual([["stock", { text: "Stock is ready as a draft, with its bot, Restock. Preview it, then publish." }]]);
+  it("says the app is installed and ready with its bot, by name, and opens it live", async () => {
+    await installStock(false);
+    expect(notices).toEqual([["stock", { text: "Stock is installed and ready, with its bot, Restock." }]]);
+    expect(opened).toEqual([["stock", "/apps/stock"]]);
+  });
+
+  it("says an app whose publishing was refused is a draft, with the refusal, and opens its draft", async () => {
+    const refusal = "Not published: the test Adds stock failed. Ask the Builder to fix the app or the test, then publish again.";
+    installs.answer = installed({ published: false, publishError: refusal });
+    await installStock(false);
+    expect(notices).toEqual([["stock", { text: `Stock is ready as a draft, with its bot, Restock. ${refusal}` }]]);
+    expect(opened).toEqual([["stock", "/apps/stock?version=draft"]]);
+  });
+});
+
+// Once installed, the app is offered to be pinned to the home's sidebar before it opens (D-293).
+describe("the pin offer after an install", () => {
+  it("is made before the app opens", async () => {
+    expect(await installStock(false)).toEqual({ opened: 0, offered: "Stock" });
+  });
+
+  it("Pin adds the app after the home's pins as read, tells the sidebar, then opens the app", async () => {
+    pinning.pins = ["1", "2"];
+    await installStock(true);
+    expect([pinning.set, pinning.changed, opened]).toEqual([[["1", "2", "40"]], 1, [["stock", "/apps/stock"]]]);
+  });
+
+  it("Not now opens the app without reading or changing the pins", async () => {
+    pinning.fail = new Error("The pins were read.");
+    const said = [];
+    await installStock(false, (...note) => said.push(note));
+    expect([said, pinning.set, pinning.changed, opened]).toEqual([[], [], 0, [["stock", "/apps/stock"]]]);
+  });
+
+  it("Pin with the sidebar's 8 taken changes no pins and says to unpin one first", async () => {
+    pinning.pins = ["1", "2", "3", "4", "5", "6", "7", "9"];
+    await installStock(true);
+    expect([pinning.set, pinning.changed]).toEqual([[], 0]);
+    expect(notices).toEqual([["stock", { text: "Stock is installed and ready, with its bot, Restock. It isn't pinned: the sidebar holds 8 pinned apps, so unpin one first." }]]);
+  });
+
+  it("Pin that fails says so in the tab and still opens the app", async () => {
+    pinning.fail = new Error("The pins couldn't be read.");
+    const said = [];
+    await installStock(true, (...note) => said.push(note));
+    expect([said, opened]).toEqual([[["The pins couldn't be read.", "error"]], [["stock", "/apps/stock"]]]);
   });
 });

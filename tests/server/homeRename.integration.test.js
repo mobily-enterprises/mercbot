@@ -12,8 +12,8 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // person's list of homes, which the sidebar and the home switcher show, has the new name at once; a member is refused
 // 403 and someone outside the home 404, as for a home that isn't there, and an empty name (spaces only included) and
 // one longer than 160 characters are refused, each leaving the name as it was; everyone in the home hears of it
-// (home-changed), so open pages read their homes again; and a first home renamed keeps its name when its owner signs
-// in again.
+// (home-changed), so open pages read their homes again. Signing up or in makes no home: a person's first home is the one
+// they make, at the address they choose, and one asked for again gets JSKIT's next free address (D-295).
 for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
   assert.ok(process.env[name]?.trim(), `${name} must explicitly identify a disposable test database.`);
 }
@@ -135,17 +135,33 @@ test("a home's owners and admins rename it for everyone in it; a member, an outs
   assert.equal((await knex("workspaces").where({ id: homeId }).first()).name, "The Smiths", "the name is as the owner last kept it");
 });
 
-test("a first home renamed keeps its new name when its owner signs in again", async (context) => {
+test("signing up and in makes no home: a person's first home is the one they make, at the address they choose", async (context) => {
   const app = await createServer({ runtimeEnv });
-  context.after(() => app.close());
+  const knex = await connectTestDatabase();
+  const made = [];
+  context.after(async () => {
+    await knex("workspaces").whereIn("id", made).del();
+    await knex.destroy();
+    await app.close();
+  });
   const kim = await person(app, "kim");
-  const [[slug, firstName]] = [...(await namesSeenBy(kim))];
-  // Kim registered without a name, so JSKIT names her by her email's first part, kim-<uuid>.
-  assert.equal(firstName, `K${kim.email.slice(1, kim.email.indexOf("@"))}'s home`, "Mercbot named the first home after its person");
-  assert.equal((await rename(kim, slug, "Kim and family")).status, 200);
+  assert.deepEqual([...(await namesSeenBy(kim))], [], "no home is made for her as she signs up");
+  const address = `kims-${randomUUID().slice(0, 8)}`;
+  const makeHome = (name) => kim.request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name, slug: address } } },
+    headers: { "content-type": JSON_API }
+  });
+  const first = await makeHome("Kim and family");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  made.push(String(first.body.data.id));
+  // The address asked for again: JSKIT gives the next free one, which the answer says (the screens say so, D-295).
+  const second = await makeHome("Kim's team");
+  assert.equal(second.status, 200, JSON.stringify(second.body));
+  made.push(String(second.body.data.id));
+  assert.deepEqual([first.body.data.attributes.slug, second.body.data.attributes.slug], [address, `${address}-2`]);
 
   assert.equal((await kim.request("POST", "/api/logout", { json: {} })).status, 200);
   const signedIn = await kim.request("POST", "/api/login", { json: { email: kim.email, password: PASSWORD } });
   assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
-  assert.equal((await namesSeenBy(kim)).get(slug), "Kim and family", "signing in doesn't name the first home again");
+  assert.deepEqual(Object.fromEntries(await namesSeenBy(kim)), { [address]: "Kim and family", [`${address}-2`]: "Kim's team" }, "signing in again makes none");
 });

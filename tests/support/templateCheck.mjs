@@ -68,7 +68,8 @@ function needed(answer, what) {
 }
 
 /**
- * A new person who signs up with a password (which signs them in), with their first home, as the routes give it.
+ * A new person who signs up with a password (which signs them in), with their first home, made as they make it on
+ * Mercbot's first screen (D-295): at the address of their email's first part, called after them.
  * @param {import("fastify").FastifyInstance} app
  * @param {{ email?: string }} [options] their address; a new one by default
  */
@@ -76,8 +77,12 @@ export async function signUpPerson(app, { email = `template-check-${randomUUID()
   const request = browser(app);
   needed(await request("GET", "/api/session"), "The session");
   needed(await request("POST", "/api/register", { json: { email, password: PASSWORD } }), "Signing up");
-  const homes = needed(await request("GET", "/api/workspaces", { headers: { accept: JSON_API } }), "The person's homes");
-  const home = homes?.data?.[0]?.attributes?.slug;
+  const local = email.slice(0, email.indexOf("@"));
+  const made = needed(await request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: `${local}'s home`, slug: local.toLowerCase() } } },
+    headers: { "content-type": JSON_API, accept: JSON_API }
+  }), "Making their first home");
+  const home = made?.data?.attributes?.slug;
   if (!home) throw new Error("The new person has no home.");
   return { request, home };
 }

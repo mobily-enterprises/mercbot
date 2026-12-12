@@ -144,7 +144,7 @@ In your chat with a bot, select **Continue with others…** at the top of the ch
 
 ## The everyone chat
 
-When a home's owner or admin answers **Me and other people** to Mercbot's "Will anyone else use this home?", the home gets a chat for everyone, named after the home, with everyone in the home and the main bot in it.
+Every home has a chat for everyone, its default room, from the moment it's first opened: named after the home, with everyone in the home and the main bot in it.
 
 - It's always the first row under **Rooms**, with a pin beside its name: it's pinned for everyone, and it can't be unpinned, moved, archived or deleted. You can hide it from your sidebar.
 - Everyone in the home is in it, people who join later too. You leave it only by leaving the home, and nobody can take a person out of it. Chat details says: "Everyone in *your home* is in this chat, for as long as they're in the home."

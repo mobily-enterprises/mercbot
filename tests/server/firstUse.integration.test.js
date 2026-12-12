@@ -3,9 +3,9 @@ import test, { after } from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 
-// Rows made on first use (D-112): a person's welcome chat with the home's main bot (and a new home's main bot with
-// it), their direct chat with a bot from its [Message], and the home's everyone chat. Several first uses at once make
-// one row, and every caller gets that row. The welcome chat holds the home's lock, so its first visits wait for each
+// Rows made on first use (D-112): a person's welcome chat with the home's main bot (and a new home's main bot and
+// everyone chat with it, D-294), their direct chat with a bot from its [Message], and the home's everyone chat. Several
+// first uses at once make one row, and every caller gets that row. The welcome chat holds the home's lock, so its first visits wait for each
 // other and no insert of theirs fails; the others are made on their unique keys (records.chats madeOnce).
 assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
@@ -29,13 +29,14 @@ async function watched(work) {
 
 const ids = (answers) => [...new Set(answers.map((answer) => answer.chat.id))];
 
-test("a person's first visits at once make one main bot and one welcome chat, with no insert failing", async (context) => {
+test("a person's first visits at once make one main bot, one everyone chat and one welcome chat, with no insert failing", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, as } = await seedHome(knex, context);
   const { answers, failed } = await watched(() => Promise.all(Array.from({ length: AT_ONCE }, () => kit.onboarding.welcome(as("anna")))));
   assert.equal(ids(answers).length, 1, "every visit answers the one welcome chat");
   assert.equal((await knex("bots").where({ workspace_id: homeId })).length, 1);
-  assert.equal((await knex("conversations").where({ workspace_id: homeId })).length, 1);
+  const made = await knex("conversations").where({ workspace_id: homeId }).orderBy("id");
+  assert.deepEqual(made.map((row) => [row.everyone, row.direct_bot_id === null]), [[true, true], [false, false]], "the everyone chat, then the welcome chat");
   assert.deepEqual(failed, [], "the home's lock keeps every visit but the first from writing");
 });
 

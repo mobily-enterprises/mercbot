@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotIntro from "@/components/mercbot/MercbotIntro.vue";
 import MercbotShell from "@/components/mercbot/MercbotShell.vue";
@@ -12,9 +13,10 @@ import { useHomes } from "@/components/mercbot/homesApi.js";
 
 // A person's first visit to a home (plan 4.1): with no chats yet, their welcome chat is made, their direct chat with the
 // home's main bot (POST /chats/welcome, which makes the main bot too in a new home), then the intro slides when this is
-// their first home and the copy hasn't first-run screens of its own (D-142), and a short pause on Mercbot's face. Anyone
-// who has chats goes straight to the shell. The shell waits, on the loading surface, for what the copy reads before it
-// (extensions.js beforeShell), read alongside the chats.
+// their first home and the copy hasn't first-run screens of its own (D-142), and a short pause on Mercbot's face, the
+// shell opening on the welcome chat. Anyone who has chats besides the home's everyone chat, which is theirs from the
+// moment they join (D-294), goes straight to the shell. The shell waits, on the loading surface, for what the copy reads
+// before it (extensions.js beforeShell), read alongside the chats.
 const phase = ref("loading");
 const chats = ref([]);
 const sections = ref([]);
@@ -24,6 +26,9 @@ const loadFailed = ref(false);
 const firstBot = { name: "Mercbot", color: ONBOARDING_BLACK };
 const { load: loadHomes } = useHomes();
 let ready = Promise.resolve();
+// The welcome chat, which the shell opens on: the everyone chat comes first in the list (D-294).
+let welcomeChatId = "";
+const router = useRouter();
 
 async function readList() {
   const listed = await chatsApi.list({ hidden: true });
@@ -37,12 +42,12 @@ async function load() {
   ready = beforeShell(extensions);
   try {
     await readList();
-    if (chats.value.length || archivedCount.value) {
+    if (chats.value.some((chat) => !chat.everyone) || archivedCount.value) {
       await ready;
       phase.value = "shell";
       return;
     }
-    await chatsApi.welcome();
+    welcomeChatId = String((await chatsApi.welcome())?.chat?.id ?? "");
     // A new home of someone who already has one skips the slides (D-36), as does a copy with its own (D-142).
     if (showsIntroSlides((await loadHomes()).length, extensions)) phase.value = "intro";
     else await enter();
@@ -56,11 +61,18 @@ async function enter() {
   phase.value = "transition";
   try {
     await Promise.all([readList(), ready, new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await openWelcomeChat();
     phase.value = "shell";
   } catch {
     phase.value = "loading";
     loadFailed.value = true;
   }
+}
+
+// The address names the welcome chat, unless it already names a chat (a link the person followed here).
+async function openWelcomeChat() {
+  const query = router?.currentRoute.value.query ?? {};
+  if (welcomeChatId && !query.chat) await router.replace({ query: { ...query, chat: welcomeChatId } });
 }
 
 onMounted(load);

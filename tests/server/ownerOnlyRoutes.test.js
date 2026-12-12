@@ -30,7 +30,9 @@ function appsRoutes() {
     registry: { chooseAccess: did("chooseAccess", { key: "notes" }) },
     scripts: { setEnabled: did("setEnabled", { enabled: false }), sending: { choose: did("chooseSending", { email: false }) }, web: { set: did("setWebAccess", []) } },
     homePeople: did("homePeople", [{ id: "2" }]),
-    installTemplate: did("installTemplate", { installed: true })
+    installTemplate: did("installTemplate", { app: { slug: "study" }, errors: [] }),
+    // An install is published at once (D-293).
+    publishDraft: did("publishDraft", { number: 1 })
   };
   appsRuntime.apps.setPins = did("setPins", ["a1"]);
   const call = handlersOf((http) => registerAppsRoutes(http, { appsRuntime, notices: {}, streams: new Set() }));

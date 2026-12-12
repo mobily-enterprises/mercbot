@@ -69,11 +69,17 @@ async function loadHomes({ fresh = false } = {}) {
 export function useHomes() {
   const load = loadHomes;
 
-  async function create(name) {
+  /**
+   * Makes a home called `name` at the address `slug` (D-295), which JSKIT keeps, or, when another home has it, that with
+   * "-2" (or the next number free) added: the answer's slug is the address the home got.
+   * @param {string} name
+   * @param {string} [slug]
+   */
+  async function create(name, slug) {
     const result = await client.request("/api/workspaces", {
       method: "POST",
       headers: JSON_API,
-      body: { data: { type: "workspaces", attributes: { name } } }
+      body: { data: { type: "workspaces", attributes: { name, ...(slug ? { slug } : {}) } } }
     });
     const home = toHome(result.data);
     await load({ fresh: true });
@@ -99,11 +105,20 @@ export function useHomes() {
     return renamed;
   }
 
+  /**
+   * Whether a home already has the address `slug` (D-295), read before a home is made: JSKIT would give it "-2" without
+   * saying so (HomeAddressesFeature.js).
+   * @param {string} slug as toHomeSlug makes it
+   */
+  async function addressTaken(slug) {
+    return (await client.request(`/api/home-addresses/${encodeURIComponent(slug)}`)).free === false;
+  }
+
   // The home the page is in, and whether this person may manage its people and settings.
   const current = computed(() => (homes.value || []).find((home) => home.slug === currentHome()) || null);
   const manages = computed(() => ["owner", "admin"].includes(current.value?.role));
 
-  return { homes, current, manages, load, create, rename };
+  return { homes, current, manages, load, create, rename, addressTaken };
 }
 
 // The people in a home (D-36), through JSKIT's workspace routes: everyone in a home can see who's in it. Inviting

@@ -436,7 +436,7 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
     Settings' recurring task each open it on show at a screen (a draft's `?version=draft`, the doorway's screen) or its
     last one, and bring up the home's page when it isn't the page. A view's Open in the full-screen viewer closes the
     viewer as the view goes on show (`ViewActions.vue` `opened`, `MercbotViewViewer.vue`). An app's address visited (a bookmark, a reload) is
-    still its page (that's also what each frame loads). A template's install leaves its note for the draft's first load
+    still its page (that's also what each frame loads). A template's install leaves its note for the app's first load, after its offer to pin it (D-293)
     in the tab's session storage (`leaveNotice`, `takeNotice`).
   - **The bar** (`MercbotAppSwitcher.vue`), on a phone and a computer alike, the last row of the shell's column right of
     the sidebar (`.mb-shell__column`, the chat, the panel beside it and the details in `.mb-shell__row` above it), 48 px:

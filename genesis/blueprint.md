@@ -18,8 +18,10 @@ and notification choices.
 
 ## First run
 
-The first time the person opens Mercbot they see three intro slides, then a short
-transition, then their first bot (named Mercbot, black) runs a scripted
+The first time the person opens Mercbot, before anything else, they make their first
+home: its address (the slug in every link to it, said in bold to be for good, since it
+can never change) and its name, which they can rename later. Then they see three intro
+slides, then a short transition, then their first bot (named Mercbot, black) runs a scripted
 onboarding conversation: a greeting by first name, a choice of the bot's name,
 a rename that shows everywhere at once, the home's general tone (its owner's choice of
 five, Neutral by default), an explanation of how it works and a
@@ -35,8 +37,8 @@ came are asked first whether to take it.
 ## Homes
 
 Everything in Mercbot lives in a home: its people and bots, their chats, files and
-computers. The person gets a first home the first time they open Mercbot, can create
-more, and switches between them from the top of the sidebar. A home has one person, its
+computers. The person makes a first home the first time they open Mercbot, can create
+more (each asks its address, which never changes, and its name), and switches between them from the top of the sidebar. A home has one person, its
 owner; nobody is invited in. A copy built on Mercbot that serves many people can
 add invitations, roles and removals, and the rest of Mercbot already works for a
 home with several people. A home's bots are its members exactly as its people are,
@@ -60,8 +62,8 @@ text into it: into its browser exactly, up to 20,000 characters; into another wi
 to 5,000; and the chat says how many characters, never what. A person has one computer open at a time, and can shrink it to a small live picture
 beside the chat while they carry on. While a computer starts, its live view shows each real step and the time since
 it began, says when it's a cold start and about how long that usually takes (measured from recent starts), and when
-it's taking longer than usual offers Retry and Report a problem. When a home has several people, one chat holds everyone in
-it, pinned first for each of them, and nobody leaves it. An archived bot is a member
+it's taking longer than usual offers Retry and Report a problem. Every home has one chat that holds everyone in it, its
+default room, named after the home, pinned first for each of them, and nobody leaves it. An archived bot is a member
 who has left: it stays in its chats, greyed, never answers, its routines and watches
 pause, and its maker or an owner or admin can resume it.
 Connected accounts belong to the home they are connected in (a family
@@ -223,7 +225,7 @@ light or dark, font, corners, spacing, logo), and each app can change its colour
 and spacing. Beyond that, the Builder can give any app a completely different
 look of its own, with its own style sheet, without ever touching Mercbot around
 it. Ready-made templates (CRM, Stock, Leave requests, Hiring pipeline,
-Contact form, Bookings) install as drafts.
+Contact form, Bookings) install published and ready to use, and offer to be pinned.
 
 When an app needs logic that formulas can't express, the Builder writes a script
 with its tests, without being asked to: a button that does a job, data worked out

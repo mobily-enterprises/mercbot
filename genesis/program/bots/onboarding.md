@@ -1,9 +1,8 @@
 # The welcome chat and a bot's first chat
 
 A person's first visit to a home opens their welcome chat with the home's main bot, and every bot's first chat with a
-person opens with its greeting (D-10, D-109, D-112). In a new home the main bot is made here and named by the person,
-then asks its owner the home's tone (D-276), what the home is for and whether anyone else will use it, which makes the
-home's everyone chat.
+person opens with its greeting (D-10, D-109, D-112). In a new home the main bot is made here, with the home's everyone
+chat (D-294), and named by the person, then asks its owner the home's tone (D-276) and what the home is for.
 
 ## Sources
 
@@ -28,7 +27,11 @@ home's everyone chat.
 with the home's main bot, Private and readable only from itself like every chat with a bot (D-117), made once (two first visits at once make one), answered as the
 chat list shows it. In a home with no bot yet, the main bot comes with it ("Mercbot", colour `#1C1C1C`, on Mercbot's
 general template, `mainBot.js` `MAIN_BOT`: never archived or removed, and the home's Builder until another is chosen) and the chat's script starts at `start`; in a home that has one, a newcomer is greeted at
-`intro-greet`. The chat's `onboarding_step` names where the script is.
+`intro-greet`. The chat's `onboarding_step` names where the script is. A home without its everyone chat gets it in the
+same transaction (D-294): Public, named after the home ("Everyone" for none), every active member and the main bot in
+it, pinned first under Rooms for each of them (O9, `genesis/program/bots/chats.md`); everyone in the home hears it made
+(a `chat` event, `created`). The page asks for the welcome while the person has no chat but the everyone chat
+(`index.vue`), and opens the shell on the welcome chat (`?chat=`), as the everyone chat is the list's first.
 
 **The script** (`ONBOARDING_STEPS`): each step appends messages and names the next; the page waits the step's delay (`chatsApi.js` `ONBOARDING_TIMING`: 1.5 s before each short step, 2.5 s before the two explaining ones, so a line arrives as a person reads, never more; `tone-set`, after the home's tone card is answered, 1.5 s with "Typing", while the card's own step waits on the person),
 then asks `POST …/chats/:chatId/onboarding/advance {step}`, which runs only while the chat is still at that step
@@ -44,30 +47,28 @@ under the chat's lock), and a paused home (D-73) gets the steps' own words with 
   bots in this home sound in chats?" with "Serious", "Serious but balanced", "Neutral", "Slightly playful" and "Very
   playful" ("Neutral if you're not sure. You can change it, and each bot's own, any time."). Answering it saves the
   home's tone (`mercbot.homes.tones` `changeHomeTone`, in the answer's transaction) and moves to `tone-set`: "<Level> it
-  is. Chats inside apps stay calm: never more playful than Neutral.", with the `home-for` or `home-people` card after it
-  as they apply. Typing instead leaves the home Neutral. A returning person who owns the new home gets the same card
+  is. Chats inside apps stay calm: never more playful than Neutral.", with the `home-for` card after it when it
+  applies. Typing instead leaves the home Neutral. A returning person who owns the new home gets the same card
   after their short greeting.
 - While the home has no bot but its main one (the starter apps' bots, Planner of the sample Calendar, not counting:
   D-277), a `home-for` card: "What's this home for? I can suggest a few bots to
   help with it." with "Describe what I need", "Show me ready-made sets" and "Not now" ("You see them before anything
   is added, or just type to skip."). Answering it answers `addBots` (`describe`, `teams`, or null), which opens Add
-  bots on the page (`useChatActions.js`); nothing is added until the person says so there, and the teams are never
-  listed in the chat.
-- For the home's owners and admins while it has no everyone chat, a `home-people` card: "Will anyone else use this
-  home?" with "Just me" and "Me and other people" ("With other people, everyone in the home gets a chat together, with
-  me in it."). "Me and other people" makes the home's everyone chat, Public, named after the home, with every active
-  member and the main bot, pinned for each person (O9, `genesis/program/bots/chats.md`); "Just me" makes nothing.
+  bots on the page (`useChatActions.js`) and moves on to `about`; nothing is added until the person says so there, and
+  the teams are never listed in the chat.
+- Nothing asks whether anyone else will use the home: its everyone chat is there from the welcome (D-294). A welcome
+  chat that was waiting on that question when it went moved on to `about`.
 - `about` ("A bit about how I work:" and the offer to connect email), `connect` (a Gmail Connect card) and, once the
   person has done nothing more, `await-nudge` ("Whenever you're ready, the Gmail card above is still there to
   connect.").
-- Typing at a step waiting on a card (`ask-name`, `home-tone`, `home-for`, `home-people`) passes the card over and moves on to
-  `about`, without a rename, bots offered or the everyone chat; typing makes the Gmail nudge unneeded.
+- Typing at a step waiting on a card (`ask-name`, `home-tone`, `home-for`) passes the card over and moves on to
+  `about`, without a rename or bots offered; typing makes the Gmail nudge unneeded.
 - Writing at `start`, before the greeting came, has the greeting written above the person's message, in the message's
   transaction (`beforeMessage`), and ends the script: its cards would arrive after the bot's answer (D-238).
 - **A person who has met Mercbot** (a welcome chat with a main bot in another home that has begun, its greeting written,
   whether or not its naming card was answered (D-241), or a greeting all along: `records.makers.metMainBotElsewhere`, read as the bots' system) gets a short welcome in a new home (D-238):
   `start` says "Welcome to <home>, <first name>. I'm <bot>, this home's main bot: rename me on my card whenever you
-  like." with the `home-for` or `home-people` card as they apply, no name card; and `about` ends the script, with no
+  like." with the `home-tone` or `home-for` card as they apply, no name card; and `about` ends the script, with no
   "how I work" and no Gmail card.
 
 **A bot's first chat** with a person (a new bot's direct chat with its maker, a bot opened from the sidebar's Bots, the

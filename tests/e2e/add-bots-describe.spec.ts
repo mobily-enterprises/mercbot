@@ -30,11 +30,13 @@ test("Describe what you need suggests library and new bots, checked before Add m
   try {
     const { slug } = await newHome(page, `Shop ${Date.now().toString(36)}`);
     homeId = String((await knex("workspaces").where({ slug }).first()).id);
-    // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test.
+    // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test, and the
+    // home's everyone chat made with it (D-294). The shell opens on the welcome chat, as at that first visit.
     const api = await homeApi(page, `/w/${slug}`);
     const { chat: welcome } = await api.post("/chats/welcome");
     await knex("conversations").where({ id: welcome.id }).update({ onboarding_step: null });
-    await openShell(page, "", `/w/${slug}`);
+    const everyone = String((await knex("conversations").where({ workspace_id: homeId, everyone: true }).first()).id);
+    await openShell(page, `?chat=${welcome.id}`, `/w/${slug}`);
 
     const drafts: Array<{ bot: { name: string } }> = [];
     page.on("request", (request) => {
@@ -94,8 +96,8 @@ test("Describe what you need suggests library and new bots, checked before Add m
       .toHaveText(["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
     await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
-    expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)), "they make no chats")
-      .toEqual([String(welcome.id)]);
+    expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)).sort(), "they make no chats")
+      .toEqual([String(welcome.id), everyone].sort());
     await shell.chatRow(page, "Mercbot").click();
     await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Rota and Payroll. Start a chat with one of them whenever you like."))
       .toBeVisible();

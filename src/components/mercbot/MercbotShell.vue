@@ -560,9 +560,11 @@ async function openPerson(userId) {
 
 // A chosen chat is named in the address, so it stays open whatever another chat's news does to the list. Choosing the
 // chat already shown adds no history entry. A person or a bot with no chat with the person yet ("person:<id>",
-// "bot:<id>") has it made and opened.
+// "bot:<id>") has it made and opened. A chat chosen while an app is on show over the chats shows the chats, the app
+// staying in the bar (D-202, amended 2026-12-12).
 function selectChat(id) {
   drawerOpen.value = false;
+  dock.openApps.hide();
   if (id.startsWith("person:")) return openPerson(id.slice(7));
   if (id.startsWith("bot:")) return openDirect(id.slice(4));
   // An open page closes too (D-74), and so does a member's card, so choosing the chat shown goes back to it.

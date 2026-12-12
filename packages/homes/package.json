@@ -4,7 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change and an invited account when its invitations change, the current home on each request, and the home's tone (D-276).",
+  "description": "Mercbot's homes on JSKIT workspaces (D-36): the first home's name, people's names, telling a home's people when its people change and an invited account when its invitations change, the current home on each request, the home's tone (D-276), and whether a new home's address is free (D-295).",
   "exports": {
     "./server/homeOf": "./src/server/homeOf.js",
     "./server/personName": "./src/server/personName.js",
@@ -27,6 +27,7 @@
         "mercbot.notices",
         "workspaces.memberships",
         "workspaces.core",
+        "workspaces",
         "runtime.http",
         "runtime.resources"
       ]
@@ -45,6 +46,10 @@
           {
             "entrypoint": "src/server/HomeTonesFeature.js",
             "export": "HomeTonesFeature"
+          },
+          {
+            "entrypoint": "src/server/HomeAddressesFeature.js",
+            "export": "HomeAddressesFeature"
           }
         ]
       },

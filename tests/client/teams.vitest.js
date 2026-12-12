@@ -85,8 +85,10 @@ function newBot() {
 }
 
 describe("One bot", () => {
-  it("joins the team and opens your direct chat with it, then sets up the app asked for", async () => {
+  it("joins the team and opens your direct chat with it, then sets up the app asked for, ready to use", async () => {
     answers.byUrl.set("POST /api/w/casa/bots", { bot: { id: "12", name: "Chef" } });
+    // Published at once (D-293).
+    answers.byUrl.set("POST /api/w/casa/apps-templates/meals/install", { app: { slug: "meals", name: "Meals" }, errors: [], published: true });
     const { made, done } = newBot();
     made.openNewBot();
     expect([made.newBotOpen.value, made.newBotScreen.value]).toEqual([true, "start"]);
@@ -96,7 +98,7 @@ describe("One bot", () => {
       ["POST", "/api/w/casa/apps-templates/meals/install", { sample: false, again: false, fresh: false }]
     ]);
     expect([done.updated, done.opened, made.newBotOpen.value, made.creating.value]).toEqual([["12"], ["12"], false, false]);
-    expect(done.notes).toEqual(["The Meals app is set up as a draft in BotApp Center for you to review and publish."]);
+    expect(done.notes).toEqual(["The Meals app is installed and ready in BotApp Center."]);
   });
 
   it("adds a bot a person shared from its link, and says when it couldn't be made, opening nothing", async () => {
@@ -118,6 +120,8 @@ describe("Add N bots", () => {
   it("puts a set's bots among the home's as the server has them, opens no chat, sets up the apps asked for, and says it all once", async () => {
     const listed = { bots: [{ id: "1", name: "Milo" }, { id: "8", name: "Restock" }, { id: "9", name: "Replies" }], added: ["8", "9"], skipped: ["social-post-calendar"] };
     answers.byUrl.set("POST /api/w/casa/teams/shop", listed);
+    // Kept as a draft: publishing it was refused (D-293).
+    answers.byUrl.set("POST /api/w/casa/apps-templates/stock/install", { app: { slug: "stock", name: "Stock" }, errors: [], published: false, publishError: "Not published." });
     const { made, done } = newBot();
     made.openTeams();
     expect([made.newBotOpen.value, made.newBotScreen.value]).toEqual([true, "teams"]);

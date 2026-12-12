@@ -388,7 +388,9 @@ test("with Mercbot's own configuration, invitations are off: the bootstrap lists
   const own = await serverIn(appRoot, { gate: false });
   context.after(() => own.close());
   const person = await signUp(own, "own");
-  const { id: homeId, slug } = await knex("workspaces").where({ owner_user_id: person.id, is_personal: true }).first("id", "slug");
+  const made = await person.request("POST", "/api/workspaces", jsonApi("workspaces", { name: "Own home" }));
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const { id: homeId, attributes: { slug } } = made.body.data;
   // An invitation for them made while a copy had them on: still not shown.
   await knex("workspace_invites").insert({
     workspace_id: homeId,

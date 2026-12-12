@@ -45,8 +45,9 @@ test("an open app reloads to its new version, offers Reload while a form is half
   const additions = await homeAdditions(knex);
   try {
     const api = await homeApi(page);
-    const { app } = await api.post("/apps-templates/todos/install", { again: true });
-    await api.post(`/apps/${app.slug}/publish`, {});
+    // Installed, it is published at once (D-293).
+    const { app, published, publishError } = await api.post("/apps-templates/todos/install", { again: true });
+    expect(published, publishError).toBe(true);
     // Open on its own screen above the bar as the page starts, on this device.
     await page.addInitScript(({ key, state }) => {
       if (sessionStorage.getItem(`${key}.seeded`)) return;

@@ -716,7 +716,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       return { templates, sharedTables, canManage: ctx.canManage };
     })
   );
-  router.register("POST", "/api/w/:workspaceSlug/apps-templates/:key/install", home, handle((request, ctx) => {
+  router.register("POST", "/api/w/:workspaceSlug/apps-templates/:key/install", home, handle(async (request, ctx) => {
     if (!ctx.canManage) {
       throw forbidden("Only the home's owners and admins can install a template; or ask the Builder.", "apps_template_install_forbidden");
     }
@@ -724,7 +724,18 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     // An owner or admin installing it switches on the AI it needs (D-136).
     const { sample, again, fresh } = body(request);
     const settings = { sample: sample === true, again: again === true, fresh: fresh === true, allowAi: true };
-    return appsRuntime.installTemplate(ctx, request.params.key, settings);
+    const installed = await appsRuntime.installTemplate(ctx, request.params.key, settings);
+    // Installed here, it's published at once, ready to use, as the starter apps are (D-293); one whose draft needs the
+    // Builder, or whose publishing is refused (its tests failing, D-175), stays a draft: the install stands, with why.
+    if (installed.errors.length) return { ...installed, published: false };
+    try {
+      await appsRuntime.publishDraft(ctx, installed.app.slug, { canManage: ctx.canManage });
+      return { ...installed, published: true };
+    } catch (error) {
+      if (isRefusal(error)) return { ...installed, published: false, publishError: error.message };
+      console.warn(`${installed.app.slug} was installed but couldn't be published; it stays a draft.`, error);
+      return { ...installed, published: false, publishError: "It couldn't be published just now: open its draft and publish it." };
+    }
   }));
 
   // The home's look for its apps, and an app's own colour and density.

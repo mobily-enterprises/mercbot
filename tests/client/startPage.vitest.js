@@ -2,28 +2,36 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it, vi } from "vitest";
 import { readFile } from "node:fs/promises";
-import { textOf } from "./ssrRendered.js";
+import { rendered } from "./ssrRendered.js";
 
-// Mercbot's main address (src/pages/index.vue, D-36): someone in no home yet is told how they get one, never left with a
-// title alone, and the installed app's Files quick action (D-133) reaches the home's Files page. The homes route and the
-// router are stand-ins.
+// Mercbot's main address (src/pages/index.vue, D-36): someone in no home yet makes their first one there (D-295), and
+// the installed app's Files quick action (D-133) reaches the home's Files page. The homes route and the router are
+// stand-ins.
 const stand = vi.hoisted(() => ({ query: {}, homes: [], replaced: [] }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ query: stand.query }), useRouter: () => ({ replace: (to) => stand.replaced.push(to) }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({
   usePaths: () => ({ page: (path, { params } = {}) => (params?.workspaceSlug ? `/w/${params.workspaceSlug}${path === "/" ? "" : path}` : path) })
 }));
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ load: async () => stand.homes }) }));
+vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({ ...(await original()), useHomes: () => ({ load: async () => stand.homes }) }));
 const { default: StartPage } = await import("../../src/pages/index.vue");
 
 describe("the start page for someone in no home", () => {
-  // A person's own copy has no invitations (D-81, config/public.js): its first home is made as Mercbot opens, which the
-  // key does (UX pass).
-  it("says they're in no home yet and that opening Mercbot again makes their first one, in a copy without invitations", async () => {
-    const app = createSSRApp({ render: () => h(StartPage) });
-    app.mixin({ serverPrefetch() { if (this.$.type === StartPage) this.$.setupState.state = "none"; } });
-    const html = (await renderToString(app)).replaceAll("&#39;", "'");
-    expect(textOf(html))
-      .toBe("You're not in any home yet Mercbot makes your first home as it opens. Open it again with mercbot open on this computer.");
+  // Nobody gets a home made for them (D-295, config/public.js): someone with none makes their first one here.
+  it("asks them to make their first home, its address first", async () => {
+    const { text } = await rendered(StartPage, {}, (setup) => { setup.state = "none"; });
+    expect(text).toMatch(/^Make your home Your home is where you and your bots work\. First, choose its address\. Address .*This address can't be changed later\. Home name /u);
+  });
+
+  it("goes into the home they made, carrying the address on", async () => {
+    Object.assign(stand, { query: { template: "pantry" }, replaced: [] });
+    try {
+      const app = createSSRApp({ render: () => h(StartPage) });
+      app.mixin({ serverPrefetch() { if (this.$.type === StartPage) this.$.setupState.enter({ slug: "smiths" }); } });
+      await renderToString(app);
+      expect(stand.replaced).toEqual([{ path: "/w/smiths", query: { template: "pantry" } }]);
+    } finally {
+      Object.assign(stand, { query: {}, homes: [], replaced: [] });
+    }
   });
 });
 

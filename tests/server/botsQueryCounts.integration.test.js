@@ -542,7 +542,7 @@ test("an app's notice reaches 2 members in the statements it takes to reach 32, 
   assert.equal(many, few, `32 members take the statements 2 do (${few})`);
 });
 
-test("a welcome chat's step reads the same statements in a chat of 3 messages and a home of 2, as in one of 200 and 40", async (context) => {
+test("a welcome chat's step reads the same statements in a chat of 3 messages and a home of 2 with 2 bots, as in one of 200 and 40 with 31", async (context) => {
   const { kit, knex, homeId, pat, owner } = await kitchen(context);
   const onboarding = createOnboarding({ records: kit.records, chats: kit.chats, model: null, meter: kit.meter, notices: { publishEach: async () => {} }, workspaces: {} });
   const [main] = (await knex("bots").insert({ workspace_id: homeId, made_by: pat, name: "Mercbot", color: "#1E86FC", is_main: true }).returning("id")).map((row) => String(row.id));
@@ -553,20 +553,22 @@ test("a welcome chat's step reads the same statements in a chat of 3 messages an
     { botId: main, body: { text: "Juno it is." } }
   ] });
   const advance = () => queriesDuring(knex, () => onboarding.advance(chat.id, "rename", { displayName: "Pat" }, owner));
+  // A home with another bot isn't asked what it's for, in either run, so both take the same way on to "about" (D-294
+  // took the question of who else uses the home, which a home of other bots was asked instead).
+  await botsOf(kit, homeId, pat, ["Helper"]);
 
   const few = await advance();
   assert.equal((await knex("bots").where({ id: main }).first()).name, "Juno");
-  assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "home-for", "a home of the main bot alone is asked what it's for");
+  assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "about", "a home with another bot isn't asked what it's for");
 
   // The same step again, from where it started: the bot not yet renamed, its name the latest choice, and Pat's place read.
   await knex("conversations").where({ id: chat.id }).update({ onboarding_step: "rename" });
-  await knex("messages").where({ conversation_id: chat.id, kind: "choice" }).whereRaw("body ->> 'purpose' = 'home-for'").del();
   await knex("bots").where({ id: main }).update({ name: "Mercbot" });
   await knex("chat_people").where({ conversation_id: chat.id }).update({ unread: false });
   await seedMessages(knex, { homeId, chatId: chat.id, rows: Array.from({ length: 197 }, (_, index) => ({ userId: pat, body: { text: `Line ${index}` } })) });
   await morePeople(kit, homeId, 38);
   await botsOf(kit, homeId, pat, Array.from({ length: 30 }, (_, index) => `Bot ${index}`));
   const many = await advance();
-  assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "home-people", "a home with other bots is asked who else uses it");
+  assert.equal((await knex("conversations").where({ id: chat.id }).first()).onboarding_step, "about", "a home of 31 bots isn't asked either");
   assert.equal(many, few, `a chat of 200 in a home of 40 takes the statements of 3 in a home of 2 (${few})`);
 });

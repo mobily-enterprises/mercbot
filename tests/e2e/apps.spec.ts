@@ -176,12 +176,16 @@ test.describe("a draft", () => {
     const additions = await homeAdditions(knex);
     try {
       // A copy of its own whatever ran before: a template makes one app in a home, and another only when asked (again).
+      // Installed, it is published at once (D-293): the Builder's change is a draft of its own, as app_save_draft saves one.
       const { app } = await (await homeApi(page)).post("/apps-templates/stock/install", { again: true });
+      const { workspace_id: appHome, live_version_id: liveId } = await knex("apps").where({ id: app.id }).first();
+      const live = await knex("app_versions").where({ id: liveId }).first("definition");
+      const [{ id: versionId }] = await knex("app_versions").insert({ app_id: app.id, workspace_id: appHome, definition: live.definition, summary: "Tracks what's in stock" }).returning("id");
+      await knex("apps").where({ id: app.id }).update({ draft_version_id: versionId });
       const name = `Builder ${Date.now().toString(36)}`;
       // The card the Builder posts after app_save_draft, in the person's direct chat with it, past its greeting.
       const bot = await makeBot(page, name);
       const { workspace_id: homeId } = await knex("conversations").where({ id: bot.chatId }).first();
-      const { draft_version_id: versionId } = await knex("apps").where({ id: app.id }).first();
       await seedMessage(knex, { homeId, chatId: bot.chatId, kind: "app_draft", botId: bot.id, body: { slug: app.slug, name: app.name, summary: "Tracks what's in stock", versionId: String(versionId) } });
 
       await openShell(page);
@@ -190,7 +194,7 @@ test.describe("a draft", () => {
       await expect(card).toContainText("Try it in Preview on practice data, then press Publish to start using it.");
       await expect(card.getByRole("button", { name: "Preview" })).toBeVisible();
       await card.getByRole("button", { name: "Publish" }).click();
-      await expect(card).toContainText("Published as version 1.");
+      await expect(card).toContainText("Published as version 2.");
       await expect(card.getByRole("button", { name: "Publish" })).toHaveCount(0);
       const published = await knex("apps").where({ id: app.id }).first();
       expect([published.draft_version_id, published.live_version_id === null]).toEqual([null, false]);
@@ -299,7 +303,7 @@ test("the home's look applies to its apps", async ({ page }, testInfo) => {
 // In a home of the test's own, removed afterwards even when it fails: the template's sample contacts (Ana Ruiz, Ben
 // Okafor) go into the home's shared Contacts, which in the fixtures' home already has people of those names that the
 // files after this one, in the same Test Preview, look up by name.
-test("a template installs as a draft and can be published", async ({ page }, testInfo) => {
+test("a template installs ready to use, pinned when the person says so", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   const home = await homeWithBen(page, knex);
   try {
@@ -307,19 +311,29 @@ test("a template installs as a draft and can be published", async ({ page }, tes
     const crm = page.locator('[data-template="crm"]');
     await expect(crm).toContainText("CRM");
     // Every template of the catalogue (D-141), Contacts and To-dos among them (D-130).
-    const { templates } = await (await homeApi(page, home.path)).get("/apps-templates");
+    const api = await homeApi(page, home.path);
+    const { templates } = await api.get("/apps-templates");
     expect(templates.length).toBeGreaterThan(8);
     await expect(page.locator("[data-template]")).toHaveCount(templates.length);
     await keepShot(page, testInfo.outputPath("templates.png"));
+    const pinnedBefore = (await api.get("/apps")).pins;
     await crm.getByRole("button", { name: "With sample data" }).click();
-    // The draft opens at once on its own screen, above the bar (D-202), where it's previewed and published.
+    // It's published at once (D-293), and the home is asked whether to pin it before it opens.
+    const offer = page.getByRole("dialog", { name: "Pin CRM to the sidebar?" });
+    await expect(offer).toContainText("Pinned apps stay at the top of everyone's Apps in this home, so it's always one tap away.");
+    await keepShot(page, testInfo.outputPath("pin-offer.png"));
+    await offer.getByRole("button", { name: "Pin" }).click();
+    await expect(offer).toHaveCount(0);
+    // Live, on its own screen above the bar (D-202), ready to use: no draft to preview or publish.
     const frame = page.locator('[data-testid^="switcher-frame-crm"]');
-    await expect(frame).toHaveAttribute("src", /\/apps\/crm[^/?]*\?version=draft&/u);
+    await expect(frame).toHaveAttribute("src", /\/apps\/crm[^/?]*\?in=panel&/u);
     const app = frame.contentFrame();
-    await expect(app.locator(".v-snackbar__content")).toContainText("is ready as a draft");
-    await expect(app.getByRole("button", { name: "Publish" })).toBeVisible();
-    await app.getByRole("button", { name: "Publish" }).click();
+    await expect(app.locator(".v-snackbar__content")).toHaveText("CRM is installed and ready, with its bot, Rapport.");
+    await expect(app.locator(".app-frame__draft")).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Publish" })).toHaveCount(0);
+    const { apps, pins } = await api.get("/apps");
+    const installed = apps.find((one: { templateKey: string }) => one.templateKey === "crm");
+    expect(pins).toEqual([...pinnedBefore, installed.id]);
     // Deals: the sample's two, each under its stage, and what each stage is worth beside them.
     await app.getByRole("link", { name: "Deals" }).first().click();
     await expect.poll(() => groupsOf(app)).toEqual([["Proposal", "Website refresh"], ["Won", "Support plan"]]);

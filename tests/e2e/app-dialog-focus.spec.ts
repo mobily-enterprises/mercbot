@@ -9,8 +9,9 @@ test("a calendar's Add a plan opens its form from the keyboard, and closing it g
   const knex = connectTestDb();
   const additions = await homeAdditions(knex);
   try {
-    const { app } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
-    await page.goto(`${HOME}/apps/${app.slug}?version=draft`);
+    // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
+    const { app, published } = await (await homeApi(page)).post("/apps-templates/family_calendar/install", { again: true });
+    await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
     const add = page.getByRole("button", { name: "Add a plan" });
     await expect(add).toBeVisible();
     await add.focus();
@@ -35,8 +36,9 @@ test("an open add form keeps what was typed as the window crosses a phone's widt
   const additions = await homeAdditions(knex);
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    const { app } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
-    await page.goto(`${HOME}/apps/${app.slug}?version=draft`);
+    // Installed, it is published at once (D-293) and opens live; its draft, should its tests refuse it here.
+    const { app, published } = await (await homeApi(page)).post("/apps-templates/todos/install", { again: true });
+    await page.goto(`${HOME}/apps/${app.slug}${published ? "" : "?version=draft"}`);
     await page.getByRole("button", { name: "Add a to-do" }).click();
     const dialog = page.getByRole("dialog").filter({ hasText: "Add a to-do" });
     await dialog.getByLabel("Title").fill("Buy compost");

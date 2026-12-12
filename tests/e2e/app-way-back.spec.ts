@@ -16,8 +16,9 @@ test("after a lesson's quiz is finished, Up goes back to its unit, not into the 
   const additions = await homeAdditions(knex);
   try {
     const api = await homeApi(page);
-    const { app } = await api.post("/apps-templates/study/install", { again: true });
-    await api.post(`/apps/${app.slug}/publish`, {});
+    // Installed, it is published at once (D-293).
+    const { app, published, publishError } = await api.post("/apps-templates/study/install", { again: true });
+    expect(published, publishError).toBe(true);
     // A record made as the person makes one in the Data tab; its answer is the record, or { record }.
     const create = async (table: string, values: Record<string, unknown>) => {
       const answer = await api.post(`/app-data/tables/${table}/records`, { values });

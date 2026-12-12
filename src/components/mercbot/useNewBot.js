@@ -8,7 +8,7 @@ import { joinNames } from "./chatView.js";
  * Add bots (D-109; MercbotNewBotDialog.vue), from Bots' + and the palette. One bot is made on the template chosen (D-98):
  * none for the General helper, or one of the library's or the home's; a bot a person shared (`link`) is added as they
  * made it. It joins the team, and its direct chat with the person, where it has said hello, opens. A library
- * template's app is set up after, as a draft, when the dialog asked for it. A ready-made set (D-105) and Suggested bots
+ * template's app is set up after, published ready to use (D-293), when the dialog asked for it. A ready-made set (D-105) and Suggested bots
  * (D-109) add several bots together: they join the team and make no chats (plan 5.2).
  * @param {{
  *   team: { updateBot: (bot: object) => void, loadBots: () => Promise<void> },
@@ -33,12 +33,17 @@ export function useNewBot({ team, openDirect, notify }) {
   }
   const openTeams = () => openNewBot("", "teams");
 
-  /** The apps the dialog asked for set up after, as drafts, one at a time: what came of each, in words. */
+  /**
+   * The apps the dialog asked for set up after, one at a time: what came of each, in words. Each is published at once
+   * (D-293); one the server kept as a draft (it needs the Builder, or its tests fail) is said to be one.
+   */
   async function setUpApps(apps) {
     const said = [];
     for (const app of apps) {
       said.push(await appsApi.installTemplate(app.key, false)
-        .then(() => `The ${app.name} app is set up as a draft in BotApp Center for you to review and publish.`)
+        .then((installed) => installed?.published
+          ? `The ${app.name} app is installed and ready in BotApp Center.`
+          : `The ${app.name} app is set up as a draft in BotApp Center for you to review and publish.`)
         .catch(() => `The ${app.name} app couldn't be set up; you can add it from BotApp Center → Get BotApps.`));
     }
     return said;
