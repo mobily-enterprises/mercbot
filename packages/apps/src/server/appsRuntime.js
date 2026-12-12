@@ -178,9 +178,10 @@ export function createAppsRuntime({
       key,
       options
     );
-  // What the Templates tab shows of each, with the names of the library bots it comes with (D-148, D-296, D-297), in order.
-  const namesOf = (slugs) => slugs.map((slug) => connected().botName(slug)).filter(Boolean);
-  const templateSummariesNamed = () => templateSummaries().map((template) => ({ ...template, botNames: namesOf(template.bots) }));
+  // What the Templates tab shows of each, with the library bots it comes with (D-148, D-296, D-297), in order, each by
+  // its name, colour and shape, as its face is drawn.
+  const facesOf = (slugs) => slugs.map((slug) => connected().botFace(slug)).filter(Boolean);
+  const templateSummariesNamed = () => templateSummaries().map((template) => ({ ...template, botFaces: facesOf(template.bots) }));
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   // Someone's role, as an update with upgrades to run is an owner's or admin's (D-169).

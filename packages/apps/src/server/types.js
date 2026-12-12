@@ -28,7 +28,8 @@ export {};
  *   run: (call: object, request: { app: string, action: string, input?: object, account?: string }, mode: "button" | "read") =>
  *     Promise<unknown>,
  *   builderTakesOver: (call: object, turn: { chatId: string, text: string }) => Promise<{ messageId: string | null }>,
- *   botName: (slug: string) => string | null
+ *   botName: (slug: string) => string | null,
+ *   botFace: (slug: string) => { slug: string, name: string, color: string, shape: string } | null
  * }} AppConnected
  */
 

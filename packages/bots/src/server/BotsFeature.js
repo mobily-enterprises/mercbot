@@ -168,6 +168,11 @@ const BotsFeature = defineFeature({
       appBot: bots.appBot,
       // A library bot's name by its slug, or null: what a ready-made app's tile says it comes with (D-296).
       botName: (slug) => LIBRARY.get(String(slug))?.name ?? null,
+      // A library bot's face by its slug, or null: what a ready-made app's tile draws for each bot it comes with.
+      botFace: (slug) => {
+        const bot = LIBRARY.get(String(slug));
+        return bot ? { slug: bot.slug, name: bot.name, color: bot.color, shape: bot.shape } : null;
+      },
       // The Builder takes over an app update whose records couldn't come along (D-169), in its chat for the app.
       ...createBuilderTakeover(bots.chat)
     });

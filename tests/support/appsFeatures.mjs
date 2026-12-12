@@ -47,7 +47,8 @@ export const NO_CONNECTED_APPS = Object.freeze({
   // A ready-made app's bot (D-144): a home without bots makes none, so the app has no bot of its own.
   appBot: async () => null,
   // A library bot's name (D-296): these tests' homes know no library.
-  botName: () => null
+  botName: () => null,
+  botFace: () => null
 });
 
 /**

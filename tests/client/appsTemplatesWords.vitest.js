@@ -18,6 +18,13 @@ const pinning = vi.hoisted(() => ({ pins: [], set: [], changed: 0, fail: null })
 vi.mock("../../src/components/apps/usePinnedApps.js", () => ({ appsChanged: () => (pinning.changed += 1) }));
 const notices = vi.hoisted(() => []);
 vi.mock("../../src/components/apps/appEmbed.js", () => ({ leaveNotice: (slug, notice) => notices.push([slug, notice]) }));
+/** A library bot as a template's card shows it: its slug, name, colour and shape (D-296). */
+const face = (slug, name, color = "#8F59F9", shape = "sunny") => ({ slug, name, color, shape });
+// Each bot's own face, as MercbotAvatar draws it from the bot's colour and shape.
+vi.mock("../../src/components/mercbot/MercbotAvatar.vue", async () => {
+  const { h } = await import("vue");
+  return { default: { props: ["bot", "size", "still"], setup: (props) => () => h("span", { "data-face": `${props.bot.name} ${props.bot.color} ${props.bot.shape}` }) } };
+});
 const template = (key, name, extra) => ({ key, name, description: `${name} for the home`, icon: "apps", color: "#1E5BD8", audiences: ["family"], abilities: [], tables: ["contacts"], tableNames: ["Contacts"], screens: 2, ...extra });
 const listed = vi.hoisted(() => ({ canManage: true }));
 const asked = vi.hoisted(() => ({ calls: [] }));
@@ -28,9 +35,9 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   errorText: (await original()).errorText,
   appsApi: {
     templates: async () => ({
-      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", bots: ["inventory"], botNames: ["Restock"] }),
-        template("desk", "Desk", { bot: "posts", bots: ["posts", "herald"], botNames: ["Chorus", "Herald"] }),
-        template("trio", "Trio", { bot: "a", bots: ["a", "b", "c"], botNames: ["Ada", "Bea", "Cy"] })],
+      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", bots: ["inventory"], botFaces: [face("inventory", "Restock", "#2E7D32", "sunny")] }),
+        template("desk", "Desk", { bot: "posts", bots: ["posts", "herald"], botFaces: [face("posts", "Chorus", "#C2185B", "blob"), face("herald", "Herald", "#1565C0", "cloud")] }),
+        template("trio", "Trio", { bot: "a", bots: ["a", "b", "c"], botFaces: [face("a", "Ada"), face("b", "Bea"), face("c", "Cy")] })],
       sharedTables: [{ key: "contacts", label: "Contacts", description: "People.", inHome: true, linksTo: [] }],
       canManage: listed.canManage
     }),
@@ -71,6 +78,14 @@ describe("Get BotApps' cards", () => {
   it("say the bots a template comes with, by name, joined, and nothing for one without (D-296, D-297)", async () => {
     const text = await render();
     expect(text.match(/Comes with .+? (?=\d screens)/gu)).toEqual(["Comes with Restock ", "Comes with Chorus and Herald ", "Comes with Ada, Bea and Cy "]);
+  });
+
+  it("show each bot it comes with by its own face, in its colour and shape", async () => {
+    Object.assign(route, { query: {} });
+    const { html } = await rendered(AppsTemplates, {});
+    expect([...html.matchAll(/data-face="([^"]+)"/gu)].map((match) => match[1])).toEqual([
+      "Restock #2E7D32 sunny", "Chorus #C2185B blob", "Herald #1565C0 cloud", "Ada #8F59F9 sunny", "Bea #8F59F9 sunny", "Cy #8F59F9 sunny"
+    ]);
   });
 
   it("name a template's tables as the home sees them", async () => {

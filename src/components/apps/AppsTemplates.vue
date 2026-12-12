@@ -1,4 +1,5 @@
 <script setup>
+import MercbotAvatar from "../mercbot/MercbotAvatar.vue";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import { computed, onMounted, ref } from "vue";
@@ -200,9 +201,11 @@ async function install(template, sample, copy = {}) {
         </div>
         <div class="mb-2">{{ template.description }}</div>
         <!-- The library bots it comes with (D-296, D-297): installing adds each, or uses the one the home has. -->
-        <div v-if="template.botNames?.length" class="apps-templates__bot text-on-surface-variant mb-2">
-          <v-icon icon="$smartToy" size="18" aria-hidden="true" />
-          <span>Comes with {{ joinNames(template.botNames) }}</span>
+        <div v-if="template.botFaces?.length" class="apps-templates__bot text-on-surface-variant mb-2">
+          <span class="apps-templates__faces" aria-hidden="true">
+            <MercbotAvatar v-for="bot in template.botFaces" :key="bot.slug" :bot="{ id: bot.slug, ...bot }" :size="20" still />
+          </span>
+          <span>Comes with {{ joinNames(template.botFaces.map((bot) => bot.name)) }}</span>
         </div>
         <div v-if="template.abilities.length" class="d-flex flex-wrap ga-1 mb-2">
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>
@@ -343,6 +346,12 @@ a.apps-shared-tables__name:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+/* The bots' own faces, side by side. */
+.apps-templates__faces {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
 }
 .apps-templates__name {
   min-width: 0;
