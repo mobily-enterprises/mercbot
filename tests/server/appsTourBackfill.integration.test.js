@@ -15,7 +15,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // due "what's new", shown on their next visit whatever their welcome chat's step, once. The test database's snapshot is
 // made after the migrations, so its people have no row: this file runs the migration's own `up` again on its copy, as
 // an unfinished run would be run again (every statement in it may run twice), with people signed up before it.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const migration = createRequire(import.meta.url)("../../migrations/20270119140000_person_tours.cjs");
 const settings = Object.freeze({
@@ -39,9 +38,11 @@ let app;
 let standIn;
 let dataDir;
 let knex;
-// Signed up before the migration runs again: one who never opened their welcome chat, one whose welcome is over and
-// who had seen the welcome tour.
+// Signed up before the migration runs again, one for each test that reads or changes their tour: one who never opened
+// their welcome chat, another such who marks what's new seen, and one whose welcome is over and who had seen the
+// welcome tour.
 let unopened;
+let seesWhatsNew;
 let sawWelcome;
 
 before(async () => {
@@ -51,6 +52,7 @@ before(async () => {
   app = await createServerWith({ runtimeEnv });
   knex = await connectTestDatabase();
   unopened = await signUpPerson(app, { email: `apps-tour-backfill-${randomUUID()}@example.test` });
+  seesWhatsNew = await signUpPerson(app, { email: `apps-tour-backfill-${randomUUID()}@example.test` });
   sawWelcome = await signUpPerson(app, { email: `apps-tour-backfill-${randomUUID()}@example.test` });
   const welcome = await sawWelcome.request("POST", `/api/w/${sawWelcome.home}/chats/welcome`);
   await knex("conversations").where({ id: welcome.body.chat.id }).update({ onboarding_step: null });
@@ -76,8 +78,9 @@ test("a person from before the tour is shown what's new, even with their welcome
 });
 
 test("once seen, what's new isn't shown again", async () => {
-  assert.deepEqual(await answer(unopened, "POST", SEEN), { status: 200, body: { show: null } });
-  assert.deepEqual(await answer(unopened, "GET", TOUR), { status: 200, body: { show: null } });
+  assert.deepEqual(await answer(seesWhatsNew, "GET", TOUR), { status: 200, body: { show: "whats_new" } });
+  assert.deepEqual(await answer(seesWhatsNew, "POST", SEEN), { status: 200, body: { show: null } });
+  assert.deepEqual(await answer(seesWhatsNew, "GET", TOUR), { status: 200, body: { show: null } });
 });
 
 test("the migration run again leaves a person who had seen a tour as they were", async () => {
@@ -85,8 +88,9 @@ test("the migration run again leaves a person who had seen a tour as they were",
 });
 
 test("the migration marks every person there due what's new, in one row each", async () => {
-  assert.equal(Number((await knex("users").count("* as n").first()).n), 5, "the snapshot's three test users and this file's two");
+  assert.equal(Number((await knex("users").count("* as n").first()).n), 6, "the snapshot's three test users and this file's three");
   const rows = await knex("person_tours").select("apps_due").count("* as n").groupBy("apps_due").orderBy("apps_due");
-  // The one who saw the welcome tour keeps theirs; everyone else, the snapshot's three test users too, is due what's new.
-  assert.deepEqual(rows.map((row) => [row.apps_due, Number(row.n)]), [["welcome", 1], ["whats_new", 4]]);
+  // The one who saw the welcome tour keeps theirs; everyone else, the snapshot's three test users too, is due what's new
+  // (marking it seen, as another test here may have, keeps the row: what's due stays, its seen moment is set).
+  assert.deepEqual(rows.map((row) => [row.apps_due, Number(row.n)]), [["welcome", 1], ["whats_new", 5]]);
 });

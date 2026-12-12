@@ -7,21 +7,26 @@ import { createFileStorageRepository } from "../../packages/files/src/server/fil
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { memberOptions, startBotRecordsForChecks } from "../support/botRecords.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
-import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
+import { plansDuring, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The reads over every home a system context reaches: the bots and apps a person made, with their homes, the bots of a
 // few homes, the chats a person is in in a few homes (D-112), how many public apps each home has, and where each home
 // keeps its files. Each is one statement however many homes it names, and a home's own request still reads only that
 // home.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** What `work` answers, and how many statements matching `matching` it sent. */
 async function counted(knex, work, matching) {
   let result;
   const count = await queriesDuring(knex, async () => (result = await work()), { matching });
   return { result, count };
+}
+
+/** What `work` answers, and how many rows of `table` the database sent for it: a limit read in code sends them all. */
+async function sent(knex, table, work) {
+  let result;
+  const rows = await rowsFrom(knex, table, async () => (result = await work()));
+  return { result, rows };
 }
 
 test("a person's bots and apps across their homes, each home's public apps and its storage", async (context) => {
@@ -75,7 +80,8 @@ test("a person's bots and apps across their homes, each home's public apps and i
       [older, "Older", first]
     ]);
     assert.equal(count, 1);
-    assert.equal((await records.makers.botsMadeBy(maker, 1, everyHome)).length, 1, "the limit is the database's");
+    const newestOnly = await sent(knex, "bots", () => records.makers.botsMadeBy(maker, 1, everyHome));
+    assert.deepEqual([newestOnly.result.map((row) => row.id), newestOnly.rows], [[newest], 1], "the limit is the database's: one row sent");
     // A request in one home reads that home's bots alone.
     const inFirst = await records.makers.botsMadeBy(maker, 10, memberOptions({ userId: maker, homeId: first, role: "owner" }));
     assert.deepEqual(inFirst.map((row) => row.id), [older]);
@@ -91,7 +97,8 @@ test("a person's bots and apps across their homes, each home's public apps and i
     ]);
     assert.equal(result[1].createdAt, at(2).toISOString());
     assert.equal(count, 1);
-    assert.equal((await records.makers.botsInHomes([first, second], 1, everyHome)).length, 1, "the limit is the database's");
+    const newestOnly = await sent(knex, "bots", () => records.makers.botsInHomes([first, second], 1, everyHome));
+    assert.deepEqual([newestOnly.result.map((row) => row.name), newestOnly.rows], [["Someone else's"], 1], "the limit is the database's: one row sent");
     assert.deepEqual(await records.makers.botsInHomes([], 10, everyHome), []);
     // A request in one home reads that home's bots alone, whatever homes it names.
     const inSecond = await records.makers.botsInHomes([first, second], 10, memberOptions({ userId: maker, homeId: second, role: "owner" }));
@@ -213,7 +220,8 @@ test("the chats a person is in, in a few homes, latest activity first, without t
   const read = plans.filter((plan) => /from "conversations"/u.test(plan.sql));
   assert.equal(read.length, 1, "one statement for every home named");
   assert.ok(!/"title"|"body"/u.test(read[0].sql), "no title and no message is read");
-  assert.deepEqual((await records.makers.chatsOf(person, [first, second], 1, everyHome)).map((row) => row.id), [latest], "the limit is the database's");
+  const latestOnly = await sent(knex, "conversations", () => records.makers.chatsOf(person, [first, second], 1, everyHome));
+  assert.deepEqual([latestOnly.result.map((row) => row.id), latestOnly.rows], [[latest], 1], "the limit is the database's: one row sent");
   assert.deepEqual(await records.makers.chatsOf(person, [], 10, everyHome), []);
   // A request in one home reads that home's alone, whatever homes it names.
   const inFirst = await records.makers.chatsOf(person, [first, second], 10, memberOptions({ userId: person, homeId: first, role: "owner" }));

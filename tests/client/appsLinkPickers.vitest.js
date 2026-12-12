@@ -1,3 +1,4 @@
+import { effectScope } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTurn } from "./settle.js";
 
@@ -119,3 +120,18 @@ describe("a record form's link picker whose records couldn't be read", () => {
   });
 });
 
+describe("a record form's link pickers when the form goes", () => {
+  it("read nothing for a search still waiting for the typing pause, and let it end", async () => {
+    vi.useFakeTimers();
+    serverWith(5);
+    const scope = effectScope();
+    const links = scope.run(() => useLinkPickers());
+    await links.open(fields, [people, companies], null);
+    server.calls = [];
+    let ended = false;
+    links.search("f_owner", "person 4").then(() => (ended = true));
+    scope.stop();
+    await vi.advanceTimersByTimeAsync(300);
+    expect([server.calls, ended]).toEqual([[], true]);
+  });
+});

@@ -146,6 +146,17 @@ function seenMark(message) {
   return { color: bot.color || undefined, label: `Seen by ${name}` };
 }
 
+// What a screen reader says of a message's reactions: each emoji (a seen mark by who saw it), how many chose it when more
+// than one, and the person's own.
+function reactionsName(message) {
+  const each = reactionsOf(message, props.me).map((reaction) => [
+    reaction.emoji === SEEN ? seenMark(message).label : reaction.emoji,
+    reaction.count > 1 ? String(reaction.count) : "",
+    reaction.mine ? "(yours)" : ""
+  ].filter(Boolean).join(" "));
+  return `Reactions: ${each.join(", ")}`;
+}
+
 // The commands a bot ran in one reply (D-47) open to show each script and its output. Lines
 // saved before commands were grouped carry a single `command`.
 const commandsOf = (message) => message.body.commands || (message.body.command ? [message.body.command] : null);
@@ -376,6 +387,9 @@ const liveCards = computed(() => liveHandovers(props.messages, Boolean(props.sta
 
 // A card has at most five options, and its own answer ("Something else") after them: six letters.
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
+// The timeline's items that only mark where messages fall (the time after a gap, where the unread start, a time the server
+// stamps); every other item is an article of its own, which a screen reader moves through one by one.
+const SEPARATORS = new Set(["timestamp", "gap-stamp", "new-divider"]);
 const GAP_MS = 20 * 60 * 1000;
 const dayTime = new Intl.DateTimeFormat(undefined, { weekday: "long", hour: "numeric", minute: "2-digit" });
 const todayTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -450,6 +464,7 @@ const fileDate = (iso) => {
       v-for="(message, index) in items"
       :key="message.id"
       :data-message-id="message.id"
+      :role="SEPARATORS.has(message.kind) ? undefined : 'article'"
       class="mb-timeline__item"
       :class="`mb-timeline__item--${spacing(index)}`"
     >
@@ -511,14 +526,15 @@ const fileDate = (iso) => {
         }]"
         @contextmenu="openMessageMenu($event, message)"
       >
-        <span v-if="runStart(index)" class="mb-speaker" :style="speakerOf(message).person ? null : { color: labelColor(speakerOf(message).bot.color) }">{{ speakerOf(message).name }}</span>
+        <!-- Who speaks, heading their run of messages, so a screen reader moves from one speaker to the next by heading. -->
+        <span v-if="runStart(index)" class="mb-speaker" role="heading" aria-level="3" :style="speakerOf(message).person ? null : { color: labelColor(speakerOf(message).bot.color) }">{{ speakerOf(message).name }}</span>
         <span v-if="runEnd(index)" class="mb-speaker__avatar">
           <span v-if="speakerOf(message).person" class="mb-speaker__initial" aria-hidden="true">{{ speakerOf(message).initials }}</span>
           <MercbotAvatar v-else :bot="speakerOf(message).bot" :size="24" still />
         </span>
         <div class="mb-bubble" :class="[`mb-bubble--${sideFor(message)}`, { 'mb-bubble--pending': message.pending, 'mb-bubble--plain': several && sideFor(message) === 'user' }]">
-          <p v-if="message.body.replyTo" class="mb-bubble__quote">{{ message.body.replyTo.text }}</p>
-          <p v-for="quote in message.body.quotes || []" :key="quote" class="mb-bubble__quote">{{ quote }}</p>
+          <blockquote v-if="message.body.replyTo" class="mb-bubble__quote">{{ message.body.replyTo.text }}</blockquote>
+          <blockquote v-for="quote in message.body.quotes || []" :key="quote" class="mb-bubble__quote">{{ quote }}</blockquote>
           <template v-for="file in message.body.attachments || []" :key="file.name">
             <!-- A picture the person sent shows as itself. -->
             <span v-if="file.path && /^image\//u.test(file.type || '')" class="mb-bubble__frame">
@@ -570,7 +586,8 @@ const fileDate = (iso) => {
               <span v-if="part.bot" class="mb-bubble__mention" :style="{ color: tokenTint(part.bot.color) }">
                 <MercbotAvatar :bot="part.bot" :size="14" still />{{ part.bot.name }}
               </span>
-              <span v-else-if="part.person" class="mb-bubble__mention mb-bubble__mention--person" :class="{ 'mb-bubble__mention--me': part.person.id === String(me) }">@{{ part.person.name }}</span>
+              <!-- The person reading, mentioned: marked, as a screen reader says it too. -->
+              <component :is="part.person.id === String(me) ? 'mark' : 'span'" v-else-if="part.person" class="mb-bubble__mention mb-bubble__mention--person" :class="{ 'mb-bubble__mention--me': part.person.id === String(me) }">@{{ part.person.name }}</component>
               <span v-else-if="part.everyone" class="mb-bubble__mention"><v-icon icon="$groupFilled" size="14" />everyone</span>
               <span v-else-if="part.app" class="mb-bubble__mention">@{{ part.app }}</span>
               <span v-else-if="part.skill" class="mb-bubble__mention"><v-icon icon="$menuBook" size="14" />{{ part.skill }}</span>
@@ -596,8 +613,9 @@ const fileDate = (iso) => {
             <v-icon icon="$deployedCode" size="13" />{{ message.body.chip }}
           </span>
 
-          <!-- Everyone's reactions (D-114): each emoji once, with how many, the person's own ringed. -->
-          <span v-if="reactionsOf(message, me).length" class="mb-reaction" :class="sideFor(message) === 'user' ? 'mb-reaction--left' : 'mb-reaction--right'">
+          <!-- Everyone's reactions (D-114): each emoji once, with how many, the person's own ringed; one picture, named
+               with them all for a screen reader. -->
+          <span v-if="reactionsOf(message, me).length" class="mb-reaction" :class="sideFor(message) === 'user' ? 'mb-reaction--left' : 'mb-reaction--right'" role="img" :aria-label="reactionsName(message)">
             <span v-for="reaction in reactionsOf(message, me)" :key="reaction.emoji" class="mb-reaction__one" :class="{ 'mb-reaction__one--mine': reaction.mine }"><MercbotTinyCloud v-if="reaction.emoji === SEEN" v-bind="seenMark(message)" :size="18" /><template v-else>{{ reaction.emoji }}</template><span v-if="reaction.count > 1" class="mb-reaction__count">{{ reaction.count }}</span></span>
           </span>
         </div>
@@ -657,16 +675,18 @@ const fileDate = (iso) => {
         class="mb-card mb-choice"
         :class="{ 'mb-choice--answered': message.body.chosen, 'mb-choice--inactive': message.body.inactive }"
         :style="choiceStyle(message)"
+        :aria-label="questionOf(message)"
       >
         <p class="mb-choice__question">{{ questionOf(message) }}</p>
         <p v-if="message.body.subline" class="mb-choice__subline">{{ message.body.subline }}</p>
-        <!-- A change of text the person approves, as it is and as it would be: a bot's own instructions (D-95). -->
-        <div v-if="message.body.change" class="mb-choice__change">
-          <p class="mb-choice__change-label">Before</p>
-          <p class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.before }">{{ message.body.change.before || "None" }}</p>
-          <p class="mb-choice__change-label">After</p>
-          <p class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.after }">{{ message.body.change.after || "None" }}</p>
-        </div>
+        <!-- A change of text the person approves, as it is and as it would be: a bot's own instructions (D-95). Each text
+             is the definition of its term, Before or After, as a screen reader pairs them. -->
+        <dl v-if="message.body.change" class="mb-choice__change">
+          <dt class="mb-choice__change-label">Before</dt>
+          <dd class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.before }">{{ message.body.change.before || "None" }}</dd>
+          <dt class="mb-choice__change-label">After</dt>
+          <dd class="mb-choice__change-text" :class="{ 'mb-choice__change-text--none': !message.body.change.after }">{{ message.body.change.after || "None" }}</dd>
+        </dl>
         <!-- A room a bot proposes (start_room, D-122): who is in it and its brief; once started, the room to open. -->
         <MercbotRoomProposal v-if="message.body.action?.id === 'start_room'" :room="message.body.action.args" :done="message.body.done" :bots="bots" @open-chat="emit('open-chat', $event)" />
         <!-- A repository a bot asks to use in its commands (D-128): the one it proposed, or another the person finds. -->
@@ -680,7 +700,7 @@ const fileDate = (iso) => {
             class="mb-choice__option"
             :class="{ 'mb-choice__option--picked': isPicked(message, entry.option) }"
             :disabled="!isOpen(message)"
-            :aria-pressed="message.body.multi ? isPicked(message, entry.option) : undefined"
+            :aria-pressed="message.body.multi || !isOpen(message) ? isPicked(message, entry.option) : undefined"
             @click="clickOption(message, entry.option)"
           >
             <span class="mb-choice__badge">{{ entry.letter }}</span>
@@ -875,7 +895,8 @@ const fileDate = (iso) => {
       <component :is="addedCards.get(message.kind)" v-else-if="addedCards.has(message.kind)" :message="message" :chat="chat" />
 
       <template v-else-if="message.kind === 'connect'">
-        <section class="mb-card mb-connect">
+        <!-- A region named for the app it connects, as a screen reader finds it among the chat's cards. -->
+        <section class="mb-card mb-connect" :aria-label="`Connect ${message.body.app}`">
           <MercbotPluginLogo v-if="message.body.plugin" :plugin="message.body.plugin" :size="40" />
           <span v-else class="mb-connect__logo"><v-icon icon="$mail" size="24" /></span>
           <span class="mb-connect__text">

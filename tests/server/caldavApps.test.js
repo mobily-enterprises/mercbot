@@ -449,7 +449,6 @@ test("the bots' read of a CalDAV calendar shows 250 events at most, then says th
 });
 
 test("removing a CalDAV event the server no longer has answers removed", async () => {
-  const { key, server } = account();
-  server.state.fail = { method: "DELETE", status: 404 };
+  const { key } = account();
   assert.deepEqual(await caldav.deleteCalendarEvent(key, { eventId: `${FAMILY}gone.ics` }), { removed: true });
 });

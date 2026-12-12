@@ -48,7 +48,7 @@ describe("Stop on the working line", () => {
     expect(stop).toMatch(/>Stop<\/button>$/u);
     // The line (its faces and step) is the live region; the button is beside it, not in what is read out.
     expect(html, "the row itself isn't read out").toMatch(/^<div class="mb-status mb-timeline__item mb-timeline__item--turn">/u);
-    expect(html).toMatch(/<span class="mb-status__line" role="status">/u);
+    expect(html).toMatch(/<span class="mb-status__line" role="status" aria-label="Working">/u);
     expect(html.match(/role="status"/gu)).toHaveLength(1);
     // After the words, only the shimmer's glint (hidden from screen readers), then the line ends and the button follows.
     expect(html.replaceAll("<!---->", "")).toMatch(/Opening facebook\.com…<span class="mb-status__glint" data-words="Opening facebook\.com…" aria-hidden="true"><\/span><\/span><\/span><button/u);

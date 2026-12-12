@@ -47,7 +47,7 @@ test("totals too many to work out tell a person viewing the screen to ask the Bu
     new GateError(400, "Total is calculated, so its sum is worked out from the records, and there are more than 5000: filter them first.", { code: "apps_calculated_totals_too_many", params: { field: "Total", max: 5000 } })
   ];
   for (const refusal of tooMany) {
-    const runtime = runtimeFor({ data: { byStatus: { from: "items", groupBy: "status" } }, content: [] }, { gate: { totals: async () => { throw refusal; } } });
+    const runtime = runtimeFor({ data: { byStatus: { from: "items", groupBy: "status" } }, content: [] }, { gate: { totalsListed: async () => { throw refusal; } } });
     const asked = { slug: "shop", version: "live", screen: "main", query: "byStatus" };
     await assert.rejects(runtime.query(ctx, asked), {
       statusCode: 400,
@@ -59,8 +59,8 @@ test("totals too many to work out tell a person viewing the screen to ask the Bu
   }
 });
 
-// An app whose table the Builder removed (AP-4): a person pressing its form's or button's, or moving a board's card, is
-// told only the Builder can fix it, naming what to ask them to fix.
+// An app whose table the Builder removed: a person pressing its form's button or another button, or moving a board's
+// card, is told only the Builder can fix it, naming what to ask them to fix.
 const gone = (screen) => runtimeFor(screen, { gate: { withTransaction: async (ctx, work) => work(null) } });
 test("a form whose table was removed says to ask the Builder to fix the form", async () => {
   const runtime = gone({ content: [{ type: "form", table: "parcels", fields: ["name"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "parcels", values: "=form.values" } }] }] }] });
@@ -94,10 +94,30 @@ test("a button asking a bot that no longer exists says to ask the Builder to fix
   });
 });
 
-test("adding a record's file before files are ready says to try again in a minute", async () => {
-  const files = createRecordFiles({ impl: () => null, homeOf: () => "1", tableFor: async () => null, tableAs: async () => null, get: async () => null, update: async () => null });
-  await assert.rejects(files.removeAll(ctx, ["/files/db/x.png"]), {
+test("adding a record's file before files are ready says to try again in a minute, and sets nothing", async () => {
+  const notes = { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [{ id: "f_scan", key: "scan", label: "Scan", type: "file", options: {}, obsolete: false }] };
+  const updated = [];
+  const files = createRecordFiles({
+    impl: () => null,
+    homeOf: () => "1",
+    tableFor: async () => ({ table: notes }),
+    tableAs: async () => notes,
+    get: async () => null,
+    update: async (...args) => updated.push(args)
+  });
+  await assert.rejects(files.attach(ctx, "notes", "1", "scan", { source: "/tmp/scan.txt", name: "scan.txt", type: "text/plain" }), {
+    statusCode: 503,
     code: "apps_files_unavailable",
     message: "Files can't be added right now: Mercbot is still starting. Try again in a minute."
   });
+  assert.deepEqual(updated, [], "the record's field isn't set");
+});
+
+// A change already in (a picture cleared) never fails for the old file it leaves: before Database files is ready, as a
+// server starts, the file stays there and the log says so.
+test("removing a record's old file before files are ready keeps it, saying so in the log", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const files = createRecordFiles({ impl: () => null, homeOf: () => "1", tableFor: async () => null, tableAs: async () => null, get: async () => null, update: async () => null });
+  assert.equal(await files.removeAll(ctx, ["/files/db/x.png"]), undefined);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["1 record file stays in Database files, which wasn't ready to remove it yet."]]);
 });

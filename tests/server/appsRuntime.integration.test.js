@@ -7,8 +7,6 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 
 // Running screens (D-35): only stored queries and buttons run, through the data gate; drafts never
 // write; a filter on a removed field fails closed; other homes can't be reached.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const definition = {
   home: "list",
@@ -86,12 +84,12 @@ test("screens run only what the app stores", async (context) => {
     assert.equal(one.record.name, "Ana");
   });
   await context.test("a query or screen the app doesn't store is refused", async () => {
-    await assert.rejects(runtime.query(ctx, { slug: "crm", screen: "list", query: "everything" }), /isn't part of this screen/u);
-    await assert.rejects(runtime.query(ctx, { slug: "crm", screen: "admin", query: "people" }), /screen doesn't exist/u);
+    await assert.rejects(runtime.query(ctx, { slug: "crm", screen: "list", query: "everything" }), { code: "apps_query_not_found", message: "That query isn't part of this screen." });
+    await assert.rejects(runtime.query(ctx, { slug: "crm", screen: "admin", query: "people" }), { code: "apps_screen_not_found", message: "That screen doesn't exist." });
   });
 
   await context.test("another home can't reach the app or its records", async () => {
-    await assert.rejects(runtime.query({ ...ctx, options: other.options }, { slug: "crm", screen: "list", query: "people" }), /No app "crm"/u);
+    await assert.rejects(runtime.query({ ...ctx, options: other.options }, { slug: "crm", screen: "list", query: "people" }), { code: "apps_app_not_found", message: 'No app "crm".' });
   });
 
   await context.test("a row button's data steps run on the server, and its UI steps come back as effects", async () => {
@@ -100,8 +98,8 @@ test("screens run only what the app stores", async (context) => {
     assert.deepEqual((await gate.read(ctx, "notes")).records.map((record) => Object.values(record).find((value) => value === "Archived Ana")), ["Archived Ana"]);
   });
   await context.test("a path that isn't a button, or a row button without its row, is refused", async () => {
-    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "list", path: "content/1/columns" }), /isn't a button/u);
-    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "list", path: "content/1/rowActions/0/do" }), /Which row/u);
+    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "list", path: "content/1/columns" }), { code: "apps_button_not_found", message: "That isn't a button of this screen." });
+    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "list", path: "content/1/rowActions/0/do" }), { code: "apps_form_row_missing", message: "Which row?" });
   });
 
   await context.test("a form writes only the fields it shows, audited as the screen", async () => {
@@ -117,7 +115,7 @@ test("screens run only what the app stores", async (context) => {
   await context.test("neighbouring data steps succeed or fail together", async () => {
     // The update succeeds, then the note is refused: the update is rolled back with it.
     const updatesBefore = Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "update" }).count("* as n").first()).n);
-    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "edit", path: "content/0/buttons/1/do", params: { id: ana.id }, values: { name: "Ana Changed", status: "Active" } }), /Text is required/u);
+    await assert.rejects(runtime.action(ctx, { slug: "crm", screen: "edit", path: "content/0/buttons/1/do", params: { id: ana.id }, values: { name: "Ana Changed", status: "Active" } }), { code: "apps_field_required", message: "Text is required." });
     assert.equal(Number((await knex("audit_events").where({ workspace_id: workspaceId, action: "update" }).count("* as n").first()).n), updatesBefore, "no audit for the rolled-back update");
     assert.equal((await runtime.query(ctx, { slug: "crm", screen: "edit", query: "person", params: { id: ana.id } })).record.name, "Ana Ruiz");
   });

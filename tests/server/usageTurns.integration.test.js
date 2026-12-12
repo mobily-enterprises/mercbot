@@ -8,14 +8,13 @@ import { askingChat, settle } from "../support/botRequestChats.mjs";
 import { botsOf, FREE_RECORDER, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
+import { summaryModel } from "../support/summaryModel.mjs";
 
 // The turn every AI call belongs to (D-73, amended 7 Dec 2026, the "after" cost run): work no person's message of its own
 // starts still names the turn that caused it. A request one bot asks another in a person's turn, and the asking bot
 // hearing back, are that turn's, wherever their steps run; a routine's run is a turn of its own; a chat's summary is
 // the turn of the reply that called for it. Against the disposable test database, with a meter whose recorder keeps
 // what each call was opened with, and stand-in replies and summaries that make their calls through it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // The provider's stand-in: every call answers with its figures.
 const answer = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 2 } }), { headers: { "content-type": "application/json" } });
@@ -114,7 +113,7 @@ test("a chat's summary queued after a reply records the turn of the person's mes
   const { kit, homeId, pat, chat } = await memoChat(context, {
     meter,
     checkClaims: null,
-    summarize: async () => (await call(currentWork()), "SUMMARY"),
+    model: summaryModel(async () => (await call(currentWork()), "SUMMARY")),
     reply: async () => ({ text: "Noted.", transcript: [] })
   });
   // Two long messages: past compactAt (80,000), within summariseNowAt (100,000), so the reply queues the summary.
@@ -134,7 +133,7 @@ test("a chat's summary written before a reply records that reply's turn", async 
   const { kit, homeId, pat, memo, chat } = await memoChat(context, {
     meter,
     checkClaims: null,
-    summarize: async () => (await call(currentWork()), "SUMMARY"),
+    model: summaryModel(async () => (await call(currentWork()), "SUMMARY")),
     reply: async () => (await call(currentWork()), { text: "14 March.", transcript: [] })
   });
   // Past the most a reply reads without one, so the reply summarises first.

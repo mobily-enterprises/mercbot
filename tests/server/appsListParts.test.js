@@ -161,15 +161,21 @@ test("removing the field a swipe sets drops the swipe, and the field a quick add
 });
 
 test("the app's guide tells its bot about the headings, the swipe with its Undo, the quick-add box and the Settings screens", () => {
-  const guide = appGuide({ name: "Groceries", definition: app(), tables });
-  for (const line of [
-    "Its navigation (a bottom bar on a phone, a rail wider): List (list), Shops (shops, under Settings).",
+  const lines = appGuide({ name: "Groceries", definition: app(), tables }).split("\n");
+  /** The consecutive lines from `block`'s first on: the block one part contributes, in order. */
+  const blockOf = (block) => lines.slice(lines.indexOf(block[0]), lines.indexOf(block[0]) + block.length);
+  const navigation = ["Its navigation (a bottom bar on a phone, a rail wider): List (list), Shops (shops, under Settings).", ""];
+  const shows = [
+    "Shows:",
     "- quick-add box Add an item",
     "  - pressing Enter in it adds a record to items (name), with what was typed as input.value",
     "  - suggests the titles of =data.known as you type",
     "- list of =data.wants, columns Item, How many, Price, under headings by =row.aisle",
-    "  - swiping a row left (or its Remove button) changes =row (done); its Undo changes =row (done)"
-  ]) assert.ok(guide.split("\n").includes(line), `${line}\n---\n${guide}`);
+    "  - swiping a row left (or its Remove button) changes =row (done); its Undo changes =row (done)",
+    ""
+  ];
+  assert.deepEqual(blockOf(navigation), navigation, "the Settings screen, under Settings");
+  assert.deepEqual(blockOf(shows), shows, "the quick-add box, then the list with its headings and swipe");
 });
 
 // A script's rows (D-166) take a tap, row buttons and a swipe too, but the server can't read such a row again from a

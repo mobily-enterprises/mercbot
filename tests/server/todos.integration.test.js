@@ -3,14 +3,12 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import { startChatTurns } from "../support/botDoubles.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 
 // A bot's to-do list (D-48): one card in the chat, updated in place as items are ticked off, the
 // open list in the state note at the next turn, and a new card for the next job. Against the
 // disposable test database, with scripted replies standing in for the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A bot (named from `name`) in the test person's chat with it, whose turns `reply` answers, and `ask`: the person says

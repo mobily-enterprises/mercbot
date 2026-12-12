@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { appGuide } from "../../packages/apps/src/shared/appGuide.js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { checkStyle } from "../../packages/apps/src/server/appStyle.js";
 import { field } from "../support/appFields.mjs";
@@ -115,7 +117,6 @@ test("an example or a unit written into a label is refused, saying it goes in th
 });
 
 test("the app guide says each field's hint and suffix, and that a long list shows more", async () => {
-  const { appGuide } = await import("../../packages/apps/src/shared/appGuide.js");
   const definition = app([quickAdd({ hint: 'Like "2 milk"' }), { type: "list", rows: "=data.all", title: "=row.name" }, ...addDialog(["name", { field: "qty", label: "Distance to the tills", hint: "From the door", suffix: "m" }])]);
   const guide = appGuide({ name: "Shop", definition, tables });
   assert.ok(guide.includes('- quick-add box Add to the list, its hint: Like "2 milk"\n'), guide);
@@ -125,7 +126,6 @@ test("the app guide says each field's hint and suffix, and that a long list show
 
 // The Builder's skill teaches hints and suffixes by example, and a model copies them as written.
 test("the hint and suffix fields the Builder's skill shows pass the save check as written", async () => {
-  const { readFile } = await import("node:fs/promises");
   const skill = await readFile(new URL("../../packages/bots/skills/building-apps.md", import.meta.url), "utf8");
   const words = skill.split("\n").find((line) => line.startsWith("Words: ")) || "";
   const entries = [...words.matchAll(/\{ "field": [^}]*\}/gu)].map(([entry]) => JSON.parse(entry));

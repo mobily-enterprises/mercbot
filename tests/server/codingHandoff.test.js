@@ -143,7 +143,7 @@ test("a run's log never follows a link the computer's sandbox left where it goes
   assert.equal(await readFile(elsewhere, "utf8"), "the server's own file\n", "the link isn't followed");
 });
 
-test("a run that fails, is stopped, runs out of time or can't start says so, and its ending is passed on before stopping ends", async (context) => {
+test("a run whose tool exits with an error is reported failed, with its exit code", async (context) => {
   const computer = await computerFor(context);
   await signIn(computer, ".codex/auth.json");
   const failing = standIn("console.log('Tests failed'); process.exit(3);");
@@ -151,7 +151,11 @@ test("a run that fails, is stopped, runs out of time or can't start says so, and
   await failing.done;
   assert.deepEqual([failing.ended[0].run.status, failing.ended[0].run.exitCode], ["failed", 3]);
   assert.deepEqual(failing.asked[0].argv.slice(-4, -1), ["exec", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]);
+});
 
+test("stopping a run as its computer sleeps resolves only once its ending has been passed on, and says it went to sleep", async (context) => {
+  const computer = await computerFor(context);
+  await signIn(computer, ".codex/auth.json");
   // Stopping resolves once the run has ended and the bot's report has been handed on, as a server
   // shutting down needs (D-77): the report's hand-off here takes a moment.
   let handedOn = false;
@@ -166,11 +170,20 @@ test("a run that fails, is stopped, runs out of time or can't start says so, and
   assert.equal(handedOn, true, "the ending was passed on before stop resolved");
   assert.equal(stopped.run.status, "stopped");
   assert.match(slow.ended[0].run.output, /\(Stopped: the computer went to sleep\.\)$/u);
+});
+
+test("a run the bot stops when the person asks is stopped, saying so", async (context) => {
+  const computer = await computerFor(context);
+  await signIn(computer, ".codex/auth.json");
   const asked = standIn("setTimeout(() => {}, 60000);");
   await asked.runs.start(computer, { tool: "codex", folder: "/files/chat/app", brief: "Take your time." });
   assert.equal((await asked.runs.handle(computer, { action: "stop" })).run.status, "stopped", "the bot's stop, when the person asks");
   assert.match(asked.ended[0].run.output, /\(Stopped, as asked\.\)$/u);
+});
 
+test("a run still going after two hours is stopped at its limit, and not a moment before", async (context) => {
+  const computer = await computerFor(context);
+  await signIn(computer, ".codex/auth.json");
   // The two hours pass on a clock the test moves: the stand-in sandbox's own timer, as the real one's.
   const clock = moduleClock(context, "codingHandoff.test.js");
   const late = standIn("setTimeout(() => {}, 60000);");
@@ -182,7 +195,14 @@ test("a run that fails, is stopped, runs out of time or can't start says so, and
   await late.done;
   assert.equal(late.ended[0].run.status, "stopped");
   assert.match(late.ended[0].run.output, /\(Stopped after 120 minutes, the longest a run may go on\.\)$/u);
+});
 
+test("a run whose folder isn't there can't start, says so, and leaves the last run as it was", async (context) => {
+  const computer = await computerFor(context);
+  await signIn(computer, ".codex/auth.json");
+  const before = standIn("setTimeout(() => {}, 60000);");
+  await before.runs.start(computer, { tool: "codex", folder: "/files/chat/app", brief: "Take your time." });
+  await before.runs.stop(computer, "asleep");
   const missing = standIn("");
   await assert.rejects(missing.runs.start(computer, { tool: "codex", folder: "/files/chat/missing", brief: "Nothing to see here." }), /no folder/u);
   assert.equal(missing.runs.status(computer).run.status, "stopped", "a run that couldn't start leaves the last run as it was");
@@ -251,12 +271,13 @@ test("the bot's coding tools: connect the person's own account first, start on a
   });
   const notYet = await tools.startCoding.execute({ tool: "codex", folder: "/files/chat/app", brief: "Make the tests pass, please." });
   assert.equal(notYet.status, "not signed in");
-  assert.match(notYet.note, /connect_coding_account/u);
+  assert.equal(notYet.note, "Codex isn't signed in yet. Use connect_coding_account first.");
 
   const opened = await tools.connectCodingAccount.execute({ tool: "codex" });
   assert.equal(opened.status, "sign-in open");
-  assert.match(opened.note, /ask_for_help with the task "Sign in to Codex with your own account"/u);
-  assert.match(opened.note, /own ChatGPT or OpenAI account, which pays for the coding: Mercbot never uses a shared one/u);
+  assert.equal(opened.note, "Codex's sign-in is open in a window on your computer's screen. Now call ask_for_help with the task " +
+    "\"Sign in to Codex with your own account\", then stop. Say plainly that they sign in with their own ChatGPT or OpenAI account, " +
+    "which pays for the coding: Mercbot never uses a shared one. Once they say they're done, check with this tool again.");
   assert.deepEqual(requests.map((request) => request.action), ["start", "status", "signIn"]);
 
   assert.deepEqual(noted, [], "nothing is signed in yet");

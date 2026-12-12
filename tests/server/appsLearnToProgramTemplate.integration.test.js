@@ -65,3 +65,27 @@ test("Learn to program keeps one progress in a lesson and one answer to a questi
   assert.deepEqual(outcome(await twice(kim, "prog_progress", progress)), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
   assert.deepEqual([(await gate.read(ctx, "prog_progress")).records.length, (await gate.read(kim, "prog_progress")).records.length], [1, 1]);
 });
+
+// Make your own LLM's records are each person's own too (D-145): one learner record a person, and one piece of work in a
+// lesson for each language, so two taps at once on a language or a lesson, both finding none yet, make one. Each is
+// keyed by its `slot`, unique among each person's own (D-218, amended 2026-12-12).
+test("Make your own LLM keeps one learner and one piece of work in a lesson and language for each person, however fast they tap", async (context) => {
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "l2p-llm-once" });
+  const ctx = await asOwner(home);
+  const { app } = await home.apps.installTemplate(ctx, "learn_to_program");
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const twice = (who, table, values) => Promise.allSettled([1, 2].map(() => gate.create(who, table, values)));
+  const outcome = (settled) => settled.map((each) => (each.status === "fulfilled" ? "made" : `${each.reason.code}: ${each.reason.message}`)).sort();
+  const taken = "apps_value_unique_taken: Key: another record already has that, and each record's must be different.";
+  const learner = { language: "Python", status: "No model yet", slot: "learner" };
+  const work = { lesson: "l02", language: "Python", slot: "l02 Python", code: "", passed: false, tries: 0 };
+
+  assert.deepEqual(outcome(await twice(ctx, "llm_learners", learner)), [taken, "made"]);
+  assert.deepEqual(outcome(await twice(ctx, "llm_work", work)), [taken, "made"]);
+  assert.deepEqual(outcome(await twice(ctx, "llm_work", { ...work, language: "JavaScript", slot: "l02 JavaScript" })), [taken, "made"]);
+  const kim = await asMember(home, cleanup, "Kim");
+  assert.deepEqual(outcome(await twice(kim, "llm_learners", learner)), [taken, "made"]);
+  assert.deepEqual([(await gate.read(ctx, "llm_work")).records.length, (await gate.read(kim, "llm_learners")).records.length], [2, 1]);
+});

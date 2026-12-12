@@ -69,11 +69,19 @@ async function statusTools(account) {
   return { run, posted };
 }
 
+/** What a tool call came to: its answer, or the message it was refused with. */
+const outcomeOf = (call) => call.then((answer) => ({ answer }), (error) => ({ refused: error.message }));
+
+// No drive is connected here: the tool answers so, after its status line.
+const NO_DRIVE = Object.freeze({
+  answer: { error: "Google Drive or OneDrive isn't connected. Offer to connect it in Connect apps, or use the website in your browser instead." }
+});
+
 const ROUTINE = { name: "Router check", schedule: "Every day at 8", instructions: "Check the router.", cron: "0 8 * * *", timezone: "UTC" };
 
 test("a status line or routine acknowledgement a bot writes has the Vault's values blanked out", async () => {
   const { run, posted } = await statusTools({ openSecrets: async () => ["Zebra-Quartz-77"] });
-  await run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." }).catch(() => null);
+  assert.deepEqual(await outcomeOf(run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." })), NO_DRIVE);
   assert.deepEqual(posted.map((message) => message.body.text), ["Checking the drive for •••."]);
   await run.tools.createRoutine.execute({ ...ROUTINE, acknowledgement: "Setting up the check with Zebra-Quartz-77." });
   assert.deepEqual(run.before.filter((message) => message.body.lead).map((message) => message.body.text), ["Setting up the check with •••."]);
@@ -82,7 +90,7 @@ test("a status line or routine acknowledgement a bot writes has the Vault's valu
 test("a status line whose Vault values can't be read isn't posted", async (context) => {
   context.mock.method(console, "warn", () => {});
   const { run, posted } = await statusTools({ openSecrets: refusing("account_vault_keeper_missing", "The Vault's key keeper isn't answering.") });
-  await run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." }).catch(() => null);
+  assert.deepEqual(await outcomeOf(run.tools.listDriveFiles.execute({ acknowledgement: "Checking the drive for Zebra-Quartz-77." })), NO_DRIVE);
   await run.tools.createRoutine.execute({ ...ROUTINE, acknowledgement: "Setting up the check with Zebra-Quartz-77." });
   assert.deepEqual([posted, run.before.filter((message) => message.body.lead)], [[], []]);
 });

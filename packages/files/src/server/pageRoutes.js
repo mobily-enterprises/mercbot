@@ -59,7 +59,7 @@ export function registerPageRoutes(http, { pages, directory }) {
 
   router.register("GET", `${base}/versions`, home, answered(async (request) => {
     const { page, options } = await pageOf(request, request.query?.path);
-    return pages.versions(page, options);
+    return pages.versions({ ...page, before: request.query?.before ?? null }, options);
   }));
 
   router.register("POST", `${base}/restore`, home, answered(async (request) => {

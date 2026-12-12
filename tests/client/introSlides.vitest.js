@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The first-run intro's three slides: → (or Next) goes on, ← (or Previous) goes back, and on from the last finishes it.
@@ -6,8 +6,6 @@ import { bareMount } from "./bareMount.js";
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
 
 const { default: MercbotIntro } = await import("../../src/components/mercbot/MercbotIntro.vue");
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** The intro on a page whose keys the test presses; `finished` counts its finish. */
 function mountIntro() {

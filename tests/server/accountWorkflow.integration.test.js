@@ -3,7 +3,7 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startIntegrations } from "../support/ownedHandles.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // One account workflow for every app (D-110), every account its home's (D-111): anyone in the home adds an account with
 // a label or none, which adds the app to the home's list too; every account, the first and the only one too, connected

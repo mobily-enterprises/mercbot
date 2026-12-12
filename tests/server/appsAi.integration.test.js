@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 
 // Bots and pictures for apps' scripts (D-136), on the test database: only buttons and jobs, only when the app's owners
 // allowed them, as the run's person, queued as app jobs for the bots' runner (its own test is appAiWork.test.js), with
 // the main bot by default, every limit, a draft's preview queuing nothing, and the Logic tab's list read in one query.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("bots and pictures for apps' scripts", async (context) => {
   const testKnex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
-  // The app jobs' row rule is the bots' records' (botsOf's stand-in).
-  const home = await appsHome(cleanup, { slug: "apps-ai", knex: testKnex, records: botsOf(testKnex) });
+  // The app jobs' row rule is the bots' records' (botDirectoryOf's stand-in).
+  const home = await appsHome(cleanup, { slug: "apps-ai", knex: testKnex, records: botDirectoryOf(testKnex) });
   const { knex, userId, workspaceId, options } = home;
   const bot = async (name, extra = {}) =>
     String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name, color: "#1E86FC", ...extra }).returning("id"))[0].id);
@@ -32,7 +30,7 @@ test("bots and pictures for apps' scripts", async (context) => {
   ];
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => bots });
@@ -153,9 +151,10 @@ test("bots and pictures for apps' scripts", async (context) => {
   await context.test("the Logic tab lists the app's work, done of total and why it failed", async () => {
     await knex("app_jobs").where({ id: batch.id }).update({ status: "failed", error: "This home's credit has run out." });
     const listed = await scripts.list("canary", {}, options);
+    const { created_at: queuedAt } = await knex("app_jobs").where({ id: batch.id }).first("created_at");
     assert.deepEqual(listed.aiWork.find((entry) => entry.id === String(batch.id)), {
       id: String(batch.id), kind: "ai_batch", title: "Canary: Is it urgent?", status: "failed", done: 0, total: 1,
-      error: "This home's credit has run out.", createdAt: listed.aiWork.find((entry) => entry.id === String(batch.id)).createdAt, finishedAt: null
+      error: "This home's credit has run out.", createdAt: queuedAt.toISOString(), finishedAt: null
     });
   });
 
@@ -165,6 +164,10 @@ test("bots and pictures for apps' scripts", async (context) => {
     await knex("app_jobs").insert(Array.from({ length: 40 }, () => ({ workspace_id: workspaceId, app_id: appId, kind: "ai_batch", bot_id: otto, user_id: userId, title: "x", prompt: "x", status: "done", steps: JSON.stringify([]) })));
     assert.equal(await reads(), few, "the same reads however much work the app has had");
     const newest = (await knex("app_jobs").where({ app_id: appId }).orderBy("id", "desc").limit(20).pluck("id")).map(String);
-    assert.deepEqual((await scripts.list("canary", {}, options)).aiWork.map((entry) => entry.id), newest, "the app's newest 20, newest first");
+    let listed = null;
+    const sent = await rowsFrom(knex, "app_jobs", async () => (listed = await scripts.list("canary", {}, options)));
+    assert.deepEqual(listed.aiWork.map((entry) => entry.id), newest, "the app's newest 20, newest first");
+    // Those 20 and the one row past them JSKIT's page reads to know there are more (queryAll's take), of the app's 46.
+    assert.equal(sent, 21, "the database sends a page of 20, never the app's every job");
   });
 });

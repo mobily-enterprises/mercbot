@@ -1,6 +1,5 @@
 import type { Knex } from "knex";
-import type { TestInfo } from "@playwright/test";
-import { connectTestDb, expect, homeWithShopper, openShell, seedChat, shell, shotPath, test, type Page, keepShot } from "./harness";
+import { connectTestDb, expect, homeWithShopper, openShell, seedChat, shell, shots, test, type Page } from "./harness";
 
 // Bots together (D-115, D-129), on the Test Preview target, whose AI is the stand-in model (tools/standInModel.mjs): a
 // bot a message doesn't call replies when the message is a question nobody has answered yet and passes otherwise, and in
@@ -21,20 +20,12 @@ test.use({ apiGuard: true });
 
 type Home = Awaited<ReturnType<typeof homeWithShopper>>;
 
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, shotPath(testInfo, `${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, shotPath(testInfo, `${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
+/** What each bot says in a discussion's first round, and its wrap-up, on the stand-in model (tools/standInModel.mjs). */
+const POINT = "One placeholder point: this copy runs on a stand-in model, so a real discussion needs a real one.";
+const SUMMED_UP = "To sum up: this copy runs on a stand-in model, so the bots agreed only on placeholders, and the question is still open.";
+
+/** The chat's working line, while a bot works: its status named Working. */
+const workingLine = (page: Page) => shell.chat(page).getByRole("status", { name: "Working", exact: true });
 
 /** How many messages a bot wrote in a chat (its words, cards or files). */
 const botMessages = async (knex: Knex, chatId: string, botId: string) =>
@@ -54,10 +45,10 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     const title = `Kitchen ${home.stamp}`;
     const chat = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef, home.shopper], botsJoinIn: false });
     await openShell(page, `?chat=${chat.id}`, home.path);
-    const openDetails = () => shell.chat(page).getByRole("button", { name: `${title} details` }).click();
+    const openDetails = () => shell.chatChip(page, title).click();
     await openDetails();
     const details = shell.details(page, "Chat details");
-    const joinIn = details.getByRole("switch", { name: "Bots join in when useful" }).or(details.getByRole("checkbox", { name: "Bots join in when useful" }));
+    const joinIn = details.getByRole("switch", { name: "Bots join in when useful" });
     await expect(joinIn).not.toBeChecked();
     await expect(joinIn).toBeEnabled();
     // Off, a bot answers when called and listens for 30 minutes after (D-174).
@@ -75,7 +66,7 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     // A question for nobody in particular: Chef, first, reads it and answers; Shopper reads Chef's answer and passes.
     const lastSaid = async () => String((await knex("messages").where({ conversation_id: chat.id, role: "user" }).orderBy("id", "desc").first())?.id);
     await say(page, "Does anyone know when the hardware shop opens on Sundays?");
-    await expect.poll(() => botMessages(knex, chat.id, home!.chef), { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => botMessages(knex, chat.id, home!.chef)).toBe(1);
     expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
     const asked = await lastSaid();
 
@@ -88,7 +79,7 @@ test("Chat details' switch lets bots join in when useful: one bot answers a ques
     await expect.poll(lastSaid).not.toBe(chatter);
     const call = await lastSaid();
     const answering = (id: string) => knex("messages").where({ conversation_id: chat.id, role: "bot" }).whereRaw("(body->>'answers')::bigint = ?", [id]);
-    await expect.poll(async () => [...new Set((await answering(call)).map((message) => String(message.author_bot_id)))], { timeout: 20_000 }).toEqual([String(home.chef)]);
+    await expect.poll(async () => [...new Set((await answering(call)).map((message) => String(message.author_bot_id)))]).toEqual([String(home.chef)]);
     expect(await answering(chatter), "no bot answered the chatter").toEqual([]);
     expect(await botMessages(knex, chat.id, home.shopper)).toBe(0);
     await shots(page, testInfo, "join-in-chat");
@@ -120,7 +111,7 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
     const answered = page.waitForResponse((response) => response.request().method() === "POST" && asking(new URL(response.url())));
     await shell.composer(page).fill("Should we repaint the kitchen now, or wait until spring?");
     await shell.chat(page).getByRole("button", { name: "Add files and more" }).click();
-    await page.locator(".v-overlay--active").getByText("Discuss with the bots", { exact: true }).click();
+    await page.getByText("Discuss with the bots", { exact: true }).click();
     await shell.chatRow(page, garden).click();
     await expect(shell.chat(page).getByRole("textbox", { name: `Message ${garden}` })).toHaveValue("");
     answer();
@@ -142,21 +133,21 @@ test("Discuss with the bots: a card says what it may cost, Start runs a round, a
 
     // Start: each bot makes its point, and the card waits for the person.
     await card.getByRole("button", { name: "Start" }).click();
-    await expect(card.getByRole("button", { name: "Wrap up" })).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByRole("button", { name: "Wrap up" })).toBeVisible();
     await expect(card.getByRole("button", { name: "One more round" })).toBeVisible();
     // The stand-in reports no cost (D-272): unknown, never $0.
     await expect(card.getByText("Round 1 of 2 done · Unknown so far", { exact: true })).toBeVisible();
-    await expect(shell.chat(page).getByText("One placeholder point", { exact: false })).toHaveCount(2);
+    await expect(shell.chat(page).getByText(POINT, { exact: true })).toHaveCount(2);
     // The round over, no bot shows working, without a reload: the page read the chat again at the card's news.
-    await expect(page.locator(".mb-status__text"), "no working line once the round is done").toHaveCount(0);
+    await expect(workingLine(page), "no working line once the round is done").toHaveCount(0);
     await shots(page, testInfo, "discuss-waiting", () => expect(card).toBeVisible());
 
     // Wrap up: Chef, the chat's first bot, sums it up, and it ends.
     await card.getByRole("button", { name: "Wrap up" }).click();
-    await expect(card.getByText("Chef wrapped it up. What it cost isn't known.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText("Chef wrapped it up. What it cost isn't known.", { exact: true })).toBeVisible();
     await expect(card.getByRole("button")).toHaveCount(0);
-    await expect(shell.chat(page).getByText("To sum up:", { exact: false })).toBeVisible();
-    await expect(page.locator(".mb-status__text"), "no working line once it's wrapped up").toHaveCount(0);
+    await expect(shell.chat(page).getByText(SUMMED_UP, { exact: true })).toBeVisible();
+    await expect(workingLine(page), "no working line once it's wrapped up").toHaveCount(0);
     const [{ body }] = await knex("messages").where({ conversation_id: chat.id, kind: "discussion" });
     expect([body.status, body.ended, body.round, String(body.wrappedBy)]).toEqual(["ended", "wrapped", 1, home.chef]);
     await shots(page, testInfo, "discuss-ended", () => expect(card).toBeVisible());

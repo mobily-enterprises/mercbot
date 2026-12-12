@@ -3,18 +3,21 @@ import test from "node:test";
 import * as google from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { MAIL_ACTIONS, buildMailTools } from "../../packages/bots/src/server/mailTools.js";
+import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { turnDoubles } from "../support/botDoubles.mjs";
 import { withGmailBatches } from "../support/gmailBatch.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // The account's key as integrations hands it over (D-96): its token, and its own paced fetch to the stand-in app.
 const KEY = appKey("k");
 
 // The rest of the mailbox (D-42), against stand-ins for Gmail's and Graph's APIs. Each call is kept, a batched one
 // (Gmail's batch, Graph's $batch) as the call it carries; `calls.sent` counts the requests that reached the network.
+// Its own table, not routeFetch's: it opens Graph's $batch into the calls it carries, and counts the requests sent.
 function fakeApi(context, routes) {
   const calls = [];
   calls.sent = 0;
-  const original = globalThis.fetch;
   const one = async (url, options = {}) => {
     calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
     const match = Object.entries(routes).find(([pattern]) => {
@@ -33,11 +36,10 @@ function fakeApi(context, routes) {
     }
     return new Response(JSON.stringify({ responses }), { status: 200 });
   });
-  globalThis.fetch = (url, options) => {
+  installFetch(context, (url, options) => {
     calls.sent += 1;
     return standIn(url, options);
-  };
-  context.after(() => { globalThis.fetch = original; });
+  });
   return calls;
 }
 const decoded = (raw) => Buffer.from(raw, "base64url").toString("utf8");
@@ -62,7 +64,7 @@ test("Gmail: sorting mail uses labels and the bin, and undo reverses each", asyn
     "m1/untrash null",
     'batchModify {"ids":["m1"],"addLabelIds":["Label_7"],"removeLabelIds":["INBOX"]}'
   ]);
-  await assert.rejects(google.organiseEmail(KEY, "m1", { action: "label", label: "Nope" }), /no label called Nope/u);
+  await assert.rejects(google.organiseEmail(KEY, "m1", { action: "label", label: "Nope" }), { message: "There's no label called Nope in this mailbox; mail_account's labels lists them." });
 });
 
 test("Gmail: sorting several emails is one change for them all, the bin one batch of them", async (context) => {
@@ -121,14 +123,20 @@ test("Gmail: a saved draft changed in one field keeps the rest as it was", async
   const draftBody = Buffer.from("Hi Kim,\nSee you Friday.").toString("base64url");
   const calls = fakeApi(context, {
     "GET /drafts/d1": [200, { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "kim@example.com" }, { name: "Subject", value: "Friday" }], body: { data: draftBody } } } }],
-    "PUT /drafts/d1": [200, { id: "d1" }],
-    "POST /drafts": [200, { id: "d2" }]
+    "PUT /drafts/d1": [200, { id: "d1" }]
   });
   await google.updateDraft(KEY, "d1", { subject: "Friday dinner" });
   const update = calls.find((call) => call.method === "PUT");
   assert.equal(decoded(update.body.message.raw), "To: kim@example.com\r\nSubject: Friday dinner\r\nMIME-Version: 1.0\r\n" +
     `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from("Hi Kim,\nSee you Friday.").toString("base64")}`);
+});
+
+test("Gmail: a new draft is saved with what it was given and answers Gmail's id for it", async (context) => {
+  const calls = fakeApi(context, { "POST /drafts": [200, { id: "d2" }] });
   assert.deepEqual(await google.createDraft(KEY, { to: ["sam@example.com"], subject: "Hello", text: "Hi Sam" }), { id: "d2" });
+  const [made] = calls;
+  assert.equal(decoded(made.body.message.raw), "To: sam@example.com\r\nSubject: Hello\r\nMIME-Version: 1.0\r\n" +
+    `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from("Hi Sam").toString("base64")}`);
 });
 
 test("Gmail: a forward carries the original below the note, its attachments said to be left out", async (context) => {
@@ -169,7 +177,7 @@ test("Outlook: a forward is Outlook's own, with the note as its comment; mail fi
   const sent = await microsoft.forwardEmail(KEY, "m2", { to: ["sam@example.com"], note: "FYI" });
   assert.equal(sent.subject, "FW: Tickets");
   assert.deepEqual(calls.at(-1).body, { comment: "FYI", toRecipients: [{ emailAddress: { address: "sam@example.com" } }] });
-  await assert.rejects(microsoft.mailFilters(KEY), /this is for Gmail/u);
+  await assert.rejects(microsoft.mailFilters(KEY), { message: "Outlook's mail rules can't be read through Mercbot; this is for Gmail. Say so in a line." });
 });
 
 test("Outlook: Gmail's in: words search Outlook's own folders, or one of the person's by name", async (context) => {
@@ -194,18 +202,16 @@ test("Outlook: folders past Graph's first page and folders inside folders are li
     [`${GRAPH}/mailFolders/P/childFolders?`]: { value: [{ id: "P26", displayName: "2026", childFolderCount: 0 }] }
   };
   const moved = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
+  installFetch(context, async (url, options = {}) => {
     if (options.method === "POST") {
       moved.push(JSON.parse(options.body).destinationId);
       return new Response(JSON.stringify({ id: "m-moved" }), { status: 200 });
     }
     const page = Object.entries(pages).find(([start]) => String(url) === start || (start.endsWith("?") && String(url).startsWith(start) && !String(url).includes("$skip")));
     return new Response(JSON.stringify(page ? page[1] : { error: { message: "not found" } }), { status: page ? 200 : 404 });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  });
 
-  assert.deepEqual((await microsoft.mailLabels(KEY)).map((folder) => [folder.id, folder.name]), [
+  assert.deepEqual((await microsoft.mailLabels(KEY)).labels.map((folder) => [folder.id, folder.name]), [
     ["IN", "Inbox"],
     ["P", "Projects"],
     ["R", "Receipts"],
@@ -215,6 +221,21 @@ test("Outlook: folders past Graph's first page and folders inside folders are li
   await microsoft.organiseEmail(KEY, "m1", { action: "move", label: "Projects/2026" });
   await microsoft.organiseEmail(KEY, "m1", { action: "move", label: "2026" });
   assert.deepEqual(moved, ["R", "P26", "P26"]);
+});
+
+// A mailbox of more folders than a listing reads (microsoftApps.js FOLDER_LIMIT, 1,000) lists the first of them and says
+// there are more beside them, as the Drive tools' lists do: never a made-up folder in the list.
+test("Outlook: a mailbox of more than 1,000 folders lists the first 1,000 and says there are more, with no folder made up", async (context) => {
+  const GRAPH = "https://graph.microsoft.com/v1.0/me";
+  const folders = Array.from({ length: 1001 }, (_, index) => ({ id: `F${index}`, displayName: `Folder ${index}`, unreadItemCount: 0, totalItemCount: 1, childFolderCount: 0 }));
+  installFetch(context, async (url) => (String(url).startsWith(`${GRAPH}/mailFolders?`)
+    ? new Response(JSON.stringify({ value: folders }), { status: 200 })
+    : new Response(JSON.stringify({ address: "pat@example.net", value: [] }), { status: 200 })));
+  const listed = folders.slice(0, 1000).map((folder) => ({ id: folder.id, name: folder.displayName, unread: 0, total: 1 }));
+  const MORE = "This mailbox has more folders than these 1000: say so, and name the one you want by its name or path.";
+  assert.deepEqual(await microsoft.mailLabels(KEY), { labels: listed, more: MORE });
+  const answer = await patsMailTurn().mailAccount.execute({ action: "labels", account: "pat@example.net" });
+  assert.deepEqual(answer, { mailboxes: [{ account: "Outlook: pat@example.net", labels: listed, more: MORE }] });
 });
 
 test("each mail action is its own switch: one switched off everywhere leaves the tool, all off removes it", () => {
@@ -292,3 +313,99 @@ test("a draft's record files are read through the data gate with the chat's read
   );
   assert.deepEqual(seen, [readers]);
 });
+
+/** Pat's turn (person 7) whose home has Pat's Gmail and Pat's Outlook: the turn's tools. */
+function patsMailTurn() {
+  const accounts = [
+    { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
+    { id: "2", pluginId: "outlook", name: "", label: "pat@example.net", status: "connected", userId: "7" }
+  ];
+  const integrations = {
+    reachableAccounts: async (_call, filters = {}) => accounts.filter((entry) => !filters.pluginIds || filters.pluginIds.includes(entry.pluginId)),
+    connections: { accessToken: async (id) => accessOf(`key-${id}`) }
+  };
+  const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
+  return buildTools(turnDoubles({ computer: {}, seat, integrations, call: { context: { actor: { id: "7" } } } })).tools;
+}
+
+/**
+ * Graph's search of a mailbox as a stand-in: `pages` pages of 25 messages, newest first, each a page Graph names next
+ * (`@odata.nextLink`) until the last; `unread(n)` whether the nth message, from 0, is unread. Each page asked is kept.
+ */
+function graphSearch(context, { pages, unread }) {
+  const asked = [];
+  const answer = async (url) => {
+    const address = new URL(String(url));
+    const page = Number(address.searchParams.get("$skiptoken") || 0);
+    asked.push(page);
+    const value = Array.from({ length: 25 }, (_, index) => {
+      const n = page * 25 + index;
+      return { id: `m${n}`, subject: `Invoice ${n}`, from: { emailAddress: { address: "ar@example.com" } }, receivedDateTime: new Date(Date.UTC(2026, 10, 30) - n * 60000).toISOString(), bodyPreview: "", isRead: !unread(n) };
+    });
+    const next = page + 1 < pages ? { "@odata.nextLink": `https://graph.microsoft.com/v1.0/me/messages?$search=%22invoice%22&$top=25&$skiptoken=${page + 1}` } : {};
+    return new Response(JSON.stringify({ value, ...next }), { status: 200 });
+  };
+  // A second mailbox in the same test answers through the one stand-in, which node:test takes away at its end.
+  installFetch(context, answer);
+  return asked;
+}
+
+test("search_email in Outlook reads on past a page whose matches is:unread left out, until it has its newest 10", async (context) => {
+  // None unread on the first page; 3 on the second, 8 on the third.
+  const asked = graphSearch(context, { pages: 3, unread: (n) => (n >= 30 && n < 33) || (n >= 50 && n < 58) });
+  const { mailboxes } = await patsMailTurn().searchEmail.execute({ query: "invoice is:unread", account: "pat@example.net" });
+  assert.deepEqual(mailboxes[0].emails.map((email) => email.id), ["m30", "m31", "m32", "m50", "m51", "m52", "m53", "m54", "m55", "m56"]);
+  assert.equal(mailboxes[0].more, "These are its newest 10 matches and there may be more: narrow the search (newer_than:, before:, from:) to reach older ones.");
+  assert.deepEqual(asked, [0, 1, 2]);
+});
+
+test("search_email in Outlook stops after its last page of matches and calls a short list whole, or says it stopped with more unread", async (context) => {
+  const whole = graphSearch(context, { pages: 2, unread: (n) => n === 40 });
+  const found = await patsMailTurn().searchEmail.execute({ query: "invoice is:unread", account: "pat@example.net" });
+  assert.deepEqual([found.mailboxes[0].emails.map((email) => email.id), found.mailboxes[0].more], [["m40"], undefined]);
+  assert.deepEqual(whole, [0, 1]);
+
+  // Matches without end, none unread: it reads 4 pages (100 matches), then says there may be more.
+  const endless = graphSearch(context, { pages: 1000, unread: () => false });
+  const stopped = await patsMailTurn().searchEmail.execute({ query: "invoice is:unread", account: "pat@example.net" });
+  assert.deepEqual(stopped.mailboxes[0].emails, []);
+  assert.equal(stopped.mailboxes[0].more, "Mercbot read this mailbox's newest 100 matches for the words and stopped there, so there may be more: narrow the search (newer_than:, before:, from:) to reach older ones.");
+  assert.deepEqual(endless, [0, 1, 2, 3]);
+});
+
+/** Gmail's and Outlook's drafts as stand-ins: each mailbox holds `count` drafts, newest first, listed as each pages them. */
+function draftsOf(context, count) {
+  installFetch(context, withGmailBatches(async (url) => {
+    const address = new URL(String(url));
+    if (address.pathname.endsWith("/gmail/v1/users/me/drafts")) {
+      const most = Number(address.searchParams.get("maxResults"));
+      return Response.json({ drafts: Array.from({ length: Math.min(count, most) }, (_, n) => ({ id: `d${n}` })), ...(count > most ? { nextPageToken: "t" } : {}) });
+    }
+    if (address.pathname.includes("/gmail/v1/users/me/drafts/")) {
+      const id = address.pathname.split("/").at(-1);
+      return Response.json({ id, message: { snippet: "", payload: { headers: [{ name: "Subject", value: `Draft ${id}` }] } } });
+    }
+    const top = Number(address.searchParams.get("$top"));
+    return Response.json({ value: Array.from({ length: Math.min(count, top) }, (_, n) => ({ id: `o${n}`, subject: `Draft o${n}` })) });
+  }));
+}
+
+test("mail_drafts' list says when a mailbox has more drafts than the newest 20 it shows, in Gmail and Outlook", async (context) => {
+  draftsOf(context, 25);
+  const tools = patsMailTurn();
+  for (const [account, first] of [["pat@example.org", "d"], ["pat@example.net", "o"]]) {
+    const listed = await tools.mailDrafts.execute({ action: "list", account });
+    assert.deepEqual(listed.drafts.map((draft) => draft.id), Array.from({ length: 20 }, (_, n) => `${first}${n}`), account);
+    assert.equal(listed.more, "This mailbox has more drafts than these 20: say so, and that the others are in its own Drafts folder.", account);
+  }
+});
+
+test("mail_drafts' list of a mailbox with exactly 20 drafts calls them all", async (context) => {
+  draftsOf(context, 20);
+  const tools = patsMailTurn();
+  for (const account of ["pat@example.org", "pat@example.net"]) {
+    const listed = await tools.mailDrafts.execute({ action: "list", account });
+    assert.deepEqual([listed.drafts.length, listed.more], [20, undefined], account);
+  }
+});
+

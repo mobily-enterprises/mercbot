@@ -5,6 +5,7 @@ import { claimedWork, memberOptions } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { createChatRoutines } from "../../packages/bots/src/server/chatRoutines.js";
 import { createRecurringTasks, jobName, jobSchedule, watchSchedule } from "../../packages/bots/src/server/recurringTasks.js";
@@ -12,8 +13,6 @@ import { createRecurringTasks, jobName, jobSchedule, watchSchedule } from "../..
 // A home's recurring tasks (D-132): every routine and watch in the chats the person can open and every app's job, with
 // what each cost in the last 30 days as far as they may see (owners and admins every task's, a member only those that
 // run as them), a count of the tasks in chats they can't open for owners and admins, and each run counted once.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -94,7 +93,8 @@ test("each person sees the routines of the chats they can open, and the costs th
     [weatherRow.kind, weatherRow.state, weatherRow.where.chatTitle, weatherRow.bot.name, weatherRow.schedule, weatherRow.madeByYou],
     ["routine", "running", "Team", "Scout", "Every day at 7:00 (UTC)", true]
   );
-  assert.ok(weatherRow.nextRunAt);
+  const { next_run_at: weatherNext } = await knex("bot_routines").where({ id: weather }).first("next_run_at");
+  assert.equal(new Date(weatherRow.nextRunAt).getTime(), weatherNext.getTime(), "its next run, as the routine has it");
   assert.deepEqual(weatherRow.can, { pause: true, resume: false, edit: true, delete: true });
   // A routine in an archived chat can't be edited or resumed, as in its chat's details.
   await knex("conversations").where({ id: oliveOnly.id }).update({ archived_at: new Date() });
@@ -212,11 +212,7 @@ test("schedules in words", () => {
 test("a routine's run is counted once, by the server that started it, with the AI it used", async (context) => {
   // Its reply makes one AI call, as a bot's does: a run counts once its first call goes out (D-132). The call goes to a
   // stand-in here, never to a provider.
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ usage: { prompt_tokens: 10, completion_tokens: 2 } });
-  context.after(() => {
-    globalThis.fetch = realFetch;
-  });
+  routeFetch(context, { "POST https://stand-in.invalid/v1/chat/completions": () => Response.json({ usage: { prompt_tokens: 10, completion_tokens: 2 } }) });
   const reply = async () => {
     await createMeteredFetch({}, "deepinfra")("https://stand-in.invalid/v1/chat/completions", { method: "POST", body: "{}" });
     return { text: "Done.", transcript: [] };
@@ -248,7 +244,7 @@ test("the list costs the same queries for 5 routines or 200, but a page of costs
   const count = () => queriesDuring(knex, () => owner.list());
   for (let index = 0; index < 5; index += 1) await spent(knex, homeId, "routine", await routine(shared, olive, `Few ${index}`), olive, 1e6);
   const few = await count();
-  assert.ok(few > 0, "it counts the list's queries");
+  assert.equal(few, 7, "the list's queries");
   // 195 more in one insert each, as a realistic home's: 45 of them waiting with no bot in a public room whose bots all
   // left (D-197), which the list shows by their chat.
   const [shed] = await knex("conversations").insert({ workspace_id: homeId, kind: "public", title: "Shed", made_by: olive }).returning("id");
@@ -267,6 +263,6 @@ test("the list costs the same queries for 5 routines or 200, but a page of costs
   assert.equal(tasks.length, 200);
   assert.equal(tasks.filter((task) => task.name.startsWith("Many ") && Number(task.name.slice(5)) < 45 && task.where.chatTitle === "Shed").length, 45, "the waiting ones, by their chat");
   const reads = await statementsDuring(knex, () => owner.list(), /from "bot_routines"/u);
-  assert.ok(reads.length, "it reads the routines");
+  assert.equal(reads.length, 2, "it reads the routines in two statements");
   for (const { sql } of reads) assert.doesNotMatch(sql, /run_steps|"\*"|bot_routines"\.\*/u, "only the columns the list shows");
 });

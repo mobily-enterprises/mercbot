@@ -64,6 +64,13 @@
   color: rgb(var(--v-theme-on-surface-variant));
 }
 
+/* The Apps section's read that failed: the server's words and Try again, in the section's own width. */
+.mb-apps-problem {
+  margin: 4px 8px 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .mb-rows {
   display: flex;
   flex-direction: column;

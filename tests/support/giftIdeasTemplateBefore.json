@@ -218,7 +218,6 @@
         ]
       },
       "gift": {
-        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -304,7 +303,6 @@
         "title": "=data.item.idea"
       },
       "new_gift": {
-        "parent": "board",
         "content": [
           {
             "type": "form",

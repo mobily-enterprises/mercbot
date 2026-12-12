@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buttonsOf } from "../../packages/apps/src/shared/presses.js";
+import { appsHome } from "../support/appsHome.mjs";
+
+// The Publishing desk (D-198) installed and published, as a person uses it: what its jobs say when a change leaves a
+// queued post too long for its channel (the post rule refusing the save, as it refuses a person's), and the To approve
+// tick's Undo.
+
+/**
+ * A home whose owner installed the desk and published it: its gate ctx (as Pat), the app, its fields' ids by
+ * "table.field", and its jobs run by name on one changed record.
+ */
+async function deskHome(context, slug) {
+  const home = await appsHome(context, { slug });
+  await home.knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: home.userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+  const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
+  const { app, errors } = await home.apps.installTemplate(ctx, "content_calendar");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const appId = (await home.apps.apps.find(app.slug, home.options)).id;
+  const ids = Object.fromEntries((await home.apps.registry.loadTables(home.options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  const job = (key, id, changed) => home.apps.scripts.runNamed("job", appId, key, { changes: [{ action: "update", changed, record: { id: String(id) } }] }, { kind: "watch" }, null, home.options);
+  return { home, ctx, app, ids, job };
+}
+
+const NOTE = "1 queued post no longer fits its channel and keeps its old details until edited.";
+
+test("posts_follow_kind says how many queued posts a kind's new limit leaves too long, which keep their old details", async (context) => {
+  const { home, ctx, job } = await deskHome(context, "publishing-follow-kind-refused");
+  const { gate } = home.apps;
+  const lantern = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const short = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: lantern.id, kind: short.id });
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Queued", text: "Twenty characters!!!", status: "Queued" });
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "A draft", text: "Twenty characters!!!", status: "Draft" });
+  await gate.update(ctx, "publishing_kinds", short.id, { max_characters: 10 });
+  assert.deepEqual(await job("posts_follow_kind", short.id, ["max_characters"]), { posts: 1, refused: 1, note: NOTE });
+});
+
+test("posts_follow_channel says how many queued posts a channel's new kind leaves too long, which keep their old details", async (context) => {
+  const { home, ctx, job } = await deskHome(context, "publishing-follow-channel-refused");
+  const { gate } = home.apps;
+  const lantern = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const long = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const tiny = await gate.create(ctx, "publishing_kinds", { name: "Tiny post", family: "Social", max_characters: 10 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: lantern.id, kind: long.id });
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Queued", text: "Twenty characters!!!", status: "Queued" });
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "A draft", text: "Twenty characters!!!", status: "Draft" });
+  await gate.update(ctx, "publishing_channels", channel.id, { kind: tiny.id });
+  assert.deepEqual(await job("posts_follow_channel", channel.id, ["kind"]), { posts: 1, refused: 1, note: NOTE });
+});
+
+// The tick queues a draft and the snackbar's Undo (on the post by its id, as it has left To approve) makes it a draft
+// again, back under To approve.
+test("the To approve tick's Undo makes the post a draft again, back under To approve", async (context) => {
+  const { home, ctx, app, ids } = await deskHome(context, "publishing-tick-undo");
+  const { gate, runtime } = home.apps;
+  const lantern = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: lantern.id, kind: kind.id });
+  const post = await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Studio open day", text: "Come and see us.", status: "Draft" });
+  const queue = (await home.apps.apps.get(app.slug, { version: "live", botNames: false, running: true }, home.options)).definition.screens.queue;
+  // The screen's one tick and its Undo, by their labels, as its app test presses it; they're To approve's (its empty words).
+  const [tick, untick] = ["(tick)", "(untick)"].map((label) => buttonsOf(queue).filter((button) => button.label === label).map((button) => button.press));
+  assert.deepEqual([tick.length, untick.length], [1, 1]);
+  const list = tick[0].replace(/\/leading\/checkbox\/do$/u, "").split("/").reduce((node, key) => node[/^\d+$/u.test(key) ? Number(key) : key], queue);
+  assert.equal(list.empty, "Nothing to approve: the bot's drafts wait here for your tick.");
+  const query = /^=data\.(\w+)$/u.exec(list.rows)[1];
+  const press = (path) => runtime.action(ctx, { slug: app.slug, version: "live", screen: "queue", path, row: String(post.id) });
+  const waiting = async () => (await runtime.query(ctx, { slug: app.slug, screen: "queue", query })).records.map((row) => row.title);
+  const status = async () => (await gate.get(ctx, "publishing_posts", post.id))[ids["publishing_posts.status"]];
+
+  await press(tick[0]);
+  assert.deepEqual([await status(), await waiting()], ["Queued", []]);
+  await press(untick[0]);
+  assert.deepEqual([await status(), await waiting()], ["Draft", ["Studio open day"]]);
+});

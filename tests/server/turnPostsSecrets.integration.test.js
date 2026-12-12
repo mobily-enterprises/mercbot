@@ -7,8 +7,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // (botReplies.js), where the values the turn opened, once, are blanked out of their words: the reply, a question card
 // and its answers, a draft's subject and text. When the Vault can't be read, the reply is held back with a sorry, and
 // the turn's cards and lines with words aren't posted. Against the disposable test database, with a scripted reply.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const VALUE = "Zebra-Quartz-77";
 

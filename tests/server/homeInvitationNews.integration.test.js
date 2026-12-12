@@ -10,6 +10,7 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { within } from "../support/within.mjs";
 
 // News of an invitation (D-36), in a copy that serves many people with invitations on: when one is made, withdrawn or
 // decided, the account its address belongs to (found as JSKIT finds an invitation's recipient, by its email) gets an
@@ -17,7 +18,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // home switcher's dot comes and goes without the menu being opened. Nobody else hears of it: not another account, not
 // the home's owner. The copy is started as homeInvitationsInApp.integration.test.js starts it, from a folder of the
 // test's own holding Mercbot with that copy's config/extensions.js; this file runs on its own copy of TEST_DB_NAME.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const appRoot = path.resolve(import.meta.dirname, "../..");
 const runtimeEnv = Object.freeze(testServerEnv({
@@ -32,7 +32,6 @@ const runtimeEnv = Object.freeze(testServerEnv({
   SERVER_SURFACE: "all"
 }));
 const PASSWORD = "Home-invitation-news-test-password-2026!";
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const cleanup = cleanupStack({ after });
 let knex;
@@ -44,6 +43,30 @@ let other;
 const heard = new Map();
 /** Every notice on the bot events, whoever it was for: its key (the account it tells) and the notice. */
 const everyone = [];
+/** What the test waits for: each `ready()` is looked at again as each notice arrives, and its `resolve` called once it holds. */
+const waiting = new Set();
+
+/** Each wait whose condition a notice just met ends. */
+function heardOne() {
+  for (const wait of waiting) {
+    if (!wait.ready()) continue;
+    waiting.delete(wait);
+    wait.resolve();
+  }
+}
+
+/** Resolves once `ready()` holds, looked at as each notice arrives; fails as `what` never happening past a bound that only catches a hang. */
+async function whenHeard(ready, what) {
+  if (ready()) return;
+  const wait = { ready };
+  const arrived = new Promise((resolve) => (wait.resolve = resolve));
+  waiting.add(wait);
+  const late = Symbol("late");
+  if ((await within(arrived, 5000, late)) === late) {
+    waiting.delete(wait);
+    throw new Error(`never: ${what}`);
+  }
+}
 
 /** Mercbot as a copy with `extensions` as its config/extensions.js: a folder of the test's own to start a server in. */
 async function copyWith(extensions) {
@@ -89,7 +112,10 @@ async function signUp(name) {
   assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
   const id = String((await knex("users").where({ email }).first("id")).id);
   heard.set(id, []);
-  notices.subscribe("bots", id, (event) => heard.get(id).push(event));
+  notices.subscribe("bots", id, (event) => {
+    heard.get(id).push(event);
+    heardOne();
+  });
   return { request, email, id };
 }
 
@@ -107,7 +133,7 @@ async function invitationTo(email) {
 /** The `invitations` notices `person`'s pages heard, once at least `count` came (waited for, as they come by NOTIFY). */
 async function invitationNews(person, count) {
   const news = () => heard.get(person.id).filter((event) => event.type === "invitations");
-  for (let tries = 0; tries < 100 && news().length < count; tries += 1) await pause(50);
+  await whenHeard(() => news().length >= count, `${count} invitations notices`);
   return news();
 }
 
@@ -118,8 +144,7 @@ async function invitationNews(person, count) {
 async function invitationNewsSoFar(person) {
   const mark = { type: "mark", n: randomUUID() };
   await notices.publish("bots", person.id, mark);
-  for (let tries = 0; tries < 100 && !heard.get(person.id).some((event) => event.n === mark.n); tries += 1) await pause(50);
-  assert.ok(heard.get(person.id).some((event) => event.n === mark.n), "the mark came");
+  await whenHeard(() => heard.get(person.id).some((event) => event.n === mark.n), "the mark coming");
   return heard.get(person.id).filter((event) => event.type === "invitations");
 }
 
@@ -140,13 +165,16 @@ before(async () => {
   // The listener connects in the background: a probe notice, sent until it's heard, says it is listening.
   notices = createNotices({ knex });
   cleanup.after(() => notices.close());
-  let listening = false;
-  notices.subscribe("bots", "probe", () => { listening = true; });
-  for (let tries = 0; tries < 100 && !listening; tries += 1) {
+  // A probe sent before it listens is lost, so it's sent again each time it goes unheard for a moment.
+  let listening;
+  const probe = new Promise((resolve) => (listening = resolve));
+  notices.subscribe("bots", "probe", () => listening(true));
+  let heardProbe = false;
+  for (let tries = 0; tries < 25 && !heardProbe; tries += 1) {
     await notices.publish("bots", "probe", { type: "probe" });
-    await pause(50);
+    heardProbe = await within(probe, 200, false);
   }
-  assert.ok(listening, "the test's listener hears notices");
+  assert.ok(heardProbe, "the test's listener hears notices");
   notices.subscribeAll("bots", (event, key) => everyone.push({ key, event }));
   owner = await signUp("owner");
   other = await signUp("other");

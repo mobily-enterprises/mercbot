@@ -57,15 +57,16 @@ export function createBotLibrary({ records, apps, files }) {
 
   /**
    * A bot's Library, its card's on Team: what it made in every chat the person can open, and nothing from the others.
-   * The newest made things, then the pinned ones older than those, so a pin never drops out of Pinned. Two reads.
+   * The newest made things, then the pinned ones older than those, so a pin never drops out of Pinned. Two reads. `older`
+   * says it left older things out, so the card never shows the newest as all the bot made.
    */
   async function library(botId, options) {
     const bot = await bots.get(botId, options);
-    const newest = await messages.madeIn(null, MADE_READ, options, { botId: bot.id });
-    if (newest.length < MADE_READ) return { items: madeItems(newest) };
+    const { rows: newest, more } = await messages.madePage(null, MADE_READ, options, { botId: bot.id });
+    if (!more) return { items: madeItems(newest), older: false };
     const olderPinned = await messages.pinnedBefore(null, String(newest.at(-1).id), options, { botId: bot.id });
     const read = new Set(newest.map((message) => String(message.id)));
-    return { items: madeItems([...newest, ...olderPinned]).filter((item) => item.pinned || read.has(item.messageId)) };
+    return { items: madeItems([...newest, ...olderPinned]).filter((item) => item.pinned || read.has(item.messageId)), older: true };
   }
 
   /** A made message of the bot's in a chat the person can open, of one of `kinds`, or null. */

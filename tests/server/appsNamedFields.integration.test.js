@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { rowsDuring } from "../support/queryCount.mjs";
@@ -12,8 +12,6 @@ import { createGroupedQuery } from "../../packages/apps/src/server/scriptTools.j
 // The apps' reads that need a few of a row's fields name them where JSKIT reads them, in the query (its first argument),
 // so the database answers those alone: never an app's theme, a script's code, AI work's prompt or what else the home's
 // settings hold. Each read here finds a marker in a column it doesn't need, and the rows the database answered hold none.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const UNNEEDED = "only-a-read-that-needs-it-reads-this";
 const UNNEEDED_AT = "2001-02-03T04:05:06.789Z";
@@ -49,7 +47,7 @@ test("views searched by name are read for their slug and name alone", async (con
 });
 
 test("an app brought back reads only the names of the home's apps to find it a free one", async (context) => {
-  const chats = (knex) => ({ ...botsOf(knex), chats: { ...membersOn(knex), bringBackAppChats: async () => {} } });
+  const chats = (knex) => ({ ...botDirectoryOf(knex), chats: { ...membersOn(knex), bringBackAppChats: async () => {} } });
   const { knex, home, actor } = await homeWith(context, [
     { slug: "notes", name: "Notes", theme: null, retired_at: new Date() },
     { slug: "notes-2", name: "Notes" }

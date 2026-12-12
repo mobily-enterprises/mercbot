@@ -6,15 +6,18 @@ import { bareMount } from "./bareMount.js";
 // screen is left, and after a minute; an answer for an item the person has moved on from is never shown, and a refusal
 // is said under that item in the server's words. The reveal route is a stand-in each test answers; the clock is the
 // test's.
+const asked = vi.hoisted(() => []);
+/** The reveal route: each call waits for the test's answer. */
+vi.mock("../../src/components/mercbot/accountApi.js", async (original) => {
+  const real = await original();
+  return { ...real, accountApi: { ...real.accountApi, revealVaultItem: (itemId) => new Promise((resolve, reject) => asked.push({ itemId, resolve, reject })) } };
+});
 const { SHOWN_FOR, useVaultReveal } = await import("../../src/components/mercbot/vaultReveal.js");
 
-const asked = [];
-/** The reveal route: each call waits for the test's answer. */
-const reveal = (itemId) => new Promise((resolve, reject) => asked.push({ itemId, resolve, reject }));
 const answer = (index, values) => asked[index].resolve({ values });
 
 /** A screen that shows Vault items, mounted with its whole life. */
-const screen = () => bareMount({ setup: () => useVaultReveal({ reveal }), render: () => null });
+const screen = () => bareMount({ setup: () => useVaultReveal(), render: () => null });
 
 const BANK = { id: "1", kind: "login" };
 const WIFI = { id: "2", kind: "secret" };
@@ -27,7 +30,6 @@ beforeEach(() => {
 afterEach(() => {
   asked.length = 0;
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 /**

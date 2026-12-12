@@ -8,7 +8,6 @@ const { default: MercbotIntro } = await import("../../src/components/mercbot/Mer
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 describe("the intro's demo", () => {

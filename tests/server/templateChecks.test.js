@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import path from "node:path";
 import test from "node:test";
 import { AI_KINDS, WORK } from "../../packages/account/src/server/providers/index.js";
@@ -26,6 +27,7 @@ import {
 import { loadCatalogue } from "../../packages/integrations/src/server/catalogue.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // The static checks of every bot template (D-43, D-79, D-203): what can be read from a template's file without a model.
 // Its schema, the skills and tools it relies on, no personal details, routines offered after a first good result and made
@@ -51,7 +53,7 @@ const templatesOfApps = appTemplates.TEMPLATES;
 const FIRST = Object.freeze({ ...written[0].template, creator: "the Mercbot team" });
 
 test("every template file is a valid template, listed once, with no tested date of its own", () => {
-  assert.ok(files.length >= 40, "about 40–60 templates (D-43)");
+  assert.equal(files.length, 52, "about 40–60 templates (D-43)");
   assert.equal(GALLERY.length, written.filter(({ template }) => !template.replacedBy).length, "every file reaches the gallery, but one another took over (D-212)");
   for (const { file, template } of written) {
     assert.doesNotThrow(() => checkTemplate({ ...template, creator: "the Mercbot team" }, file), file);
@@ -387,6 +389,33 @@ test("a bot that comes with an app keeps its records in the app's tables, as the
   }
 });
 
+// An app's tick that moves a record's dates on (Paid, Done) keeps the dates it replaces in fields of their own, which its
+// Undo puts back. A bot that moves the same dates on keeps them too, as its words say, or the app's Undo after the bot's
+// change would put back stale dates, or none where one is required (Billfold's bills, 11 Dec review).
+const putBack = (app) => new Set([...JSON.stringify(app.definition).matchAll(/"undo":\[[^\]]*\]/gu)]
+  .flatMap(([undo]) => [...undo.matchAll(/"=row\.([a-z_]+_before)"/gu)].map((match) => match[1])));
+
+test("a bot that moves the dates its app's tick moves on keeps the dates the tick's Undo puts back", () => {
+  const kept = [];
+  for (const { file, template } of written) {
+    const app = templatesOfApps.find((entry) => entry.key === template.appTemplate);
+    if (!app) continue;
+    const undone = putBack(app);
+    for (const own of (template.tables || []).filter((table) => typeof table === "object")) {
+      const theirs = app.tables.find((table) => table.key === own.key);
+      for (const before of (theirs?.fields || []).filter((field) => undone.has(field.key))) {
+        kept.push(`${template.slug}: ${own.key}.${before.key}`);
+        assert.ok(own.fields.some((field) => field.key === before.key), `${file}: ${own.key} keeps ${before.key}, which its app's Undo puts back`);
+        assert.match(wordsOf(template), new RegExp(`\\b${before.label}\\b`, "u"), `${file}: says to keep the date it replaces in ${before.label}`);
+      }
+    }
+  }
+  assert.deepEqual(kept.sort(), [
+    "home-maintenance-log: home_jobs.done_before", "home-maintenance-log: home_jobs.due_before",
+    "household-bills-tracker: bills.due_before", "household-bills-tracker: bills.paid_before"
+  ]);
+});
+
 test("the results file is well formed and names only Mercbot's templates", () => {
   const results = readResults();
   const slugs = new Set(written.map(({ template }) => template.slug));
@@ -512,10 +541,28 @@ test("the templates' checks list every team template's newest check; the gallery
   assert.ok(templates.templateGallery().templates.every((entry) => !("check" in entry) && !("reasons" in entry)));
 });
 
-test("the real check refuses without the AI keys, and writes nothing", () => {
+/** A port on this machine that nothing listens on: one the system gave, closed again. */
+async function closedPort() {
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+// The real check runs as a script here, its every request out sent through a proxy that isn't there (Node's fetch
+// honours HTTPS_PROXY with NODE_USE_ENV_PROXY): were a refusal ever to stop refusing, the check would fail on a refused
+// connection on this machine, and nothing would reach the AI providers.
+const nowhere = `http://127.0.0.1:${await closedPort()}`;
+const OFFLINE = Object.freeze({ NODE_USE_ENV_PROXY: "1", HTTPS_PROXY: nowhere, HTTP_PROXY: nowhere, https_proxy: nowhere, http_proxy: nowhere, NO_PROXY: "", no_proxy: "" });
+// The script, run from a folder of the test's own with no .env (it loads the .env of the folder it runs in), with
+// testServerEnv() and the settings a test gives: nothing of this process's environment or of a developer's .env.
+const CHECK_SCRIPT = new URL("../../scripts/check-templates.mjs", import.meta.url).pathname;
+
+test("the real check refuses without the AI keys, and writes nothing", async (context) => {
   const before = readFileSync(RESULTS_FILE, "utf8");
   const blank = Object.fromEntries(["AI_PREMIUM_PROVIDER", "AI_PREMIUM_API_KEY", "AI_ECONOMY_PROVIDER", "AI_ECONOMY_API_KEY"].map((name) => [name, ""]));
-  const ran = spawnSync(process.execPath, ["scripts/check-templates.mjs"], { env: { ...process.env, ...blank }, encoding: "utf8" });
+  const cwd = await tempFolder(context, "check-templates-");
+  const ran = spawnSync(process.execPath, [CHECK_SCRIPT], { cwd, env: testServerEnv({ ...blank, ...OFFLINE }), encoding: "utf8" });
   assert.equal(ran.status, 2, ran.stderr);
   assert.match(ran.stderr, /needs the real AI, and AI_PREMIUM_PROVIDER and AI_PREMIUM_API_KEY and AI_ECONOMY_PROVIDER and AI_ECONOMY_API_KEY aren't set/u);
   assert.match(ran.stderr, /Nothing was checked and no result was written/u);
@@ -537,11 +584,12 @@ test("a template sends the person to Connect apps to connect an app, and to BotA
   }
 });
 
-test("the real check refuses staging and production before it asks the AI anything, and writes nothing", () => {
+test("the real check refuses staging and production before it asks the AI anything, and writes nothing", async (context) => {
   const before = readFileSync(RESULTS_FILE, "utf8");
   const keys = { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "unused", AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "unused" };
+  const cwd = await tempFolder(context, "check-templates-");
   // NODE_ENV only picks optimised builds; APP_ENV says where the check would run (D-87).
-  const check = (APP_ENV) => spawnSync(process.execPath, ["scripts/check-templates.mjs"], { env: { ...process.env, ...keys, MERCBOT_TEST_AI_URL: "", NODE_ENV: "production", TEST_DB_NAME: "", APP_ENV }, encoding: "utf8" });
+  const check = (APP_ENV) => spawnSync(process.execPath, [CHECK_SCRIPT], { cwd, env: testServerEnv({ ...keys, ...OFFLINE, NODE_ENV: "production", TEST_DB_NAME: "", APP_ENV }), encoding: "utf8" });
   for (const where of ["staging", "production"]) {
     const ran = check(where);
     assert.equal(ran.status, 2, ran.stderr);

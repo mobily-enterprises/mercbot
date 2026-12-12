@@ -185,10 +185,13 @@ export function createBotChat({ records, model, integrations, goals, replies, se
         const told = named.filter((id) => !blockedMe.has(`${id}:${me}`));
         if (told.length) await records.chats.markMentioned(chat.id, told, txOptions);
       }
-      // Typing while one's own choice card is open makes the card inactive; another person's card stays theirs (R4).
-      const openChoice = await history.latestOfKind(chat.id, "choice", txOptions);
-      const mine = openChoice && mayAnswerCard(openChoice, chat, me);
-      const inactive = mine && !openChoice.body.chosen && !openChoice.body.inactive
+      // Typing closes one's own newest open choice card, wherever it is in the chat, marked inactive; another person's
+      // card stays theirs (R4, amended 2026-12-12). In one's one-to-one chat with a bot, a card naming no one is one's own.
+      const mine = chat.direct_bot_id != null && String(chat.direct_user_id) === me
+        ? { openOrUnaddressedCardFor: me }
+        : { openCardFor: me };
+      const openChoice = await records.turns.latestMessage(chat.id, mine, txOptions);
+      const inactive = openChoice && mayAnswerCard(openChoice, chat, me)
         ? [await history.setBody(openChoice.id, { ...openChoice.body, inactive: true }, txOptions)]
         : [];
       // The welcome chat's steps move on as the person writes (B's onboarding); one just greeted has ended.

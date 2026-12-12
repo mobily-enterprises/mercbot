@@ -1,3 +1,5 @@
+import { isFenced } from "./visitorAccess.js";
+
 /**
  * A record's related records (D-130): the records of the home's tables that link to it, grouped by table and link
  * field, the first page of each with its count. A contact shows their to-dos, events, deals and pipeline details. Each
@@ -20,9 +22,17 @@ export function createRelatedRecords({ tableAs, canRead, read }) {
     // Only the tables they may read (D-138): a private table's records linking here stay out of sight.
     const linking = tables.filter((entry) => !entry.obsolete && entry.fields.some((field) => !field.obsolete && field.type === "link" && field.options?.target === table.id));
     const readable = (await Promise.all(linking.map(async (other) => ((await canRead(ctx, other)) ? other : null)))).filter(Boolean);
+    // A visitor's (D-66): only the tables their app lets them list, by a link they may read; the rest stay out of sight
+    // as a private table's do, never refusing the whole answer.
+    const listed = ({ other, field }) => {
+      if (!isFenced(ctx)) return true;
+      const entry = ctx.access?.tables?.get(other.id);
+      return Boolean(entry?.can.has("list") && entry.read.has(field.id));
+    };
     const links = readable.flatMap((other) => other.fields
       .filter((field) => !field.obsolete && field.type === "link" && field.options?.target === table.id)
-      .map((field) => ({ other, field })));
+      .map((field) => ({ other, field })))
+      .filter(listed);
     // Each group's read, all started together: none waits for another.
     const found = await Promise.all(links.map(({ other, field }) => {
       const where = { plan: { kind: "compare", op: "=", field: { name: field.id }, value: "record" }, variables: { record: "string" }, values: { record: String(id) } };

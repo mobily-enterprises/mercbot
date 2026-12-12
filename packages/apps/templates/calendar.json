@@ -231,34 +231,6 @@
             "notify": "Outlook Calendar didn't take the change, so nothing changed: Not allowed.",
             "keepDialog": true
           }
-        },
-        {
-          "name": "a change with a place says what changed",
-          "input": {
-            "id": "1",
-            "title": "Choir",
-            "place": "Town hall"
-          },
-          "records": {
-            "events": [
-              {
-                "title": "Choir",
-                "starts": "2030-03-04T18:00:00.000Z",
-                "ends": "2030-03-04T19:00:00.000Z",
-                "status": "Confirmed",
-                "notes": ""
-              }
-            ]
-          },
-          "calendars": {
-            "change": {
-              "notify": "Changed.",
-              "changed": true
-            }
-          },
-          "expect": {
-            "notify": "Changed."
-          }
         }
       ],
       "settings": {

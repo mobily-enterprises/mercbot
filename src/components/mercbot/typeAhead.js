@@ -11,10 +11,9 @@ import { typedWithAltGr } from "./shortcuts.js";
  * @param {object} options
  * @param {import("vue").Ref<boolean>} options.open the dialog's opening
  * @param {(event: KeyboardEvent) => boolean} options.inside whether the key was pressed inside the dialog
- * @param {EventTarget} [options.target] where keys are heard: the window
  * @returns {{ text: string, enter: boolean }}
  */
-export function useTypeAhead({ open, inside, target = window }) {
+export function useTypeAhead({ open, inside }) {
   const typed = reactive({ text: "", enter: false });
   watch(open, (value) => {
     if (value) Object.assign(typed, { text: "", enter: false });
@@ -34,10 +33,10 @@ export function useTypeAhead({ open, inside, target = window }) {
     else typed.enter = true;
   }
 
-  onMounted(() => target.addEventListener("keydown", onKeydown, true));
+  onMounted(() => window.addEventListener("keydown", onKeydown, true));
   // Removed with { capture: true }, not a bare true: Node's EventTarget (26.5) leaves a listener that a bare true added
   // when a bare true removes it, so the tests' stand-in window kept hearing keys after the shell had gone. Browsers
   // take either.
-  onBeforeUnmount(() => target.removeEventListener("keydown", onKeydown, { capture: true }));
+  onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, { capture: true }));
   return typed;
 }

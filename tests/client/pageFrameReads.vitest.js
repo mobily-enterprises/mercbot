@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 
@@ -18,7 +18,6 @@ const PROPS = { botId: "7", chatId: "9", path: "/files/chat/Pages/plan.html" };
 
 // The tests have no DOM: the frame listens for its page's messages on a stand-in window.
 beforeEach(() => vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} }));
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a page's frame read again", () => {
   it("shows the address the read begun last answered, whatever order the answers come in", async () => {

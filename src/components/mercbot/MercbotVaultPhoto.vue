@@ -107,7 +107,8 @@ async function chooseFile(event) {
 
 <template>
   <div class="mb-photo">
-    <div v-if="camera" class="mb-photo__camera">
+    <!-- The camera's view with its Cancel and Take photo, a group a screen reader names "Camera". -->
+    <div v-if="camera" class="mb-photo__camera" role="group" aria-label="Camera">
       <video ref="video" class="mb-photo__video" autoplay playsinline muted aria-label="Camera view" />
       <div class="mb-photo__actions">
         <MercbotPill @click="stopCamera">Cancel</MercbotPill>

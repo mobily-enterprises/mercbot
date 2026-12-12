@@ -24,32 +24,41 @@ import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 // needs none of a store's folders.
 const places = fileStoreIn(os.tmpdir());
 const at = (homeId, chatId, botId) => places.placeFor({ homeId, chatId, chatKind: "public", botId });
-// Another server sees a change at its next pull, which comes once its last is PULL_FRESH_MS old (syncedTree.js). The
-// servers here share a clock the tests move on by that much, in place of waiting it out.
-let clockMs = Date.now();
-const clock = () => clockMs;
-const nextPull = () => {
-  clockMs += PULL_FRESH_MS;
-};
 
-// The database's files_keys, as databaseFilesKeys keeps it: the first record offered for a bucket is kept, and every
-// offer answers it (tests/server/filesKeys.integration.test.js keeps them in PostgreSQL). One for every server here.
-const keptKeys = new Map();
-const offered = [];
-const keys = Object.freeze({
-  async keep(bucket, record) {
-    offered.push(bucket);
-    if (!keptKeys.has(bucket)) keptKeys.set(bucket, record);
-    return keptKeys.get(bucket);
+/**
+ * What one test's servers share, the test's own: a clock, and the database's files_keys. Another server sees a change
+ * at its next pull, which comes once its last is PULL_FRESH_MS old (syncedTree.js): the test moves the clock on by that
+ * much (nextPull), in place of waiting it out. files_keys is kept as databaseFilesKeys keeps it: the first record
+ * offered for a bucket is kept, every offer answers it, and each offer's bucket is in `offered`
+ * (tests/server/filesKeys.integration.test.js keeps them in PostgreSQL).
+ */
+const shares = new WeakMap();
+function sharedBy(context) {
+  if (!shares.has(context)) {
+    const kept = new Map();
+    const offered = [];
+    const keys = Object.freeze({
+      async keep(bucket, record) {
+        offered.push(bucket);
+        if (!kept.has(bucket)) kept.set(bucket, record);
+        return kept.get(bucket);
+      }
+    });
+    shares.set(context, { clockMs: Date.now(), kept, offered, keys });
   }
-});
+  return shares.get(context);
+}
+const nextPull = (context) => {
+  sharedBy(context).clockMs += PULL_FRESH_MS;
+};
 
 /** One server on the bucket: its files folder, volume and store, stopped after the test. */
 async function server(context, s3, { env = {}, folder = null } = {}) {
   const dir = folder ?? await mkdtemp(path.join(os.tmpdir(), "mercbot-bucket-"));
   const logs = [];
   const serverEnv = { ...s3.env, MERCBOT_FILES_DIR: dir, ...env };
-  const volume = createFilesVolume({ env: serverEnv, folder: dir, keys, log: (line) => logs.push(line), now: clock });
+  const shared = sharedBy(context);
+  const volume = createFilesVolume({ env: serverEnv, folder: dir, keys: shared.keys, log: (line) => logs.push(line), now: () => shared.clockMs });
   const store = createFileStore({ root: dir, fallback: dir, volume, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   context.after(async () => {
     await volume.stop();
@@ -131,6 +140,31 @@ test("the bucket is reached path-style at its own endpoint, as Garage and MinIO 
   await assert.rejects(wrong.read("deep/a/b/c.txt"), (error) => error instanceof S3Error && error.status === 403 && error.code === "SignatureDoesNotMatch");
 });
 
+// S3's DeleteObjects answers 200 with an <Error> for each key it wouldn't remove (one the keys may not delete): the
+// removal fails, naming the key as Mercbot knows it (without the prefix) and why; the request's other keys are gone.
+test("a key the bucket won't remove fails a removal of many, naming the key and why", async (context) => {
+  const s3 = await startS3Bucket(context);
+  const bucket = createS3Bucket(s3Settings({ ...s3.env, MERCBOT_FILES_S3_PREFIX: "tenant" }));
+  context.after(() => bucket.close());
+  for (const name of ["a.txt", "b.txt", "c.txt"]) await bucket.write(name, Buffer.from(name));
+  s3.refuseRemoving(["tenant/b.txt"]);
+  await assert.rejects(bucket.removeMany(["a.txt", "b.txt", "c.txt"]), (error) =>
+    error instanceof S3Error && error.code === "AccessDenied" && error.message === "The files bucket didn't remove b.txt: AccessDenied Access Denied");
+  assert.deepEqual([...s3.objects.keys()], ["tenant/b.txt"]);
+});
+
+// A store without S3's batch delete answers DeleteObjects 501 NotImplemented, whatever it carries.
+test("a store without the batch delete has many files removed one request a key", async (context) => {
+  const s3 = await startS3Bucket(context, { oldDeletes: "none" });
+  const bucket = createS3Bucket(s3Settings(s3.env));
+  context.after(() => bucket.close());
+  for (const name of ["a.txt", "b.txt", "c.txt", "d.txt"]) await bucket.write(name, Buffer.from(name));
+  const before = s3.requests.length;
+  await bucket.removeMany(["a.txt", "b.txt", "c.txt"]);
+  assert.deepEqual(s3.requests.slice(before).map((one) => [one.method, one.status]), [["POST", 501], ["DELETE", 204], ["DELETE", 204], ["DELETE", 204]]);
+  assert.deepEqual([...s3.objects.keys()], ["d.txt"]);
+});
+
 // A listing's XML is read with one pattern for each tag it names, made once: never one per tag per object listed (a
 // sweep of the runs or a pull of a big folder reads thousands).
 test("reading a bucket listing makes no pattern for each object listed: none at 3 objects as at 300", async (context) => {
@@ -176,6 +210,7 @@ test("the bucket's settings come from the environment, naming each that's missin
 test("without every bucket setting files stay in the files folder, the bucket is never asked, and the start says what's missing", async (context) => {
   const s3 = await startS3Bucket(context);
   const dir = await tempFolder(context, "mercbot-bucket-");
+  const { keys } = sharedBy(context);
   for (const name of Object.keys(s3.env)) {
     const env = { ...s3.env, [name]: "" };
     if (name === "MERCBOT_FILES_S3_ENDPOINT") continue;
@@ -215,14 +250,14 @@ test("two servers on one bucket see each other's files once they're settled, and
   await two.store.makeFolder(two.store.homePlace(3), "/files/shared/Archive");
   await two.store.remove(at(3, 12, 7), "/files/chat/Drafts");
   await two.store.settle(3);
-  nextPull();
+  nextPull(context);
   assert.deepEqual((await one.store.list(at(3, 13, 8))).shared.map((file) => file.path), ["/files/shared/Team/report.txt"]);
   assert.deepEqual((await one.store.list(at(3, 12, 7))).chat, []);
   assert.deepEqual((await one.store.listFolder(one.store.homePlace(3), "/files/shared")).entries.map((entry) => entry.path), ["/files/shared/Archive", "/files/shared/Team"]);
   assert.deepEqual((await one.store.listFolder(at(3, 12, 7), "/files/chat")).entries, []);
   await one.store.remove(one.store.homePlace(3), "/files/shared/Team/report.txt");
   await one.store.settle(3);
-  nextPull();
+  nextPull(context);
   await assert.rejects(two.store.existingFile(at(3, 12, 7), "/files/shared/Team/report.txt"), /isn't there/);
   assert.ok(![...s3.objects.keys()].some((key) => key.endsWith("report.txt")));
 
@@ -234,7 +269,7 @@ test("two servers on one bucket see each other's files once they're settled, and
   await one.store.settle(3);
   await two.store.removeChatFolder(3, 12);
   assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("homes/3/chats/12/")));
-  nextPull();
+  nextPull(context);
   assert.deepEqual((await one.store.list(at(3, 12, 7))).chat, []);
   assert.deepEqual((await one.store.list(at(3, 13, 7))).chat.map((file) => file.path), ["/files/chat/minutes.txt"]);
 });
@@ -276,7 +311,7 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
     const readdirCalls = watched("readdir");
     try {
       // The servers' shared clock moves with the timers.
-      clockMs += ms;
+      sharedBy(context).clockMs += ms;
       context.mock.timers.tick(ms);
       let seen = "";
       // Turns spent waiting on open work aren't counted against the 5,000 (the file's own bound catches a hang).
@@ -304,7 +339,7 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
   };
   await tick(); // its first push sends whatever was there before it watched
   const idle = await tick();
-  console.log(`MEASURE idle tick looked at ${JSON.stringify(idle)}`);
+  context.diagnostic(`an idle tick looked at ${JSON.stringify(idle)}`);
   assert.deepEqual(idle, {}, "an idle tick looks at none of the working copy");
 
   // A command writes a file in home 4's folder: the next tick sends it, looking at home 4's alone.
@@ -318,9 +353,9 @@ test("the bucket's push sends the areas changed here, looking at nothing while n
   // Five minutes on, the whole working copy is walked once, whatever the watch told.
   looked = {};
   for (let second = 0; second < 300; second += 5) add(looked, await tick());
-  console.log(`MEASURE five minutes looked at ${JSON.stringify(looked)}`);
-  assert.deepEqual(Object.keys(looked).sort(), ["3", "4", "5"], "the backstop walked every home");
-  assert.ok(looked["3"] >= 40 && looked["3"] < 2 * 60, "once in those five minutes");
+  context.diagnostic(`five minutes looked at ${JSON.stringify(looked)}`);
+  // One walk of each home: its 40 files (home 4's 41) and its folders, once; a second walk would double each.
+  assert.deepEqual(looked, { 3: 49, 4: 50, 5: 49 }, "the backstop walked every home, once in those five minutes");
 });
 
 // A new server's files folder may not exist yet when it starts pushing (a fresh data folder, one moved aside): it's made
@@ -358,18 +393,18 @@ test("a change made here and not yet sent wins over the bucket's, and goes when 
   await writeFile(theirs, "changed on two");
   await writeFile(path.join(shared, "plan.txt"), "changed on one, sent first");
   await one.store.settle(3);
-  nextPull();
+  nextPull(context);
   await two.store.list(at(3, 12, 7));
   assert.equal(await readFile(theirs, "utf8"), "changed on two", "kept until it's sent");
   await two.store.settle(3);
-  nextPull();
+  nextPull(context);
   await one.store.list(at(3, 12, 7));
   assert.equal(await readFile(path.join(shared, "plan.txt"), "utf8"), "changed on two", "then everyone's");
 
   // Written and never settled: the server sends it as it stops (D-19).
   await writeFile(theirs, "written as the server stopped");
   await two.volume.stop();
-  nextPull();
+  nextPull(context);
   await one.store.list(at(3, 12, 7));
   assert.equal(await readFile(path.join(shared, "plan.txt"), "utf8"), "written as the server stopped");
 });
@@ -381,12 +416,13 @@ test("servers that start together on a new bucket use one files key, the databas
     const s3 = await startS3Bucket(context, options);
     const servers = [];
     for (let index = 0; index < 3; index += 1) servers.push(await server(context, s3));
-    const before = offered.length;
+    const { offered, kept } = sharedBy(context);
+    const id = bucketId({ endpoint: s3.endpoint, bucket: "mercbot-files", prefix: "" });
+    const offeredHere = () => offered.filter((bucket) => bucket === id);
     assert.deepEqual(await Promise.all(servers.map(({ volume }) => volume.available())), [true, true, true], store);
     // Each server offered the key it made, at once; the database kept one, which is the bucket's record.
-    assert.equal(offered.length - before, 3, store);
-    const id = bucketId({ endpoint: s3.endpoint, bucket: "mercbot-files", prefix: "" });
-    assert.equal(s3.objects.get(".mercbot-files").body.toString("utf8"), keptKeys.get(id), store);
+    assert.deepEqual(offeredHere(), [id, id, id], store);
+    assert.equal(s3.objects.get(".mercbot-files").body.toString("utf8"), kept.get(id), store);
     assert.equal(s3.requests.filter((one) => one.headers["if-none-match"] || one.headers["if-match"]).length, 0, `${store}: no conditional write`);
     assert.equal(s3.requests.filter((one) => one.status >= 500).length, 0, store);
     const { shared } = await servers[0].store.prepare(at(3, 12, 7));
@@ -399,7 +435,7 @@ test("servers that start together on a new bucket use one files key, the databas
     // A server starting later reads the bucket's record and asks the database nothing.
     const later = await server(context, s3);
     assert.equal(await later.volume.available(), true, store);
-    assert.equal(offered.length - before, 3, `${store}: the bucket's record is enough`);
+    assert.deepEqual(offeredHere(), [id, id, id], `${store}: the bucket's record is enough`);
   }
 });
 
@@ -582,7 +618,7 @@ test("check_command says a run's output was cut with one list of the bot's outpu
     const cut = String(next);
     rows.set(cut, { id: cut, chatBotId: "9", status: "done", output: "the first part", changed: [] });
     rows.set("99", { id: "99", chatBotId: "9", status: "done", output: "all of it", changed: [] });
-    nextPull();
+    nextPull(context);
     const before = s3.requests.length;
     const [whole, uncut] = [await shell.check(cut), await shell.check("99")];
     assert.equal(whole.truncated, true, "the cut run says so");
@@ -620,7 +656,7 @@ test("a bot's working folder reaches every server, and emptying it empties it ev
   await two.store.work.clear(12);
   assert.deepEqual(await readdir(await two.store.work.folder(12)), [], "emptied, and still there");
   assert.ok(![...s3.objects.keys()].some((key) => key.startsWith("work/")), "gone from the bucket");
-  nextPull();
+  nextPull(context);
   assert.deepEqual(await one.store.work.list(), []);
   assert.deepEqual(await readdir(await one.store.work.folder(12)), [], "the other server's copy goes at its next pull");
   await assert.rejects(() => one.store.work.folder("../homes"), /chat_bots id/u);

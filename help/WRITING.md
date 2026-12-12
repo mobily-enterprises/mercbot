@@ -48,5 +48,9 @@ Brief for the writers of `help/*.md`. The page set, order and target lengths are
 
 ## Check
 The help centre (`src/components/help/HelpCentre.vue`) shows every page listed in `help/index.json`
-that has a file. Check each page starts with its exact `# ` title:
-`node -e 'const i=require("./help/index.json"),fs=require("fs");for(const g of i.groups)for(const p of g.pages){const f="help/"+p.slug+".md";if(!fs.existsSync(f))console.log("missing",p.slug);else if(fs.readFileSync(f,"utf8").split("\n")[0]!=="# "+p.title)console.log("title?",p.slug)}'`
+that has a file. `tests/server/helpPages.test.js` checks that each listed page is in `help/` under its exact `# `
+title and every page in `help/` is listed, every link between pages, and the Format rules above that can be read off
+a page (heading levels, menu paths, example addresses, `## Related pages`, retired names and claims), with the apps'
+action counts on `help/computer-and-apps.md`; `tests/server/helpTemplateCounts.test.js` checks the templates page's counts
+against the catalogue. Run both after changing a page (on Vibe64 through the host's check runner, README's "Check
+changes"): `npm test -- tests/server/helpPages.test.js tests/server/helpTemplateCounts.test.js`

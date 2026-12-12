@@ -106,7 +106,7 @@ test("Connect sets the browser's cookie and keeps it out of the answer; the call
   const state = "0123456789abcdefXYZ";
   const back = await call(registered.get("GET /api/connections/callback"), { query: { code: "c", state }, cookies: { [cookie.name]: "proof", other: "x" } });
   assert.deepEqual(seen, [[{ code: "c", state }, { [cookie.name]: "proof", other: "x" }, { who: "caller" }]]);
-  assert.match(String(back.body), /Connected to Google/u);
+  assert.equal(String(back.body), signInPage("Connected to Google", "Signed in as pat@example.com. It's all set.", { connected: true }));
   assert.deepEqual(back.cleared, [[cookie.name, cookieOptions({ APP_PUBLIC_URL: "https://mercbot.example" }, 0)]], "the cookie goes once used");
   assert.equal(back.headers["cache-control"], "no-store");
 

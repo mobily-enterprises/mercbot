@@ -9,7 +9,7 @@ import { createScriptLayers } from "../../packages/apps/src/server/scriptLayers.
 function run() {
   const connectedApps = { forRun: () => async () => assert.fail("no connected app is called") };
   const schedule = { forHome: () => ({}), address: () => "", nudge: async () => assert.fail("nothing is nudged") };
-  return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule }).forRun({
+  return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } }).forRun({
     ctx: { options: { context: { workspace: { id: "5" } } } },
     limits: { data: 50 },
     row: { kind: "action" },

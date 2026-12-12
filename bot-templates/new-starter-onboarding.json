@@ -43,45 +43,37 @@
       "fields": [
         {
           "key": "name",
-          "label": "Name",
           "type": "text",
           "required": true
         },
         {
           "key": "role",
-          "label": "Role",
           "type": "text"
         },
         {
           "key": "department",
-          "label": "Department",
           "type": "link",
           "target": "departments"
         },
         {
           "key": "start_date",
-          "label": "Starts on",
           "type": "date",
           "required": true
         },
         {
           "key": "email",
-          "label": "Email",
           "type": "email"
         },
         {
           "key": "manager",
-          "label": "Manager",
           "type": "person"
         },
         {
           "key": "buddy",
-          "label": "Buddy",
           "type": "person"
         },
         {
           "key": "status",
-          "label": "Status",
           "type": "choice",
           "choices": [
             "Preparing",
@@ -92,7 +84,6 @@
         },
         {
           "key": "notes",
-          "label": "Notes",
           "type": "longtext"
         }
       ]
@@ -103,20 +94,17 @@
       "fields": [
         {
           "key": "starter",
-          "label": "Starter",
           "type": "link",
           "target": "starters",
           "required": true
         },
         {
           "key": "step",
-          "label": "Step",
           "type": "text",
           "required": true
         },
         {
           "key": "stage",
-          "label": "Stage",
           "type": "choice",
           "choices": [
             "Before day one",
@@ -127,23 +115,24 @@
         },
         {
           "key": "due",
-          "label": "Due",
           "type": "date"
         },
         {
           "key": "owner",
-          "label": "Who does it",
           "type": "person"
         },
         {
           "key": "done",
-          "label": "Done",
           "type": "yesno"
         }
       ]
     }
   ],
   "changes": [
+    {
+      "date": "2026-12-12",
+      "text": "Keeps its Starters and Onboarding steps tables as the New starter onboarding app has them, its fields named as the app names them."
+    },
     {
       "date": "2026-12-02",
       "text": "Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars."

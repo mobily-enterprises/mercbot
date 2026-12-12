@@ -355,7 +355,7 @@ export function registerRoutes(http, { integrations, catalogue, env }) {
   router.register("POST", "/api/connections/lent/begin", SIGNED_IN, handle(beginLentSignIn));
   // This copy's link to a hub (Settings → Mercbot account). Its status and unlinking are asked from a
   // home: its owners and admins may unlink too (D-31), and its Activity trail records who did. It is every home's, so
-  // only an owner or admin of a home starts or claims it (hubLink.js).
+  // only whoever runs this copy starts or claims it (hubLink.js).
   router.register("GET", "/api/w/:workspaceSlug/bridge/link", IN_HOME, handle(linkStatus));
   router.register("POST", "/api/bridge/link", SIGNED_IN_OUTSIDE, handle(startLink));
   router.register("POST", "/api/bridge/link/check", SIGNED_IN_OUTSIDE, handle(checkLink));

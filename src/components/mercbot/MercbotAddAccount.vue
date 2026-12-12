@@ -8,7 +8,8 @@ import MercbotPill from "./MercbotPill.vue";
 // The Add account step (D-110), the same on an app's page in Connect apps and from a bot's connect card: a label, which
 // may stay empty (the account is then shown by its address), that everyone in the home and their bots will use it
 // (D-111), what happens next, and the button that does it, never disabled for want of a label. An app each person reaches
-// at their own address (D-265: a Vibe64 workspace) asks for it first, as plugin.json's "mcp": { "address" } names it.
+// at their own address (D-265: a Vibe64 workspace) asks for it first, as plugin.json's "mcp": { "address" } names it. The
+// step is a form named Add account, as the button that opens it says, so a screen reader finds it among the page's parts.
 const props = defineProps({
   plugin: { type: Object, required: true },
   homeName: { type: String, default: "this home" },
@@ -41,7 +42,7 @@ function submit() {
 </script>
 
 <template>
-  <form class="mb-add-account" @submit.prevent="submit">
+  <form class="mb-add-account" aria-label="Add account" @submit.prevent="submit">
     <v-text-field
       v-if="asksAddress"
       v-model="address"

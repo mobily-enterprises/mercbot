@@ -6,12 +6,24 @@ import path from "node:path";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { __testables, sandboxGateway, sizeText, startGateway } from "../../packages/files/src/server/gateway.js";
+import { sandboxGateway, sizeText, startGateway } from "../../packages/files/src/server/gateway.js";
 import { MERCBOT_DATA } from "../../packages/files/src/server/mercbotData.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
-const { blocked } = __testables;
+/** The gateway's own refusal, byte for byte: `status` and the words a person (or the bot) reads. */
+const refusal = (status, words) =>
+  `HTTP/1.1 ${status}\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\nContent-Length: ${Buffer.byteLength(words)}\r\n\r\n${words}`;
+
+/** The gateway's refusal of `host`, an address that isn't public. */
+const notPublic = (host) => refusal("403 Forbidden", `Mercbot's gateway doesn't connect to ${host}: it's not a public address.`);
+
+/** The data host's answer, byte for byte: `status` with JSON `json`. */
+const dataAnswer = (status, json) => {
+  const body = JSON.stringify(json);
+  return `HTTP/1.1 ${status}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`;
+};
 
 /** Sends `request` to a gateway, at its socket's path or at `{ port, host }`, and resolves to all it answers. */
 const askAt = (where, request) => new Promise((resolve) => {
@@ -40,14 +52,22 @@ async function sender(context, bytes) {
   return server.address().port;
 }
 
-/** A stand-in that reads all it's sent: `received()` is how much. */
+/**
+ * A stand-in that reads all it's sent: `received()` is how much, and `closed` resolves once a connection to it has
+ * closed, after which nothing more arrives on it.
+ */
 async function reader(context) {
   let got = 0;
+  let ended;
+  const closed = new Promise((resolve) => {
+    ended = resolve;
+  });
   const server = await listening(context, (socket) => {
     socket.on("error", () => {});
     socket.on("data", (chunk) => (got += chunk.length));
+    socket.on("close", ended);
   });
-  return { port: server.address().port, received: () => got };
+  return { port: server.address().port, received: () => got, closed };
 }
 
 /** A stand-in web server that keeps each request's head in `heads` and answers "ok". */
@@ -69,21 +89,29 @@ async function gatewayWith(context, standIns, options = {}) {
 
 // Bots' gateway (D-49, D-126): their computers' apps, their commands and their coding runs reach only public addresses
 // through it.
-test("private, internal and this machine's addresses are blocked; public ones aren't", () => {
+// Each address is asked for through the gateway itself, as a bot's program asks: a meter that refuses every connection it
+// is asked about stands where the gateway would connect, so a public address is seen let through the address check (the
+// meter's refusal) without anything leaving this machine.
+test("private, internal and this machine's addresses are refused; public ones get past the address check", async (context) => {
+  const meter = { connection: async () => ({ status: "429 Too Many Requests", key: "minute", message: "Past the address check." }), add: () => null, close: async () => {} };
+  const { socketPath } = await gatewayWith(context, [], { limits: { commandIn: 1024, commandOut: 1024 }, meter });
+  const ask = (address) => askAt(socketPath, `CONNECT ${address.includes(":") ? `[${address}]` : address}:443 HTTP/1.1\r\n\r\n`);
   for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.1.1", "0.0.0.0", "224.0.0.1", "::1", "fe80::1", "fd00::1", "::ffff:10.1.2.3", "::ffff:127.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:ffff::1"]) {
-    assert.equal(blocked(address), true, address);
+    assert.equal(await ask(address), notPublic(address.includes(":") ? `[${address}]` : address), address);
   }
-  for (const address of ["104.20.23.154", "8.8.8.8", "2606:4700::6812:179a", "::ffff:104.20.23.154"]) assert.equal(blocked(address), false, address);
+  for (const address of ["104.20.23.154", "8.8.8.8", "2606:4700::6812:179a", "::ffff:104.20.23.154"]) {
+    assert.equal(await ask(address), refusal("429 Too Many Requests", "Past the address check."), address);
+  }
 });
 
 test("the gateway refuses internal targets and mail ports before connecting", async (context) => {
   const { gateway, socketPath } = await gatewayWith(context, []);
   const ask = (request) => askAt(socketPath, request);
-  assert.match(await ask("CONNECT 127.0.0.1:5432 HTTP/1.1\r\nHost: 127.0.0.1:5432\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u);
-  assert.match(await ask("GET http://169.254.169.254/latest/meta-data/ HTTP/1.1\r\nHost: 169.254.169.254\r\n\r\n"), /^HTTP\/1\.1 403/u);
-  assert.match(await ask("CONNECT localhost:443 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403/u);
-  assert.match(await ask("CONNECT smtp.example.com:25 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*port 25/u);
-  assert.match(await ask("GET /relative HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 400/u);
+  assert.equal(await ask("CONNECT 127.0.0.1:5432 HTTP/1.1\r\nHost: 127.0.0.1:5432\r\n\r\n"), notPublic("127.0.0.1"));
+  assert.equal(await ask("GET http://169.254.169.254/latest/meta-data/ HTTP/1.1\r\nHost: 169.254.169.254\r\n\r\n"), notPublic("169.254.169.254"));
+  assert.equal(await ask("CONNECT localhost:443 HTTP/1.1\r\n\r\n"), notPublic("localhost"));
+  assert.equal(await ask("CONNECT smtp.example.com:25 HTTP/1.1\r\n\r\n"), refusal("403 Forbidden", "Mercbot's gateway doesn't connect to port 25."));
+  assert.equal(await ask("GET /relative HTTP/1.1\r\n\r\n"), refusal("400 Bad Request", "Only proxy requests are accepted."));
   assert.equal(gateway.stats.refused, 4);
 });
 
@@ -98,7 +126,7 @@ test("a CONNECT to a port no address has is refused as a bad target, and the gat
     );
   }
   assert.deepEqual([gateway.stats.connections, gateway.notes()], [0, ["Bad CONNECT target."]]);
-  assert.match(await askAt(socketPath, "CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u, "it still answers");
+  assert.equal(await askAt(socketPath, "CONNECT 127.0.0.1:5432 HTTP/1.1\r\n\r\n"), notPublic("127.0.0.1"), "it still answers");
 });
 
 test("a stand-in answers for its own public name and port only, and never for a mail port", async (context) => {
@@ -107,8 +135,8 @@ test("a stand-in answers for its own public name and port only, and never for a 
   const { port } = (await listening(context, (socket) => socket.end("the stand-in\n"))).address();
   const { socketPath } = await gatewayWith(context, [["web.example.test:443", { address: "127.0.0.1", port }], ["mail.example.test:587", { address: "127.0.0.1", port }]]);
   assert.equal(await askAt(socketPath, "CONNECT web.example.test:443 HTTP/1.1\r\n\r\n"), "HTTP/1.1 200 Connection Established\r\n\r\nthe stand-in\n");
-  assert.match(await askAt(socketPath, "CONNECT mail.example.test:587 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*port 587/u);
-  assert.match(await askAt(socketPath, `CONNECT 127.0.0.1:${port} HTTP/1.1\r\n\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u, "its own address is still refused");
+  assert.equal(await askAt(socketPath, "CONNECT mail.example.test:587 HTTP/1.1\r\n\r\n"), refusal("403 Forbidden", "Mercbot's gateway doesn't connect to port 587."));
+  assert.equal(await askAt(socketPath, `CONNECT 127.0.0.1:${port} HTTP/1.1\r\n\r\n`), notPublic("127.0.0.1"), "its own address is still refused");
 });
 
 test("a plain http request reaches its host by its path alone, and only that request goes there", async (context) => {
@@ -128,7 +156,7 @@ test("a sandbox's gateway starts in a folder whose path is longer than a socket'
   // Reached as a sandbox reaches it, through its folder rather than by the whole path.
   const folder = await open(dir, constants.O_RDONLY | constants.O_DIRECTORY);
   try {
-    assert.match(await askAt(`/proc/self/fd/${folder.fd}/gateway.sock`, "CONNECT 10.0.0.1:80 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*not a public address/u);
+    assert.equal(await askAt(`/proc/self/fd/${folder.fd}/gateway.sock`, "CONNECT 10.0.0.1:80 HTTP/1.1\r\n\r\n"), notPublic("10.0.0.1"));
     assert.deepEqual((await readdir(dir)).sort(), ["forward.py", "gateway.sock", "mercbot-data.py"]);
     await gateway.close();
     assert.deepEqual((await readdir(dir)).sort(), ["forward.py", "mercbot-data.py"], "the socket goes with the gateway");
@@ -201,8 +229,9 @@ test("a command's connections end once it has sent the most one command may", as
     limits: { ...ROOMY, commandOut: MB }
   });
   await tunnelSend(socketPath, "upload.example.test:443", 4 * MB);
-  // jskit-test: fixed-wait - the window in which more of the command's bytes would reach the far end, had the gateway not cut it short
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // The far end's connection closed (the gateway ends it on cutting the command short, or passes the command's own end
+  // on), so all that reached it is counted.
+  await withinOrFail(far.closed, "the far end's connection closing", 5000);
   assert.ok(far.received() < 2 * MB, `it was cut short (${far.received()} bytes reached the far end)`);
   assert.deepEqual(gateway.notes(), ["Mercbot's gateway ended this command's internet connections: it sent 1 MB, the most one command may send."]);
 });
@@ -219,7 +248,7 @@ test("a meter's refusal reaches the program as its status and words, and the bot
   const { gateway, socketPath } = await gatewayWith(context, [["web.example.test:443", { address: "127.0.0.1", port }]], { limits: ROOMY, meter });
   assert.match((await tunnelRead(socketPath, "web.example.test:443")).head, /^HTTP\/1\.1 200/u);
   const refused = await tunnelRead(socketPath, "web.example.test:443");
-  assert.match(refused.text, /^HTTP\/1\.1 429 Too Many Requests\r\n[^]*\r\n\r\nMercbot's gateway refused a connection: slow down\./u);
+  assert.equal(refused.text, refusal("429 Too Many Requests", slowDown));
   await tunnelRead(socketPath, "web.example.test:443");
   await tunnelRead(socketPath, "10.0.0.1:80");
   await tunnelRead(socketPath, "web.example.test:25");
@@ -257,7 +286,8 @@ test("the data host answers the running command's requests with its token, and n
   const asked = [];
   const request = (head, body = "") => askAt(socketPath, `${head}\r\nHost: data.mercbot\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   const token = "a".repeat(48);
-  assert.match(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), /^HTTP\/1\.1 503[^]*only while the bot's command runs/u);
+  const notRunning = dataAnswer("503 Service Unavailable", { error: "Mercbot's tables are reachable only while the bot's command runs." });
+  assert.equal(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), notRunning);
 
   gateway.serve({
     token,
@@ -272,14 +302,15 @@ test("the data host answers the running command's requests with its token, and n
   assert.deepEqual(asked.map(({ method, path: where, query }) => [method, where, query]), [["GET", "/tables/people/export", { where: "x" }], ["POST", "/tables/people/import", { check: "1" }]]);
   assert.equal(asked[1].body, csv, "the whole body, however it arrives");
 
-  assert.match(await request("GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: wrong"), /^HTTP\/1\.1 403/u);
-  assert.match(await request("GET http://data.mercbot/tables HTTP/1.1"), /^HTTP\/1\.1 403/u);
-  assert.match(await askAt(socketPath, "CONNECT data.mercbot:80 HTTP/1.1\r\n\r\n"), /^HTTP\/1\.1 403[^]*never through CONNECT/u);
-  assert.match(await request(`POST http://data.mercbot/x HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}\r\nTransfer-Encoding: chunked`), /^HTTP\/1\.1 411/u);
+  const wrongToken = dataAnswer("403 Forbidden", { error: "That isn't this command's token." });
+  assert.equal(await request("GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: wrong"), wrongToken);
+  assert.equal(await request("GET http://data.mercbot/tables HTTP/1.1"), wrongToken);
+  assert.equal(await askAt(socketPath, "CONNECT data.mercbot:80 HTTP/1.1\r\n\r\n"), refusal("403 Forbidden", "data.mercbot is reached with http://, never through CONNECT."));
+  assert.equal(await request(`POST http://data.mercbot/x HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}\r\nTransfer-Encoding: chunked`), dataAnswer("411 Length Required", { error: "Send the file with its length." }));
   assert.equal(asked.length, 2, "refused requests never reach the handler");
 
   gateway.begin();
-  assert.match(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), /^HTTP\/1\.1 503/u, "the next command isn't served with this one's token");
+  assert.equal(await request(`GET http://data.mercbot/tables HTTP/1.1\r\nX-Mercbot-Data-Token: ${token}`), notRunning, "the next command isn't served with this one's token");
 });
 
 test("the data host tells a command sending too many requests a minute to slow down", async (context) => {
@@ -290,7 +321,7 @@ test("the data host tells a command sending too many requests a minute to slow d
     answers.push(await askAt(socketPath, "GET http://data.mercbot/tables HTTP/1.1\r\nHost: data.mercbot\r\nX-Mercbot-Data-Token: t0ken\r\n\r\n"));
   }
   assert.equal(answers.filter((answer) => answer.startsWith("HTTP/1.1 200")).length, 60);
-  assert.match(answers[60], /^HTTP\/1\.1 429[^]*fewer, bigger files/u);
+  assert.equal(answers[60], dataAnswer("429 Too Many Requests", { error: "More than 60 requests a minute: send fewer, bigger files." }));
 });
 
 test("mercbot-data, as a command runs it, asks the data host through the proxy and says what it answered", async (context) => {
@@ -360,8 +391,8 @@ test("a gateway on loopback with a key serves only requests carrying the key, an
   assert.deepEqual(heads, [], "nothing without the key reached the storage");
   assert.match(await ask(`GET http://dav.example.test/dav/ HTTP/1.1\r\nHost: dav.example.test\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 200 OK[^]*ok$/u);
   assert.equal(heads[0], "GET /dav/ HTTP/1.1\r\nHost: dav.example.test\r\nConnection: close\r\n\r\n", "the key goes no further than the gateway");
-  assert.match(await ask(`PROPFIND http://127.0.0.1:${standIn.address().port}/dav/ HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u);
-  assert.match(await ask(`CONNECT localhost:443 HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), /^HTTP\/1\.1 403[^]*not a public address/u);
+  assert.equal(await ask(`PROPFIND http://127.0.0.1:${standIn.address().port}/dav/ HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), notPublic("127.0.0.1"));
+  assert.equal(await ask(`CONNECT localhost:443 HTTP/1.1\r\n${basic("mercbot:the-key")}\r\n`), notPublic("localhost"));
   assert.equal(gateway.stats.notPublic, 2);
   assert.equal(heads.length, 1);
 });

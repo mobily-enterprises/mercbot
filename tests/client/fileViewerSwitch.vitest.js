@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { promiseSteps } from "./settle.js";
@@ -19,7 +19,6 @@ beforeEach(() => {
     answer: (body) => resolve({ ok: true, json: async () => body })
   })));
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
 

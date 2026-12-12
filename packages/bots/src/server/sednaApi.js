@@ -239,12 +239,42 @@ export async function recentMessages(access, person, saved, { since = "", now = 
   return { messages, position: read.position, more: read.more, startedWatching: !kept, wasWatching: Boolean(saved && !kept) };
 }
 
+// Sedna's lists of tags, job references, contacts and users come a page at a time, and the person's teams' are picked
+// out here (Sedna can't be asked for them alone): a list is read on while a page comes back full, up to LIST_PAGES pages,
+// so another team's on its first page never hide the person's own; `more` when Sedna had more still.
+const LIST_PAGES = 10;
+const byOffset = (page, limit) => (page ? { "page[offset]": page * limit } : {});
+/** Pages by number (the contacts'), the first being 1. */
+const byNumber = (page) => (page ? { "page[page]": page + 1 } : {});
+
+/**
+ * Every entry of a list Sedna answers a page at a time, `limit` a page, up to LIST_PAGES pages, and whether it had more.
+ * @param {{ api: string, key: import("./connectedApps.js").AppKey }} access
+ * @param {string} path
+ * @param {Record<string, string | number>} params
+ * @param {{ limit: number, paging?: (page: number, limit: number) => Record<string, number> }} pages
+ */
+export async function pagesOf(access, path, params, { limit, paging = byOffset }) {
+  const found = [];
+  for (let page = 0; page < LIST_PAGES; page += 1) {
+    const data = (await sednaGet(access, path, { ...params, "page[limit]": limit, ...paging(page, limit) })).data || [];
+    found.push(...data);
+    if (data.length < limit) return { found, more: false };
+  }
+  return { found, more: true };
+}
+
+/** A list as a read answers it: the entries, or, when Sedna had more than were read, the entries and that it had. */
+const listAnswer = (plural, list, { found, more }) => (more
+  ? { [plural]: list, more: `Sedna has more ${plural} than the ${found.length.toLocaleString("en")} read here: give words from the name to narrow them.` }
+  : list);
+
 /** A tag or job reference the person named, by its id or its name, among those they may see; or a ConnectedAppError. */
 export async function pick(access, person, kind, wanted) {
   const text = String(wanted ?? "").trim();
   if (!text) throw new ConnectedAppError(`Give the ${kind.word}'s name or id.`);
   if (/^\d{1,20}$/u.test(text)) return { id: text, name: text };
-  const found = ((await sednaGet(access, kind.path, { "filter[name]": text, "filter[archived]": "false", "page[limit]": 50 })).data || [])
+  const found = (await pagesOf(access, kind.path, { "filter[name]": text, "filter[archived]": "false" }, { limit: 50 })).found
     .filter((entry) => visible(entry, person));
   const exact = found.filter((entry) => named(entry).toLowerCase() === text.toLowerCase());
   const chosen = exact.length ? exact : found;
@@ -322,19 +352,19 @@ export async function readMessage(access, person, id) {
 
 /** The tags the person's teams use (everyone's tags too), optionally with words in their name. */
 export async function listTags(access, person, words = "") {
-  const body = await sednaGet(access, TAG.path, { "filter[name]": words, "filter[archived]": "false", "page[limit]": 100 });
-  return (body.data || []).filter((tag) => visible(tag, person)).map((tag) => ({ id: String(tag.id), name: named(tag) }));
+  const read = await pagesOf(access, TAG.path, { "filter[name]": words, "filter[archived]": "false" }, { limit: 100 });
+  return listAnswer("tags", read.found.filter((tag) => visible(tag, person)).map((tag) => ({ id: String(tag.id), name: named(tag) })), read);
 }
 
 /** The job references the person's teams have, newest first, optionally with words in their name. */
 export async function listJobs(access, person, words = "") {
-  const body = await sednaGet(access, JOB.path, { "filter[name]": words, "filter[archived]": "false", "page[limit]": 50, sort: "-id" });
-  return (body.data || []).filter((job) => visible(job, person)).map((job) => ({
+  const read = await pagesOf(access, JOB.path, { "filter[name]": words, "filter[archived]": "false", sort: "-id" }, { limit: 50 });
+  return listAnswer("job references", read.found.filter((job) => visible(job, person)).map((job) => ({
     id: String(job.id),
     name: named(job),
     type: job.attributes?.type || null,
     date: job.attributes?.date || job.attributes?.createdAt || null
-  }));
+  })), read);
 }
 
 /** The person's own Sedna teams: the only inboxes their bots read. */
@@ -344,12 +374,12 @@ export function listTeams(person) {
 
 /** The organisation's contacts the person's teams share, optionally with words in their name. */
 export async function listContacts(access, person, words = "") {
-  const body = await sednaGet(access, "/contact", { "filter[name]": words, "page[limit]": 25 });
+  const read = await pagesOf(access, "/contact", { "filter[name]": words }, { limit: 25, paging: byNumber });
   // As a read shows each (contactOf), but for its address.
-  return (body.data || []).filter((contact) => visible(contact, person)).map((contact) => {
-    const { address: _address, ...listed } = contactOf(contact);
-    return listed;
-  });
+  return listAnswer("contacts", read.found.filter((contact) => visible(contact, person)).map((contact) => {
+    const { address: _address, ...shown } = contactOf(contact);
+    return shown;
+  }), read);
 }
 
 /** The attachments of a message in the person's teams. */

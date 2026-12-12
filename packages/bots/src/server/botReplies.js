@@ -35,6 +35,19 @@ const handOffsIn = (requests, seat, call) => (seat.chat_bot_id
   ? requests.threadFor({ conversationId: seat.chat_id, toBotId: seat.id }, call, "Your hand-off work in this chat before you joined:")
   : "");
 
+/**
+ * A turn's state note (botTurns.js currentState), ending with its seated bot's hand-offs in this chat (handOffsIn) when
+ * the turn carries them (D-291, amended 2026-12-12): one that works on the chat's history, not a routine's or a watch's
+ * run (its own last runs, D-57, D-60) nor a discussion's turn (it only talks, D-115).
+ */
+async function stateNote({ turns, requests, seat, history, stateOf, call }, carriesHandOffs) {
+  const [current, handOffs] = await Promise.all([
+    turns.currentState(seat, history, stateOf, call),
+    carriesHandOffs ? handOffsIn(requests, seat, call) : ""
+  ]);
+  return handOffs ? `${current}\n${handOffs}` : current;
+}
+
 // Cards a person answers: only the one the bot worked for may (R4), and right after one is answered its bot speaks.
 const CARD_KINDS = new Set(["choice", "handover", "draft", "secure_form", "connect"]);
 /**
@@ -350,8 +363,7 @@ export function createBotReplies({
       await line.start();
       const turnedOff = toolSwitches?.turnedOff || [];
       const stateOf = { timeZone, language, turnedOff, known, present, remembers, builder, leader };
-      const [current, handOffs] = await Promise.all([turns.currentState(seat, history, stateOf, call), handOffsIn(requests, seat, call)]);
-      const state = handOffs ? `${current}\n${handOffs}` : current;
+      const state = await stateNote({ turns, requests, seat, history, stateOf, call }, !routine && !discussion);
       const seen = await turns.withPictures(seat, history);
       const sofar = { kind: "text", role: "bot", authorBotId: seat.id, body: { text: "", transcript: resumed, ...(prompt ? { trigger: prompt } : {}) } };
       const onReasoning = thinker(thoughts, seat, bot.name); // what it thinks at each step, across its passes (D-178)
@@ -791,14 +803,12 @@ async function whoSpeaks(turns, chatId, { afterCard = false }, present, call) {
 /**
  * The bots of `botIds` that already answered the person's message `asked` (body.answers, the newest person's message
  * a reply read): one that started before a message arrived mid-reply didn't, so that message still gets its reply.
+ * One read, however many bots speak: those bots' replies since `since` that saw it, never the other bots'.
  */
 async function answeredBy(turns, chatId, asked, botIds, call, since = asked - 1) {
-  if (!asked) return new Set();
-  const found = await Promise.all(botIds.map(async (botId) =>
-    (await turns.latestMessage(chatId, { role: "bot", kind: "text", authorBotId: String(botId), ...newerThan(since), answersFrom: asked }, call))
-      ? String(botId)
-      : null));
-  return new Set(found.filter(Boolean));
+  if (!asked || !botIds.length) return new Set();
+  const filters = { role: "bot", kind: "text", authorBotIds: botIds.map(String), ...newerThan(since), answersFrom: asked };
+  return new Set((await turns.messages(chatId, filters, {}, call)).map((reply) => String(reply.authorBotId)));
 }
 
 /**
@@ -813,11 +823,15 @@ async function arrivedWhileBusy(turns, seat, asked, call) {
   return message ? waitingWords(message) : "";
 }
 
-/** The person a turn works for, `{ id, name }`, named as the chat's people were read for the turn (`present`), else read. */
+/**
+ * The person a turn works for, `{ id, name }`, named as the chat's people were read for the turn (`present`), else read:
+ * ids compared as strings, whichever read gave each, and the card's id a string, as mayAnswerCard compares it.
+ */
 async function askerOf(records, seat, present, call) {
-  const name = present?.people.find((person) => person.user_id === seat.user_id)?.name
-    ?? (await records.chats.names([seat.user_id], call)).get(seat.user_id);
-  return { id: seat.user_id, name: name || "the person" };
+  const id = String(seat.user_id);
+  const name = present?.people.find((person) => String(person.user_id) === id)?.name
+    ?? (await records.chats.names([id], call)).get(id);
+  return { id, name: name || "the person" };
 }
 
 /**
@@ -849,3 +863,6 @@ function buildsApps(seat, { isBuilder, human, routineRun, requestTurn, discussio
 
 /** A reply that isn't checkpointed keeps none of its steps along the way. */
 async function keepNoSteps() {}
+
+/** Helpers the tests reach directly. */
+export const __testables = Object.freeze({ askerOf });

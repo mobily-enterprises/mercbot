@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Find in chat past the pages the page has read, on chats (D-112): the records count, on the server, how many times
 // the words appear before the oldest message the page has, and name the newest and oldest message holding them, so the
 // page brings older pages down only to the match the person goes to. A chat's row policy decides whose they are: a
 // private chat's people only, never another home's. The route's own checks (GET /chats/:chatId/find: a place that is
 // no message, words too long) are the chat's, proved with it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

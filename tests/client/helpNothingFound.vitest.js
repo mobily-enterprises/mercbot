@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { bareMount } from "./bareMount.js";
 
@@ -9,8 +9,6 @@ const pushed = vi.hoisted(() => []);
 vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ push: (to) => pushed.push(to) }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/help${path}` }) }));
 const { default: HelpCentre } = await import("../../src/components/help/HelpCentre.vue");
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a help search that finds nothing", () => {
   it("says nothing matches what was typed and offers the questions and answers and common problems", async () => {

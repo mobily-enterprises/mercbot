@@ -11,10 +11,11 @@ import { keepingHandles } from "./keepingHandles.mjs";
 // The apps feature as the server starts it (AppsFeature, with mercbot.notices and the workspaces records it
 // requires), on the test's own Knex and without HTTP, for the apps' integration tests. The tests call the
 // `mercbot.apps` capability as other features do, and the routes the features registered as a browser does:
-// `browser()` keeps its cookies and answers each call as the route did. A copy built on Mercbot starts its own
+// `browser()` answers each call as the route did. A copy built on Mercbot starts its own
 // features on mercbot.apps beside it (`extras`).
 
-const NO_BOTS = Object.freeze({
+// A home without bots, as `mercbot.bots.records` answers for it.
+export const NO_BOTS = Object.freeze({
   directory: Object.freeze({
     listHomeBots: async () => [],
     homeBotFaces: async () => [],
@@ -22,8 +23,8 @@ const NO_BOTS = Object.freeze({
     // Every home has a Builder (D-169): this stand-in's main bot, which no chat seats.
     ensureMainBot: async () => ({ id: "0", name: "Mercbot", color: "#1C1C1C", made: false })
   }),
-  // The chat rules app jobs and watches narrow by (records/rowPolicies.js), as botsOf gives them: only an anonymous
-  // caller is refused.
+  // The chat rules app jobs and watches narrow by (records/rowPolicies.js), as botDirectoryOf (appsHome.mjs) gives
+  // them: only an anonymous caller is refused.
   rules: Object.freeze({
     chatBotRule: ({ caller }) => caller.kind !== "anonymous",
     personalRule: ({ caller }) => caller.kind !== "anonymous"
@@ -56,6 +57,10 @@ export const NO_CONNECTED_APPS = Object.freeze({
  */
 export const membersOn = (knex) => Object.freeze({
   everyoneIn: async (options) => (await knex("workspace_memberships").where({ workspace_id: homeIdOf(options), status: "active" }).pluck("user_id")).map(String),
+  membersAmong: async (ids, options) => new Set((await knex("workspace_memberships")
+    .where({ workspace_id: homeIdOf(options), status: "active" })
+    .whereIn("user_id", ids.map(String).filter((id) => /^[1-9]\d{0,18}$/u.test(id)))
+    .pluck("user_id")).map(String)),
   names: async (ids) => new Map((await knex("users").whereIn("id", ids).select("id", "display_name", "username"))
     .map((user) => [String(user.id), user.display_name || user.username || "Someone"])),
   roleIn: async (userId, options) =>
@@ -63,6 +68,9 @@ export const membersOn = (knex) => Object.freeze({
   // An app's page reads the person's chat with its bot (D-147): a home of this stand-in has no app chats.
   appBotChatNews: async () => null
 });
+
+// What JSKIT's auth policy answers a request with no session on a route that asks for one (auth-core's plugin.js).
+const SIGNED_OUT = Object.freeze({ error: "Authentication required.", code: "auth.session.required", params: {} });
 
 /** "GET /api/w/:workspaceSlug/apps/:slug" → a matcher of a request's path that answers its params, or null. */
 function routeMatcher(path) {
@@ -112,7 +120,7 @@ function withServersHorizon(env) {
  *   systemContext: import("@jskit-ai/resource-runtime/server/types").SystemContext,
  *   memberOptions: (userId: string | number, workspace: { id: string | number, slug?: string }, membership?: { role?: string, permissions?: string[] }) => { context: object },
  *   jobOptions: (workspaceId: string | number) => { context: object },
- *   browser: (from?: { ip?: string, https?: boolean, cookies?: Map<string, string>, member?: { userId: string | number, workspace: { id: string | number, slug?: string }, role?: string, permissions?: string[] } }) => (method: string, url: string, body?: object) => Promise<{ status: number, body: any, location: string | null }>,
+ *   browser: (from?: { member?: { userId: string | number, workspace: { id: string | number, slug?: string }, role?: string, permissions?: string[] } }) => (method: string, url: string, body?: object) => Promise<{ status: number, body: any, location: string | null }>,
  *   stop: () => Promise<void>
  * }>}
  */
@@ -126,7 +134,7 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
     features: [NoticesFeature, WorkspaceRecordsFeature, UsersIdentityProvider, UsersExtensionsProvider, keepingHandles(AppsFeature, kept), ...(extras.features || [])],
     requires: { apps: "mercbot.apps", workspaces: "workspaces", notices: "mercbot.notices", ...extras.requires },
     inputs: {
-      "runtime.http": { router: { register: (method, path, _options, handler) => routes.push({ method, match: routeMatcher(path), handler }) } },
+      "runtime.http": { router: { register: (method, path, options, handler) => routes.push({ method, match: routeMatcher(path), options, handler }) } },
       "runtime.database": { knex },
       // Never listening ("onListen" never runs), so the watch loop doesn't run behind the test's back; "preClose" runs on
       // stop().
@@ -143,25 +151,27 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
   const testContext = started.resources.declareSystemScope("tests.apps", "set up and check the apps tests' homes");
 
   /**
-   * A browser on the features' routes, coming from `ip`: its own cookies, sent and kept as a browser does. With
-   * `member`, it is that person's, signed in, in the home their route names, as JSKIT fills a member route's request
-   * once it has checked the membership. `cookies` shares one browser's cookies with its browser on another server
-   * (another startApps on the same database).
+   * A browser on the features' routes, over HTTPS. With `member`, it is that person's, signed in, in the home their
+   * route names, as JSKIT fills a member route's request once it has checked the membership. Without one, a route that
+   * asks for a session (`auth: "required"`) refuses it as JSKIT's auth policy does, with its 401 and words. Its other
+   * route options (membership of that home, rate and body limits, CSRF) are JSKIT's own work, never done here: a refusal
+   * of theirs is proved on a booted app (tests/support/browser.mjs).
    */
-  function browser({ ip = "203.0.113.10", https = true, member = null, cookies = new Map() } = {}) {
+  function browser({ member = null } = {}) {
     return async function call(method, url, body) {
       const [path, search = ""] = url.split("?");
       const route = routes.map((entry) => ({ entry, params: entry.method === method && entry.match(path) })).find(({ params }) => params);
       if (!route) return { status: 404, body: null, location: null };
+      if (!member && route.entry.options?.auth === "required") return { status: 401, body: { ...SIGNED_OUT, params: {} }, location: null };
       const request = {
         method,
         url,
         params: route.params,
         query: Object.fromEntries(new URLSearchParams(search)),
         body: body ?? null,
-        ip,
-        protocol: https ? "https" : "http",
-        headers: { cookie: [...cookies].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; ") },
+        ip: "203.0.113.10",
+        protocol: "https",
+        headers: {},
         ...(member ? memberRequest(member) : {})
       };
       request.callOptions = async () => requestContextOptions(request);
@@ -180,12 +190,7 @@ export async function startApps({ knex, env = {}, records = NO_BOTS, extras = {}
           this.payload = payload ?? null;
           return this;
         },
-        header(name, value) {
-          if (String(name).toLowerCase() === "set-cookie") {
-            const [pair] = String(value).split(";");
-            const at = pair.indexOf("=");
-            cookies.set(pair.slice(0, at), decodeURIComponent(pair.slice(at + 1)));
-          }
+        header() {
           return this;
         },
         redirect(location, status = 302) {

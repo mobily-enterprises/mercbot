@@ -66,7 +66,7 @@
             "type": "records",
             "kind": "list",
             "from": "events",
-            "where": "=starts >= today()",
+            "where": "=starts >= today() || starts == \"\"",
             "sort": "starts",
             "name": "plan",
             "title": "=row.title",
@@ -248,7 +248,7 @@
         "params": [
           "starts"
         ],
-        "formula": "=daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
+        "formula": "=starts == \"\" ? \"No date\" : daysBetween(today(), starts) <= 0 ? \"Today\" : daysBetween(today(), starts) == 1 ? \"Tomorrow\" : daysBetween(today(), starts) <= 7 ? \"This week\" : \"Later\""
       },
       "day_words": {
         "params": [
@@ -376,6 +376,105 @@
               ],
               "shows": [
                 "This plan is cancelled: it's left off the calendar."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A cancelled plan that's back on is planned again",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Swimming",
+              "starts": "2026-06-10T17:00:00.000Z",
+              "status": "Cancelled"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Swimming"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "This plan is cancelled: it's left off the calendar.",
+                "It's back on"
+              ]
+            }
+          },
+          {
+            "press": "It's back on",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "status": "Planned"
+                  }
+                }
+              ],
+              "notify": "Back on the calendar.",
+              "hides": [
+                "This plan is cancelled"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Confirming a planned plan marks it confirmed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Swimming",
+              "starts": "2026-06-10T17:00:00.000Z",
+              "status": "Planned"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "upcoming",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Swimming"
+            },
+            "expect": {
+              "screen": "event",
+              "shows": [
+                "Planned",
+                "Confirm"
+              ]
+            }
+          },
+          {
+            "press": "Confirm",
+            "expect": {
+              "saved": [
+                {
+                  "table": "events",
+                  "action": "update",
+                  "values": {
+                    "status": "Confirmed"
+                  }
+                }
+              ],
+              "notify": "Confirmed.",
+              "shows": [
+                "Confirmed"
+              ],
+              "hides": [
+                "It's back on"
               ]
             }
           }

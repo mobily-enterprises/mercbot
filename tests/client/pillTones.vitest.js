@@ -55,8 +55,9 @@ function pills(html) {
     const attributes = [...opening.matchAll(/\s([\w:@.-]+)(?:="([^"]*)")?/gu)]
       .map(([, name, value]) => {
         if (name === "class") return `class="${value.split(/\s+/u).filter(Boolean).sort().join(" ")}"`;
-        // A menu's own id, which Vuetify numbers.
+        // A menu's own id, which Vuetify numbers, and its opener's, which MercbotMenu.vue numbers and names the menu by.
         if (name === "aria-controls" || name === "aria-owns") return `${name}="(menu)"`;
+        if (name === "id" && value.startsWith("mb-menu-")) return 'id="(opener)"';
         return value === undefined ? name : `${name}="${value}"`;
       })
       .sort();
@@ -88,11 +89,15 @@ describe("Connect apps' pills", () => {
   }
 
   it("draws Bot templates and each app's Add, Added and Ask for it on the catalogue", async () => {
-    expect([...new Set(await modal({}))]).toEqual([
+    const add = 'class="mb-app-row__action mb-set-pill" title type="button" | Add';
+    const ask = 'class="mb-app-row__action mb-app-row__action--soon mb-set-pill" title="Coming soon: Ask for it tells Mercbot\'s team this home wants it" type="button" | Ask for it';
+    const added = 'class="mb-app-row__action mb-app-row__action--added mb-set-pill" disabled title type="button" | ◆ Added';
+    // Recommended for you (Notion, Linear, Gmail, Stripe), then the catalogue's categories that hold one: Productivity
+    // (Notion, Linear) and Finance (Stripe); Email isn't one of them.
+    expect(await modal({})).toEqual([
       'class="mb-apps-modal__templates mb-set-pill" type="button" | Bot templates ◆',
-      'class="mb-app-row__action mb-set-pill" title type="button" | Add',
-      'class="mb-app-row__action mb-app-row__action--soon mb-set-pill" title="Coming soon: Ask for it tells Mercbot\'s team this home wants it" type="button" | Ask for it',
-      'class="mb-app-row__action mb-app-row__action--added mb-set-pill" disabled title type="button" | ◆ Added'
+      add, ask, added, added,
+      add, ask, added
     ]);
   });
 
@@ -126,7 +131,7 @@ describe("Connect apps' pills", () => {
 
   it("draws a private skill's Publish, Delete skill and Save", async () => {
     expect(await modal({ skillId: "s1" })).toEqual([
-      'aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-detail__pill mb-set-pill" type="button" | Publish ◆',
+      'aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-detail__pill mb-set-pill" id="(opener)" type="button" | Publish ◆',
       'class="mb-detail__pill mb-set-pill mb-set-pill--danger" type="button" | Delete skill',
       'class="mb-detail__pill mb-set-pill mb-set-pill--dark" disabled type="button" | Save'
     ]);
@@ -158,7 +163,7 @@ describe("Settings' pills", () => {
 
   it("draws the Vault's New item as the main action", async () => {
     const { html } = await rendered(MercbotSettingsDialog, { modelValue: true, section: "vault", manages: true });
-    expect(pills(html)).toEqual(['aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-set-pill mb-set-pill--dark" type="button" | New item ◆']);
+    expect(pills(html)).toEqual(['aria-controls="(menu)" aria-expanded="false" aria-haspopup="menu" aria-owns="(menu)" class="mb-set-pill mb-set-pill--dark" id="(opener)" type="button" | New item ◆']);
   });
 
   it("draws a home's new name's Save, and it disabled while the name can't be kept", async () => {

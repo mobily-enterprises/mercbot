@@ -282,7 +282,6 @@
         ]
       },
       "item": {
-        "parent": "todo",
         "params": {
           "id": {
             "type": "string"
@@ -368,7 +367,6 @@
         "title": "=data.item.title"
       },
       "new_item": {
-        "parent": "todo",
         "content": [
           {
             "type": "form",

@@ -63,14 +63,16 @@ async function kept(who, name, label = "Chrome on Mac") {
 /** The ids of `who`'s devices, as their settings list them. */
 const devicesOf = async (who) => (await who("GET", "/api/push")).body.devices.map((device) => String(device.id));
 
+const SIGNED_OUT = Object.freeze({ status: 401, body: { error: "Authentication required.", code: "auth.session.required", params: {} } });
+
 test("signed out, every notification route is refused, a malformed body included, naming no field", async () => {
   const anonymous = browser(app);
   await anonymous("GET", "/api/session");
   for (const [method, path, payload] of [["GET", "/api/push", undefined], ["PUT", "/api/push/settings", "\"hello\""],
     ["POST", "/api/push/devices", { token: 42 }], ["POST", "/api/push/devices/forget", { token: 42 }], ["DELETE", "/api/push/devices/1", undefined]]) {
     const answer = await anonymous(method, path, { json: payload });
-    assert.equal(answer.status, 401, `${method} ${path}`);
-    assert.equal(JSON.stringify(answer.body).includes("fieldErrors"), false, `${method} ${path} names no fields`);
+    // The same refusal for each, naming no field.
+    assert.deepEqual({ status: answer.status, body: answer.body }, SIGNED_OUT, `${method} ${path}`);
   }
 });
 

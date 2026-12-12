@@ -30,7 +30,7 @@ test("Customer orders: a shipped order is marked as delivered from its page", ()
   const row = (status) => ({ status });
   const shows = (status) => said("orders", delivered.showIf, { row: row(status), data: { item: row(status) } });
   assert.deepEqual(["New", "Paid", "Packed", "Shipped", "Delivered"].map(shows), [false, false, false, true, false]);
-  assert.deepEqual(setBy(delivered), { status: "Delivered" });
+  // What its press sets is the template's own test's ("A shipped order is marked as delivered").
   // In the bar with the order's other steps, not a button under the record (4 actions a page, UX pass).
   assert.deepEqual(recordOf("orders", "order").actions.map((action) => action.label), ["Mark as paid", "Mark as packed", "Mark as shipped", "Mark as delivered"]);
   assert.equal(partsOf("orders", "order").filter((part) => part.type === "button").length, 0, "no button under the record");
@@ -168,7 +168,8 @@ test("Learn to program's rewrite says which lessons it writes again", () => {
 // sign-ups' public page said "EEEE 15 DecM, 18:00" and its confirmation email "See you on 15 DecM." (UI pass, 3 Dec).
 test("every date a ready-made app writes uses the parts formatDate draws", () => {
   const patterns = TEMPLATES.flatMap((template) => [...JSON.stringify(template.definition).matchAll(/formatDate\([^"]*?\\"([^\\]*)\\"\)/gu)].map(([, pattern]) => [template.key, pattern]));
-  assert.ok(patterns.length > 100, "the templates' dates are all read");
+  const calls = TEMPLATES.reduce((sum, template) => sum + [...JSON.stringify(template.definition).matchAll(/formatDate\(/gu)].length, 0);
+  assert.equal(patterns.length, calls, "every formatDate of the templates is read, its pattern with it");
   assert.deepEqual(patterns.filter(([, pattern]) => /[A-Za-z]/u.test(pattern.replace(/\bd\b|MMM|yyyy|HH:mm|Today|Tomorrow/gu, ""))).map(([key, pattern]) => `${key}: ${pattern}`), []);
   const event = { starts: "2026-12-15T18:00:00.000Z" };
   assert.equal(said("event_signups", partOf("event_signups", "join", (part) => String(part.value).includes("formatDate")).value, { data: { event } }), "15 Dec, 18:00");

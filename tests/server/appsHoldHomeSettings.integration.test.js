@@ -13,8 +13,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // delete of the home started while it is part way waits for it instead of deadlocking with it. Each is stopped part way,
 // at a lock the test holds (its first write naming the home, or the row it changes); the home's delete starts then
 // (tests/support/homeDelete.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home on the test's own connection, on the bots' real records, and its person. */
 async function homeOf(context, slug) {

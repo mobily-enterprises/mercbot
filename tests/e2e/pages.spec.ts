@@ -1,4 +1,5 @@
 import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot, openShell, seedMessage, shell, test, type MadeBot, type Page, keepShot } from "./harness";
+import { bar } from "./appBar";
 
 // Rich HTML pages (D-74), on the Test Preview target, under the API guard. Each test makes its own bot,
 // puts a page in its own folder's Pages (uploaded as it is, /files/bot: everyone in the home can open it, D-112 R6)
@@ -7,7 +8,7 @@ import { HOME, connectTestDb, deleteBot, expect, expectRefusal, homeApi, makeBot
 // apps. The sealed frame is probed from inside, as the page's own script would: it can't read cookies, call
 // Mercbot, load anything from outside, submit forms, open popups or frames, or move the window around it, and it
 // opens a link or an app only from the person's own click in it. Run with:
-// vibe64-helper playwright --target test-app test tests/e2e/pages.spec.ts
+// vibe64-helper playwright --target test-app npm-run test:e2e -- tests/e2e/pages.spec.ts
 const PAGE = "/files/bot/Pages/probe.html";
 const PROBE = `<!DOCTYPE html><html><head><title>Probe page</title></head><body>
 <h1>Probe page</h1><p>Everything a page shouldn't be able to do.</p>
@@ -64,8 +65,10 @@ async function botWithPage(page: Page, versions: string[] = []): Promise<MadeBot
 /** The bot's direct chat with the probe page open over it, as its card opens it. */
 const pageOpen = (bot: MadeBot) => `?chat=${bot.chatId}&page=${encodeURIComponent(PAGE)}&pageBot=${bot.id}&pageChat=${bot.chatId}`;
 
-const view = (page: Page) => page.locator(".mb-page-view");
-const sealed = (page: Page) => view(page).frameLocator("iframe");
+/** The open page, in place of the chat: its region, named "Page: <its title>". */
+const view = (page: Page) => page.getByRole("region", { name: /^Page: /u });
+/** The open page's sealed frame, named "Page". */
+const sealed = (page: Page) => view(page).getByTitle("Page", { exact: true }).contentFrame();
 async function sealedFrame(page: Page) {
   await expect(sealed(page).getByRole("heading", { name: "Probe page" })).toBeVisible();
   const frame = page.frames().find((each) => /\/api\/pages\/[^/]+\/probe\.html$/u.test(each.url()));
@@ -76,7 +79,8 @@ async function sealedFrame(page: Page) {
 test("a page's card opens the page in place of the chat; ticks are saved in it; Close goes back", async ({ page, context }, info) => {
   const bot = await botWithPage(page);
   await openShell(page, `?chat=${bot.chatId}`);
-  const card = page.locator(".mb-page-card");
+  // The card in the chat: a group named by its page (MercbotPageCard.vue).
+  const card = shell.chat(page).getByRole("group", { name: "Page: Probe page" });
   await expect(card).toBeVisible();
   await expect(card.frameLocator("iframe").getByRole("heading", { name: "Probe page" })).toBeVisible();
   await keepShot(page, info.outputPath("card.png"));
@@ -85,7 +89,7 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   await expect.poll(() => new URL(page.url()).searchParams.get("page"), "the open page is in the address").toBe(PAGE);
   expect(new URL(page.url()).searchParams.get("pageBot"), "with the bot whose folder holds it").toBe(bot.id);
   await expect(view(page).getByText("Probe page", { exact: true })).toBeVisible();
-  await expect(page.locator(".mb-chat__dock textarea:not([aria-hidden])").first(), "the composer stays, sending to the bot").toBeVisible();
+  await expect(shell.chat(page).getByRole("textbox", { name: `Message ${bot.name}` }), "the composer stays, sending to the bot").toBeVisible();
   await sealedFrame(page);
   await expect(sealed(page).getByText("0 of 2 done")).toBeVisible();
   // The page asks for a link and an app as it loads: the click that opened it doesn't count as one in it.
@@ -111,7 +115,7 @@ test("a page's card opens the page in place of the chat; ticks are saved in it; 
   await expect(shell.chat(page).getByText("Make me a probe page")).toBeVisible();
 
   // The reply's inline link opens it too.
-  await page.locator(".mb-rich").getByRole("link", { name: "Probe page" }).click();
+  await shell.chat(page).getByRole("link", { name: "Probe page", exact: true }).click();
   await expect(view(page)).toBeVisible();
 });
 
@@ -190,18 +194,26 @@ test("a sealed page can't read cookies, call Mercbot, load from outside, submit 
         try {
           const worker = new Worker("data:text/javascript,postMessage(1)");
           worker.onmessage = () => resolve("ran");
+          // Refused as the policy says so (worker-src), or as the worker fails: no time is waited out.
+          document.addEventListener("securitypolicyviolation", (event) => {
+            if (event.effectiveDirective === "worker-src") resolve("refused");
+          });
           worker.onerror = () => resolve("refused");
-          setTimeout(() => resolve("refused: it never ran"), 800);
         } catch (error) {
           resolve(`refused: ${(error as Error).name}`);
         }
       }),
       sameOriginImage: await loads(new Image(), "/api/session?probe=cookie"),
+      // Refused as soon as the policy says so; a frame the policy let through is still seen 800 ms on.
       frame: await new Promise((resolve) => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+          if (event.effectiveDirective === "frame-src") resolve("refused");
+        });
         const inner = document.createElement("iframe");
         inner.src = "/api/session?probe=frame";
         document.body.append(inner);
-        setTimeout(() => resolve(violated.has("frame-src") ? "refused" : "loaded"), 800);
+        // jskit-test: fixed-wait - the window in which a frame the policy let through must not be seen loading
+        setTimeout(() => resolve("loaded"), 800);
       })
     };
     // Submitting the form and moving the window around the page do nothing the page can see.
@@ -216,22 +228,30 @@ test("a sealed page can't read cookies, call Mercbot, load from outside, submit 
     return { ...result, violated: [...violated].sort(), stillHere: document.querySelector("h1")?.textContent };
   });
 
-  expect(found.origin, "the page has no origin of its own").toBe("null");
-  expect(found.cookie).toMatch(/^refused: SecurityError/u);
-  expect(found.storage).toMatch(/^refused: SecurityError/u);
-  expect(found.fetch).toMatch(/^refused: TypeError/u);
-  expect(found.outsideFetch).toMatch(/^refused: TypeError/u);
-  expect(found.xhr).toMatch(/^refused/u);
-  expect(found.socket).toMatch(/^refused/u);
-  expect(found.outsideImage).toBe("refused");
-  expect(found.outsideScript).toBe("refused");
-  expect(found.parentDocument).toMatch(/^refused: SecurityError/u);
-  expect(found.topLocation).toMatch(/^refused: SecurityError/u);
-  expect(found.popup).toBe("blocked");
-  expect(found.worker).toMatch(/^refused/u);
-  expect(found.frame).toBe("refused");
-  expect(found.violated).toEqual(expect.arrayContaining(["connect-src", "frame-src", "img-src", "script-src-elem"]));
-  expect(found.stillHere).toBe("Probe page");
+  // Each attempt's outcome in the run's own Chromium, exactly: refused by the sandbox (SecurityError), by the page's
+  // policy (a TypeError for a fetch, an error event for the rest), or blocked. A beacon the policy stops still answers
+  // true (Chromium reports it queued, as if the network failed after), so what shows it went nowhere is `answered` below;
+  // the picture asked of Mercbot is let through by the policy (img-src 'self') and refused as no picture.
+  expect(found).toEqual({
+    origin: "null",
+    cookie: "refused: SecurityError",
+    storage: "refused: SecurityError",
+    fetch: "refused: TypeError",
+    outsideFetch: "refused: TypeError",
+    xhr: "refused",
+    beacon: "true",
+    socket: "refused",
+    outsideImage: "refused",
+    outsideScript: "refused",
+    parentDocument: "refused: SecurityError",
+    topLocation: "refused: SecurityError",
+    popup: "blocked",
+    worker: "refused",
+    sameOriginImage: "refused",
+    frame: "refused",
+    violated: ["connect-src", "frame-src", "img-src", "script-src-elem", "worker-src"],
+    stillHere: "Probe page"
+  });
   expect(page.url(), "the window around the page didn't move").toBe(shellUrl);
   expect(popups).toEqual([]);
   // Nothing the page asked for carried the person's cookies, and nothing reached a server but the page's
@@ -271,7 +291,7 @@ test("a link the person clicks opens outside; the doorway opens only the home's 
   await away.close();
 
   await sealed(page).getByRole("link", { name: "Open nothing" }).click();
-  await expect(page.locator(".mb-toast")).toContainText("There's no app \"no-such-app\" in this home.");
+  await expect(page.getByText("There's no app \"no-such-app\" in this home.", { exact: true })).toBeVisible();
   await expect(view(page)).toBeVisible();
 
   // The app opens the one way an app opens (D-202): on its own screen above the bar, at the screen asked for, and its
@@ -279,7 +299,7 @@ test("a link the person clicks opens outside; the doorway opens only the home's 
   await sealed(page).getByRole("link", { name: "Open Contacts" }).click();
   const contacts = page.getByTestId("switcher-frame-contacts");
   await expect(contacts, "only the parameters its screen takes").toHaveAttribute("src", new RegExp(`${HOME}/apps/contacts/stages\\?in=panel&on=layer$`, "u"));
-  await expect(page.getByRole("navigation", { name: "App switcher" }).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
   await page.frameLocator('[data-testid="switcher-frame-contacts"]').getByTestId("jskit-shell-back").click();
   await expect(sealed(page).getByRole("heading", { name: "Probe page" })).toBeVisible();
 });
@@ -290,13 +310,13 @@ test("Versions lists the page's saves and Restore brings an earlier one back", a
   await openShell(page, pageOpen(bot));
   await sealedFrame(page);
   await view(page).getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Versions" }).or(page.locator(".v-overlay--active .v-list-item").filter({ hasText: "Versions" })).first().click();
-  const versions = page.locator(".v-dialog").filter({ hasText: "Versions of Probe page" });
-  await expect(versions.getByText(`Changed by ${bot.name} (showing)`)).toBeVisible();
+  await page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: "Versions", exact: true }).click();
+  const versions = page.getByRole("dialog", { name: "Versions of Probe page" });
+  await expect(versions.getByText(`Changed by ${bot.name} (showing)`, { exact: true })).toBeVisible();
   await versions.getByRole("button", { name: "Restore" }).click();
-  await expect(versions.getByText("Restored by you (showing)")).toBeVisible();
-  await expect(sealed(page).getByText("The first version.")).toBeVisible();
-  await expect(page.locator(".mb-toast")).toContainText("Version restored");
+  await expect(versions.getByText("Restored by you (showing)", { exact: true })).toBeVisible();
+  await expect(sealed(page).getByText("The first version.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Version restored", { exact: true })).toBeVisible();
 });
 
 // The Library is on the bot's card (D3), beside its direct chat: what it made in the chats the person can open.
@@ -304,15 +324,16 @@ test("the Library's Share… is the page's Share, and Delete ends its versions a
   const bot = await botWithPage(page, [PROBE]);
   await openShell(page, `?chat=${bot.chatId}`);
   const chat = shell.chat(page);
-  await chat.getByRole("button", { name: `${bot.name} details` }).click();
-  const details = shell.details(page, `${bot.name}'s card`);
+  await shell.chatChip(page, bot.name).click();
+  const details = shell.botCard(page, bot.name);
   await details.getByRole("tab", { name: "Library" }).click();
-  const row = details.locator(".mb-library__row").filter({ hasText: "Probe page" });
+  // Its row: the list item holding "Open Probe page", in its day's list.
+  const row = details.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Open Probe page" }) });
   const menu = shell.menuItems(page);
 
   // A page in the bot's own folder is for everyone in the home (R6): its hover card and its Share say so alike.
   await row.hover();
-  const readersLine = page.locator(".mb-hover-card").filter({ hasText: "Probe page" }).locator(".mb-hover-card__line").filter({ hasText: /^\s*Everyone in / });
+  const readersLine = page.getByRole("tooltip").filter({ hasText: "Probe page" }).getByText(/^\s*Everyone in /u);
   await expect(readersLine, "a web page in the bot's folder is the home's").toBeVisible();
   const readers = String(await readersLine.textContent()).trim();
   await row.getByRole("button", { name: "More for Probe page" }).click();

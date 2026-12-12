@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
+import { CHANNEL } from "../../packages/notices/src/server/publishIn.js";
 import { createServerWith } from "../../server.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 import { firstDifference, renderedParts } from "../support/deepseekTemplate.mjs";
@@ -18,7 +19,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // body. Rendered as DeepSeek's chat template orders a body, the two homes' first discussion requests are the same, byte
 // for byte, through the end of the instructions. Every AI call a discussion's turn makes is recorded in its card's turn
 // (D-73: a discussion is a turn of its own, its card the person's message that began it), under that key.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -57,6 +57,37 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
+/**
+ * What `check()` answers once it is truthy, asked now and again at each notice the app publishes (PostgreSQL NOTIFY on
+ * the notices' channel, as every server hears them), failing by name past ROUND_BOUND_MS of real time: a limit only for
+ * a hang.
+ */
+async function untilNoticed(check, what) {
+  const connection = await knex.client.acquireConnection();
+  let wake = () => {};
+  const heard = () => wake();
+  connection.on("notification", heard);
+  await connection.query(`LISTEN ${CHANNEL}`);
+  const giveUp = Date.now() + ROUND_BOUND_MS;
+  let timer;
+  try {
+    for (;;) {
+      const noticed = new Promise((resolve) => { wake = resolve; });
+      const answer = await check();
+      if (answer) return answer;
+      const left = giveUp - Date.now();
+      assert.ok(left > 0, `${what} within ${ROUND_BOUND_MS / 1000} seconds`);
+      await Promise.race([noticed, new Promise((resolve) => { timer = setTimeout(resolve, left); })]);
+      clearTimeout(timer);
+    }
+  } finally {
+    clearTimeout(timer);
+    connection.removeListener("notification", heard);
+    await connection.query(`UNLISTEN ${CHANNEL}`);
+    await knex.client.releaseConnection(connection);
+  }
+}
+
 const textOf = (content) => (typeof content === "string" ? content : (content || []).map((part) => part.text || "").join("\n\n"));
 const isDiscussionTurn = (asked) => (asked.messages || []).some((message) => message.role === "user" && textOf(message.content).includes("(A discussion "));
 
@@ -82,13 +113,11 @@ async function discussionInNewHome() {
   const from = standIn.requests.length;
   const started = await person.request("POST", `${chat}/discussions/${cardId}/start`, { json: { rounds: 1, timeZone: "Europe/London", language: "en" } });
   assert.equal(started.status, 200, JSON.stringify(started.body));
-  let card;
-  for (const until = Date.now() + ROUND_BOUND_MS; ;) {
-    card = (await knex("messages").where({ id: cardId }).first()).body;
-    if (card.status !== "running") break;
-    assert.ok(Date.now() < until, "the round ended within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  // The round runs on after the press is answered: the card's change is told to the chat's pages, as each turn's.
+  const card = await untilNoticed(async () => {
+    const { body } = await knex("messages").where({ id: cardId }).first();
+    return body.status === "running" ? null : body;
+  }, "the round ended");
   assert.equal(card.status, "waiting", JSON.stringify(card));
   const requests = standIn.requests.slice(from).filter(isDiscussionTurn);
   assert.equal(requests.length, 2, "one request for each bot's turn");

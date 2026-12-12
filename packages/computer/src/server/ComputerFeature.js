@@ -52,8 +52,8 @@ export function serveComputers(fastify, computers, streams) {
   });
 }
 
-// Each bot's computer, on whichever server runs it (D-15), with its routes and live screens. A computer runs on the
-// server that needs it, unless a feature says where computers run (`mercbot.computer-placement`, D-85). A computer put
+// Each chat's computer (D-197), on whichever server runs it (D-15), with its routes and live screens. A computer runs on
+// the server that needs it, unless a feature says where computers run (`mercbot.computer-placement`, D-85). A computer put
 // to sleep to make room, or one that couldn't start, goes to `mercbot.computer-events` when a feature listens, and to the
 // server log otherwise (D-88).
 const ComputerFeature = defineFeature({
@@ -146,6 +146,8 @@ const ComputerFeature = defineFeature({
       // A move of a home's files puts its awake computers to sleep first (D-80).
       sleepHome: computers.sleepHome,
       reset: computers.reset,
+      // Which of some chats have a computer to reset (Settings → Reset).
+      existing: computers.existing,
       browse: computers.browse,
       tabs: computers.tabs,
       startSignIn: computers.startSignIn,

@@ -1,22 +1,23 @@
 // readable-check: allow no-transaction-reader - infrastructure: AnyAPI writes a home's runtime tables (no table resource describes them) in the transaction the audit_events handle opened, which it takes as its own Knex transaction
 import { publishIn } from "@local/notices/server/publishIn";
-import { PAGE_MAX, isCalculated, isFileField, withCalculated } from "../shared/index.js";
+import { IMPORT_LIMITS, PAGE_MAX, isCalculated, isFileField, withCalculated } from "../shared/index.js";
 import { OBSOLETE } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
-import { newestPeriods, periodTotals } from "./periodTotals.js";
 import { createCalculatedMeasure } from "./calculatedTotals.js";
 import { createEveryRead } from "./everyRead.js";
+import { createTotalsRead, measuresOf } from "./totalsRead.js";
 import { createChangeRecords, same } from "./changeRecords.js";
 import { createManyRecords } from "./manyRecords.js";
-import { followRollups, rollupTables } from "./rollups.js";
+import { followRollups, rollupStarts, rollupTables } from "./rollups.js";
 import { exprFields } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
-import { GateError, cleanRecord } from "./validate.js";
+import { GateError, cleanRecord, pageBefore } from "./validate.js";
 import { fromSheet } from "./sheetInput.js";
 import { createRecordChecks } from "./recordChecks.js";
 import { createLayerLocks } from "./layerLocks.js";
 import { createAuditReads } from "./auditReads.js";
 import { createRecordFiles } from "./recordFiles.js";
+import { createFileEndings } from "./fileEndings.js";
 import { createRelatedRecords } from "./relatedRecords.js";
 import { actingPerson, createTableGuard } from "./tableGuard.js";
 import { gateUpgrades } from "./dataUpgrades.js";
@@ -34,7 +35,8 @@ import {
   visitorInput
 } from "./visitorAccess.js";
 
-const IMPORT_MAX = 500;
+// A file goes in whole, in one call and one transaction (decision of 2026-12-12): a row refused anywhere leaves nothing.
+const IMPORT_MAX = IMPORT_LIMITS.rows;
 // A record's history comes this many changes at a time, newest first (history).
 const HISTORY_PAGE = 50;
 // The record store's calls that read or write rows, which a run's transaction joins (boundTo).
@@ -58,10 +60,6 @@ function boundTo(api, trx) {
 // A calculated field's sum or average is worked out from the records themselves (D-78), read a page
 // at a time: past this many, the total is refused rather than slow every view that shows it.
 const CALCULATED_TOTALS_MAX = 5000;
-
-/** The aggregate's measures for totals: how many records, and the sum or average of `field` as `total`. */
-const measuresOf = (measure, field) =>
-  ({ count: { count: "*" }, ...(measure === "sum" || measure === "avg" ? { total: { [measure]: field } } : {}) });
 
 /** Where a change came from (ctx.via), with the person a bot or script acted for when there is one (auditRow). */
 function viaOf(ctx) {
@@ -103,6 +101,30 @@ function pageOf(page, size, number, sorted) {
   };
 }
 
+/** A stored row as a record: its id, whether it's put away, each field's value, its calculated fields worked out. */
+function toRecord(table, row) {
+  if (!row) return null;
+  const record = { id: String(row.id), obsolete: Boolean(row[OBSOLETE]) };
+  for (const field of table.fields) record[field.id] = row[field.id] ?? null;
+  return withCalculated(table, record);
+}
+
+/**
+ * A put-away record brought back is checked as one made now is: its table's rules on creating, with nothing before it,
+ * see it whole, so it comes back only where it could be made today (not into a claim approved since, not over a room
+ * booked since); what they set is checked as a change's is. Answers the restore's values. `parts` are the gate's own.
+ */
+async function broughtBack({ beforeSave, checkLinks, checkPeople, guard }, ctx, { api, tables, table }, values, before) {
+  const stored = table.fields.filter((field) => !field.obsolete && !isCalculated(field));
+  const whole = Object.fromEntries(stored.map((field) => [field.id, before[field.id] ?? null]));
+  const ruled = await beforeSave(ctx, table, "create", whole, null, cleanRecord);
+  const set = Object.fromEntries(Object.entries(ruled).filter(([fieldId, value]) => !same(whole[fieldId], value)));
+  if (!Object.keys(set).length) return values;
+  await checkLinks(api, tables, table, set, new Map(), ctx);
+  await checkPeople(ctx, table, set, before);
+  return guard.keepOwner(table, { ...values, ...set }, before);
+}
+
 /**
  * Every read and write of a home's records.
  *
@@ -130,8 +152,6 @@ function pageOf(page, size, number, sorted) {
  *   apply: (values: object, previous: object | null) => Promise<object>, flush: () => Promise<void> }>} [dependencies.beforeSaveEach]
  *   The same rules read once for many saves (an import): apply runs them for one save, and flush
  *   records the runs made so far together; by default, beforeSave for each and nothing to flush.
- * @param {number} [dependencies.calculatedTotalsMax] The most records a calculated field's sum or average is worked out
- *   from (see above); a test makes it small.
  * @param {{ activeIds: (options: object) => Promise<Array<string | number>>, names: (ids: string[], options: object) =>
  *   Promise<Map<string, string>>, roleOf: (userId: string, options: object) => Promise<string | null> }} dependencies.people
  *   the home's members, for person fields: who is in the home now (a person field holds only them) and their names (as a
@@ -150,15 +170,16 @@ export function createDataGate({
     apply: (values, previous) => beforeSave(ctx, table, action, values, previous, clean),
     flush: async () => {}
   }),
-  calculatedTotalsMax = CALCULATED_TOTALS_MAX,
   people,
   recordFiles
 }) {
   const { auditEvents } = resources;
   const { membersByName, checkPeople, checkUnique, uniqueTakenIn, labelPeople } = createRecordChecks({ people, homeOf });
   const guard = createTableGuard({ tableFor, roleOf: people.roleOf, loadTables: (options) => registry.loadTables(options) });
-  const { newestAudits, activity, actors } = createAuditReads({ auditEvents, repository, masked: guard.maskActivity, people, registry });
-  const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update });
+  const audits = createAuditReads({ auditEvents, repository, masked: guard.maskActivity, people, registry });
+  const { newestAudits, activity, actors, actorsListed } = audits;
+  const ending = (ctx) => filesEnding(ctx, ctx.txOptions); // what a ctx's transaction removes if it's undone
+  const files = createRecordFiles({ impl: recordFiles, homeOf, tableFor, tableAs: guard.tableAs, get, update, ending });
   const relatedRecords = createRelatedRecords({ tableAs: guard.tableAs, canRead: guard.canRead, read });
 
   /** A table of the call's home by id, or by its live key. */
@@ -187,13 +208,8 @@ export function createDataGate({
     return ctx.txOptions ? boundTo(api, ctx.txOptions.trx) : api;
   }
 
-  const toRecord = (table, row) => {
-    if (!row) return null;
-    const record = { id: String(row.id), obsolete: Boolean(row[OBSOLETE]) };
-    for (const field of table.fields) record[field.id] = row[field.id] ?? null;
-    return withCalculated(table, record);
-  };
-  const calculatedMeasure = createCalculatedMeasure({ toRecord, max: calculatedTotalsMax });
+  const calculatedMeasure = createCalculatedMeasure({ toRecord, max: CALCULATED_TOTALS_MAX });
+  const restoring = { beforeSave, checkLinks, checkPeople, guard }; // what a record brought back is checked with (broughtBack)
 
   /**
    * A table's records by id, obsolete ones too, as a Map of id → row: one query per PAGE_MAX ids
@@ -355,12 +371,13 @@ export function createDataGate({
   });
 
   /**
-   * A write's transaction, the audit_events handle's, which AnyAPI joins as its Knex transaction:
-   * the change, its audit entry and its notice commit together or not at all.
-   * @param {object} ctx
-   * @param {(txOptions: object) => Promise<any>} work
+   * A write's transaction, the audit_events handle's, which AnyAPI joins as its Knex transaction: the change, its audit
+   * entry and its notice commit together or not at all, and the files it cleared or wrote go as it ends (fileEndings.js).
    */
-  const withTransaction = (ctx, work) => auditEvents.withTransaction(ctx.options, work);
+  const { withTransaction, filesEnding } = createFileEndings({
+    open: (options, work) => auditEvents.withTransaction(options, work),
+    removeAll: (ctx, paths) => files.removeAll(ctx, paths)
+  });
 
   /**
    * Writes join the given `txOptions` (from withTransaction: several steps of one button succeed or
@@ -415,7 +432,9 @@ export function createDataGate({
     const values = await checkNew(ctx, api, tables, table, input, (cleaned) => beforeSave(ctx, table, "create", cleaned, null, cleanRecord));
     const row = await within(ctx, given, async (txOptions) => {
       await checkUnique(ctx, api, table, values, null, txOptions);
-      const created = await api.resources[table.id].post({ data: values, transaction: txOptions.trx }, { includeObsolete: true });
+      // Its sum and count roll-ups start at 0 (rollups.js rollupStarts), written with it and left out of its audit entry.
+      const data = { ...values, ...rollupStarts(table) };
+      const created = await api.resources[table.id].post({ data, transaction: txOptions.trx }, { includeObsolete: true });
       await recorded(ctx, table, created.id, "create", createdChanges(values), txOptions);
       await followed(ctx, api, tables, table, [[null, created]], txOptions);
       return created;
@@ -434,8 +453,6 @@ export function createDataGate({
     const access = fence(ctx, table, action === "obsolete" ? "delete" : "update");
     let values = input;
     const api = await apiFor(ctx, tables, table);
-    // Files a change replaced or cleared, removed from Database files once it's in (only when it commits here).
-    const replaced = [];
     const row = await within(ctx, given, async (txOptions) => {
       const transaction = txOptions.trx;
       // AnyAPI's get() has no not-found answer: it throws for a missing record, which reads as null here.
@@ -444,31 +461,36 @@ export function createDataGate({
         throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
       }
       values = guard.keepOwner(table, values, before); // whose it is never changes (D-145)
+      // Put away only where the table's rules on putting away let it (D-301): they see the record as it is, and set nothing.
+      if (action === "obsolete" && !before[OBSOLETE]) await beforeSave(ctx, table, "markObsolete", {}, before, cleanRecord);
       if (action === "update") {
         const ruled = await beforeSave(ctx, table, "update", values, before, cleanRecord);
         if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), new Map(), ctx);
         // Someone set now is in the home; a person kept as they were (a member who has left) stays.
         await checkPeople(ctx, table, values, before);
       }
+      if (action === "restore" && before[OBSOLETE]) values = await broughtBack(restoring, ctx, { api, tables, table }, values, before);
       if (!access && action !== "restore") await checks.locks.check(ctx, tables, table, [{ id, before, values: action === "obsolete" ? null : values }]); // D-252, rules' values too
       // A record restored, or a one-to-one link changed, still holds the only live link to its target.
       if (action !== "obsolete" && !(before[OBSOLETE] && action === "update")) {
         await checkUnique(ctx, api, table, { ...before, ...values }, id, txOptions);
       }
       const changes = {};
+      // Files the change replaced or cleared, removed from Database files once it's in.
+      const replaced = [];
       for (const [fieldId, value] of Object.entries(values)) {
         const old = before[fieldId] ?? null;
         if (same(old, value)) continue;
         changes[fieldId] = [old, value];
         if (old?.path && table.fields.some((field) => field.id === fieldId && isFileField(field))) replaced.push(old.path);
       }
+      filesEnding(ctx, txOptions)?.cleared.push(...replaced);
       if (!Object.keys(changes).length) return before;
       const after = await api.resources[table.id].patch({ id: String(id), data: values, transaction }, { includeObsolete: true });
       await recorded(ctx, table, id, action, action === "update" ? changes : {}, txOptions);
       await followed(ctx, api, tables, table, [[before, after]], txOptions);
       return after;
     });
-    if (!given && !ctx.txOptions && replaced.length) await files.removeAll(ctx, replaced);
     return access ? project(access, toRecord(table, row)) : toRecord(table, row);
   }
 
@@ -493,47 +515,17 @@ export function createDataGate({
    */
   async function history(ctx, tableIdOrKey, id, { before = null } = {}) {
     refuse(ctx);
+    const filters = { recordId: String(id), ...(pageBefore(before, "a change") ? { beforeId: String(before) } : {}) }; // else 400
     const { table } = await guard.tableAs(ctx, tableIdOrKey);
     if (isPersonal(table)) await get(ctx, table.id, id); // someone else's record answers 404
-    const filters = { tableId: table.id, recordId: String(id), ...(before ? { beforeId: String(before) } : {}) };
-    const events = await newestAudits(filters, HISTORY_PAGE + 1, ctx.options);
+    const events = await newestAudits({ ...filters, tableId: table.id }, HISTORY_PAGE + 1, ctx.options);
     return { events: events.slice(0, HISTORY_PAGE), more: events.length > HISTORY_PAGE };
   }
 
-  /**
-   * Grouped totals through json-rest-api's aggregate (2.2), so the same row policy applies as for
-   * lists: the home's tenant, the page's filter, and obsolete records hidden. A visitor needs `list`,
-   * and groups, sums and filters by readable fields only, over their rows.
-   */
-  async function totals(ctx, tableIdOrKey, { where = null, groupBy, by = null, measure = "count", field = null } = {}) {
-    const { table, tables } = await guard.tableAs(ctx, tableIdOrKey);
-    await guard.refuseHidden(ctx, table, tables, [...planFields(where?.plan), groupBy, measure === "count" ? null : field]);
-    where = bothWhere(fencedWhere(ctx, table, where, [groupBy, measure === "count" ? null : field]), await guard.mineWhere(ctx, table));
-    const api = await apiFor(ctx, tables, table);
-    const grouping = table.fields.find((entry) => entry.id === groupBy);
-    if (isCalculated(grouping)) {
-      throw new GateError(400, `${grouping.label} is calculated, so records can't be grouped by it: group by a field it is worked out from.`, {
-        code: "apps_calculated_group",
-        params: { field: grouping.label }
-      });
-    }
-    const period = by && grouping?.type === "date" ? by : null;
-    if (measure !== "count" && isCalculated(table.fields.find((entry) => entry.id === field))) {
-      const groups = await calculatedMeasure(api, table, where, measure, field, groupBy, period);
-      return period ? newestPeriods(groups) : groups.slice(0, 100);
-    }
-    if (period) return periodTotals(api, table, where, { groupBy, by, measure, field });
-    const result = await api.resources[table.id].aggregate({
-      groupBy: [groupBy],
-      measures: measuresOf(measure, field),
-      queryParams: { sort: [measure === "count" ? "-count" : "-total"], page: { size: 100 } }
-    }, { where });
-    return (result.data || []).map((row) => ({
-      key: row[groupBy],
-      count: Number(row.count),
-      ...(row.total !== undefined && row.total !== null ? { total: Number(row.total) } : {})
-    }));
-  }
+  // Grouped totals, at most TOTALS_GROUPS groups, `capped` past them (totalsRead.js, D-164 amended 2026-12-12).
+  const totalsListed = createTotalsRead({ guard, fencedWhere, apiFor, calculatedMeasure });
+  /** Those groups as a list, as a script's records.totals saved before all and page answers them (scripts.js). */
+  const totals = async (...asked) => (await totalsListed(...asked)).totals;
 
   /** One figure across a table's matching records, whatever the groups: how many, and the sum or average. */
   async function grandTotal(ctx, tableIdOrKey, { where = null, measure = "count", field = null } = {}) {
@@ -633,9 +625,9 @@ export function createDataGate({
   }
 
   /**
-   * Adds a spreadsheet's rows (keyed by field id) in one transaction: every row is checked, and if
-   * any fails (or `dryRun`), nothing is written; empty lines are skipped. Errors name the sheet row (`firstRow` is the
-   * first one's number). Each record gets its own audit entry, via { kind: "import", file }.
+   * Adds a spreadsheet's rows (keyed by field id), a whole file of up to IMPORT_MAX, in one transaction: every row is
+   * checked, and if any fails (or `dryRun`), nothing is written; empty lines are skipped. Errors name the sheet row
+   * (`firstRow` is the first one's number). Each record gets its own audit entry, via { kind: "import", file }.
    *
    * Each row gets create()'s checks (values by type, the table's rules, links) before
    * anything is written, then the records go in with their audit entries written together, so the
@@ -646,7 +638,10 @@ export function createDataGate({
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey, { forWrite: true });
     if (!Array.isArray(rows) || !rows.length) throw new GateError(400, "There are no rows to import.", { code: "apps_import_empty" });
     if (rows.length > IMPORT_MAX) {
-      throw new GateError(400, `At most ${IMPORT_MAX} rows at a time.`, { code: "apps_import_too_many", params: { max: IMPORT_MAX } });
+      throw new GateError(400, `An import takes at most ${IMPORT_MAX.toLocaleString("en")} rows: split the file into smaller ones.`, {
+        code: "apps_import_too_many",
+        params: { max: IMPORT_MAX }
+      });
     }
     const api = await anyapi.instanceFor(homeOf(ctx), tables);
     const { titles, known } = await linkTitles(ctx, api, tables, table, rows);
@@ -683,13 +678,14 @@ export function createDataGate({
       // Checked again under the targets' locks, as a single write is: a record added since gets in first.
       const raced = await uniqueTakenIn(ctx, api, table, checked, txOptions);
       if (raced.length) throw raced[0].error;
-      // One insert per chunk of rows, answering their ids in the rows' order.
+      // One insert per chunk of rows, answering their ids in the rows' order; each record's sum and count roll-ups start at 0.
+      const starts = rollupStarts(table);
       const { data: created } = await api.resources[table.id].postMany(
-        { data: checked, returning: "minimal", transaction: txOptions.trx },
+        { data: checked.map((values) => ({ ...values, ...starts })), returning: "minimal", transaction: txOptions.trx },
         { includeObsolete: true }
       );
       const audits = checked.map((values, index) => auditRow(ctx, table.id, created[index].id, "create", createdChanges(values)));
-      await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most IMPORT_MAX rows
+      await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most IMPORT_MAX rows, an insert per chunk
       await dataChanged(txOptions, ctx, table);
       await followed(ctx, api, tables, table, checked.map((values) => [null, values]), txOptions);
     });
@@ -699,7 +695,7 @@ export function createDataGate({
   const reads = { guard, apiFor, linkTitles, membersByName, rowsById };
   const checks = { checkLinks, checkPeople, checkNew, uniqueTakenIn, beforeSaveEach, locks: createLayerLocks({ apiFor, toRecord }) };
   const writes = { withTransaction, within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges };
-  const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, files } });
+  const { createMany, updateMany, markObsoleteMany } = createManyRecords({ reads, checks, writes: { ...writes, filesEnding } });
   return Object.freeze({
     read,
     get,
@@ -710,6 +706,9 @@ export function createDataGate({
     restore,
     history,
     totals,
+    // Those as { totals, capped }: capped when there were more groups than TOTALS_GROUPS (a screen's, D-164 amended
+    // 2026-12-12); with `page` and `pages`, those pages of them, capped when more follow (a script's records.totals).
+    totalsListed,
     // How often each group runs out (D-164), held as a list is.
     every: createEveryRead({ guard, fencedWhere, apiFor, anyapi, planFields }),
     grandTotal,
@@ -717,6 +716,8 @@ export function createDataGate({
     counts,
     activity,
     actors,
+    // Those, saying `more` past the first 1,000 (the Activity filter's).
+    actorsListed,
     importRecords,
     createMany,
     updateMany,

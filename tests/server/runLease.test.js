@@ -163,23 +163,6 @@ test("the app job runner logs a task that failed, with its error", async (contex
   assert.deepEqual(logged.mock.calls.map((call) => call.arguments), [["Apps task 2 failed:", failure]]);
 });
 
-test("draining the routine runner hands over a run still going: it stops, and its lease ends at once", async (context) => {
-  quiet(context);
-  clockOf(context);
-  const changes = [];
-  let signal = null;
-  const work = routineWork({ claimRoutine: claimedOnce({ id: 4, name: "News" }), changeRoutineRun: async (_routine, fields) => changes.push(fields) });
-  const runner = startRoutineRunner({
-    work,
-    systemContext: () => ({}),
-    run: (_routine, runSignal) => ((signal = runSignal), untilAborted(runSignal))
-  });
-  await settled(() => signal);
-  await runner.drain();
-  assert.equal(signal.reason instanceof RunTakenOver, true, "stopped at its next step");
-  assert.deepEqual(changes, [{ runLeaseUntil: "now()" }], "its lease ends now, so another server carries it on at once");
-});
-
 // A graceful stop waits for no lease to lapse and for no run to finish (the owner's "Will they restart immediately?"):
 // each run still going stops at once, mid model call too, and its lease ends as soon as it has stopped, and the other
 // servers hear it and claim it straight away, not at their next scan.
@@ -199,8 +182,8 @@ test("a stopping server's routine runner hands its runs over at once, without wa
   await settled(() => signal);
   // No time passes on the drain: the hand-over's wait is held, so finishing proves none of it was waited out.
   await runner.drain();
-  assert.equal(signal.reason instanceof RunTakenOver, true, "stopped mid call");
-  assert.deepEqual(changes, [{ runLeaseUntil: "now()" }]);
+  assert.equal(signal.reason instanceof RunTakenOver, true, "stopped mid call, at its next step");
+  assert.deepEqual(changes, [{ runLeaseUntil: "now()" }], "its lease ends now, so another server carries it on at once");
   assert.deepEqual(notices.published, [["routines", "all"]], "the other servers are told");
   assert.equal(clock.pending.size, 0, "nothing of the runner's is left waiting");
 });

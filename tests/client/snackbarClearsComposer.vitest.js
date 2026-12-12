@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
 import { ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { useComposerClearance } from "../../src/components/mercbot/composerClearance.js";
 import { rule, stylesOf } from "./componentStyles.js";
@@ -19,13 +18,7 @@ describe("the shell's snackbar beside an open chat", () => {
       "padding-bottom": "calc(var(--v-layout-bottom) + var(--mb-composer-clearance, 0px))"
     });
   });
-
-  it("is lifted by the chat panel's own composer", () => {
-    const panel = readFileSync(new URL("../../src/components/mercbot/MercbotChatPanel.vue", import.meta.url), "utf8");
-    expect(panel).toContain("useComposerClearance(composerBox, panelBox);");
-    expect(panel).toMatch(/<div v-else-if="writing" ref="composerBox" class="mb-composer"/u);
-    expect(panel).toMatch(/<main ref="panelBox" class="mb-chat"/u);
-  });
+  // That an open chat publishes its composer's clearance is the browser's to measure (composer-text.spec.ts).
 });
 
 describe("a composer's clearance", () => {
@@ -57,8 +50,6 @@ describe("a composer's clearance", () => {
       disconnect() { this.watched.clear(); }
     });
   });
-
-  afterEach(() => vi.unstubAllGlobals());
 
   it("is the distance from the composer's top edge to the window's foot", () => {
     const shown = panel(ref(box(728)));

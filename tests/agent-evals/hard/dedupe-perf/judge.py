@@ -1,5 +1,6 @@
 # The fast version must give exactly the original's output: on the sample, on tricky hand-made
-# rows (checked against the original algorithm, kept here), and on customers.csv, in under 10 s.
+# rows (checked against the original algorithm, kept here), and on customers.csv, in under 10 s
+# (its groups worked out by setup.py into expected-groups.json, as the original would give them).
 import csv, json, os, re, subprocess, sys, time, random, tempfile
 
 def reference(rows):
@@ -46,5 +47,6 @@ with open("sample.csv", newline="") as handle:
 assert run("sample.csv")[0] == reference(sample)
 got, seconds = run("customers.csv")
 assert seconds < 10, f"took {seconds:.1f}s"
-assert sum(len(g) for g in got) > 15000, "too few duplicates found"
+expected = json.load(open("expected-groups.json"))
+assert got == expected, f"customers.csv: {len(got)} groups of {sum(map(len, got))} records, expected {len(expected)} groups of {sum(map(len, expected))}"
 print("ok", round(seconds, 2))

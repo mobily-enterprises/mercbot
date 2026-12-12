@@ -461,8 +461,10 @@ export function createBotTemplates({ records, profiles, integrations, env, templ
       try {
         await records.homeTemplates.remove(template.id, txOptions);
       } catch (error) {
-        // A bot pointed at it after the count (PostgreSQL's foreign key violation).
-        if (error?.code === "23503" || error?.cause?.code === "23503") throw inUse(template.tag, 1);
+        // A bot pointed at it after the count: the bots' foreign key refuses the delete, as ON DELETE RESTRICT does
+        // (PostgreSQL's restrict_violation, 23001), or as a foreign key violation (23503) were it ever NO ACTION.
+        const refusedBy = [error?.code, error?.cause?.code];
+        if (refusedBy.includes("23001") || refusedBy.includes("23503")) throw inUse(template.tag, 1);
         throw error;
       }
       return { deleted: String(template.id) };

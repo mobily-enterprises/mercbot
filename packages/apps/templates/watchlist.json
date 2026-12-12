@@ -433,6 +433,167 @@
             }
           }
         ]
+      },
+      {
+        "name": "Starting a title from its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "watchlist",
+            "values": {
+              "title": "Spirited Away",
+              "kind": "Film",
+              "status": "Want to watch"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/3/onOpen",
+            "row": {
+              "title": "Spirited Away"
+            },
+            "expect": {
+              "screen": "title",
+              "shows": [
+                "Start watching"
+              ]
+            }
+          },
+          {
+            "press": "Start watching",
+            "expect": {
+              "saved": [
+                {
+                  "table": "watchlist",
+                  "action": "update",
+                  "values": {
+                    "status": "Watching"
+                  }
+                }
+              ],
+              "notify": "Enjoy it!",
+              "hides": [
+                "Start watching"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Giving up on a title being watched",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "watchlist",
+            "values": {
+              "title": "Spirited Away",
+              "kind": "Film",
+              "status": "Watching"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "title": "Spirited Away"
+            },
+            "expect": {
+              "screen": "title",
+              "shows": [
+                "Give up"
+              ]
+            }
+          },
+          {
+            "press": "Give up",
+            "expect": {
+              "saved": [
+                {
+                  "table": "watchlist",
+                  "action": "update",
+                  "values": {
+                    "status": "Gave up"
+                  }
+                }
+              ],
+              "notify": "Gave up.",
+              "shows": [
+                "Gave up"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A watched title shows its rating out of 5",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "watchlist",
+            "values": {
+              "title": "Spirited Away",
+              "kind": "Film",
+              "status": "Watched",
+              "rating": 4
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Spirited Away",
+                "4 of 5"
+              ]
+            }
+          },
+          {
+            "press": "content/0/tabs/1/content/1/onOpen",
+            "row": {
+              "title": "Spirited Away"
+            },
+            "expect": {
+              "screen": "title",
+              "shows": [
+                "Watched",
+                "Rated 4 of 5"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A title with no rating is on the list",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "watchlist",
+            "values": {
+              "title": "Spirited Away",
+              "kind": "Film",
+              "status": "Want to watch"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/3/onOpen",
+            "row": {
+              "title": "Spirited Away"
+            },
+            "expect": {
+              "screen": "title",
+              "shows": [
+                "On the list"
+              ],
+              "hides": [
+                "Rated"
+              ]
+            }
+          }
+        ]
       }
     ]
   },

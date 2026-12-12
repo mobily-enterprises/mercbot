@@ -10,14 +10,15 @@ import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 const OWNER = ["workspace.settings.update"];
 
-/** The handlers `register` adds, called as Ben, a member (`permissions` []), or an owner. */
+/** The handlers `register` adds, called as Ben, a member (`permissions` []), or an owner: `{ status, body }` as the handler set them. */
 function handlersOf(register) {
   const routes = registeredRoutes(register);
   return async function call(key, { params = {}, body = {}, permissions = [] } = {}) {
     const route = routes.get(key);
     assert.ok(route, `${key} is a route`);
     const request = { workspace: { id: "3", slug: "home-3" }, user: { id: "2", displayName: "Ben" }, permissions, params, body, query: {}, callOptions: async () => ({}) };
-    return { status: 200, ...await callRoute(route.handler, request) };
+    // As Fastify's reply starts at 200; the answer's body is only what the handler sent.
+    return callRoute(route.handler, request, { status: 200 });
   };
 }
 
@@ -29,7 +30,7 @@ function appsRoutes() {
     apps: { find: did("find", (slug) => ({ id: "a1", slug, kind: "app" })), notAView: () => {}, setHomeTheme: did("setHomeTheme", "calm"), setAppTheme: did("setAppTheme", "calm") },
     registry: { chooseAccess: did("chooseAccess", { key: "notes" }) },
     scripts: { setEnabled: did("setEnabled", { enabled: false }), sending: { choose: did("chooseSending", { email: false }) }, web: { set: did("setWebAccess", []) } },
-    homePeople: did("homePeople", [{ id: "2" }]),
+    membersAmong: did("membersAmong", new Set(["2"])),
     installTemplate: did("installTemplate", { app: { slug: "study" }, errors: [] }),
     // An install is published at once (D-293).
     publishDraft: did("publishDraft", { number: 1 })
@@ -41,25 +42,28 @@ function appsRoutes() {
 
 const APPS_REFUSALS = [
   ["PUT /api/w/:workspaceSlug/app-data/tables/:key/access", { key: "notes" }, { people: ["2"] }, "apps_table_access_forbidden",
-    "Only the home's owners and admins can choose who sees a table.", "chooseAccess"],
+    "Only the home's owners and admins can choose who sees a table.", "chooseAccess", { table: { key: "notes" } }],
   ["POST /api/w/:workspaceSlug/apps-templates/:key/install", { key: "study" }, {}, "apps_template_install_forbidden",
-    "Only the home's owners and admins can install a template; or ask the Builder.", "installTemplate"],
+    "Only the home's owners and admins can install a template; or ask the Builder.", "installTemplate",
+    { app: { slug: "study" }, errors: [], published: true }],
   // The home's pins are one list for everyone in it (D-35, 2026-12-07), which those who may install apps change.
   ["PUT /api/w/:workspaceSlug/apps/pins", {}, { appIds: ["a1"] }, "apps_pins_forbidden",
-    "Only the home's owners and admins can pin apps to the sidebar.", "setPins"],
+    "Only the home's owners and admins can pin apps to the sidebar.", "setPins", { pins: ["a1"] }],
   ["PUT /api/w/:workspaceSlug/apps-theme", {}, { theme: "calm" }, "apps_style_manage_forbidden",
-    "Only the home's owners and admins can change how apps look.", "setHomeTheme"],
+    "Only the home's owners and admins can change how apps look.", "setHomeTheme", { theme: "calm" }],
   ["PUT /api/w/:workspaceSlug/apps/:slug/theme", { slug: "notes" }, { theme: "calm" }, "apps_style_manage_forbidden",
-    "Only the home's owners and admins can change how apps look.", "setAppTheme"],
+    "Only the home's owners and admins can change how apps look.", "setAppTheme", { theme: "calm" }],
   ["PUT /api/w/:workspaceSlug/apps/:slug/sending", { slug: "notes" }, { email: false }, "apps_sending_manage_forbidden",
-    "Only the home's owners and admins can choose what an app sends.", "chooseSending"],
+    "Only the home's owners and admins can choose what an app sends.", "chooseSending", { sending: { email: false } }],
   ["PUT /api/w/:workspaceSlug/apps/:slug/scripts/:key/enabled", { slug: "notes", key: "tidy" }, { enabled: false }, "apps_script_switch_forbidden",
-    "Only the home's owners and admins can switch scripts off or on.", "setEnabled"],
+    "Only the home's owners and admins can switch scripts off or on.", "setEnabled", { enabled: false }],
   ["PUT /api/w/:workspaceSlug/apps-web-access", {}, { entries: [] }, "apps_web_access_manage_forbidden",
-    "Only the home's owners and admins can choose which addresses scripts may call.", "setWebAccess"]
+    "Only the home's owners and admins can choose which addresses scripts may call.", "setWebAccess", { webAccess: [] }]
 ];
 
-for (const [key, params, body, code, error, work] of APPS_REFUSALS) {
+// Each row: the route, its params and body, the member's refusal (code, message), the work an owner's request reaches
+// and the owner's whole answer, the stand-in work's result as the route returns it.
+for (const [key, params, body, code, error, work, ownerAnswer] of APPS_REFUSALS) {
   test(`${key} refuses a member with ${code} and does nothing, and an owner's request does it`, async () => {
     const { call, done } = appsRoutes();
     const member = await call(key, { params, body });
@@ -67,7 +71,7 @@ for (const [key, params, body, code, error, work] of APPS_REFUSALS) {
     // A route of one app finds the app first (appRoute: an unknown app is a 404); nothing else is read or changed.
     assert.deepEqual(done, key.includes("/apps/:slug/") ? ["find"] : [], `a member's request doesn't reach ${work}, nor anything else`);
     const owner = await call(key, { params, body, permissions: OWNER });
-    assert.equal(owner.status, 200);
+    assert.deepEqual(owner, { status: 200, body: ownerAnswer });
     assert.deepEqual(done.filter((name) => name === work), [work], `an owner's request reaches ${work} once`);
   });
 }

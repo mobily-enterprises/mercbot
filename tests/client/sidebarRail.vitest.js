@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
-import { rendered } from "./ssrRendered.js";
+import { rule, stylesOf } from "./componentStyles.js";
+import { childrenIn, elements, rendered } from "./ssrRendered.js";
 
 // The compact rail's faces: each face's button is named for its chat, person or bot, and a chat with news says so in
 // that name, since a button's name is all a screen reader reads of it, not the dot inside. The sidebar's own entries are
@@ -45,10 +45,8 @@ describe("the compact rail", () => {
     const html = await sidebar({ chats, members: null });
     const names = [...html.matchAll(/<button type="button" class="mb-bot[^"]*"[^>]*aria-label="([^"]*)"/gu)].map(([, label]) => label);
     expect(names, "the rooms already read show").toEqual(["Kitchen reno"]);
-    const loading = /<li class="mb-rail-list__loading"[^>]*>[\s\S]*?<\/li>/u.exec(html)?.[0] ?? "";
-    expect(loading).toContain('aria-busy="true"');
-    expect(loading).toContain('aria-label="Loading people and bots"');
-    expect(loading.match(/v-skeleton-loader /gu)).toHaveLength(2);
+    expect(elements(html, /aria-busy/u)).toEqual([{ class: "mb-rail-list__loading", "aria-busy": "true", "aria-label": "Loading people and bots" }]);
+    expect(childrenIn(html, /aria-label="Loading people and bots"/u), "two faces' placeholders").toHaveLength(2);
   });
 
   it("keeps the sidebar's places and buttons in the order the full sidebar has them: BotApp Center, Home files; Skills, Connect apps", async () => {
@@ -82,9 +80,14 @@ describe("the compact rail", () => {
       .toEqual(["MercbotAppsEntry", "MercbotFilesEntry", "Kitchen reno"]);
   });
 
+  // Read from the component's own styles (the client tests draw none); tests/e2e/shell-sizes.spec.ts measures it in a
+  // browser at every width.
   it("never scrolls the faces sideways, nor gives a scrollbar their width", () => {
-    const source = readFileSync(new URL("../../src/components/mercbot/MercbotSidebar.vue", import.meta.url), "utf8");
-    const rule = /\.mb-sidebar--rail \.mb-sidebar__bots \{([^}]*)\}/u.exec(source)?.[1].replace(/\s+/gu, " ").trim();
-    expect(rule).toBe("padding: 8px 8px 24px; overflow-x: hidden; scrollbar-width: none;");
+    const css = stylesOf("MercbotSidebar.vue");
+    expect([
+      rule(css, ".mb-sidebar--rail .mb-sidebar__bots")["overflow-x"],
+      rule(css, ".mb-sidebar--rail .mb-sidebar__bots")["scrollbar-width"],
+      rule(css, ".mb-sidebar--rail .mb-sidebar__bots::-webkit-scrollbar").display
+    ]).toEqual(["hidden", "none", "none"]);
   });
 });

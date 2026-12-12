@@ -1,7 +1,9 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
 import { CALENDARS, zoneName } from "./botActions.js";
-import { ConnectedAppError, EVENT_WORDS, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy, zoned } from "./connectedApps.js";
+import {
+  ConnectedAppError, EVENT_WORDS, accountKey, connectedAccounts, connectedKey, connectedKeys, localTime, markedForBot, unlessBusy, zoned
+} from "./connectedApps.js";
 import * as google from "./googleApps.js";
 import { inputOnce } from "./toolInputs.js";
 
@@ -74,6 +76,7 @@ const NOT_OWN =
  * @param {import("zod").ZodType} shared.statusLine
  * @param {import("zod").ZodType} shared.personAsked
  * @param {(toolId: string, apps: object, name: string, wanted: string | undefined, notOwn: string) => Promise<object>} shared.pickOwn
+ * @param {() => Promise<string>} shared.ownAddress the person's own sign-in address, lowercase ("" when unknown)
  */
 export function buildCalendarTools({
   turns,
@@ -90,27 +93,38 @@ export function buildCalendarTools({
   account,
   statusLine,
   personAsked,
-  pickOwn
+  pickOwn,
+  ownAddress
 }) {
   const tools = {};
   const zone = (what) => z.string().min(1).max(64).describe(what);
   // A calendar's and its events' words are anyone's who can put an event in it (an invitation lands by itself; a feed is
   // whoever publishes it): a bot reads them as information only, as it reads mail; an app's script as they are.
   const marked = (app, value) => markedForBot(value, EVENT_WORDS, Boolean(app.script));
-  // The person's zone for every calendar: their primary Google calendar's own zone, where
-  // their events live, when it has a real one; otherwise the one their browser gave. So Outlook,
-  // which reports UTC, shows the same times as Google, and the bot never asks which zone is meant. A busy Google
-  // Calendar (D-96) is the answer for the turn's calendar reads, which it would be busy for too.
+  // The person's zone for every calendar: the zone of their own Google calendar's primary calendar, where their events
+  // live (the account at their sign-in's address, or one they connected), else of the home's first connected Google
+  // calendar, each only when it has a real one; otherwise the one their browser gave (D-42, amended 2026-12-12). Another
+  // person's calendar further down never sets it, and no more than those two accounts are read. So Outlook, which
+  // reports UTC, shows the same times as Google, and the bot never asks which zone is meant. A busy Google Calendar
+  // (D-96) is the answer for the turn's calendar reads, which it would be busy for too.
   let calendarHome;
+  const zoneOf = async (entry) => {
+    const { key } = await accountKey({ integrations, call }, entry);
+    const primary = (await google.listCalendars(key).catch(unlessBusy([]))).find((calendar) => calendar.primary);
+    return primary?.timeZone && !google.onUtc(primary.timeZone) ? primary.timeZone : undefined;
+  };
+  const homeZone = async () => {
+    const accounts = await connectedAccounts({ integrations, call }, ["google-calendar"], "calendar");
+    const own = await ownAddress();
+    const theirs = accounts.find((entry) => entry.mine || (own && String(entry.address || "").toLowerCase() === own));
+    for (const entry of new Set([theirs, accounts[0]].filter(Boolean))) {
+      const zone = await zoneOf(entry);
+      if (zone) return zone;
+    }
+    return undefined;
+  };
   const zoneFor = async (given) => {
-    calendarHome ??= connectedKeys({ integrations, call }, ["google-calendar"], "calendar")
-      .then((keys) => Promise.all(keys.map((entry) => google.listCalendars(entry.key).catch(unlessBusy([])))))
-      .then(
-        (lists) =>
-          lists.flat().find((calendar) => calendar.primary && calendar.timeZone && !google.onUtc(calendar.timeZone))
-            ?.timeZone
-      )
-      .catch(unlessBusy(undefined));
+    calendarHome ??= homeZone().catch(unlessBusy(undefined));
     const zone = (await calendarHome) || given;
     if (!zone) throw new ConnectedAppError("Give the person's time zone in timezone: its IANA name from the Current state note, e.g. Australia/Perth.");
     if (!knownZone(zone)) {

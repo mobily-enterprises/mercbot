@@ -1,5 +1,5 @@
 import { nextTick } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 
@@ -9,8 +9,6 @@ import { rendered } from "./ssrRendered.js";
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
 
 const { default: MercbotIntro } = await import("../../src/components/mercbot/MercbotIntro.vue");
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** The intro on a page whose keys the test presses, with its two buttons as stand-ins that take focus. */
 function mountIntro() {

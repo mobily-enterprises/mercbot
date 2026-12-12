@@ -12,8 +12,6 @@ import { loadTables } from "../../packages/apps/src/server/tables.js";
 // the other homes have, and each script's newest coding-loop rounds whatever the app's past. Each read's plan is taken at a
 // few rows and at a realistic size (planOf: indexes used whenever they fit, as on a large table), and reads no more rows
 // at the larger.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const TABLES = ["t_plansaaaaaaaaaaaa", "t_plansbbbbbbbbbbbb", "t_plansccccccccccccc", "t_plansdddddddddddd"];
 

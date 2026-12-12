@@ -1,5 +1,5 @@
 import { nextTick } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
 
@@ -43,7 +43,6 @@ beforeEach(() => {
     }
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a voice memo inside a phone app", () => {
   it("takes its signed link when it comes, and plays from it", async () => {

@@ -51,6 +51,8 @@ export function createStorageSettings({
   /** The bots' files run on no request, so they open the home's storage in that home's own context. */
   const storageRows = createFileStorageRepository({ fileStorage });
   const inHome = (homeId) => ({ context: systemContext("open a home's own file storage for its bots' files and commands").forWorkspace(String(homeId)) });
+  // The looks at a home's Google Drive that a key renewal began and that haven't ended (driveKey), which drain waits for.
+  const looks = new Set();
 
   /** The home's row in the call's home, or null; `driveLook` is what Mercbot last saw of its Google Drive (D-80). */
   async function row(options, fields = ["kind", "settings"]) {
@@ -150,11 +152,18 @@ export function createStorageSettings({
     }
     const key = await drive.key(homeId, chosen, why);
     if (key.renewed && chosen === settings) {
-      drive.look(homeId, settings, key)
+      const looking = drive.look(homeId, settings, key)
         .then((look) => look && remember(homeId, settings, look))
-        .catch((error) => console.warn("Looking at a home's Google Drive after renewing its key failed; Settings → Files looks again.", error?.message));
+        .catch((error) => console.warn("Looking at a home's Google Drive after renewing its key failed; Settings → Files looks again.", error?.message))
+        .finally(() => looks.delete(looking));
+      looks.add(looking);
     }
     return key;
+  }
+
+  /** Waits for the looks at homes' Google Drives that key renewals began here, so what they saw is kept before the server stops (D-19). */
+  async function drain() {
+    await Promise.all([...looks]);
   }
 
   /**
@@ -412,6 +421,7 @@ export function createStorageSettings({
     choose,
     cancelMove,
     heldInTheirDrive,
-    heldInTheirDrives
+    heldInTheirDrives,
+    drain
   });
 }

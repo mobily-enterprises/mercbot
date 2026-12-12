@@ -647,6 +647,58 @@
             }
           }
         ]
+      },
+      {
+        "name": "Marking a draft order as ordered dates it today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Bean Brothers"
+            }
+          },
+          {
+            "table": "supplier_orders",
+            "values": {
+              "number": "PO-2208",
+              "supplier": "Bean Brothers",
+              "expected": "2026-06-15",
+              "status": "Draft"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "PO-2208"
+            },
+            "expect": {
+              "screen": "order",
+              "shows": [
+                "Draft",
+                "Mark as ordered"
+              ]
+            }
+          },
+          {
+            "press": "Mark as ordered",
+            "expect": {
+              "saved": [
+                {
+                  "table": "supplier_orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Ordered",
+                    "ordered_on": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Marked as ordered."
+            }
+          }
+        ]
       }
     ]
   },

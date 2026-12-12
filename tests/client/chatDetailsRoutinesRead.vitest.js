@@ -3,10 +3,12 @@ import { nextTick, reactive } from "vue";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { bareMount, bareMountChild } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // Chat details reads the chat's routines for its Chat tab, which shows them, the first time that tab shows for the
 // chat: opened on Files or Computer it reads none, and going back and forth between tabs reads them once (Speed pass,
-// M2-5). The routines route is a stand-in that counts its reads; the files and computer screens are stand-ins.
+// M2-5); another chat opened there reads its own. The routines route is a stand-in that counts its reads; the files and
+// computer screens are stand-ins.
 const reads = vi.hoisted(() => []);
 // A routine switched or deleted answers when the test says (`answers`); each chat's routines are `listed`'s, the `held`
 // chat's once the test lets them come (`release`).
@@ -51,6 +53,16 @@ describe("chat details' routines", () => {
     expect(reads).toEqual(["9"]);
     details.unmount();
   });
+
+  it("are read again for another chat when it opens on the Chat tab", async () => {
+    const props = reactive({ chat, me: "2", homeName: "Rossi family" });
+    const details = bareMountChild(MercbotChatDetails, () => props);
+    await nextTick();
+    props.chat = { ...chat, id: "10", title: "Garden" };
+    await nextTick();
+    expect(reads).toEqual(["9", "10"]);
+    details.unmount();
+  });
 });
 
 // Quality pass: a routine switched or deleted in one chat, whose answer comes once another chat's details show, changes
@@ -61,21 +73,23 @@ describe("a routine's change answering after another chat opened", () => {
     const daily = { id: "r2", name: "Daily news", enabled: true, schedule: "Every day", botId: "4", canResume: true };
     server.listed = { 9: [weekly], 10: [daily] };
     const failures = [];
-    const props = reactive({ chat, me: "2", homeName: "Rossi family", onFailure: (error) => failures.push(error) });
-    const details = bareMountChild(MercbotChatDetails, () => props);
-    await nextTurn();
-    const shown = details.state();
-    shown.switchRoutine(weekly);
-    shown.deletingRoutine = weekly;
-    shown.deleteRoutine();
-    server.held = "10";
-    props.chat = { ...chat, id: "10", title: "Garden" };
-    await nextTick();
-    for (const answer of server.answers) answer();
-    await nextTurn();
-    server.release();
-    await nextTurn();
-    expect([failures, shown.routines]).toEqual([[], [daily]]);
-    details.unmount();
+    const shownChat = reactive({ ...chat });
+    const { html } = await rendered(MercbotChatDetails, { chat: shownChat, me: "2", homeName: "Rossi family", onFailure: (error) => failures.push(error) }, async (shown) => {
+      await nextTurn();
+      shown.switchRoutine(weekly);
+      shown.deletingRoutine = weekly;
+      shown.deleteRoutine();
+      // Garden opens, and its routines are read, as the details' watch does, before the changes answer.
+      server.held = "10";
+      Object.assign(shownChat, { id: "10", title: "Garden" });
+      shown.loadRoutines();
+      for (const answer of server.answers) answer();
+      await nextTurn();
+      server.release();
+      await nextTurn();
+    });
+    const routines = /<section[^>]*aria-label="Routines">([\s\S]*?)<\/section>/u.exec(html)?.[1];
+    expect([failures, textOf(routines), [...routines.matchAll(/aria-label="([^"]*)"/gu)].map(([, label]) => label)])
+      .toEqual([[], "Routines Daily news Every day · A bot", ["Pause Daily news", "Edit Daily news", "Delete Daily news"]]);
   });
 });

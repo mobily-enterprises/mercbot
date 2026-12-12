@@ -57,13 +57,13 @@ const USED = Object.freeze({
 });
 
 /** usage_events
- * One AI call or computer day (D-56, D-73), kept 14 days for disputes and debugging in daily partitions: what it used
- * and what the provider charged for it (costNano, in nanodollars; null when that's unknown, D-272), and whether an AI
- * call sent the start every home's bots share (sharedStart, D-274). Which AI path an AI call was on (D-73, amended
- * 7 Dec 2026): the chat it was for (chatId, chatKind: "direct", "room" or "app", and appId for an app's chat) and the
- * person's message whose turn caused it (turnId), each null for none. And the key it asked to be routed by (startKey,
- * its `prompt_cache_key`, or null for none, D-274), which tells which start it sent. Written and read only through the
- * account feature's own methods.
+ * One AI call or block of a computer's time awake (D-56, D-73, D-206), kept 14 days for disputes and debugging in daily
+ * partitions: what it used and what the provider charged for it (costNano, in nanodollars; null when that's unknown,
+ * D-272), and whether an AI call sent the start every home's bots share (sharedStart, D-274). Which AI path an AI call
+ * was on (D-73, amended 7 Dec 2026): the chat it was for (chatId, chatKind: "direct", "room" or "app", and appId for an
+ * app's chat) and the person's message whose turn caused it (turnId), each null for none. And the key it asked to be
+ * routed by (startKey, its `prompt_cache_key`, or null for none, D-274), which tells which start it sent. Written and
+ * read only through the account feature's own methods.
  */
 export const usageEventSchema = Object.freeze({
   appId: { type: "string", maxLength: 24, noTrim: true, nullable: true },

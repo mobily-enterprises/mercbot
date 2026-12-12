@@ -34,11 +34,12 @@ export function createComputerRoom({ computers, maxAwake, holds, coding, putToSl
 
   /**
    * A computer in the middle of a bot's work (a step running, or one in the last minute) is busy too, so another bot's
-   * wake never closes it mid-task; so is one held for a hand-over, or whose bot is told that hold is ending (D-153).
+   * wake never closes it mid-task; so is one held for a hand-over, or whose bot is told that hold is ending (D-153), and
+   * one still starting (D-280), whose start someone waits for and which putting it away wouldn't stop.
    */
   function busy(computer) {
     return holds.holds(computer) || computer.viewers > 0 || Boolean(computer.recorder?.active) || coding.running(computer) ||
-      computer.working > 0 || Date.now() - computer.lastUsed < 60000;
+      computer.working > 0 || Date.now() - computer.lastUsed < 60000 || Boolean(computer.starting);
   }
 
   async function evictIfFull(except, until) {

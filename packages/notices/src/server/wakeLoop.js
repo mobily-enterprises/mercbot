@@ -14,6 +14,17 @@ export const RETRY_MS = 5_000;
 export const PAST_DUE_MS = 1_000;
 /** Past a whole minute, for loops whose work falls due on whole minutes (a schedule's): the clocks may differ that much. */
 const MINUTE_MARGIN_MS = 1_000;
+/** The longest delay Node's timers keep (2^31 - 1 ms, about 24.8 days): a longer one runs after 1 ms, not when asked. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * The delay a timer for `at` is set with at `now` (both milliseconds since 1970): none for a time past, and at most
+ * LONGEST_TIMER_MS, so a time far off never runs at once; an owner whose timer ends before `at` sets it again then.
+ * `now` is the caller's own Date.now(), so a test's clock for the caller (moduleClock) moves it too.
+ * @param {number} at
+ * @param {number} now
+ */
+export const delayUntil = (at, now) => Math.min(Math.max(0, at - now), LONGEST_TIMER_MS);
 
 /**
  * The first of some times (Dates, ISO strings or milliseconds; missing ones left out), as a Date, or null when there
@@ -50,7 +61,8 @@ export function startWakeLoop({ look, failed = () => {}, onTheMinute = false }) 
     if (stopped || running || at >= timerAt) return;
     clearTimeout(timer);
     timerAt = at;
-    timer = setTimeout(wake, Math.max(0, at - Date.now()));
+    // A wake earlier than `at` (a time past the longest timer) only looks sooner.
+    timer = setTimeout(wake, delayUntil(at, Date.now()));
     timer.unref();
   }
 

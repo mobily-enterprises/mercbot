@@ -1,5 +1,5 @@
 import { startApps } from "./appsFeatures.mjs";
-import { botsOf } from "./appsHome.mjs";
+import { botDirectoryOf } from "./appsHome.mjs";
 import { seedMessage } from "./chatFixtures.mjs";
 import { homeAdditions } from "./homeAdditions.mjs";
 import { testServerEnv } from "./testEnv.mjs";
@@ -41,7 +41,7 @@ export async function makeOwnViews(knex, tag, home = "you") {
   if (!vera) throw new Error("The fixtures' home has no Vera.");
   const additions = await homeAdditions(knex, home);
 
-  const started = await startApps({ knex, env: testServerEnv({ APP_ENV: "test" }), records: botsOf(knex) });
+  const started = await startApps({ knex, env: testServerEnv({ APP_ENV: "test" }), records: botDirectoryOf(knex) });
   let card = null;
   /** @param {import("knex").Knex} db */
   const remove = async (db) => {

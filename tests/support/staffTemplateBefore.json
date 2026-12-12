@@ -465,7 +465,6 @@
         ]
       },
       "private_details": {
-        "parent": "directory",
         "params": {
           "id": {
             "type": "string"

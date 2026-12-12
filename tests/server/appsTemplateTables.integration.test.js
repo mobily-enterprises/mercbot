@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { useTemplate } from "../../packages/apps/src/server/templates.js";
+import { __testables, useTemplate } from "../../packages/apps/src/server/templates.js";
 import { appsHome } from "../support/appsHome.mjs";
 
 // What installing makes of a template's tables (templates.js prepareTables), read once for the install: a table the home
 // lacks is made, one it has gets the fields it lacks, and a template from the repository (D-216) that names a table twice
 // has it made once, the second completing it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const NOTES = Object.freeze({
   home: "list",
@@ -17,7 +15,7 @@ const NOTES = Object.freeze({
 test("a template naming a table twice makes it once, with the fields of both", async (context) => {
   const home = await appsHome(context, { slug: "template-tables-twice" });
   const ctx = home.ctx({ type: "person", id: home.userId, name: "Pat" });
-  useTemplate({
+  const twice = {
     key: "twice_notes",
     name: "Twice notes",
     definition: NOTES,
@@ -25,6 +23,12 @@ test("a template naming a table twice makes it once, with the fields of both", a
       { key: "notes", fields: [{ key: "title", type: "text" }] },
       { key: "notes", fields: [{ key: "title", type: "text" }, { key: "body", type: "text" }] }
     ]
+  };
+  useTemplate(twice);
+  // The process's templates, which the server reads, as they were once the test ends.
+  context.after(() => {
+    const at = __testables.TEMPLATES.indexOf(twice);
+    if (at >= 0) __testables.TEMPLATES.splice(at, 1);
   });
   const installed = await home.apps.installTemplate(ctx, "twice_notes", {});
   assert.deepEqual(installed.errors, []);

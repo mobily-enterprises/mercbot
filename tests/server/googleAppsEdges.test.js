@@ -2,34 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as google from "../../packages/bots/src/server/googleApps.js";
 import { appKey } from "../support/appKey.mjs";
-import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // Gmail's and Google Calendar's edges (googleApps.js), against a stand-in for Google's APIs: a message of a batch read
 // Gmail refused for another reason than its being gone, sorting more emails than one batchModify takes, the refusals
 // in words (no such action, label or invitation), and a calendar's own name for the person and an event marked free.
 
 /**
- * Google's stand-in: each request answered `[status, body]` by the first of `routes` whose part is in its address (404
- * when none is), a Gmail batch part by part; every request kept as `{ method, url, body }`.
+ * Google's stand-in: each request answered `[status, body]` by the first of `routes` whose part is in its address (a
+ * 404 naming it when none is), a Gmail batch part by part; every request kept as `{ method, url, body }`, a batch's
+ * parts as Gmail's own reads.
  */
-function fakeApis(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  const answer = (url) => {
-    const match = Object.entries(routes).find(([part]) => String(url).includes(part));
-    return match ? match[1] : [404, { error: { message: "not found" } }];
-  };
-  globalThis.fetch = async (url, options = {}) => {
-    if (String(url) === GMAIL_BATCH) return gmailBatch(options, (path) => answer(`https://gmail.googleapis.com${path}`));
-    calls.push({ method: options.method || "GET", url: String(url), body: options.body ? JSON.parse(options.body) : null });
-    const [status, body] = answer(url);
-    return new Response(status === 204 ? null : JSON.stringify(body), { status });
-  };
-  context.after(() => {
-    globalThis.fetch = original;
-  });
-  return calls;
-}
+const fakeApis = (context, routes) => routeFetch(context, routes, {
+  record: ({ method, url, body }) => ({ method, url, body: body ? JSON.parse(body) : null }),
+  batches: true
+});
 
 const metadata = (id, subject) => ({ id, threadId: `t-${id}`, internalDate: "1764842400000", snippet: "", labelIds: ["INBOX"], payload: { headers: [{ name: "Subject", value: subject }] } });
 

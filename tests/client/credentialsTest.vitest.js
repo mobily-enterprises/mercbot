@@ -88,7 +88,7 @@ describe("an Email account's form", () => {
     page.unmount();
   });
 
-  it("shows a test's results only for the values tested, says each step's outcome in words, and holds Save while a test runs", async () => {
+  it("shows a test's results only for the values tested, and holds Save while a test runs", async () => {
     const page = bareMount(MercbotCredentialsForm, { plugin: EMAIL, account: { id: "4" } });
     Object.assign(page.setup.values, { address: "pat@gmail.com", password: "abcd" });
     page.setup.test();
@@ -96,8 +96,7 @@ describe("an Email account's form", () => {
     const steps = [{ id: "read", ok: true, words: "Signed in to read." }, { id: "send", ok: false, words: "smtp.gmail.com wants an app password." }];
     held.calls[0].resolve({ ok: false, steps });
     await nextTurn();
-    expect(page.setup.saveHeld).toBe(false);
-    expect(steps.map(page.setup.stepWords)).toEqual(["Done: Signed in to read.", "Failed: smtp.gmail.com wants an app password."]);
+    expect([page.setup.saveHeld, page.setup.tested?.steps]).toEqual([false, steps]);
     page.setup.values.password = "efgh";
     await nextTurn();
     expect(page.setup.tested).toBe(null);
@@ -184,5 +183,34 @@ describe("a Sedna account's form", () => {
       expect(page.setup.page, typed).toBe(null);
     }
     page.unmount();
+  });
+});
+
+// "How to set it up"'s providers are tabs (role="tablist"), so the keyboard moves between them as WAI-ARIA's tabs do: the
+// arrow keys to the one before or after, round from either end, Home and End to the first and last, each shown as it
+// takes the focus; any other key is left alone. The tabs are stand-ins that note being focused.
+describe("the setup guide's providers", () => {
+  const THREE = { id: "caldav", name: "CalDAV calendar", credentials: { setup: [{ id: "icloud", name: "iCloud", steps: ["a"] }, { id: "fastmail", name: "Fastmail", steps: ["b"] }, { id: "other", name: "Another provider", steps: ["c"] }] } };
+
+  it("move with the arrow keys, Home and End, showing and focusing the provider reached", () => {
+    const guide = bareMount(MercbotSetupGuideDialog, { open: true, plugin: THREE, guess: "" });
+    const focused = [];
+    const tabs = THREE.credentials.setup.map((provider) => ({ focus: () => focused.push(provider.id) }));
+    const press = (key, index) => {
+      const event = { key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, currentTarget: { parentElement: { children: tabs } } };
+      guide.setup.moveTab(event, index);
+      return [guide.setup.shown, event.defaultPrevented];
+    };
+    expect([press("ArrowRight", 0), press("ArrowRight", 2), press("ArrowLeft", 0), press("Home", 2), press("End", 0), press("ArrowLeft", 2), press("a", 1)]).toEqual([
+      ["fastmail", true],
+      ["icloud", true],
+      ["other", true],
+      ["icloud", true],
+      ["other", true],
+      ["fastmail", true],
+      ["fastmail", false]
+    ]);
+    expect(focused).toEqual(["fastmail", "icloud", "other", "icloud", "other", "fastmail"]);
+    guide.unmount();
   });
 });

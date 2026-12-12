@@ -22,10 +22,11 @@ vi.mock("../../src/components/mercbot/tour/appsTourApi.js", async (importOrigina
     }
   }
 }));
-// The home's apps: none, unless the test gives it Calendar.
-const home = vi.hoisted(() => ({ apps: [] }));
+// The home's apps: none, unless the test gives it Calendar; and Calendar's events as the records route answers them, a
+// page at a time (its first 50) with how many there are in all.
+const home = vi.hoisted(() => ({ apps: [], events: { records: [], total: 0 } }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
-  appsApi: { list: async () => ({ apps: home.apps, pins: [] }), records: async () => ({ records: [], total: 0 }) }
+  appsApi: { list: async () => ({ apps: home.apps, pins: [] }), records: async () => home.events }
 }));
 vi.mock("../../src/components/mercbot/tour/MercbotTourOverlay.vue", () => ({ default: { render: () => null } }));
 // Whether another dialog holds the page (tourModals.js follows the page's dialogs): what the test says.
@@ -49,6 +50,7 @@ let homes = 0;
 function mount({ show = null, welcomeStep = "", query = {}, dialog = false, apps = [] } = {}) {
   Object.assign(server, { show, asks: 0, seen: 0 });
   home.apps = apps;
+  home.events = { records: [], total: 0 };
   dialogs.open.value = dialog;
   address.route = reactive({ query, params: { workspaceSlug: "you" } });
   address.replaced = [];
@@ -156,5 +158,31 @@ describe("when the apps tour shows", () => {
     await promiseSteps();
     expect([tour().step.value.id, tour().card.value.title]).toEqual(["ask", "Ask Planner"]);
     unmount();
+  });
+
+  // The records route answers a page (its first 50): a home that already holds 50 events named as the suggestion (the
+  // tour taken that many times) has the new one past that page, and the tour still sees it come.
+  it("sees the suggested event come when the home already has a page of events named so", async () => {
+    vi.useFakeTimers();
+    try {
+      const calendar = { slug: "calendar", name: "Calendar", templateKey: "calendar", liveVersionId: "1", botId: "9" };
+      const { props, tour, unmount } = mount({ show: "welcome", apps: [calendar] });
+      const page = Array.from({ length: 50 }, (_, index) => ({ id: String(index + 1) }));
+      home.events = { records: page, total: 50 };
+      props.chat = { id: "c1", bots: [{ name: "Planner" }] };
+      props.messages = [{ id: "m1", role: "bot", authorBotId: "9", body: { text: "Hi" } }];
+      await promiseSteps();
+      // Past What an app is, One of many, Open Calendar and Ask Planner, to the message from the chat.
+      for (let step = 0; step < 4; step += 1) tour().act("skipStep");
+      await promiseSteps();
+      props.messages = [...props.messages, { id: "m2", role: "user", authorUserId: "u1", body: { text: "Add lunch" } }];
+      await vi.advanceTimersByTimeAsync(250);
+      home.events = { records: page, total: 51 };
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(`${tour().step.value.id}/${tour().stage.value}`).toBe("chat/done");
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

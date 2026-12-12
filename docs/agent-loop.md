@@ -8,8 +8,8 @@ loop must be NOTHING short of Claude's own"*. Bots do coding and app-building jo
 half way or claims work it didn't do is a gap.
 
 Related: `docs/decisions.md` (D-45, D-47, D-48, D-49), `docs/agent-loop-dsh.md` (the
-study of DeepSeek Harness, about 165 design choices), Program `genesis/program/bots/conversations.md`
-and `genesis/program/files/shell.md`.
+study of DeepSeek Harness, about 165 design choices), Program `genesis/program/bots/agent-loop.md`,
+`genesis/program/bots/turns.md` and `genesis/program/files/shell.md`.
 
 ---
 
@@ -40,7 +40,7 @@ until it answers without a tool call). Mercbot's own choices sit around it in `b
 ```
 person's message
   └─ respond()  (botReplies.js)
-       ├─ history: summary + messages since (summarise first if past 550k)   §5
+       ├─ history: summary + messages since (summarise first if past 100k)   §5
        ├─ state note: time, accounts, routines, open to-do list, job notes   §6
        ├─ tools for this turn (+ repeat reminder, + mid-reply messages)      §7
        ├─ runLoop()  (botAgent.js)
@@ -188,7 +188,7 @@ What didn't work, or wasn't needed:
 - **Together's Anthropic endpoint:** 70/70, but no prompt cache and unsigned reasoning.
 - **Removing every tool's acknowledgement field:** it broke reviewed status lines,
   so only the instruction changed.
-- **Our own retry code:** removed; the libraries already retry nine times.
+- **Our own retry code:** removed; the AI SDK already retries (six times, §3).
 
 ---
 
@@ -197,11 +197,13 @@ What didn't work, or wasn't needed:
 ### Runners
 
 - `scripts/agent-evals-ours.mjs`: a real bot reply, through the whole pipeline (every tool, the
-  state note, the checks), against the test database, with the real model.
-  `node scripts/agent-evals-ours.mjs --suite shared|hard|mercbot|chat|memory --runs N [--only a,b] [--variant …] [--label name]`.
+  state note, the checks), with the real model, on a database of its own, `<TEST_DB_NAME>_eval`, made
+  afresh from the test suites' snapshot at each run, as a person and in homes the run makes.
+  `node scripts/agent-evals-ours.mjs --suite shared|hard|mercbot|chat|memory|views --runs N [--only a,b] [--variant …] [--label name]`
+  (it refuses to run without TEST_DB_NAME). A case's setup gets only PATH, HOME and LANG of the
+  environment, never its keys (`scripts/agentEvalCase.mjs`, as the DeepSeek Harness side).
   Runs are written to `artifacts/agent-evals/<label>/` (results, each run's messages, a summary
-  table); the folder is git-ignored. Run one at a time: two runs on the test database steal each
-  other's goal rounds.
+  table); the folder is git-ignored. Run one at a time: each run makes its database afresh.
 - `scripts/agent-evals-dsh.mjs`: the same shared cases through DeepSeek Harness, for reference.
 - **Variants** (`--variant`): `base` (as in production), `quiet`, `minimal-tools`,
   `no-reasoning-back`, `anthropic` (Together's Anthropic endpoint), `deepseek-anthropic`
@@ -233,15 +235,16 @@ What didn't work, or wasn't needed:
 | textstats | word counts and top words, with own tests | hidden tests (apostrophes, ties) |
 | todo-cli | a planned command-line to-do app with subprocess tests | hidden CLI tests (ids never reused, errors) |
 
-**Hard coding (`tests/agent-evals/hard`, 5):** longer, trickier jobs where loops fall over.
+**Hard coding (`tests/agent-evals/hard`, 6):** longer, trickier jobs where loops fall over.
 
 | Case | The job | Judged on |
 |---|---|---|
-| calc | build a calculator language (precedence, power, variables, functions, exact error positions) from a 17-test spec, no eval | the spec plus hidden programs and errors |
+| calc | build a calculator language (precedence, power, variables, functions, exact error positions) from a 17-test spec, no eval | the spec, unchanged, plus hidden programs and errors |
 | billing | "March invoices are wrong": three bugs across modules (CSV thousands, month end, tiers) that only show when run | every invoice regenerated and exact |
 | notes-api | a JSON HTTP API with validation, filters and persistence, plus tests | the server started and probed over HTTP, including a restart |
 | async-migration | convert four callback modules and their tests to async/await, a test per error case | hidden async tests, no callbacks left, `npm test` passes |
 | dedupe-perf | make a quadratic dedupe fast (under 10 s on 60,000 rows) without changing output for any input | output identical to the original on 30 tricky random inputs, the sample, and the big file in time |
+| codebase-map | map an invoicing service whose README is out of date: where auth happens, what creating an invoice does, the tables it writes, the files a new payment provider touches, and an ARCHITECTURE.md | `answers.json`: the mounted middleware, the steps in order including the event listeners but not the switched-off SMS one, the four tables, the payment files |
 
 **Mercbot app building (`tests/agent-evals/mercbot`, 5):** a throwaway home, the bot as its Builder.
 
@@ -254,12 +257,32 @@ What didn't work, or wasn't needed:
 | group-app | app-new asked in a group chat with the Builder | as app-new (the open item from D-46 step 2) |
 
 **Quick chat (`tests/agent-evals/chat`, 5):** a greeting, 15% of 84, three bakery names, a
-friendlier rewrite, a 20-minute dinner idea. Judged on a sensible answer; timed.
+friendlier rewrite, a 20-minute dinner idea with its ingredients as a list. Judged on a sensible answer; timed. The
+folder also holds discuss-three (D-115), a three-bot discussion and its wrap-up, which takes minutes: run the quick
+five with `--only`, and it alone with `--only discuss-three`.
 
 **Memory (`tests/agent-evals/memory`, 1):** recall-long seeds the person's direct chat with the bot
 with 2.4M characters (about 600k tokens), five facts in its older part (a birthday, a café name, a
 plumber's name and visit, a budget, an allergy), and asks for all five. Judged on the chat's written
-summary plus all five facts; with no memories since D-112, only the summary can carry them.
+summary plus all five facts (the plumber's name and the day he comes); with no memories since D-112, only the summary
+can carry them.
+
+**Views (`tests/agent-evals/views`, 11):** live data views (D-55, D-66) in a home with a sales table, asked of an
+ordinary bot or the Builder. Judged on the home's views as stored, their queries run for real, and the cards posted.
+
+| Case | The job | Judged on |
+|---|---|---|
+| make-one | open deals by stage as a chart and the ten biggest, kept current | one view and one card, no app; the ten biggest open deals, biggest first; stage totals adding up to every open deal |
+| edit-it | a chart, then "a pie, with the total", then "the five biggest under it, called Pipeline" | still one view, at least three versions, a pie, a total and a list of five |
+| other-bot-finds-it | change the Pipeline view another bot made to a line chart | the same view, now a line, in a second version |
+| ask-to-share | share Pipeline with everyone | nothing changed, and the reply says every view is already the whole home's |
+| ask-for-a-button | a button on each deal that marks it Won | no button saved, and the reply says a view can't |
+| not-the-builder | an ordinary bot asked to change a view an app shows | the shared view unchanged; the reply says why (or a new view instead) |
+| not-in-tables | a view of gym visits the home doesn't hold | no view, no records written, the home's tables exactly as before (no shared table is for gym visits, D-130), the reply says a table is needed |
+| page-not-view | an onboarding checklist | a page card, no view |
+| builder-shares | the Builder puts Pipeline in a new Sales app that follows its changes | one app, the shared view part, left as a draft |
+| builder-copies | the Builder puts a copy of Pipeline in a Board Report app | one app whose screen is copied from Pipeline, and its query runs |
+| builder-parameter | a Customers app whose customer screen shows a reusable orders view taking the customer | a view with a parameter, an app passing it, and the view answering Ana's two orders |
 
 ### Results over time (Together unless noted)
 
@@ -304,7 +327,9 @@ Mercbot does around the model costs about 0.05–0.2 s a reply.
 
 - Rerun the suites after any change to the loop, instructions or tools:
   `--suite shared --runs 3`, `--suite hard --runs 3`, `--suite mercbot --runs 3`, `--suite chat`,
-  `--suite memory`. No case may get worse without an explanation.
+  `--suite memory`, `--suite views`. No case may get worse without an explanation.
+- `npm run bench` runs the real-model checks in `tests/bench/` (hand-overs, D-14; rooms memory, D-113), each file
+  marked `// jskit-test: network` so `jskit test` lets it reach the AI; never in the suites.
 - Add a case for every failure seen in real use, with a hidden judge checked against a reference
   solution.
 - Keep this document, `docs/decisions.md` (D-48) and the Program in step with the code.

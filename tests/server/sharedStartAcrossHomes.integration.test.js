@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, before, describe } from "node:test";
 import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
 import { createWarmUps } from "../../packages/bots/src/server/warmUp.js";
 import { createServerWith } from "../../server.js";
@@ -21,7 +21,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // instructions and every tool, in order. Whatever is either home's comes after. The server's warm-ups send each provider
 // exactly that start, under the same routing key: the fast AI's, a person's own chat's; the slow AI's, a routine run's,
 // which a routine of the second home's Longhand, run by the server, sends.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -77,13 +76,14 @@ async function replyRequest(person, chat, text, kind = "premium") {
   const sent = await person.request("POST", `${chat}/messages`, { json: { text, clientId: randomUUID() } });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   const json = { afterMessageId: sent.body.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  let answer = null;
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
+  let answer = await person.request("POST", `${chat}/reply`, { json });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  if (answer.body.pending) {
+    // Still going when the request answered: the reply carries on in the server's background work, waited for, and the
+    // page's next ask reads what it said.
+    await server.bots.drain(REPLY_BOUND_MS);
     answer = await person.request("POST", `${chat}/reply`, { json });
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    if (!answer.body.pending) break;
-    assert.ok(Date.now() < until, "the reply came within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.deepEqual([answer.status, answer.body.pending], [200, undefined], `the reply came within a minute: ${JSON.stringify(answer.body)}`);
   }
   const request = standIn.requests.slice(from).find((asked) => (!kind || asked.kind === kind) && asked.tools?.length);
   assert.ok(request, `the reply asked the ${kind || "any"} AI, with tools: ${JSON.stringify(answer.body)}`);
@@ -140,25 +140,6 @@ async function inAppRequest(text, furnish = async () => {}) {
   assert.equal(opened.status, 200, JSON.stringify(opened.body));
   await furnish(person, `${base}/bots/${opened.body.bot.id}`);
   return { request: await replyRequest(person, `${base}/chats/${opened.body.chat.id}`, text, ""), home: person.home };
-}
-
-/**
- * The two homes' Longhand's first requests (the first home lived in, as Staging's was: a Contacts app and another bot
- * before Longhand), and the second's seat: asked once, for every test here.
- */
-let replies = null;
-function longhandReplies() {
-  replies ??= (async () => {
-    const one = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
-      const installed = await person.request("POST", `${base}/apps-templates/contacts/install`, { json: {} });
-      assert.ok(installed.status < 300, JSON.stringify(installed.body));
-      const other = await person.request("POST", `${base}/bots/from-template`, { json: { slug: "brand-voice-editor" } });
-      assert.equal(other.status, 200, JSON.stringify(other.body));
-    });
-    const two = await firstReplyRequest("Please draft a short post about our spring opening.");
-    return { one, two };
-  })();
-  return replies;
 }
 
 /**
@@ -264,39 +245,59 @@ function assertSameStart(warmUp, real, what) {
   assert.equal(warmUp.prompt_cache_key, real.prompt_cache_key, `the warm-up carries ${what}'s key`);
 }
 
-test("two homes' Longhand send the same start, byte for byte, up to where their messages begin", async () => {
-  const { one: { request: one }, two: { request: two } } = await longhandReplies();
-  // And both ask their provider to route them as one group, so the second lands where the first cached that start.
-  assert.ok(one.prompt_cache_key, "the request carries the key its provider routes shared starts by");
-  assert.equal(two.prompt_cache_key, one.prompt_cache_key, "the same key, whatever the home");
-  const difference = firstDifference(one, two);
-  const start = messagesStart(one);
-  assert.ok(
-    difference.shared >= start,
-    `the two homes' requests first differ at character ${difference.shared} of a ${start}-character shared start, in ` +
-      `${difference.left} and ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
-  );
-});
+describe("two new homes' Longhand, each one's first reply", () => {
+  /**
+   * The two homes' Longhand's first requests (the first home lived in, as Staging's was: a Contacts app and another bot
+   * before Longhand), and the second's seat: asked once, for the tests of this suite, each in a hook of its own (the
+   * suite's hooks run one after another, after the file's, which start the server).
+   */
+  const replies = {};
+  before(async () => {
+    replies.one = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
+      const installed = await person.request("POST", `${base}/apps-templates/contacts/install`, { json: {} });
+      assert.equal(installed.status, 200, JSON.stringify(installed.body));
+      const other = await person.request("POST", `${base}/bots/from-template`, { json: { slug: "brand-voice-editor" } });
+      assert.equal(other.status, 200, JSON.stringify(other.body));
+    });
+  });
+  before(async () => {
+    replies.two = await firstReplyRequest("Please draft a short post about our spring opening.");
+  });
 
-test("the fast AI's warm-up sends the whole start a person's chat with their bot sends, byte for byte, under its key", async () => {
-  const { two } = await longhandReplies();
-  const { premium } = await warmUpRequests();
-  assertSameStart(premium, two.request, "a new home's Longhand reply");
-});
+  test("two homes' Longhand send the same start, byte for byte, up to where their messages begin", async () => {
+    const { one: { request: one }, two: { request: two } } = replies;
+    // And both ask their provider to route them as one group, so the second lands where the first cached that start.
+    assert.ok(one.prompt_cache_key, "the request carries the key its provider routes shared starts by");
+    assert.equal(two.prompt_cache_key, one.prompt_cache_key, "the same key, whatever the home");
+    const difference = firstDifference(one, two);
+    const start = messagesStart(one);
+    assert.ok(
+      difference.shared >= start,
+      `the two homes' requests first differ at character ${difference.shared} of a ${start}-character shared start, in ` +
+        `${difference.left} and ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
+    );
+  });
 
-test("the slow AI's warm-up sends the whole start a routine's run sends, byte for byte, under its key", async () => {
-  const { two } = await longhandReplies();
-  const routineRun = await routineRunRequest(two);
-  const { economy } = await warmUpRequests();
-  assertSameStart(economy, routineRun, "a new home's Longhand routine run");
-});
+  test("the fast AI's warm-up sends the whole start a person's chat with their bot sends, byte for byte, under its key", async () => {
+    const { two } = replies;
+    const { premium } = await warmUpRequests();
+    assertSameStart(premium, two.request, "a new home's Longhand reply");
+  });
 
-test("a home with the Contacts app installed sends the warm-up's whole start, byte for byte, under its key", async () => {
-  // Staging, 6 Dec: a home with Contacts had none of its Longhand reply's start cached. An app brings no tools of its own
-  // to a bot outside its chat: the home's Longhand sends exactly the start a warm-up keeps warm.
-  const { one } = await longhandReplies();
-  const { premium } = await warmUpRequests();
-  assertSameStart(premium, one.request, "Longhand's reply in a home with the Contacts app");
+  test("the slow AI's warm-up sends the whole start a routine's run sends, byte for byte, under its key", async () => {
+    const { two } = replies;
+    const routineRun = await routineRunRequest(two);
+    const { economy } = await warmUpRequests();
+    assertSameStart(economy, routineRun, "a new home's Longhand routine run");
+  });
+
+  test("a home with the Contacts app installed sends the warm-up's whole start, byte for byte, under its key", async () => {
+    // Staging, 6 Dec: a home with Contacts had none of its Longhand reply's start cached. An app brings no tools of its own
+    // to a bot outside its chat: the home's Longhand sends exactly the start a warm-up keeps warm.
+    const { one } = replies;
+    const { premium } = await warmUpRequests();
+    assertSameStart(premium, one.request, "Longhand's reply in a home with the Contacts app");
+  });
 });
 
 test("a bot's own tools come after the whole shared start: Longhand with knowledge to search begins with the warm-up's start", async () => {
@@ -321,56 +322,65 @@ const startOf = (body, found) => {
   return -1;
 };
 
-test("every request goes from most shared to least: three homes share the global start, two with the same bot and app their layers too", async () => {
-  // The owner, 7 Dec: "different people on different workspaces, all using different apps and different bots". A and B
-  // each have the Contacts app and chat with its bot inside it (the home's main bot, on Mercbot's general template, the
-  // home's Builder); in A it has a name and additions of its own. C chats with Longhand, in a home with Gmail connected
-  // and one of its actions switched off in Connect apps.
-  const { request: a, home: homeA } = await inAppRequest("Who haven't I spoken to lately?", async (person, bot) => {
-    const changed = await person.request("PATCH", bot, { json: { name: "Ada", additions: "Sign off as Ada." } });
-    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+// The owner, 7 Dec: "different people on different workspaces, all using different apps and different bots". A and B
+// each have the Contacts app and chat with its bot inside it (the home's main bot, on Mercbot's general template, the
+// home's Builder); in A it has a name and additions of its own. C chats with Longhand, in a home with Gmail connected
+// and one of its actions switched off in Connect apps. Each home's request is asked in a hook of its own.
+describe("three homes, each with its own apps and bots", () => {
+  let a, homeA, b, homeB, c;
+  before(async () => {
+    ({ request: a, home: homeA } = await inAppRequest("Who haven't I spoken to lately?", async (person, bot) => {
+      const changed = await person.request("PATCH", bot, { json: { name: "Ada", additions: "Sign off as Ada." } });
+      assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    }));
   });
-  const { request: b, home: homeB } = await inAppRequest("Who haven't I spoken to lately?");
-  const { request: c } = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
-    const [home] = await knex("workspaces").where({ slug: person.home }).pluck("id");
-    const owner = await knex("users").where({ email: person.email }).first();
-    await knex("plugin_accounts").insert({ workspace_id: home, user_id: owner.id, plugin_id: "gmail", name: "", status: "connected", label: "c@example.com" });
-    const off = await person.request("PUT", `${base}/plugins/gmail/actions/organise_email.spam`, { json: { enabled: false } });
-    assert.ok(off.status < 300, JSON.stringify(off.body));
+  before(async () => {
+    ({ request: b, home: homeB } = await inAppRequest("Who haven't I spoken to lately?"));
   });
-  const warmUps = await warmUpRequests();
+  before(async () => {
+    ({ request: c } = await firstReplyRequest("Please draft a short post about our spring opening.", async (person, base) => {
+      const [home] = await knex("workspaces").where({ slug: person.home }).pluck("id");
+      const owner = await knex("users").where({ email: person.email }).first();
+      await knex("plugin_accounts").insert({ workspace_id: home, user_id: owner.id, plugin_id: "gmail", name: "", status: "connected", label: "c@example.com" });
+      const off = await person.request("PUT", `${base}/plugins/gmail/actions/organise_email.spam`, { json: { enabled: false } });
+      assert.equal(off.status, 200, JSON.stringify(off.body));
+    }));
+  });
 
-  // 1. The global start: Mercbot's instructions and every tool a person's own turn has, the fast AI's warm-up's, byte
-  // for byte, in all three, each under the key of the warm-up of the AI it runs on.
-  for (const [what, request] of [["A's in-app reply", a], ["B's in-app reply", b], ["C's Longhand reply", c]]) {
-    assertBeginsWithWarmUp(warmUps.premium, request, what, warmUps[request.kind]);
-  }
-  // 2 and 3. Then the bot's layer (the Builder's tools, then its note on its work and its template's text), then the app's
-  // (app_call, then the app's note): A and B are the same through the app's note, whatever else is A's own.
-  assert.equal(b.prompt_cache_key, a.prompt_cache_key, "the same key, whatever the home");
-  const appNote = (label) => label.includes("Mercbot's note on this chat");
-  const difference = firstDifference(a, b);
-  assert.ok(
-    difference.shared >= partAt(a, appNote).end,
-    `A and B first differ at character ${difference.shared}, before the end of the app's note at ${partAt(a, appNote).end}, ` +
-      `in ${difference.left} and ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
-  );
-  const at = (label) => startOf(a, (part) => part.includes(label));
-  const order = [
-    at("tool scriptWrite"), at("tool appCall"), at("Mercbot's note on your work as this home's Builder"),
-    at("Mercbot's note on your template"), at("Mercbot's note on this chat"), at("Mercbot's note on you (")
-  ];
-  assert.ok(order.every((place) => place >= 0), `every layer is there: ${order}`);
-  assert.deepEqual([...order].sort((one, two) => one - two), order, `the layers in order: ${order}`);
-  // 4. Then the home's and the bot's own (its name and additions), then the chat.
-  assert.match(difference.left, /^message \d+ \(user\): "Mercbot's note on you \(/u, "where A's own note says what's A's");
+  test("every request goes from most shared to least: three homes share the global start, two with the same bot and app their layers too", async () => {
+    const warmUps = await warmUpRequests();
 
-  // Recorded as sending the shared start, which holds its AI's warm-up back, only when it sent all that warm-up warms.
-  const warms = firstDifference(warmUps[a.kind], a).shared >= toolsEnd(warmUps[a.kind]);
-  const homes = await knex("workspaces").whereIn("slug", [homeA, homeB]).pluck("id");
-  const [{ count }] = await knex("usage_events").whereIn("workspace_id", homes).where({ kind: a.kind, shared_start: true }).count();
-  assert.equal(Number(count) >= 2, warms, `both homes' in-app replies recorded as sending the shared start: ${warms}`);
-  if (!warms) assert.equal(Number(count), 0);
+    // 1. The global start: Mercbot's instructions and every tool a person's own turn has, the fast AI's warm-up's, byte
+    // for byte, in all three, each under the key of the warm-up of the AI it runs on.
+    for (const [what, request] of [["A's in-app reply", a], ["B's in-app reply", b], ["C's Longhand reply", c]]) {
+      assertBeginsWithWarmUp(warmUps.premium, request, what, warmUps[request.kind]);
+    }
+    // 2 and 3. Then the bot's layer (the Builder's tools, then its note on its work and its template's text), then the app's
+    // (app_call, then the app's note): A and B are the same through the app's note, whatever else is A's own.
+    assert.equal(b.prompt_cache_key, a.prompt_cache_key, "the same key, whatever the home");
+    const appNote = (label) => label.includes("Mercbot's note on this chat");
+    const difference = firstDifference(a, b);
+    assert.ok(
+      difference.shared >= partAt(a, appNote).end,
+      `A and B first differ at character ${difference.shared}, before the end of the app's note at ${partAt(a, appNote).end}, ` +
+        `in ${difference.left} and ${difference.right}: ${JSON.stringify(difference.sharedText.slice(-120))}`
+    );
+    const at = (label) => startOf(a, (part) => part.includes(label));
+    const order = [
+      at("tool scriptWrite"), at("tool appCall"), at("Mercbot's note on your work as this home's Builder"),
+      at("Mercbot's note on your template"), at("Mercbot's note on this chat"), at("Mercbot's note on you (")
+    ];
+    assert.ok(order.every((place) => place >= 0), `every layer is there: ${order}`);
+    assert.deepEqual([...order].sort((one, two) => one - two), order, `the layers in order: ${order}`);
+    // 4. Then the home's and the bot's own (its name and additions), then the chat.
+    assert.match(difference.left, /^message \d+ \(user\): "Mercbot's note on you \(/u, "where A's own note says what's A's");
+
+    // Both in-app replies run on the fast AI and sent all its warm-up warms (1. above), so each is recorded as sending the
+    // shared start, which holds that warm-up back.
+    const homes = await knex("workspaces").whereIn("slug", [homeA, homeB]).pluck("id");
+    const [{ count }] = await knex("usage_events").whereIn("workspace_id", homes).where({ kind: "premium", shared_start: true }).count();
+    assert.deepEqual([a.kind, b.kind, Number(count)], ["premium", "premium", 2], "both homes' in-app replies recorded as sending the shared start");
+  });
 });
 
 test("two homes' rooms led by Longhand send the warm-up's instructions and every tool, byte for byte, under its key", async () => {
@@ -399,53 +409,48 @@ test("two homes' rooms led by Longhand send the warm-up's instructions and every
  * Staging's home A, as its person made it (6–7 Dec): the main bot "Mercbot" (the welcome chat's), Longhand and Planner
  * from the library; the apps Contacts, installed and then updated to its template's new version, Calendar and To-dos; a
  * second person who joined; a public room "Cost test room" with both people and Longhand; the person's private chat
- * with Longhand. Made once, for every test here; each variant's test adds to it what one of Staging's rehearsals had
- * besides, after the one before.
+ * with Longhand.
  */
-let madeHomeA = null;
-function homeA() {
-  madeHomeA ??= (async () => {
-    const email = `home-a-${randomUUID()}@example.test`;
-    const person = { ...await signUpPerson(app, { email }), email };
-    const base = `/api/w/${person.home}`;
-    const [homeId] = await knex("workspaces").where({ slug: person.home }).pluck("id");
-    const owner = await knex("users").where({ email }).first();
-    done(await person.request("POST", `${base}/chats/welcome`), "the welcome chat, with the main bot");
-    const added = async (slug) => {
-      const made = await person.request("POST", `${base}/bots/from-template`, { json: { slug } });
-      done(made, `adding ${slug}`);
-      return String(made.body.bot.id);
-    };
-    const longhand = await added(LONGHAND);
-    const planner = await added("planner");
-    const listed = await person.request("GET", `${base}/apps`);
-    done(listed, "the home's apps");
-    for (const key of ["contacts", "calendar", "todos"]) {
-      if (listed.body.apps.some((one) => one.templateKey === key)) continue;
-      done(await person.request("POST", `${base}/apps-templates/${key}/install`, { json: {} }), `installing ${key}`);
-    }
-    // Contacts' template has a new version since it was installed, which the person takes (Has updates).
-    await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).update({ template_version: "older" });
-    const [contacts] = await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).pluck("slug");
-    const updated = await person.request("POST", `${base}/apps/${contacts}/template-update`, { json: {} });
-    done(updated, "updating Contacts");
-    assert.equal(updated.body.updated, true, JSON.stringify(updated.body));
-    // The second person, who joined the home.
-    const stamp = randomUUID().slice(0, 8);
-    const [second] = await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `home-a-${stamp}`, email: `home-a-second-${stamp}@example.test`, username: `homea${stamp}`, display_name: "Sam"
-    }).returning("id");
-    await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: second.id, role_sid: "member", status: "active" });
-    done(await person.request("POST", `${base}/chats`, { json: { kind: "public", title: "Cost test room", people: [String(second.id)], bots: [longhand] } }), "the room");
-    const direct = await person.request("POST", `${base}/bots/${longhand}/direct`);
-    done(direct, "Longhand's private chat");
-    return { person, base, homeId, owner, longhand, planner, chatId: String(direct.body.chat.id) };
-  })();
-  return madeHomeA;
+async function homeA() {
+  const email = `home-a-${randomUUID()}@example.test`;
+  const person = { ...await signUpPerson(app, { email }), email };
+  const base = `/api/w/${person.home}`;
+  const [homeId] = await knex("workspaces").where({ slug: person.home }).pluck("id");
+  const owner = await knex("users").where({ email }).first();
+  done(await person.request("POST", `${base}/chats/welcome`), "the welcome chat, with the main bot");
+  const added = async (slug) => {
+    const made = await person.request("POST", `${base}/bots/from-template`, { json: { slug } });
+    done(made, `adding ${slug}`);
+    return String(made.body.bot.id);
+  };
+  const longhand = await added(LONGHAND);
+  const planner = await added("planner");
+  const listed = await person.request("GET", `${base}/apps`);
+  done(listed, "the home's apps");
+  for (const key of ["contacts", "calendar", "todos"]) {
+    if (listed.body.apps.some((one) => one.templateKey === key)) continue;
+    done(await person.request("POST", `${base}/apps-templates/${key}/install`, { json: {} }), `installing ${key}`);
+  }
+  // Contacts' template has a new version since it was installed, which the person takes (Has updates).
+  await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).update({ template_version: "older" });
+  const [contacts] = await knex("apps").where({ workspace_id: homeId, template_key: "contacts" }).pluck("slug");
+  const updated = await person.request("POST", `${base}/apps/${contacts}/template-update`, { json: {} });
+  done(updated, "updating Contacts");
+  assert.equal(updated.body.updated, true, JSON.stringify(updated.body));
+  // The second person, who joined the home.
+  const stamp = randomUUID().slice(0, 8);
+  const [second] = await knex("users").insert({
+    auth_provider: "test", auth_provider_user_sid: `home-a-${stamp}`, email: `home-a-second-${stamp}@example.test`, username: `homea${stamp}`, display_name: "Sam"
+  }).returning("id");
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: second.id, role_sid: "member", status: "active" });
+  done(await person.request("POST", `${base}/chats`, { json: { kind: "public", title: "Cost test room", people: [String(second.id)], bots: [longhand] } }), "the room");
+  const direct = await person.request("POST", `${base}/bots/${longhand}/direct`);
+  done(direct, "Longhand's private chat");
+  return { person, base, homeId, owner, longhand, planner, chatId: String(direct.body.chat.id) };
 }
 
-/** That a route answered with no error, saying what it was for. */
-const done = (answer, what) => assert.ok(answer.status < 300, `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);
+/** That a route answered 200, saying what it was for. */
+const done = (answer, what) => assert.equal(answer.status, 200, `${what}: ${answer.status} ${JSON.stringify(answer.body)}`);
 
 /**
  * The first request with tools of Longhand's reply in home A's private chat, and of Planner's turn on a request Longhand
@@ -459,25 +464,19 @@ async function homeARequests({ person, base, homeId, owner, longhand, planner, c
     chain: JSON.stringify([longhand]), brief: "Plan when each spring post goes out.", status: "queued", next_step: "target_turn"
   }).returning("id");
   const from = standIn.requests.length;
-  let plannerRequest = null;
-  for (const until = Date.now() + REPLY_BOUND_MS; !plannerRequest;) {
-    await server.bots.requests.runDue();
-    plannerRequest = standIn.requests.slice(from).find((asked) => asked.tools?.length) ?? null;
-    if (plannerRequest) break;
-    assert.ok(Date.now() < until, "Planner took the request within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
+  // The server runs its due step, and the work that step starts in the background.
+  await server.bots.requests.runDue();
+  await server.bots.drain(REPLY_BOUND_MS);
+  const plannerRequest = standIn.requests.slice(from).find((asked) => asked.tools?.length);
+  assert.ok(plannerRequest, "Planner took the request, asking its AI with tools");
   // The person stops it from its card, so the next is asked afresh (one open request between two bots at a time), and
-  // Longhand's turn on hearing so ends before anything else is asked.
+  // Longhand's turn on hearing so ends before anything else is asked: the stop runs the next step in the server's
+  // background work, waited for.
   const heard = standIn.requests.length;
   done(await person.request("POST", `${base}/bot-requests/${asked.id}/cancel`), "stopping Planner's request");
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
-    await server.bots.requests.runDue();
-    const row = await knex("bot_requests").where({ id: asked.id }).first();
-    if (row.next_step === null && row.lease_until === null) break;
-    assert.ok(Date.now() < until, "Longhand heard of the stop within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  await server.bots.drain(REPLY_BOUND_MS);
+  const stopped = await knex("bot_requests").where({ id: asked.id }).first();
+  assert.deepEqual([stopped.next_step, stopped.lease_until], [null, null], "Longhand heard of the stop, and the request holds nothing more");
   // Longhand's own turn on hearing back from its request (request_answer), as a turn another bot's work started.
   const answering = standIn.requests.slice(heard).find((one) => one.tools?.length);
   assert.ok(answering, "Longhand heard back, asking its AI with tools");
@@ -526,27 +525,35 @@ const HOME_A_VARIANTS = Object.freeze([
   }]
 ]);
 
-for (const [name, vary] of HOME_A_VARIANTS) {
-  test(`Staging's home A ${name}: Longhand's reply, Planner's request and Longhand hearing back send the warm-up's start through the shared tools, under its key, at "high"`, async () => {
-    // Staging, 7 Dec: home A's Longhand and Planner calls had less cached than a new home's. Whatever is A's own (its
-    // apps, an updated one, a second person, a room, the Builder, connected apps) comes after the start every home shares.
-    const a = await homeA();
-    await vary(a);
-    const requests = await homeARequests(a);
-    const warmUps = await warmUpRequests();
-    // Longhand's reply in its person's private chat sends all of the warm-up's instructions and tools.
-    assertBeginsWithWarmUp(warmUps.premium, requests.longhand, "A's Longhand reply", warmUps[requests.longhand.kind]);
-    // Planner, asked from a chat it isn't in, has no seat there: none of the leader's tools, the computer's or the
-    // command line. It sends the warm-up's instructions and every tool every turn has, as every home's Planner does.
-    assertSharesWarmUpThrough(warmUps.premium, requests.planner, "Planner's request", everyTurnsToolsEnd(warmUps.premium), warmUps[requests.planner.kind]);
-    // Longhand hearing back from Planner sends all of it too: the command line's words are the same in work another bot
-    // started, which refuses mercbot-data when it's asked for instead (commandTools.js).
-    assertBeginsWithWarmUp(warmUps.premium, requests.answering, "Longhand hearing back from Planner", warmUps[requests.answering.kind]);
-    for (const [what, request] of [["A's Longhand reply", requests.longhand], ["Planner's request", requests.planner], ["Longhand hearing back", requests.answering]]) {
-      assertHighEffort(request, what);
-    }
+// One home A, changed as Staging's rehearsals changed it, one after another (each variant is the ones before it and its
+// own), and checked after each: the variants are cumulative by design, so they are one suite's steps, in order, each a
+// test of its own.
+describe("Staging's home A, through each of its rehearsals", () => {
+  // Staging, 7 Dec: home A's Longhand and Planner calls had less cached than a new home's. Whatever is A's own (its
+  // apps, an updated one, a second person, a room, the Builder, connected apps) comes after the start every home shares.
+  let a = null;
+  before(async () => {
+    a = await homeA();
   });
-}
+  for (const [name, vary] of HOME_A_VARIANTS) {
+    test(`${name}: Longhand's reply, Planner's request and Longhand hearing back send the warm-up's start through the shared tools, under its key, at "high"`, async () => {
+      await vary(a);
+      const requests = await homeARequests(a);
+      const warmUps = await warmUpRequests();
+      // Longhand's reply in its person's private chat sends all of the warm-up's instructions and tools.
+      assertBeginsWithWarmUp(warmUps.premium, requests.longhand, `${name}: A's Longhand reply`, warmUps[requests.longhand.kind]);
+      // Planner, asked from a chat it isn't in, has no seat there: none of the leader's tools, the computer's or the
+      // command line. It sends the warm-up's instructions and every tool every turn has, as every home's Planner does.
+      assertSharesWarmUpThrough(warmUps.premium, requests.planner, `${name}: Planner's request`, everyTurnsToolsEnd(warmUps.premium), warmUps[requests.planner.kind]);
+      // Longhand hearing back from Planner sends all of it too: the command line's words are the same in work another bot
+      // started, which refuses mercbot-data when it's asked for instead (commandTools.js).
+      assertBeginsWithWarmUp(warmUps.premium, requests.answering, `${name}: Longhand hearing back from Planner`, warmUps[requests.answering.kind]);
+      for (const [what, request] of [["A's Longhand reply", requests.longhand], ["Planner's request", requests.planner], ["Longhand hearing back", requests.answering]]) {
+        assertHighEffort(request, `${name}: ${what}`);
+      }
+    });
+  }
+});
 
 test("Staging's home A as 792ac183 made it: Longhand's first reply in its private chat sends the warm-up's whole start, under its key", async () => {
   // Staging, 7 Dec (after): home A's first message to Longhand cached 34,944 of a warm-up's 41,472 tokens, while home

@@ -67,9 +67,10 @@ export function createSeatWindows({ messages, chatBots, botRequests }) {
 
   /**
    * A bot's seat in a chat reading `count` more of the chat's messages before where it reads from now
-   * (read_further_back): one count of the messages before its start, one read of the new start when some are left
-   * before it, and one write. Answers how many more it reads (`moved`) and how many are still before it (`left`), or
-   * `whole` when it already read the whole chat.
+   * (read_further_back): one count of the messages before its start, up to `count` and EARLIER_COUNTED more, however
+   * long the chat (countBefore), one read of the new start when some are left before it, and one write. Answers how
+   * many more it reads (`moved`) and how many are still before it (`left`, counted up to EARLIER_COUNTED), or `whole`
+   * when it already read the whole chat.
    * @param {{ id: string, conversation_id: string, reads_from_message_id: string | null }} seat the seat's chat_bots row
    * @param {number} count
    * @param {CallOptions} options the model's reader for the bot in its chat
@@ -79,8 +80,7 @@ export function createSeatWindows({ messages, chatBots, botRequests }) {
     const start = seat.reads_from_message_id == null ? null : String(seat.reads_from_message_id);
     if (!start) return { whole: true, moved: 0, left: 0 };
     const before = { conversationId: String(seat.conversation_id), beforeId: start };
-    const [totals] = await messages.aggregate({ measures: { earlier: { count: "*" } }, filters: before }, passedOn(options));
-    const earlier = Number(totals?.earlier || 0);
+    const earlier = await countBefore(messages, seat.conversation_id, start, count + EARLIER_COUNTED, options);
     let readsFrom = null;
     if (earlier > count) {
       const { records } = await messages.query({ filters: before, sort: ["-id"], fields: ["conversationId"], page: { size: count } }, passedOn(options));

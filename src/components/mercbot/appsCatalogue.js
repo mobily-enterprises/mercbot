@@ -5,6 +5,27 @@ export const MAIN_CATEGORIES = ["Password Managers", "Productivity", "Communicat
 export const MORE_CATEGORIES = ["Data", "Sales", "Marketing", "Finance", "Research", "Support"];
 const SECTION_LIMIT = 4;
 
+// The glyph a tile with no mark of its maker's draws for its app's `icon` (MercbotPluginLogo.vue); any other name draws
+// the generic $extension, so the catalogue's icon names are each one of these.
+export const TILE_GLYPHS = {
+  email: "$mail",
+  calendar: "$calendarToday",
+  folder: "$folder",
+  chat: "$chat",
+  notes: "$stickyNote2",
+  code: "$dataObject",
+  crm: "$handshake",
+  finance: "$showChart",
+  search: "$search",
+  data: "$database",
+  slides: "$coPresent",
+  support: "$headphones",
+  marketing: "$trendingUp",
+  vault: "$encrypted",
+  inbox: "$inbox",
+  contacts: "$accountBox"
+};
+
 const inCategory = (plugins, name) => plugins.filter((plugin) => (plugin.categories || [plugin.category]).includes(name));
 
 /** The catalogue's sections: one category, or the recommended apps then every category's first few. */
@@ -21,7 +42,10 @@ export function catalogueSections(plugins, category) {
   ];
 }
 
-/** Search: up to eight apps whose name, description or skills match. */
+/** How many apps a search shows; it says how many more matched. */
+export const SEARCH_SHOWN = 8;
+
+/** Search: every app whose name, description or skills match (the catalogue is the release's, held whole). */
 export function searchApps(plugins, query) {
   const text = query.trim().toLowerCase();
   if (!text) return [];
@@ -29,7 +53,7 @@ export function searchApps(plugins, query) {
     plugin.name.toLowerCase().includes(text) ||
     plugin.description.toLowerCase().includes(text) ||
     plugin.skills.some((entry) => entry.name.includes(text) || entry.description.toLowerCase().includes(text))
-  ).slice(0, 8);
+  );
 }
 
 /** The categories whose names match the search. */
@@ -164,6 +188,18 @@ export function removeAppQuestion(plugin, homeName) {
   const count = plugin.accounts.length;
   const going = count ? `, with its ${count === 1 ? "account" : `${count} accounts`}` : "";
   return `Remove ${plugin.name} from ${homeName}${going}? Everyone's bots stop using it.`;
+}
+
+/**
+ * What saving an app's API credentials says (D-93): the account's label, who in the home it found by email address, and
+ * how many past those it looked up it didn't check (`more`: Sedna's people past its first 50, a number; false for a kind
+ * that matches nobody), so the ones it looked up never read as the whole home.
+ * @param {{ app: string, label: string, matched: Array<object>, unmatched: Array<object>, more?: number | boolean }} credentials
+ */
+export function credentialsSavedWords({ app, label, matched, unmatched, more }) {
+  const missing = unmatched.length ? ` ${unmatched.length} not found by email: they pick themselves on this page.` : "";
+  const unchecked = Number(more) > 0 ? ` ${Number(more)} more ${Number(more) === 1 ? "wasn't" : "weren't"} checked yet: each is found by email address when they open this page.` : "";
+  return `${app} is connected as ${label}. ${matched.length} ${matched.length === 1 ? "person" : "people"} found by email address.${missing}${unchecked}`;
 }
 
 /**

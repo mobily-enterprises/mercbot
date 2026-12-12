@@ -11,8 +11,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // What asking for the apps tour costs (D-278), as the tours feature builds it: a person with a row (from before the
 // tour, or who has seen it) is answered in one statement; only a newer person who hasn't seen it yet is read twice,
 // their row and then whether their welcome is over. And what person_tours itself refuses.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the statements asking for the apps tour takes", async (context) => {
   const knex = await connectTestDatabase();

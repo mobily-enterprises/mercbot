@@ -2,9 +2,7 @@ import { resolveActorId, resolveAuditActorId } from "@jskit-ai/kernel/server/act
 import { passedOn, resolveWorkspaceScopeValue } from "@jskit-ai/resource-runtime/server";
 import { likeLiteral } from "./likeLiteral.js";
 import { AccountError } from "./accountError.js";
-import { createLocalKeeper } from "./localKeeper.js";
 import { vaultEntry, vaultUnavailable } from "./vaultEntry.js";
-import { createVaultKeys } from "./vaultKeys.js";
 import { readContactPhoto } from "./vaultPhoto.js";
 import { VAULT_FIELDS, VAULT_IMPORT_LIMIT, vaultProblem } from "../shared/vault.js";
 import { managesHome } from "./managesHome.js";
@@ -30,15 +28,8 @@ const REVEALED = Object.freeze({
 /** The answer for an item that isn't in the home's Vault (any more). */
 export const vaultItemMissing = () => new AccountError(404, "That item isn't in the Vault any more.", { code: "account_vault_item_missing" });
 
-/** The service's own home keys run no upkeep: AccountFeature's do, with its system context. */
-function upkeepElsewhere() {
-  throw new Error("account: the Vault keys' upkeep runs in AccountFeature, with its system context.");
-}
-
 /** The items a page of the Vault shows (Settings → Vault, Show more for the next), and the most read by their ids at once. */
 const VAULT_PAGE = 50;
-
-/** Text as ILIKE matches it as written: its own wildcards (and the escape) match themselves. */
 
 /** The Vault's filters beyond its table's own search fields: the page after an id, and the words searched for. */
 export const VAULT_SEARCH = Object.freeze({
@@ -85,7 +76,6 @@ function toItem(record) {
   };
 }
 
-
 /**
  * The account menu's services (D-16, D-17, D-61): who runs this copy and the home's Vault (D8: used in any chat of the
  * home, as the person who asked; anyone in the home adds to it). What work uses is recorded
@@ -96,13 +86,10 @@ function toItem(record) {
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {{ runsThisCopy: (userId: string, options: object) => Promise<boolean> } | null} dependencies.copyRunners who runs
  *   this copy (`mercbot.copy-runners`): its one person (@local/single-user) or a copy built on Mercbot's own, or null
+ * @param {ReturnType<typeof import("./vaultKeys.js").createVaultKeys>} dependencies.vaultKeys the homes' Vault keys
+ *   (D-264), the ones AccountFeature keeps up
  */
-export function createAccountService({
-  resources,
-  env,
-  copyRunners,
-  vaultKeys = createVaultKeys({ resources, keeper: null, localKeeper: createLocalKeeper(env), env, systemContext: upkeepElsewhere })
-}) {
+export function createAccountService({ resources, env, copyRunners, vaultKeys }) {
   const { vaultItems } = resources;
 
   /**
@@ -265,6 +252,11 @@ export function createAccountService({
    */
   async function importVaultItems(input, options) {
     mustManageVault(options?.context);
+    // A kind the Vault doesn't keep is the whole import's mistake, never a row's, and makes the home no key.
+    if (!Object.hasOwn(VAULT_FIELDS, input.kind)) {
+      const problem = vaultProblem(input.kind);
+      throw new AccountError(400, problem.message, { code: problem.code });
+    }
     const rows = Array.isArray(input.items) ? input.items : [];
     if (!rows.length || rows.length > VAULT_IMPORT_LIMIT) {
       throw new AccountError(400, `Send from 1 to ${VAULT_IMPORT_LIMIT} items at a time.`, {

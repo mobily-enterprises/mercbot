@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
+import { languageName } from "../../packages/bots/src/server/botWriting.js";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { TONE_TEXTS } from "../../packages/homes/src/shared/tones.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
@@ -180,4 +181,17 @@ test("a turn's start reads its tools' settings and its current state together: 3
     "- What you remember of the home's public rooms you're in: nothing yet."
   ].join("\n"));
   assert.deepEqual([value.tools.isBuilder, value.tools.leader.botName, value.tools.builder.name], [false, "Juno", "Max"]);
+});
+
+test("the person's language from their page is a state line by its English name; English or no language tag says none", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOW });
+  assert.deepEqual(["it", "es", "en-GB", "english", ""].map(languageName), ["Italian", "Spanish", "", "", ""]);
+  const lines = async (language) => {
+    const { slow, count } = roundTrips();
+    const history = [{ kind: "text", role: "user", body: { text: "Plan the trip" } }];
+    const { value } = await count(() => turnsOn(slow).currentState(SEAT, history, { timeZone: "UTC", language, present: PRESENT }, { context: {} }));
+    return value.split("\n").filter((line) => line.startsWith("- Their language"));
+  };
+  assert.deepEqual(await lines(languageName("it")), ["- Their language: Italian. Reply in it unless they write to you in another language."]);
+  assert.deepEqual(await lines(languageName("en-GB")), []);
 });

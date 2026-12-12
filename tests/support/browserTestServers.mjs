@@ -35,14 +35,16 @@ import { keyFile, loadKey } from "../../packages/single-user/src/server/key.js";
 import { startPreviewAi } from "../../tools/previewAi.mjs";
 import { startFakeDrive } from "./fakeDrive.mjs";
 import { startFakeSedna } from "./fakeSedna.mjs";
-import { testPreviewEnv } from "./testEnv.mjs";
+import { testPreviewEnv, testServerEnv, withoutOutsideSettings } from "./testEnv.mjs";
 import { testPreviewExtensions } from "./testPreviewExtensions.mjs";
 
 // The Test Preview's own data folder, whose key every worker's server opens with (the Stack's Preview identity).
 const TEST_PREVIEW_DATA = ".data-test";
 // Coarse: the fixtures take a few seconds; a minute is clearly broken.
 const FIXTURES_BOUND_MS = 60_000;
-const FIXTURES_LOG = path.join("test-results", "browser-test-servers", "fixtures.log");
+// This run's own fixtures log, kept after the run for a failure's reader: two runs from this checkout at once (a local
+// `npm run test:e2e` beside a host's `jskit browser-test-server`) never write or quote each other's.
+const FIXTURES_LOG = path.join("test-results", "browser-test-servers", `fixtures-${process.pid}.log`);
 
 const seconds = (since) => `${((performance.now() - since) / 1000).toFixed(1)}s`;
 
@@ -99,6 +101,24 @@ async function standIns(stopping) {
 async function networkGuard(env) {
   const guard = await import(new URL("./testing/network-guard.mjs", import.meta.resolve("@jskit-ai/jskit-catalog/browser-tests")).href);
   return guard.networkGuardEnvironment(env, "jskit browser tests");
+}
+
+/**
+ * The fixtures' process's environment: the machine's basics and the test database's connection (testServerEnv), never
+ * the rest of this process's, where .env and a session's Development Env leave outside services' settings (an AI
+ * provider, a mail host), credential-shaped or not; every setting `envFile` names emptied but the test database's
+ * connection (withoutOutsideSettings), so the server the fixtures start, which loads .env, fills none of them; and the
+ * first worker's environment over them, with the fixtures' own data folder, as a test copy.
+ * @param {Record<string, string>} worker the first worker's environment
+ * @param {{ MERCBOT_DATA_DIR: string, MERCBOT_FILES_DIR: string, JSKIT_STORAGE_FS_BASE_PATH: string }} folders
+ * @param {string} [envFile]
+ * @returns {Record<string, string>}
+ */
+export function fixturesEnv(worker, { MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH }, envFile = ".env") {
+  // Node's own options for this run (a memory bound, say), which the network guard adds its preload to.
+  const env = testServerEnv({ NODE_OPTIONS: process.env.NODE_OPTIONS });
+  withoutOutsideSettings(env, envFile);
+  return { ...env, ...worker, MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH, APP_ENV: "test" };
 }
 
 /**
@@ -172,16 +192,18 @@ export default async function prepareTestPreviews({ workers, baseUrls }) {
   // The fixtures are made once, on the first worker's database, with a data folder of their own, and every other
   // worker's database is made from it (JSKIT's restore, from that database in place of the snapshot), all at once.
   const fixturesStarted = performance.now();
-  const { MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH } = testPreviewEnv({ database: databases[0], dataDir: dataFolder(path.join(runDir, "fixtures"), key) });
-  await makeFixtures({ ...process.env, ...environments[0], MERCBOT_DATA_DIR, MERCBOT_FILES_DIR, JSKIT_STORAGE_FS_BASE_PATH, APP_ENV: "test" });
+  await makeFixtures(fixturesEnv(environments[0], testPreviewEnv({ database: databases[0], dataDir: dataFolder(path.join(runDir, "fixtures"), key) })));
   const fixturesTook = seconds(fixturesStarted);
   const copiesStarted = performance.now();
   const copies = databases.slice(1);
   const copied = await Promise.allSettled(copies.map((database) =>
     restoreTestDatabase(knexConfig, database, { ...snapshot, database: databases[0] }, copies.length)));
-  const failed = copied.find((result) => result.status === "rejected");
-  if (failed) throw new Error(`One Test Preview a worker needs ${workers} databases: ${failed.reason.message}`);
-  console.log(`[browser-tests] ${summary}; fixtures ${fixturesTook}, ${databases.length - 1} copied in ${seconds(copiesStarted)}; ` +
+  const failedAt = copied.findIndex((result) => result.status === "rejected");
+  if (failedAt >= 0) {
+    throw new Error(`The browser suite needs ${workers} databases, one for each worker's Test Preview, and copying the first ` +
+      `worker's database to ${copies[failedAt]} failed: ${copied[failedAt].reason.message}`);
+  }
+  console.log(`[browser-tests] ${summary}; fixtures ${fixturesTook} (log: ${FIXTURES_LOG}), ${databases.length - 1} copied in ${seconds(copiesStarted)}; ` +
     `${workers} Test Preview(s) prepared in ${seconds(started)}.`);
   return environments;
 }

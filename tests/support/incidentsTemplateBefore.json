@@ -187,7 +187,6 @@
         ]
       },
       "incident": {
-        "parent": "incidents",
         "params": {
           "id": {
             "type": "string"

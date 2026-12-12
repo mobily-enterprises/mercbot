@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { rendered, wordsIn } from "./ssrRendered.js";
 
 // Files dragged over a chat (D-114, 2026-12-07): the chat shows its drop zone, "Drop to add to this chat", and says so
 // to a screen reader; files dropped go through the composer's one attach function (useComposerFiles addFileList), the
@@ -35,7 +35,7 @@ function dragEvent(type, files = []) {
 async function panelWith(chat, act) {
   attached.length = 0;
   const { html, text } = await rendered(MercbotChatPanel, { ...PROPS, chat }, act);
-  const live = html.match(/<span class="mb-chat__drop-live"[^>]*>([^<]*)<\/span>/u)?.[1] ?? null;
+  const live = wordsIn(html, /class="mb-chat__drop-live[\s"]/u)[0] ?? null;
   return { text, live, zone: /class="mb-drop[\s"]/u.test(html), attached: [...attached] };
 }
 

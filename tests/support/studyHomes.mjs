@@ -1,11 +1,11 @@
 // Study's test homes (tests/server/appsStudy*.integration.test.js): one whose main bot does the scripts' AI work, and
 // a home's record files kept in a folder of the test's own.
-import { appsHome, botsOf } from "./appsHome.mjs";
+import { appsHome, botDirectoryOf } from "./appsHome.mjs";
 import { fileStoreIn, tempFolder } from "./tempFolder.mjs";
 
 /** A test home whose main bot (Otto) does the scripts' AI work, as a home's does. */
 export async function homeWithBot(cleanup, knex, slug) {
-  const bots = botsOf(knex);
+  const bots = botDirectoryOf(knex);
   let mainBot = null;
   const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }];
   const home = await appsHome(cleanup, { slug, knex, records: { ...bots, directory: { ...bots.directory, homeBotFaces: faces } } });

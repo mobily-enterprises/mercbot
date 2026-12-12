@@ -66,8 +66,8 @@ test("a view part is checked: known, the right params", () => {
   assert.deepEqual(checked(app(part())), []);
   const unknown = checked(app(part({ view: "deals-by-stag" })));
   assert.deepEqual(paths(unknown), ["screens.main.content[0].view"]);
-  assert.match(unknown[0].message, /Did you mean "deals-by-stage"/u);
-  assert.match(unknown[0].message, /Views: deals-by-stage, plain\./u, "every view of the home is offered");
+  // The closest name, and every view of the home offered.
+  assert.equal(unknown[0].message, 'there is no view "deals-by-stag". Did you mean "deals-by-stage"? Views: deals-by-stage, plain.');
   assert.deepEqual(checked(app(part({ view: "plain", params: {} }))), [], "every view of the home can be shown (D-66)");
   assert.deepEqual(paths(checked(app(part({ params: {} })))), ["screens.main.content[0].params"]);
   assert.deepEqual(paths(checked(app(part({ params: { customer: "=params.id", other: "x" } })))), ["screens.main.content[0].params.other"]);
@@ -91,7 +91,7 @@ test("a copy becomes the app's own read-only screen, remembering its original", 
   assert.deepEqual(copy.screens["view-deals-by-stage"].copiedFrom, { view: "deals-by-stage", version: 3 });
   assert.deepEqual(checked(copy), []);
   // A copy of an unknown view is left for the check to refuse.
-  assert.match(checked(withCopies(app({ type: "view", view: "gone", copy: true }), views))[0].message, /there is no view "gone"/u);
+  assert.deepEqual(checked(withCopies(app({ type: "view", view: "gone", copy: true }), views)).map((error) => error.message), ['there is no view "gone". Views: deals-by-stage, plain.']);
   // It only shows things, and shows only inside a screen.
   const edited = structuredClone(copy);
   edited.screens["view-deals-by-stage"].content = [{ type: "button", label: "Go", do: [] }];

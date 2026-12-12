@@ -1,4 +1,4 @@
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, shell, test, type Page } from "./harness";
 
 // The sidebar draws again only the rows a change changes (Speed pass, M1-1): each row is memoised on what it shows
 // (MercbotChatList.vue v-memo: its chat, its line, draft, typing, mood, selected), so hovering across the rooms of a long
@@ -49,15 +49,25 @@ test("hovering across rooms and opening one redraw only the rows they change, no
   const knex = connectTestDb();
   const home = await homeWithBen(page, knex);
   try {
-    const rooms: string[] = [];
-    for (let n = 1; n <= ROOMS; n += 1) {
-      const chat = await seedChat(knex, { homeId: home.homeId, title: `Room ${n}`, people: [home.owner], bots: [home.chef], madeBy: home.owner });
-      await seedMessages(knex, { homeId: home.homeId, chatId: chat.id, rows: [{ body: { text: `Hello room ${n}` }, userId: home.owner }] });
-      rooms.push(chat.id);
-    }
+    // The rooms as seedChat and seedMessages write them, in four statements rather than 256 (one at a time they took
+    // 2.3 s, test pass 2026-12-12): each room made, active and written a millisecond after the room before, so they're in
+    // the order one at a time made them, the newest last.
+    const later = (n: number) => knex.raw("now() + ? * interval '1 millisecond'", [n]);
+    const made = await knex("conversations").insert(Array.from({ length: ROOMS }, (_, k) => ({
+      workspace_id: home.homeId, kind: "public", title: `Room ${k + 1}`, everyone: false, bots_join_in: false, made_by: home.owner,
+      created_at: later(k), last_activity_at: later(k)
+    }))).returning(["id", "title"]);
+    const rooms = made.sort((one, other) => Number(one.title.slice(5)) - Number(other.title.slice(5))).map((row) => String(row.id));
+    await knex("chat_people").insert(rooms.map((id) => ({ conversation_id: id, workspace_id: home.homeId, user_id: home.owner })));
+    await knex("chat_bots").insert(rooms.map((id) => ({ conversation_id: id, workspace_id: home.homeId, bot_id: home.chef, position: 0 })));
+    await knex("messages").insert(rooms.map((id, k) => ({
+      workspace_id: home.homeId, conversation_id: id, author_user_id: home.owner, role: "user", kind: "text",
+      body: JSON.stringify({ text: `Hello room ${k + 1}` }), created_at: later(k)
+    })));
     await openShell(page, `?chat=${rooms[0]}`, home.path);
-    await expect(shell.section(page, "Bots").locator(".mb-row__name"), "the home's bots").toHaveText(["Mercbot", "Chef", "Planner"]);
-    await expect(shell.section(page, "Apps").locator(".mb-row__name"), "the home's apps").toHaveText(["Calendar", "Contacts", "To-dos"]);
+    // The home's bots and its apps, each section's rows by name (a row's name is its own, then its marks), in order.
+    await shell.expectRows(shell.section(page, "Bots"), ["Mercbot", "Chef", "Planner"]);
+    await shell.expectRows(shell.section(page, "Apps"), ["Calendar", "Contacts", "To-dos"]);
     const room = (n: number) => shell.chatRow(page, `Room ${n}`);
     await expect(room(ROOMS)).toBeVisible();
     await expect(room(1)).toHaveAttribute("aria-current", "page");

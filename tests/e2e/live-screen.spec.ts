@@ -8,6 +8,7 @@ import { chromium, expect, test, type Page } from "@playwright/test";
 import puppeteer from "puppeteer-core";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
+import { program } from "../../packages/computer/src/server/desktop.js";
 import { freePort } from "../support/freePort.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -16,17 +17,15 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // pages on that display, in place of the browser's gVisor sandbox (`browser` and `cdp` lead to a plain Chromium, and
 // Stagehand, which needs AI, is a stand-in). The person's page shows the screen with noVNC, as MercbotVncScreen.vue
 // does, through the server's VNC relay (vncBridge.js), and the test reads the pixels noVNC drew. x11vnc is
-// MERCBOT_X11VNC's, else the one on PATH: run it with the x11vnc your hosts get, such as a store host's nixpkgs 0.9.17
+// MERCBOT_X11VNC's, else the tools' desktop's or the one on PATH: run it with the x11vnc your hosts get, such as a store host's nixpkgs 0.9.17
 // (D-86), which refused every client of its Unix socket while Mercbot gave it -localhost (D-68). No Test Preview is
 // needed, so this uses Playwright's test directly rather than harness.ts.
 
-const onPath = (name: string) => (process.env.PATH || "").split(":").map((dir) => path.join(dir, name)).find((file) => existsSync(file)) || "";
-const XVFB = process.env.MERCBOT_XVFB || onPath("Xvfb");
-const X11VNC = process.env.MERCBOT_X11VNC || onPath("x11vnc");
+// Found as Mercbot finds them on a server (desktop.js program): in the tools' desktop, else on PATH.
+const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb") || "";
+const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc") || "";
 const COMPUTER = "31";
 const NOVNC = path.resolve("node_modules/@novnc/novnc");
-// jskit-test: fixed-wait - the helper for the two waits below, each of which says the window it proves
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A bot's page in two colours: orange on the left half and blue on the right, or the other way round. */
 const twoColours = (left: string, right: string) =>
@@ -95,12 +94,11 @@ let closeBridge: (() => void) | undefined;
 let manager: ReturnType<typeof createComputerManager> | undefined;
 let site = "";
 const tickets = new Set<string>();
-const saves: string[] = [];
-const sleeps: string[] = [];
-
-test.skip(!XVFB || !X11VNC, "Xvfb or x11vnc isn't installed (README → Hosting requirements)");
 
 test.beforeAll(async () => {
+  // A hosting requirement (README → Hosting requirements): a machine without it fails here, naming what it lacks.
+  const missing = [["Xvfb", XVFB], ["x11vnc", X11VNC]].filter(([, found]) => !found).map(([name]) => name);
+  if (missing.length) throw new Error(`${missing.join(" and ")} isn't installed (README → Hosting requirements): not in the tools' desktop nor on PATH, nor MERCBOT_XVFB or MERCBOT_X11VNC`);
   dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-live-screen-"));
   // The bot's browser: Playwright's Chromium, headful on the computer's display, as Mercbot starts it in gVisor.
   const launcher = path.join(dir, "chrome.sh");
@@ -125,21 +123,13 @@ test.beforeAll(async () => {
     store: async () => "shot",
     state: {
       restore: async () => ({ cookies: [], url: "" }),
-      save: async (computerId: string) => {
-        saves.push(computerId);
-      },
+      save: async () => {},
       snapshot: async () => "",
       forget: async () => {}
     },
-    // As computers.js's, closing takes a while (it ends the command line's session and stops the desktop sandbox), and
-    // the screen server's exit lands in it.
     apps: {
       launchers: async () => [],
-      closed: async (computerId: string) => {
-        sleeps.push(computerId);
-        // jskit-test: fixed-wait - the time computers.js's close takes, which this stand-in simulates
-        await sleep(1000);
-      },
+      closed: async () => {},
       command: async () => [],
       openNow: async () => [],
       openAgain: () => null
@@ -195,53 +185,20 @@ test("the live view shows the chat's computer through x11vnc's Unix socket, foll
   expect(await page.evaluate(() => (window as unknown as { screenState: string }).screenState)).toBe("connected");
 });
 
-/** console.error's lines while `work` runs, with those about the screen-sharing server. */
-async function errorsDuring(work: (screenLines: () => string[]) => Promise<void>) {
-  const logged: string[] = [];
-  const consoleError = console.error;
-  console.error = (...words: unknown[]) => {
-    logged.push(words.map(String).join(" "));
-  };
-  try {
-    await work(() => logged.filter((line) => line.includes("screen-sharing server")));
-  } finally {
-    console.error = consoleError;
-  }
-}
-
-test("a screen server that stops by itself while the computer is awake is logged and starts again, and the view shows the screen", async ({ page }) => {
+// That a screen server stopping by itself is logged and starts again, the computer staying awake, and that one stopped by
+// putting the computer to sleep is neither (put away once), is tests/server/screenServerRestartChrome.test.js's; what
+// needs the page is the view showing the screen through the server started again.
+test("after a screen server that stopped by itself starts again, the view shows the screen", async ({ page }) => {
   await manager!.wake(COMPUTER);
   await manager!.browse(COMPUTER, `${site}/bot/right`);
   const { socketPath } = (await manager!.screen(COMPUTER))!;
-  await errorsDuring(async (screenLines) => {
-    const first = x11vncOf(socketPath);
-    // Never 0: process.kill(0) would kill this test's own process group.
-    expect(first, `an x11vnc serves ${socketPath}`).toBeGreaterThan(0);
-    process.kill(first, "SIGKILL");
-    await expect.poll(() => x11vncOf(socketPath)).not.toBe(first);
-    await expect.poll(() => x11vncOf(socketPath)).toBeGreaterThan(0);
-    expect(screenLines()).toEqual([expect.stringMatching(/^Computer 31: the screen-sharing server stopped \(SIGKILL\): /u)]);
-    expect(manager!.status(COMPUTER).state).toBe("awake");
-  });
+  const first = x11vncOf(socketPath);
+  // Never 0: process.kill(0) would kill this test's own process group.
+  expect(first, `an x11vnc serves ${socketPath}`).toBeGreaterThan(0);
+  process.kill(first, "SIGKILL");
+  await expect.poll(() => x11vncOf(socketPath)).not.toBe(first);
+  await expect.poll(() => x11vncOf(socketPath)).toBeGreaterThan(0);
   tickets.add("second");
   await page.goto(`${site}/viewer?ticket=second`);
   await expect.poll(() => coloursAt(page, LEFT_AND_RIGHT), { timeout: 15_000 }).toEqual(["blue", "orange"]);
-});
-
-test("a computer put to sleep stops its screen server without calling that a failure or starting it again, and is put away once", async () => {
-  await manager!.wake(COMPUTER);
-  const { socketPath } = (await manager!.screen(COMPUTER))!;
-  const vnc = x11vncOf(socketPath);
-  const [saved, slept] = [saves.length, sleeps.length];
-  await errorsDuring(async (screenLines) => {
-    await manager!.sleep(COMPUTER);
-    await expect.poll(() => existsSync(`/proc/${vnc}`)).toBe(false);
-    // Long enough for a start again, and for a second put-away's close (1 s), had either begun.
-    // jskit-test: fixed-wait - the window in which the screen must not start again nor be put away a second time
-    await sleep(2500);
-    expect(screenLines()).toEqual([]);
-  });
-  expect(x11vncOf(socketPath), "no x11vnc started again on the sleeping computer's socket").toBe(0);
-  expect(manager!.status(COMPUTER)).toEqual({ state: "asleep", url: "", error: "" });
-  expect([saves.length - saved, sleeps.length - slept], "the computer's browser saved once, and its apps closed once").toEqual([1, 1]);
 });

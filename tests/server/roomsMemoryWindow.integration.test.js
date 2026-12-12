@@ -7,9 +7,9 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // read_chat's window of one chat (D-113, roomsMemoryRepository.js window): its lines in words, a person's or a bot's,
 // never Mercbot's own lines or a bot's one-line leads. The count asked for is of those lines, so a chat whose newest
-// messages are leads and Mercbot's lines still shows the words said before them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// messages are leads and Mercbot's lines still shows the words said before them. recall searches the same lines
+// (`recallWords`, written apart from the window's filter so its own index is used): a lead or Mercbot's line saying the
+// words is never found.
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -56,4 +56,10 @@ test("read_chat around a line reads the lines said in words before and after it"
   const { records, options, chatId, ids } = await chatWithLeads(context);
   const window = await records.roomsMemory.window(chatId, { around: ids[2], before: 2, after: 1 }, options);
   assert.deepEqual(texts(window), ["I'll book a repair", "Thursday suits me", "Booked for Thursday"]);
+});
+
+test("recall finds the lines said in words that hold the words, never a lead or Mercbot's line saying them", async (context) => {
+  const { records, options, chatId } = await chatWithLeads(context);
+  const found = await records.roomsMemory.recall("repair joined pinned", { chatIds: [chatId], limit: 8 }, options);
+  assert.deepEqual(texts(found), ["I'll book a repair"]);
 });

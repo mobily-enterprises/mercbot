@@ -23,24 +23,59 @@ async function connectable() {
   return found;
 }
 
-/** An account's fetch on a clock of the test's own; `answer(url, init)` is the app. Each send's time is in `sent`. */
-function onClock(answer, { pace = null, limits = { requests: 100, seconds: 1 }, turns = memoryTurns(), clock = { now: 0 } } = {}) {
-  const sent = [];
-  const slept = [];
-  const requests = createAppRequests({
-    turns,
-    systemContext: () => ({}),
-    now: () => clock.now,
-    sleep: async (ms) => {
-      slept.push(ms);
-      clock.now += ms;
+/**
+ * The test's clock: Date and the pacer's waits for a turn on context.mock.timers, from 0. `now` reads it, and moving
+ * `now` on moves it, as a caller waiting does; `passWaits()` passes every wait begun, each at its full length.
+ */
+function testClock(context) {
+  context.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  return {
+    get now() {
+      return Date.now();
+    },
+    set now(at) {
+      context.mock.timers.tick(at - Date.now());
+    },
+    passWaits: () => context.mock.timers.runAll()
+  };
+}
+
+/**
+ * An account's fetch on `held` (testClock), as one server's: each wait for a turn passes on it at its full length, as the
+ * pacer begins it; `answer(url, init)` is the app. Its `clock` reads from 0 when it was made, and each send's time on it
+ * is in `sent`.
+ */
+function onClock(held, answer, { pace = null, limits = { requests: 100, seconds: 1 }, turns = memoryTurns() } = {}) {
+  const start = held.now;
+  const clock = {
+    get now() {
+      return held.now - start;
+    },
+    set now(at) {
+      held.now = start + at;
     }
-  });
-  const fetch = requests.fetchFor({ id: "7", pace }, { name: "Acme", limits }, async (url, init) => {
+  };
+  const sent = [];
+  const requests = createAppRequests({ turns, systemContext: () => ({}), now: () => clock.now });
+  const paced = requests.fetchFor({ id: "7", pace }, { name: "Acme", limits }, async (url, init) => {
     sent.push(clock.now);
     return answer(url, init);
   });
-  return { fetch, sent, slept, clock, turns };
+  // A request's turn is taken without a timer of its own; once it has had a turn of the event loop, any wait it began
+  // is passed, until it's done.
+  async function fetch(url, init) {
+    let done = false;
+    const work = paced(url, init).finally(() => {
+      done = true;
+    });
+    work.catch(() => {});
+    for (;;) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (done) return work;
+      held.passWaits();
+    }
+  }
+  return { fetch, sent, clock, turns };
 }
 /** The most of `sent` (in time order) that fall in any one window of `windowMs`. */
 function busiestWindow(sent, windowMs) {
@@ -100,10 +135,26 @@ test("a connection that never chose a pace is Gentle", () => {
 
 // For each app's published limit and each pace: one caller sending as fast as it's let, for three of the limit's
 // windows. No window ever holds more than the pace's share; Gentle sends well below, Fast close to the limit.
-test("each pace keeps every app under its share of the service's own limit, in any window", async () => {
+// The busiest window, Gentle, Normal and Fast: the burst at once, then one each spacing, so one under the share, or a
+// few more where the spacing rounds up to a whole millisecond.
+const BUSIEST = {
+  calendly: [4, 19, 44],
+  github: [499, 1999, 4499],
+  gmail: [29, 119, 269],
+  "google-calendar": [59, 239, 539],
+  "google-contacts": [5, 23, 53],
+  "google-drive": [299, 1199, 2683],
+  notion: [17, 71, 161],
+  onedrive: [299, 1199, 2695],
+  outlook: [999, 3999, 8977],
+  sedna: [9, 39, 88],
+  todoist: [99, 399, 899]
+};
+test("each pace keeps every app under its share of the service's own limit, in any window", async (context) => {
+  const held = testClock(context);
   for (const plugin of await connectable()) {
-    for (const [pace, share] of Object.entries(PACES)) {
-      const { fetch, sent, clock } = onClock(ok, { pace, limits: plugin.limits });
+    for (const [index, [pace, share]] of Object.entries(PACES).entries()) {
+      const { fetch, sent, clock } = onClock(held, ok, { pace, limits: plugin.limits });
       const windowMs = plugin.limits.seconds * 1000;
       while (clock.now < 3 * windowMs) {
         // A turn further off than a caller waits is the app busy: the caller tries again a second later.
@@ -115,7 +166,7 @@ test("each pace keeps every app under its share of the service's own limit, in a
       const allowed = plugin.limits.requests * share;
       const most = busiestWindow(sent, windowMs);
       assert.ok(most <= allowed, `${plugin.id} ${pace}: ${most} requests in one window, over ${allowed}`);
-      assert.ok(most >= Math.floor(allowed * 0.75), `${plugin.id} ${pace}: ${most} requests in one window, well under ${allowed}`);
+      assert.equal(most, BUSIEST[plugin.id][index], `${plugin.id} ${pace}: ${most} requests in its busiest window, of ${allowed}`);
     }
   }
 });
@@ -147,15 +198,16 @@ test("busy answers, by each service's own signal", async (context) => {
   }
 });
 
-test("a short busy answer is waited out once, in turn; a second one, or a long one, is the app busy, with when to try again", async () => {
+test("a short busy answer is waited out once, in turn; a second one, or a long one, is the app busy, with when to try again", async (context) => {
+  const held = testClock(context);
   let answers = [busy(429, { "retry-after": "3" }), ok];
-  const brief = onClock(() => answers.shift()());
+  const brief = onClock(held, () => answers.shift()());
   assert.equal((await brief.fetch("https://app.example/")).status, 200);
   assert.equal(brief.sent.length, 2);
   assert.equal(brief.sent[1] - brief.sent[0], 3000, "the second waited what the app asked");
 
   answers = [busy(429, { "retry-after": "2" }), busy(429, { "retry-after": "8" })];
-  const twice = onClock(() => answers.shift()());
+  const twice = onClock(held, () => answers.shift()());
   await assert.rejects(twice.fetch("https://app.example/"), (error) => {
     assert.ok(error instanceof AppBusyError);
     assert.deepEqual([error.code, error.statusCode, error.seconds, error.message], ["integrations_app_busy", 503, 8, "Acme is busy: try again in 8 seconds. Nothing was done."]);
@@ -163,7 +215,7 @@ test("a short busy answer is waited out once, in turn; a second one, or a long o
   });
   assert.equal(twice.sent.length, 2, "never a loop");
 
-  const long = onClock(busy(429, { "retry-after": "120" }));
+  const long = onClock(held, busy(429, { "retry-after": "120" }));
   await assert.rejects(long.fetch("https://app.example/"), { code: "integrations_app_busy", seconds: 120 });
   assert.equal(long.sent.length, 1, "a long wait is reported at once");
   long.clock.now += 1000;
@@ -186,23 +238,24 @@ test("a busy app's wait is said in seconds below two minutes, in whole minutes u
   assert.equal(new AppBusyError("Acme", 3600).seconds, 3600, "the seconds stay as asked for whoever counts them");
 });
 
-test("a 503 to a change is never sent again: the app may have made it", async () => {
-  const change = onClock(busy(503, { "retry-after": "4" }, { error: "unavailable" }));
+test("a 503 to a change is never sent again: the app may have made it", async (context) => {
+  const held = testClock(context);
+  const change = onClock(held, busy(503, { "retry-after": "4" }, { error: "unavailable" }));
   const answer = await change.fetch("https://app.example/send", { method: "POST", body: "{}" });
   assert.equal(answer.status, 503, "the caller's to report");
   assert.equal(change.sent.length, 1);
   // A 429 to a change was refused before anything was done: waited out once, as for a read.
   let answers = [busy(429, { "retry-after": "1" }), ok];
-  const refused = onClock(() => answers.shift()());
+  const refused = onClock(held, () => answers.shift()());
   assert.equal((await refused.fetch("https://app.example/send", { method: "POST", body: "{}" })).status, 200);
   assert.equal(refused.sent.length, 2);
 });
 
-test("an account's turns are one line for every server: two servers' requests together keep to its pace", async () => {
+test("an account's turns are one line for every server: two servers' requests together keep to its pace", async (context) => {
+  const held = testClock(context);
   const turns = memoryTurns();
-  const clock = { now: 0 };
-  const one = onClock(ok, { turns, clock });
-  const two = onClock(ok, { turns, clock });
+  const one = onClock(held, ok, { turns });
+  const two = onClock(held, ok, { turns });
   for (let at = 0; at < 20; at += 1) await (at % 2 ? one : two).fetch("https://app.example/");
   // Sedna-sized limits, Gentle: 5 at once, then a turn every 200 ms, whichever server sends.
   const sent = [...one.sent, ...two.sent].sort((a, b) => a - b);
@@ -210,8 +263,9 @@ test("an account's turns are one line for every server: two servers' requests to
   assert.deepEqual(sent.slice(5).map((at, index) => at - (index + 1) * 200), Array(15).fill(0));
 });
 
-test("a turn further off than a caller waits isn't taken: the app is busy for it, and nothing is sent", async () => {
-  const { fetch, sent, clock } = onClock(ok, { limits: { requests: 50, seconds: 60 } });
+test("a turn further off than a caller waits isn't taken: the app is busy for it, and nothing is sent", async (context) => {
+  const held = testClock(context);
+  const { fetch, sent, clock } = onClock(held, ok, { limits: { requests: 50, seconds: 60 } });
   // Gentle on 50 a minute: 2 at once, then a turn every 24 s, longer than a caller waits (20 s).
   await fetch("https://app.example/");
   await fetch("https://app.example/");
@@ -222,12 +276,13 @@ test("a turn further off than a caller waits isn't taken: the app is busy for it
 // A request that carries several of the app's calls (Gmail's batch of a page's messages) takes as many turns as it holds,
 // as the app counts each against the account's limit: a batch of 40 spaces the next request as 40 single ones would,
 // and the app never sees `turns`.
-test("a batch of 40 calls takes 40 turns of the account's pace, and the next request waits for them", async () => {
+test("a batch of 40 calls takes 40 turns of the account's pace, and the next request waits for them", async (context) => {
+  const held = testClock(context);
   // Gmail at Gentle: 15 at once, then one every 4 s; a turn more than 20 s off is the app busy for the caller.
   const limits = { requests: 300, seconds: 60 };
   assert.deepEqual(spacing(limits, "gentle"), { burst: 15, everyMs: 4000 });
   const asked = [];
-  const { fetch, sent } = onClock((_url, init) => {
+  const { fetch, sent } = onClock(held, (_url, init) => {
     asked.push(init);
     return ok();
   }, { limits });
@@ -236,8 +291,22 @@ test("a batch of 40 calls takes 40 turns of the account's pace, and the next req
   // The next turn is 40 steps on, 26 past the burst: 104 s away.
   await assert.rejects(fetch("https://app.example/next"), { message: "Acme is busy: try again in 104 seconds. Nothing was done." });
   assert.deepEqual(sent, [0]);
-  const one = onClock(ok, { limits });
+  const one = onClock(held, ok, { limits });
   await one.fetch("https://app.example/batch", { method: "POST" });
   await one.fetch("https://app.example/next");
   assert.deepEqual(one.sent, [0, 0], "a request of one call takes one turn, within the burst");
+});
+
+// A date or reset moment the app names is read against the pacer's own clock, as every turn is, never the process's.
+test("a busy answer's date and reset moment are read against the pacer's own clock", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const at = Date.UTC(2026, 11, 2, 12, 0, 0);
+  const answers = [
+    new Response("", { status: 429, headers: { "retry-after": new Date(at + 30000).toUTCString() } }),
+    new Response("", { status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(at / 1000 + 90) } })
+  ];
+  const requests = createAppRequests({ turns: memoryTurns(), systemContext: () => ({}), now: () => at });
+  const fetchAs = (id) => requests.fetchFor({ id }, { name: "Acme", limits: { requests: 100, seconds: 1 } }, async () => answers.shift());
+  await assert.rejects(fetchAs("7")("https://app.example/"), { code: "integrations_app_busy", seconds: 30 });
+  await assert.rejects(fetchAs("8")("https://app.example/"), { code: "integrations_app_busy", seconds: 90 });
 });

@@ -7,6 +7,10 @@ import test from "node:test";
 import { chromium } from "@playwright/test";
 import { BOT, missing, servers, standInSite } from "../support/chromeComputers.mjs";
 
+// Where Xvfb, x11vnc or Playwright's Chromium is missing, the test skips saying which; `npm test` on a machine set up as
+// README's "Check changes" says (the host's Xvfb and x11vnc, `npx playwright install chromium`) runs it.
+const skip = missing ? `${missing}: covered by npm test on a machine with Xvfb, x11vnc and Playwright's Chromium (README, "Check changes")` : false;
+
 // D-282 with a real Chromium (tests/support/chromeComputers.mjs): the person in control's paste goes into the page of
 // the computer's browser that has the focus, exactly as it was copied, whatever its characters; with another window in
 // front of the browser nothing goes in, and the person's page types it instead.
@@ -63,7 +67,7 @@ async function until(read, wanted) {
   return last;
 }
 
-test("a paste goes into the focused page of the computer's browser exactly, whatever its characters", { skip: missing || false }, async (context) => {
+test("a paste goes into the focused page of the computer's browser exactly, whatever its characters", { skip }, async (context) => {
   const { first, box } = await composing(context);
   assert.equal(await until(box.focused, true), true, "the bot's page has the focus");
   for (const text of SAMPLES) {
@@ -73,7 +77,7 @@ test("a paste goes into the focused page of the computer's browser exactly, what
   }
 });
 
-test("with another window in front of the computer's browser, a paste puts nothing in and says so", { skip: missing || false }, async (context) => {
+test("with another window in front of the computer's browser, a paste puts nothing in and says so", { skip }, async (context) => {
   const { first, box } = await composing(context);
   await box.empty();
   // Another program's window on the computer's display, as the Terminal or an app is, opened in front.

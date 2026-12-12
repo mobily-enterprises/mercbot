@@ -9,8 +9,6 @@ import { moduleClock } from "../support/moduleClock.mjs";
 // The person's Cancel of a request between bots (D-46), against the disposable test database, with scripted replies in
 // place of the model: only the person it's for cancels it, a Cancel and an answer arriving together end as whichever
 // landed first, and a Cancel stops the asked bot's turn where it is (tests/support/botRequestChats.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the person cancels a request; a late answer is ignored", async (context) => {
   let late = null;
@@ -35,7 +33,7 @@ test("the person cancels a request; a late answer is ignored", async (context) =
   assert.equal(request.answer, null);
   assert.equal(late.status, "closed");
   assert.equal(cancelled, `(Pat cancelled what you asked ${f.name("Builder")} to do. Say so in one line, and don't ask it again unless they want you to.)`, "the asking bot hears it was cancelled");
-  // Someone else in the home can't cancel Pat's request.
+  // Someone else in the home, not in the asking chat, can't cancel Pat's request.
   const { people: [kim] } = await homeOfPeople(f, ["Kim"]);
   await f.knex("workspace_memberships").insert({ workspace_id: f.homeId, user_id: kim, role_sid: "member", status: "active" });
   await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), { statusCode: 404, code: "bots_request_not_found", message: "That request isn't yours." });
@@ -53,8 +51,10 @@ test("someone else who can open the asking room still can't cancel the person's 
   const request = await requestOf(f);
   const { people: [kim] } = await homeOfPeople(f, ["Kim"]);
   await f.knex("workspace_memberships").insert({ workspace_id: f.homeId, user_id: kim, role_sid: "member", status: "active" });
+  // Kim is one of the room's people: she reads the request's card there.
+  await f.knex("chat_people").insert({ workspace_id: f.homeId, conversation_id: f.chat, user_id: kim });
   await assert.rejects(f.turns.cancelRequest(request.id, memberOptions({ userId: kim, homeId: f.homeId })), { statusCode: 404, code: "bots_request_not_found", message: "That request isn't yours." });
-  assert.notEqual((await requestOf(f)).status, "cancelled");
+  assert.equal((await requestOf(f)).status, "working", "the asked bot still on it, not cancelled");
   await settle(f);
 });
 

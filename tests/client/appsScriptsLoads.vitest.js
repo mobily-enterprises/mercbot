@@ -12,7 +12,8 @@ vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   appsApi: {
     homeScripts: () => new Promise((resolve, reject) => calls.reads.push({
       answer: () => resolve({ scripts: [{ id: 1, key: "grade", summary: "Grades a lead", kind: "function", app: { slug: "leads", name: "Leads" }, lastRun: null }], webAccess: [], canManage: true }),
-      fail: () => reject(Object.assign(new Error("Server error"), { status: 500, data: { error: "The scripts are out of reach." } }))
+      // A refusal Mercbot names, as the client gets one: its words and its own code (a 5xx without one keeps the tab's own).
+      fail: () => reject(Object.assign(new Error("The scripts are out of reach."), { status: 503, code: "apps.unreachable" }))
     }))
   }
 }));

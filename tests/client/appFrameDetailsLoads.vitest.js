@@ -1,13 +1,15 @@
 import { createSSRApp, h, reactive, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTurn } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // An app's details (D-35) are read when the person opens them, never with every open of the app: the panel sat in its
 // closed drawer, which renders its content, so each open (and each reopen after a save) read the app's versions and its
-// tables with their record counts. The panel is a stand-in making the reads the panel makes as it starts; the drawer is
-// Vuetify's own; the app's read answers when the test says.
+// tables with their record counts. The panel is the real one, its reads counted at the apps routes' stand-ins; the drawer
+// is Vuetify's own; the app's read answers when the test says.
 const calls = vi.hoisted(() => ({ gets: [], queries: [], route: null, details: [] }));
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   history: { state: null },
   location: { search: "", origin: "http://mercbot.test" },
   navigator: { maxTouchPoints: 0, userAgent: "" },
@@ -18,8 +20,8 @@ vi.stubGlobal("window", {
 });
 // The window above makes Vuetify draw its theme's styles into the page's head: a page with nowhere to keep them.
 const element = () => ({ style: { setProperty() {}, removeProperty() {} }, setAttribute() {}, appendChild() {}, remove() {}, nonce: "" });
-vi.stubGlobal("document", { head: element(), documentElement: element(), body: element(), getElementById: () => null, createElement: element, querySelector: () => null, addEventListener() {}, removeEventListener() {} });
-vi.stubGlobal("CSS", { supports: () => false, escape: (text) => text });
+stubGlobalForFile("document", { head: element(), documentElement: element(), body: element(), getElementById: () => null, createElement: element, querySelector: () => null, addEventListener() {}, removeEventListener() {} });
+stubGlobalForFile("CSS", { supports: () => false, escape: (text) => text });
 vi.mock("vue-router", () => ({
   useRoute: () => calls.route,
   useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),
@@ -39,10 +41,6 @@ vi.mock("../../src/components/apps/scriptFunctions.js", () => ({ browserFunction
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askBuilder: async () => {} }));
 vi.mock("../../src/components/apps/AppTheme.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/AppDetailsPanel.vue", () => ({
-  __esModule: true,
-  default: { props: ["loaded"], setup: (props) => { calls.details.push(`versions:${props.loaded.app.slug}`, `tables:${props.loaded.app.slug}`); return () => null; } }
-}));
 vi.mock("../../src/components/apps/AppBotChat.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
@@ -57,7 +55,17 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
     query: async (slug, body) => {
       calls.queries.push(`${slug}:${body.screen}`);
       return { records: [] };
-    }
+    },
+    // The details' reads: the app's versions and its tables with their record counts, and the home's pinned apps.
+    versions: async (slug) => {
+      calls.details.push(`versions:${slug}`);
+      return { versions: [], more: false };
+    },
+    tables: async ({ app }) => {
+      calls.details.push(`tables:${app}`);
+      return { tables: [] };
+    },
+    list: async () => ({ apps: [], pins: [] })
   }
 }));
 
@@ -68,10 +76,6 @@ const { VLayout } = await import("vuetify/components");
 const { createVuetify } = await vi.importActual("vuetify");
 const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
 const { theme } = await import("../../src/theme/index.js");
-const settle = async () => {
-  for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve));
-};
 
 /** The app's frame drawn once its app is read, its details open or not (`open`). */
 async function drawn({ open }) {
@@ -81,9 +85,9 @@ async function drawn({ open }) {
   app.mixin({
     async serverPrefetch() {
       if (this.$.type !== AppFrame) return;
-      await settle();
+      await nextTurn();
       calls.gets[0].answer();
-      await settle();
+      await nextTurn();
       this.$.setupState.details = open;
     }
   });

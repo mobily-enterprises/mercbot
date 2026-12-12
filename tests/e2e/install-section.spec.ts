@@ -157,7 +157,9 @@ test.describe("on an Android phone", () => {
   test("running as the installed app, neither the home page nor the shell has it", async ({ browser, playwright, baseURL, storageState, page }) => {
     const phone = await signedOutPhone({ browser, playwright, baseURL, storageState }, ANDROID, true);
     try {
-      await expect(phone.page.locator(".mb-landing")).toBeVisible();
+      // Mercbot's main address, signed out: its plain page, the one main landmark (index.vue), and no shell.
+      await expect(phone.page.getByRole("main")).toBeVisible();
+      await expect(shell.sidebar(phone.page)).toHaveCount(0);
       await expect(invitation(phone.page)).toHaveCount(0);
     } finally {
       await phone.close();

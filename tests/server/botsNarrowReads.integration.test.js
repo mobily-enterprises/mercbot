@@ -13,8 +13,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // home's Files page reads the home's bots alone. Each answers as before; its cost is counted as the rows the database
 // sends back (a page of n rows reads n + 1, to know whether there are more). The group chats' and the notebook's reads
 // went with their tables (D-112).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home of its own the test person owns, their request's options in it, and a way to add bots to it. */
 async function setup(context) {

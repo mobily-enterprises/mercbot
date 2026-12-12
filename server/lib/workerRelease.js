@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // The service worker (src/public/sw.js, D-133) keeps a release's built files, whose names change with their content,
@@ -27,6 +27,26 @@ export function workerRelease() {
     async writeBundle(options, bundle) {
       const file = path.join(options.dir, "sw.js");
       await writeFile(file, stampWorker(await readFile(file, "utf8"), Object.keys(bundle)));
+    }
+  };
+}
+
+/**
+ * The Vite plugin that leaves the web's service worker out of a phone app's build (`jskit build --mobile`, Vite's
+ * `mobile` mode): the web's (src/public/sw.js, D-133) would serve stale screens there, and the app's notifications are
+ * the device's own. Any other build keeps it, with its Brotli and gzip copies.
+ */
+export function noServiceWorkerInApp() {
+  let appOutDir = "";
+  return {
+    name: "mercbot-no-service-worker-in-app",
+    apply: "build",
+    configResolved(config) {
+      appOutDir = config.mode === "mobile" ? path.resolve(config.root, config.build.outDir) : "";
+    },
+    async closeBundle() {
+      if (!appOutDir) return;
+      for (const file of ["sw.js", "sw.js.br", "sw.js.gz"]) await rm(path.join(appOutDir, file), { force: true });
     }
   };
 }

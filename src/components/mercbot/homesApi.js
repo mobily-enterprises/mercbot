@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
-import { useJskitText } from "@jskit-ai/kernel/client";
 import { WORKSPACE_INVITE_REDEEM_TRANSPORT } from "@jskit-ai/workspaces-core/shared/jsonApiTransports";
+import { saidByServer } from "./accountApi.js";
 import { httpClient as client } from "./httpClient.js";
 import { config } from "../../../config/public.js";
 import { roleCatalog } from "../../../config/roles.js";
@@ -213,7 +213,6 @@ export async function loadInvitations({ fresh = false } = {}) {
 }
 
 export function useInvitations() {
-  const { serverMessage } = useJskitText();
   // The server's words for an answer it refused, by the invitation's token, shown beside that invitation.
   const refusals = ref({});
 
@@ -240,7 +239,7 @@ export function useInvitations() {
       loadInvitations({ fresh: true }).catch(() => {});
       return true;
     } catch (error) {
-      refusals.value = { ...refusals.value, [invitation.token]: serverMessage(error, "That invitation couldn't be answered. Try again.") };
+      refusals.value = { ...refusals.value, [invitation.token]: saidByServer(error, "That invitation couldn't be answered. Try again.") };
       return false;
     } finally {
       answering.value = null;

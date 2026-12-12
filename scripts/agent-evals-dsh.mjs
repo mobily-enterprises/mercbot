@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { caseEnv, runCaseSetup } from "./agentEvalCase.mjs";
 import { median } from "./evalMedian.mjs";
 
 const args = process.argv.slice(2);
@@ -19,9 +20,7 @@ const CASES = path.resolve("tests/agent-evals/shared");
 const OUT = path.resolve("artifacts/agent-evals", label);
 if (!process.env.AI_PREMIUM_API_KEY) throw new Error("AI_PREMIUM_API_KEY is needed.");
 mkdirSync(OUT, { recursive: true });
-// What the agent, a case's setup and its judge (which runs the files the agent wrote) get of this environment: only what
-// running needs, never the developer's own settings, where the database's password and every other key live.
-const caseEnv = (extra = {}) => ({ PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", ...extra });
+// The agent, a case's setup and its judge get only what running needs of this environment (caseEnv).
 
 function runCase(name, attempt) {
   const dir = path.join(CASES, name);
@@ -31,7 +30,7 @@ function runCase(name, attempt) {
   // Fixture test files are stored as *.fixture so the app's own test run skips them.
   for (const file of readdirSync(ws, { recursive: true }).filter((entry) => entry.endsWith(".fixture"))) renameSync(path.join(ws, file), path.join(ws, file.slice(0, -".fixture".length)));
   if (existsSync(path.join(dir, "hidden"))) cpSync(path.join(dir, "hidden"), judgeDir, { recursive: true });
-  if (existsSync(path.join(dir, "setup.py"))) spawnSync("python3", [path.join(dir, "setup.py"), ws, judgeDir], { stdio: "inherit", env: caseEnv() });
+  runCaseSetup(dir, ws, judgeDir);
   const prompt = readFileSync(path.join(dir, "prompt.md"), "utf8");
   const started = Date.now();
   const run = spawnSync("npx", ["-y", "-p", "node@24", "node", path.join(DSH_DIR, "node_modules/@deepseek-ai/dsh/lib/bin.js"),

@@ -8,7 +8,8 @@ import MercbotDialogFrame from "./MercbotDialogFrame.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // A page's versions (D-63, D-74), as views have them: every save, change and restore is kept, newest
-// first, and Restore brings an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
+// first, a page at a time, Older versions adding the next page under the list while older ones follow, and Restore brings
+// an earlier one back as the newest. Its link, if it has one, stays the same. A Restore is sent
 // once: its button says Restoring… and is pending (v-pending) until the answer, and the others wait for it. Mercbot's
 // dialog frame (docs/ui-style.md, section 6) holds them, the list's shape showing while it's read (section 9).
 const open = defineModel({ type: Boolean, default: false });
@@ -24,6 +25,9 @@ const props = defineProps({
 const emit = defineEmits(["restored"]);
 
 const versions = ref(null);
+// Whether older versions than those listed follow, and whether the next page is being read.
+const more = ref(false);
+const readingOlder = ref(false);
 const problem = ref("");
 // The version being restored, by id, or "".
 const restoring = ref("");
@@ -34,13 +38,36 @@ function label(version) {
   return version.kind === "edit" ? `Changed by ${props.botName}` : `Saved by ${props.botName}`;
 }
 
+/** The first page, newest first. */
+function shown(page) {
+  versions.value = page.versions;
+  more.value = page.more === true;
+}
+
 async function load() {
   problem.value = "";
   try {
-    versions.value = (await pagesApi.versions(props.botId, props.path, props.chatId)).versions;
+    shown(await pagesApi.versions(props.botId, props.path, props.chatId));
   } catch (error) {
     versions.value = [];
+    more.value = false;
     problem.value = errorText(error, "The versions couldn't load.");
+  }
+}
+
+/** Older versions: the next page, read before the last one shown, under the list. */
+async function older() {
+  if (readingOlder.value || !versions.value?.length) return;
+  readingOlder.value = true;
+  problem.value = "";
+  try {
+    const page = await pagesApi.versions(props.botId, props.path, props.chatId, versions.value.at(-1).id);
+    versions.value = [...versions.value, ...page.versions];
+    more.value = page.more === true;
+  } catch (error) {
+    problem.value = errorText(error, "The older versions couldn't load.");
+  } finally {
+    readingOlder.value = false;
   }
 }
 watch(open, (now) => {
@@ -52,7 +79,7 @@ async function restore(version) {
   restoring.value = version.id;
   problem.value = "";
   try {
-    versions.value = (await pagesApi.restore(props.botId, props.path, version.id, props.chatId)).versions;
+    shown(await pagesApi.restore(props.botId, props.path, version.id, props.chatId));
     emit("restored");
   } catch (error) {
     problem.value = errorText(error, "That version couldn't be restored.");
@@ -78,6 +105,7 @@ async function restore(version) {
         </template>
       </v-list-item>
     </v-list>
+    <v-btn v-if="versions && more" v-pending="readingOlder" variant="text" size="small" @click="older">{{ readingOlder ? "Reading…" : "Older versions" }}</v-btn>
     <p v-if="problem" class="mb-versions__problem" role="alert">{{ problem }}</p>
     <template #actions>
       <MercbotPill @click="open = false">Close</MercbotPill>

@@ -95,7 +95,6 @@ afterEach(() => {
   shell?.unmount();
   shell = null;
   configurePhoneShortcuts(null);
-  vi.unstubAllGlobals();
 });
 
 describe("the shell inside a phone app", () => {

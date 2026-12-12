@@ -26,7 +26,7 @@ function walk({ calendar = true, calendarLater = false, calendarAt = 2, phone = 
     },
     readEvents: async () => {
       said.reads += 1;
-      return [...page.events];
+      return page.events.length;
     },
     probe: { askOpen: (slug) => (slug === "calendar" ? page.askOpen : null) },
     chat: () => (chatBot === null ? null : { messages: page.messages, me: "u1", botName: chatBot }),

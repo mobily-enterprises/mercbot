@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Ask Builder (D-41) opens the app's own chat with the Builder, which the server makes the first time anyone asks
 // (POST …/apps/:slug/chat), with the line about the app waiting in its composer; a view's Ask opens the person's direct
@@ -24,7 +24,6 @@ beforeEach(() => {
   stored = new Map();
   vi.stubGlobal("window", { localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) } });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const routerOf = () => {
   const pushed = [];

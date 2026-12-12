@@ -10,8 +10,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // What scripts see of each kind of field: a tag list as the list, a file or picture as its name, size and type (never
 // where it's stored), a link as its id, a time as its text. Tags and files once came out empty.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 
@@ -23,7 +21,7 @@ test("scripts see tags, files, pictures, links and times as they are", async (co
   const store = fileStoreIn(dir);
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,

@@ -17,6 +17,7 @@ followed as it moves or goes in the home's files.
 - `packages/websites/src/server/tableResources.js`
 - `packages/websites/src/server/websiteError.js`
 - `packages/websites/migrations/constraints/20261113090000_websites.cjs`
+- `packages/websites/migrations/constraints/20270130120000_home_websites_publishing_lease.cjs`
 - `packages/websites/package.json`
 - `src/components/mercbot/websiteParts.js`
 - `src/components/mercbot/websitesApi.js`
@@ -60,11 +61,24 @@ Mercbot may provide.
   `websites_check_status`, `websites_check_other_page`).
 - **Unpublishing** (`unpublish`) takes the copy away when it still holds this publication's marker, then the row;
   the publish check is never asked, since taking a page off only narrows.
+- **One at a time, by a lease** (`claim`, D-84 amended 2026-12-12): a home's publishes, unpublishes, and saves and
+  removal of its website each first claim the website's lease (`home_websites.publishing_until`, `publishing_by`) in
+  one short transaction, while it is free (none, or ended) on the database's clock. A publish reserves the page's
+  publication in that transaction and an unpublish reads it; the copy goes up, or is taken off, with no transaction
+  open and no database connection held, the lease renewed every 30 seconds while it runs; and a second short
+  transaction records it (`published_at`, the website's first-publish confirmation, or the row gone) and lets the lease
+  go. A save or removal claims and lets go in its one transaction, reading the published pages again inside it. Anything
+  that finds the lease held is refused: 409 `websites_busy`, "Another publish or change of the home's website is under
+  way: try again in a moment." A lease lasts 120 seconds from its last renewal, so one whose server stopped mid-upload
+  is taken over 2 minutes later at most. A page deleted while its publish uploads (`pageChanged` took its publication)
+  has its copy taken back off and the publish answers 404 `websites_page_not_found`.
 - **Following the page** (`pageChanged`, through `files.pages.follow`, every page of one move at once, `moves`; one
-  read, one patch and one delete however many; the old one-page shape is refused): a moved page keeps its publication
-  and address;
+  read, one patch and one delete however many; the old one-page shape is refused; it claims no lease, so a publish
+  under way never holds a move up, and no transaction is open while copies come off): a moved page keeps its
+  publication and address;
   a deleted page's copy is taken off the website and its row goes (a copy that can't be taken off now stays there,
-  with a warning in the server's log).
+  with a warning in the server's log). The pages have moved or gone by then, so a failure of the following itself (the
+  database out of reach) is logged and never answers the move as failed; their publications stay as they were.
 - **Errors** from the folder (`websites_folder_missing`, `_not_writable`, `_failed`) or the storage
   (`websites_storage_unreachable`, `_keys_rejected`, `_bucket_missing`, `_region_wrong`, `_access_denied`, `_failed`)
   name the folder, bucket or service and never the keys, and say what to do: a folder write that failed to check the
@@ -106,12 +120,13 @@ that leaves websites out replaces this file with no section and no row and drops
 
 ## Owned data
 
-- `home_websites`: a home's website, one per home: kind, base URL, sealed settings and when its first publish was
-  confirmed.
+- `home_websites`: a home's website, one per home: kind, base URL, sealed settings, when its first publish was
+  confirmed, and its lease: until when a publish or change holds it, and which one.
 - `page_publications`: a page published to its home's website: bot, path, slug, marker and when it was published.
 
 ## Proved by
 
 - `tests/server/websites.test.js`
 - `tests/server/websites.integration.test.js`
+- `tests/server/websitesPublishFailure.integration.test.js`
 - `tests/e2e/website-settings.spec.ts`

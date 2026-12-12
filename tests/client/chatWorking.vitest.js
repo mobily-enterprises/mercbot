@@ -5,6 +5,7 @@ import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 import { FakeEvents, streamsOpened } from "./fakeEvents.js";
 import { nextTurn } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // A bot working in a chat shows on everyone's status line (R9), not only the asker's: the server tells each person in
 // the chat ("working" events, chatSeats.js tell), and a page that didn't ask shows the asker's general wording, with
@@ -13,13 +14,16 @@ import { nextTurn } from "./settle.js";
 // changes, also a tab opened mid-run or back from a lost connection: it reads it with the chat (its bots' `working`).
 
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: (run) => run(), onBeforeUnmount: () => {} }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { list: vi.fn(), get: vi.fn(async () => ({ chat: { id: "4" } })) }, sleep: async () => {} }));
+vi.mock("../../src/components/mercbot/chatsApi.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  chatsApi: { list: vi.fn(), get: vi.fn(async () => ({ chat: { id: "4" } })) }
+}));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   const { ref: vueRef } = await vi.importActual("vue");
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-vi.stubGlobal("EventSource", FakeEvents);
+stubGlobalForFile("EventSource", FakeEvents);
 
 /**
  * A person's page in chat 4, its events and its working state. `chats` is the page's first list, as the shell reads it

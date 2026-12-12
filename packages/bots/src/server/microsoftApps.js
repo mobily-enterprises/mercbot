@@ -350,9 +350,14 @@ const FOLDERS = {
   archive: "archive"
 };
 
+/** How many pages of a search's matches (25 each) one search reads at most to find its 10: 100, as search_email says. */
+const SEARCH_PAGES = 4;
+
 /**
  * Outlook doesn't understand Gmail's search words, so the common ones are turned into filters:
- * newer_than:Nd, is:unread, from:, subject: and in: (a folder). Anything else is Outlook's own search.
+ * newer_than:Nd, is:unread, from:, subject: and in: (a folder). Anything else is Outlook's own search. Answers the
+ * newest 10 matches; a list it stopped reading before it had 10 or reached the matches' end says so (`more: true` on
+ * the list), as a full 10 may have more behind it.
  */
 export async function searchEmail(key, query = "") {
   let words = String(query);
@@ -369,22 +374,34 @@ export async function searchEmail(key, query = "") {
   const folder = inFolder ? FOLDERS[inFolder.toLowerCase()] || await folderId(key, inFolder) : null;
   const rest = [from && `from:${from[1]}`, subject && `subject:${subject[1]}`, words.trim()].filter(Boolean).join(" ");
   const since = days ? new Date(Date.now() - Number(days[1]) * 86400000) : null;
-  // A search asks Outlook for the date too (its words' `received>=`), so its 25 are all recent; the moment, finer than a
-  // day, is kept below.
+  // A search asks Outlook for the date too (its words' `received>=`), so its matches are all recent; the moment, finer
+  // than a day, is kept below.
   const searched = [rest, since && `received>=${since.toISOString().slice(0, 10)}`].filter(Boolean).join(" ");
   const select = "$select=id,from,subject,receivedDateTime,bodyPreview,isRead";
   const where = folder ? `/mailFolders/${encodeURIComponent(folder)}/messages` : "/messages";
   const filter = [since && `receivedDateTime ge ${since.toISOString()}`, unread && "isRead eq false"].filter(Boolean).join(" and ");
-  const { value = [] } = rest
-    ? await call(key, `${where}?$search=${encodeURIComponent(`"${searched.replace(/"/gu, "")}"`)}&$top=25&${select}`)
-    : await call(
+  const kept = (message) => (!since || new Date(message.receivedDateTime) >= since) && (!unread || !message.isRead);
+  let found = [];
+  let stopped = false;
+  if (rest) {
+    // Graph refuses $filter beside $search, so a search's matches are narrowed by the moment and unread here: its pages
+    // (25 each, newest first) are read on until 10 are kept or none are left, up to SEARCH_PAGES, past which it says it
+    // stopped (`more`), so a short list is never taken for all of them.
+    let next = `${where}?$search=${encodeURIComponent(`"${searched.replace(/"/gu, "")}"`)}&$top=25&${select}`;
+    for (let page = 0; next && found.length < 10 && page < SEARCH_PAGES; page += 1) {
+      const answer = await call(key, next);
+      found.push(...(answer.value || []).filter(kept));
+      next = answer["@odata.nextLink"] || "";
+    }
+    stopped = Boolean(next) && found.length < 10;
+  } else {
+    found = (await call(
       key,
       `/mailFolders/${encodeURIComponent(folder || "inbox")}/messages?$top=10&$orderby=receivedDateTime desc&${select}` +
           (filter ? `&$filter=${encodeURIComponent(filter)}` : "")
-    );
-  // Graph refuses $filter beside $search, so a search's 25 results are narrowed by the moment and unread here.
-  return value
-    .filter((message) => (!since || new Date(message.receivedDateTime) >= since) && (!unread || !message.isRead))
+    )).value || [];
+  }
+  const emails = found
     .slice(0, 10)
     .map((message) => ({
       id: message.id,
@@ -394,6 +411,7 @@ export async function searchEmail(key, query = "") {
       snippet: message.bodyPreview || "",
       unread: !message.isRead
     }));
+  return stopped ? Object.assign(emails, { more: true }) : emails;
 }
 
 /**
@@ -526,9 +544,10 @@ async function folderListing(key, { url, path }, room) {
 }
 
 /**
- * Every folder in the mailbox: each page of the top level (Graph's `@odata.nextLink`), then the folders inside each,
- * level by level, a level's listings asked for a few at once and kept in their order. A folder inside another is named
- * by its path, "Projects/2026", as Gmail names nested labels.
+ * Every folder in the mailbox, as `{ labels }`: each page of the top level (Graph's `@odata.nextLink`), then the folders
+ * inside each, level by level, a level's listings asked for a few at once and kept in their order. A folder inside
+ * another is named by its path, "Projects/2026", as Gmail names nested labels. A mailbox of more than FOLDER_LIMIT
+ * lists the first of them with `more` saying there are others, as the Drive tools' lists do (driveTools.js).
  */
 export async function mailLabels(key) {
   const select = "$top=100&$select=id,displayName,unreadItemCount,totalItemCount,childFolderCount";
@@ -557,11 +576,9 @@ export async function mailLabels(key) {
     level = inside;
     if (level.length && folders.length >= FOLDER_LIMIT) stopped = true;
   }
-  if (stopped || folders.length > FOLDER_LIMIT) {
-    folders.length = Math.min(folders.length, FOLDER_LIMIT);
-    folders.push({ id: "", name: `(only the first ${FOLDER_LIMIT} folders are listed)`, incomplete: true });
-  }
-  return folders;
+  if (!stopped && folders.length <= FOLDER_LIMIT) return { labels: folders };
+  folders.length = Math.min(folders.length, FOLDER_LIMIT);
+  return { labels: folders, more: `This mailbox has more folders than these ${FOLDER_LIMIT}: say so, and name the one you want by its name or path.` };
 }
 
 export async function mailFilters() {
@@ -596,8 +613,9 @@ export async function readThread(key, id) {
   return { subject: subject || "", messages, ...(answer["@odata.nextLink"] ? { incomplete: true } : {}) };
 }
 
-export async function listDrafts(key) {
-  const { value = [] } = await call(key, "/mailFolders/drafts/messages?$top=20&$select=id,toRecipients,subject,bodyPreview");
+/** The Drafts folder's first `limit` drafts. */
+export async function listDrafts(key, limit = 20) {
+  const { value = [] } = await call(key, `/mailFolders/drafts/messages?$top=${Number(limit)}&$select=id,toRecipients,subject,bodyPreview`);
   return value.map((draft) => ({
     id: draft.id,
     to: addresses(draft.toRecipients),
@@ -676,7 +694,7 @@ export async function sendDraft(key, id) {
 /** A folder by its name (or id), as the person calls it, or one of Outlook's own by its role. */
 async function folderId(key, name) {
   const wanted = String(name || "").trim().toLowerCase();
-  const folders = (await mailLabels(key)).filter((folder) => folder.id);
+  const folders = (await mailLabels(key)).labels;
   const found =
     folders.find((folder) => folder.id.toLowerCase() === wanted || folder.name.toLowerCase() === wanted) ||
     folders.find((folder) => folder.name.split("/").at(-1).toLowerCase() === wanted);
@@ -990,8 +1008,9 @@ const folderPath = (folder) =>
       ? ITEM(folder)
       : `/drive/root:/${folder.split("/").map(encodeURIComponent).join("/")}:`;
 
-export async function listFolder(key, folder = "") {
-  const { value = [] } = await call(key, `${folderPath(folder)}/children?$top=50`);
+/** A folder's first `limit` files. */
+export async function listFolder(key, folder = "", limit = 50) {
+  const { value = [] } = await call(key, `${folderPath(folder)}/children?$top=${Number(limit)}`);
   return value.map(toItem);
 }
 

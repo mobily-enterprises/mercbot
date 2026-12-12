@@ -13,7 +13,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // with Planner, the bot it comes with as installing it brings it (D-144), as the app's bot: once, though the home's
 // first pages open on two servers at once (D-15). Two real servers on one database, behind a "proxy" that sends each
 // request to the next server in turn.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),

@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import {
   createMeter, createMeteredFetch, logUntrackedCalls, refusalOf, refuseWork, sendingFixedStart, sendingSharedStart, streamedUsageOf, untracked, usageOf
 } from "../../packages/account/src/server/meter.js";
 import { callUsage, measuresOf } from "../../packages/account/src/server/usage.js";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // Metering every AI call (D-56, D-73): written down before it goes out, recorded with the provider's own figures
 // before the response is handed back, and as an estimate when it fails, is cut or comes back without them.
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
+
+/**
+ * The provider's stand-in for the test of `context`: `answer` answers each request from now on, and node:test puts the
+ * real fetch back when the test ends.
+ */
+function standIn(context, answer) {
+  installFetch(context, answer);
+}
 
 /** A recorder that keeps each call as it was opened, and how it ended; `refuse` is what opening throws. */
 function keptCalls({ refuse = null } = {}) {
@@ -63,14 +68,14 @@ test("a streamed reply's figures come from its last chunk with usage, or Anthrop
   assert.equal(streamedUsageOf("data: {\"choices\":[]}\n"), null);
 });
 
-test("each call is written down before it goes out and recorded before its answer comes back", async () => {
+test("each call is written down before it goes out and recorded before its answer comes back", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
   const order = [];
-  globalThis.fetch = async () => {
+  standIn(context, async () => {
     order.push(`sent after ${recorder.calls.length} written down`);
     return json({ usage: { prompt_tokens: 100, completion_tokens: 10 } });
-  };
+  });
   await meter.track({ userId: "1", botId: "2", workspaceId: "3", work: "build" }, () => send({}, "deepinfra"));
   assert.deepEqual(order, ["sent after 1 written down"]);
   assert.deepEqual(recorder.calls[0].call, {
@@ -80,11 +85,11 @@ test("each call is written down before it goes out and recorded before its answe
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 100, output: 10 });
 });
 
-test("work that counts its own calls hears what each used, failed ones too, and nothing done outside it (D-115)", async () => {
+test("work that counts its own calls hears what each used, failed ones too, and nothing done outside it (D-115)", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
   const answers = [json({ usage: { prompt_tokens: 100, completion_tokens: 10, estimated_cost: 0.002 } }), json({ error: "busy" }, 503)];
-  globalThis.fetch = async () => answers.shift() ?? json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  standIn(context, async () => answers.shift() ?? json({ usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   const calls = [];
   let carried;
   await meter.counting(calls, () => meter.track({ userId: "1", botId: "2" }, async () => {
@@ -101,12 +106,12 @@ test("work that counts its own calls hears what each used, failed ones too, and 
   assert.equal(recorder.calls.length, 3, "all three are recorded as ever");
 });
 
-test("a call that can't be opened doesn't go out: the database is down, or the recorder refuses the work", async () => {
+test("a call that can't be opened doesn't go out: the database is down, or the recorder refuses the work", async (context) => {
   let sent = 0;
-  globalThis.fetch = async () => {
+  standIn(context, async () => {
     sent += 1;
     return json({});
-  };
+  });
   const refused = () => refuseWork("This home's work is paused.", { code: "work_paused", notice: "(Paused.)" });
   await assert.rejects(createMeter({ recorder: keptCalls({ refuse: new Error("The database is down.") }) }).track({ userId: "1" }, () => send()), /database is down/u);
   await assert.rejects(createMeter({ recorder: keptCalls({ refuse: refused() }) }).track({ userId: "1" }, () => send()),
@@ -126,14 +131,15 @@ test("a refusal may name what a person has to do (ask), which refusalOf answers 
     { name: "TypeError", message: "refuseWork's ask names a person (userId), a title, a body, an actionLabel and a code." });
 });
 
-test("work hears once that it has started working, when its first AI call goes out, and a refused call hasn't (D-132)", async () => {
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+test("work hears once that it has started working, when its first AI call goes out, and a refused call hasn't (D-132)", async (context) => {
+  standIn(context, async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   const refused = refuseWork("This home's work is paused.", { code: "work_paused" });
   let started = 0;
   const onWork = () => {
     started += 1;
   };
-  await assert.rejects(createMeter({ recorder: keptCalls({ refuse: refused }) }).track({ userId: "1", onWork }, () => send()));
+  await assert.rejects(createMeter({ recorder: keptCalls({ refuse: refused }) }).track({ userId: "1", onWork }, () => send()),
+    { status: 402, code: "work_paused", message: "This home's work is paused." });
   await createMeter({ recorder: keptCalls() }).track({ userId: "1" }, () => send());
   assert.equal(started, 0, "work whose call is refused, and other work, hasn't started");
   const recorder = keptCalls();
@@ -150,9 +156,9 @@ test("work hears once that it has started working, when its first AI call goes o
   assert.deepEqual(who, { userId: "1" }, "it isn't part of who the work is for");
 });
 
-test("a call is opened with the most it may cost, from the reply length and pictures it asks for", async () => {
+test("a call is opened with the most it may cost, from the reply length and pictures it asks for", async (context) => {
   const recorder = keptCalls();
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  standIn(context, async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   const fetch = createMeteredFetch({}, "gemini");
   await createMeter({ recorder }).track({ userId: "1" }, async () => {
     await fetch("https://provider", { method: "POST", body: JSON.stringify({ max_tokens: 900, messages: [] }) });
@@ -167,9 +173,9 @@ test("a call is opened with the most it may cost, from the reply length and pict
   );
 });
 
-test("a picture call is opened with the size it asks for, or none when it names none", async () => {
+test("a picture call is opened with the size it asks for, or none when it names none", async (context) => {
   const recorder = keptCalls();
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  standIn(context, async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   const fetch = createMeteredFetch({}, "gemini");
   const asking = (generationConfig) => fetch("https://provider", { method: "POST", body: JSON.stringify({ generationConfig }) });
   await createMeter({ recorder }).track({ userId: "1" }, async () => {
@@ -185,9 +191,9 @@ test("a picture call is opened with the size it asks for, or none when it names 
   );
 });
 
-test("a call is opened with the model it asks for, from its body or, as Gemini names it, its address", async () => {
+test("a call is opened with the model it asks for, from its body or, as Gemini names it, its address", async (context) => {
   const recorder = keptCalls();
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
+  standIn(context, async () => json({ usage: { prompt_tokens: 1, completion_tokens: 1 } }));
   await createMeter({ recorder }).track({ userId: "1" }, async () => {
     await createMeteredFetch({}, "together")("https://provider/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages: [], model: "deepseek-ai/DeepSeek-V4.1-Flash" }) });
     await createMeteredFetch({}, "gemini")("https://provider/v1beta/models/gemini-3.1-flash-image:generateContent", { method: "POST", body: "{}" });
@@ -200,13 +206,13 @@ test("a call is opened with the model it asks for, from its body or, as Gemini n
 // One shared start for every home (D-274): a provider's cache only serves a prefix where the request lands, so every
 // call that sends the shared start asks to be routed with the others (prompt_cache_key, which Together and DeepInfra
 // route by), under a key the start itself names: the same for every home and server, new when the start changes.
-test("a call that sends the shared start carries the key its provider routes such calls by; any other call carries none", async () => {
+test("a call that sends the shared start carries the key its provider routes such calls by; any other call carries none", async (context) => {
   const recorder = keptCalls();
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  standIn(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
-  };
+  });
   const call = (system, rest) => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
     method: "POST",
     body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: system }, ...rest.messages], tools: rest.tools })
@@ -228,13 +234,13 @@ test("a call that sends the shared start carries the key its provider routes suc
 // The owner, 7 Dec: a warm-up is held back only by a call that sent all of what it warms. A call that begins with the
 // shared start but goes on otherwise (an app's task on the fast AI, a goal round on the slow one) is still routed with
 // the others, as it shares their beginning, but isn't recorded as sending the shared start.
-test("a call that shares only the shared start's beginning is routed with it, and isn't recorded as sending it", async () => {
+test("a call that shares only the shared start's beginning is routed with it, and isn't recorded as sending it", async (context) => {
   const recorder = keptCalls();
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  standIn(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
-  };
+  });
   const call = () => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
     method: "POST",
     body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: "Mercbot's rules." }] })
@@ -250,13 +256,13 @@ test("a call that shares only the shared start's beginning is routed with it, an
 // A path whose system text is fixed (Stagehand's browser steps, the script writer, summaries…) is the same in every home
 // too, so its calls ask to be routed together, under a key of their own (D-274): never the bots' shared start's, and
 // never recorded as sending it, so they never hold its warm-up back.
-test("a call that sends a fixed start of its own carries a key of its own, and isn't recorded as sending the shared start", async () => {
+test("a call that sends a fixed start of its own carries a key of its own, and isn't recorded as sending the shared start", async (context) => {
   const recorder = keptCalls();
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  standIn(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
-  };
+  });
   const call = (system, words) => createMeteredFetch({}, "together")("https://provider/v1/chat/completions", {
     method: "POST",
     body: JSON.stringify({ model: "deepseek-ai/DeepSeek-V4.1-Flash", messages: [{ role: "system", content: system }, { role: "user", content: words }] })
@@ -289,12 +295,12 @@ test("a call is recorded at its provider's reported cost, else as unknown, count
 
 // A recorder may answer a shorter reply than the call asked for: the call that goes out asks for that many tokens, so
 // it never writes more than the recorder opened it for. A body that names no limit can't be capped.
-test("a call asks the provider for no longer a reply than its recorder opened it for", async () => {
+test("a call asks the provider for no longer a reply than its recorder opened it for", async (context) => {
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  standIn(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return json({ usage: { prompt_tokens: 1, completion_tokens: 1 } });
-  };
+  });
   const opened = [];
   const answering = (mostOutput) => ({
     open: async (call) => {
@@ -317,10 +323,10 @@ test("a call asks the provider for no longer a reply than its recorder opened it
   );
 });
 
-test("a call is opened as the kind of AI its work runs on, and reading a photo for the Vault is recorded with its own figures", async () => {
+test("a call is opened as the kind of AI its work runs on, and reading a photo for the Vault is recorded with its own figures", async (context) => {
   const recorder = keptCalls();
   const read = { candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: { promptTokenCount: 300, candidatesTokenCount: 20 } };
-  globalThis.fetch = async () => json(read);
+  standIn(context, async () => json(read));
   await createMeter({ recorder }).track({ userId: "1", work: "chat" }, async () => {
     await createMeteredFetch({}, "gemini", { kind: "images", purpose: "photos" })("https://provider", { method: "POST", body: "{}" });
     const picture = JSON.stringify({ generationConfig: { responseModalities: ["IMAGE"] } });
@@ -331,16 +337,16 @@ test("a call is opened as the kind of AI its work runs on, and reading a photo f
   assert.equal(recorder.calls[1].outcome.images, 0, "a picture call that drew none records none");
 });
 
-test("a failed, cut or figureless call is still recorded, as what it was", async () => {
+test("a failed, cut or figureless call is still recorded, as what it was", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
-  globalThis.fetch = async () => json({ error: { message: "busy" } }, 503);
+  standIn(context, async () => json({ error: { message: "busy" } }, 503));
   await meter.track({ userId: "1" }, () => send());
-  globalThis.fetch = async () => {
+  standIn(context, async () => {
     throw new Error("socket hang up");
-  };
+  });
   await assert.rejects(meter.track({ userId: "1" }, () => send()), /socket hang up/u);
-  globalThis.fetch = async () => new Response("not json", { status: 200 });
+  standIn(context, async () => new Response("not json", { status: 200 }));
   await meter.track({ userId: "1" }, () => send());
   assert.deepEqual(recorder.calls.map((call) => call.outcome), [
     { state: "failed" },
@@ -349,13 +355,13 @@ test("a failed, cut or figureless call is still recorded, as what it was", async
   ]);
 });
 
-test("a streamed reply is recorded once its stream ends", async () => {
+test("a streamed reply is recorded once its stream ends", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
-  globalThis.fetch = async () => new Response("data: {\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n", {
+  standIn(context, async () => new Response("data: {\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n", {
     status: 200,
     headers: { "content-type": "text/event-stream" }
-  });
+  }));
   const response = await meter.track({ userId: "1" }, () => send());
   assert.equal(await response.text(), "data: {\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n", "the caller reads the whole stream");
   await new Promise((resolve) => setImmediate(resolve));
@@ -380,7 +386,7 @@ const refusedAtCap = (error) => error.status === 402 && error.code === "work_pau
   refusalOf(error)?.notice === CAP_REACHED.notice && error.message === CAP_REACHED.message;
 const USED = Object.freeze({ prompt_tokens: 9, completion_tokens: 256 });
 
-test("a capped call its limit cut is recorded as reaching its cap, then ends with its recorder's refusal, in each form a provider says so", async () => {
+test("a capped call its limit cut is recorded as reaching its cap, then ends with its recorder's refusal, in each form a provider says so", async (context) => {
   const stops = [
     { choices: [{ message: { content: null, reasoning_content: "Let me think" }, finish_reason: "length" }], usage: USED },
     { content: [{ type: "thinking", thinking: "Let me" }], stop_reason: "max_tokens", usage: { input_tokens: 9, output_tokens: 256 } },
@@ -389,20 +395,20 @@ test("a capped call its limit cut is recorded as reaching its cap, then ends wit
   const recorded = { state: "done", cacheHit: 0, cacheMiss: 9, output: 256, capReached: true };
   for (const [stop, outcome] of [[stops[0], recorded], [stops[1], recorded], [stops[2], { ...recorded, images: 0 }]]) {
     const recorder = cappingCalls(256);
-    globalThis.fetch = async () => json(stop);
+    standIn(context, async () => json(stop));
     await assert.rejects(sendAsking(createMeter({ recorder }), 32000), refusedAtCap, JSON.stringify(stop));
     assert.deepEqual(recorder.calls[0].outcome, outcome, "recorded before it was refused");
   }
 });
 
-test("a capped call its limit cut with part of an answer written ends with its recorder's refusal too", async () => {
+test("a capped call its limit cut with part of an answer written ends with its recorder's refusal too", async (context) => {
   const recorder = cappingCalls(256);
-  globalThis.fetch = async () => json({ choices: [{ message: { content: "Here is the first half of the a" }, finish_reason: "length" }], usage: USED });
+  standIn(context, async () => json({ choices: [{ message: { content: "Here is the first half of the a" }, finish_reason: "length" }], usage: USED }));
   await assert.rejects(sendAsking(createMeter({ recorder }), 32000), refusedAtCap);
   assert.equal(recorder.calls[0].outcome.capReached, true);
 });
 
-test("a capped call's stream its limit cut ends with its recorder's refusal once the call is recorded", async () => {
+test("a capped call's stream its limit cut ends with its recorder's refusal once the call is recorded", async (context) => {
   const recorder = cappingCalls(256);
   const stream = [
     "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me\"}}]}",
@@ -410,24 +416,24 @@ test("a capped call's stream its limit cut ends with its recorder's refusal once
     "data: [DONE]",
     ""
   ].join("\n\n");
-  globalThis.fetch = async () => new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+  standIn(context, async () => new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } }));
   const response = await sendAsking(createMeter({ recorder }), 32000);
   await assert.rejects(response.text(), refusedAtCap);
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 9, output: 256, capReached: true });
 });
 
-test("a capped call that finished keeps its answer, and is recorded as it ended", async () => {
+test("a capped call that finished keeps its answer, and is recorded as it ended", async (context) => {
   const recorder = cappingCalls(256);
   const answer = { choices: [{ message: { content: "Done." }, finish_reason: "stop" }], usage: { prompt_tokens: 9, completion_tokens: 40 } };
-  globalThis.fetch = async () => json(answer);
+  standIn(context, async () => json(answer));
   const response = await sendAsking(createMeter({ recorder }), 32000);
   assert.deepEqual(await response.json(), answer);
   assert.deepEqual(recorder.calls[0].outcome, { state: "done", cacheHit: 0, cacheMiss: 9, output: 40 });
 });
 
-test("a call its own limit cut, not shortened by its recorder, keeps its answer as ever", async () => {
+test("a call its own limit cut, not shortened by its recorder, keeps its answer as ever", async (context) => {
   const cut = { choices: [{ message: { content: "Here is the first half of the a" }, finish_reason: "length" }], usage: USED };
-  globalThis.fetch = async () => json(cut);
+  standIn(context, async () => json(cut));
   for (const recorder of [cappingCalls(32000), cappingCalls(undefined), keptCalls()]) {
     const response = await sendAsking(createMeter({ recorder }), 256);
     assert.deepEqual(await response.json(), cut);
@@ -487,8 +493,8 @@ async function untrackedWarnings(work) {
   return warnings;
 }
 
-test("an AI call outside tracked work logs one warning naming its caller, its kind and provider, and nothing it sent", async () => {
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } });
+test("an AI call outside tracked work logs one warning naming its caller, its kind and provider, and nothing it sent", async (context) => {
+  standIn(context, async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } }));
   const call = () => createMeteredFetch({}, "gemini", { kind: "images", purpose: "photos" })("https://provider", {
     method: "POST", headers: { authorization: "Bearer secret-key-1234" }, body: JSON.stringify({ prompt: PROMPT })
   });
@@ -496,16 +502,16 @@ test("an AI call outside tracked work logs one warning naming its caller, its ki
   assert.deepEqual(warnings, [[{ event: "ai_call_untracked", caller: "tests.meter", kind: "images", provider: "gemini", work: "photos" }, UNTRACKED_MESSAGE]]);
 });
 
-test("an AI call outside tracked work that no call site named logs its caller as unnamed", async () => {
-  globalThis.fetch = async () => json({});
+test("an AI call outside tracked work that no call site named logs its caller as unnamed", async (context) => {
+  standIn(context, async () => json({}));
   const warnings = await untrackedWarnings(() => send({}, "together"));
   assert.deepEqual(warnings, [[{ event: "ai_call_untracked", caller: "unnamed", kind: null, provider: "together", work: null }, UNTRACKED_MESSAGE]]);
 });
 
-test("a tracked call logs no warning, named by an untracked caller or not, and is recorded", async () => {
+test("a tracked call logs no warning, named by an untracked caller or not, and is recorded", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
-  globalThis.fetch = async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } });
+  standIn(context, async () => json({ usage: { prompt_tokens: 10, completion_tokens: 2 } }));
   const warnings = await untrackedWarnings(async () => {
     await meter.track({ userId: "1", workspaceId: "3" }, () => send());
     await meter.track({ userId: "1", workspaceId: "3" }, () => untracked("tests.meter", () => send()));
@@ -522,7 +528,7 @@ test("work can't be named untracked without its caller's name", () => {
 
 // Every place that runs AI work outside tracked work names itself (untracked(caller, …)) with a literal name, and the
 // names are these: the ones a host reads in the log (genesis/program/account/account-menu.md lists them).
-const UNTRACKED_CALLERS = ["bots.answer-once", "tests.template-check-players"];
+const UNTRACKED_CALLERS = ["bots.answer-once", "tests.template-check-players", "tests.template-check-ready"];
 const SCANNED = ["packages", "server", "src/server", "tools", "scripts", "tests/support"];
 
 test("every untracked call site passes its caller's name, and these are all of them", () => {

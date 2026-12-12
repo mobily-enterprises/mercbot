@@ -41,12 +41,12 @@ test("a calculated field's mistakes are said precisely", () => {
     const entry = written(key, type, formula);
     return checkCalculated(withField(table, entry), entry).error;
   };
-  assert.match(error("x", "money", "=prise * quantity"), /orders has no field "prise"\. Did you mean "price"\?/u);
-  assert.match(error("x", "number", '=item + "!"'), /a number field's formula gives a number, but this one gives string/u);
-  assert.match(error("x", "yesno", "=price"), /a yesno field's formula gives true or false, but this one gives double/u);
-  assert.match(error("x", "money", "=with_vat(price)"), /only the record's fields and the built-in functions, not "with_vat"/u);
-  assert.match(error("x", "choice", '="New"'), /a calculated field is text, number, money, date, yesno, never choice/u);
-  assert.match(error("x", "money", "price"), /starts with "="/u);
+  assert.equal(error("x", "money", "=prise * quantity"), 'orders has no field "prise". Did you mean "price"?');
+  assert.equal(error("x", "number", '=item + "!"'), "a number field's formula gives a number, but this one gives string.");
+  assert.equal(error("x", "yesno", "=price"), "a yesno field's formula gives true or false, but this one gives double.");
+  assert.equal(error("x", "money", "=with_vat(price)"), 'a calculated field can use only the record\'s fields and the built-in functions, not "with_vat": it belongs to every app of the home.');
+  assert.equal(error("x", "choice", '="New"'), "a calculated field is text, number, money, date, yesno, never choice: its type says how the value shows.");
+  assert.equal(error("x", "money", "price"), 'its formula starts with "=" and uses the record\'s other fields by name, e.g. "=price * quantity".');
 });
 
 test("a calculated field that comes back to itself is refused, naming the chain", () => {
@@ -163,65 +163,85 @@ test("grouping can't use a calculated field, filters and sorting only arithmetic
   broken.screens.list.data.orders.sort = "-total";
   broken.screens.list.data.byItem.groupBy = "big";
   broken.screens.list.content[2].buttons[0].do = [{ create: { table: "orders", values: { item: "=form.item", total: "=1.0" }, preset: { label: '="x"' } } }];
-  const found = messages(broken).join("\n");
   // Since D-140 a calculated number that is arithmetic over number fields (total = price * quantity) filters and sorts.
-  assert.doesNotMatch(found, /orders\.(where|sort):/u);
+  assert.deepEqual(messages(broken), [
+    'screens.list.data.byItem.groupBy: "big" is a calculated field, and grouping runs in the database, where it isn\'t stored, so it can\'t use it yet. Use the fields it\'s worked out from (price, quantity), or show it in a column.',
+    'screens.list.content[2].buttons[0].do[0].create.values.total: "total" is a calculated field, worked out from the record\'s other fields, so a step can\'t set it.',
+    'screens.list.content[2].buttons[0].do[0].create.preset.label: "label" is a calculated field, worked out from the record\'s other fields, so a step can\'t set it.'
+  ]);
   const textual = app();
   textual.screens.list.data.orders.where = '=label == "Pens × 2"';
   textual.screens.list.data.orders.sort = "label";
-  const refused = messages(textual).join("\n");
-  assert.match(refused, /orders\.where: "label" is a calculated field, and a filter runs in the database/u, "worked-out text still can't");
-  assert.match(refused, /orders\.sort: "label" is a calculated field, and sorting runs in the database/u);
-  assert.match(found, /byItem\.groupBy: "big" is a calculated field, and grouping runs in the database/u);
-  assert.match(found, /create\.values\.total: "total" is a calculated field, worked out from the record's other fields, so a step can't set it\./u);
-  assert.match(found, /create\.preset\.label: "label" is a calculated field/u);
+  assert.deepEqual(messages(textual), [
+    'screens.list.data.orders.where: "label" is a calculated field, and a filter runs in the database, where it isn\'t stored, so it can\'t use it yet. Use the fields it\'s worked out from (item, quantity), or show it in a column.',
+    'screens.list.data.orders.sort: "label" is a calculated field, and sorting runs in the database, where it isn\'t stored, so it can\'t use it yet. Use the fields it\'s worked out from (item, quantity), or show it in a column.'
+  ], "worked-out text still can't");
 });
 
 test("named formulas: unknown names, wrong counts, cycles and their own mistakes are said precisely", () => {
   const found = (formulas, change = () => {}) => {
     const definition = app({ formulas });
     change(definition);
-    return messages(definition).join("\n");
+    return messages(definition);
   };
-  assert.match(
-    found({ with_vat: { params: ["amount"], formula: "=amount * 1.2" } }, (definition) => {
+  // Formulas other than the app's own replace price_text, so the Total column names it as unknown too.
+  const noPriceText = (theirs) => `screens.list.content[0].columns[1].value: there is no formula or function "price_text". This app's: ${theirs}.`;
+  const withVat = { with_vat: { params: ["amount"], formula: "=amount * 1.2" } };
+  assert.deepEqual(
+    found(withVat, (definition) => {
       definition.screens.list.content[0].columns[1].value = "=with_vatt(row.total)";
     }),
-    /columns\[1\]\.value: there is no formula or function "with_vatt"\. Did you mean "with_vat"\? This app's: with_vat\./u
+    ['screens.list.content[0].columns[1].value: there is no formula or function "with_vatt". Did you mean "with_vat"? This app\'s: with_vat.']
   );
-  assert.match(
-    found({ with_vat: { params: ["amount"], formula: "=amount * 1.2" } }, (definition) => {
+  assert.deepEqual(
+    found(withVat, (definition) => {
       definition.screens.list.content[0].columns[1].value = "=with_vat(row.total, 2.0)";
     }),
-    /"with_vat" takes 1 value \(amount\), not 2\./u
+    ['screens.list.content[0].columns[1].value: "with_vat" takes 1 value (amount), not 2.']
   );
-  assert.match(
+  assert.deepEqual(
     found({ a: { params: ["x"], formula: "=b(x) + 1.0" }, b: { params: ["x"], formula: "=c(x)" }, c: { params: ["x"], formula: "=a(x)" } }),
-    /formulas\.a\.formula: a calls itself: a → b → c → a\. A formula can't call itself, even through others\./u
+    ["formulas.a.formula: a calls itself: a → b → c → a. A formula can't call itself, even through others.", noPriceText("a, b, c")]
   );
-  assert.match(found({ twice: { params: ["x"], formula: "=twice(x)" } }), /twice calls itself: twice → twice\./u);
-  assert.match(found({ with_vat: { params: ["amount"], formula: "=price * 1.2" } }), /a formula sees only its parameters \(amount\), so "price" isn't known here: pass it in, e.g\. with_vat\(row\.price\)\./u);
-  assert.match(found({ today: { params: [], formula: "=1.0" } }), /formulas\.today: "today" already means something in formulas/u);
-  assert.match(found({ "With VAT": { formula: "=1.0" } }), /formulas\.With VAT: A formula's name uses a–z, 0–9 and _/u);
-  assert.match(found({ total: { params: ["row"], formula: "=1.0" } }), /formulas\.total\.params: lists up to 8 parameter names/u);
-  assert.match(found({ with_vat: { params: ["amount"], formula: "amount * 1.2" } }), /formulas\.with_vat\.formula: is a formula over its parameters, starting with "="/u);
-  assert.match(
-    found({ with_vat: { params: ["amount"], formula: "=amount * 1.2" } }, (definition) => {
+  assert.deepEqual(found({ twice: { params: ["x"], formula: "=twice(x)" } }), [
+    "formulas.twice.formula: twice calls itself: twice → twice. A formula can't call itself, even through others.",
+    noPriceText("twice")
+  ]);
+  assert.deepEqual(found({ with_vat: { params: ["amount"], formula: "=price * 1.2" } }), [
+    'formulas.with_vat.formula: a formula sees only its parameters (amount), so "price" isn\'t known here: pass it in, e.g. with_vat(row.price).',
+    noPriceText("with_vat")
+  ]);
+  assert.deepEqual(found({ today: { params: [], formula: "=1.0" } }), ['formulas.today: "today" already means something in formulas; choose another name.', noPriceText("none")]);
+  assert.deepEqual(found({ "With VAT": { formula: "=1.0" } }), ["formulas.With VAT: A formula's name uses a–z, 0–9 and _, starting with a letter.", noPriceText("none")]);
+  assert.deepEqual(found({ total: { params: ["row"], formula: "=1.0" } }), [
+    "formulas.total.params: lists up to 8 parameter names (a–z, 0–9 and _, starting with a letter; not row, form, data, state, params or visitor).",
+    noPriceText("total")
+  ]);
+  assert.deepEqual(found({ with_vat: { params: ["amount"], formula: "amount * 1.2" } }), [
+    'formulas.with_vat.formula: is a formula over its parameters, starting with "=", e.g. "=amount * 1.2".',
+    noPriceText("none")
+  ]);
+  assert.deepEqual(
+    found(withVat, (definition) => {
       definition.screens.list.data.orders.where = "=with_vat(price) > 100.0";
     }),
-    /orders\.where: a filter runs in the database, so it can't call "with_vat": filter on the fields themselves\./u
+    [
+      'screens.list.data.orders.where: a filter runs in the database, so it can\'t call "with_vat": filter on the fields themselves.',
+      'screens.list.data.orders.where: "with_vat(price) > 100.0" can\'t be turned into a database query',
+      noPriceText("with_vat")
+    ]
   );
-  assert.match(
-    messages(app({ formulas: { score: { params: ["x"], formula: "=x" } } }), { scripts: [{ key: "score", kind: "function", params: ["x"] }] }).join("\n"),
-    /formulas\.score: this app has a script function called "score"; choose another name\./u
-  );
+  assert.deepEqual(messages(app({ formulas: { score: { params: ["x"], formula: "=x" } } }), { scripts: [{ key: "score", kind: "function", params: ["x"] }] }), [
+    'formulas.score: this app has a script function called "score"; choose another name.',
+    noPriceText("score")
+  ]);
 });
 
 test("one use of a named formula sets off at most 1,000: formulas that each call the next twice stop there", () => {
   // f0 calls f1 twice, f1 calls f2 twice, ... f11 gives x: 4,095 calls from f0, 511 from f3.
   const formulas = Object.fromEntries(Array.from({ length: 12 }, (_, level) => [`f${level}`, { params: ["x"], formula: level === 11 ? "=x" : `=f${level + 1}(x) + f${level + 1}(x)` }]));
   const functions = withNamedFormulas(formulas, null);
-  assert.throws(() => evaluateFormula({}, "=f0(1.0)", {}, functions), /sets off more than 1000 named formulas/u);
+  assert.throws(() => evaluateFormula({}, "=f0(1.0)", {}, functions), { message: "f10: one use of a formula sets off more than 1000 named formulas." });
   assert.equal(evaluateFormula({}, "=f3(1.0)", {}, functions), 256, "the next use counts from nothing again");
 });
 
@@ -244,10 +264,16 @@ test("a visitor reads a calculated field only with what it's worked out from, an
     }
   });
   definition.screens.list.public = true;
-  const found = messages(definition).join("\n");
-  assert.match(found, /rows: rows run in the database, where the calculated field "big" isn't stored/u);
-  assert.match(found, /read: total is worked out from price, quantity: list them in read too, or leave total out\./u);
-  assert.match(found, /write: total is a calculated field, worked out from the record's other fields: leave it out of write\./u);
+  assert.deepEqual(messages(definition), [
+    'public.tables.orders.rows: "big" can\'t be turned into a database query',
+    'public.tables.orders.rows: rows run in the database, where the calculated field "big" isn\'t stored: use the fields it\'s worked out from.',
+    "public.tables.orders.read: total is worked out from price, quantity: list them in read too, or leave total out.",
+    "public.tables.orders.write: total is a calculated field, worked out from the record's other fields: leave it out of write.",
+    'screens.list.content[0].columns[0].value: visitors can\'t read orders.label: add "label" to public.tables.orders.read.',
+    'screens.list.content[0].columns[2].value: visitors can\'t read orders.big: add "big" to public.tables.orders.read.',
+    'screens.list.content[2].fields[1]: visitors can\'t write orders.price: add "price" to public.tables.orders.write.',
+    'screens.list.content[2].fields[2]: visitors can\'t write orders.quantity: add "quantity" to public.tables.orders.write.'
+  ]);
 });
 
 test("a visitor reads a calculated field only while what its formula now uses is listed too", () => {

@@ -12,7 +12,6 @@ const { setCurrentHome } = await import("../../src/components/mercbot/homeApi.js
 const { default: MercbotSearchPalette } = await import("../../src/components/mercbot/MercbotSearchPalette.vue");
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   calls.length = 0;
 });
 

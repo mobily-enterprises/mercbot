@@ -12,8 +12,6 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 // it to the home's Database files at the record's own place and sets it in one change; a change that fails leaves no
 // file; a replaced or cleared file goes once the change is in; an obsolete record keeps its files; a picture field takes
 // only pictures; nobody sets a file by sending a path; a draft's practice data and a visitor add none.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 

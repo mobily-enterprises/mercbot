@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
-import { rendered } from "./ssrRendered.js";
+import { elements, rendered, wordsIn } from "./ssrRendered.js";
 import { nextTurn } from "./settle.js";
 
 // Settings → General's buttons a copy built on Mercbot adds (extensions.js generalActions) and Settings → About's Copy
@@ -38,7 +38,6 @@ afterEach(() => {
   added.runs = [];
   zones.list = ["Europe/Rome"];
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 const DOWN = Object.assign(new Error("The export service didn't answer."), { status: 503 });
 
@@ -117,8 +116,10 @@ describe("Settings → About's Copy version", () => {
 
 describe("Settings → General's words", () => {
   it("call the zone the bots' times are in a time zone, two words, as the bots and help do", async () => {
-    const { html, text } = await rendered(MercbotSettingsGeneral);
-    expect(text).toContain("Time zone");
+    const { html } = await rendered(MercbotSettingsGeneral);
+    // The Bots group's one row: its label, and the name of the list it chooses from.
+    const bots = html.split('<p class="mb-set-group">Bots</p>')[1] ?? "";
+    expect([wordsIn(bots, /class="mb-set-row__label"/u), elements(bots, /class="mb-select"/u).map((select) => select["aria-label"])]).toEqual([["Time zone"], ["Time zone"]]);
     expect(html).not.toContain("Timezone");
   });
 });

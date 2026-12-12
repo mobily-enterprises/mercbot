@@ -130,6 +130,7 @@ const APP_TRY_INPUT = z.object({
   slug: z.string().min(1).max(64),
   screen: z.string().max(64).optional().describe("The screen's key; the app's home screen when left out"),
   press: z.string().max(200).optional().describe("A button's label, or its press path from an earlier answer"),
+  list: z.string().max(200).optional().describe("The list a press is on (a row's, or a line items part's own), by its heading, tab title or query, when the screen has several"),
   values: z.record(z.string(), z.any()).optional().describe("A form's values by field name, e.g. { name: \"Ada Lovelace\" }"),
   row: z.string().max(64).optional().describe("The record id a row's button, tap, swipe or checkbox needs; on a script's rows, the row's id or its place (1 for the first)"),
   typed: z.string().max(500).optional().describe("What's typed in a quick-add box before its Enter is pressed (its onEnter)"),
@@ -398,10 +399,10 @@ export function buildBuilderTools({
       return failed(error);
     }
   }
-  async function appTry({ slug, screen, press, values, row, params, state, typed }) {
+  async function appTry({ slug, screen, press, list, values, row, params, state, typed }) {
     try {
       // With what a 390 px phone shows of it (D-283): the Builder can't see screens, so it reads this one.
-      return await trial.tryScreen(await ctx(), { slug, screen, press, values, row, params, state, typed }, { phone: true });
+      return await trial.tryScreen(await ctx(), { slug, screen, press, list, values, row, params, state, typed }, { phone: true });
     } catch (error) {
       return failed(error);
     }
@@ -576,7 +577,8 @@ ${SCRIPT_GUIDE}`,
           "records that the draft's preview shows; the live app and its records never change). It answers what the screen " +
           "shows (texts, the first rows of each table, forms, totals, buttons with their press paths) and any query or formula " +
           "that fails. With press (a button's label or press path) it first presses that button, or submits that form with " +
-          "values by field name (row: the record id a table's row button needs), and answers what it saved or changed, " +
+          "values by field name (row: the record id a table's row button needs; list: the list a press is on, by its " +
+          "heading, tab title or query, when a screen has several), and answers what it saved or changed, " +
           "record by record, any error or refusal, what would have been sent (a bot's task, a web call), and the screen it " +
           "ended on. What you save here shows in the person's preview until they press Reset or publish, so use realistic " +
           "values a person would enter, never test or placeholder text. You can't see screens: its phone part is what a 390 px " +

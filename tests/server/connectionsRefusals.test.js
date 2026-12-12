@@ -47,7 +47,8 @@ function connectionsWith({ rows = new Map(), bridgedSignIns = null } = {}) {
     recordActivity: async () => {},
     bridgedSignIns,
     credentialKinds: {},
-    homePeople: async () => [],
+    firstPeople: async () => ({ people: [], total: 0 }),
+    peopleAmong: async () => [],
     emailOf: async () => "",
     memberWithEmail: async () => null,
     systemContext: () => ({})

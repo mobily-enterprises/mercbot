@@ -24,6 +24,9 @@ import { useReturnFocus } from "./useReturnFocus.js";
 // meanwhile (`typed`, typeAhead.js) is its search as it shows, and Enter typed then runs its first result.
 const props = defineProps({
   chats: { type: Array, required: true },
+  // The home's public rooms the person isn't in (the sidebar's faded rows): found by name, never listed before typing;
+  // opening one joins it (D-125).
+  publicRooms: { type: Array, default: () => [] },
   bots: { type: Array, default: () => [] },
   people: { type: Array, default: () => [] },
   me: { type: String, default: "" },
@@ -52,8 +55,23 @@ const messages = ref([]);
 // Files, charts and pages bots made in the person's chats, found by name before messages.
 const files = ref([]);
 const searching = ref(false);
-// What the palette says when the server's search of messages and files didn't answer: not that nothing matches.
-const searchProblem = ref("");
+// The server's search of routines, archived chats, messages and files didn't answer.
+const searchFailed = ref(false);
+// The apps read as it opens (connected apps and the home's own) didn't answer: read again with the next search, and said
+// until one answers, so an app's name typed meanwhile never reads as matching nothing.
+const appsFailed = ref(false);
+// What the palette says, while something is typed, of what couldn't be searched: never that nothing matches.
+const searchProblem = computed(() => {
+  if (!query.value.trim()) return "";
+  const failed = [...(appsFailed.value ? ["apps"] : []), ...(searchFailed.value ? ["routines, archived chats, messages and files"] : [])].join(", ");
+  return failed ? `${failed[0].toUpperCase()}${failed.slice(1)} couldn't be searched just now. Try again.` : "";
+});
+async function readApps() {
+  const [installed, own] = await Promise.all([pluginsApi.installed().catch(() => null), appsApi.list().catch(() => null)]);
+  if (installed) apps.value = installed.plugins;
+  if (own) botApps.value = own.apps || [];
+  appsFailed.value = !installed || !own;
+}
 
 watch(open, async (value) => {
   if (!value) return;
@@ -70,8 +88,7 @@ watch(open, async (value) => {
     choose(found.value[active.value]);
     return;
   }
-  pluginsApi.installed().then((result) => { apps.value = result.plugins; }).catch(() => { apps.value = []; });
-  appsApi.list().then((result) => { botApps.value = result.apps || []; }).catch(() => { botApps.value = []; });
+  readApps();
 }, { immediate: true });
 
 // Routines and archived chats (from the first letter), and message text and made files (from the second), are searched
@@ -84,7 +101,7 @@ watch(query, (text) => {
   archivedFound.value = [];
   messages.value = [];
   files.value = [];
-  searchProblem.value = "";
+  searchFailed.value = false;
   // Nothing is searched for a palette that closed as it took its search (Enter typed while it loaded).
   if (!text.trim() || !open.value) {
     searching.value = false;
@@ -94,14 +111,15 @@ watch(query, (text) => {
   messageTimer = setTimeout(async () => {
     const [found, tucked] = await Promise.all([
       botsApi.search(text.trim()).catch(() => null),
-      chatsApi.archived({ q: text.trim() }).catch(() => null)
+      chatsApi.archived({ q: text.trim() }).catch(() => null),
+      appsFailed.value ? readApps() : null
     ]);
     if (query.value !== text) return;
     routines.value = found?.routines || [];
     archivedFound.value = (tucked?.chats || []).map(toChatRow);
     messages.value = found?.messages || [];
     files.value = found?.files || [];
-    searchProblem.value = found && tucked ? "" : "Routines, archived chats, messages and files couldn't be searched just now. Try again.";
+    searchFailed.value = !found || !tucked;
     searching.value = false;
   }, 150);
 });
@@ -112,6 +130,7 @@ const found = computed(() => paletteEntries({
   needle: query.value.trim().toLowerCase(),
   me: props.me,
   chats: [...props.chats, ...archivedFound.value.filter((archived) => !props.chats.some((chat) => chat.id === archived.id))],
+  publicRooms: props.publicRooms.filter((room) => !props.chats.some((chat) => chat.id === room.id)),
   bots: props.bots,
   people: props.people,
   commands: COMMANDS.value,

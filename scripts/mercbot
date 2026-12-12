@@ -105,12 +105,14 @@ UNIT
   systemctl --user daemon-reload
 }
 
-# Waits up to three minutes for Mercbot to answer, saying once that it waits, and says where it is.
+# Waits up to three minutes, on the computer's clock (date), for Mercbot to answer, saying once that it waits, and says
+# where it is.
 mercbot_wait() {
-  local until=$((SECONDS + 180)) said=
+  local deadline said=
+  deadline=$(($(date +%s) + 180))
   while ! mercbot_healthy; do
     mercbot_running || mercbot_fail "Mercbot stopped while starting. $MERCBOT_LOGS"
-    [ "$SECONDS" -lt "$until" ] || mercbot_fail "Mercbot hasn't answered at $(mercbot_address) in three minutes. $MERCBOT_LOGS"
+    [ "$(date +%s)" -lt "$deadline" ] || mercbot_fail "Mercbot hasn't answered at $(mercbot_address) in three minutes. $MERCBOT_LOGS"
     [ -n "$said" ] || mercbot_step "Waiting for Mercbot to answer at $(mercbot_address). It can take a minute."
     said=1
     sleep 1
@@ -279,9 +281,10 @@ mercbot_restore() { # archive
   mv "$MERCBOT_DATA_DIR" "$MERCBOT_DATA_DIR.before-restore-$stamp"
   mv "$work/data" "$MERCBOT_DATA_DIR"
   mv "$MERCBOT_HOME/mercbot.env" "$MERCBOT_HOME/mercbot.env.before-restore-$stamp"
-  # Made 600 before the vault key goes in, as the backup is.
+  # Made 600 before the vault key goes in, as the backup is. Settings naming no database (its defaults), on either side,
+  # leave none: grep finding no line isn't a failure here.
   settings="$(mktemp "$MERCBOT_HOME/mercbot.env.XXXXXX")"
-  { grep -v '^DB_' "$work/mercbot.env"; grep '^DB_' "$MERCBOT_HOME/mercbot.env.before-restore-$stamp"; } >"$settings"
+  { grep -v '^DB_' "$work/mercbot.env" || true; grep '^DB_' "$MERCBOT_HOME/mercbot.env.before-restore-$stamp" || true; } >"$settings"
   mv -f "$settings" "$MERCBOT_HOME/mercbot.env"
   rm -rf "$work"
   mercbot_settings

@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { layerRecords } from "../../packages/apps/src/server/layerAccess.js";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 import { withLayerWrites } from "../../packages/apps/src/server/layerWrites.js";
@@ -19,7 +20,7 @@ test("changing 40 linked events at once costs the home the statements 3 do, each
   const { knex, userId } = home;
   cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
   await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const member = home.ctx({ type: "person", id: userId, name: "Pat" });
   await createTableCatalog({ registry, gate }).ensureTable(member, "calendar_events");
   const asLayer = { ...member, layer: true };
@@ -29,8 +30,10 @@ test("changing 40 linked events at once costs the home the statements 3 do, each
     asked.push(request.input.eventId);
     return { status: "done", result: { etag: `v2-${request.input.eventId}` } };
   } };
-  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => google, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
-  const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule });
+  // The home's time zone, as the server keeps it for every layer.
+  const homeZone = createHomeZone({ resources });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => google, systemContext, homeZone, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule, homeZone });
 
   /** A calendar linked to Google with `size` events, each then renamed in one call; answers its statements. */
   const statementsFor = async (size) => {

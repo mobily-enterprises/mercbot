@@ -3,6 +3,7 @@ import test from "node:test";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // contacts_info (D-249) for the contacts layer: an address book that doesn't answer never holds the reply past a step's
 // two minutes (botTools.js inTime), for one book's changes as for the list of books; and the tool says which address
@@ -12,11 +13,7 @@ const SEAT = Object.freeze({ id: "3", workspace_id: "1", user_id: "7", chat_id: 
 
 /** The turn's tools with Pat's Google Contacts connected, whose every request the app never answers. */
 function silentContacts(context) {
-  const original = globalThis.fetch;
-  globalThis.fetch = () => new Promise(() => {});
-  context.after(() => {
-    globalThis.fetch = original;
-  });
+  installFetch(context, () => new Promise(() => {}));
   const integrations = {
     reachableAccounts: async () => [{ id: "1", pluginId: "google-contacts", name: "", label: "pat@example.com", status: "connected" }],
     connections: { accessToken: async () => accessOf("k") }

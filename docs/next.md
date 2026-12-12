@@ -88,8 +88,8 @@ What these waited for has happened, so nothing stops them now.
       PostgreSQL's archive on Debian 12, WSL2's systemd step and lingering, and the memory and disk notes' numbers.
       No container runtime or shellcheck on the test hosts either: `bash -n` and the stand-in tests only.
 - [x] **The general connector** (D-33, D-34; `docs/apps.md`): built 2026-11-11 with Calendly, Notion and
-  Todoist, the first apps in tier-1 order that let Mercbot register itself. 10 apps connect now; 460
-  show "Coming soon"; every app still has the "b" badge.
+  Todoist, the first apps in tier-1 order that let Mercbot register itself. 10 apps connected that day and 460
+  showed "Coming soon" (today's are `plugins/` and `plugins/coming-soon.json`); every app still has the "b" badge.
   - [ ] The five-minute test of Calendly, Notion and Todoist with real accounts (steps per app in
     `docs/apps.md`), then their badges.
   - [ ] The next apps in tier order: Trello (self-registration, checked 2026-11-11), then the ones needing an
@@ -97,24 +97,26 @@ What these waited for has happened, so nothing stops them now.
   - [x] Two servers renewing one account's key at the same moment: the renewal holds the account's row, so
     the second takes the first's new key instead of being refused (Notion and Todoist take each refresh key once).
   - [ ] An app that only offers the older SSE transport isn't supported; none of the first three needs it.
-- [ ] **Every bot template tested once end to end, with an honest badge** (D-43, D-79): 0 of 48 tested.
+- [ ] **Every bot template tested once end to end, with an honest badge** (D-43, D-79): 44 of the 52 templates
+  have a passing result in `bot-templates/checks/results.json` (42 run on 2026-11-23, 2 on 2026-12-02); a result
+  counts only while its behaviour fingerprint is the current one. Without one: the four GitHub templates (below),
+  coach, learner, planner and social-poster (Herald, D-298).
   - [x] the static checks of every template in `npm test` (`tests/server/templateChecks.test.js`);
   - [x] the end-to-end check, `npm run check:templates [-- <slug> ...]`, proved on a stand-in model in
     `npm test` (`tests/server/templateCheck.integration.test.js`);
   - [x] the badge, "Tested <date>" or "Not tested yet", in the gallery, on a template's page and in the
     preview before Add bot, from `bot-templates/checks/results.json`;
-  - [ ] the real run, waiting for development AI keys: put `AI_PREMIUM_PROVIDER`, `AI_PREMIUM_API_KEY`,
+  - [x] the real run (2026-11-23), as it is done again after each change to how bots behave (§7): put `AI_PREMIUM_PROVIDER`, `AI_PREMIUM_API_KEY`,
     `AI_ECONOMY_PROVIDER` and `AI_ECONOMY_API_KEY` in `.env` (with `TEST_DB_NAME` set), run
     `npm run check:templates`, read the failures, fix those templates and run them again by slug, then
     commit `bot-templates/checks/results.json`. Without the keys it refuses and writes nothing;
   - [x] an automatic behaviour fingerprint instead of a hand-raised generation (2026-11-12, D-79):
     `BEHAVIOUR_SOURCES` in `packages/bots/src/server/templateResults.js` names the files, and a result counts only
     for the fingerprint it ran on; `npm test` warns how many team templates are Not tested yet for it;
-  - [ ] **a stand-in GitHub** (2026-11-12): the four templates whose setup needs GitHub connected
-    (bug-triage-helper, failed-build-investigator, pull-request-digest, release-notes-writer) stay skipped
-    until the check's home can connect a stand-in GitHub, as the Drive stand-in does for its own
-    (`tests/support/fakeDrive.mjs`): one that answers the GitHub calls their setup and
-    jobs make (`packages/bots/src/server/githubActions.js`), connected in the check's home before it plays them;
+  - [x] **a stand-in GitHub** (2026-11-12, built 2026-12-12, D-79): the four templates whose setup needs GitHub
+    connected (bug-triage-helper, failed-build-investigator, pull-request-digest, release-notes-writer) are checked
+    in a home with a stand-in GitHub connected (`tests/support/standInGithub.mjs`), which answers their reads from one
+    repository and refuses every change, failing the template by its request;
   - [ ] with no connected apps in the check's home, "sends nothing without a yes" can only catch a send
     the test copy simulates (D-69) or a draft marked sent; a template whose job sends through Gmail or
     Slack is only checked properly once the check's home can connect them. A send from the bot's own
@@ -157,17 +159,17 @@ What these waited for has happened, so nothing stops them now.
 ## 4. Ideas, to approve or drop
 
 - [x] **What each home spends** (D-56, D-73): every AI call recorded with what it cost at its provider, a
-  computer's days and its commands' time counted as use, and Settings → Spending (each bot's figure in the sidebar was
+  computer's time awake (D-206) and its commands' time counted as use, and Settings → Spending (each bot's figure in the sidebar was
   taken out on 2026-11-20, D-73).
 - [x] **Spending reports** (D-76): any day, week, month or range of days, with a chart by day, totals by kind and
   bot, and a CSV (docs/usage-tracking-design.md).
-- [ ] **The rest of D-56's design** (`docs/usage-tracking-design.md`, "Still to come"): the Routines screen
-  and per-routine costs, drilling down to a reply's calls, the daily reconciliation against the providers'
+- [ ] **The rest of D-56's design** (`docs/usage-tracking-design.md`, "Still to come"; the Routines screen and
+  per-routine costs came with Settings → Recurring tasks, D-132): drilling down to a reply's calls, the daily reconciliation against the providers'
   figures, and file storage per home.
 - [ ] **From `LATER.md`:** a personality for bots; a hierarchy between bots and premade charts; connecting to any
   service (partly: bots use websites in their own browser); live pages people answer, for courses.
-- [ ] **Apps:** shared core tables (`docs/apps-design.md`, "Still open"); bringing back a removed field
-  (there, "Not in this release").
+- [ ] **Apps:** bringing back a removed field (`docs/apps-design.md`, "Not in this release"). Shared core tables
+  were built (D-130).
   - [x] Calculated fields and named formulas (D-78, 2026-11-12).
   - [x] Filtering, sorting and grouping by a calculated field, and the 5,000-record bound on a calculated field's
     sum or average: both kept (2026-11-12, D-78); the Builder says so when it adds one and offers a stored field
@@ -176,17 +178,16 @@ What these waited for has happened, so nothing stops them now.
     expression, which can backtrack for minutes on one long text) and list comprehensions (`map`, `filter`, `all`,
     `exists`, `exists_one`, which multiply when nested) are still open to them; calculated fields refuse them (D-78).
     A linear-time regular expression engine, or a step budget in the formula evaluator, would close it.
-- [ ] **Views:** export, scheduled snapshots, live updates for an app's own screens, views inside pages
-  (`docs/views-design.md`, `docs/pages-design.md`).
+- [ ] **Views:** export, scheduled snapshots, views inside pages (`docs/views-design.md`, `docs/pages-design.md`).
+  An app's own screens are live since D-144.
 - [ ] Ready-made executables (D-22).
 - [ ] Hosts other than Vibe64 and a person's own Linux computer (D-68, `README.md`).
 - [ ] A screenshot-and-click browsing mode with a vision model (D-13,
   `packages/computer/src/server/computerManager.js`).
 - [ ] Sharing skills on their own (`help/skills-and-routines.md`).
-- [ ] **Reading a card from a photo:** the card form shows Scan with camera and Upload a photo, but they aren't
-  built, because a card's number would go into an AI's prompt (`docs/architecture.md` §3.1, `help/vault.md`).
-  Ways forward: read it in the browser without an AI, change the rule for cards, or take the two buttons off the
-  card form. Contact info is read with Gemini since 2026-11-11.
+- [x] **Reading a card from a photo:** a card's number would go into an AI's prompt (`docs/architecture.md` §3.1,
+  `help/vault.md`), so the two buttons are off the card form, which says cards aren't read from photos
+  (`MercbotVaultItemDialog.vue`). Contact info is read with Gemini since 2026-11-11.
 - [ ] **Photo reads aren't rate-limited:** each Scan with camera or Upload a photo on the Vault's contact form
   is one call on the images kind of AI (`packages/account/src/server/vaultPhoto.js`), counted with what it cost
   (D-73), with no limit on how often.
@@ -212,7 +213,7 @@ What these waited for has happened, so nothing stops them now.
   `sandboxMemory`): with Claude Code waiting, gVisor counted 437 MiB while its memory file held 818 MiB of the host's
   memory, so a sandbox at its 3 GB limit can hold more than 3 GB. Recommended: measure the gap during a real run, and
   if it stays, read the memory file's own size (its allocated blocks) from outside instead.
-- [x] **A server with an awake computer may not finish draining** (`bin/server.js` DRAIN_MS 25 s, D-19): in three
+- [x] **A server with an awake computer may not finish draining** (`server.js` DRAIN_MS 25 s, D-19): in three
   of four Test Preview runs on a test host with an awake computer (2026-11-12, with timing lines), only the apps'
   `preClose` hook ran before the 25 s ran out: Fastify's close was still waiting, so no feature's shutdown ran, the
   computer was never put away and its desktop and command-line session sandboxes were left running after the server
@@ -261,7 +262,7 @@ What these waited for has happened, so nothing stops them now.
   are proven apart (`computers.integration.test.js` puts a home's computers to sleep; `codingHandoff.test.js` stops a run
   on sleep); together they need a real desktop. To decide: whether a move waits for coding runs as for commands or
   stops them; either way the run's ending says why.
-- [ ] **A coding run's own sandbox is part of its computer's day** (D-73, D-77): its work is not counted as
+- [ ] **A coding run's own sandbox is counted only in its computer's time awake** (D-206, D-77): its work is not counted as
   commands' computation, as when it ran in the computer's sandbox, though one may run 2 hours with up to 3 GB.
   To decide: whether a coding run's hours count as commands' hours.
 - [x] Profile pictures are kept on the server's local disk (D-19, `docs/deployment.md`): on the files volume since
@@ -284,8 +285,8 @@ What these waited for has happened, so nothing stops them now.
   (`packages/bots/skills/whats-new.md`) stopped at 2026-10-27 (no homes, Apps, views, groups or command line); a
   dated list now.
 - [x] The Vault's Import from a CSV file, and Scan with camera and Upload a photo for contact info,
-  since 2026-11-11 (`help/vault.md`, `genesis/program/account/account-menu.md`). The card form's two
-  photo buttons stay disabled: see the card item in §4.
+  since 2026-11-11 (`help/vault.md`, `genesis/program/account/account-menu.md`). The card form has no photo
+  buttons: see the card item in §4.
 - [x] A routine or watch run in progress when its server stops is lost until its next run (D-59): runs hold a lease
   and are taken over once, from their saved steps (`packages/bots/src/server/runLease.js`).
 - [x] **From the 2026-11-11 review of the new-bot fixes** (low severity):
@@ -294,8 +295,7 @@ What these waited for has happened, so nothing stops them now.
   - [x] picking the bot already shown adds a history entry, so Back can land on a bare address showing
     another bot (`MercbotShell.vue`);
   - [x] the toolbox build's gVisor pipe: a failing `cat` is reported as "sandboxes not allowed", and a
-    sandbox process outliving `runsc run` would hang Prepare (`scripts/build-toolbox.sh`); nothing
-    runs the SIGPIPE path in tests;
+    sandbox process outliving `runsc run` would hang Prepare (`scripts/build-toolbox.sh`);
   - [x] the browser tests' API guard misses requests with no answer and late answers, and only the shell
     and new-bot specs turn it on (`tests/e2e/harness.ts`);
   - [x] other bot routes still pass a model's own HTTP status (401, 429, 5xx) through to the page.
@@ -350,19 +350,22 @@ What these waited for has happened, so nothing stops them now.
   Dark or System applied at once but showed "The theme didn't save to your account.", as its save went to
   `PATCH /api/w/<home>/settings/preferences` (404) since homes (D-36). It now goes to JSKIT's
   `/api/settings/preferences` (`botsApi.js`, `setThemePreference`), which `tests/e2e/shell.spec.ts` checks.
-- [x] **`tests/server/toolbox/driveMount.toolbox.js` needs about 95 s where it runs, and the unit suite stops a file at 40 s**
+- [x] **`tests/server/toolbox/driveMount.toolbox.js` needed about 95 s where it ran, and the unit suite then stopped a file at 40 s**
   (found 2026-11-12, landing the coding sandbox): on a test host its three real Drive mount tests skip under the
   test runner's `TMPDIR` (a folder under `/var/tmp`: `fusermount3: mount failed: Permission denied`; the same mount
   in `/tmp` works). Run with `TMPDIR=/tmp` and the toolbox's rclone 1.75.2, the mount test passed in 5.6 s, and the
-  file was stopped at the 40 s file bound (`unitRun.mjs`) during the next test, twice (load 4 and 8). Alone and
+  file was stopped at the 40 s file bound of the harness then (`unitRun.mjs`, since replaced by JSKIT's `jskit test`)
+  during the next test, twice (load 4 and 8). Alone and
   unbounded, "a key Drive turns down before it runs out is renewed at once, once…" passed in 50.0 s and "a renewal
   that fails for another reason isn't tried again at once" in 38.7 s. A file stopped at its bound leaves its rclone
   mount for a few seconds (gone by the next look). Recommended: find where those tests' time goes (rclone's own
   retry pacing after a refused key, against the 10–25 s waits in the tests) before changing the bound. Since D-91
   (2026-11-18) rclone mounts nothing (its remote control and a working copy instead), so the `TMPDIR` refusal no
   longer applies and the tests need no FUSE; their times are to be measured again. Measured 2026-11-29 on the test
-  machine usone, in the toolbox suite (npm run test:toolbox, two files at a time): the whole file 20.2 s, its renewal
-  tests 8.3 s and the mount test 6.6 s, within the toolbox suite's file bound (toolboxRun.mjs).
+  machine usone, in the toolbox part (`npm run test:toolbox`, then two files at a time): the whole file 20.2 s, its
+  renewal tests 8.3 s and the mount test 6.6 s. The toolbox part now runs on JSKIT's `jskit test` (`toolboxRun.mjs`),
+  as many files at once as the machine's test budget allows, within JSKIT's time bounds (10 minutes a file), which
+  that time is far inside.
 
 ## 6. Docs that say something the code doesn't
 

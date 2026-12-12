@@ -22,8 +22,9 @@ test("a theme is fixed choices and a colour, in light, dark or each person's own
 });
 
 test("a theme sent as nothing (null) is refused in words, as an empty one is, never a server error", () => {
+  // Each setting missing is named as a person reads it (never "Choose a corners.").
   const empty = checkTheme({});
-  assert.ok(empty.length > 0);
+  assert.deepEqual(empty, ["Choose a mode.", "Choose a font.", "Choose the corners.", "Choose a density.", "Choose a colour."]);
   assert.deepEqual(checkTheme(null), empty);
   assert.deepEqual(checkTheme(null, { partial: true }), []);
 });

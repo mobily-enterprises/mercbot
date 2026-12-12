@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
-import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Pet care, remade on the ready-made pieces: an app made from the old template (pets in a table, care in a table and a
 // calendar) takes the new version with Has updates and keeps every record exactly as it was, each now in the right
-// place: its pets in their list, what's due from last month to six weeks ahead as reminders, the last two months' care
+// place: its pets in their list, what's overdue or due in the next six weeks as reminders, the last two months' care
 // under Recent care, and on a pet's page its reminders, its care log, newest first, and its weigh-ins for the chart.
 const BEFORE = await templateBefore("petCareTemplateBefore.json");
 
 test("an app on the old Pet care takes the new one and keeps its pets and care, each where it belongs", async (context) => {
+  // Today stands still while the test runs: the care's dates and the screens' "today" are the same day.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { home, ctx, app, takeUpdate, records } = await oldTemplateApp(context, { key: "pet_care", slug: "pet-care-update", before: BEFORE });
   const { gate } = home.apps;
   const weighed = (days) => new Date(Date.now() + days * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -37,10 +39,10 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   // Pets: each by name; and beside them what's due, as on Care.
   assert.deepEqual(await shown("pets", "pets_shown"), ["Mittens", "Rex"]);
   assert.deepEqual(await shown("pets", "pet_care_events_shown"), await shown("care", "pet_care_events_shown"));
-  // Care: reminders from last month to six weeks ahead (never the one two months late), the last two months' care, and
-  // every reminder on Calendar.
+  // Care: reminders overdue (the one two months late too, until it's ticked) or due in the next six weeks, the last two
+  // months' care, and every reminder on Calendar.
   const reminders = await shown("care", "pet_care_events_shown");
-  assert.deepEqual(reminders, ["Flea and worm", "Vaccination"]);
+  assert.deepEqual(reminders, ["Medicine", "Flea and worm", "Vaccination"]);
   const recent = await shown("care", "pet_care_events_shown_2");
   assert.deepEqual(recent, ["Weigh-in", "Weigh-in", "Flea and worm"]);
   const calendar = await shown("calendar", "pet_care_events_shown");
@@ -49,7 +51,7 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
   const id = String(rex.id);
   const page = (await query("pet", "pets_record", { id })).record;
   assert.deepEqual([page.name, page.species, page.breed, page.microchip], ["Rex", "Dog", "Collie", "985112000000001"]);
-  assert.deepEqual(await shown("pet", "pet_care_events_shown", { id }), ["Flea and worm", "Vaccination"]);
+  assert.deepEqual(await shown("pet", "pet_care_events_shown", { id }), ["Medicine", "Flea and worm", "Vaccination"]);
   assert.deepEqual(await shown("pet", "pet_care_events_shown_2", { id }), ["Weigh-in", "Weigh-in", "Flea and worm", "Medicine", "Vaccination"]);
   assert.deepEqual((await query("pet", "weights", { id })).totals.map((group) => [group.label, group.total]), [[weighed(-20), 21.5], [weighed(-5), 22]]);
 });
@@ -57,6 +59,7 @@ test("an app on the old Pet care takes the new one and keeps its pets and care, 
 // A reminder ticked off leaves the list, so its Undo comes from the snackbar on the record by its id; unticking puts back
 // the date the tick cleared, on each screen a reminder is ticked on.
 test("unticking a reminder puts back the date its tick cleared", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const home = await appsHome(context, { slug: "pet-care-untick" });
   const ctx = await asOwner(home);
   const { app } = await home.apps.installTemplate(ctx, "pet_care");
@@ -72,4 +75,28 @@ test("unticking a reminder puts back the date its tick cleared", async (context)
     await press("undo");
     assert.equal((await gate.get(ctx, "pet_care_events", care.id))[dueId], day(10), `${screen}: unticked`);
   }
+});
+
+// Costs: the last year's care, by pet with the year's grand total and by kind of care; care older than a year counts
+// on neither, though a pet's own costs (its rollup) are all its care.
+test("Costs totals the last year's care by pet and by kind, and a pet's costs are all of its care", async (context) => {
+  holdToday(context);
+  const home = await appsHome(context, { slug: "pet-care-costs" });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "pet_care");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime } = home.apps;
+  const rex = await gate.create(ctx, "pets", { name: "Rex", species: "Dog" });
+  const mittens = await gate.create(ctx, "pets", { name: "Mittens", species: "Cat" });
+  for (const [pet, days, kind, cost] of [[rex, -10, "Vaccination", 6500], [rex, -100, "Flea and worm", 1800], [rex, -400, "Vet visit", 9000], [mittens, -30, "Vet visit", 4500]]) {
+    await gate.create(ctx, "pet_care_events", { pet: pet.id, on: day(days), kind, cost });
+  }
+  const query = (screen, name, params = {}) => runtime.query(ctx, { slug: app.slug, screen, query: name, params });
+  const sorted = (rows) => rows.sort(([a], [b]) => String(a).localeCompare(String(b)));
+  const byPet = await query("costs", "byPet");
+  assert.deepEqual([sorted(byPet.totals.map((group) => [group.label, group.total])), byPet.grandTotal.total], [[["Mittens", 4500], ["Rex", 8300]], 12800], JSON.stringify(byPet));
+  assert.deepEqual(sorted((await query("costs", "byKind")).totals.map((group) => [group.key, group.total])), [["Flea and worm", 1800], ["Vaccination", 6500], ["Vet visit", 4500]]);
+  const costs = async (pet) => (await query("pet", "pets_record", { id: String(pet.id) })).record.costs;
+  assert.deepEqual([await costs(rex), await costs(mittens)], [17300, 4500]);
 });

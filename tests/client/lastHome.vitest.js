@@ -48,7 +48,6 @@ async function opened() {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   stand.homes = [];
 });
 

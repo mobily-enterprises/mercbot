@@ -4,11 +4,12 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // An app's first open shows one loading shape (D-224, UX pass): the frame, while the app loads, draws the same bones as
 // the page's first paint (index.html's app look, AppOpening.vue), a heading and rows of four, never a second, different
 // skeleton. The frame's collaborators are stand-ins.
-vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ closes: null, path: [], route: null, update: null, dialogs: [] }));
 vi.mock("vue-router", () => ({
   useRoute: () => caught.route || ({ params: { workspaceSlug: "home", slug: "shop", path: caught.path }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" }),

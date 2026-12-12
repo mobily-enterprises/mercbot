@@ -10,8 +10,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // the computer. Only the leader runs routines there, so only it has the routines' tools. Choosing another leader moves
 // the tools with it. Against the disposable test database, with a stand-in
 // for the model that keeps each turn's tools and note.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const LEADER_TOOLS = ["openWebPage", "useWebPage", "browserTabs", "askForHelp", "startSignIn", "startCoding", "createRoutine"];
 

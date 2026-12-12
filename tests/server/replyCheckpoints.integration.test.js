@@ -6,14 +6,12 @@ import { RunTakenOver } from "../../packages/bots/src/server/runLease.js";
 import { CHECKS } from "../../packages/bots/src/server/replyChecks.js";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 
 // A reply saves its steps as each one finishes, and one a stopped server left part-way is carried
 // on from them by any server, with no page needed (D-48, D-19). Against the disposable test
 // database, with scripted replies standing in for the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const call = { type: "tool-call", toolCallId: "c1", toolName: "list_files", input: {} };
 const result = { type: "tool-result", toolCallId: "c1", toolName: "list_files", output: { type: "json", value: { mine: ["notes.txt"] } } };
@@ -21,7 +19,7 @@ const steps = [{ role: "assistant", content: [call] }, { role: "tool", content: 
 
 async function setup(context, reply, more = {}) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `Resume ${Date.now().toString(36)}` });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
@@ -71,7 +69,7 @@ test("a reply a stopped server left part-way carries on from its saved steps", a
   await service.resumeStalled();
   await drain(10000);
   assert.equal(passes.length, 1);
-  assert.match(passes[0].prompt, /interrupted part-way/u);
+  assert.equal(passes[0].prompt, CHECKS.resumed, "it's told it was interrupted part-way");
   assert.deepEqual(passes[0].history.at(-1).body.transcript.map((message) => message.role), ["assistant", "tool"], "it sees its saved steps");
   const stored = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" }).orderBy("id", "desc").first();
   assert.equal(stored.body.text, "You have notes.txt.");
@@ -185,6 +183,8 @@ test("a reply's run gives up its steps as the reply is posted, so a server that 
 });
 
 const RUN_LEASE_FILE = "bots/src/server/runLease.js";
+// Where agent-runtime's resumer sets the timer of its next scan.
+const AGENT_WAKE_LOOP_FILE = "agent-runtime/src/server/wakeLoop.js";
 
 /** A model call that answers `ms` on, unless `signal` stops it first: then it fails with the signal's reason. */
 const modelCall = (signal, ms) => new Promise((resolve, reject) => {
@@ -195,13 +195,11 @@ const modelCall = (signal, ms) => new Promise((resolve, reject) => {
   }, { once: true });
 });
 
-/** Waits for `ready()`, a few milliseconds at a time, failing after `most` tries. */
-async function until(ready, what, most = 400) {
-  for (let tries = 0; tries < most; tries += 1) {
-    if (await ready()) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  assert.fail(`never: ${what}`);
+/** The stand-in reply's passes as they start: `begin(n)` as pass n starts, and `started(n)` settles once it has. */
+function passGates() {
+  const gates = [];
+  const gate = (n) => (gates[n] ??= Promise.withResolvers());
+  return { begin: (n) => gate(n).resolve(), started: (n) => gate(n).promise };
 }
 
 test("a reply whose run another server took over, once its own server stalled past the staleness, stops at its next heartbeat and posts and frees nothing", async (context) => {
@@ -214,9 +212,11 @@ test("a reply whose run another server took over, once its own server stalled pa
   const first = new Promise((resolve) => (firstSettled = resolve));
   let answerSecond;
   const second = new Promise((resolve) => (answerSecond = resolve));
+  const gates = passGates();
   const reply = async (current, _history, _tools, _state, _prompt, { signal }) => {
     if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
     passes.push(true);
+    gates.begin(passes.length);
     if (passes.length === 1) {
       // The stalled server's reply, in its model call: its answer comes 10 s on, unless its heartbeat stops it first.
       try {
@@ -239,14 +239,14 @@ test("a reply whose run another server took over, once its own server stalled pa
   mine = bot.id;
   const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `t-${Date.now()}` }, as(userId));
   const replying = service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-  await until(() => passes.length === 1, "the first server's reply started");
+  await gates.started(1);
   const claimed = await knex("agent_runs").where({ conversation_id: seatId }).first();
   const startOf = (run) => (run ? new Date(run.started_at).getTime() : null);
   // This server stalls past the staleness (its heartbeat doesn't beat): to the other its run looks stale, and the other
   // takes it over and carries the reply on.
   await knex("agent_runs").where({ conversation_id: seatId }).update({ heartbeat_at: knex.raw("now() - interval '5 minutes'") });
   await other.turns.resumeStalled();
-  await until(() => passes.length === 2, "the other server took the run over");
+  await gates.started(2);
   // This server's next heartbeat finds its run taken over.
   await clock.advance(RUN_LIMITS.heartbeatMs);
   await first;
@@ -267,9 +267,11 @@ test("a stopping server hands its person's replies over at once: each stops mid 
   const passes = [];
   let mine = null;
   let stoppedBy = null;
+  const gates = passGates();
   const reply = async (current, _history, _tools, _state, _prompt, { signal }) => {
     if (String(current.id) !== String(mine)) return { text: "", transcript: [] };
     passes.push(true);
+    gates.begin(passes.length);
     if (passes.length === 1) {
       // The stopping server's reply, in its model call: its answer comes 10 s on, unless the stop ends the call first.
       try {
@@ -285,21 +287,21 @@ test("a stopping server hands its person's replies over at once: each stops mid 
   const notices = sharedNotices();
   const { knex, as, userId, bot, service, drain, seatId } = await setup(context, reply, { notices });
   const other = await startChatTurns(context, { reply, notices });
-  // The other server's resumer: its first look finds nothing, and its next is when a run could go stale, a minute away.
+  // The other server's resumer, its scans held (agent-runtime's wake loop, on a clock this test never moves): a reply it
+  // carries on is one the stopping server's word sent it, not one a scan found once the run went stale.
+  moduleClock(context, AGENT_WAKE_LOOP_FILE);
   const resumer = other.turns.startResumer();
   context.after(() => resumer.drain(1000));
   mine = bot.id;
   const sent = await service.chat.sendMessage(bot.conversation_id, { text: "What files do I have?", clientId: `h-${Date.now()}` }, as(userId));
   const replying = service.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-  await until(() => passes.length === 1, "the stopping server's reply started");
-  const stopped = performance.now();
+  await gates.started(1);
   await service.handOverReplies();
-  await until(() => passes.length === 2, "the other server carried the reply on", 200);
-  const took = performance.now() - stopped;
+  // Carried on at once: with the resumer's scans held, only the stopping server's word starts the second pass.
+  await gates.started(2);
   await replying;
   await other.drain(10000);
   await drain(10000);
-  assert.ok(took < 5000, `carried on at once, not after the staleness and a scan (${Math.round(took)} ms)`);
   assert.ok(stoppedBy instanceof RunTakenOver, `the stop ended its model call (${stoppedBy})`);
   const answers = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "text", role: "bot" });
   assert.deepEqual(answers.map((message) => message.body.text), ["Carried on by the other server."], "one answer");

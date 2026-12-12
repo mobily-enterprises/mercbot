@@ -79,18 +79,30 @@ export function useBotInstructions({ bot, tab, activity, onSaved, onFailure }) {
     const botId = bot().id;
     savingAdditions.value = true;
     additionsProblem.value = "";
+    let changed;
     try {
-      const { bot: changed } = await botsApi.update(botId, { additions: additionsDraft.value });
-      const read = await botsApi.instructions(botId);
-      // Switched to another bot meanwhile: its card keeps its own; the bot saved is still told of.
-      if (bot().id === botId) {
-        instructions.value = read;
-        editingAdditions.value = false;
-      }
-      onSaved(changed);
+      ({ bot: changed } = await botsApi.update(botId, { additions: additionsDraft.value }));
     } catch (error) {
       additionsProblem.value = saidByServer(error, "That didn't save. Try again.");
+      savingAdditions.value = false;
+      return;
     }
+    // Kept: read back for the box's text. A read that fails then is a later read's failure (told to the page), never
+    // "didn't save".
+    let read = null;
+    let readFailure = null;
+    try {
+      read = await botsApi.instructions(botId);
+    } catch (error) {
+      readFailure = error;
+    }
+    // Switched to another bot meanwhile: its card keeps its own; the bot saved is still told of.
+    if (bot().id === botId) {
+      if (read) instructions.value = read;
+      editingAdditions.value = false;
+      if (readFailure) onFailure(readFailure);
+    }
+    onSaved(changed);
     savingAdditions.value = false;
   }
 

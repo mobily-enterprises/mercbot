@@ -79,47 +79,87 @@ test("an email is sent through the person's own server and kept in Sent; Gmail k
   await assert.rejects(email.sendEmail(key, { to: [], subject: "Nobody", text: "" }), { message: "An email needs someone to go to." });
 });
 
-test("drafts live in Drafts: made, listed, changed whole, and sent as they are, then kept in Sent", async () => {
+test("a draft is made in Drafts, marked a draft, and listed", async () => {
   const { key, mailbox } = account();
   const { id } = await email.createDraft(key, { to: ["kim@brokers.example"], subject: "Order", text: "Twelve boxes" });
   assert.equal(id, "1@Drafts");
   assert.ok(mailbox.folder("Drafts").messages[0].flags.has("\\Draft"));
   assert.deepEqual((await email.listDrafts(key)).map((draft) => [draft.id, draft.subject]), [["1@Drafts", "Order"]]);
+});
 
+test("a draft is changed whole: a new one in its place, the old one taken out", async () => {
+  const { key, mailbox } = account();
+  const { id } = await email.createDraft(key, { to: ["kim@brokers.example"], subject: "Order", text: "Twelve boxes" });
   const changed = await email.updateDraft(key, id, { text: "Fourteen boxes" });
   assert.deepEqual(changed, { id: "2@Drafts", subject: "Order" });
   assert.deepEqual(mailbox.folder("Drafts").messages.map((message) => message.uid), [2], "the old draft taken out");
+});
 
+test("a draft is sent as it is, then kept in Sent and gone from Drafts", async () => {
+  const { key, mailbox } = account();
+  const { id } = await email.createDraft(key, { to: ["kim@brokers.example"], subject: "Order", text: "Twelve boxes" });
+  const changed = await email.updateDraft(key, id, { text: "Fourteen boxes" });
   assert.deepEqual(await email.sendDraft(key, changed.id), { id: "2@Drafts" });
   assert.deepEqual([mailbox.sent[0].envelope.to, mailbox.folder("Drafts").messages.length, mailbox.folder("Sent").messages.length], [["kim@brokers.example"], 0, 1]);
+});
 
-  // A draft's calls take only a draft: an inbox message's id is refused, and the message stays, unsent.
+test("a draft's calls refuse an id that isn't a draft's, and the message stays, unsent", async () => {
+  const { key, mailbox } = account();
   mailbox.put("INBOX", { subject: "From a stranger", from: "x@elsewhere.example", to: "pat@example.com" });
   for (const call of [() => email.deleteDraft(key, "1@INBOX"), () => email.sendDraft(key, "1@INBOX"), () => email.updateDraft(key, "1@INBOX", { text: "Hi" })]) {
     await assert.rejects(call(), { message: "\"1@INBOX\" isn't a draft: drafts are in Drafts, and their ids end in @Drafts." });
   }
-  assert.deepEqual([mailbox.folder("INBOX").messages.length, mailbox.sent.length], [1, 1], "nothing deleted, nothing more sent");
+  assert.deepEqual([mailbox.folder("INBOX").messages.length, mailbox.sent.length], [1, 0], "nothing deleted, nothing sent");
 });
 
-test("sorting moves to the mailbox's own folders, answering the new ids; flags change in place; undo reverses each", async () => {
+test("a list of drafts asked for some takes the newest that many, newest first", async () => {
+  const { key, mailbox } = account();
+  for (const subject of ["First", "Second", "Third"]) mailbox.put("Drafts", { subject, flags: ["\\Draft"] });
+  assert.deepEqual((await email.listDrafts(key, 2)).map((draft) => [draft.id, draft.subject]), [["3@Drafts", "Third"], ["2@Drafts", "Second"]]);
+  assert.deepEqual((await email.listDrafts(key)).map((draft) => draft.id), ["3@Drafts", "2@Drafts", "1@Drafts"]);
+});
+
+/** An account whose inbox holds One, Two and Three (1@INBOX to 3@INBOX). */
+function threeInTheInbox() {
   const { key, mailbox } = account();
   for (const subject of ["One", "Two", "Three"]) mailbox.put("INBOX", { subject, messageId: `<${subject.toLowerCase()}@mail.example>` });
-  assert.deepEqual(await email.organiseEmails(key, ["1@INBOX", "2@INBOX"], { action: "archive" }), { ids: ["1@Archive", "2@Archive"] });
-  assert.deepEqual(await email.organiseEmail(key, "1@Archive", { action: "archive", undo: true }), { id: "4@INBOX" });
-  assert.deepEqual(await email.organiseEmail(key, "3@INBOX", { action: "bin" }), { id: "1@Trash" });
-  assert.deepEqual(await email.organiseEmail(key, "4@INBOX", { action: "mark_read" }), { id: "4@INBOX" });
-  assert.equal(mailbox.folder("INBOX").messages[0].flags.has("\\Seen"), true);
-  await email.organiseEmail(key, "4@INBOX", { action: "mark_read", undo: true });
-  assert.equal(mailbox.folder("INBOX").messages[0].flags.has("\\Seen"), false);
+  return { key, mailbox };
+}
 
-  // A label is a copy in a folder, and undoing it (by the id the label answered) takes that copy out, never the folder's
-  // message of the same uid; a folder that isn't there is said.
+test("sorting moves emails to the mailbox's own folders, answering their new ids", async () => {
+  const { key } = threeInTheInbox();
+  assert.deepEqual(await email.organiseEmails(key, ["1@INBOX", "2@INBOX"], { action: "archive" }), { ids: ["1@Archive", "2@Archive"] });
+  assert.deepEqual(await email.organiseEmail(key, "3@INBOX", { action: "bin" }), { id: "1@Trash" });
+});
+
+test("a sort undone moves the email back, answering its new id", async () => {
+  const { key } = threeInTheInbox();
+  await email.organiseEmails(key, ["1@INBOX", "2@INBOX"], { action: "archive" });
+  assert.deepEqual(await email.organiseEmail(key, "1@Archive", { action: "archive", undo: true }), { id: "4@INBOX" });
+});
+
+test("marking read changes the email's flag in place, and undo clears it", async () => {
+  const { key, mailbox } = threeInTheInbox();
+  assert.deepEqual(await email.organiseEmail(key, "1@INBOX", { action: "mark_read" }), { id: "1@INBOX" });
+  assert.equal(mailbox.folder("INBOX").messages[0].flags.has("\\Seen"), true);
+  await email.organiseEmail(key, "1@INBOX", { action: "mark_read", undo: true });
+  assert.equal(mailbox.folder("INBOX").messages[0].flags.has("\\Seen"), false);
+});
+
+// A label is a copy in a folder, and undoing it (by the id the label answered) takes that copy out, never the folder's
+// message of the same uid.
+test("a label is a copy in its folder, and undoing it takes that copy out alone", async () => {
+  const { key, mailbox } = threeInTheInbox();
   for (const subject of ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]) mailbox.put("Quotes", { subject, messageId: `<${subject}@mail.example>` });
-  assert.deepEqual(await email.organiseEmail(key, "4@INBOX", { action: "label", label: "quotes" }), { id: "4@INBOX" });
+  assert.deepEqual(await email.organiseEmail(key, "3@INBOX", { action: "label", label: "quotes" }), { id: "3@INBOX" });
   assert.equal(mailbox.folder("Quotes").messages.length, 5);
-  await email.organiseEmail(key, "4@INBOX", { action: "label", label: "Quotes", undo: true });
+  await email.organiseEmail(key, "3@INBOX", { action: "label", label: "Quotes", undo: true });
   assert.deepEqual(mailbox.folder("Quotes").messages.map((message) => message.envelope.subject), ["Kept 1", "Kept 2", "Kept 3", "Kept 4"]);
-  await assert.rejects(email.organiseEmail(key, "4@INBOX", { action: "move", label: "Receipts" }), { message: "There's no folder called Receipts in this mailbox; its labels list shows them." });
+});
+
+test("a move to a folder that isn't there is refused, saying so", async () => {
+  const { key } = threeInTheInbox();
+  await assert.rejects(email.organiseEmail(key, "1@INBOX", { action: "move", label: "Receipts" }), { message: "There's no folder called Receipts in this mailbox; its labels list shows them." });
 });
 
 test("folders are its labels; one still holding email isn't deleted with it; it has no filters to read", async () => {
@@ -162,17 +202,30 @@ test("a conversation is its subject's messages in the folder and in Sent, oldest
   assert.deepEqual(thread.messages.map((message) => [message.id, message.text]), [["1@INBOX", "Forty each."], ["1@Sent", "Deal."], ["2@INBOX", "Sending."]]);
 });
 
+test("a conversation of more than the 20 messages a read gives says older ones were left out; a shorter one doesn't", async () => {
+  const { key, mailbox } = account();
+  for (let index = 0; index < 25; index += 1) {
+    mailbox.put("INBOX", { subject: index ? "Re: Quote" : "Quote", from: "Kim <kim@brokers.example>", text: `Message ${index + 1}`, date: new Date(Date.UTC(2026, 11, 1, 9, index)).toISOString() });
+  }
+  const long = await email.readThread(key, "25@INBOX");
+  assert.deepEqual([long.messages.length, long.messages[0].text, long.messages.at(-1).text, long.incomplete], [20, "Message 6", "Message 25", true]);
+  const short = account();
+  short.mailbox.put("INBOX", { subject: "Quote", from: "Kim <kim@brokers.example>", text: "Forty each.", date: "2026-12-03T09:00:00Z" });
+  short.mailbox.put("INBOX", { subject: "Re: Quote", from: "Kim <kim@brokers.example>", text: "Sending.", date: "2026-12-03T11:00:00Z" });
+  assert.equal((await email.readThread(short.key, "2@INBOX")).incomplete, undefined);
+});
+
 test("an HTML email's words are read in one pass: a crafted one never stalls the server", async () => {
   const { key, mailbox } = account();
   mailbox.put("INBOX", { subject: "News", html: "<p>Hello <b>there</b></p><style>p { color: red }</style><script>alert(1)</script><p>&nbsp;Pat</p>" });
   mailbox.put("INBOX", { subject: "Crafted", html: `${"<style".repeat(40000)}<p>end</p>` });
   assert.equal((await email.readEmail(key, "1@INBOX")).text, "Hello there Pat");
-  // One pass, counted rather than timed: the characters looked at while reading it are a few times its length, never a
-  // search of the rest of the text for each of its forty thousand tags.
+  // One pass, counted rather than timed: the characters looked at while reading its 320,010 are 680,024, about twice its
+  // length, never a search of the rest of the text for each of its forty thousand tags (billions).
   const crafted = `${"<style>a".repeat(40000)}<p>end</p>`;
   mailbox.put("INBOX", { subject: "Unclosed", html: crafted });
   const looked = await charactersLookedAt(() => email.readEmail(key, "3@INBOX"));
-  assert.ok(looked < 4 * crafted.length, `${looked} characters looked at for ${crafted.length}`);
+  assert.deepEqual([crafted.length, looked], [320010, 680024]);
 });
 
 /**
@@ -191,7 +244,7 @@ async function charactersLookedAt(work) {
   try {
     await work();
   } finally {
-      String.prototype.indexOf = indexOf;
+    String.prototype.indexOf = indexOf;
   }
   return looked;
 }
@@ -236,6 +289,19 @@ test("a message with no subject of its own is its own conversation, never every 
   for (const subject of ["Re:", "Lunch", "Invoice"]) mailbox.put("INBOX", { subject, from: "kim@brokers.example", text: subject });
   const thread = await email.readThread(key, "1@INBOX");
   assert.deepEqual(thread.messages.map((message) => message.id), ["1@INBOX"]);
+});
+
+// IMAP's SINCE finds by day (imapflow sends the date alone), so the mail that came since a moment is what came after it
+// that day: what came earlier that day, which the server still finds, is left out by Mercbot.
+test("mail that came since a moment leaves out what came earlier that day, though the server's SINCE finds it", async () => {
+  const { key, mailbox } = account();
+  mailbox.put("INBOX", { subject: "Yesterday's", from: "Kim <kim@brokers.example>", date: "2026-12-04T23:00:00Z" });
+  mailbox.put("INBOX", { subject: "This morning's", from: "Kim <kim@brokers.example>", date: "2026-12-05T08:00:00Z" });
+  mailbox.put("INBOX", { subject: "Your sign-in code", from: "Shop <no-reply@shop.example>", date: "2026-12-05T09:30:00Z" });
+  const since = new Date("2026-12-05T09:00:00Z");
+  const found = await email.recentEmails(key, since);
+  assert.deepEqual(found.map((message) => [message.id, message.subject]), [["3@INBOX", "Your sign-in code"]]);
+  assert.deepEqual(mailbox.searched.at(-1), { folder: "INBOX", criteria: { since } }, "the server was asked for that day's mail");
 });
 
 test("new mail from a server that gives no next uid starts after the newest message there", async () => {

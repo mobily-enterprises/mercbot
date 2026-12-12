@@ -1,6 +1,7 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { expect, it, vi } from "vitest";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // A kept-open app's frame hands useLiveData whether the page shows it (Speed pass, A-2; appHiddenLive.vitest.js has the
 // rest). The frame, Vuetify and their stand-ins are set up as the file loads, so compiling the app frame, the heavy part,
@@ -11,7 +12,7 @@ const posted = [];
 const hearers = [];
 const hear = (event) => hearers.forEach((handler) => handler(event));
 const parent = { postMessage: (message, origin) => posted.push([message.action, origin]) };
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   location: { search: "?in=panel&on=layer", origin: ORIGIN },
   history: { state: null },
   localStorage: { getItem: () => null, setItem: () => {} },
@@ -25,8 +26,8 @@ vi.stubGlobal("window", {
 window.self = window;
 // The window above makes Vuetify draw its theme's styles into the page's head: a page with nowhere to keep them.
 const element = () => ({ style: { setProperty() {}, removeProperty() {} }, setAttribute() {}, appendChild() {}, remove() {}, nonce: "" });
-vi.stubGlobal("document", { head: element(), documentElement: element(), body: element(), getElementById: () => null, createElement: element, querySelector: () => null, addEventListener() {}, removeEventListener() {} });
-vi.stubGlobal("CSS", { supports: () => false, escape: (text) => text });
+stubGlobalForFile("document", { head: element(), documentElement: element(), body: element(), getElementById: () => null, createElement: element, querySelector: () => null, addEventListener() {}, removeEventListener() {} });
+stubGlobalForFile("CSS", { supports: () => false, escape: (text) => text });
 const caught = { visible: [] };
 vi.doMock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: (_screen, isVisible) => { caught.visible.push(isVisible); return { catchUp: () => {} }; } }));
 vi.doMock("vue-router", () => ({

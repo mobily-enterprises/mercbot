@@ -13,7 +13,6 @@ const ORIGIN = "http://mercbot.test";
 vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { list: vi.fn() }, errorText: (_error, fallback) => fallback }));
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.resetModules();
 });
 

@@ -6,14 +6,16 @@ import { promiseSteps } from "./settle.js";
 // read that fails says so rather than "No changes yet.". The activity route answers only when the test says.
 const calls = vi.hoisted(() => ({ reads: [] }));
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     tables: async () => ({ tables: [] }),
     list: async () => ({ apps: [] }),
     activity: (filters) => new Promise((resolve, reject) => calls.reads.push({
       filters,
       answer: (id) => resolve({ events: [{ id, action: "create", tableId: "t", recordId: "1", at: "2026-12-01T10:00:00Z" }], actors: [] }),
-      fail: () => reject(Object.assign(new Error("Server error"), { status: 500 }))
+      // A failure on the server's side answers as the server's does: its hidden failure's words, never a reason.
+      fail: (error = Object.assign(new Error("Internal server error."), { status: 500 })) => reject(error)
     }))
   }
 }));
@@ -63,6 +65,19 @@ describe("the activity list as its filters change", () => {
     const list = bareMount(AppsActivity);
     await promiseSteps();
     expect(list.setup.summary({ action: "schema", tableId: "t", changes: { madePersonal: { id: "f", key: "whose", table: "Journal entries" } } })).toBe("made Journal entries each person's own");
+    list.unmount();
+  });
+});
+
+// A refusal is said in the server's words (D-220), as every Apps screen says one.
+describe("the activity list the server refuses", () => {
+  it("says why in the server's words", async () => {
+    calls.reads.length = 0;
+    const list = bareMount(AppsActivity);
+    await promiseSteps();
+    calls.reads[0].fail(Object.assign(new Error("Only the home's owners and admins can see who changed what."), { status: 403 }));
+    await promiseSteps();
+    expect(list.setup.problem).toBe("Only the home's owners and admins can see who changed what.");
     list.unmount();
   });
 });

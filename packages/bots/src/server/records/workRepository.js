@@ -98,6 +98,17 @@ export const ROUTINE_SEARCH = Object.freeze({
       query.whereNotNull(column("runId")).whereIn(column("chatBotId"), ids.map(String));
     }
   },
+  // Of those, the runs a server is still doing, holding their lease: a run whose server stopped beating (stalled) is
+  // nobody's work until another server takes it over, so it never refuses a person's Stop (D-172, as agentTables.js
+  // anyStoppableIn leaves a stale reply out).
+  workingIn: {
+    type: "array",
+    items: { type: "id" },
+    applyFilter(query, ids, { column }) {
+      query.whereNotNull(column("runId")).whereIn(column("chatBotId"), ids.map(String))
+        .where((held) => held.whereNull(column("runLeaseUntil")).orWhereRaw("?? >= now()", [column("runLeaseUntil")]));
+    }
+  },
   // The routines still running that one person made: what their leaving the home pauses.
   enabledMadeBy: {
     type: "id",
@@ -188,14 +199,15 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
 
   /**
    * A bot's done hand-offs from one chat, asked before `beforeId` when given, newest first, at most `take`: a hand-off's
-   * thread (botRequests.js threadFor). One read, by the chat's done requests (ix_bot_requests_chat).
+   * thread (botRequests.js threadFor). One read, by the chat's done requests (ix_bot_requests_chat), of what the thread
+   * says of each (its kind, brief and answer), never the steps it kept.
    * @param {{ conversationId: string, toBotId: string, beforeId?: string | null }} where
    * @param {number} take
    * @param {CallOptions} options
    */
   async function doneRequests({ conversationId, toBotId, beforeId = null }, take, options) {
     const filters = { conversationId: String(conversationId), toBotId: String(toBotId), status: "done", ...(beforeId ? { idBelow: String(beforeId) } : {}) };
-    const { records } = await botRequests.query({ filters, sort: ["-id"], page: { size: take } }, options);
+    const { records } = await botRequests.query({ filters, sort: ["-id"], fields: ["kind", "brief", "answer"], page: { size: take } }, options);
     return records;
   }
 
@@ -396,13 +408,13 @@ export function createWorkRepository({ botRequests, botRoutines, chatBots, messa
   }
 
   /**
-   * Whether a routine of these seats has a run in progress, whoever made it.
+   * Whether a routine of these seats has a run a server is still doing (workingIn), whoever made it.
    * @param {string[]} chatBotIds
    * @param {CallOptions} options
    */
   async function anyRoutineRunningIn(chatBotIds, options) {
     if (!chatBotIds.length) return false;
-    const { records } = await botRoutines.query({ filters: { runningIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, options);
+    const { records } = await botRoutines.query({ filters: { workingIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, options);
     return records.length > 0;
   }
 

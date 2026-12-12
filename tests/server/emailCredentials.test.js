@@ -4,6 +4,7 @@ import { imapClient, mailProblem, smtpTransport } from "../../packages/account/s
 import { publicHost } from "../../packages/account/src/server/publicAddress.js";
 import { CREDENTIALS_REFUSED, testCredentials } from "../../packages/integrations/src/server/credentials.js";
 import { EMAIL_PRESETS, createEmailCredentials } from "../../packages/integrations/src/server/emailCredentials.js";
+import { moduleClock } from "../support/moduleClock.mjs";
 import emailPlugin from "../../plugins/email/plugin.json" with { type: "json" };
 
 // Email from any provider (plan item 14): an address and an app password, the servers filled in for the common
@@ -11,10 +12,11 @@ import emailPlugin from "../../plugins/email/plugin.json" with { type: "json" };
 // a test message to the address and looks for it in the inbox, step by step (at most five an account in ten minutes, on the
 // test database: typedCredentials.integration.test.js). The
 // mail libraries and the name lookup are stand-ins answering as theirs do, each use kept; no test reaches the network.
+// The test's pauses between looks for its message pass on a clock the test moves (moduleClock), at their real length.
 
 /** The servers as the libraries reach them: `imap` and `smtp` say how each answers. */
 function servers({ imap = "ok", smtp = "ok", arrivesAfter = 1 } = {}) {
-  const used = { imap: [], smtp: [], sent: [], looks: 0, waits: [], resolved: [] };
+  const used = { imap: [], smtp: [], sent: [], looks: 0, resolved: [] };
   class Client {
     constructor(options) {
       this.options = options;
@@ -51,7 +53,7 @@ function servers({ imap = "ok", smtp = "ok", arrivesAfter = 1 } = {}) {
     used.resolved.push(host);
     return "203.0.113.9";
   };
-  const kind = createEmailCredentials({ connecting: { resolve, Client, createTransport }, wait: async (ms) => used.waits.push(ms) });
+  const kind = createEmailCredentials({ connecting: { resolve, Client, createTransport } });
   return { kind, used };
 }
 
@@ -127,14 +129,35 @@ test("a name typed is kept on one line and sent beside the address; the address 
   assert.deepEqual([used.sent[0].from, used.sent[0].to], [{ name: "Pat Smith", address: "pat@gmail.com" }, "pat@gmail.com"]);
 });
 
-test("the test says each step, sends one message to the address and finds it in the inbox, on its own clock", async () => {
+/**
+ * Runs the Test button's test to its end on `clock`, passing each pause between looks at its real length: answers the
+ * test's result, and each pause's length as the clock saw it pass (still waiting a moment before it, over at it).
+ */
+async function tested(clock, kind, values) {
+  let result = null;
+  const testing = kind.test(values).then((answer) => (result = answer));
+  const pauses = [];
+  for (;;) {
+    // A turn of the event loop at a time, until the test either ends or begins a pause.
+    while (!result && !clock.timeouts()) await new Promise((resolve) => setImmediate(resolve));
+    if (result) break;
+    const began = clock.now();
+    assert.equal((await clock.passTimeout(1999)).length, 1, "still pausing a moment before two seconds");
+    await clock.advance(1);
+    pauses.push(clock.now() - began);
+  }
+  return { answer: await testing, pauses };
+}
+
+test("the test says each step, sends one message to the address and finds it in the inbox, on its own clock", async (context) => {
+  const clock = moduleClock(context, "integrations/src/server/emailCredentials.js");
   const { kind, used } = servers({ arrivesAfter: 2 });
-  const answer = await kind.test(kind.normalize(typed()));
+  const { answer, pauses } = await tested(clock, kind, kind.normalize(typed()));
   assert.equal(answer.ok, true);
   assert.deepEqual(answer.steps.map((step) => [step.id, step.ok]), [["read", true], ["send", true], ["sent", true], ["received", true]]);
   assert.deepEqual([used.sent.length, used.sent[0].to, used.sent[0].from], [1, "pat@gmail.com", "pat@gmail.com"]);
   assert.match(used.sent[0].subject, /^Mercbot test [0-9a-f]{8}$/u);
-  assert.deepEqual(used.waits, [2000], "one pause before the second look, on the test's clock");
+  assert.deepEqual([used.looks, pauses], [2, [2000]], "one pause of two seconds before the second look, on the test's clock");
   assert.deepEqual(answer.steps.map((step) => step.words), [
     "Signed in to imap.gmail.com to read your mail.",
     "Signed in to smtp.gmail.com to send.",
@@ -143,13 +166,14 @@ test("the test says each step, sends one message to the address and finds it in 
   ]);
 });
 
-test("the test looks for its message for twelve seconds, every two, and then says to look for it later", async () => {
+test("the test looks for its message for twelve seconds, every two, and then says to look for it later", async (context) => {
+  const clock = moduleClock(context, "integrations/src/server/emailCredentials.js");
   const late = servers({ arrivesAfter: 99 });
-  const waiting = await late.kind.test(late.kind.normalize(typed()));
+  const { answer: waiting, pauses } = await tested(clock, late.kind, late.kind.normalize(typed()));
   assert.deepEqual([waiting.ok, waiting.steps[3].ok], [true, false]);
   assert.equal(waiting.steps[3].words, "It hasn't reached your inbox yet. Look for it there in a minute, and in Spam: sending works either way.");
   // Looks at 0, 2, 4 … 12 seconds on the test's clock: seven looks, with a pause between each, none after the last.
-  assert.deepEqual([late.used.looks, late.used.waits], [7, Array(6).fill(2000)]);
+  assert.deepEqual([late.used.looks, pauses, clock.now()], [7, Array(6).fill(2000), 12000]);
 });
 
 test("a test stops at the first step that fails, naming it in words", async () => {
@@ -264,7 +288,7 @@ test("a port that doesn't start an encrypted connection as asked says to check t
 });
 
 test("a server of one's own signs in to SMTP with the username typed; only iCloud's takes the whole address there", async () => {
-  const kind = createEmailCredentials({ connecting: {}, wait: async () => {} });
+  const kind = createEmailCredentials({ connecting: {} });
   const smtpUser = async (values) => JSON.parse((await kind.mint(kind.normalize(values))).access).smtp.username;
   assert.equal(await smtpUser({ address: "pat@shop.example", username: "pat", password: "x", imapHost: "mail.shop.example", smtpHost: "smtp.shop.example", smtpPort: "587" }), "pat");
   assert.equal(await smtpUser({ address: "pat@icloud.com", password: "x" }), "pat@icloud.com");

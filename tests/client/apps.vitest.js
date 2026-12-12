@@ -412,9 +412,9 @@ describe("a screen value's change", () => {
       const stop = runtime.followState();
       asked.length = 0;
       runtime.state.chosen = "4";
-      await vi.advanceTimersByTimeAsync(0);
-      expect([asked, [...runtime.loading]], "nothing read before the pause").toEqual([[], []]);
-      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(249);
+      expect([asked, [...runtime.loading]], "nothing read before the pause's 250 ms").toEqual([[], []]);
+      await vi.advanceTimersByTimeAsync(1);
       expect(asked).toEqual(["run"]);
       expect([...runtime.loading]).toEqual([]);
       stop();
@@ -608,20 +608,29 @@ describe("a calendar's and a timeline's days", () => {
     });
   });
 
+  // Today is the test's: 2 December 2026, a Wednesday.
   it("reads a query only calendars and timelines read for their days, and again only for days it hasn't read", async () => {
-    const { asked, runtime } = running([calendar, timeline]);
-    await runtime.loadAll();
-    const opening = Object.fromEntries(asked.map(([query, windows]) => [query, windows]));
-    expect(Object.keys(opening).sort()).toEqual(["dated", "planned"]);
-    expect(opening.dated).toEqual(Object.values(windowedQueries({ content: [calendar] }).dated));
-    expect(opening.planned).toEqual(Object.values(windowedQueries({ content: [timeline] }).planned));
-    asked.length = 0;
-    const [{ from, to }] = opening.dated;
-    // A week inside the month read already reads nothing; the next month reads it.
-    expect(runtime.showDays("dated", { date: "due" }, from, from)).toBe(null);
-    await runtime.showDays("dated", { date: "due" }, "2099-01-26", "2099-03-01");
-    expect(asked).toEqual([["dated", [{ date: "due", from: "2099-01-26", to: "2099-03-01" }]]]);
-    expect(runtime.showDays("dated", { date: "due" }, to, to)).not.toBe(null);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+      const { asked, runtime } = running([calendar, timeline]);
+      await runtime.loadAll();
+      expect(asked.toSorted(([a], [b]) => a.localeCompare(b))).toEqual([
+        ["dated", [{ date: "due", from: "2026-11-30", to: "2027-01-04" }]],
+        ["planned", [{ start: "starts", end: "ends", from: "2026-11-30", to: "2026-12-27" }]]
+      ]);
+      asked.length = 0;
+      // A day inside the month read already reads nothing; a later stretch reads it, and is then the days read.
+      expect(runtime.showDays("dated", { date: "due" }, "2026-12-14", "2026-12-20")).toBe(null);
+      await runtime.showDays("dated", { date: "due" }, "2099-01-26", "2099-03-01");
+      await runtime.showDays("dated", { date: "due" }, "2026-12-14", "2026-12-20");
+      expect(asked).toEqual([
+        ["dated", [{ date: "due", from: "2099-01-26", to: "2099-03-01" }]],
+        ["dated", [{ date: "due", from: "2026-12-14", to: "2026-12-20" }]]
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads a query a list reads too whole, whatever the calendar shows", async () => {

@@ -29,7 +29,11 @@ const text = computed({
 const adding = ref(false);
 
 // Suggestions: the list's records as the server answered the search for what's typed, at most six, while something is
-// typed that isn't one of them yet.
+// typed that isn't one of them yet. The box searches its list on the server as the list's own search box does, which is
+// the one search a screen's list can ask for (runtime.js listSearch: the words in any of its stored text fields, the
+// title among them); only those matches whose title holds the words are kept here, since a suggestion is a title. They
+// are drawn from the page the list shows, which says itself when it holds more (Show more), so a title is suggested
+// from what the person can see.
 const SHOWN = 6;
 const list = computed(() => runtime.referenced(props.node.suggest) || null);
 const titleOf = (record) => {

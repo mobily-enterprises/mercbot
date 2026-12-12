@@ -59,7 +59,6 @@ function stubBrowser() {
   vi.stubGlobal("XMLHttpRequest", FakeUpload);
 }
 afterEach(() => {
-  vi.unstubAllGlobals();
   app.tokens = [];
   app.refreshed = 0;
   app.asked = [];
@@ -116,7 +115,7 @@ describe("a file going up", () => {
     stubBrowser();
     const refusal = { error: "That file is too big to add; the limit is 25 MB.", code: "apps_file_too_big" };
     FakeUpload.answer = { status: 413, text: JSON.stringify(refusal) };
-    await expect(uploadFile("/x", file)).rejects.toMatchObject({ message: refusal.error, status: 413, data: refusal });
+    await expect(uploadFile("/x", file)).rejects.toMatchObject({ message: refusal.error, status: 413, code: "apps_file_too_big", data: refusal });
   });
 
   it("stopped for its size on the way, with no words of the server's, says the caller's words for it", async () => {

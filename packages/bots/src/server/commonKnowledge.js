@@ -19,6 +19,8 @@ const COMMON_KNOWLEDGE_LIMITS = Object.freeze({
 });
 
 const PASSWORD_REFUSAL = "That has a password in it, which never goes in the home's common knowledge. Leave it out.";
+// The Vault's values couldn't be read to look for one (D-263): never taken for a password in the text.
+const VAULT_DOWN = "The home's Vault didn't answer, so nothing was shared. Say so, and try again in a moment.";
 
 /**
  * @param {object} dependencies
@@ -108,7 +110,8 @@ const SHARE_COMMON_KNOWLEDGE_INPUT = z.object({ text: z.string().min(3).max(500)
  * @param {object} shared
  * @param {{ tells: boolean, home: string }} shared.turn whether the turn may ask (the person's own turn), and the
  *   home's name
- * @param {(text: string) => Promise<string>} shared.withoutSecrets the text with the vault's passwords blanked
+ * @param {(text: string) => Promise<string>} shared.withoutSecrets the text with the vault's passwords blanked, "" when
+ *   the Vault's values can't be read
  * @returns {(attempt: (actionId: string, input: object) => Promise<object>) => Record<string, object>} the tool, given
  *   the turn's attempt (botTools.js), which parks it on its card
  */
@@ -117,8 +120,11 @@ export function commonKnowledgeToolsFor({ turn, withoutSecrets }) {
 
   async function share(attempt, { text }) {
     const said = oneLine(text);
-    const refused = commonKnowledgeRefusal(said) || ((await withoutSecrets(said)) !== said ? PASSWORD_REFUSAL : null);
+    const refused = commonKnowledgeRefusal(said);
     if (refused) return { error: refused };
+    const blanked = await withoutSecrets(said);
+    if (!blanked) return { error: VAULT_DOWN };
+    if (blanked !== said) return { error: PASSWORD_REFUSAL };
     return attempt("share_common_knowledge", { text: said.slice(0, 500), home });
   }
 

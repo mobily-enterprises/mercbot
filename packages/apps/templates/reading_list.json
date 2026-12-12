@@ -144,7 +144,7 @@
           },
           {
             "type": "supporting",
-            "label": "Finished lately",
+            "label": "Finished lately and earlier",
             "narrow": "below",
             "content": [
               {
@@ -167,6 +167,27 @@
                 "open": "book",
                 "add": false,
                 "empty": "Books you finish show here."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "books",
+                "where": "=status == \"Gave up\" || (status == \"Finished\" && (finished == \"\" || finished < addDays(today(), -365)))",
+                "sort": "title",
+                "label": "Put down or read earlier",
+                "icon": "box",
+                "name": "book",
+                "title": "=row.title",
+                "supporting": "=row.author",
+                "image": "=row.cover",
+                "colour": "grey",
+                "chip": {
+                  "value": "=row.status == \"Gave up\" ? \"Put down\" : stars(row.rating)",
+                  "tone": "neutral"
+                },
+                "open": "book",
+                "add": false,
+                "empty": "Books you put down, or finished over a year ago, wait here."
               }
             ]
           }
@@ -427,6 +448,185 @@
                     "started": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A book put down waits under Put down or read earlier",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Moby-Dick",
+              "author": "Herman Melville",
+              "status": "Gave up"
+            }
+          },
+          {
+            "table": "books",
+            "values": {
+              "title": "Ulysses",
+              "author": "James Joyce",
+              "status": "Finished",
+              "finished": "2024-03-01",
+              "rating": 4
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Put down or read earlier",
+                "Moby-Dick",
+                "Put down",
+                "Ulysses",
+                "4 of 5"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Finishing a book dates it and moves it to Finished lately",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Dune",
+              "author": "Frank Herbert",
+              "status": "Reading",
+              "started": "2026-05-20"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "title": "Dune"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Mark as finished"
+              ]
+            }
+          },
+          {
+            "press": "Mark as finished",
+            "expect": {
+              "saved": [
+                {
+                  "table": "books",
+                  "action": "update",
+                  "values": {
+                    "status": "Finished",
+                    "finished": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Finished: give it a rating if you like."
+            }
+          },
+          {
+            "screen": "shelf",
+            "expect": {
+              "shows": [
+                "Nothing on the go: start one from Want to read below.",
+                "Dune"
+              ],
+              "hides": [
+                "Books you finish show here."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Putting a book down moves it under Put down or read earlier",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Dune",
+              "author": "Frank Herbert",
+              "status": "Reading",
+              "started": "2026-05-20"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "title": "Dune"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Put it down"
+              ]
+            }
+          },
+          {
+            "press": "Put it down",
+            "expect": {
+              "saved": [
+                {
+                  "table": "books",
+                  "action": "update",
+                  "values": {
+                    "status": "Gave up"
+                  }
+                }
+              ],
+              "notify": "Put down."
+            }
+          },
+          {
+            "screen": "shelf",
+            "expect": {
+              "shows": [
+                "Put down",
+                "Dune"
+              ],
+              "hides": [
+                "Books you put down, or finished over a year ago, wait here."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A lent book's page says who has it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "books",
+            "values": {
+              "title": "Dune",
+              "author": "Frank Herbert",
+              "status": "Want to read",
+              "lent_to": "Sam"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/3/onOpen",
+            "row": {
+              "title": "Dune"
+            },
+            "expect": {
+              "screen": "book",
+              "shows": [
+                "Lent to Sam: ask for it back when you want it."
               ]
             }
           }

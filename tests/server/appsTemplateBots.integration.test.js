@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { NO_CONNECTED_APPS, membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
@@ -12,8 +12,6 @@ import { __testables, useTemplate } from "../../packages/apps/src/server/templat
 // introduces itself in a person's chat with it when it joins that chat. The bots' side is a stand-in here, answering as
 // the bots do: the home's bot on a library template, made the first time (botTeams.appBot, teams.integration.test.js), and
 // whether the app's bot joined the person's chat now (records.chats.appBotChat, appBotChats.integration.test.js).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const NAMES = Object.freeze({ "weekly-meal-planner": "Pantry", "money-check-in": "Nest Egg" });
 
@@ -25,7 +23,7 @@ async function setup(context) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const bots = botsOf(knex);
+  const bots = botDirectoryOf(knex);
   const asked = [];
   const said = [];
   const chat = { joined: null };

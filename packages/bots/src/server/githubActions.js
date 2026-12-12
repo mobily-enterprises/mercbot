@@ -20,13 +20,27 @@ const RUN_JOB_PAGES = 3;
 // A page of a list the bot reads page by page (a branch's commits, pull requests): 20 rows, the page it asks for.
 const LIST_PAGE = 20;
 const pageOf = (page) => Math.max(1, Math.floor(Number(page)) || 1);
-// One page of such a list under `name`: a full page says the next may have more, so a release's 40 merged pull requests
-// or a long range's commits are gathered by asking again, never taken as the first page alone.
-const listPage = (name, rows, page) => ({
+// A page of a repository's issues: 30, the page GitHub's search gives; of its automation runs, 10.
+const ISSUES_PAGE = 30;
+const RUNS_PAGE = 10;
+// One page of a list GitHub pages by number, `size` rows a page, under `name`: a full page says the next may have more,
+// so a release's 40 merged pull requests or a repository's 60 branches are gathered by asking again, never taken as the
+// first page alone.
+const listPage = (name, rows, page, size = LIST_PAGE) => ({
   [name]: rows,
   page,
-  ...(rows.length >= LIST_PAGE ? { more: `This is page ${page}, a full page of ${LIST_PAGE}: there may be more on page ${page + 1}.` } : {})
+  ...(rows.length >= size ? { more: `This is page ${page}, a full page of ${size}: there may be more on page ${page + 1}.` } : {})
 });
+// One page of a list GitHub counts (`total`), newest first, `size` rows a page, under `name`: a page that isn't the last
+// says how many there are and that the next has more, so a repository's 40 open issues are never taken for its first 30.
+const countedPage = (name, rows, page, size, total) => ({
+  [name]: rows,
+  page,
+  total,
+  ...((page - 1) * size + rows.length < total ? { more: `This is page ${page} of ${total} ${name}, newest first: page ${page + 1} has more.` } : {})
+});
+/** The page of a list asked for: `size` rows a page, the page given (1 unless given). */
+const pageQuery = (page, size) => ({ per_page: String(size), page: String(pageOf(page)) });
 // A file a commit or a comparison changed.
 const changedFile = (file) => ({ file: file.filename, status: file.status, added: file.additions, removed: file.deletions });
 export const need = (args, ...names) => {
@@ -46,14 +60,14 @@ const issueOf = (item) => ({
 // Reads, by tool. Each takes the key and the tool's input, and gives what the bot reads.
 export const READS = {
   github_code: {
-    repos: async (key) =>
-      (await call(key, "/user/repos?sort=updated&per_page=30")).map((repo) => ({
+    repos: async (key, { page }) =>
+      listPage("repos", (await call(key, `/user/repos${query({ sort: "updated", ...pageQuery(page, 30) })}`)).map((repo) => ({
         repo: repo.full_name,
         private: repo.private,
         description: repo.description,
         pushed: repo.pushed_at,
         link: repo.html_url
-      })),
+      })), pageOf(page), 30),
     repo: async (key, { repo }) => {
       const found = await call(key, repoPath(repo));
       return {
@@ -69,12 +83,12 @@ export const READS = {
         link: found.html_url
       };
     },
-    branches: async (key, { repo }) =>
-      (await call(key, `${repoPath(repo)}/branches?per_page=50`)).map((branch) => ({
+    branches: async (key, { repo, page }) =>
+      listPage("branches", (await call(key, `${repoPath(repo)}/branches${query(pageQuery(page, 50))}`)).map((branch) => ({
         name: branch.name,
         protected: branch.protected,
         sha: branch.commit?.sha?.slice(0, 7)
-      })),
+      })), pageOf(page), 50),
     commits: async (key, { repo, branch, path, since, page }) => {
       const at = pageOf(page);
       const found = await call(key, `${repoPath(repo)}/commits${query({ sha: branch, path, since, per_page: String(LIST_PAGE), page: String(at) })}`);
@@ -140,10 +154,11 @@ export const READS = {
       if (!Array.isArray(found)) throw new ConnectedAppError(`${path} is a file; use file.`);
       return found.map((entry) => ({ name: entry.name, kind: entry.type === "dir" ? "folder" : "file", path: entry.path }));
     },
-    tags: async (key, { repo }) =>
-      (await call(key, `${repoPath(repo)}/tags?per_page=30`)).map((tag) => ({ tag: tag.name, sha: tag.commit?.sha?.slice(0, 7) })),
-    releases: async (key, { repo }) =>
-      (await call(key, `${repoPath(repo)}/releases?per_page=10`)).map((release) => ({
+    tags: async (key, { repo, page }) =>
+      listPage("tags", (await call(key, `${repoPath(repo)}/tags${query(pageQuery(page, 30))}`))
+        .map((tag) => ({ tag: tag.name, sha: tag.commit?.sha?.slice(0, 7) })), pageOf(page), 30),
+    releases: async (key, { repo, page }) =>
+      listPage("releases", (await call(key, `${repoPath(repo)}/releases${query(pageQuery(page, 10))}`)).map((release) => ({
         tag: release.tag_name,
         name: release.name,
         date: release.published_at,
@@ -151,11 +166,15 @@ export const READS = {
         prerelease: release.prerelease,
         notes: short(release.body, 1500),
         link: release.html_url
-      })),
-    collaborators: async (key, { repo }) =>
-      (await call(key, `${repoPath(repo)}/collaborators?per_page=50`)).map((person) => ({ login: person.login, role: person.role_name })),
-    runs: async (key, { repo, branch }) =>
-      (await call(key, `${repoPath(repo)}/actions/runs${query({ branch, per_page: "10" })}`)).workflow_runs.map((run) => ({
+      })), pageOf(page), 10),
+    collaborators: async (key, { repo, page }) =>
+      listPage("collaborators", (await call(key, `${repoPath(repo)}/collaborators${query(pageQuery(page, 50))}`))
+        .map((person) => ({ login: person.login, role: person.role_name })), pageOf(page), 50),
+    // Automation runs, 10 a page, newest first, counted (countedPage).
+    runs: async (key, { repo, branch, page }) => {
+      const at = pageOf(page);
+      const found = await call(key, `${repoPath(repo)}/actions/runs${query({ branch, ...pageQuery(at, RUNS_PAGE) })}`);
+      const runs = (found.workflow_runs || []).map((run) => ({
         id: run.id,
         workflow: run.name,
         branch: run.head_branch,
@@ -165,7 +184,9 @@ export const READS = {
         date: run.created_at,
         commit: firstLine(run.head_commit?.message),
         link: run.html_url
-      })),
+      }));
+      return countedPage("runs", runs, at, RUNS_PAGE, Number(found.total_count) || 0);
+    },
     // Every job of the run, page by page (GitHub gives 30 a page unless asked, 100 at most), up to RUN_JOB_PAGES pages: a
     // big matrix's failed job can be past the first page. Past those pages the answer says how many it didn't read.
     run_logs: async (key, args) => {
@@ -208,16 +229,19 @@ export const READS = {
     },
     diff: async (key, args) => {
       need(args, "number");
-      return (await call(key, `${repoPath(args.repo)}/pulls/${Number(args.number)}/files?per_page=50`)).map((file) => ({
-        ...changedFile(file),
-        patch: short(file.patch, 3000)
-      }));
+      const files = await call(key, `${repoPath(args.repo)}/pulls/${Number(args.number)}/files${query(pageQuery(args.page, 50))}`);
+      return listPage("files", files.map((file) => ({ ...changedFile(file), patch: short(file.patch, 3000) })), pageOf(args.page), 50);
     },
+    // Its reviews and line comments, 50 of each a page: a full page of either says the next may have more.
     reviews: async (key, args) => {
       need(args, "number");
       const base = `${repoPath(args.repo)}/pulls/${Number(args.number)}`;
-      const [reviews, comments] = await Promise.all([call(key, `${base}/reviews?per_page=50`), call(key, `${base}/comments?per_page=50`)]);
+      const asked = query(pageQuery(args.page, 50));
+      const [reviews, comments] = await Promise.all([call(key, `${base}/reviews${asked}`), call(key, `${base}/comments${asked}`)]);
+      const at = pageOf(args.page);
       return {
+        page: at,
+        ...(reviews.length >= 50 || comments.length >= 50 ? { more: `This is page ${at}, a full page of 50: there may be more on page ${at + 1}.` } : {}),
         reviews: reviews.map((review) => ({
           id: review.id,
           author: review.user?.login,
@@ -235,27 +259,31 @@ export const READS = {
     }
   },
   github_issues: {
-    // GitHub's issues list mixes in pull requests; its search asks for issues alone (is:issue), so a page is 30 issues.
-    list: async (key, { repo, state, labels }) => {
+    // GitHub's issues list mixes in pull requests; its search asks for issues alone (is:issue), so a page is 30 issues,
+    // newest first, counted (countedPage).
+    list: async (key, { repo, state, labels, page }) => {
+      const at = pageOf(page);
       const words = [
         `repo:${repoPath(repo).slice("/repos/".length)}`,
         "is:issue",
         state === "all" ? "" : `state:${state || "open"}`,
         ...(labels || []).map((label) => `label:"${label.replace(/"/gu, "")}"`)
       ];
-      const found = await call(key, `/search/issues${query({ q: words.filter(Boolean).join(" "), sort: "created", order: "desc", per_page: "30" })}`);
-      return (found.items || []).map(issueOf);
+      const asked = { q: words.filter(Boolean).join(" "), sort: "created", order: "desc", ...pageQuery(at, ISSUES_PAGE) };
+      const found = await call(key, `/search/issues${query(asked)}`);
+      return countedPage("issues", (found.items || []).map(issueOf), at, ISSUES_PAGE, Number(found.total_count) || 0);
     },
     sub_issues: async (key, args) => {
       need(args, "number");
-      return (await call(key, `${repoPath(args.repo)}/issues/${Number(args.number)}/sub_issues?per_page=50`)).map(issueOf);
+      const found = await call(key, `${repoPath(args.repo)}/issues/${Number(args.number)}/sub_issues${query(pageQuery(args.page, 50))}`);
+      return listPage("issues", found.map(issueOf), pageOf(args.page), 50);
     },
-    labels: async (key, { repo }) =>
-      (await call(key, `${repoPath(repo)}/labels?per_page=100`)).map((label) => ({
+    labels: async (key, { repo, page }) =>
+      listPage("labels", (await call(key, `${repoPath(repo)}/labels${query(pageQuery(page, 100))}`)).map((label) => ({
         name: label.name,
         color: label.color,
         description: label.description
-      }))
+      })), pageOf(page), 100)
   },
   github_find: {
     code: async (key, { words }) => {
@@ -297,16 +325,19 @@ export const READS = {
     }
   },
   github_discussions: {
-    list: async (key, { repo }) => {
+    // 20 a read, the most recently updated first, with how many there are; one that isn't the last gives the cursor its
+    // next 20 are read after (`after`).
+    list: async (key, { repo, after }) => {
       const [owner, name] = repo.split("/");
       const data = await graphql(
         key,
-        "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){" +
-          "discussions(first:20,orderBy:{field:UPDATED_AT,direction:DESC}){" +
+        "query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){" +
+          "discussions(first:20,after:$after,orderBy:{field:UPDATED_AT,direction:DESC}){totalCount pageInfo{hasNextPage endCursor} " +
           "nodes{number title author{login} category{name} isAnswered updatedAt url}}}}",
-        { owner, name }
+        { owner, name, after: after || null }
       );
-      return data.repository.discussions.nodes.map((item) => ({
+      const { nodes, totalCount: total, pageInfo } = data.repository.discussions;
+      const discussions = nodes.map((item) => ({
         number: item.number,
         title: item.title,
         author: item.author?.login,
@@ -315,6 +346,13 @@ export const READS = {
         updated: item.updatedAt,
         link: item.url
       }));
+      return {
+        discussions,
+        total,
+        ...(pageInfo?.hasNextPage
+          ? { more: `These are ${discussions.length} of ${total} discussions, the most recently updated first: ask again with after "${pageInfo.endCursor}" for the next ones.` }
+          : {})
+      };
     },
     read: async (key, args) => {
       need(args, "number");

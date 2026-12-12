@@ -538,6 +538,105 @@
             }
           }
         ]
+      },
+      {
+        "name": "Adding a person's private details",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "staff",
+            "values": {
+              "name": "Ana Lima",
+              "job_title": "Designer",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ana Lima"
+            },
+            "expect": {
+              "screen": "person",
+              "shows": [
+                "Add private details"
+              ]
+            }
+          },
+          {
+            "press": "Add private details",
+            "expect": {
+              "saved": [
+                {
+                  "table": "staff_private",
+                  "action": "create",
+                  "values": {
+                    "staff": "Ana Lima"
+                  }
+                }
+              ],
+              "notify": "Added: open them below.",
+              "hides": [
+                "Add private details"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Saving private details goes back to Private",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "staff",
+            "values": {
+              "name": "Ana Lima",
+              "job_title": "Designer",
+              "status": "Active"
+            }
+          },
+          {
+            "table": "staff_private",
+            "values": {
+              "staff": "Ana Lima",
+              "contract": "Permanent",
+              "hours_per_week": 40
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "private",
+            "press": "content/1/onRowClick",
+            "row": {
+              "contract": "Permanent"
+            },
+            "expect": {
+              "screen": "private_details"
+            }
+          },
+          {
+            "press": "Save",
+            "values": {
+              "hours_per_week": 30
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "staff_private",
+                  "action": "update",
+                  "values": {
+                    "hours_per_week": 30
+                  }
+                }
+              ],
+              "notify": "Saved.",
+              "screen": "private"
+            }
+          }
+        ]
       }
     ]
   },

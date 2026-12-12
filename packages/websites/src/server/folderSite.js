@@ -4,6 +4,10 @@ import path from "node:path";
 import { MARKER_FILE, markerIn } from "./marker.js";
 import { WebsiteError } from "./websiteError.js";
 
+// What a rename into a page's place answers when another copy filled it meanwhile, and how often the swap is tried.
+const FILLED = new Set(["ENOTEMPTY", "EEXIST"]);
+const SWAPS = 3;
+
 /**
  * A website in a folder on this computer that a web server already serves (D-84): a page is the folder <slug>/ in it.
  * A new copy is written beside the old one and swapped in with two renames, so the address never shows half a page,
@@ -72,17 +76,27 @@ export function createFolderSite(folder) {
         await fs.writeFile(target, file.content);
       }
       const old = beside(slug, "old");
-      const had = await fs.rename(placeOf(slug), old).then(() => true, (error) => {
-        if (error?.code === "ENOENT") return false;
-        throw error;
-      });
-      try {
-        await fs.rename(fresh, placeOf(slug));
-      } catch (error) {
-        if (had) await fs.rename(old, placeOf(slug)).catch(() => {});
-        throw error;
+      // Two copies of one page put at once (its two publishes at the same moment) can each move the page's place aside,
+      // and the other's copy fill it between this one's renames: the copy moved aside is no longer the page's, and this
+      // one is swapped in for the other's, as for any old copy.
+      for (let swap = 1; ; swap += 1) {
+        const had = await fs.rename(placeOf(slug), old).then(() => true, (error) => {
+          if (error?.code === "ENOENT") return false;
+          throw error;
+        });
+        try {
+          await fs.rename(fresh, placeOf(slug));
+        } catch (error) {
+          if (swap < SWAPS && FILLED.has(error?.code)) {
+            if (had) await fs.rm(old, { recursive: true, force: true });
+            continue;
+          }
+          if (had) await fs.rename(old, placeOf(slug)).catch(() => {});
+          throw error;
+        }
+        if (had) await fs.rm(old, { recursive: true, force: true });
+        break;
       }
-      if (had) await fs.rm(old, { recursive: true, force: true });
     } catch (error) {
       await fs.rm(fresh, { recursive: true, force: true });
       throw error;

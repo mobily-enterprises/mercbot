@@ -1,9 +1,10 @@
 import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 
-// A chat's bots asked for their reply, refused: the chat's error line says the server's own sentence (a limit reached,
-// a bot archived), with Try again; a reply that failed on the way says Mercbot's words. The reply route is a stand-in:
-// `refusal` is what it throws.
+// A chat's bots asked for their reply, refused (a 4xx): the chat's error line says the server's own sentence (a limit
+// reached, a bot archived), with Try again, or Mercbot's words for a refusal with none of its own. A reply that failed
+// on the way (a 5xx, or no answer) isn't refused: it's asked for again (chatReplyRestarts.vitest.js). The reply route
+// is a stand-in: `refusal` is what it throws.
 const route = vi.hoisted(() => ({ refusal: null }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: { reply: async () => { throw route.refusal; } } }));
 const { useChatWork } = await import("../../src/components/mercbot/useChatWork.js");

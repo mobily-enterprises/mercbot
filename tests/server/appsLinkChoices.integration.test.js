@@ -15,8 +15,6 @@ const { tenantOf } = anyapiTestables;
 // read through the gate: a member sees the home's, a visitor only what the public app lets them read (D-66). A public
 // form can link a new record to the one its page is about ("=params.event"), and the gate refuses a row the visitor
 // can't read.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A home of the test person's own (its slug from `prefix`), the apps features started on `env` for it, and its gate ctx
@@ -102,7 +100,7 @@ test("link pickers in forms: members, visitors, search, and a public preset from
     options: started.jobOptions(workspaceId)
   };
   assert.deepEqual(await titles(visitorCtx, "signup"), ["Quiz night", "Summer party"]);
-  await assert.rejects(choices(visitorCtx, "inside"), /That screen doesn't exist/u, "never an internal screen's");
+  await assert.rejects(choices(visitorCtx, "inside"), { statusCode: 404, code: "apps_screen_not_found", message: "That screen doesn't exist." }, "never an internal screen's");
 
   // ---- A public form links to the page's event; never to one the visitor can't read ----
   const submit = (event) => runtime.action(visitorCtx, {

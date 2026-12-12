@@ -15,7 +15,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // welcome tour once their welcome chat's script has said all it says, never before; once seen or skipped it never shows
 // again, for them alone; signed out, both routes are refused. The tour due for people from before it (the migration's
 // backfill) is appsTourBackfill.integration.test.js's.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),

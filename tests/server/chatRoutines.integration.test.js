@@ -4,12 +4,10 @@ import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Routines as people see and switch them (D-112, R11, R4): a chat's routines, a bot's in the chats the viewer can open
 // and no others, paused or deleted by anyone who can open their chat, resumed only by the person each runs as.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -74,15 +72,18 @@ test("anyone who can open its chat pauses or deletes a routine; only the person 
   await assert.rejects(kit.routines.switchRoutine(party, false, as("ben")), { statusCode: 404 }, "a private chat's routine is no one else's");
   await assert.rejects(kit.routines.switchRoutine("999999999", false, as("anna")), { statusCode: 404 });
 
+  // Resumed on Wednesday 9 December 2026 at noon UTC, today's date on a clock the test sets.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-09T12:00:00.000Z") });
   const resumed = (await kit.routines.switchRoutine(menu, true, as("anna"))).routine;
+  context.mock.timers.reset();
   assert.equal(resumed.enabled, true);
   const row = await knex("bot_routines").where({ id: menu }).first();
   assert.equal(row.failures, 0, "its count of failures in a row starts again");
-  // "0 17 * * 0" in Europe/Rome: the next Sunday at five in the afternoon there, within a week from now.
+  // "0 17 * * 0" in Europe/Rome: the next Sunday at five in the afternoon there, 13 December at 16:00 UTC.
   const rome = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const next = new Date(row.next_run_at);
   assert.equal(rome.format(next), "Sun 17:00", "and its next run is its next time");
-  assert.ok(next > new Date() && next - new Date() <= 7 * 24 * 3600 * 1000, `the next of them, from now: ${next.toISOString()}`);
+  assert.equal(next.toISOString(), "2026-12-13T16:00:00.000Z", "the next of them, from when it was resumed");
 
   await assert.rejects(kit.routines.switchRoutine(shopping, false, as("anna")), { statusCode: 404 }, "a direct chat's routine is its person's alone");
   assert.equal((await kit.routines.switchRoutine(menu, false, as("ben"))).routine.enabled, false, "Ben pauses Anna's");
@@ -131,13 +132,23 @@ test("asked in chat to run a paused routine, a bot says Started for one that nev
 
 test("a bot's routines read the same statements across 2 chats as across 12", async (context) => {
   const { kit, homeId, anna, as, chef } = await kitchen(context);
-  const count = async () => queriesDuring(knex, () => kit.routines.routinesOf(chef, as("anna")));
+  // The statements, and the routines read with them: every one of them, never a statement count kept by reading fewer.
+  const count = async () => {
+    let names = [];
+    const statements = await queriesDuring(knex, async () => {
+      names = (await kit.routines.routinesOf(chef, as("anna"))).routines.map((routine) => routine.name);
+    });
+    return { statements, names: names.sort() };
+  };
   const few = await count();
+  assert.deepEqual(few.names, ["Party list", "Weekly menu"]);
   for (let index = 0; index < 10; index++) {
     const chat = await seedChat(knex, { homeId, title: `Chat ${index}`, people: [anna], bots: [chef] });
     await knex("bot_routines").insert({ workspace_id: homeId, chat_bot_id: chat.chatBotIds.get(chef), name: `R${index}`, schedule: "daily", made_by: anna });
   }
-  assert.equal(await count(), few);
+  const many = await count();
+  assert.deepEqual(many.names, ["Party list", ...Array.from({ length: 10 }, (_, index) => `R${index}`), "Weekly menu"]);
+  assert.equal(many.statements, few.statements);
 });
 
 test("a bot's card in a chat reads that bot's routines there in the query, never the chat's other bots' or those waiting for a bot", async (context) => {

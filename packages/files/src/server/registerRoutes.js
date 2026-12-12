@@ -233,8 +233,8 @@ export function registerRoutes(http, { files, records, uploads }) {
   }));
 
   // The file browser's listing, one folder at a time (?folder=/files/bot/Invoices): its
-  // sub-folders and its newest files, or with `q` (Find) those whose name has its letters, found in the whole folder;
-  // and every folder there is, for Move to….
+  // sub-folders and its newest files, or with `q` (Find) those whose name has its letters, found in the whole folder,
+  // which Copy to… and Move to… read too; and the place's sub-folders at once (folderTree), which no page asks any more.
   router.register("GET", base, home, served(async function listFiles(request, reply) {
     const q = String(request.query?.q ?? "").slice(0, 200);
     reply.send(await store.listFolder(await placeOf(request), String(request.query?.folder || ""), { q }));
@@ -252,11 +252,12 @@ export function registerRoutes(http, { files, records, uploads }) {
     await pages.pathChanged({ homeId: place.homeId, botId: place.botId, toBotId: place.botId ?? null, from, to: String(request.body?.to) });
     reply.send({ path: String(request.body?.to) });
   }));
-  // The places the person can open, their newest chats (`?q=` searches the older ones by name), and Copy to… and Move
-  // to… between any two of them (fileTransfer.js): `from` names a place and a path under its own folder, `to` a place and
-  // a folder there.
+  // The places the person can open, their newest chats (`?q=` searches the older ones by name, `?chat=` adds the one the
+  // Files page's address names), and Copy to… and Move to… between any two of them (fileTransfer.js): `from` names a
+  // place and a path under its own folder, `to` a place and a folder there.
   router.register("GET", `${base}/places`, home, served(async function listPlaces(request, reply) {
-    reply.send(await files.transfer.places({ userId: String(request.user.id), q: String(request.query?.q ?? "").slice(0, 200) }, await request.callOptions()));
+    const caller = { userId: String(request.user.id), q: String(request.query?.q ?? "").slice(0, 200), chat: String(request.query?.chat ?? "") };
+    reply.send(await files.transfer.places(caller, await request.callOptions()));
   }));
   router.register("POST", `${base}/transfer`, home, served(async function transferFile(request, reply) {
     const body = request.body ?? {};

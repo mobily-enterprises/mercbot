@@ -11,12 +11,15 @@ test.use({ apiGuard: true });
 const PHONE = { width: 390, height: 900 };
 const COMPUTER = { width: 1280, height: 900 };
 
-/** The window at `size`, once the frame has drawn it: its bar says whether it is a phone's, and two frames pass. */
+/**
+ * The window at `size`, once the frame has drawn it: its bar says whether it is a phone's (a phone's bar puts App details
+ * in its overflow menu, a computer's shows it), and two frames pass.
+ */
 async function resize(page: Page, size: { width: number; height: number }) {
   await page.setViewportSize(size);
-  const bar = page.locator(".app-frame__bar");
-  if (size.width < 600) await expect(bar).toHaveClass(/\bapp-frame__bar--phone\b/u);
-  else await expect(bar).not.toHaveClass(/\bapp-frame__bar--phone\b/u);
+  const details = page.getByRole("button", { name: "App details", exact: true });
+  if (size.width < 600) await expect(details).toHaveCount(0);
+  else await expect(details).toBeVisible();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
@@ -24,15 +27,17 @@ test("a resize never opens or closes the app's chat: it stays as the person left
   await openShell(page);
   await page.setViewportSize(PHONE);
   await page.goto(`${HOME}/apps/contacts`);
-  await expect(page.locator("thead th").first()).toBeVisible();
-  const ask = page.locator(".app-ask-bot");
+  await expect(page.getByRole("columnheader").first()).toBeVisible();
+  // Ask, the bar's button that opens and closes the chat with the app's bot (AppAskBot.vue), and says which it is.
+  // Its name adds ": something new" while the bot has news.
+  const ask = page.getByRole("button", { name: /^Ask Mercbot(: something new)?$/u });
   const chat = page.getByRole("region", { name: "Chat with Mercbot" });
   await expect(ask).toBeVisible();
   await expect(chat).toHaveCount(0);
 
   await resize(page, COMPUTER);
   await expect(chat, "widened, the chat stays closed").toHaveCount(0);
-  await expect(ask).not.toHaveClass(/\bv-btn--active\b/u);
+  await expect(ask).toHaveAttribute("aria-expanded", "false");
 
   await ask.click();
   await expect(chat).toBeVisible();
@@ -40,5 +45,5 @@ test("a resize never opens or closes the app's chat: it stays as the person left
   await expect(chat, "narrowed, the chat stays open, over the app").toBeVisible();
   await resize(page, COMPUTER);
   await expect(chat, "widened again, still open").toBeVisible();
-  await expect(ask).toHaveClass(/\bv-btn--active\b/u);
+  await expect(ask).toHaveAttribute("aria-expanded", "true");
 });

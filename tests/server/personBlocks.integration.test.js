@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { requestContextOptions } from "../support/requestContextOptions.mjs";
+import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 
 // Blocking a person in a home (D-227): the blocked person can't start a direct chat with the one who blocked them, nor
 // write in the one they have, and their "@" and notifications don't reach them, while the blocker can still write to
 // them and both stay in the rooms they share. A person's list is their own and their home's: blocking yourself or
 // someone who isn't in the home is refused, and unblocking undoes it all. Against the disposable test database; no bot
 // is asked to answer.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home of Anna, Ben and Carla, and the turns. */
 async function setup(context) {
@@ -20,14 +21,16 @@ async function setup(context) {
   /** `person` writes `text` in a chat; the message as stored. */
   const say = async (chatId, person, text) => (await kit.turns.chat.sendMessage(chatId, { text }, as(person))).messages.at(-1);
   const place = async (chatId, person) => (await kit.chats.get(chatId, as(person))).chat.place;
+  /** The people of a chat, by id. */
+  const peopleOf = async (chatId) => (await kit.knex("chat_people").where({ conversation_id: chatId }).select("user_id")).map((row) => String(row.user_id)).sort();
   const queuedFor = async (chatId) => (await kit.knex("push_queue").where({ chat_id: chatId }).select("user_id")).map((row) => String(row.user_id)).sort();
-  return { ...kit, asIn: kit.as, homeId, anna, ben, carla, as, say, place, queuedFor };
+  return { ...kit, asIn: kit.as, homeId, anna, ben, carla, as, say, place, peopleOf, queuedFor };
 }
 
 const BLOCKED = { statusCode: 409, code: "bots_person_blocked", message: "You can't message this person." };
 
 test("someone blocked can't start a direct chat with, or write to, the one who blocked them, who can still write to them", async (context) => {
-  const { chats, anna, ben, carla, as, say } = await setup(context);
+  const { chats, anna, ben, carla, as, say, peopleOf } = await setup(context);
   const { chat: pair } = await chats.personDirect(ben, as(anna));
   await say(pair.id, ben, "Hi Anna");
 
@@ -35,14 +38,15 @@ test("someone blocked can't start a direct chat with, or write to, the one who b
   await assert.rejects(say(pair.id, ben, "Anna?"), BLOCKED, "not in the chat they have");
   await assert.rejects(chats.personDirect(anna, as(ben)), BLOCKED, "nor by starting one");
   assert.equal((await say(pair.id, anna, "Please stop.")).body.text, "Please stop.", "the blocker still writes to them");
-  assert.ok((await chats.personDirect(carla, as(ben))).chat.id, "and the blocked person writes to everyone else");
+  const withCarla = (await chats.personDirect(carla, as(ben))).chat.id;
+  assert.deepEqual(await peopleOf(withCarla), [ben, carla].sort(), "and the blocked person has a direct chat with everyone else");
 
   assert.deepEqual(await chats.unblock(ben, as(anna)), { blocked: [] });
   assert.equal((await say(pair.id, ben, "Sorry.")).body.text, "Sorry.", "unblocking undoes it");
 });
 
 test("someone blocked can't bring the one who blocked them into a room, or react to their messages", async (context) => {
-  const { knex, chats, turns, homeId, anna, ben, carla, as, say } = await setup(context);
+  const { knex, chats, turns, homeId, anna, ben, carla, as, say, peopleOf } = await setup(context);
   const kitchen = (await seedChat(knex, { homeId, kind: "public", title: "Kitchen", people: [anna, ben, carla] })).id;
   const annaSaid = await say(kitchen, anna, "Oak.");
   await chats.block(ben, as(anna));
@@ -54,8 +58,10 @@ test("someone blocked can't bring the one who blocked them into a room, or react
   await assert.rejects(turns.chat.react(kitchen, annaSaid.id, "👍", as(ben)), BLOCKED, "nor a reaction to her message");
 
   const carlaSaid = await say(kitchen, carla, "Walnut.");
-  assert.ok((await turns.chat.react(kitchen, carlaSaid.id, "👍", as(ben))).messages.length, "Ben reacts to Carla's");
-  assert.ok((await chats.addMembers(den, { people: [anna] }, as(carla))).chat.id, "Carla adds Anna to the room");
+  const reacted = (await turns.chat.react(kitchen, carlaSaid.id, "👍", as(ben))).messages;
+  assert.deepEqual(reacted.map((message) => [message.id, message.body.reactions]), [[carlaSaid.id, { [`user:${ben}`]: "👍" }]], "Ben reacts to Carla's");
+  await chats.addMembers(den, { people: [anna] }, as(carla));
+  assert.deepEqual(await peopleOf(den), [anna, ben, carla].sort(), "Carla adds Anna to the room");
 });
 
 test("someone blocked mentioning the one who blocked them leaves no \"@\" and no notification for them, but does for others", async (context) => {
@@ -95,7 +101,7 @@ test("a home of one person has no one to block, which Settings is told", async (
 });
 
 test("a block is in its home alone: the same two people in another home message each other as before", async (context) => {
-  const { knex, cleanup, chats, anna, ben, as, asIn, homeId } = await setup(context);
+  const { knex, cleanup, chats, anna, ben, as, asIn, homeId, peopleOf } = await setup(context);
   const [other] = await knex("workspaces").insert({ slug: `blocks-elsewhere-${homeId}`, name: "Elsewhere", owner_user_id: anna, is_personal: false }).returning("id");
   cleanup.after(() => knex("workspaces").where({ id: other.id }).del());
   await knex("workspace_memberships").insert([
@@ -107,18 +113,23 @@ test("a block is in its home alone: the same two people in another home message 
 
   await chats.block(ben, as(anna));
   assert.deepEqual(await chats.blocked(elsewhere(anna)), [], "Anna's list there is empty");
-  assert.ok((await chats.personDirect(anna, elsewhere(ben))).chat.id, "Ben still messages Anna there");
+  const there = (await chats.personDirect(anna, elsewhere(ben))).chat.id;
+  assert.deepEqual(await peopleOf(there), [anna, ben].sort(), "Ben still has a direct chat with Anna there");
+  assert.equal(String((await knex("conversations").where({ id: there }).first("workspace_id")).workspace_id), String(other.id), "in that home");
 });
 
 test("a message's notifications read who blocked its author once, however many people it reaches", async (context) => {
-  const { knex, chats, homeId, anna, ben, carla, as, say } = await setup(context);
-  const small = (await seedChat(knex, { homeId, kind: "public", title: "Small", people: [anna, ben] })).id;
-  const big = (await seedChat(knex, { homeId, kind: "public", title: "Big", people: [anna, ben, carla] })).id;
-  await chats.block(ben, as(anna));
-  await chats.block(ben, as(carla));
-  const one = await queriesDuring(knex, () => say(small, ben, `<@person:${anna}> one`));
-  const two = await queriesDuring(knex, () => say(big, ben, `<@person:${anna}> <@person:${carla}> two`));
-  assert.equal(two, one, "mentioning two people who blocked the author costs what one does");
+  const { knex, cleanup, chats, turns, asIn } = await setup(context);
+  // A home of its own: Ben, and thirty people who all blocked him.
+  const { homeId, people: [ben, ...blockers] } = await homeOfPeople({ knex, cleanup }, ["Ben", ...Array.from({ length: 30 }, (_, n) => `Blocker${n + 1}`)]);
+  for (const blocker of blockers) await chats.block(ben, asIn(blocker, homeId));
+  const small = (await seedChat(knex, { homeId, kind: "public", title: "Small", people: [ben, ...blockers.slice(0, 2)] })).id;
+  const big = (await seedChat(knex, { homeId, kind: "public", title: "Big", people: [ben, ...blockers] })).id;
+  const mentioning = (people) => people.map((person) => `<@person:${person}>`).join(" ");
+  const say = (chatId, text) => turns.chat.sendMessage(chatId, { text }, asIn(ben, homeId));
+  const two = await queriesDuring(knex, () => say(small, `${mentioning(blockers.slice(0, 2))} two`));
+  const thirty = await queriesDuring(knex, () => say(big, `${mentioning(blockers)} thirty`));
+  assert.equal(thirty, two, "mentioning thirty people who blocked the author costs what two do");
 });
 
 test("the table keeps one row a pair and never a person blocking themselves; Settings' list reads the same for one or five", async (context) => {
@@ -133,4 +144,32 @@ test("the table keeps one row a pair and never a person blocking themselves; Set
   for (const other of others.slice(1)) await chats.block(other, asIn(zoe, homeId));
   const five = await queriesDuring(knex, async () => assert.equal((await chats.blockedPeople(asIn(zoe, homeId))).people.length, 5));
   assert.equal(five, one, "the same reads however many people are blocked");
+});
+
+// Settings' Blocked people asks the home's routes (src/components/mercbot/chatsApi.js: `GET /blocks`, and `PUT` and
+// `DELETE /blocks/<their id>`), which hand the service the person named in the address.
+test("blocking, listing and unblocking a person go through the home's blocks routes, the person named by id in the address", async (context) => {
+  const { chats, records, homeId, anna, ben } = await setup(context);
+  const routes = registeredRoutes((http) => registerRoutes(http, {
+    bots: { chats }, approvals: {}, notices: {}, meter: { track: (_who, work) => work() }, records, streams: new Set()
+  }));
+  /** Anna's call of the home's route `method` `path`, with `params`, as JSKIT hands it over: its answer. */
+  const call = (method, path, params = {}) => {
+    const key = `${method} /api/w/:workspaceSlug${path}`;
+    assert.ok(routes.has(key), `${key} is one of the home's routes`);
+    const request = {
+      method,
+      params: { workspaceSlug: "rossi", ...params },
+      user: { id: anna },
+      workspace: { id: homeId, slug: "rossi" },
+      membership: { roleSid: "owner" },
+      permissions: []
+    };
+    request.callOptions = async () => requestContextOptions(request);
+    return callRoute(routes.get(key).handler, request);
+  };
+  assert.deepEqual(await call("PUT", "/blocks/:userId", { userId: ben }), { status: 200, body: { blocked: [ben] } });
+  assert.deepEqual(await call("GET", "/blocks"), { status: 200, body: { blocked: [ben], people: [{ id: ben, name: "Ben" }], others: true } });
+  assert.deepEqual(await call("DELETE", "/blocks/:userId", { userId: ben }), { status: 200, body: { blocked: [] } });
+  assert.deepEqual(await call("GET", "/blocks"), { status: 200, body: { blocked: [], people: [], others: true } });
 });

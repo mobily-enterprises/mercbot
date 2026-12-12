@@ -9,15 +9,13 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // What a person waits for when Connect apps opens, and after each change there (every one answers the list again): each
 // of the list's reads is a wait on the database (they start together, handleReadsTogether.integration.test.js), so it
 // sends one statement a read. Reading the
 // home's accounts names only the fields it uses: a hidden one (their home's id, which the read is scoped to anyway)
 // would cost JSKIT a second statement on every accounts read, the bots' calls to their apps included.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("Connect apps' list of a busy home sends one statement for each of its 7 reads", async (context) => {
   const knex = await connectTestDatabase();

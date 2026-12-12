@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, useId, watch } from "vue";
 import { formatSize, internetApi } from "./filesApi.js";
 import { homeChanges } from "./homesApi.js";
 
 // Settings → Spending: what the home's bot commands used of the internet today (UTC), of the most they may in a day,
 // and each command's and each bot's own limits (D-127). The day's budget is the whole home's, so everyone sees it.
 const emit = defineEmits(["failure"]);
+// The section is named by its heading, "Internet today".
+const titleId = useId();
 const today = ref(null);
 const used = computed(() => (today.value ? today.value.received + today.value.sent : 0));
 const share = computed(() => (today.value ? Math.min(100, Math.round((used.value / today.value.homeDay) * 100)) : 0));
@@ -28,14 +30,14 @@ watch(homeChanges, load);
 </script>
 
 <template>
-  <section>
-    <p class="mb-set-group">Internet today</p>
+  <section :aria-labelledby="titleId">
+    <h3 :id="titleId" class="mb-set-group">Internet today</h3>
     <p class="mb-internet__lead">What your bots' commands on their computers downloaded and uploaded today, of the most this home's may in a day.</p>
     <v-alert v-if="!today && failed" type="error" variant="tonal" density="compact">
       Today's internet use couldn't be read.
       <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
     </v-alert>
-    <div v-else-if="!today" class="mb-set-card mb-internet__loading" aria-busy="true" aria-label="Loading today's internet use">
+    <div v-else-if="!today" class="mb-set-card mb-internet__loading" role="status" aria-busy="true" aria-label="Loading today's internet use">
       <v-skeleton-loader type="heading, text" class="mb-internet__skeleton" />
     </div>
     <div v-else class="mb-set-card mb-internet">

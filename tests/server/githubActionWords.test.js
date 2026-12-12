@@ -47,9 +47,12 @@ test("a pull request's diff gives each changed file's name, status, lines added 
       return new Response(JSON.stringify(files), { status: 200 });
     }
   };
-  assert.deepEqual(await READS.github_pulls.diff(key, { repo: "pat/app", number: 12 }), [
-    { file: "a.js", status: "modified", added: 2, removed: 1, patch: "@@ -1 +1 @@" },
-    { file: "b.md", status: "added", added: 4, removed: 0, patch: "" }
-  ]);
-  assert.deepEqual(asked, ["https://api.github.com/repos/pat/app/pulls/12/files?per_page=50"]);
+  assert.deepEqual(await READS.github_pulls.diff(key, { repo: "pat/app", number: 12 }), {
+    files: [
+      { file: "a.js", status: "modified", added: 2, removed: 1, patch: "@@ -1 +1 @@" },
+      { file: "b.md", status: "added", added: 4, removed: 0, patch: "" }
+    ],
+    page: 1
+  });
+  assert.deepEqual(asked, ["https://api.github.com/repos/pat/app/pulls/12/files?per_page=50&page=1"]);
 });

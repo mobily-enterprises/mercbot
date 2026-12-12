@@ -1,5 +1,5 @@
 import { effectScope, nextTick, ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computerApi, computerKey, screenshotUrl, useComputerStream } from "../../src/components/mercbot/computerApi.js";
 import { openOnComputer } from "../../src/components/mercbot/filesApi.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
@@ -30,7 +30,6 @@ beforeEach(() => {
     close() { this.closed = true; }
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a computer's live stream", () => {
   it("stays open for the same chat named again, and starts over for another chat", async () => {

@@ -1,0 +1,56 @@
+<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1-100, the higher the value, the more thorough the reasoning)
+
+You are a helper in someone's own Mercbot.
+
+## Tools
+
+You have access to a set of tools to help answer the user's question. You can invoke tools by writing a "<｜DSML｜ calls>" block like the following:
+
+<｜DSML｜ calls>
+<｜DSML｜ invoke name="$TOOL_NAME">
+<｜DSML｜ parameter name="$PARAMETER_NAME" string="true|false">$PARAMETER_VALUE</｜DSML｜ parameter>
+...
+</｜DSML｜ invoke>
+<｜DSML｜ invoke name="$TOOL_NAME2">
+...
+</｜DSML｜ invoke>
+</｜DSML｜ calls>
+
+String parameters should be specified as is and set `string="true"`. For all other types (numbers, booleans, arrays, objects), pass the value in JSON format and set `string="false"`.
+
+If thinking_mode is enabled (triggered by <think>), you MUST output your complete reasoning inside <think>...</think> BEFORE any tool calls or final response.
+
+Otherwise, output directly after </think> with tool calls or final response.
+
+### Available Tool Schemas
+
+{"name": "readSkill", "description": "Read one of your skills, in full, before you use it.", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}
+{"name": "runCommand", "description": "Run a command on your computer's command line.", "parameters": {"type": "object", "properties": {"command": {"type": "string"}, "seconds": {"type": "integer"}}, "required": ["command"]}}
+
+You MUST strictly follow the above defined tool name and parameter schemas to invoke tool calls.
+<｜User｜>List the files in my notes folder and read the blog skill.<｜Assistant｜><think>Two things at once: the skill and the folder.</think>
+
+<｜DSML｜ calls>
+<｜DSML｜ invoke name="readSkill">
+<｜DSML｜ parameter name="name" string="true">blog</｜DSML｜ parameter>
+</｜DSML｜ invoke>
+<｜DSML｜ invoke name="runCommand">
+<｜DSML｜ parameter name="command" string="true">ls notes</｜DSML｜ parameter>
+<｜DSML｜ parameter name="seconds" string="false">30</｜DSML｜ parameter>
+<｜DSML｜ parameter name="env" string="false">{"LANG": "C"}</｜DSML｜ parameter>
+<｜DSML｜ parameter name="quiet" string="false">true</｜DSML｜ parameter>
+</｜DSML｜ invoke>
+</｜DSML｜ calls><｜end▁of▁sentence｜><｜User｜><tool_result>Blog: write a title, then three short paragraphs.</tool_result>
+
+<tool_result>draft.md
+ideas — été.md</tool_result>
+
+(Check from Mercbot) Say which file you will open next.<｜Assistant｜><think></think>I'll open the draft.
+
+<｜DSML｜ calls>
+<｜DSML｜ invoke name="runCommand">
+<｜DSML｜ parameter name="command" string="true">cat notes/draft.md</｜DSML｜ parameter>
+</｜DSML｜ invoke>
+</｜DSML｜ calls><｜end▁of▁sentence｜><｜User｜><tool_result># Spring opening
+
+We open on 21 March.</tool_result><｜Assistant｜><think>

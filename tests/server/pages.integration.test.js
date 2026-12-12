@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
@@ -15,199 +15,367 @@ import { createPages } from "../../packages/files/src/server/pages.js";
 // into its folder, its versions and Restore, ticks saved into the file, the frame's signed address, the
 // page opened on its own by its key, a page moved or deleted, a change made with a command, and the
 // standalone copy. Every way to reach a page without the right token or key answers the same 404.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// The file connects, owns the files feature's tables and builds the pages once; each test saves pages of its own.
 
-async function homeWithBot(knex, userId, name) {
+const SECRET_ENV = Object.freeze({ AUTH_LOCAL_SESSION_SECRET: "pages-test-secret-0123456789abcdef" });
+// The picture a chat shows, and the name a page's own copy of it gets: its content's hash, then its own name.
+const INVITE = "INVITE-PNG";
+const INVITE_COPY = "18aa46d2b243-invite.png";
+const PARTY = "<h1>Party</h1><p>Saturday at eight.</p><img src='/files/chat/Pictures/invite.png' alt='Invite'>" +
+  "<ul class='checklist'><li>Cake</li><li>Candles</li></ul><script>document.title = 'ran';</script><iframe src='https://x.example'></iframe>";
+// What every address of a page answers (pageHeaders.js): sandboxed, with its scripts in its viewer's frame and none
+// opened on its own.
+const PERMISSIONS = "accelerometer=(), bluetooth=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), fullscreen=(), " +
+  "geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), " +
+  "screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()";
+const headersOf = (scripts) => ({
+  "content-security-policy": [
+    "default-src 'none'", "img-src 'self' data: blob:", "media-src 'self' data: blob:", "font-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'", scripts ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'none'",
+    "connect-src 'none'", "form-action 'none'", "frame-src 'none'", "child-src 'none'", "worker-src 'none'", "object-src 'none'",
+    "manifest-src 'none'", "base-uri 'none'", scripts ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+    scripts ? "sandbox allow-scripts" : "sandbox"
+  ].join("; "),
+  "referrer-policy": "no-referrer",
+  "permissions-policy": PERMISSIONS,
+  "x-content-type-options": "nosniff",
+  "cache-control": "private, no-store"
+});
+const GONE = Object.freeze({ statusCode: 404, code: "files_page_not_found", message: "This page isn't here." });
+const MOVING = Object.freeze({ statusCode: 409, code: "files_storage_moving", message: "Moving this home's files." });
+
+const cleanup = cleanupStack({ after });
+let knex;
+let store;
+let resources;
+let systemContext;
+let pages;
+let userId;
+let homeId;
+let botId;
+let other;
+let place;
+// The homes whose files are being moved to other storage (D-80): only reading is let through.
+const moving = new Set();
+
+async function homeWithBot(name) {
   const [home] = await knex("workspaces").insert({ slug: `${name}-${Date.now().toString(36)}`, name, owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: homeId, name: "Paige", color: "#1E86FC" }).returning("id");
-  return { homeId, botId: String(bot.id) };
+  cleanup.after(() => knex("workspaces").where("id", home.id).del());
+  const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: home.id, name: "Paige", color: "#1E86FC" }).returning("id");
+  return { homeId: String(home.id), botId: String(bot.id) };
 }
 
-const notFound = async (work, why) => {
-  const error = await work().then(() => null, (caught) => caught);
-  assert.equal(error?.statusCode, 404, why);
-};
-const frameToken = (src) => src.split("/")[3];
-
-test("a page is saved, versioned, ticked, framed, opened on its own, moved and restored", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
+before(async () => {
+  knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
   const dir = await tempFolder(cleanup, "mercbot-pages-test-");
-  const userId = String((await knex("users").first())?.id);
-  const { homeId, botId } = await homeWithBot(knex, userId, "pages");
-  const other = await homeWithBot(knex, userId, "elsewhere");
-  cleanup.after(() => knex("workspaces").whereIn("id", [homeId, other.homeId]).del());
-  // While `moving`, the home's files are being moved to other storage (D-80): only reading is let through.
-  let moving = false;
-  const ownStorage = async (_homeId, { reading }) => {
-    if (moving && !reading) throw new FilesError(409, "Moving this home's files.", { code: "files_storage_moving" });
+  userId = String((await knex("users").orderBy("id").first())?.id);
+  ({ homeId, botId } = await homeWithBot("pages"));
+  other = await homeWithBot("elsewhere");
+  const ownStorage = async (home, { reading }) => {
+    if (moving.has(String(home)) && !reading) throw new FilesError(409, "Moving this home's files.", { code: "files_storage_moving" });
     return null;
   };
-  const store = createFileStore({ root: "", fallback: dir, ownStorage, settle: async () => {}, explain: async () => {} });
-  const { features } = await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS });
-  const { resources, systemContext } = features["mercbot.files"];
-  const pages = createPages({ store, resources, systemContext, env: { AUTH_LOCAL_SESSION_SECRET: "pages-test-secret-0123456789abcdef" }, insecure: true });
-  const inHome = (id) => ({ context: systemContext("the pages test, as a person in the home").forWorkspace(String(id)) });
+  store = createFileStore({ root: "", fallback: dir, ownStorage, settle: async () => {}, explain: async () => {} });
+  ({ resources, systemContext } = (await ownedHandles(knex, cleanup, { "mercbot.files": FILES_OWNS })).features["mercbot.files"]);
+  pages = createPages({ store, resources, systemContext, env: SECRET_ENV, insecure: true });
   // The reply's place: a Public chat's, whose bot saves pages in /files/bot (the store needs no chat row for it).
-  const place = store.placeFor({ homeId, chatId: "1", chatKind: "public", botId });
-  const page = { homeId, botId, path: "/files/bot/Pages/party.html", userId };
-
-  // The chat's own picture is copied into the page's folder.
+  place = store.placeFor({ homeId, chatId: "1", chatKind: "public", botId });
   const pictures = await store.resolve(place, "/files/chat/Pictures");
   await fs.mkdir(pictures, { recursive: true });
-  await fs.writeFile(path.join(pictures, "invite.png"), "INVITE-PNG");
-  const first = await pages.save({
-    place,
-    title: "Party",
-    slug: "party",
-    content: "<h1>Party</h1><p>Saturday at eight.</p><img src='/files/chat/Pictures/invite.png' alt='Invite'>" +
-      "<ul class='checklist'><li>Cake</li><li>Candles</li></ul><script>document.title = 'ran';</script><iframe src='https://x.example'></iframe>"
-  });
-  assert.deepEqual({ path: first.path, title: first.title, summary: first.summary, copied: first.copied }, { path: page.path, title: "Party", summary: "Saturday at eight.", copied: 1 });
-  assert.deepEqual(first.removed, [{ address: "<iframe>", why: "pages never hold it" }]);
-  const real = await store.resolve(place, page.path);
-  const saved = await fs.readFile(real, "utf8");
-  const key = pageKeyOf(readPage(saved));
-  assert.match(key, /^[A-Za-z0-9_-]{16}$/u);
-  const picture = /<img src="(party\.files\/[0-9a-f]{12}-invite\.png)"/u.exec(saved)?.[1];
-  assert.ok(picture, "the page names its own copy of the picture");
+  await fs.writeFile(path.join(pictures, "invite.png"), INVITE);
+});
 
-  // In a private chat its bot only reads /files/bot (D13): the save is refused, and nothing is written or kept.
+const inHome = (id) => ({ context: systemContext("the pages test, as a person in the home").forWorkspace(String(id)) });
+const frameToken = (src) => src.split("/")[3];
+const claimsOf = (token) => JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString());
+/** A frame token whose claims are changed by `change`, kept under the original's seal. */
+const forgedToken = (token, change) => `${Buffer.from(JSON.stringify(change(claimsOf(token)))).toString("base64url")}.${token.split(".")[1]}`;
+const versionsOf = async (page, home = homeId) => (await pages.versions(page, inHome(home))).versions;
+const gone = (work) => assert.rejects(work, GONE);
+
+/** The party page saved as Pages/<slug>.html by the main home's bot: the page, its file, what was written and its key. */
+async function savedParty(slug) {
+  const saved = await pages.save({ place, title: "Party", slug, content: PARTY });
+  const page = { homeId, botId, path: `/files/bot/Pages/${slug}.html`, userId };
+  const real = await store.resolve(place, page.path);
+  const text = await fs.readFile(real, "utf8");
+  return { saved, page, real, text, key: pageKeyOf(readPage(text)), picture: `${slug}.files/${INVITE_COPY}` };
+}
+
+test("a saved page names its own copy of the chat's picture and takes out what pages never hold", async () => {
+  const { saved, text, key } = await savedParty("saved");
+  assert.deepEqual(saved, {
+    path: "/files/bot/Pages/saved.html",
+    title: "Party",
+    summary: "Saturday at eight.",
+    copied: 1,
+    removed: [{ address: "<iframe>", why: "pages never hold it" }]
+  });
+  assert.match(key, /^[A-Za-z0-9_-]{16}$/u);
+  assert.match(text, new RegExp(`<img src="saved\\.files/${INVITE_COPY}"`, "u"));
+  assert.doesNotMatch(text, /<iframe/u);
+});
+
+// In a private chat its bot only reads /files/bot (D13): the save is refused, and nothing is written or kept.
+test("a page save in a private chat is refused, and nothing is written or kept", async () => {
   const privately = store.placeFor({ homeId, chatId: "2", chatKind: "private", botId });
   const secret = "/files/bot/Pages/secret.html";
-  await assert.rejects(pages.save({ place: privately, title: "Secret", slug: "secret", content: "<h1>Secret</h1>" }), { code: "files_wider_needs_card" });
+  await assert.rejects(pages.save({ place: privately, title: "Secret", slug: "secret", content: "<h1>Secret</h1>" }), {
+    statusCode: 403,
+    code: "files_wider_needs_card",
+    message: "This is a private chat, so its bots only read /files/bot: what they make stays in /files/chat. " +
+      "Putting it where more people can open it is for a person to do."
+  });
   assert.equal(await fs.stat(await store.resolve(place, secret)).catch(() => null), null);
-  assert.deepEqual((await pages.versions({ ...page, path: secret }, inHome(homeId))).versions, []);
+  assert.deepEqual(await versionsOf({ homeId, botId, path: secret }), []);
+});
 
-  // Saved again under the same title: the same page, its key kept, a second version.
-  await pages.save({ place, title: "Party", slug: "party", content: saved.replace("Saturday at eight.", "Saturday at nine.") });
+test("a page saved again under the same title keeps its key and gets a second version", async () => {
+  const { page, real, text, key } = await savedParty("again");
+  await pages.save({ place, title: "Party", slug: "again", content: text.replace("Saturday at eight.", "Saturday at nine.") });
   assert.equal(pageKeyOf(readPage(await fs.readFile(real, "utf8"))), key);
-  let versions = (await pages.versions(page, inHome(homeId))).versions;
-  assert.deepEqual(versions.map((version) => [version.kind, version.current]), [["save", true], ["save", false]]);
-  assert.deepEqual((await pages.versions(page, inHome(other.homeId))).versions, [], "another home sees none of them");
+  assert.deepEqual((await versionsOf(page)).map((version) => [version.kind, version.current]), [["save", true], ["save", false]]);
+});
 
-  // Ticks go into the file.
+test("another home sees none of a page's versions", async () => {
+  const { page } = await savedParty("theirs-not");
+  assert.equal((await versionsOf(page)).length, 1);
+  assert.deepEqual(await versionsOf(page, other.homeId), []);
+});
+
+test("a tick is saved into the page's file", async () => {
+  const { page, real } = await savedParty("ticked");
   assert.deepEqual(await pages.tick({ ...page, items: [{ tick: 1, done: true }] }), { changed: 1 });
   assert.match(await fs.readFile(real, "utf8"), /<li>Cake<\/li><li data-done="">Candles<\/li>/u);
-  // While the home's files move, the page still opens, but a tick is refused with why.
-  moving = true;
-  await assert.rejects(pages.tick({ ...page, items: [{ tick: 0, done: true }] }), { code: "files_storage_moving" });
-  assert.ok((await pages.frame(page)).src);
-  moving = false;
+});
 
-  // The frame's address: its page and its own files, with the helper and the page's scripts, sealed.
+test("while the home's files move, a tick is refused with why and the page is left as it was", async () => {
+  const { page, real, text } = await savedParty("moving-tick");
+  moving.add(homeId);
+  try {
+    await assert.rejects(pages.tick({ ...page, items: [{ tick: 0, done: true }] }), MOVING);
+  } finally {
+    moving.delete(homeId);
+  }
+  assert.equal(await fs.readFile(real, "utf8"), text);
+});
+
+test("while the home's files move, a page still gets its frame's address", async () => {
+  const { page } = await savedParty("moving-frame");
+  moving.add(homeId);
+  try {
+    assert.match((await pages.frame(page)).src, /^\/api\/pages\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/moving-frame\.html$/u);
+  } finally {
+    moving.delete(homeId);
+  }
+});
+
+test("a frame's address names its page and holds for twelve hours", async (context) => {
+  const { page } = await savedParty("framed-address");
+  context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 12, 9, 0, 0) });
   const { src } = await pages.frame(page);
-  assert.match(src, /^\/api\/pages\/[^/]+\/party\.html$/u);
-  const framed = await pages.serve({ frameToken: frameToken(src), rest: "party.html" });
-  assert.match(framed.headers["content-security-policy"], /sandbox allow-scripts/u);
+  assert.match(src, /^\/api\/pages\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/framed-address\.html$/u);
+  assert.deepEqual(claimsOf(frameToken(src)), { h: homeId, b: botId, p: page.path, x: Date.UTC(2026, 11, 12, 21, 0, 0) / 1000 });
+});
+
+test("a framed page answers with the viewer's helper and its own script, sandboxed with scripts only", async () => {
+  const { page } = await savedParty("framed");
+  const { src } = await pages.frame(page);
+  const framed = await pages.serve({ frameToken: frameToken(src), rest: "framed.html" });
+  assert.equal(framed.type, "text/html; charset=utf-8");
+  assert.deepEqual(framed.headers, headersOf(true));
   assert.match(framed.body, /<style id="mercbot-shell">/u);
   assert.match(framed.body, /window\.parent\.postMessage/u, "the helper is there");
   assert.match(framed.body, /document\.title = 'ran'/u, "and the page's own script");
-  assert.match(framed.body, /<li data-tick="0">Cake<\/li><li data-done="" data-tick="1">Candles<\/li>/u);
-  const file = await pages.serve({ frameToken: frameToken(src), rest: picture });
-  assert.equal(file.type, "image/png");
-  assert.equal(String(file.body), "INVITE-PNG");
-  await notFound(() => pages.serve({ frameToken: frameToken(src), rest: "other.html" }), "another page by this page's token");
-  await notFound(() => pages.serve({ frameToken: frameToken(src), rest: "party.files/../party.html" }), "a way out of the folder");
-  const [body, seal] = frameToken(src).split(".");
-  const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, "base64url").toString()), p: "/files/bot/Pages/secret.html" })).toString("base64url");
-  await notFound(() => pages.serve({ frameToken: `${forged}.${seal}`, rest: "secret.html" }), "a token changed to name another page");
-  // A page that is there, in another home: a token changed to name it opens nothing, as its seal no longer holds.
-  const theirs = await store.resolve(store.botPlace({ homeId: other.homeId, botId: other.botId }), "/files/bot/Pages/party.html");
+  assert.match(framed.body, /<li data-tick="0">Cake<\/li><li data-tick="1">Candles<\/li>/u, "its checklist's items numbered for ticking");
+});
+
+test("a frame's address opens the files of its page's folder, its scripts included", async () => {
+  const { page, real, picture } = await savedParty("framed-files");
+  const token = frameToken((await pages.frame(page)).src);
+  const file = await pages.serve({ frameToken: token, rest: picture });
+  assert.deepEqual({ type: file.type, body: String(file.body), headers: file.headers }, { type: "image/png", body: INVITE, headers: headersOf(true) });
+  await fs.writeFile(path.join(path.dirname(real), "framed-files.files", "run.js"), "window.ran = true;");
+  assert.equal(String((await pages.serve({ frameToken: token, rest: "framed-files.files/run.js" })).body), "window.ran = true;");
+});
+
+test("every frame address but the page's own, unchanged and in time, answers the same 404", async (context) => {
+  const { page } = await savedParty("guarded");
+  const token = frameToken((await pages.frame(page)).src);
+  await gone(pages.serve({ frameToken: token, rest: "other.html" }));
+  await gone(pages.serve({ frameToken: token, rest: "guarded.files/../guarded.html" }));
+  // A token changed to name another page of this bot's, or the page at this path in another home, where one is: its
+  // seal no longer holds.
+  await savedParty("guarded-other");
+  await gone(pages.serve({ frameToken: forgedToken(token, (claims) => ({ ...claims, p: "/files/bot/Pages/guarded-other.html" })), rest: "guarded-other.html" }));
+  const theirs = await store.resolve(store.botPlace(other), "/files/bot/Pages/guarded.html");
   await fs.mkdir(path.dirname(theirs), { recursive: true });
   await fs.writeFile(theirs, "<p>Their party</p>");
-  const elsewhere = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, "base64url").toString()), h: other.homeId, b: other.botId })).toString("base64url");
-  await notFound(() => pages.serve({ frameToken: `${elsewhere}.${seal}`, rest: "party.html" }), "a token changed to name another home's page");
-  await notFound(() => pages.serve({ frameToken: "not-a-token", rest: "party.html" }), "no token at all");
-  const now = Date.now;
-  Date.now = () => now() + 13 * 3600 * 1000;
-  try {
-    await notFound(() => pages.serve({ frameToken: frameToken(src), rest: "party.html" }), "an expired token");
-  } finally {
-    Date.now = now;
-  }
+  await gone(pages.serve({ frameToken: forgedToken(token, (claims) => ({ ...claims, h: other.homeId, b: other.botId })), rest: "guarded.html" }));
+  await gone(pages.serve({ frameToken: "not-a-token", rest: "guarded.html" }));
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 12 * 3600 * 1000 });
+  await gone(pages.serve({ frameToken: token, rest: "guarded.html" }));
+});
 
-  // Opened on its own, by an address something else made for it (keyOf, serveOnItsOwn): the page without any
-  // script, and the files of its folder, only while the file still carries the key it is given.
-  assert.equal(await pages.keyOf(page), key, "the key its file carries");
-  assert.equal(await pages.keyOf({ ...page, path: "/files/bot/Pages/none.html" }), null, "no page there");
-  const alone = await pages.serveOnItsOwn(page, { key, rest: "party.html" });
+test("a page's key is the one its file carries, and a path with no page has none", async () => {
+  const { page, key } = await savedParty("keyed");
+  assert.equal(await pages.keyOf(page), key);
+  assert.equal(await pages.keyOf({ ...page, path: "/files/bot/Pages/none.html" }), null);
+});
+
+// Opened on its own, by an address something else made for it (keyOf, serveOnItsOwn): the page without any script,
+// and the files of its folder, only while the file still carries the key it is given.
+test("a page opened on its own by its key answers without any script, and opens its folder's pictures", async () => {
+  const { page, key, picture } = await savedParty("alone");
+  const alone = await pages.serveOnItsOwn(page, { key, rest: "alone.html" });
+  assert.deepEqual(alone.headers, headersOf(false));
   assert.doesNotMatch(alone.body, /<script/u, "neither the helper nor the page's own script");
-  assert.match(alone.headers["content-security-policy"], /script-src 'none'.*sandbox$/u);
-  assert.match(alone.body, /Saturday at nine\./u);
-  assert.equal(String((await pages.serveOnItsOwn(page, { key, rest: picture })).body), "INVITE-PNG");
-  await notFound(() => pages.serveOnItsOwn(page, { key: "another-key", rest: "party.html" }), "another key");
-  await notFound(() => pages.serveOnItsOwn(page, { key: "", rest: "party.html" }), "no key at all");
-  await notFound(() => pages.serveOnItsOwn(page, { key, rest: "other.html" }), "another page by this page's key");
-  await notFound(() => pages.serveOnItsOwn({ ...page, path: "/files/chat/party.html" }, { key, rest: "party.html" }), "not a page's path");
-  const script = picture.replace(/[^/]+$/u, "run.js");
-  await fs.writeFile(path.join(path.dirname(real), script), "window.ran = true;");
-  assert.equal(String((await pages.serve({ frameToken: frameToken(src), rest: script })).body), "window.ran = true;", "its frame loads its scripts");
-  await notFound(() => pages.serveOnItsOwn(page, { key, rest: script }), "on its own, never");
+  assert.match(alone.body, /<p>Saturday at eight\.<\/p>/u);
+  assert.equal(String((await pages.serveOnItsOwn(page, { key, rest: picture })).body), INVITE);
+});
 
-  // A different page put at the same path doesn't open by the old key, nor do the files of its folder.
-  const before = await fs.readFile(real, "utf8");
+test("a page opened on its own answers the same 404 to another key, no key, another page, a path that isn't a page's, and its scripts", async () => {
+  const { page, real, key } = await savedParty("alone-guarded");
+  await fs.writeFile(path.join(path.dirname(real), "alone-guarded.files", "run.js"), "window.ran = true;");
+  await gone(pages.serveOnItsOwn(page, { key: "another-key", rest: "alone-guarded.html" }));
+  await gone(pages.serveOnItsOwn(page, { key: "", rest: "alone-guarded.html" }));
+  await gone(pages.serveOnItsOwn(page, { key, rest: "other.html" }));
+  await gone(pages.serveOnItsOwn({ ...page, path: "/files/chat/alone-guarded.html" }, { key, rest: "alone-guarded.html" }));
+  await gone(pages.serveOnItsOwn(page, { key, rest: "alone-guarded.files/run.js" }));
+});
+
+test("a different page put at the same path doesn't open by the old key, nor do the files of its folder", async () => {
+  const { page, real, key, picture } = await savedParty("replaced");
   await fs.writeFile(real, "<!DOCTYPE html><html><head><meta name='mercbot-page' content='another-key'></head><body>Someone else's</body></html>");
-  await notFound(() => pages.serveOnItsOwn(page, { key, rest: "party.html" }), "the file isn't the page with that key");
-  await notFound(() => pages.serveOnItsOwn(page, { key, rest: picture }), "nor are the files of its folder");
+  await gone(pages.serveOnItsOwn(page, { key, rest: "replaced.html" }));
+  await gone(pages.serveOnItsOwn(page, { key, rest: picture }));
   assert.equal(await pages.keyOf(page), "another-key");
-  // An older page without a key gets one when asked, written into its file, and keeps it.
+});
+
+test("an older page without a key gets one when asked, written into its file, and keeps it", async () => {
+  const { page, real } = await savedParty("older");
   await fs.writeFile(real, "<!DOCTYPE html><html><head><title>Old</title></head><body><p>An older page</p></body></html>");
   assert.equal(await pages.keyOf(page), null, "an older page has none");
   const given = await pages.keyOf(page, { give: true });
   assert.match(given, /^[A-Za-z0-9_-]{16}$/u);
   assert.equal(pageKeyOf(readPage(await fs.readFile(real, "utf8"))), given, "written into its file");
   assert.equal(await pages.keyOf(page, { give: true }), given, "and kept");
-  assert.match((await pages.serveOnItsOwn(page, { key: given, rest: "party.html" })).body, /An older page/u);
-  await notFound(() => pages.keyOf({ ...page, path: "/files/bot/Pages/none.html" }, { give: true }), "a key is given only to a page");
-  await fs.writeFile(real, before);
+  assert.match((await pages.serveOnItsOwn(page, { key: given, rest: "older.html" })).body, /<p>An older page<\/p>/u);
+});
 
-  // Changed with a command: saved again as an edit, with its card.
-  await fs.writeFile(real, before.replace("Saturday at nine.", "Sunday at noon."));
+test("a key is given only to a page that is there", async () => {
+  await gone(pages.keyOf({ homeId, botId, path: "/files/bot/Pages/none.html", userId }, { give: true }));
+});
+
+test("a page changed with a command is saved again as an edit, with its card", async () => {
+  const { page, real, text } = await savedParty("edited");
+  await fs.writeFile(real, text.replace("Saturday at eight.", "Sunday at noon."));
   const edited = await pages.edited({ place, path: page.path });
-  assert.deepEqual({ title: edited.title, summary: edited.summary }, { title: "Party", summary: "Sunday at noon." });
-  versions = (await pages.versions(page, inHome(homeId))).versions;
-  assert.deepEqual(versions.map((version) => version.kind), ["edit", "save", "save"]);
+  assert.deepEqual(edited, { path: page.path, title: "Party", summary: "Sunday at noon.", removed: [] });
+  assert.deepEqual((await versionsOf(page)).map((version) => version.kind), ["edit", "save"]);
+});
 
-  // Restore brings the first version back as the newest, by this person, with the same key.
-  versions = (await pages.restore({ ...page, versionId: versions.at(-1).id }, inHome(homeId))).versions;
-  assert.deepEqual(versions.map((version) => [version.kind, version.userId]), [["restore", userId], ["edit", null], ["save", null], ["save", null]]);
+test("Restore brings an earlier version back as the newest, by the person, with the page's key", async () => {
+  const { page, real, text, key } = await savedParty("restored");
+  await fs.writeFile(real, text.replace("Saturday at eight.", "Sunday at noon."));
+  await pages.edited({ place, path: page.path });
+  const first = (await versionsOf(page)).at(-1);
+  const versions = (await pages.restore({ ...page, versionId: first.id }, inHome(homeId))).versions;
+  assert.deepEqual(versions.map((version) => [version.kind, version.userId]), [["restore", userId], ["edit", null], ["save", null]]);
   const restored = await fs.readFile(real, "utf8");
-  assert.match(restored, /Saturday at eight\./u);
+  assert.match(restored, /<p>Saturday at eight\.<\/p>/u);
   assert.equal(pageKeyOf(readPage(restored)), key);
-  assert.match((await pages.serveOnItsOwn(page, { key, rest: "party.html" })).body, /Saturday at eight\./u);
-  await notFound(() => pages.restore({ ...page, versionId: "999999999" }, inHome(homeId)), "a version that isn't this page's");
+  assert.match((await pages.serveOnItsOwn(page, { key, rest: "restored.html" })).body, /<p>Saturday at eight\.<\/p>/u);
+});
 
-  // The standalone copy carries everything inside it and loads nothing.
-  const copy = await pages.standalone(page);
-  assert.equal(copy.name, "party.html");
-  assert.match(copy.html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'/u);
-  assert.match(copy.html, /<img src="data:image\/png;base64,/u);
-  assert.doesNotMatch(copy.html, /party\.files\//u);
-
-  // Moved, its versions and key follow it; deleted, its versions go. Whatever follows pages is told after each.
-  const followed = [];
-  pages.follow(async (change) => {
-    const [{ from, to }] = change.moves;
-    followed.push({ homeId: change.homeId, botId: change.botId, toBotId: change.toBotId, from, to, versions: (await pages.versions({ ...page, path: from }, inHome(homeId))).versions.length });
+test("restoring a version that isn't the page's is refused", async () => {
+  const { page } = await savedParty("restore-refused");
+  await assert.rejects(pages.restore({ ...page, versionId: "999999999" }, inHome(homeId)), {
+    statusCode: 404,
+    code: "files_page_version_not_found",
+    message: "That version isn't there."
   });
-  const moved = "/files/bot/Pages/party-moved.html";
+});
+
+test("the standalone copy carries everything inside it and loads nothing", async () => {
+  const { page } = await savedParty("standalone");
+  const copy = await pages.standalone(page);
+  assert.equal(copy.name, "standalone.html");
+  assert.match(copy.html, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'/u);
+  assert.match(copy.html, new RegExp(`<img src="data:image/png;base64,${Buffer.from(INVITE).toString("base64")}"`, "u"));
+  assert.doesNotMatch(copy.html, /standalone\.files\//u);
+});
+
+test("a moved page keeps its versions and its key", async () => {
+  const { page, real, key } = await savedParty("to-move");
+  const moved = "/files/bot/Pages/to-move-moved.html";
   await fs.rename(real, await store.resolve(place, moved));
   await pages.pathChanged({ homeId, botId, from: page.path, to: moved });
-  assert.equal((await pages.versions({ ...page, path: moved }, inHome(homeId))).versions.length, 4);
-  assert.equal(await pages.keyOf({ ...page, path: moved }), key, "it keeps its key");
-  await pages.pathChanged({ homeId, botId, from: moved, to: null });
-  assert.deepEqual((await pages.versions({ ...page, path: moved }, inHome(homeId))).versions, [], "a deleted page's versions go with it");
+  assert.deepEqual((await versionsOf({ ...page, path: moved })).map((version) => version.kind), ["save"]);
+  assert.deepEqual(await versionsOf(page), []);
+  assert.equal(await pages.keyOf({ ...page, path: moved }), key);
+});
+
+test("a deleted page's versions go with it", async () => {
+  const { page, real } = await savedParty("to-delete");
+  await fs.rm(real);
+  await pages.pathChanged({ homeId, botId, from: page.path, to: null });
+  assert.deepEqual(await versionsOf(page), []);
+});
+
+test("whatever follows pages is told of each move and delete after the page's own versions have followed", async () => {
+  // Pages of their own, so the follower hears only this test's moves.
+  const following = createPages({ store, resources, systemContext, env: SECRET_ENV, insecure: true });
+  const { page, real } = await savedParty("followed");
+  const followed = [];
+  following.follow(async (change) => {
+    const [{ from, to }] = change.moves;
+    followed.push({ homeId: change.homeId, botId: change.botId, toBotId: change.toBotId, from, to, versions: (await versionsOf({ ...page, path: from })).length });
+  });
+  const moved = "/files/bot/Pages/followed-moved.html";
+  await fs.rename(real, await store.resolve(place, moved));
+  await following.pathChanged({ homeId, botId, from: page.path, to: moved });
+  await following.pathChanged({ homeId, botId, from: moved, to: null });
   assert.deepEqual(followed, [
     { homeId, botId, toBotId: null, from: page.path, to: moved, versions: 0 },
     { homeId, botId, toBotId: null, from: moved, to: null, versions: 0 }
-  ], "told after the page's own versions have followed");
+  ]);
+});
 
-  // A tick on a page deleted meanwhile doesn't bring it back.
-  await fs.rm(await store.resolve(place, moved));
-  await notFound(() => pages.tick({ ...page, path: moved, items: [{ tick: 0, done: true }] }), "ticking a deleted page");
-  assert.equal(await fs.stat(await store.resolve(place, moved)).catch(() => null), null, "the page stays deleted");
+test("a tick on a page deleted meanwhile doesn't bring it back", async () => {
+  const { page, real } = await savedParty("tick-deleted");
+  await fs.rm(real);
+  await gone(pages.tick({ ...page, items: [{ tick: 0, done: true }] }));
+  assert.equal(await fs.stat(real).catch(() => null), null, "the page stays deleted");
+});
+
+// A page in the home's own folder (/files/shared) is any bot's (D-74): its history is the page's, whichever bot saved it,
+// while a page in a bot's own folder keeps to that bot.
+test("a page in the home's folder has one history, whichever bot saved it", async () => {
+  const shares = await homeWithBot("shared-pages");
+  const [second] = await knex("bots").insert({ made_by: userId, workspace_id: shares.homeId, name: "Quill", color: "#1E86FC" }).returning("id");
+  const otherBot = String(second.id);
+  const options = inHome(shares.homeId);
+  const placeOf = (bot) => store.placeFor({ homeId: shares.homeId, chatId: "1", chatKind: "public", botId: bot });
+  const shared = "/files/shared/Pages/plan.html";
+  const save = (bot, words, given = shared) => pages.save({ place: placeOf(bot), title: "Plan", slug: "plan", given, content: `<h1>Plan</h1><p>${words}</p>` });
+
+  await save(shares.botId, "First.");
+  await save(otherBot, "Second.");
+  await save(otherBot, "Second.");
+  const history = (bot, at = shared) => pages.versions({ homeId: shares.homeId, botId: bot, path: at }, options).then((answer) => answer.versions);
+  const byFirst = await history(shares.botId);
+  assert.deepEqual(byFirst.map((version) => [version.kind, version.current]), [["save", true], ["save", false]], "both saves, the same one again not twice");
+  assert.deepEqual(await history(otherBot), byFirst, "the same history through either bot");
+  // Either bot's Restore reaches the other's version.
+  const restored = (await pages.restore({ homeId: shares.homeId, botId: otherBot, path: shared, userId, versionId: byFirst.at(-1).id }, options)).versions;
+  assert.equal(restored.length, 3);
+  assert.match(await fs.readFile(await store.resolve(placeOf(shares.botId), shared), "utf8"), /<p>First\.<\/p>/u);
+
+  // A bot's own page keeps its own history.
+  const own = "/files/bot/Pages/plan.html";
+  await save(shares.botId, "Mine.", own);
+  assert.equal((await history(shares.botId, own)).length, 1);
+  assert.deepEqual(await history(otherBot, own), [], "another bot's page at that path has none of them");
 });

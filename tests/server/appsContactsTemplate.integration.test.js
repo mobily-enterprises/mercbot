@@ -49,3 +49,30 @@ test("a fresh Contacts app's Address books part names every kind of address book
     problems: [notAllowed("Google", "google-contacts"), notAllowed("Outlook", "outlook"), notAllowed("CardDAV", "carddav")]
   }]);
 });
+
+// The review (2026-12-11): a to-do ticked on a person's page took the day it was done, and unticking it kept that day,
+// where To-dos' own Undo clears it, so a to-do back on the list still said when it was done.
+test("a to-do ticked on a person's page is done today, and unticking it puts it back with no day done", async (context) => {
+  const home = await appsHome(cleanupStack(context), { slug: "contacts-todo-tick" });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "contacts");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime } = home.apps;
+  const ana = await gate.create(ctx, "contacts", { name: "Ana Ruiz" });
+  const todo = await gate.create(ctx, "todos", { title: "Send the quote", status: "To do", contact: String(ana.id) });
+  const press = (path) => runtime.action(ctx, { slug: app.slug, version: "live", screen: "person", path, row: String(todo.id), params: { id: String(ana.id) }, values: {} });
+  const stored = async () => {
+    const [row] = (await gate.read(ctx, "todos")).records;
+    const fields = (await home.apps.registry.loadTables(home.options)).find((table) => table.key === "todos").fields;
+    const value = (key) => row[fields.find((field) => field.key === key).id] ?? null;
+    return { status: value("status"), done: value("done_on") };
+  };
+  // Ticked at 09:30 UTC on 11 December, on a clock the test sets: done_on is that moment.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-11T09:30:00.000Z") });
+  await press("content/8/leading/checkbox/do");
+  context.mock.timers.reset();
+  assert.deepEqual(await stored(), { status: "Done", done: "2026-12-11T09:30:00.000Z" });
+  await press("content/8/leading/checkbox/undo");
+  assert.deepEqual(await stored(), { status: "To do", done: null });
+});

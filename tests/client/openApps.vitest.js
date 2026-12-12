@@ -152,15 +152,11 @@ describe("open apps kept on a device", () => {
   it("go on being kept after the screen that first read them has closed", async () => {
     const saved = new Map();
     vi.stubGlobal("localStorage", { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) });
-    try {
-      const screen = effectScope();
-      screen.run(() => useOpenApps("kept"));
-      screen.stop();
-      useOpenApps("kept").open(app("crm"));
-      await nextTick();
-      expect(JSON.parse(saved.get("mercbot.openApps.kept"))).toMatchObject({ apps: [{ slug: "crm" }], active: "crm" });
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const screen = effectScope();
+    screen.run(() => useOpenApps("kept"));
+    screen.stop();
+    useOpenApps("kept").open(app("crm"));
+    await nextTick();
+    expect(JSON.parse(saved.get("mercbot.openApps.kept"))).toMatchObject({ apps: [{ slug: "crm" }], active: "crm" });
   });
 });

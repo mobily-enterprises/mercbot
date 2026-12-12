@@ -33,8 +33,9 @@ import { usePhone } from "./usePhone.js";
 // own name and look, so it's added from there. A ready-made set adds a few bots at once (D-105: MercbotTeamScreen.vue);
 // the welcome chat opens there. On a phone it fills the screen. A template chosen shows its shape while it loads; one that
 // didn't load says why in place (a link whose bot is gone, else the server's words or Mercbot's) with Try again, as do the
-// home's own templates on One bot. While Mercbot plans, a click outside can't close it; while a bot is made, Create says
-// it's unavailable but keeps the keyboard's focus.
+// home's own templates on One bot, and the home's apps when a library template works with one, where its offer would be.
+// While Mercbot plans, a click outside can't close it; while a bot is made, Create says it's unavailable but keeps the
+// keyboard's focus.
 const props = defineProps({
   busy: { type: Boolean, default: false },
   error: { type: String, default: "" },
@@ -66,6 +67,8 @@ const loadAgain = ref(false);
 // Why the home's own templates didn't load, said on One bot with Try again.
 const homeProblem = ref("");
 const appChoice = ref(null);
+// Why the home's apps couldn't be read for the template chosen, said where its app's offer would be, with Try again.
+const appProblem = ref("");
 const withApp = ref(true);
 const browser = ref(null);
 // Describe what you need: the words, and the plan they bring.
@@ -141,6 +144,7 @@ async function choose(choice) {
   chosen.value = choice;
   detail.value = null;
   appChoice.value = null;
+  appProblem.value = "";
   loadProblem.value = "";
   if (choice.general) return toLook();
   step.value = "preview";
@@ -157,11 +161,19 @@ async function choose(choice) {
       : saidByServer(error, choice.link ? "That bot couldn't be loaded." : "That template couldn't be loaded.");
     return;
   }
-  if (detail.value.appTemplate) {
-    const { templates = [], canManage } = await appsApi.templates().catch(() => ({}));
+  if (detail.value.appTemplate) await loadApp(choice);
+}
+
+/** The app the template chosen works with, offered beside it; the home's apps that couldn't be read say why there. */
+async function loadApp(choice) {
+  appProblem.value = "";
+  try {
+    const { templates = [], canManage } = await appsApi.templates();
     // Not an app the home has already (appOf): it's there to use with the bot.
     const app = appOf(new Map(templates.map((entry) => [entry.key, entry])), detail.value);
     if (app && chosen.value === choice) appChoice.value = { ...app, canManage: Boolean(canManage) };
+  } catch (error) {
+    if (chosen.value === choice) appProblem.value = saidByServer(error, "The app it works with couldn't be checked.");
   }
 }
 
@@ -263,8 +275,8 @@ function onKeydown(event) {
 </script>
 
 <template>
-  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="holding || step === 'plan'" @update:model-value="close">
-    <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Add bots" @keydown="onKeydown">
+  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="holding || step === 'plan'" aria-label="Add bots" @update:model-value="close">
+    <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" @keydown="onKeydown">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="holding" @click="close">
           <v-icon icon="$close" size="18" />
@@ -381,8 +393,12 @@ function onKeydown(event) {
                   adding it.
                 </p>
                 <TemplateContents :template="detail" all />
+                <v-alert v-if="appProblem" type="error" variant="tonal" density="compact" class="mb-newbot__app">
+                  {{ appProblem }}
+                  <template #append><v-btn variant="text" size="small" @click="loadApp(chosen)">Try again</v-btn></template>
+                </v-alert>
                 <v-checkbox
-                  v-if="appChoice?.canManage"
+                  v-else-if="appChoice?.canManage"
                   v-model="withApp"
                   class="mb-newbot__app mb-checkbox"
                   :label="`Also set up the ${appChoice.name} app it works with, ready to use`"

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import diagnostics from "node:diagnostics_channel";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -66,19 +67,27 @@ test("a .csv of 300,000 short rows shows its first rows and says there's more", 
 });
 
 // A big spreadsheet's preview takes its server half a second (an 8 MB .csv) to two (a 3 MB .xlsx) of reading: it reads
-// beside the server's own work, which carries on meanwhile, instead of stopping every other request until it's done.
-test("previewing a big spreadsheet leaves the server's own work going: its timers keep ticking meanwhile", async (context) => {
-  const file = path.join(await folder(context), "big.csv");
+// beside the server's own work, in a worker thread of its own, instead of stopping every other request until it's done;
+// a small one is read at once, where it's asked.
+test("previewing a big spreadsheet reads it in a worker thread, beside the server's own work; a small one where it's asked", async (context) => {
+  const dir = await folder(context);
+  const file = path.join(dir, "big.csv");
   const line = (index) => `row ${index},a longer description of the thing ${index},beta beta beta,${index * 3},gamma delta,${index % 7},zeta eta iota kappa`;
   await writeFile(file, Array.from({ length: 60000 }, (_row, index) => line(index)).join("\n"));
-  let ticks = 0;
-  const timer = setInterval(() => {
-    ticks += 1;
-  }, 10);
-  const { sheets } = await sheetPreview(file, "csv").finally(() => clearInterval(timer));
+  const small = path.join(dir, "small.csv");
+  await writeFile(small, "Port\nNorthport\n");
+  // Every worker thread this process starts, as Node tells of it.
+  const started = [];
+  const noted = ({ worker }) => started.push(worker.threadId);
+  diagnostics.subscribe("worker_threads", noted);
+  context.after(() => diagnostics.unsubscribe("worker_threads", noted));
+
+  const { sheets } = await sheetPreview(file, "csv");
   assert.equal(sheets[0].rows.length, SHEET_LIMITS.rows);
   assert.equal(sheets[0].more, true);
-  assert.ok(ticks >= 10, `the server's timers ticked ${ticks} times while the preview was read`);
+  assert.equal(started.length, 1, "the big one was read in a worker thread");
+  assert.deepEqual(await sheetPreview(small, "csv"), { sheets: [{ name: "Sheet", rows: [["Port"], ["Northport"]], more: false }], more: false });
+  assert.equal(started.length, 1, "the small one was read where it was asked");
 });
 
 // An .xlsx is a .zip whose parts the preview reads whole, and a zip bomb is a small one whose parts unpack to gigabytes:

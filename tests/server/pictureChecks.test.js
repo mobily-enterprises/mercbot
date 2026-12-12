@@ -7,6 +7,7 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { PICTURE } from "../support/browser.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -43,15 +44,9 @@ async function turn(t) {
   const store = fileStoreIn(dir);
   const place = store.placeFor({ homeId: WHOSE.homeId, chatId: WHOSE.chatId, chatKind: "public", botId: WHOSE.botId });
   await store.prepare(place);
-  const drawn = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    drawn.push(JSON.parse(options.body));
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] }), { status: 200 });
-  };
-  t.after(() => {
-    globalThis.fetch = original;
-  });
+  const drawn = routeFetch(t, {
+    "POST https://generativelanguage.googleapis.com/": [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] }]
+  }, { record: ({ body }) => JSON.parse(body) });
   const copy = copyChecker();
   const queued = [];
   const media = { ...createMediaChecks({ guard: createMediaGuard(copy), mediaChecks: null, systemContext: null, store: null, records: null, notices: null }), filesLater: async (saved) => queued.push({ ...saved, paths: [...saved.paths] }) };

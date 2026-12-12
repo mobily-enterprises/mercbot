@@ -3,9 +3,10 @@ import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContr
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { isCalculated } from "../shared/calculated.js";
+import { TOTALS_GROUPS } from "../shared/index.js";
 import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { orderStops } from "../shared/route.js";
-import { LIMITS, MANY_CALLS, createScriptChecks, hostFor, listSize, scriptRecord, titlesAsked, whereFor } from "./scriptChecks.js";
+import { LIMITS, MANY_CALLS, createScriptChecks, hostFor, listSize, scriptRecord, titlesAsked, totalsPaging, whereFor } from "./scriptChecks.js";
 import { createGroupedQuery, createRunTool, readOnlyRefusal } from "./scriptTools.js";
 import { createScriptAi } from "./scriptAi.js";
 import { createScriptComputer } from "./scriptComputer.js";
@@ -225,8 +226,45 @@ function quickjsOnce() {
   return async () => (quickjs ||= await newQuickJSWASMModuleFromVariant(variant));
 }
 
+/**
+ * One of a run's record calls, a walking order or a layers' nudge (`cost` calls; `spent`, the run's count and limits):
+ * each counts toward its `limits.data`, none is free (D-140); past it, refused.
+ */
+const counted = (spent, cost) => {
+  if ((spent.data += cost) > spent.limits.data) throw new Error(`at most ${spent.limits.data} record calls per run`);
+  return true;
+};
 // A script's call making or putting away many records (manyRecords.js) counts each of them, as that many calls would.
 const callCost = (name, args) => (MANY_CALLS.has(name) && Array.isArray(args[1]) ? Math.max(args[1].length, 1) : 1);
+/**
+ * A script's records.totals of `table` through the gate, in the run's `ctx`, its call already counted in `spent` (D-164,
+ * amended 2026-12-12): with `page`, that page's groups as { totals, capped, next }; with `all`, every group, read in one
+ * go up to the pages the run's record calls left allow (this call is the first), each further TOTALS_GROUPS groups one
+ * more call, and more than they allow refused as any record call past them is; a script saved before calls said all or
+ * page (scriptChecks.js TOTALS_UNSAID), the 100 largest as a list.
+ */
+async function totalsCall(gate, ctx, spent, table, options) {
+  const id = (fieldKey) => table.fields.find((field) => !field.obsolete && field.key === fieldKey)?.id;
+  if (!id(options.groupBy)) throw new Error(`${table.label} has no field "${options.groupBy}" to group by.`);
+  const measureKey = options.sum || options.avg;
+  if (measureKey && !id(measureKey)) throw new Error(`${table.label} has no field "${measureKey}".`);
+  const { all, page } = totalsPaging(options);
+  const asked = {
+    where: whereFor(table, options.where, options.params),
+    groupBy: id(options.groupBy),
+    measure: options.sum ? "sum" : options.avg ? "avg" : "count",
+    field: measureKey ? id(measureKey) : null
+  };
+  if (page) {
+    const { totals, capped } = await gate.totalsListed(ctx, table.id, { ...asked, page });
+    return { totals, capped, next: capped ? page + 1 : null };
+  }
+  if (!all) return gate.totals(ctx, table.id, asked);
+  const { totals, capped } = await gate.totalsListed(ctx, table.id, { ...asked, page: 1, pages: spent.limits.data - spent.data + 1 });
+  counted(spent, Math.max(Math.ceil(totals.length / TOTALS_GROUPS), 1) - 1 + (capped ? 1 : 0));
+  return totals;
+}
+
 /**
  * A script's records.createMany, records.updateMany or records.markObsoleteMany through the gate, in the run's `ctx`,
  * answered as its records.
@@ -474,7 +512,7 @@ export function createScripts({
    * anything that could change something there, as a test copy does (D-69), and notes it for the call.
    */
   function realHost(ctx, limits, row) {
-    let data = 0;
+    const spent = { data: 0, limits };
     const webCall = webCallsFor(web, ctx, limits);
     const connectedCall = connectedApps.forRun(ctx, limits, row);
     const aiCall = aiWork.forRun(ctx, row);
@@ -489,7 +527,7 @@ export function createScripts({
     const call = async (group, name, args) => {
       const refusal = ctx.readOnly ? readOnlyRefusal(group, name, args) : null;
       if (refusal) throw new Error(refusal);
-      if (group === "route") return orderStops(args[0]);
+      if (group === "route") return counted(spent, 1) && orderStops(args[0]);
       if (group === "connected") return connectedCall(name, args);
       if (group === "ai") return aiCall(name, args);
       if (group === "docs") return docsCall(name, args);
@@ -498,9 +536,9 @@ export function createScripts({
       if (group === "notify") return sending.fromRun(ctx, row.appId, name, args[0]);
       if (group === "people") return personOfRun(ctx, row);
       if (group === "webhooks") return webhookCall(name, args);
-      if (LAYERS.includes(group)) return layerCall(group, name, args);
+      if (LAYERS.includes(group)) return (group !== "layers" || counted(spent, 1)) && layerCall(group, name, args);
       if (group === "web") return webCall(args);
-      if ((data += callCost(name, args)) > limits.data) throw new Error(`at most ${limits.data} record calls per run`);
+      counted(spent, callCost(name, args));
       if (name === "query") return groupedQuery(args[0]);
       const [key, ...rest] = args;
       const table = await tableFor(key);
@@ -522,19 +560,7 @@ export function createScripts({
         const titles = titlesAsked(table, rest[1] || {});
         return gate.get(ctx, table.id, String(rest[0])).then((record) => scriptRecord(table, record, { titles }), () => null);
       }
-      if (name === "totals") {
-        const options = rest[0] || {};
-        const id = (fieldKey) => table.fields.find((field) => !field.obsolete && field.key === fieldKey)?.id;
-        if (!id(options.groupBy)) throw new Error(`${table.label} has no field "${options.groupBy}" to group by.`);
-        const measureKey = options.sum || options.avg;
-        if (measureKey && !id(measureKey)) throw new Error(`${table.label} has no field "${measureKey}".`);
-        return gate.totals(ctx, table.id, {
-          where: whereFor(table, options.where, options.params),
-          groupBy: id(options.groupBy),
-          measure: options.sum ? "sum" : options.avg ? "avg" : "count",
-          field: measureKey ? id(measureKey) : null
-        });
-      }
+      if (name === "totals") return totalsCall(gate, ctx, spent, table, rest[0] || {});
       if (name === "create") return gate.create(ctx, table.id, rest[0] || {}).then((record) => scriptRecord(table, record));
       if (name === "update") {
         return gate.update(ctx, table.id, String(rest[0]), rest[1] || {}).then((record) => scriptRecord(table, record));

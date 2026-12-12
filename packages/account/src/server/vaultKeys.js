@@ -131,7 +131,10 @@ export function createVaultKeys({
   const kept = new Map();
   /** The newest version of the keeper's key every home key was found locked under, so the upkeep reads them again only after a rotation. */
   let relockedUnder = null;
-  /** Where each upkeep walk stopped at its cap, so the next upkeep goes on from there. */
+  /**
+   * Where each upkeep walk stopped at its cap, so the next upkeep goes on from there: kept with the hour's claim, since
+   * the next hour's may run on another web server (D-15), and read back from the last claim as each upkeep starts.
+   */
   const resumeAfter = new Map();
 
   /** The keeper that locked a row, or the refusal when it isn't here. */
@@ -361,14 +364,17 @@ export function createVaultKeys({
   }
 
   /**
-   * Every Vault value sealed before home keys (`v: 1`, under MERCBOT_VAULT_KEY) sealed again under its home's key, one
-   * home at a time; an item changed meanwhile is left as it is now. Needs MERCBOT_VAULT_KEY. Answers how many moved.
+   * Every Vault value sealed before home keys (`v: 1`, under MERCBOT_VAULT_KEY) sealed again under its home's key, a
+   * batch at a time: each home's key is had first, then the batch's rows are locked and written in one statement. An
+   * item whose sealed value changed meanwhile is left as it is now. Needs MERCBOT_VAULT_KEY. Answers how many moved.
    */
   async function reseal() {
     if (!inUse || !envKey) return 0;
     const options = { context: systemContext("seal again under its home's key each Vault value sealed before home keys") };
     let moved = 0;
     await eachBatch("reseal", vaultItems, { filters: { sealedBefore: true }, fields: ["workspaceId", "data"] }, options, async (records) => {
+      // Each value opened, and its home's key had, before the rows are locked: a keeper is never asked while they're held.
+      const sealed = new Map();
       for (const record of records) {
         let opened;
         try {
@@ -377,40 +383,71 @@ export function createVaultKeys({
           console.warn(`A Vault value (item ${record.id}) sealed before home keys doesn't open with MERCBOT_VAULT_KEY; it's left as it is.`);
           continue;
         }
-        const home = homeOptions("seal a Vault value again under its home's key", record.workspaceId);
-        const secret = sealForHome(opened, await homeKey(home));
-        const done = await vaultItems.patchWhere(
-          { id: String(record.id), sealedBefore: true },
-          { data: { ...record.data, secret } },
-          { ...options, returning: "ids" }
-        );
-        moved += done.length;
+        const key = await homeKey(homeOptions("seal a Vault value again under its home's key", record.workspaceId));
+        sealed.set(String(record.id), { was: JSON.stringify(record.data.secret), secret: sealForHome(opened, key) });
       }
+      if (!sealed.size) return;
+      moved += await vaultItems.withTransaction(options, async (txOptions) => {
+        const locked = await vaultItems.lockMany([...sealed.keys()], { ...txOptions, missing: "skip", fields: ["data"] });
+        const changes = locked
+          .filter((row) => JSON.stringify(row.data?.secret) === sealed.get(String(row.id)).was)
+          .map((row) => ({ id: String(row.id), data: { ...row.data, secret: sealed.get(String(row.id)).secret } }));
+        if (!changes.length) return 0;
+        return (await vaultItems.patchMany(changes, { ...txOptions, missing: "skip", returning: "ids" })).length;
+      });
     });
     return moved;
   }
 
   /**
+   * Where the walks of the last upkeep before `period` stopped, kept with its claim (`details.resumeAfter`), on whichever
+   * web server it ran (D-15): this upkeep's walks go on from there. One read of one row.
+   */
+  async function resumeFromLast(period, options) {
+    const { records } = await usageJobs.query(
+      { filters: { job: UPKEEP_JOB, periodBefore: period }, sort: ["-period"], page: { size: 1 }, fields: ["details"] },
+      options
+    );
+    const left = records[0]?.details?.resumeAfter;
+    resumeAfter.clear();
+    for (const [walk, after] of Object.entries(left && typeof left === "object" ? left : {})) {
+      if (/^\d+$/u.test(String(after))) resumeAfter.set(walk, String(after));
+    }
+  }
+
+  /**
    * The hourly upkeep (D-264, D-15): claimed for its hour in usage_jobs, so of the web servers whose upkeep comes in one
    * hour, one runs it and the others skip (null). It moves keys to the keeper in use, locks them again under its newest
-   * version, and seals old values again; a keeper that fails stops it there, until the next hour. Claims older than a day
-   * go as each run starts. Answers what it did, or null when it had no keeper or another server has the hour.
+   * version, and seals old values again; a keeper that fails stops it there, until the next hour. Each walk goes on from
+   * where the last upkeep's stopped, on whichever server that ran, and where this one's stop is kept with its claim.
+   * Claims older than a day go as each run starts. Answers what it did, or null when it had no keeper or another server
+   * has the hour.
    */
   async function upkeep() {
     if (!inUse) return null;
     const at = new Date(now());
+    const period = hourOf(at);
     const options = { context: systemContext("claim this hour's upkeep of the homes' Vault keys") };
-    if (!(await claimJob({ jobs: usageJobs, job: UPKEEP_JOB, period: hourOf(at), server, at, options }))) return null;
+    if (!(await claimJob({ jobs: usageJobs, job: UPKEEP_JOB, period, server, at, options }))) return null;
     await usageJobs.deleteWhere({ job: UPKEEP_JOB, claimedBefore: new Date(at.getTime() - CLAIMS_KEPT_MS).toISOString() }, { ...options, returning: "count" });
+    await resumeFromLast(period, options);
     const done = { moved: 0, relocked: 0, resealed: 0 };
-    const moving = await moveKeys();
-    done.moved = moving.moved;
-    if (!moving.reached) return done;
-    const relocking = await relockKeys();
-    done.relocked = relocking.relocked;
-    if (!relocking.reached) return done;
-    done.resealed = await reseal();
-    return done;
+    try {
+      const moving = await moveKeys();
+      done.moved = moving.moved;
+      if (!moving.reached) return done;
+      const relocking = await relockKeys();
+      done.relocked = relocking.relocked;
+      if (!relocking.reached) return done;
+      done.resealed = await reseal();
+      return done;
+    } finally {
+      await usageJobs.patchWhere(
+        { job: UPKEEP_JOB, period },
+        { details: { resumeAfter: Object.fromEntries(resumeAfter) } },
+        { ...options, returning: "count" }
+      );
+    }
   }
 
   return Object.freeze({

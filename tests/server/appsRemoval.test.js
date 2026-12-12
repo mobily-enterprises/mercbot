@@ -99,3 +99,71 @@ test("a screen is named by its navigation label, its plain title, or its key as 
   };
   assert.deepEqual(screenNames(definition), { list: "Deals", settings_page: "Pipeline settings", deal_page: "Deal page" });
 });
+
+// Every use leaves the app (Program apps.md: "a new version without it"), wherever a part keeps it: a list's tick, its
+// row's button and its open, a board card's click, cards' open, what a form sends and a record page's fields, Edit and
+// actions. Steps lose the field as a button's do does; a part whose own formula still reads it goes, named.
+test("a field a list's tick or button, an open, a card's click, a form's send or a record page uses leaves the app too", () => {
+  const D = "f_done0000000000000";
+  const set = (value) => ({ update: { record: "=row", set: { [D]: value } } });
+  const definition = {
+    home: "list",
+    screens: {
+      list: {
+        data: { all: { from: "t_items" } },
+        content: [
+          { type: "list", rows: "=data.all", title: "=row.f_name", empty: "Nothing.", leading: { checkbox: { checked: `=row.${D}`, do: [set(true)] } } },
+          {
+            type: "list", rows: "=data.all", title: "=row.f_name", empty: "Nothing.",
+            trailing: { button: { label: "Done", do: [{ update: { record: "=row", set: { [D]: true, f_name: "=row.f_name" } } }, { notify: "Done." }] } },
+            onOpen: [set(false), { go: { screen: "item", params: { id: "=row.id" } } }]
+          },
+          { type: "board", rows: "=data.all", groupBy: "f_stage", title: "=row.f_name", onClick: [{ update: { record: "=row", set: { f_name: "=row.f_name" } } }, { notify: `="Moved " + row.${D}` }] },
+          { type: "cards", rows: "=data.all", title: "=row.f_name", empty: "Nothing.", onOpen: [{ notify: `=row.${D}` }, { go: { screen: "item", params: { id: "=row.id" } } }] },
+          {
+            type: "form", table: "t_items", fields: ["f_name", D],
+            buttons: [{ type: "button", label: "Add", do: [{ create: { table: "t_items", values: "=form.values" } }] }],
+            onSubmit: [{ email: { to: "=record.f_email", subject: "Thanks", text: `=record.${D}` } }, { notify: { to: "owners", text: "=record.f_name" } }]
+          }
+        ]
+      },
+      item: {
+        params: { id: { type: "string" } },
+        content: [{ type: "record", from: "t_items", name: "item", fields: ["f_name", D], edit: ["f_name", D], actions: [{ label: "Done", icon: "done", do: [set(true), { notify: "Done." }] }] }]
+      }
+    }
+  };
+  const { definition: out, changes } = removeFieldFromApp(definition, D);
+  assert.ok(!JSON.stringify(out).includes(D), JSON.stringify(out));
+  const [ticked, kept, board, cards, form] = out.screens.list.content;
+  assert.deepEqual(out.screens.list.content.map((node) => node.type), ["list", "list", "board", "cards", "form"], "the list ticked by it stays");
+  assert.deepEqual(ticked, { type: "list", rows: "=data.all", title: "=row.f_name", empty: "Nothing." }, "only its tick goes");
+  assert.deepEqual(kept.trailing.button.do, [{ update: { record: "=row", set: { f_name: "=row.f_name" } } }, { notify: "Done." }]);
+  assert.deepEqual(kept.onOpen, [{ update: { record: "=row", set: {} } }, { go: { screen: "item", params: { id: "=row.id" } } }]);
+  assert.deepEqual(board.onClick, [{ update: { record: "=row", set: { f_name: "=row.f_name" } } }]);
+  assert.deepEqual(cards.onOpen, [{ go: { screen: "item", params: { id: "=row.id" } } }]);
+  assert.deepEqual([form.fields, form.onSubmit], [["f_name"], [{ notify: { to: "owners", text: "=record.f_name" } }]]);
+  const [page] = out.screens.item.content;
+  assert.deepEqual([page.fields, page.edit, page.actions[0].do], [["f_name"], ["f_name"], [{ update: { record: "=row", set: {} } }, { notify: "Done." }]]);
+  assert.deepEqual(changes.map((change) => [change.screen, change.kind, change.label]), [
+    ["list", "tick", "list at content/0"], ["list", "form field", ""], ["list", "send", "email"],
+    ["item", "form field", ""], ["item", "form field", ""]
+  ]);
+});
+
+// A list's tick whose state reads the removed field goes, and only it (D-35, amended 2026-12-12): the list's rows, lines,
+// open and button stay, as a column goes and its table stays. Its steps were already cleaned like any other.
+test("a list whose tick reads the removed field keeps its rows and loses only the tick", () => {
+  const D = "f_done0000000000000";
+  const list = {
+    type: "list", rows: "=data.all", title: "=row.f_name", supporting: "=row.f_note", empty: "Nothing yet.",
+    leading: { checkbox: { checked: `=row.${D}`, do: [{ update: { record: "=row", set: { [D]: true } } }], undo: [{ update: { record: "=row", set: { [D]: false } } }] } },
+    trailing: { button: { label: "Open", do: [{ go: { screen: "item", params: { id: "=row.id" } } }] } }
+  };
+  const definition = { home: "list", screens: { list: { data: { all: { from: "t_items" } }, content: [list, { type: "text", value: "Untouched" }] } } };
+  const { definition: out, changes, widened } = removeFieldFromApp(definition, D);
+  const { leading: _tick, ...rest } = list;
+  assert.deepEqual(out.screens.list.content, [rest, { type: "text", value: "Untouched" }]);
+  assert.deepEqual(changes, [{ screen: "list", kind: "tick", label: "list at content/0" }]);
+  assert.deepEqual(widened, []);
+});

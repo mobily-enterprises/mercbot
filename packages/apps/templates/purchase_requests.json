@@ -53,6 +53,11 @@
           "type": "person"
         },
         {
+          "key": "requested_on",
+          "type": "date",
+          "label": "Asked on"
+        },
+        {
           "key": "reason",
           "type": "longtext"
         },
@@ -117,7 +122,8 @@
                     "open": "request",
                     "preset": {
                       "status": "Requested",
-                      "requested_by": "=me.id"
+                      "requested_by": "=me.id",
+                      "requested_on": "=today()"
                     },
                     "fields": [
                       "item",
@@ -183,7 +189,7 @@
                   },
                   {
                     "type": "totals",
-                    "label": "Spend by status",
+                    "label": "Spend by status: still open, and asked for in the last twelve months",
                     "rows": "=data.byStatus"
                   }
                 ]
@@ -192,7 +198,8 @@
           },
           {
             "type": "supporting",
-            "label": "To approve",
+            "label": "To approve and declined",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -210,6 +217,23 @@
                 "open": "request",
                 "add": false,
                 "empty": "Nothing waiting for approval."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "purchase_requests",
+                "where": "=status == \"Declined\"",
+                "sort": "-requested_on",
+                "label": "Declined",
+                "icon": "close",
+                "name": "request",
+                "title": "=row.item",
+                "supporting": "=money(row.total)",
+                "image": "=row.item",
+                "colour": "red",
+                "open": "request",
+                "add": false,
+                "empty": "Nothing declined: a request you decline waits here, whatever it costs."
               }
             ]
           }
@@ -222,6 +246,7 @@
           },
           "byStatus": {
             "from": "purchase_requests",
+            "where": "=status == \"\" || status == \"Requested\" || status == \"Approved\" || status == \"Ordered\" || requested_on >= startOfMonth(addMonths(today(), -11))",
             "groupBy": "status",
             "sum": "total",
             "grandTotal": true
@@ -276,6 +301,11 @@
                 "field": "requested_by",
                 "label": "Asked by",
                 "icon": "person"
+              },
+              {
+                "field": "requested_on",
+                "label": "Asked on",
+                "icon": "calendar"
               },
               {
                 "field": "approver",
@@ -396,7 +426,7 @@
         ]
       }
     },
-    "brief": "You help with Purchase requests. Answer what's been asked for, what's waiting for approval, what's on order and what it all costs from the app's own requests (item, supplier, quantity, unit_price, total, needed_by, requested_by, status, approver), never from memory. Money is in cents.",
+    "brief": "You help with Purchase requests. Answer what's been asked for, what's waiting for approval, what's on order and what it all costs from the app's own requests (item, supplier, quantity, unit_price, total, needed_by, requested_by, requested_on, status, approver), never from memory. Money is in cents.",
     "suggestions": {
       "requests": [
         "What's waiting for approval?",
@@ -496,6 +526,282 @@
                     "status": "Approved"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A declined request waits under Declined, however small",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Desk plant",
+              "quantity": 1,
+              "unit_price": 2000,
+              "status": "Declined",
+              "requested_on": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Declined",
+                "Desk plant",
+                "20.00"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A request asked for from the list is dated today and waits for approval",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add a request"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "item": "Stapler",
+              "quantity": 2,
+              "unit_price": 1500
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "purchase_requests",
+                  "action": "create",
+                  "values": {
+                    "item": "Stapler",
+                    "requested_on": "2026-06-08",
+                    "status": "Requested"
+                  }
+                }
+              ],
+              "shows": [
+                "Stapler",
+                "2 × 15.00 = 30.00"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ordering an approved request",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Label printer",
+              "quantity": 1,
+              "unit_price": 12900,
+              "status": "Approved"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "item": "Label printer"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "Mark as ordered"
+              ]
+            }
+          },
+          {
+            "press": "Mark as ordered",
+            "expect": {
+              "saved": [
+                {
+                  "table": "purchase_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Ordered"
+                  }
+                }
+              ],
+              "notify": "Ordered."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Receiving an ordered request",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Label printer",
+              "quantity": 1,
+              "unit_price": 12900,
+              "status": "Ordered"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "item": "Label printer"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "Mark as received"
+              ]
+            }
+          },
+          {
+            "press": "Mark as received",
+            "expect": {
+              "saved": [
+                {
+                  "table": "purchase_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Received"
+                  }
+                }
+              ],
+              "notify": "Received."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Declining a request moves it under Declined",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Label printer",
+              "quantity": 1,
+              "unit_price": 12900,
+              "status": "Requested",
+              "requested_on": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "item": "Label printer"
+            },
+            "expect": {
+              "screen": "request",
+              "shows": [
+                "Decline"
+              ]
+            }
+          },
+          {
+            "press": "Decline",
+            "expect": {
+              "saved": [
+                {
+                  "table": "purchase_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Declined"
+                  }
+                }
+              ],
+              "notify": "Declined."
+            }
+          },
+          {
+            "screen": "requests",
+            "expect": {
+              "shows": [
+                "Nothing waiting for approval.",
+                "Label printer"
+              ],
+              "hides": [
+                "Nothing declined: a request you decline waits here, whatever it costs."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A request over 1,000 says to look twice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Laptop",
+              "quantity": 1,
+              "unit_price": 100001,
+              "status": "Requested"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "item": "Laptop"
+            },
+            "expect": {
+              "screen": "request"
+            }
+          },
+          {
+            "expect": {
+              "shows": [
+                "1,000.01",
+                "Over 1,000: a bigger spend, so look twice."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A request of 1,000 or less has no Over 1,000 notice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "purchase_requests",
+            "values": {
+              "item": "Monitor",
+              "quantity": 1,
+              "unit_price": 100000,
+              "status": "Requested"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "item": "Monitor"
+            },
+            "expect": {
+              "screen": "request"
+            }
+          },
+          {
+            "expect": {
+              "shows": [
+                "1,000.00"
+              ],
+              "hides": [
+                "a bigger spend, so look twice."
               ]
             }
           }

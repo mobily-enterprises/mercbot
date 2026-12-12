@@ -69,18 +69,23 @@ test("a sandbox given a folder at a mount point its toolbox lacks starts: the se
   const place = await world(context);
   const { exitCode, output } = await runWithDb(place);
   assert.equal(exitCode, 0, output);
-  assert.match(output, /started/u);
+  assert.equal(output, "started\n");
   assert.ok((await stat(path.join(place.toolbox, "files", "db"))).isDirectory(), "the point is in the toolbox now");
 });
 
-const NO_UNWRITABLE = process.getuid?.() === 0
-  ? "root may write in any folder, so no toolbox here is one this process can't write"
-  : false;
-test("where the server can't make the point (a toolbox it may not write in), the sandbox is refused naming the fix, and runsc never runs", {
-  skip: NO_UNWRITABLE
-}, async (context) => {
+/**
+ * Makes the toolbox one the server can't make a mount point in: one it may not write in, as a toolbox the server doesn't
+ * own is. Root may write in any folder, so where the tests run as root its /files is a file instead, where no folder can
+ * be made either.
+ */
+async function unmakeable(toolbox) {
+  if (process.getuid?.() === 0) await writeFile(path.join(toolbox, "files"), "not a folder\n");
+  else await chmod(toolbox, 0o555);
+}
+
+test("where the server can't make the point (a toolbox it may not write in), the sandbox is refused naming the fix, and runsc never runs", async (context) => {
   const place = await world(context);
-  await chmod(place.toolbox, 0o555);
+  await unmakeable(place.toolbox);
   await assert.rejects(runWithDb(place), (error) => {
     assert.match(error.message, /lacks \/files\/db/u);
     assert.ok(error.message.includes(`node scripts/toolbox-mount-points.mjs ${place.toolbox}`), error.message);
@@ -97,9 +102,9 @@ test("a toolbox that isn't there is left as it is: no folder is made where it wo
   assert.equal(await stat(missing).then(() => true, () => false), false, "nothing was made");
 });
 
-test("a computer's session refused for a mount point leaves no gateway open", { skip: NO_UNWRITABLE }, async (context) => {
+test("a computer's session refused for a mount point leaves no gateway open", async (context) => {
   const place = await world(context);
-  await chmod(place.toolbox, 0o555);
+  await unmakeable(place.toolbox);
   const runs = path.join(path.dirname(place.toolbox), "runs-of-k1");
   await mkdir(runs);
   // The bot's working folder, which a session mounts at /work (D-184).
@@ -123,9 +128,9 @@ test("a computer's session refused for a mount point leaves no gateway open", { 
   assert.equal(closed, opened, `every gateway the session opened is closed (${opened} opened)`);
 });
 
-test("a computer's desktop refused for a mount point leaves nothing of its sandbox behind", { skip: NO_UNWRITABLE }, async (context) => {
+test("a computer's desktop refused for a mount point leaves nothing of its sandbox behind", async (context) => {
   const place = await world(context);
-  await chmod(place.toolbox, 0o555);
+  await unmakeable(place.toolbox);
   const profile = path.join(path.dirname(place.toolbox), "profile");
   await mkdir(profile);
   const ours = async () => (await readdir(os.tmpdir())).filter((name) => name.startsWith(`mbd-${process.pid}-`));

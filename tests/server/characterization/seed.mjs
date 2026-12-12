@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { MAIN_BOT } from "../../../packages/bots/src/server/mainBot.js";
 
-// Rows the characterization tests write straight to the database, as tests/server/testHome.js does, shaped the way the
+// Rows the characterization tests write straight to the database, as tests/support/homes.mjs does, shaped the way the
 // app's own code writes them. The data-access port gave child tables their own workspace_id; a seed fills it wherever
 // the column exists.
 

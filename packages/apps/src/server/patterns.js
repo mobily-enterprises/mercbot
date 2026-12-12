@@ -12,7 +12,7 @@ const KEPT = 500;
 const kept = new Map();
 
 /** A pattern compiled once, the last KEPT kept, answering `test(text)` as a RegExp does (a match anywhere in it). */
-function compile(source) {
+export function compile(source) {
   if (kept.has(source)) return kept.get(source);
   const re = RE2JS.compile(source);
   const pattern = { test: (text) => re.matcher(String(text)).find() };

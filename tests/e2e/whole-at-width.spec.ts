@@ -1,4 +1,4 @@
-import { expect, keepShot, makeChat, openShell, test, type Page } from "./harness";
+import { expect, keepShot, makeChat, openShell, shell, test, type Page } from "./harness";
 
 // What the User experience pass's AFTER walks found cut or covered at their widths, as a browser draws it (D-242): the
 // sidebar's Connect apps keeps its whole name at the default width; Settings → Vault's New item stays clear of Close on
@@ -15,16 +15,35 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 test.describe("at a computer's width", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("the sidebar's Connect apps shows its whole name inside its button", async ({ page }, testInfo) => {
+  test("the sidebar's Connect apps shows its whole name inside its button, its icons only where they fit beside it", async ({ page }, testInfo) => {
     await openShell(page);
-    const button = page.locator(".mb-sidebar__bottom").getByRole("button", { name: "Connect apps" });
-    const label = button.locator(".mb-apps__label");
-    await expect(label).toHaveText("Connect apps");
-    expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-    expect(inside((await label.boundingBox())!, (await button.boundingBox())!)).toBe(true);
+    const button = shell.sidebar(page).getByRole("button", { name: "Connect apps", exact: true });
+    const label = button.getByText("Connect apps", { exact: true });
+    // The app icons are drawn only (no name of their own): MercbotSidebar.vue's `.mb-apps__icons`.
     const icons = button.locator(".mb-apps__icons");
-    if (await icons.isVisible()) expect(apart((await icons.boundingBox())!, (await label.boundingBox())!)).toBe(true);
+    const whole = async () => {
+      await expect(label).toBeVisible();
+      expect(await label.evaluate((element) => element.scrollWidth <= element.clientWidth), "its name isn't cut").toBe(true);
+      expect(inside((await label.boundingBox())!, (await button.boundingBox())!), "its name is inside it").toBe(true);
+    };
+
+    // At the sidebar's default width (280 px, shellPreferences.js) the pill has 136 px inside it, under the 160 px its
+    // icons need beside the name (MercbotSidebar.vue's container query): the name shows whole, alone.
+    await expect(shell.sidebar(page)).toHaveJSProperty("offsetWidth", 280);
+    await whole();
+    await expect(icons).toBeHidden();
     await keepShot(button, testInfo.outputPath("connect-apps-1280.png"));
+
+    // The sidebar widened to its widest (400 px) by its edge, as a person drags it: the icons show, clear of the name.
+    const edge = (await shell.sidebar(page).getByRole("separator", { name: "Resize sidebar" }).boundingBox())!;
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(399, edge.y + edge.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await expect(shell.sidebar(page)).toHaveJSProperty("offsetWidth", 400);
+    await whole();
+    await expect(icons).toBeVisible();
+    expect(apart((await icons.boundingBox())!, (await label.boundingBox())!), "the icons clear of the name").toBe(true);
   });
 });
 
@@ -49,7 +68,7 @@ test.describe("on a phone", () => {
     await expect(invitation.getByRole("button", { name: "Install Mercbot" })).toBeVisible();
     const bar = (await invitation.boundingBox())!;
     expect([bar.y, bar.height <= 56]).toEqual([0, true]);
-    expect((await page.locator("main.mb-chat").boundingBox())!.y).toBeGreaterThanOrEqual(bar.height - 0.5);
+    expect((await shell.chat(page).boundingBox())!.y).toBeGreaterThanOrEqual(bar.height - 0.5);
     await keepShot(page, testInfo.outputPath("install-bar-chat-390.png"), { animations: "disabled" });
   });
 });

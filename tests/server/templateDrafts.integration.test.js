@@ -4,7 +4,7 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { testBot, testHome } from "./testHome.js";
+import { testBot, testHome } from "../support/homes.mjs";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -116,9 +116,17 @@ test("a new template is drafted in one call, metered to the person and home like
     "the library's tags are taken, in the first message");
   assert.deepEqual(tracked, [{ work: "chat" }], "the chat kind of work, for the request's person and home");
   assert.equal(await count("home_templates", { workspace_id: homeId }), before, "nothing is kept");
-  await assert.rejects(bots.draftTemplate({ purpose: "new", describe: "  " }, as(pat)), { statusCode: 400, code: "bots_template_draft_describe_missing" });
-  await assert.rejects(bots.draftTemplate({ purpose: "teach", describe: "x" }, as(pat)), { statusCode: 400, code: "bots_template_draft_purpose" });
-  assert.equal(writes.length, 1, "a refused request asks nothing");
+});
+
+test("a draft with no description or no purpose is refused, and asks the model nothing", async (context) => {
+  const { bots, as, pat, writes } = await setup(context);
+  await assert.rejects(bots.draftTemplate({ purpose: "new", describe: "  " }, as(pat)), {
+    statusCode: 400, code: "bots_template_draft_describe_missing", message: "Say in a sentence what bots with this template will do."
+  });
+  await assert.rejects(bots.draftTemplate({ purpose: "teach", describe: "x" }, as(pat)), {
+    statusCode: 400, code: "bots_template_draft_purpose", message: "Say whether this is a new template, one from a bot or a change."
+  });
+  assert.equal(writes.length, 0, "a refused request asks nothing");
 });
 
 test("a bot's draft reads its template, the person's own newest summary and its routines; additions only when folded", async (context) => {
@@ -191,8 +199,8 @@ test("an answer that isn't a whole template is asked for once more with its prob
   assert.match(writes[3].messages[2].content, /tag: Another template already has this tag\./u);
 });
 
-test("drafting from a bot needs mayChangeBot; another home's bot and template are none; members don't edit or delete", async (context) => {
-  const { knex, bots, as, pat, bot, someone, homeTemplate, writes } = await setup(context);
+test("drafting from a bot needs mayChangeBot: its maker or the home's owners and admins", async (context) => {
+  const { bots, as, bot, someone, writes } = await setup(context);
   const guarded = await bot({ name: "Guarded", library_template: "general" });
   const kim = await someone("Kim");
   await assert.rejects(bots.draftTemplate({ purpose: "from-bot", botId: String(guarded.id) }, as(kim.id)), (error) => {
@@ -202,27 +210,39 @@ test("drafting from a bot needs mayChangeBot; another home's bot and template ar
   });
   // An owner or admin may, as for Change template.
   await bots.draftTemplate({ purpose: "from-bot", botId: String(guarded.id) }, as(kim.id, { manages: true }));
+  assert.equal(writes.length, 1, "only the allowed draft asked the model");
+});
 
+test("another home's bot and template are none to this home: 404, and nothing changes in it", async (context) => {
+  const { knex, bots, as, pat, bot, someone, homeTemplate, writes } = await setup(context);
+  const guarded = await bot({ name: "Guarded", library_template: "general" });
   const sam = await someone("Sam", { own: true });
   const theirs = await homeTemplate(freshTag("t"), sam.homeId);
-  await assert.rejects(bots.draftTemplate({ purpose: "from-bot", botId: String(guarded.id) }, sam.options), { statusCode: 404, code: "bots_bot_not_found" });
-  await assert.rejects(bots.draftTemplate({ purpose: "from-bot", botId: "x1" }, as(pat)), { statusCode: 404, code: "bots_bot_not_found" });
+  const noBot = { statusCode: 404, code: "bots_bot_not_found", message: "Bot not found." };
+  await assert.rejects(bots.draftTemplate({ purpose: "from-bot", botId: String(guarded.id) }, sam.options), noBot);
+  await assert.rejects(bots.draftTemplate({ purpose: "from-bot", botId: "x1" }, as(pat)), noBot);
   const owner = as(pat, { manages: true });
+  const noTemplate = {
+    statusCode: 404, code: "bots_template_not_found", message: "There's no such template in this home: someone may have deleted it. Reload to see the home's templates."
+  };
   await assert.rejects(bots.draftTemplate({ purpose: "change", templateId: String(theirs.id), draft: draftOf(theirs.tag), request: "x" }, owner), { statusCode: 404 });
-  await assert.rejects(bots.homeTemplate(String(theirs.id), owner), { statusCode: 404, code: "bots_template_not_found" });
+  await assert.rejects(bots.homeTemplate(String(theirs.id), owner), noTemplate);
   await assert.rejects(bots.editHomeTemplate(String(theirs.id), { draft: draftOf(theirs.tag), updatedAt: theirs.updated_at.toISOString() }, owner), { statusCode: 404 });
   await assert.rejects(bots.deleteHomeTemplate(String(theirs.id), owner), { statusCode: 404 });
   await assert.rejects(bots.changeTemplate(guarded.id, { home: String(theirs.id) }, "Pat", owner), { statusCode: 404 });
+  assert.equal((await knex("home_templates").where({ id: theirs.id }).first()).tag, theirs.tag, "nothing changed in Sam's home");
+  assert.equal(writes.length, 0, "a refused draft asks the model nothing");
+});
 
+test("a member doesn't edit or delete the home's templates: 403, and nothing changes", async (context) => {
+  const { knex, bots, as, someone, homeTemplate } = await setup(context);
+  const kim = await someone("Kim");
   const ours = await homeTemplate();
   const opened = await bots.homeTemplate(String(ours.id), as(kim.id));
-  await assert.rejects(bots.editHomeTemplate(String(ours.id), { draft: draftOf(ours.tag, { instructions: "Mine." }), updatedAt: opened.updatedAt }, as(kim.id)), {
-    statusCode: 403, code: "bots_template_manage_forbidden"
-  });
-  await assert.rejects(bots.deleteHomeTemplate(String(ours.id), as(kim.id)), { statusCode: 403, code: "bots_template_manage_forbidden" });
+  const forbidden = { statusCode: 403, code: "bots_template_manage_forbidden", message: "Only the home's owners and admins can change or delete its templates." };
+  await assert.rejects(bots.editHomeTemplate(String(ours.id), { draft: draftOf(ours.tag, { instructions: "Mine." }), updatedAt: opened.updatedAt }, as(kim.id)), forbidden);
+  await assert.rejects(bots.deleteHomeTemplate(String(ours.id), as(kim.id)), forbidden);
   assert.equal((await knex("home_templates").where({ id: ours.id }).first()).instructions, draftOf(ours.tag).instructions, "nothing changed");
-  assert.equal((await knex("home_templates").where({ id: theirs.id }).first()).tag, theirs.tag, "nothing changed in Sam's home");
-  assert.equal(writes.length, 1, "only the allowed draft asked the model");
 });
 
 test("Save and use: New bot makes the template and the bot on it, from the draft's five parts only", async (context) => {

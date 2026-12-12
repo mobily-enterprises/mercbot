@@ -4,7 +4,7 @@ Bots do much of their work in two places. The first is the chat's computer: each
 
 ## The computer your bots use
 
-Each chat has one computer, "This chat's computer", used by the bot that leads the chat (see [The chat's leader](#the-chat-s-leader)). It's a small desktop that runs on Mercbot's servers, not on your device:
+Each chat has one computer, "This chat's computer", used by the bot that leads the chat (see [The chat's leader](#the-chat-s-leader)). It's a small desktop that runs where Mercbot runs (on your own copy, the computer Mercbot is installed on), not on the device you're using:
 
 - a top bar with "Mercbot", the open windows and a clock;
 - a dock in the middle with **Browser** and the office apps for documents, spreadsheets, slides and PDFs (right-click the desktop for the same list);
@@ -47,7 +47,7 @@ Every bot also has its own Linux command line, for work on files. Bots use it by
 - **You can see what it ran:** a line in the chat, such as "Ran 3 commands: Making the GIF", opens to show each command and its output.
 - **The Terminal:** while the chat's computer is awake, the Terminal on its dock shows the leader's commands live in its top half, each with its output and then its exit code. In the bottom half you can type your own commands, on the same folders, with the same tools, internet and limits. Select **Take over** in the live view to type. A command the bot started keeps running if the computer goes to sleep.
 - **The home's tables:** a bot's command can export, import and change many records with `mercbot-data`, with the same access and the same checks as the bot's own tools (see [Bots changing many records at once](/help/apps-data#bots-changing-many-records-at-once)). Such a command runs on its own rather than in the Terminal, works only while it runs, and nobody else's command or shell can use it; one command may write up to 20,000 rows and send up to 60 requests a minute.
-- **Asked by another bot:** when one bot works for another, its commands can read but not change the chat's files or the home's, and have no `mercbot-data`.
+- **Asked by another bot:** when one bot works for another, it can read but not change the chat's files or the home's, by a command or any other way (moving a file, saving a page or a picture), and its commands have no `mercbot-data`.
 - **GitHub:** with your permission on its card, a command can push a branch to one of your repositories and open a pull request. See [Pushing code from a bot's command line](#pushing-code-from-a-bot-s-command-line). Work another bot asked for never signs in to GitHub.
 
 ## Coding with your own coding account
@@ -178,11 +178,11 @@ The catalogue shows:
 
 - **Recommended for you** at the top, then a section for each category.
 - Category chips: **All**, **Password Managers**, **Productivity**, **Communication**, **Design** and **Code**, with **More** for Data, Sales, Marketing, Finance, Research and Support. **View all** opens a whole category.
-- A search box, **Search apps and skills**, which finds apps by name or description.
+- A search box, **Search apps and skills**, which finds apps by name or description. It lists the first eight; when more match, it says how many, so type more of the name to narrow them.
 - A summary at the top right, such as "3 connected", which opens **Your apps and skills**: the apps added to the home with their state, and your private skills.
 - **Bot templates**, which opens the template gallery in a new tab.
 
-Each app has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. The list shows **Tested** and **Works well**; **Beta**, which most apps have, shows on the app's own page. Hover over the badge to see what it means.
+Each app that's connected to Mercbot has a small badge: **Beta** means built but not yet tested by hand, **Tested** means tested, and **Works well** means it has worked well in everyday use. The list shows **Tested** and **Works well**; **Beta**, which most of them have, shows on the app's own page. An app that's coming soon has no badge yet. Hover over the badge to see what it means.
 
 Select an app to open its page. It shows a description, the home's accounts, the app's tools, **What your bots learn** from it, and an Information table (capabilities, developer, category, website and availability). **Share** copies a link to the app, and **View source** shows the app's definition.
 
@@ -339,7 +339,7 @@ To stop bots doing just one thing with an app, switch that action off under **To
 
 ## Tools: a switch for each action
 
-Once an app has a connected account, its page shows **Tools**, with a count such as "24 of 24 enabled". Open it to see every action bots can take with that app, each with its own switch. Gmail has 24 actions, Google Drive 19, OneDrive 16, Outlook 34 (mail, calendar and contacts) and GitHub 52. Calendly, Notion and Todoist list the actions the app itself offers, as it last described them, once someone has connected it.
+Once an app has a connected account, its page shows **Tools**, with a count such as "25 of 25 enabled". Open it to see every action bots can take with that app, each with its own switch. Gmail has 25 actions, Google Drive 19, OneDrive 16, Outlook 43 (mail, calendar and contacts) and GitHub 52. Calendly, Notion and Todoist list the actions the app itself offers, as it last described them, once someone has connected it.
 
 Switch off anything you never want bots to do. For example, switch off **Send email** and **Forward email** in Gmail and keep **Write emails for you to send**, so your bots can prepare emails but never send them. A switched-off action is gone from your bots completely: they won't do it through the app, and they're told not to do it on the app's website either. If you ask for it, the bot tells you it's switched off in Connect apps.
 
@@ -365,7 +365,7 @@ Bots read freely. Changes that are easy to undo, such as sorting mail or saving 
 - Check when you're busy or free across every calendar.
 - Create, update and delete events, and reply to invitations. Adding an event to your own calendar goes ahead; inviting people asks first unless you asked for it.
 
-Bots use your calendar's own time zone, so Google and Outlook show the same times.
+Bots use your calendar's own time zone, so Google and Outlook show the same times: your own Google calendar's, or, if you haven't connected one, the first Google calendar connected in the home.
 
 ### Contacts: Google Contacts and Outlook
 
@@ -439,7 +439,7 @@ Reading goes ahead. A change goes ahead only when you asked for exactly that and
 
 ## Apps on their way
 
-The catalogue lists hundreds of apps, and most of them aren't connected to Mercbot yet. An app that's coming has an **Ask for it** button that tells Mercbot's team your home wants it. It then reads **Asked for**, and the app's page says **Coming soon**. That includes apps such as Slack and Bitwarden, which have a page of their own but can't be signed in to yet.
+The catalogue lists hundreds of apps, and most of them aren't connected to Mercbot yet. An app that's coming has an **Ask for it** button that notes you want it, in your copy of Mercbot, where whoever runs it can see which apps are asked for most. It then reads **Asked for**, and the app's page says **Coming soon**. That includes apps such as Slack and Bitwarden, which have a page of their own but can't be signed in to yet.
 
 When a bot needs an app that isn't ready, it still shows you the app's card in the chat, with an **Ask for it** button, and offers to do the job on the app's website in its browser meanwhile.
 

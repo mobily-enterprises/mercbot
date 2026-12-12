@@ -8,8 +8,6 @@ import { BOTH_FINISHED, deletedWhileStopped, outcome, stoppedAtInsert } from "..
 // zone does): stopped at that first write they hold nothing of the home's yet, so a delete of the home started then goes
 // through and the change finds the home gone. Changing the row first, the change held it while it waited to name the
 // home, and the delete, holding the home and waiting for that row, deadlocked with it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const GONE = /violates foreign key constraint "audit_events_workspace_id_foreign"$/u;
 

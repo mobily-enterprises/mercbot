@@ -5,12 +5,13 @@ import { rendered, textOf } from "./ssrRendered.js";
 // the place holds the shape of its line; read, it says who they are; refused, it says the server's own sentence, and on
 // a failure on the way Mercbot's, each with Try again in place of the line that never came. The app's routes are
 // stand-ins: `answer` is what reading who the person is gives (a promise), `refusal` what it throws.
-// `people` is what reading the home's people gives, `users` what a search finds, and `searches` the searches sent.
-const read = vi.hoisted(() => ({ answer: null, refusal: null, people: [], users: [], searches: [] }));
+// `people` is what reading the home's people gives (`more` how many past them aren't checked), `users` what a search
+// finds, and `searches` the searches sent.
+const read = vi.hoisted(() => ({ answer: null, refusal: null, people: [], more: 0, users: [], searches: [] }));
 vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
   pluginsApi: {
     appPerson: () => (read.refusal ? Promise.reject(read.refusal) : read.answer),
-    appPeople: async () => ({ people: read.people }),
+    appPeople: async () => ({ people: read.people, more: read.more }),
     appUsers: async (accountId, words) => {
       read.searches.push([accountId, words]);
       return { users: read.users };
@@ -27,7 +28,7 @@ async function shown({ answer = new Promise(() => {}), refusal = null } = {}) {
   return rendered(MercbotAppPeople, PROPS, (section) => section.load().catch(() => {}));
 }
 
-beforeEach(() => Object.assign(read, { people: [], users: [], searches: [] }));
+beforeEach(() => Object.assign(read, { people: [], more: 0, users: [], searches: [] }));
 
 describe("who you are in a connected app", () => {
   it("holds the line's shape while it's read, saying nothing yet", async () => {
@@ -54,7 +55,6 @@ const PEOPLE = [
   { id: "u2", name: "Bruno", via: "picked", appUser: { name: "Bruno Bianchi" } },
   { id: "u3", name: "Carla", taken: "Carla Conti" },
   { id: "u4", name: "Dario", asked: { name: "Dario Ricci" } },
-  { id: "u5", name: "Elena", unchecked: true },
   { id: "u6", name: "Fabio" }
 ];
 /** The People list's rows, each as its line under the name and the names of its buttons. */
@@ -74,13 +74,26 @@ describe("the People list of a connected app, for an owner or admin", () => {
       "Bruno Bianchi, picked and confirmed",
       "Carla Conti by email, but confirmed for someone else",
       "Asks to be Dario Ricci",
-      "Not checked yet",
       "Not found in Basecamp"
     ]);
   });
 
   it("offers Confirm and Refuse only on a pick asked for, and Undo only on one picked", async () => {
-    expect((await peopleRows()).map((row) => row.buttons)).toEqual([[], ["Undo"], [], ["Confirm", "Refuse"], [], []]);
+    expect((await peopleRows()).map((row) => row.buttons)).toEqual([[], ["Undo"], [], ["Confirm", "Refuse"], []]);
+  });
+
+  it("counts the people past those listed that the app hasn't checked, one or many", async () => {
+    const said = [];
+    for (const more of [0, 1, 14]) {
+      Object.assign(read, { answer: Promise.resolve({ person: null }), refusal: null, people: PEOPLE, more });
+      const { html } = await rendered(MercbotAppPeople, { ...PROPS, managesHome: true }, (section) => section.load());
+      said.push(textOf(/<li class="mb-people__line">([\s\S]*?)<\/li>/u.exec(html)?.[1] ?? ""));
+    }
+    expect(said).toEqual([
+      "",
+      "1 more person isn't checked yet: each is found by email address when they open this page.",
+      "14 more people aren't checked yet: each is found by email address when they open this page."
+    ]);
   });
 });
 

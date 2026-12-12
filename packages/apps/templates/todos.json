@@ -662,15 +662,6 @@
       {
         "name": "Adding a to-do puts it under its day",
         "today": "2026-06-08",
-        "given": [
-          {
-            "table": "todo_lists",
-            "values": {
-              "name": "Garden",
-              "colour": "Green"
-            }
-          }
-        ],
         "steps": [
           {
             "press": "Add a to-do"
@@ -679,7 +670,7 @@
             "press": "Add",
             "values": {
               "title": "Mow the lawn",
-              "due": "2026-06-08T09:00:00.000Z"
+              "due": "2026-06-11T09:00:00.000Z"
             },
             "expect": {
               "saved": [
@@ -697,7 +688,8 @@
         ],
         "expect": {
           "shows": [
-            "Today",
+            "This week",
+            "In 3 days",
             "Mow the lawn"
           ]
         }

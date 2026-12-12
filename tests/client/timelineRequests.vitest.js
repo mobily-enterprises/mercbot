@@ -2,9 +2,10 @@ import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
+import { nextTurn } from "./settle.js";
 
 // What a chat's timeline asks the server for as a page of its messages shows (D-112, data pass): on the web, a message's
 // pictures, screenshots, files, charts and voice memos are addresses the browser loads itself, so a page of 120
@@ -37,7 +38,6 @@ beforeEach(() => {
     return { ok: true, status: 200, headers: new Headers({ "content-type": "application/json" }), json: async () => answer, text: async () => JSON.stringify(answer) };
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false, waitingTask: null };
 const CHAT = { id: "9", kind: "private", title: null, directBotId: "7", people: [{ userId: "1", name: "Anna Rossi" }], bots: [CHEF] };
@@ -64,7 +64,7 @@ async function asked(messages) {
   const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: CHAT, messages }) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   await renderToString(app);
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await nextTurn();
   return { requests: sent, links: signing.asked };
 }
 

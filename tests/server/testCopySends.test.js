@@ -7,7 +7,7 @@ import { sendOrSimulate } from "../../packages/bots/src/server/connectedApps.js"
 import { SEDNA_ACTIONS } from "../../packages/bots/src/server/sednaActions.js";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { accessOf } from "../support/appKey.mjs";
-import { withGmailBatches } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // Mercbot's own sends follow APP_ENV (D-69, D-87): the live copy (`production`) sends them; any other copy, a
@@ -16,16 +16,10 @@ const LIVE = { APP_ENV: "production" };
 const TEST_COPY = { APP_ENV: "test" };
 
 /** A stand-in for Google's and GitHub's APIs: each call kept as "METHOD url" and answered with `answer`. */
-function fakeApis(context, answer) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
-    calls.push(`${options.method || "GET"} ${decodeURIComponent(String(url))}`);
-    return new Response(JSON.stringify(answer(String(url))), { status: 200 });
-  });
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
-}
+const fakeApis = (context, answer) => routeFetch(context, { "": (url, request) => [200, answer(request.url)] }, {
+  record: ({ method, url }) => `${method} ${decodeURIComponent(url)}`,
+  batches: true
+});
 const writes = (calls) => calls.filter((call) => !call.startsWith("GET ")).map((call) => call.split("?")[0]);
 
 /** What `work` answers, and the side-effect lines it logs. */
@@ -301,8 +295,10 @@ test("sharing a drive file and commenting on one go out only from the live copy"
 
 // Only production acts (D-87): development, test and staging log the send with JSKIT's line for each and answer as if
 // it went out, staging saying why, and a copy that doesn't say where it runs is refused before anything is sent.
-test("only production sends; development, test and staging log it; a missing APP_ENV is refused", async (context) => {
-  const effect = { kind: "email", summary: 'the email "Lunch" to ana@example.com', details: { to: ["ana@example.com"] } };
+const LUNCH = Object.freeze({ kind: "email", summary: 'the email "Lunch" to ana@example.com', details: { to: ["ana@example.com"] } });
+
+test("only production sends; development, test and staging log it", async (context) => {
+  const effect = LUNCH;
   let sent = 0;
   const act = async () => {
     sent += 1;
@@ -321,10 +317,19 @@ test("only production sends; development, test and staging log it; a missing APP
     assert.deepEqual(copy.lines, [[{ appEnv: where, kind: "email", to: ["ana@example.com"] }, line]], where);
   }
   assert.equal(sent, 1, "only production sent it");
-  for (const env of [{}, { APP_ENV: "live" }]) {
-    await assert.rejects(sendOrSimulate({ env }, effect, act), /APP_ENV is (?:not set|"live", which is not an environment JSKIT knows)/u, JSON.stringify(env));
-  }
-  assert.equal(sent, 1, "nor did a copy that doesn't say where it runs");
+});
+
+test("a copy that doesn't say where it runs, or names an environment JSKIT doesn't know, is refused before anything is sent", async () => {
+  let sent = 0;
+  const act = async () => {
+    sent += 1;
+    return { id: "m1" };
+  };
+  await assert.rejects(sendOrSimulate({ env: {} }, LUNCH, act), { message: /^APP_ENV is not set\. Set APP_ENV to development, test, staging or production/u });
+  await assert.rejects(sendOrSimulate({ env: { APP_ENV: "live" } }, LUNCH, act), {
+    message: /^APP_ENV is "live", which is not an environment JSKIT knows\. Set APP_ENV to development, test, staging or production/u
+  });
+  assert.equal(sent, 0, "nothing was sent");
 });
 
 test("every Sedna change is made only from the live copy; a test copy checks it, logs it and changes nothing in Sedna", async (context) => {

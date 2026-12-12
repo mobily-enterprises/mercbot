@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { rendered as renderedPage, textOf } from "./ssrRendered.js";
+import { rendered as renderedPage, textOf, wordsIn } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // The Data tab's record dialog (D-130): the records linked to the one open (Related), read as it opens, with what it says
 // when that read fails; and a file chosen for a new record, which goes up once the record is saved, with what it says when
@@ -76,6 +77,8 @@ async function rendered(props, act) {
 }
 /** What the dialog's Related says, in words. */
 const relatedIn = (html) => textOf(/<section[^>]*data-testid="record-related"[^>]*>([\s\S]*?)<\/section>/u.exec(html)?.[1] ?? "");
+/** The words of each alert the dialog says something in (Vuetify marks its loading placeholders alerts too, with none). */
+const saidIn = (html) => wordsIn(html, /role="alert"/u).filter(Boolean);
 /** Until the dialog's linked records have come, or failed to: it reads them as it opens. */
 const settle = (dialog) => vi.waitFor(() => expect(dialog.relatedLoading).toBe(false));
 
@@ -107,8 +110,7 @@ describe("a record's Related", () => {
       const later = dialog.loadRelated({ id: "6", f1: "Bea" });
       await later;
       answerFirst();
-      // jskit-test: fixed-wait - the window in which the earlier record's late answer must not take the place of the records shown
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await nextTurn();
     });
     expect(relatedIn(html)).toBe("Related To-dos · 1 Call 6");
   });
@@ -132,7 +134,7 @@ describe("a file chosen for a new record", () => {
       throw Object.assign(new Error("Request failed"), { status: 413, data: { error: "That file is too big to add; the limit is 25 MB." } });
     };
     let kept = null;
-    const { emitted, text } = await rendered({ record: null }, async (dialog) => {
+    const { emitted, html } = await rendered({ record: null }, async (dialog) => {
       dialog.draft.f1 = "Ann";
       dialog.chosen.f2 = { name: "huge.png" };
       await dialog.save();
@@ -140,7 +142,7 @@ describe("a file chosen for a new record", () => {
     });
     expect(api.calls).toEqual([["createRecord", "contacts", { f1: "Ann" }], ["attachFile", "contacts", "9", "f2", "function"], ["obsoleteRecord", "contacts", "9"]]);
     expect(fileFields.photo.problem).toBe("That file is too big to add; the limit is 25 MB.");
-    expect(text).toContain("Nothing was saved: the file marked above didn't go up.");
+    expect(saidIn(html)).toEqual(["Nothing was saved: the file marked above didn't go up."]);
     expect(kept).toEqual(["Ann", "huge.png", null]);
     expect(emitted).toEqual([["changed"]]);
   });
@@ -149,13 +151,14 @@ describe("a file chosen for a new record", () => {
     api.attach = async () => {
       throw Object.assign(new Error("Cancelled."), { cancelled: true });
     };
-    await rendered({ record: null }, async (dialog) => {
+    const { html } = await rendered({ record: null }, async (dialog) => {
       dialog.draft.f1 = "Ann";
       dialog.chosen.f2 = { name: "ann.png" };
       await dialog.save();
     });
-    expect(api.calls.at(-1)).toEqual(["obsoleteRecord", "contacts", "9"]);
+    expect(api.calls).toEqual([["createRecord", "contacts", { f1: "Ann" }], ["attachFile", "contacts", "9", "f2", "function"], ["obsoleteRecord", "contacts", "9"]]);
     expect(fileFields.photo.problem).toBe("Cancelled.");
+    expect(saidIn(html)).toEqual(["Nothing was saved: the file marked above didn't go up."]);
   });
 
   it("refused, keeps a record it can't take away, which Save then saves onto", async () => {
@@ -164,13 +167,15 @@ describe("a file chosen for a new record", () => {
     };
     api.obsolete = () => Promise.reject(new Error("No."));
     let made = null;
-    const { text } = await rendered({ record: null }, async (dialog) => {
+    const { html } = await rendered({ record: null }, async (dialog) => {
       dialog.draft.f1 = "Ann";
       dialog.chosen.f2 = { name: "ann.png" };
       await dialog.save();
       made = dialog.made?.id;
     });
-    expect(text).toContain("The record is saved; the file marked above didn't go on.");
+    expect(api.calls).toEqual([["createRecord", "contacts", { f1: "Ann" }], ["attachFile", "contacts", "9", "f2", "function"], ["obsoleteRecord", "contacts", "9"]]);
+    expect(fileFields.photo.problem).toBe("That file didn't upload.");
+    expect(saidIn(html)).toEqual(["The record is saved; the file marked above didn't go on."]);
     expect(made).toBe("9");
   });
 });

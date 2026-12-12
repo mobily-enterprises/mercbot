@@ -138,9 +138,13 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     }
   })();
 
-  /** A change's context, as an approval card's gives it: the person's call, one app's accounts, no chat or files. */
-  const changeContext = (call, appId) => ({
+  /**
+   * A change's context, as an approval card's gives it: the person's call, one app's accounts, no chat or files, and the
+   * apps its action is switched off for in Connect apps (`skip`), as they are when it's made.
+   */
+  const changeContext = (call, appId, skip) => ({
     call,
+    skip,
     env,
     integrations: oneAppOf(appId),
     apps,
@@ -188,7 +192,7 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
         outcome.waiting.push({ actionId, args, question: action.question(args) });
         return { status: "waiting_for_approval", note: "Nothing has been done yet: the person is asked to confirm it." };
       }
-      const { result } = await action.run(changeContext(call, appId), args);
+      const { result } = await action.run(changeContext(call, appId, switches.skip[actionId] || []), args);
       outcome.made.push(actionId);
       return { status: "done", ...(result ? { result } : {}) };
     }
@@ -385,7 +389,10 @@ export function createAppConnected({ integrations, profiles, env, records, apps,
     if (!action || !ofApp) throw new AppConnectedError(`${entry.name} has no action "${actionId}" that apps can use.`, "apps_connected_no_action");
     let done;
     try {
-      done = await action.run(changeContext(call, entry.id), args);
+      // Connect apps' switches as they are now, not as they were when the button asked for it: an action switched off
+      // for this app meanwhile isn't made (connectedApps.js `skip`), and the person reads why.
+      const { skip } = await integrations.toolSwitches(call);
+      done = await action.run(changeContext(call, entry.id, skip[actionId] || []), args);
     } catch (error) {
       // The app's refusal, a busy app or Connect apps' own (a sign-in that ran out) is the person's to read on the
       // screen they confirmed on, in their own words (personWords), never a failure of the screen.

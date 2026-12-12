@@ -8,8 +8,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // The one-time move of people's own accounts to their homes (D-111), in a schema of its own inside a transaction that is
 // rolled back: the tables it reads and changes, as small as it needs them, with the release before's rows. Each account
 // goes to exactly one home, by its rule's branches in order; none makes it fail.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const KEY = randomBytes(32);
 

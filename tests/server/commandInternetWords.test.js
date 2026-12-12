@@ -40,7 +40,12 @@ test("nothing a bot reads says its command line has no internet or can't install
     ...skillFiles().map((file) => ({ file, text: readFileSync(path.join(APP, file), "utf8") })),
     ...templateFiles().map((file) => ({ file, text: readFileSync(path.join(TEMPLATES_DIR, file), "utf8") }))
   ];
-  assert.ok(said.length > 60, "the rules, the tool, every skill and every template are read");
+  // The rules, the tool, and each source's files: a known one of each among them.
+  const files = said.map((entry) => entry.file);
+  assert.deepEqual(files.slice(0, 2), ["botAgent.js (instructionsFor)", "commandTools.js (run_command)"]);
+  for (const known of ["packages/bots/skills/command-line.md", "plugins/notion/skill.md", "accessibility-checker.json"]) {
+    assert.equal(files.includes(known), true, `${known} is read`);
+  }
   for (const { file, text } of said) {
     for (const pattern of NO_INTERNET) assert.doesNotMatch(text, pattern, file);
   }

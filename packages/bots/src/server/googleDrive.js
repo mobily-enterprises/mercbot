@@ -147,8 +147,9 @@ async function folderOf(key, folder) {
   return byName?.id || folder;
 }
 
-export async function listFolder(key, folder = "") {
-  return listed(key, `${quoted(await folderOf(key, folder))} in parents`, 50);
+/** A folder's first `limit` files, folders first, then the newest. */
+export async function listFolder(key, folder = "", limit = 50) {
+  return listed(key, `${quoted(await folderOf(key, folder))} in parents`, limit);
 }
 
 export async function fileDetails(key, id) {
@@ -339,12 +340,13 @@ export async function copyFile(key, id, { name, folder }) {
   return toFile(copy);
 }
 
-export async function listComments(key, id) {
+/** A file's first `limit` comments (100 at most, Drive's page), with their replies. */
+export async function listComments(key, id, limit = 50) {
   const { comments = [] } = await call(
     key,
     `${fileUrl(id)}/comments?fields=` +
       "comments(id,content,quotedFileContent/value,resolved,createdTime,author/displayName," +
-      "replies(content,author/displayName,createdTime))&pageSize=50"
+      `replies(content,author/displayName,createdTime))&pageSize=${Math.min(Number(limit) || 50, 100)}`
   );
   return comments.map((comment) => ({
     id: comment.id,

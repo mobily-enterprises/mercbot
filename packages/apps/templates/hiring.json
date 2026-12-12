@@ -147,6 +147,7 @@
             "name": "candidate",
             "title": "=row.name",
             "supporting": "=row.opening",
+            "overline": "=row.opening == \"\" ? row.role : \"\"",
             "groupBy": "=stage_of(row.stage)",
             "image": "=row.name",
             "open": "candidate",
@@ -183,6 +184,7 @@
                 "name": "candidate",
                 "title": "=row.name",
                 "supporting": "=row.opening",
+                "overline": "=row.opening == \"\" ? row.role : \"\"",
                 "image": "=row.name",
                 "colour": "=stage_colour(row.stage)",
                 "chip": {
@@ -721,6 +723,188 @@
                 "Designer",
                 "Ada",
                 "Interview"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A candidate at interview is made an offer",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Ben",
+              "opening": "Designer",
+              "stage": "Interview"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ben"
+            },
+            "expect": {
+              "screen": "candidate",
+              "shows": [
+                "Make an offer"
+              ],
+              "hides": [
+                "Mark as hired"
+              ]
+            }
+          },
+          {
+            "press": "Make an offer",
+            "expect": {
+              "saved": [
+                {
+                  "table": "candidates",
+                  "action": "update",
+                  "values": {
+                    "stage": "Offer"
+                  }
+                }
+              ],
+              "notify": "Offer made.",
+              "shows": [
+                "Mark as hired"
+              ],
+              "hides": [
+                "Make an offer"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A candidate hired moves to Decided",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Ben",
+              "opening": "Designer",
+              "stage": "Offer"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ben"
+            },
+            "expect": {
+              "screen": "candidate"
+            }
+          },
+          {
+            "press": "Mark as hired",
+            "expect": {
+              "saved": [
+                {
+                  "table": "candidates",
+                  "action": "update",
+                  "values": {
+                    "stage": "Hired"
+                  }
+                }
+              ],
+              "notify": "Hired!",
+              "hides": [
+                "Mark as hired",
+                "Mark as rejected"
+              ]
+            }
+          },
+          {
+            "screen": "candidates",
+            "expect": {
+              "shows": [
+                "Decided",
+                "Ben",
+                "Hired",
+                "Nobody in the pipeline yet"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A candidate marked as rejected moves to Decided",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_openings",
+            "values": {
+              "title": "Designer",
+              "status": "Open"
+            }
+          },
+          {
+            "table": "candidates",
+            "values": {
+              "name": "Ben",
+              "opening": "Designer",
+              "stage": "Interview"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Ben"
+            },
+            "expect": {
+              "screen": "candidate"
+            }
+          },
+          {
+            "press": "Mark as rejected",
+            "expect": {
+              "saved": [
+                {
+                  "table": "candidates",
+                  "action": "update",
+                  "values": {
+                    "stage": "Rejected"
+                  }
+                }
+              ],
+              "notify": "Marked as rejected.",
+              "hides": [
+                "Mark as rejected"
+              ]
+            }
+          },
+          {
+            "screen": "candidates",
+            "expect": {
+              "shows": [
+                "Decided",
+                "Ben",
+                "Rejected",
+                "Nobody in the pipeline yet"
               ]
             }
           }

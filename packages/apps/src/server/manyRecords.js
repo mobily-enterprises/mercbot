@@ -2,6 +2,7 @@
 import { isFileField } from "../shared/index.js";
 import { OBSOLETE } from "./anyapi.js";
 import { same } from "./changeRecords.js";
+import { rollupStarts } from "./rollups.js";
 import { GateError, cleanRecord } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 
@@ -17,17 +18,17 @@ export const MANY_MAX = 100;
  * read once, one insert or update, their audit entries written together, one notice. A draft's practice copy (D-71)
  * notes its changes for the call, as single writes do. Not a visitor's, as an import isn't.
  * @param {object} dependencies the gate's own
- * @param {{ guard: object, apiFor: Function, rowsById: Function, tableAs: Function }} dependencies.reads
+ * @param {{ guard: object, apiFor: Function, rowsById: Function }} dependencies.reads
  * @param {{ checkNew: Function, checkLinks: Function, checkPeople: Function, uniqueTakenIn: Function,
  *   beforeSaveEach: Function, locks: { check: Function } }} dependencies.checks (locks: the layers' locks, layerLocks.js)
  * @param {{ within: Function, auditEvents: object, auditRow: Function, dataChanged: Function, followed: Function,
- *   toRecord: Function, createdChanges: Function, files: { removeAll: Function } }} dependencies.writes (files: a record's
- *   files, recordFiles.js)
+ *   toRecord: Function, createdChanges: Function, filesEnding: Function }} dependencies.writes (filesEnding: the files a
+ *   transaction removes as it ends, fileEndings.js)
  */
 export function createManyRecords({ reads, checks, writes }) {
   const { guard, apiFor, rowsById } = reads;
   const { checkNew, checkLinks, checkPeople, uniqueTakenIn, beforeSaveEach, locks } = checks;
-  const { within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, files } = writes;
+  const { within, auditEvents, auditRow, dataChanged, followed, toRecord, createdChanges, filesEnding } = writes;
 
   const tooMany = (count) => {
     if (count > MANY_MAX) {
@@ -79,11 +80,14 @@ export function createManyRecords({ reads, checks, writes }) {
     const made = await within(ctx, null, async (txOptions) => {
       const [taken] = await uniqueTakenIn(ctx, api, table, checked, txOptions);
       if (taken) throw taken.error;
+      // Each new record's sum and count roll-ups start at 0 (rollups.js rollupStarts).
+      const starts = rollupStarts(table);
+      const data = checked.map((values) => ({ ...values, ...starts }));
       const { data: created } = await api.resources[table.id].postMany(
-        { data: checked, returning: "minimal", transaction: txOptions.trx },
+        { data, returning: "minimal", transaction: txOptions.trx },
         { includeObsolete: true }
       );
-      const rows = checked.map((values, index) => ({ ...values, id: created[index].id }));
+      const rows = data.map((values, index) => ({ ...values, id: created[index].id }));
       await recordedAll(ctx, table, rows.map((row, index) => ({ id: row.id, action: "create", changes: createdChanges(checked[index]) })), txOptions);
       await followed(ctx, api, tables, table, rows.map((row) => [null, row]), txOptions);
       return rows;
@@ -111,8 +115,6 @@ export function createManyRecords({ reads, checks, writes }) {
       throw new GateError(400, "updateMany changes each record once a call.", { code: "apps_many_repeated" });
     }
     const inputs = changes.map((change) => cleanRecord(table, change.values));
-    // Files a change replaced or cleared, removed from Database files once it's in (only when it commits here).
-    const replaced = [];
     const rows = await within(ctx, null, async (txOptions) => {
       // Reads, rules and writes in this transaction, as a single change's are.
       const inTx = ctx.txOptions ? ctx : { ...ctx, txOptions };
@@ -147,6 +149,8 @@ export function createManyRecords({ reads, checks, writes }) {
       if (taken) throw taken.error;
       const written = [];
       const isFile = (fieldId) => table.fields.some((field) => field.id === fieldId && isFileField(field));
+      // Files the changes replaced or cleared, removed from Database files once they're in.
+      const replaced = filesEnding(ctx, txOptions)?.cleared ?? [];
       for (const { id, before, values } of checked) {
         const changed = Object.entries(values).filter(([fieldId, value]) => !same(before[fieldId], value));
         if (!changed.length) continue;
@@ -164,7 +168,6 @@ export function createManyRecords({ reads, checks, writes }) {
       }
       return checked.map(({ id, before, values }) => ({ ...before, ...values, id }));
     });
-    if (!ctx.txOptions && replaced.length) await files.removeAll(ctx, replaced);
     return rows.map((row) => toRecord(table, row));
   }
 
@@ -180,13 +183,20 @@ export function createManyRecords({ reads, checks, writes }) {
     const at = new Date().toISOString();
     return within(ctx, null, async (txOptions) => {
       const befores = await rowsById(api, table, wanted);
+      // The table's rules on putting away, read once for them all, see each live record as it is (D-301).
+      const rules = await beforeSaveEach(ctx.txOptions ? ctx : { ...ctx, txOptions }, table, "markObsolete", cleanRecord);
       const changes = [];
-      for (const id of wanted) {
-        const before = befores.get(id);
-        if (!before || !(await guard.reaches(ctx, table, before))) {
-          throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
+      try {
+        for (const id of wanted) {
+          const before = befores.get(id);
+          if (!before || !(await guard.reaches(ctx, table, before))) {
+            throw new GateError(404, "That record doesn't exist.", { code: "apps_record_not_found" });
+          }
+          if (!before[OBSOLETE]) await rules.apply({}, before);
+          changes.push({ id, before, values: guard.keepOwner(table, { [OBSOLETE]: at }, before) });
         }
-        changes.push({ id, before, values: guard.keepOwner(table, { [OBSOLETE]: at }, before) });
+      } finally {
+        await rules.flush(); // the rules' runs are recorded together
       }
       await locks.check(ctx, tables, table, changes.map(({ id, before }) => ({ id, before, values: null })));
       await api.resources[table.id].patchMany(

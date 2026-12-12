@@ -118,9 +118,11 @@ export function createViews({ resources, records, registry, apps, runtime }) {
     const stored = toIds(viewDefinition(definition), tables).definition;
     const name = String(title).trim().slice(0, 80);
     let row;
+    // Which apps show it, looked at once (every app's live and draft versions): a new view has none yet.
+    let uses = { shared: [], copies: [] };
     if (view) {
       row = await find(view, options);
-      const uses = await usesOf(row.id, options);
+      uses = await usesOf(row.id, options);
       if (uses.shared.length && !isBuilder) {
         return { errors: [{ path: "view", message: `Only the Builder can change this view, because ${names(uses.shared)} shows it. Ask the Builder, or make a new view.` }] };
       }
@@ -140,7 +142,7 @@ export function createViews({ resources, records, registry, apps, runtime }) {
       errors: [],
       view: { id: row.id, key: row.slug, title: name, summary, version: saved.number },
       problems: await queriesThatFail(ctx, row.slug, definition),
-      copies: [...new Set((await usesOf(row.id, options)).copies.map((app) => app.name))]
+      copies: [...new Set(uses.copies.map((app) => app.name))]
     };
   }
 

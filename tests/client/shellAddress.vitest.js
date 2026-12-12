@@ -53,11 +53,14 @@ describe("the shell's address", () => {
 
   it("opens a bot's direct chat with its card at its Files from the home's Files page link (?bot=<id>&files=1)", async () => {
     const link = shellAt({ bot: "7", files: "1" });
-    await nextTick();
-    expect(link.openDirect.mock.calls).toEqual([["7", true]]);
-    expect([shellPreferences.detailsTab, link.showDetails.mock.calls.length]).toEqual(["files", 1]);
-    shellPreferences.detailsTab = "details";
-    link.stop();
+    try {
+      await nextTick();
+      expect(link.openDirect.mock.calls).toEqual([["7", true]]);
+      expect([shellPreferences.detailsTab, link.showDetails.mock.calls.length]).toEqual(["files", 1]);
+    } finally {
+      shellPreferences.detailsTab = "details";
+      link.stop();
+    }
   });
 
   it("ignores the old Team page's ?team=1: nothing opens but the chat", () => {

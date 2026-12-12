@@ -3,6 +3,7 @@ import test from "node:test";
 import { z } from "zod";
 import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { appKey } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // The Sedna tools' own checks (sednaTools.js), each answered in words before anything reaches approvals or a card, and
 // the notes each read hands the bot. Sedna is a stand-in answering by path (`routes`); what the tool hands on to
@@ -20,20 +21,12 @@ const message = (id, extra = {}) => ({
 const DRAFT = { ...message("1004", { subject: "Laycan" }), relationships: { team: { data: [{ id: "11", type: "team" }] }, sender: { data: { id: "201", type: "user" } } } };
 const event = (id, msg, time = "2026-11-19T08:00:00Z") => ({ id, attributes: { eventType: "event.message.received", time }, relationships: { message: { data: { id: msg } } } });
 
-/** Sedna's API: `routes(method, path, url)` answers [status, body], or nothing for a 404. */
+/** Sedna's API: `routes(method, path, url)` answers [status, body], or nothing for a 404; each request kept as "METHOD path". */
 function fakeSedna(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    const address = new URL(String(url));
-    const method = options.method || "GET";
-    const path = address.pathname.slice(new URL(API).pathname.length);
-    calls.push(`${method} ${path}`);
-    const [status, body] = routes(method, path, address) || [404, { errors: [{ status: "404" }] }];
-    return new Response(JSON.stringify(body), { status });
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  const pathOf = (url) => new URL(url).pathname.slice(new URL(API).pathname.length);
+  return routeFetch(context, {
+    [API]: (address, { method, url }) => routes(method, pathOf(url), address) || [404, { errors: [{ status: "404" }] }]
+  }, { record: ({ method, url }) => `${method} ${pathOf(url)}` });
 }
 
 function tools({ routineRun = false, routineFeed = null, guide = "", keepPlace = null, files = null, keep = null } = {}) {

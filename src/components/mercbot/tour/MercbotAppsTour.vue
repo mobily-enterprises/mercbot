@@ -57,7 +57,12 @@ async function readCalendar() {
 const tour = useAppsTour({
   openApps: useOpenApps(props.home),
   readCalendar,
-  readEvents: async () => (await appsApi.records("events", { search: EVENT_TITLE })).records.map((record) => String(record.id)),
+  // How many there are in all, the server's count: the route answers a page of them, and a home that took the tour a few
+  // times holds more than a page, the new one past it.
+  readEvents: async () => {
+    const { records, total } = await appsApi.records("events", { search: EVENT_TITLE });
+    return Number(total ?? records.length);
+  },
   probe: { askOpen },
   chat: () => {
     const bots = props.chat?.bots || [];

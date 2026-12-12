@@ -2,22 +2,31 @@
 import { computed, onMounted, ref } from "vue";
 import MercbotConfirmDialog from "../mercbot/MercbotConfirmDialog.vue";
 import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 
 // The Apps section of a bot's Details (D-35): the bot's watches, which anyone who can open their chat can pause or
-// remove, and only whoever set one up resumes (`canResume`: it runs as them). Shown only when it has some. Which bot
-// builds the home's apps is chosen in Settings → Main bot and Builder (D-119); the card shows a Builder chip. A pause,
+// remove, and only whoever set one up resumes (`canResume`: it runs as them). Shown only when it has some, or when they
+// couldn't be read, to say so with Try again. Which bot builds the home's apps is chosen in Settings → Main bot and
+// Builder (D-119); the card shows a Builder chip. A pause,
 // resume or remove the server refuses goes to the card as a failure, which the shell reports. One Mercbot paused by
 // itself (its table removed, its bot or chat archived, its maker gone) says why under its name, until it's resumed.
 // Removing one can't be undone, so it asks first, naming the watch, as deleting a routine does; pausing is the way back.
 const props = defineProps({ bot: { type: Object, required: true } });
 const emit = defineEmits(["failure"]);
 const watches = ref([]);
+// The watches couldn't be read: said in place, with Try again, never as a bot with none.
+const problem = ref("");
 const WHEN = { create: "new records", update: "changes", any: "new records and changes" };
 
-onMounted(async () => {
-  watches.value = (await appsApi.watches(props.bot.id).catch(() => ({ watches: [] }))).watches;
-});
+async function load() {
+  problem.value = "";
+  try {
+    watches.value = (await appsApi.watches(props.bot.id)).watches;
+  } catch (error) {
+    problem.value = errorText(error, "The watches couldn't load.");
+  }
+}
+onMounted(load);
 
 async function toggle(watch) {
   try {
@@ -55,7 +64,14 @@ async function remove(watch) {
 </script>
 
 <template>
-  <template v-if="watches.length">
+  <template v-if="problem">
+    <p class="mb-details__section">Watches</p>
+    <v-alert type="error" variant="tonal" density="compact">
+      {{ problem }}
+      <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+    </v-alert>
+  </template>
+  <template v-else-if="watches.length">
     <p class="mb-details__section">Watches</p>
     <div v-for="watch in watches" :key="watch.id" class="mb-watch" :data-watch="watch.name">
       <div class="mb-watch__text">

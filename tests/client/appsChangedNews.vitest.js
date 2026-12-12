@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // The home's apps changed (mercbot:apps-changed): every change to an app that the sidebar's pinned apps and BotApp
 // Center show (pinned, removed, brought back, its picture, its update, a view retired) tells the page, which reads the
@@ -20,8 +21,8 @@ for (const part of ["AppIconPicker", "AppLogic", "AppRenameDialog", "AppsActivit
 for (const part of ["MercbotConfirmDialog", "MercbotDialogFrame"]) {
   vi.doMock(`../../src/components/mercbot/${part}.vue`, () => ({ default: { render: () => null } }));
 }
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1" }], pins: [], builder: null, canManage: true }),
     retiredViews: async () => ({ views: [], apps: [] }),
@@ -39,7 +40,7 @@ const { default: AppsHome } = await import("../../src/components/apps/AppsHome.v
 const { default: AppDetailsPanel } = await import("../../src/components/apps/AppDetailsPanel.vue");
 const { default: ViewActions } = await import("../../src/components/apps/ViewActions.vue");
 const told = [];
-vi.stubGlobal("window", { dispatchEvent: (event) => told.push(event.type) });
+stubGlobalForFile("window", { dispatchEvent: (event) => told.push(event.type) });
 /** What the page was told while `work` ran. */
 async function tellsWhile(work) {
   told.length = 0;

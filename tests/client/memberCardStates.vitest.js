@@ -49,6 +49,8 @@ vi.mock("../../src/components/mercbot/serverAddress.js", async (importOriginal) 
 });
 
 const { default: MercbotMemberCard } = await import("../../src/components/mercbot/MercbotMemberCard.vue");
+/** The skeleton's bones, in order, each named by its type (Vuetify's v-skeleton-loader__<type>). */
+const bones = (html) => [...html.matchAll(/v-skeleton-loader__bone v-skeleton-loader__([\w-]+)/gu)].map(([, type]) => type);
 
 const OFFLINE = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
 const CHEF = { id: "7", name: "Chef", canArchive: true, madeBy: "2" };
@@ -79,7 +81,7 @@ describe("a bot's Instructions on its card", () => {
   it("show their shape while they're read", async () => {
     const { html } = await card("details");
     expect(section(html)).toMatch(/^<section[^>]*aria-busy="true"/u);
-    expect(section(html)).toContain("v-skeleton-loader");
+    expect(bones(section(html))).toEqual(["sentences", "text", "text", "paragraph", "text", "text", "text"]);
   });
 
   it("say they didn't load in place, with Try again, and nothing for the shell to say", async () => {
@@ -183,6 +185,22 @@ describe("a bot's Library on its card", () => {
     expect(row("menu.png")).not.toContain("<img");
     expect(row("menu.png")).toMatch(/^<span class="mb-library__icon"[^>]*><i[^>]*mdi-image|^<span class="mb-library__icon"[^>]*><i[^>]*><svg/u);
     expect(row("cake.png")).toMatch(/^<img class="mb-library__icon mb-library__thumb" src="[^"]*cake\.png[^"]*"/u);
+  });
+
+  // The Library holds a bot's newest things and every pinned one (botLibrary.js): when older ones are left out, it says
+  // so under them, never showing the newest as all it made; with none left out it says nothing.
+  const MENU = { kind: "file", name: "menu.pdf", path: "/files/bot/menu.pdf", size: 2048, createdAt: "2026-12-01T10:00:00.000Z", pinned: false };
+  const OLDER = "Only Chef's newest things and every pinned one are listed here. Older ones are still in the files of the chats they were made in.";
+  it("says older things are left out when the server left some out", async () => {
+    api.library = async () => ({ items: [MENU], older: true });
+    const { html } = await card("library", nextTurn);
+    expect(textOf(/<p[^>]*data-library-older[^>]*>[\s\S]*?<\/p>/u.exec(html)?.[0] || "")).toBe(OLDER);
+  });
+
+  it("says nothing of older things when every one is listed", async () => {
+    api.library = async () => ({ items: [MENU], older: false });
+    const { html } = await card("library", nextTurn);
+    expect([textOf(html).includes("menu.pdf"), html.includes("data-library-older")]).toEqual([true, false]);
   });
 });
 

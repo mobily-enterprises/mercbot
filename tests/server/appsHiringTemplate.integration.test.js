@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 import { createTableCatalog } from "../../packages/apps/src/server/tableCatalog.js";
+import { celSchema, evaluateFormula, formulaRecord } from "../../packages/apps/src/shared/formulas.js";
+import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 
 // The Hiring pipeline, remade on the ready-made pieces: an app made from the old template takes the new version with
@@ -57,7 +59,15 @@ test("an app on the old Hiring pipeline links each candidate's role to the job o
     ["Cy", null, "Barista"],
     ["Dee", null, null]
   ]);
-  // The list says each one's role: its opening's title, or the role as written where there's none.
+  // The list keeps those not yet decided (Ben, hired, is under Decided), each with its opening under its name; a role no
+  // opening matched is said above its name as written, where it would otherwise say no role at all.
   const list = (await home.apps.runtime.query(ctx, { slug: app.slug, screen: "candidates", query: "candidates_shown" })).records;
-  assert.deepEqual(list.map((row) => row.name).sort(), ["Ada", "Cy", "Dee"]);
+  const { definition } = await home.apps.apps.get(app.slug, { version: "live" }, home.options);
+  const part = expandApp(definition, tables).screens.candidates.content.find((entry) => entry.type === "list" && entry.rows === "=data.candidates_shown");
+  const above = (row) => evaluateFormula({ row: celSchema(candidates) }, part.overline ?? '=""', { row: formulaRecord(candidates, row) });
+  assert.deepEqual(list.map((row) => [row.name, row.opening?.label ?? null, above(row)]).sort(), [
+    ["Ada", "Designer", ""],
+    ["Cy", null, "Barista"],
+    ["Dee", null, ""]
+  ]);
 });

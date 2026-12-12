@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // The sections of a person's chat list (PATCH, POST …/move and DELETE /chat-sections/:sectionId, through
 // chatMembers.js): each person's own in each home. Another person's section, or one in another home, is the same 404
 // as one that isn't there, and asking changes nothing of it; the person's own is renamed, collapsed, moved and deleted.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

@@ -13,8 +13,6 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 // is from who is acting, never from what's sent, and every read, total, link and change reaches only the acting person's
 // records, in the query. A button's script acts for the person pressing; a job works for everyone and names whose each
 // record is. Visitors never reach one, and no stored roll-up adds one up onto a shared table. Each test tries to break one.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home with Ann (its first user) and Ben in it, the apps' parts and each person's gate ctx. */
 async function twoPeople(context, slug, knex = null) {
@@ -26,7 +24,7 @@ async function twoPeople(context, slug, knex = null) {
     { workspace_id: home.workspaceId, user_id: ben, role_sid: "member", status: "active" }
   ]);
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const parts = appsParts(home, { context, rules: () => scripts });
   scripts = createScripts({ roleOf: parts.roleOf, resources: parts.resources, repository: parts.repository, systemContext: parts.systemContext, registry: parts.registry, gate: parts.gate, apps: parts.apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const person = (id, name) => ({ type: "person", id, name });

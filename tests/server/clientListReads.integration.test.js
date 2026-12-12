@@ -3,13 +3,11 @@ import test, { after } from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // The lists the chat's screens read as they open (src/components/mercbot): a bot card's Library (useBotLibrary.js), read
 // again as the open chat moves on, and a chat's routines in its details (MercbotChatDetails.vue). Each reads the same
 // statements for a long history as for a short one.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

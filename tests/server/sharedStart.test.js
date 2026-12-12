@@ -110,7 +110,11 @@ test("two homes' bots of the same template start their requests with the same in
   const difference = firstDifference(first, second);
   // The second home's own tools (Sedna's) and its bot's (searching its knowledge), which the first doesn't offer.
   const own = toolJson(second).filter((tool) => !toolJson(first).includes(tool)).map((tool) => JSON.parse(tool).name);
-  assert.ok(own.includes("sednaMessages") && own.includes("searchKnowledge"), `the second home and its bot have tools of their own: ${own}`);
+  assert.deepEqual(
+    own,
+    ["sednaMessages", "sednaLists", "sednaAttachments", "sednaDraft", "sednaMail", "sednaSort", "sednaAssign", "sednaContacts", "searchKnowledge"],
+    "the second home (Sedna's tools) and its bot (searching its knowledge) have tools of their own"
+  );
   const before = toolJson(second).findIndex((tool) => own.includes(JSON.parse(tool).name));
   const firstOwn = JSON.parse(toolJson(second)[before]).name;
   const parts = renderedParts(second);
@@ -121,7 +125,7 @@ test("two homes' bots of the same template start their requests with the same in
     `the requests share Mercbot's instructions and the ${before} tools every home has, up to the second home's own, but the ` +
       `first home's ${difference.left} and the second's ${difference.right} differ at character ${difference.shared}`
   );
-  assert.ok(before > 70, `most tools come before the home's own: ${before}`);
+  assert.equal(before, 107, "most tools come before the home's own");
   assert.deepEqual(toolJson(second).slice(0, before), toolJson(first).slice(0, before), "the same tools first, in one order");
   for (const name of own) assert.ok(toolJson(second).findIndex((tool) => JSON.parse(tool).name === name) >= before, `${name} comes after them`);
   for (const mine of THEIRS) assert.ok(!difference.sharedText.includes(mine), `nothing of either home, person or bot in the shared start: ${mine}`);

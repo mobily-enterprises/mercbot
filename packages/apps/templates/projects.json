@@ -534,6 +534,330 @@
             }
           }
         ]
+      },
+      {
+        "name": "Starting a project with no status makes it active",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "shows": [
+                "Planned"
+              ]
+            }
+          },
+          {
+            "press": "Start",
+            "expect": {
+              "saved": [
+                {
+                  "table": "projects",
+                  "action": "update",
+                  "values": {
+                    "status": "Active"
+                  }
+                }
+              ],
+              "notify": "Started."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Putting an active project on hold",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "Active"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "shows": [
+                "Put on hold"
+              ]
+            }
+          },
+          {
+            "press": "Put on hold",
+            "expect": {
+              "saved": [
+                {
+                  "table": "projects",
+                  "action": "update",
+                  "values": {
+                    "status": "On hold"
+                  }
+                }
+              ],
+              "notify": "On hold."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A project marked done moves to Finished",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "On hold"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "shows": [
+                "Mark as done"
+              ]
+            }
+          },
+          {
+            "press": "Mark as done",
+            "expect": {
+              "saved": [
+                {
+                  "table": "projects",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "notify": "Done!"
+            }
+          },
+          {
+            "screen": "projects",
+            "expect": {
+              "shows": [
+                "No projects on: add the next one.",
+                "New website"
+              ],
+              "hides": [
+                "Nothing finished yet."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a milestone done takes it off Milestones",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "Active"
+            }
+          },
+          {
+            "table": "project_milestones",
+            "values": {
+              "project": "New website",
+              "milestone": "Design signed off",
+              "due": "2026-06-10",
+              "done": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "milestones",
+            "press": "content/0/leading/checkbox/do",
+            "row": {
+              "milestone": "Design signed off"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "project_milestones",
+                  "action": "update",
+                  "values": {
+                    "done": true
+                  }
+                }
+              ],
+              "shows": [
+                "No milestones due."
+              ],
+              "hides": [
+                "Design signed off",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Ticking a milestone done on its project's page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "Active"
+            }
+          },
+          {
+            "table": "project_milestones",
+            "values": {
+              "project": "New website",
+              "milestone": "Design signed off",
+              "due": "2026-06-10",
+              "done": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "shows": [
+                "Design signed off",
+                "In 2 days"
+              ]
+            }
+          },
+          {
+            "press": "content/7/leading/checkbox/do",
+            "row": {
+              "milestone": "Design signed off"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "project_milestones",
+                  "action": "update",
+                  "values": {
+                    "done": true
+                  }
+                }
+              ],
+              "shows": [
+                "Design signed off"
+              ],
+              "hides": [
+                "In 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a done milestone puts it back on Milestones",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "projects",
+            "values": {
+              "name": "New website",
+              "starts": "2026-05-01",
+              "ends": "2026-07-31",
+              "status": "Active"
+            }
+          },
+          {
+            "table": "project_milestones",
+            "values": {
+              "project": "New website",
+              "milestone": "Design signed off",
+              "due": "2026-06-10",
+              "done": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "New website"
+            },
+            "expect": {
+              "screen": "project",
+              "hides": [
+                "In 2 days"
+              ]
+            }
+          },
+          {
+            "press": "content/7/leading/checkbox/undo",
+            "row": {
+              "milestone": "Design signed off"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "project_milestones",
+                  "action": "update",
+                  "values": {
+                    "done": false
+                  }
+                }
+              ],
+              "shows": [
+                "In 2 days"
+              ]
+            }
+          },
+          {
+            "screen": "milestones",
+            "expect": {
+              "shows": [
+                "This week",
+                "Design signed off",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -587,5 +911,67 @@
         "done": false
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "project_dates",
+      "kind": "rule",
+      "summary": "Keeps each project ending on or after the day it starts.",
+      "settings": {
+        "table": "projects",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A project ends on or after the day it starts, however it's saved (a form, the Timeline, the Data tab, a bot): one\n// ending before it started would draw backwards on the Timeline.\nfunction main(input) {\n  const record = input.record || {};\n  if (record.starts && record.ends && String(record.ends) < String(record.starts)) {\n    return { refuse: \"A project ends on or after the day it starts: check its start and end dates.\" };\n  }\n  return {};\n}\n",
+      "tests": [
+        {
+          "name": "a project ending before it starts is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "name": "Website",
+              "starts": "2026-06-10",
+              "ends": "2026-06-09"
+            }
+          },
+          "expect": {
+            "refuse": "A project ends on or after the day it starts: check its start and end dates."
+          }
+        },
+        {
+          "name": "a project of one day is kept",
+          "input": {
+            "action": "create",
+            "record": {
+              "name": "Website",
+              "starts": "2026-06-10",
+              "ends": "2026-06-10"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a project moved to end before it starts is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Website",
+              "starts": "2026-06-10",
+              "ends": "2026-06-09"
+            },
+            "previous": {
+              "name": "Website",
+              "starts": "2026-06-10",
+              "ends": "2026-06-30"
+            }
+          },
+          "expect": {
+            "refuse": "A project ends on or after the day it starts: check its start and end dates."
+          }
+        }
+      ]
+    }
+  ]
 }

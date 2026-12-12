@@ -79,7 +79,6 @@ beforeEach(() => {
 afterEach(() => {
   shell?.unmount();
   shell = null;
-  vi.unstubAllGlobals();
 });
 
 /** What the bar shows after the sidebar picks `id` with Contacts on show over the chats. */

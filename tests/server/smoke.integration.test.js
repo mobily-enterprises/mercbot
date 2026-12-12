@@ -92,15 +92,21 @@ test("a copy invites nobody: JSKIT serves none of the invitation routes, and a h
 // Another service calls an app's webhook (D-213) with no session and no CSRF token: the route answers it itself, only to
 // POST, and a body past the limit is refused before anything reads it. The calls an open address takes are proved in
 // appsWebhooks.integration.test.js.
-test("an app's webhook answers a call from outside itself: an unknown address 404, another method refused, a body too large 413", async () => {
+test("an app's webhook answers a call to an unknown address from outside itself 404, with a body or none", async () => {
   const unknown = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { changed: 1 } });
   assert.deepEqual([unknown.statusCode, unknown.json()], [404, { error: "There is no webhook at this address.", code: "apps_webhook_missing" }]);
   const empty = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal" });
-  assert.deepEqual([empty.statusCode, empty.json().code], [404, "apps_webhook_missing"], "a call with no body, as Google's are");
+  assert.deepEqual([empty.statusCode, empty.json()], [404, { error: "There is no webhook at this address.", code: "apps_webhook_missing" }], "a call with no body, as Google's are");
+});
+
+test("an app's webhook takes only POST: GET is no route, and another method's change is refused", async () => {
   // GET is no route; a change by another method, with no session's CSRF token, JSKIT refuses before any route.
   const others = [];
   for (const method of ["GET", "PUT", "PATCH", "DELETE"]) others.push((await app.inject({ method, url: "/api/hooks/4.not-a-seal" })).statusCode);
   assert.deepEqual(others, [404, 403, 403, 403]);
+});
+
+test("an app's webhook refuses a body too large 413, before anything reads it", async () => {
   const large = await app.inject({ method: "POST", url: "/api/hooks/4.not-a-seal", payload: { text: "x".repeat(258 * 1024) } });
   assert.deepEqual([large.statusCode, large.json().code], [413, "FST_ERR_CTP_BODY_TOO_LARGE"]);
 });

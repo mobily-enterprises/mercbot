@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
-import { asOwner, day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Invoices becomes Quotes and invoices, with Quotes merged in: an app made from the old template (tables of invoices and
 // what's unpaid, a board) takes the new version with Has updates and keeps every invoice and line exactly as they were,
@@ -64,7 +64,8 @@ test("an accepted quote's invoice has every one of its 45 lines, and a longer qu
   const { gate, runtime } = home.apps;
   const quoteOf = async (number, lines) => {
     const quote = await gate.create(ctx, "quotes", { number, title: "Shelving", issued: "2026-06-01", status: "Accepted" });
-    for (let index = 1; index <= lines; index += 1) await gate.create(ctx, "quote_lines", { quote: quote.id, item: `Shelf ${index}`, quantity: 1, unit_price: 100 });
+    // Made together, each with a single create's checks (the gate's createMany): what's proved is the button's run.
+    await gate.createMany(ctx, "quote_lines", Array.from({ length: lines }, (_, index) => ({ quote: quote.id, item: `Shelf ${index + 1}`, quantity: 1, unit_price: 100 })));
     return quote;
   };
   const invoiceIt = (quote) => invoiceFromQuote(home, app, quote);
@@ -105,4 +106,56 @@ test("an app on Quotes and invoices before quotes kept their invoice takes the l
   const made = await invoiceIt();
   assert.equal((await quotePage()).invoice.id, made.go.params.id);
   assert.deepEqual(await invoiceIt(), { notify: "This quote is already invoiced, as INV-1001." });
+});
+
+// The next number follows the highest among the newest hundred invoices by issue date (the store can't take the highest
+// of a number inside a text): an invoice numbered higher but issued before those hundred is past that page, so the number
+// made can be one already used. The unique number refuses it before anything is made, and the script says which number
+// is taken and to make the invoice by hand: no second invoice of that number, no lines, and the quote still not invoiced.
+test("an invoice number already used before the newest hundred makes no invoice, and says to make it by hand", async (context) => {
+  const { home, ctx, app } = await invoicesApp(context, "invoices-clash");
+  const { gate, runtime, registry } = home.apps;
+  const tables = await registry.loadTables(home.options);
+  const id = (table, field) => tables.find((entry) => entry.key === table).fields.find((entry) => entry.key === field).id;
+  const invoice = (number, issued) => ({ [id("invoices", "number")]: number, [id("invoices", "issued")]: issued, [id("invoices", "due")]: issued, [id("invoices", "status")]: "Paid" });
+  // INV-2100 issued first, then INV-2000 to INV-2099 a day apart: the newest hundred's highest is INV-2099.
+  const later = Array.from({ length: 100 }, (_, index) => invoice(`INV-${2000 + index}`, new Date(Date.UTC(2026, 0, 1) + index * 86400000).toISOString().slice(0, 10)));
+  await gate.importRecords(ctx, "invoices", [invoice("INV-2100", "2025-01-01"), ...later]);
+  const quote = await gate.create(ctx, "quotes", { number: "Q-0800", title: "Signs", issued: "2026-06-01", status: "Accepted" });
+  await gate.create(ctx, "quote_lines", { quote: quote.id, item: "Sign", quantity: 1, unit_price: 5000 });
+
+  const pressed = await runtime.action(ctx, { slug: app.slug, version: "live", screen: "quote", path: "content/6/content/2/do", params: { id: String(quote.id) } });
+  assert.deepEqual(pressed.effects, [{ notify: "INV-2100 is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no invoice has." }]);
+  assert.equal((await gate.read(ctx, "invoices", { where: null })).total, 101, "no invoice made");
+  assert.equal((await gate.read(ctx, "invoice_lines", { where: null })).total, 0, "no line made");
+  assert.equal((await gate.get(ctx, "quotes", quote.id))[id("quotes", "invoice")], null, "the quote isn't invoiced");
+});
+
+test("Summary shows what each customer owes, what was invoiced each month and the quotes by status", async (context) => {
+  holdToday(context);
+  const { home, ctx, app } = await invoicesApp(context, "invoices-summary");
+  const { gate, runtime } = home.apps;
+  const cafe = await gate.create(ctx, "organisations", { name: "Greenleaf Café" });
+  const dental = await gate.create(ctx, "organisations", { name: "Harbour Dental" });
+  const invoice = async (number, customer, issued, status, amount) => {
+    const made = await gate.create(ctx, "invoices", { number, customer: customer.id, issued, due: issued, status });
+    await gate.create(ctx, "invoice_lines", { invoice: made.id, item: "Work", quantity: 1, unit_price: amount });
+  };
+  await invoice("INV-3001", cafe, day(-40), "Sent", 1000);
+  await invoice("INV-3002", cafe, day(-5), "Sent", 2500);
+  await invoice("INV-3003", dental, day(-5), "Sent", 4000);
+  await invoice("INV-3004", cafe, day(-40), "Paid", 700);
+  await invoice("INV-3005", dental, day(-5), "Cancelled", 900);
+  await invoice("INV-3006", dental, day(-400), "Paid", 800);
+  for (const [number, status] of [["Q-0901", "Sent"], ["Q-0902", "Sent"], ["Q-0903", "Accepted"]]) await gate.create(ctx, "quotes", { number, title: "Signs", status });
+  const query = (name) => runtime.query(ctx, { slug: app.slug, screen: "summary", query: name });
+  const byKey = (rows) => rows.sort(([a], [b]) => String(a).localeCompare(String(b)));
+
+  const owed = await query("owed");
+  assert.deepEqual([byKey(owed.totals.map((group) => [group.label, group.total])), owed.grandTotal.total], [[["Greenleaf Café", 3500], ["Harbour Dental", 4000]], 7500], JSON.stringify(owed));
+  const month = (days) => `${day(days).slice(0, 7)}-01`;
+  const months = new Map();
+  for (const [days, amount] of [[-40, 1000], [-5, 2500], [-5, 4000], [-40, 700]]) months.set(month(days), (months.get(month(days)) ?? 0) + amount);
+  assert.deepEqual(byKey((await query("byMonth")).totals.map((group) => [group.key, group.total])), byKey([...months]));
+  assert.deepEqual(byKey((await query("quotesByStatus")).totals.map((group) => [group.key, group.count])), [["Accepted", 1], ["Sent", 2]]);
 });

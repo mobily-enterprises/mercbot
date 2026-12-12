@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
@@ -41,25 +41,67 @@ test("once its server is stopping, no computer starts there again", async () => 
   assert.deepEqual(started, []);
 });
 
+/** A tab as Puppeteer gives one, doing nothing (tests/server/computerHold.test.js has the same). */
+function standInTab() {
+  const target = { opener: () => null };
+  const session = {
+    on: () => {},
+    send: async (method) => (method === "Page.getFrameTree" ? { frameTree: { frame: { id: "main", url: "" } } } : {})
+  };
+  return {
+    url: () => "about:blank",
+    on: () => {},
+    once: () => {},
+    mainFrame: () => ({}),
+    title: async () => "",
+    exposeFunction: async () => {},
+    evaluateOnNewDocument: async () => {},
+    evaluate: async () => {},
+    target: () => target,
+    createCDPSession: async () => session,
+    bringToFront: async () => {},
+    close: async () => {},
+    isClosed: () => false
+  };
+}
+
+/** Stagehand and Puppeteer stand-ins, on which a computer whose desktop started is awake. */
+const standInLibraries = async () => ({
+  localBrowser: { connect: async () => ({ close: async () => {} }) },
+  Stagehand: { create: async () => ({ close: async () => {} }) },
+  puppeteer: {
+    connect: async () => {
+      const tab = standInTab();
+      const cdp = { send: async () => ({ cookies: [] }) };
+      return { pages: async () => [tab], newPage: async () => tab, on: () => {}, target: () => ({ createCDPSession: async () => cdp }), close: async () => {}, disconnect: () => {} };
+    }
+  }
+});
+
 // D-88: with every place taken, a wake puts the least recently used computer that isn't busy to sleep and says so;
-// when every computer here stays busy for 90 seconds, the wake is refused and says that too. The clock is a test's own,
-// and a startBrowser that never finishes holds each computer in "waking", which takes a place as an awake one does.
+// when every computer here stays busy for 90 seconds, the wake is refused and says that too. The clock is a test's own.
+// Computer 1 starts on stand-ins and is awake; every other computer's startBrowser never finishes, which holds it in
+// "waking": that takes a place as an awake one does, and a computer still starting is busy (D-280).
 test("a computer put to sleep to make room, and one refused because every computer stayed busy, are told", async (context) => {
   context.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 1_000_000 });
   const events = [];
   const starts = [];
   const manager = managerWith({
-    maxAwake: 1,
+    env: { MERCBOT_MAX_COMPUTERS: "1" },
     // Computer 2 is in the middle of a coding run, so it's busy for as long as it's awake.
     coding: { stop: async () => {}, running: (computer) => computer.computerId === "2" },
     noted: (event) => events.push(event),
-    startBrowser: () => new Promise((_resolve, reject) => starts.push(reject))
+    startBrowser: (computer) => (computer.computerId === "1"
+      ? Promise.resolve({ cdpUrl: "ws://browser", extensionCdpUrl: "ws://inside", saved: { cookies: [], url: "" } })
+      : new Promise((_resolve, reject) => starts.push(reject))),
+    libraries: standInLibraries
   });
   const woken = (computerId) => manager.wake(computerId).catch((error) => error);
 
   // Computer 1 takes the only place; a minute on it isn't busy, so computer 2's wake puts it to sleep.
   const first = woken("1");
   await settled();
+  assert.equal(manager.status("1").state, "awake");
   context.mock.timers.tick(61_000);
   const second = woken("2");
   await settled();
@@ -155,7 +197,7 @@ test("a wake refused because every computer here stayed busy is a 503 refusal wi
   context.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 1_000_000 });
   const starts = [];
   const manager = managerWith({
-    maxAwake: 1,
+    env: { MERCBOT_MAX_COMPUTERS: "1" },
     // Computer 1 is in the middle of a coding run, so it stays busy.
     coding: { stop: async () => {}, running: (computer) => computer.computerId === "1" },
     startBrowser: () => new Promise((_resolve, reject) => starts.push(reject))
@@ -199,5 +241,21 @@ test("a wake starts the computer's display while its saved browser is put back, 
   assert.equal(failure.message, "The computer's desktop didn't start.");
   assert.deepEqual(restored, ["9"], "the saved browser was being put back while the display started");
   assert.match(warned.mock.calls.map((call) => call.arguments[0]).join("\n"), /Xvfb exited with code 1/u, "the display saw the restore begin");
+  await manager.shutdown();
+});
+
+// D-19: a deleted chat's computer leaves nothing on any server's disk. Every server is asked (computers.js chatsRemoved,
+// a notice to every server), and each removes its own copy of the chat's browser profile, sign-ins and all, and its
+// desktop: the server running it now, and one that ran it before and kept its copy.
+test("a deleted chat's computer leaves no browser profile or desktop on this server's disk, its sign-ins with them", async (context) => {
+  const dir = await tempFolder(context, "mb-removed-");
+  const manager = managerWith({ dataDir: dir });
+  for (const folder of ["chat-7", "desktop-7", "chat-8"]) {
+    await mkdir(path.join(dir, "computers", folder, "Default"), { recursive: true });
+    await writeFile(path.join(dir, "computers", folder, "Default", "Cookies"), "a site's sign-in");
+  }
+  await manager.removed("7");
+  assert.deepEqual(await readdir(path.join(dir, "computers")), ["chat-8"], "another chat's profile stays");
+  assert.equal(manager.status("7").state, "asleep");
   await manager.shutdown();
 });

@@ -25,7 +25,11 @@ test("a record's file lands at its fixed place, a taken name gets a number, and 
   assert.deepEqual(first, { path: `${DB}/tables/graphics/42/picture/poster.png`, name: "poster.png", size: 13 });
   const second = await files.writeRecordFile("7", at, source, "../../poster.png");
   assert.equal(second.path, `${DB}/tables/graphics/42/picture/poster (2).png`, "a name taken gets a number, and a path in the name is dropped");
-  await assert.rejects(files.writeRecordFile("7", { ...at, table: "../shared" }, source, "x.png"), /plain names/u);
+  // A programming error, not a person's: the records' own code names the table, record and field.
+  await assert.rejects(files.writeRecordFile("7", { ...at, table: "../shared" }, source, "x.png"), {
+    name: "Error",
+    message: "A record file's table, record and field are plain names."
+  });
 
   const home = files.homePlace("7");
   const read = await files.existingFile(home, first.path);
@@ -73,7 +77,7 @@ test("nobody moves, renames, deletes, writes or makes folders in Database files,
   }
   const copied = await files.transfer({ from: { place: chat, path: picture }, to: { place: chat, folder: "/files/chat" } });
   assert.equal(copied.path, "/files/chat/ana.png");
-  assert.ok((await files.existingFile(home, picture)).real, "the record's own file is still there");
+  assert.equal(await readFile((await files.existingFile(home, picture)).real, "utf8"), "picture bytes", "the record's own file is still there");
   assert.equal(Object.keys(await files.folderTree(home)).includes("db"), false, "never offered as a place to move things to");
   assert.ok((await files.list(chat)).db.some((entry) => entry.path === picture), "bots see it in their listing");
 });
@@ -97,7 +101,7 @@ test("a link a bot's command made never leads a change into Database files, or i
   await assert.rejects(files.move(chat, "/files/shared/x.txt", "/files/shared/photos/x.txt"), protectedRefusal, "move in through a link");
   await assert.rejects(files.transfer({ from: { place: chat, path: "/files/shared/x.txt" }, to: { place: chat, folder: "/files/shared/photos" } }), protectedRefusal, "copy in through a link");
   assert.equal(await readFile((await files.existingFile(files.homePlace("7"), picture)).real, "utf8"), "picture bytes");
-  assert.ok((await files.existingFile(chat, "/files/shared/photos/ana.png")).real, "reading through it still works");
+  assert.equal(await readFile((await files.existingFile(chat, "/files/shared/photos/ana.png")).real, "utf8"), "picture bytes", "reading through it still works");
 
   // A private chat's bot only reads /files/shared (D13): a link in its own folder doesn't lead a write there either.
   const narrow = files.placeFor({ homeId: "7", chatId: "12", chatKind: "private", botId: "5" });
@@ -105,7 +109,7 @@ test("a link a bot's command made never leads a change into Database files, or i
   await symlink("../../shared", path.join(own.chat, "home"));
   await assert.rejects(files.resolve(narrow, "/files/chat/home/leak.txt"), { code: "files_wider_needs_card" });
   await assert.rejects(files.remove(narrow, "/files/chat/home/x.txt"), { code: "files_wider_needs_card" });
-  assert.ok(await files.resolve(narrow, "/files/chat/notes/new.txt"), "its own folder still takes new files");
+  assert.equal(await files.resolve(narrow, "/files/chat/notes/new.txt"), path.join(own.chat, "notes", "new.txt"), "its own folder still takes new files");
 });
 
 test("a record file's name is one a disk takes and a person can see: short enough in bytes, its extension kept, no hidden or reversed name", async (context) => {

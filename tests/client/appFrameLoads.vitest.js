@@ -2,11 +2,12 @@ import { reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // An app's frame read as the address moves from one app to another (D-161: a newer move wins). The address is the
 // test's; the app's read answers only when the test says, so a slower answer for the app left can come in last.
 const calls = vi.hoisted(() => ({ gets: [], queries: [], route: null }));
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   history: { state: null },
   location: { search: "", origin: "http://mercbot.test" },
   navigator: { maxTouchPoints: 0, userAgent: "" },
@@ -15,7 +16,7 @@ vi.stubGlobal("window", {
   addEventListener: () => {},
   removeEventListener: () => {}
 });
-vi.stubGlobal("CSS", { supports: () => false, escape: (text) => text });
+stubGlobalForFile("CSS", { supports: () => false, escape: (text) => text });
 vi.mock("vue-router", () => ({
   useRoute: () => calls.route,
   useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),

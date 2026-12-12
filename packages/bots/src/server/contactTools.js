@@ -1,6 +1,6 @@
 import { createTool } from "@jskit-ai/agent/server";
 import { z } from "zod";
-import { CONTACT_WORDS, connectedKey, markedForBot } from "./connectedApps.js";
+import { CONTACT_WORDS, connectedAccounts, connectedKey, markedForBot } from "./connectedApps.js";
 import { eventMessage } from "./eventMessage.js";
 import { inputOnce } from "./toolInputs.js";
 import * as carddav from "./carddavApps.js";
@@ -53,15 +53,21 @@ export const CONTACT_ACTIONS = Object.fromEntries(Object.entries(CHANGES).map(([
 
 /**
  * The contact_change tool, its actions those still switched on.
- * @param {{ attempt: Function, removed: string[], failed: Function, account: Function, statusLine: object, personAsked: object }} parts
+ * @param {{ appFor: import("./types.js").AppFor, attempt: Function, removed: string[], failed: Function, account: Function, statusLine: object, personAsked: object }} parts
  */
-export function buildContactTools({ attempt, removed, failed, account, statusLine, personAsked }) {
+export function buildContactTools({ appFor, attempt, removed, failed, account, statusLine, personAsked }) {
   const actions = Object.keys(CHANGES).filter((name) => !removed.includes(`contact_change.${name}`));
   if (!actions.length) return {};
   async function contactChange({ action, acknowledgement, ...input }) {
     try {
       if (action !== "add" && !input.contactId) return { error: "Give the contactId." };
-      return await attempt(`contact_change.${action}`, { ...input, personAsked: Boolean(input.personAsked) }, acknowledgement);
+      // Only an account of an app this action is switched on for in Connect apps (each action its own switch, per app):
+      // one switched off is refused in words before any card, and the one left is named by its app, so the card's yes
+      // runs there.
+      const chosen = await connectedAccounts(appFor(`contact_change.${action}`), Object.keys(CONTACT_APPS), NAME, input.account);
+      const [only] = chosen.length === 1 ? chosen : [];
+      const named = only ? { account: only.account.startsWith(`${only.app}: `) ? only.account : `${only.app}: ${only.account}` } : {};
+      return await attempt(`contact_change.${action}`, { ...input, ...named, personAsked: Boolean(input.personAsked) }, acknowledgement);
     } catch (error) {
       return failed(error);
     }

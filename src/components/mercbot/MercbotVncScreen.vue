@@ -108,8 +108,11 @@ let attempts = 0;
 // noVNC when it changes stops there, and never opens the screen it was started for.
 let generation = 0;
 
+// The wait ends with the answer: no timer outlives a ticket that came.
 function withTimeout(promise, ms) {
-  return Promise.race([promise, new Promise((_resolve, reject) => setTimeout(() => reject(new Error("timed out")), ms))]);
+  let timer = null;
+  const late = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error("timed out")), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 function tryAgainLater(delay) {

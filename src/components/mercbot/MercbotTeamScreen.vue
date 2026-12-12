@@ -7,6 +7,7 @@ import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateTag from "./MercbotTemplateTag.vue";
 import { botsApi } from "./botsApi.js";
+import { saidByServer } from "./accountApi.js";
 import { TEAM_INTRO, addLabel, appOf, appsFor, botsToAdd, teamGroups } from "./teamChoice.js";
 import { toggled } from "./useBotPlan.js";
 
@@ -26,9 +27,10 @@ const teamId = defineModel("team", { type: String, default: "" });
 const emit = defineEmits(["add", "back", "describe"]);
 
 const gallery = ref(null);
-const listFailed = ref(false);
+// Why the sets, or a set's bots, didn't load: the server's refusal, else Mercbot's words; "" while nothing failed.
+const listFailed = ref("");
 const team = ref(null);
-const teamFailed = ref(false);
+const teamFailed = ref("");
 const unticked = ref(new Set());
 // The apps a team's bots work with, by key, when the person may set them up, and those left out.
 const apps = ref(new Map());
@@ -41,25 +43,25 @@ const adding = computed(() => botsToAdd(team.value, unticked.value));
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: "library", description: bot.description } });
 
 async function loadTeams() {
-  listFailed.value = false;
+  listFailed.value = "";
   try {
     gallery.value = await templatesApi.gallery();
-  } catch {
-    listFailed.value = true;
+  } catch (error) {
+    listFailed.value = saidByServer(error, "The sets couldn't be loaded.");
   }
 }
 
 async function loadTeam(id) {
   team.value = null;
-  teamFailed.value = false;
+  teamFailed.value = "";
   unticked.value = new Set();
   withoutApp.value = new Set();
   try {
     const read = await botsApi.team(id);
     if (teamId.value !== id) return;
     team.value = read;
-  } catch {
-    if (teamId.value === id) teamFailed.value = true;
+  } catch (error) {
+    if (teamId.value === id) teamFailed.value = saidByServer(error, "That set couldn't be loaded.");
     return;
   }
   if (!team.value.bots.some((bot) => bot.appTemplate)) return;
@@ -107,7 +109,7 @@ defineExpose({ back, add });
         Want one made to fit? Describe what you need <v-icon icon="$chevronRight" size="16" />
       </button>
       <div v-if="listFailed" class="mb-ctemp__state" role="alert">
-        <p>The sets couldn't be loaded.</p>
+        <p>{{ listFailed }}</p>
         <MercbotPill @click="loadTeams">Try again</MercbotPill>
       </div>
       <div v-else-if="!gallery" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the sets">
@@ -135,7 +137,7 @@ defineExpose({ back, add });
 
     <template v-else>
       <div v-if="teamFailed" class="mb-ctemp__state" role="alert">
-        <p>That set couldn't be loaded.</p>
+        <p>{{ teamFailed }}</p>
         <MercbotPill @click="loadTeam(teamId)">Try again</MercbotPill>
       </div>
       <div v-else-if="!team" class="mb-ctemp__loading" aria-busy="true" aria-label="Loading the set">

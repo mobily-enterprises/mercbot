@@ -1,9 +1,10 @@
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { createSSRApp, h, reactive } from "vue";
+import { parse } from "@vue/compiler-sfc";
+import { createSSRApp, h, nextTick, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { Hct, argbFromHex } from "@material/material-color-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { APP_SWATCHES } from "../../src/theme/palettes.js";
@@ -13,6 +14,7 @@ import AppTheme from "../../src/components/apps/AppTheme.vue";
 import AppList from "../../src/components/apps/AppList.vue";
 import { lifeLeft, lifeScale } from "../../src/components/apps/appLife.js";
 import { lineCount, listEntries, rowMoves, undoWords } from "../../src/components/apps/appListItems.js";
+import { bareMountChild } from "./bareMount.js";
 
 // On the server a snackbar renders nothing: here it renders in place, as it does once open.
 vi.mock("vuetify/components/VSnackbar", async () => {
@@ -36,13 +38,13 @@ async function schemeOf(color, dark) {
   await renderToString(app);
   return vuetify.theme.themes.value[`app-${dark ? "dark" : "light"}-${color.slice(1).toLowerCase()}-soft`].colors;
 }
-const hueOf = (hex) => Hct.fromInt(argbFromHex(hex)).hue;
 
 describe("the life indicator's colours", () => {
   // Colour follows the days left, which is what people read (D-171 amended): green 4 days or more, amber 2 or 3, the
   // scheme's error red on the last day and the day before, and past it a full error disc with an on-error "!". The arc
   // shows the share of its life left. So the same words are always the same colour, whatever the share used.
   it("follow the days left, so equal words are equal colours whatever the share of life used", async () => {
+    const fresh = {};
     for (const color of ["#1C1C1C", "#0B7A5B", "#1E86FC"]) {
       for (const dark of [false, true]) {
         const colors = await schemeOf(color, dark);
@@ -51,11 +53,21 @@ describe("the life indicator's colours", () => {
         // "2 days left" of a 3-day life (most of it used), of a 14-day one (little used), and once opened (none used).
         expect([color, dark, shade(scale(0.333, 2)), shade(scale(0.857, 2))]).toEqual([color, dark, shade(scale(0, 2)), shade(scale(0, 2))]);
         expect([color, dark, ...[7, 4, 3, 2, 1, 0, -1].map((days) => scale(0.5, days).band)]).toEqual([color, dark, "fresh", "fresh", "near", "near", "soon", "soon", "past"]);
-        const hue = (days) => hueOf(scale(0.5, days).color);
-        expect([color, dark, hue(4) > 120 && hue(4) < 160, hue(2) > 55 && hue(2) < 95]).toEqual([color, dark, true, true]);
+        // The words of 4 days left (fresh) and 2 (near).
+        fresh[`${color} ${dark ? "dark" : "light"}`] = [scale(0.5, 4).color, scale(0.5, 2).color];
         expect([color, dark, scale(0.9, 1).color, scale(0.9, 1).ring, scale(1, 0).ring]).toEqual([color, dark, colors.error, colors.error, colors.error]);
       }
     }
+    // Material's green (hue 145) and amber (hue 72), harmonized toward each app's colour (none for the grey), at the
+    // words' tone: 40 in light, 80 in dark.
+    expect(fresh).toEqual({
+      "#1C1C1C light": ["#2a6b2a", "#845400"],
+      "#1C1C1C dark": ["#91d888", "#ffb95a"],
+      "#0B7A5B light": ["#006d3d", "#785a00"],
+      "#0B7A5B dark": ["#7cda9c", "#eec055"],
+      "#1E86FC light": ["#006d42", "#914c01"],
+      "#1E86FC dark": ["#78daa1", "#ffb77e"]
+    });
   });
 
   it("without days left, follow the share used in the same bands", async () => {
@@ -293,15 +305,58 @@ describe("a list item's life indicator", () => {
     expect(rowMoves(new Map([["row:9", 10]]), new Map([["row:8", 10]]))).toEqual([]);
   });
 
-  it("moves and leaves with motion, and without it under reduced motion", async () => {
-    const source = await listSource();
-    expect(source).toMatch(/<TransitionGroup name="app-list-row" move-class="app-list-row-still">/u);
-    expect(source).toMatch(/:data-row-key="entry\.key"/u);
-    expect(source).toContain('{ duration: 300, easing: "cubic-bezier(0.2, 0, 0, 1)" }');
-    expect(source).toMatch(/watch\(entries, [^\n]*\{ flush: "pre" \}\)/u);
-    expect(/\.app-list-row-enter-active,[\s\S]*?\{([^}]*)\}/u.exec(source)?.[1]).toContain("opacity 200ms linear");
-    expect(/@media \(prefers-reduced-motion: reduce\) \{\s*\.app-list-row-enter-active,\s*\.app-list-row-leave-active \{\s*transition: none;/u.test(source)).toBe(true);
-    expect(source).toMatch(/const stillMotion = \(\) => [^\n]*prefers-reduced-motion: reduce/u);
+  // The list mounted as a page mounts it, with no DOM (the client tests draw on the server): its list element a stand-in
+  // whose rows sit on a page 56px apart, drawn in the screen's order before its data changes, and in the new order once
+  // the list has read where they were (the patch between the list's two reads). Each row's animation is noted. The window
+  // says whether motion is reduced.
+  async function moved(reduced) {
+    vi.stubGlobal("window", { matchMedia: (query) => ({ matches: reduced && query === "(prefers-reduced-motion: reduce)" }) });
+    vi.stubGlobal("CSS", { escape: (text) => text });
+    const shop = reactive({ data: { things: [{ id: "1", item: "Milk", state: "Open" }, { id: "2", item: "Cream", state: "Open" }, { id: "3", item: "Jam", state: "Unopened" }] } });
+    const screen = Object.assign(runtime(), { data: shop.data });
+    const grouped = { type: "list", rows: "=data.things", title: "=row.item", groupBy: "=row.state" };
+    const page = { drawn: [], next: null, slid: [] };
+    const rowOf = (key) => {
+      const top = page.drawn.indexOf(key) * 56;
+      return { dataset: { rowKey: key }, getBoundingClientRect: () => ({ top }), animate: (frames, options) => page.slid.push([key, frames, options]) };
+    };
+    const root = {
+      querySelectorAll: () => {
+        const rows = page.drawn.map(rowOf);
+        if (page.next) [page.drawn, page.next] = [page.next, null];
+        return rows;
+      },
+      querySelector: (selector) => rowOf(/data-row-key="([^"]+)"/u.exec(selector)[1])
+    };
+    const list = bareMountChild(AppList, () => ({ node: grouped, path: "content/0" }), { [APP_SCREEN_KEY]: screen }, [vuetifyFor(false, 1400)]);
+    list.state().items = { $el: root };
+    page.drawn = ["heading:Open", "row:1", "row:2", "heading:Unopened", "row:3"];
+    page.next = ["heading:Open", "row:1", "heading:Unopened", "row:2", "row:3"];
+    // Cream is used up and put away: it moves from Open to Unopened.
+    shop.data.things[1].state = "Unopened";
+    await nextTick();
+    list.unmount();
+    return page.slid;
+  }
+
+  it("slides each row that moved from where it was, 300ms on Material 3's emphasized easing", async () => {
+    const easing = { duration: 300, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+    expect(await moved(false)).toEqual([
+      ["heading:Unopened", [{ transform: "translateY(56px)" }, { transform: "none" }], easing],
+      ["row:2", [{ transform: "translateY(-56px)" }, { transform: "none" }], easing]
+    ]);
+  });
+
+  it("jumps under reduced motion", async () => {
+    expect(await moved(true)).toEqual([]);
+  });
+
+  it("fades rows coming and going, and not under reduced motion", () => {
+    const css = parse(readFileSync(new URL("../../src/components/apps/AppList.vue", import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
+    const rule = (selector) => /\{([^}]*)\}/u.exec(css.slice(css.indexOf(`${selector} {`)))?.[1].replace(/\s+/gu, " ").trim();
+    expect(rule(".app-list-row-enter-active,\n.app-list-row-leave-active")).toBe("transition: opacity 200ms linear;");
+    expect(rule("  .app-list-row-enter-active,\n  .app-list-row-leave-active")).toBe("transition: none;");
+    expect(css.indexOf("  .app-list-row-enter-active,\n  .app-list-row-leave-active {")).toBeGreaterThan(css.indexOf("@media (prefers-reduced-motion: reduce) {"));
   });
 
   // The Undo snackbar says what happened: the step's own notify, else the action and its item.

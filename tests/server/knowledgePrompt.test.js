@@ -39,7 +39,7 @@ test("a long piece splits into parts of at most 2,400 characters, at paragraphs,
   const chapter = (number, title) => [`# Chapter ${number}: ${title}`, ...Array.from({ length: 12 }, (_, at) => `Paragraph ${at + 1} of ${title}. ${"Words about it. ".repeat(20)}`)].join("\n\n");
   const text = [chapter(1, "Returns"), chapter(2, "Warranty")].join("\n\n\f");
   const parts = splitIntoParts(text);
-  assert.ok(parts.every((part) => part.text.length <= 2400), "none past the size");
+  assert.deepEqual(parts.map((part) => part.text.length), [2090, 2071, 2097, 2077], "each part as full as whole paragraphs make it, none past 2,400");
   assert.deepEqual(parts.map((part) => part.position), parts.map((_, at) => at + 1), "numbered from 1");
   assert.equal(parts[0].heading, "Chapter 1: Returns");
   assert.equal(parts.at(-1).heading, "Chapter 2: Warranty");

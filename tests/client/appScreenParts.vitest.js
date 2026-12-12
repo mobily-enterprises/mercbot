@@ -78,6 +78,14 @@ describe("the parts' new icons", () => {
     const wanted = { money: "payments", clock: "schedule", place: "locationOn", notes: "editNote", document: "description", picture: "photoCamera", alert: "notificationImportant", idea: "lightbulb" };
     expect(Object.fromEntries(Object.keys(wanted).map((name) => [name, ICON_PATHS[name]]))).toEqual(Object.fromEntries(Object.entries(wanted).map(([name, glyphName]) => [name, appGlyph(glyphName)])));
   });
+
+  // An app's close action (Remove, Cancel, Put it away) is told apart from a dialog's or the app's own Close, the shell's
+  // plain cross ($close): never the same drawing.
+  it("draws an app's close action apart from the shell's Close", async () => {
+    const shellClose = /<path d="([^"]+)"/u.exec(await draw(VIcon, { icon: "$close" }))?.[1];
+    const close = await glyph("close");
+    expect([typeof shellClose, typeof close, close === shellClose]).toEqual(["string", "string", false]);
+  });
 });
 
 describe("a field row's icon", () => {

@@ -7,6 +7,7 @@ import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { within } from "../support/within.mjs";
 import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
@@ -17,10 +18,9 @@ import { appJobResource } from "../../packages/apps/src/server/tableResources.js
 // carries the run on. Only the person a bot works for stops it. Against the disposable test database; the model is a
 // stand-in that streams for 20 seconds unless its signal stops it, then saves a skill (a tool that changes data) and
 // says it's done, as a turn left running after Stop would. Goal rounds and stalled replies are taken up across the
-// whole test database, so another file's may run here: only this test's bots answer (the rest stay quiet), nothing here
-// asks for a round, and stalled replies are resumed once, straight after this test leaves its own.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// whole database, and this file's earlier tests leave their homes' bots in it (this file's own copy of the test
+// database): only this test's bots answer (the rest stay quiet), nothing here asks for a round, and stalled replies are
+// resumed once, straight after this test leaves its own.
 
 const STREAMS_FOR_MS = 20_000;
 // The turns' look for a Stop that reached another server keeps to the runs' heartbeat (agent-runtime's, every 15 s),
@@ -33,8 +33,12 @@ const WORK_STOPS = "bots/src/server/workStops.js";
  * reply) ends the call there, without streaming.
  */
 async function setup(context, { before = async () => null, ...more } = {}) {
-  context.mock.method(console, "warn", () => {});
-  const seen = { calls: 0, bots: [], started: false, stoppedBy: null, stoppedAfter: null, stopAt: null, saved: [] };
+  // What the turns warn of is kept, and each test says what it expects (`warnings`).
+  const warned = context.mock.method(console, "warn", () => {});
+  let underWay;
+  const started = new Promise((resolve) => (underWay = resolve));
+  /** `start()` says Chef's call (its model call, or the tool call it waits on) is under way. */
+  const seen = { calls: 0, bots: [], start: () => underWay(), stoppedBy: null, stoppedAfter: null, stopAt: null, saved: [] };
   const mine = new Set();
   const integrations = { createSkill: async (skill) => (seen.saved.push(skill.name), { ...skill, id: "skill-1" }) };
   const reply = async (bot, _timeline, tools, _state, prompt, { signal }) => {
@@ -43,7 +47,7 @@ async function setup(context, { before = async () => null, ...more } = {}) {
     seen.bots.push(bot.name);
     const answered = await before(tools, prompt);
     if (answered) return answered;
-    seen.started = true;
+    seen.start();
     seen.stoppedBy = await new Promise((resolve) => {
       const late = setTimeout(() => resolve(null), STREAMS_FOR_MS);
       signal?.addEventListener("abort", () => {
@@ -86,11 +90,12 @@ async function setup(context, { before = async () => null, ...more } = {}) {
     },
     /** The next heartbeat of the server running Chef's work, at its real length. */
     heartbeat: () => clock.advance(RUN_LIMITS.heartbeatMs),
-    /** Waits for Chef's model call to be under way. */
+    /** Waits for Chef's model call to be under way (the stand-in says so); the cap only catches a call that never starts. */
     async streaming() {
-      for (let waited = 0; !seen.started && waited < 5000; waited += 10) await new Promise((resolve) => setTimeout(resolve, 10));
-      assert.ok(seen.started, "Chef's model call is under way");
-    }
+      assert.equal(await within(started.then(() => true), 5000, false), true, "Chef's model call is under way");
+    },
+    /** What the turns warned of, each warning's arguments. */
+    warnings: () => warned.mock.calls.map((call) => call.arguments)
   };
 }
 
@@ -132,6 +137,7 @@ test("Pat's Stop ends Chef's reply at once on this server, mid model call: the t
   const goal = await f.knex("agent_goals").where({ conversation_id: f.seat }).first();
   assert.deepEqual([goal.status, goal.rounds, goal.round_at], ["paused", 0, null], "its goal paused, no round run or queued");
   assert.equal(f.seen.calls, 1, "nothing carries the reply or its goal on");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a Stop ends the person's whole turn in the chat: a bot they asked after the stopped one doesn't start", async (context) => {
@@ -147,6 +153,7 @@ test("a Stop ends the person's whole turn in the chat: a bot they asked after th
   await assertStopped(f);
   assert.deepEqual(f.seen.bots, ["Chef"], "Shopper, asked next, never started");
   assert.deepEqual(await botTexts(f), []);
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a Stop on another server ends Chef's reply at its next heartbeat, mid model call", async (context) => {
@@ -161,6 +168,7 @@ test("a Stop on another server ends Chef's reply at its next heartbeat, mid mode
   await assertStopped(f);
   assert.deepEqual(await botTexts(f), []);
   assert.equal(f.seen.calls, 1);
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a stopped reply whose server went away is ended by the server that takes it over: no model call, the tool never runs, and its run is let go", async (context) => {
@@ -185,6 +193,7 @@ test("a stopped reply whose server went away is ended by the server that takes i
   assert.deepEqual(await botTexts(f), [], "nothing said");
   assert.deepEqual(await lastEvent(f), STOPPED_LINE);
   assert.equal(await f.knex("agent_runs").where({ conversation_id: f.seat }).first(), undefined, "its run is let go");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("only the person a bot works for stops it: Kim's Stop of Chef's reply for Pat is refused and marks nothing, and Pat's own ends it", async (context) => {
@@ -199,6 +208,106 @@ test("only the person a bot works for stops it: Kim's Stop of Chef's reply for P
   await replying;
   await f.drain();
   await assertStopped(f);
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+test("a reply whose server went away is nobody's to protect: Kim's Stop answers that nothing stopped, not that it's Pat's", async (context) => {
+  const f = await setup(context);
+  // What a server that went away mid-reply for Pat leaves behind: a heartbeat gone quiet, past the staleness.
+  await f.knex("agent_runs").insert({
+    conversation_id: f.seat,
+    bot_id: f.chef,
+    user_id: f.pat,
+    stoppable: true,
+    heartbeat_at: f.knex.raw("now() - interval '5 minutes'"),
+    steps: JSON.stringify([]),
+    input: JSON.stringify({ prompt: "", human: true, goalTurn: false, timeZone: "UTC", language: "", answers: 0 })
+  });
+  assert.deepEqual(await f.stop(f.kim), { stopped: 0 });
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+/** Pat's routine Plant check on Chef in the room, its run under way with its lease ending `leaseEnds` from now (SQL). */
+const patsRoutineRun = (f, leaseEnds) => f.knex("bot_routines").insert({
+  workspace_id: f.homeId,
+  chat_bot_id: f.seat,
+  made_by: f.pat,
+  name: "Plant check",
+  schedule: "Every day at 8",
+  instructions: "Check the plants.",
+  cron: "0 8 * * *",
+  timezone: "UTC",
+  next_run_at: f.knex.raw("now() + interval '1 day'"),
+  run_id: randomUUID(),
+  run_attempts: 1,
+  run_lease_until: f.knex.raw(`now() + interval '${leaseEnds}'`)
+}).returning("*");
+
+test("a routine's run whose server went away is nobody's to protect: Kim's Stop answers that nothing stopped, not that it's Pat's", async (context) => {
+  const f = await setup(context);
+  // What a server that went away mid-run for Pat leaves behind: the run's lease lapsed, nobody renewing it.
+  await patsRoutineRun(f, "-5 minutes");
+  assert.deepEqual(await f.stop(f.kim), { stopped: 0 });
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+test("Kim's Stop is refused while Pat's routine run holds its lease, and marks nothing", async (context) => {
+  const f = await setup(context);
+  const [row] = await patsRoutineRun(f, "90 seconds");
+  await assert.rejects(f.stop(f.kim), { statusCode: 403, code: "bots_stop_not_yours" });
+  assert.equal((await f.knex("bot_routines").where({ id: row.id }).first()).run_stop_asked_at, null);
+});
+
+/**
+ * setup with the servers' Apps tasks (apps.jobs, as AppsFeature makes them on the bots' records), and Pat's watch task
+ * on Chef in the room, running with its lease ending `leaseEnds` from now (SQL). Answers the setup (`f`), the task's
+ * row, and the stand-in the turns reach the tasks through (`forwarded`), for another server's turns.
+ */
+async function withPatsTask(context, leaseEnds) {
+  // The turns are made first, so they reach the tasks through a stand-in that forwards each call.
+  let jobs = null;
+  const forwarded = new Proxy({}, { get: (_target, name) => (name === "then" ? undefined : (...args) => jobs[name](...args)) });
+  const f = await setup(context, { apps: { jobs: forwarded } });
+  const runtime = await createTestResourceRuntime({ knex: f.knex });
+  const { appJobs } = await runtime.own("mercbot.apps", withPlatformSearch([appJobResource]), { requires: { records: f.records } });
+  jobs = createAppJobs({ appJobs });
+  const [watch] = await f.knex("app_watches").insert({
+    workspace_id: f.homeId,
+    chat_bot_id: f.seat,
+    created_by: f.pat,
+    name: "New orders",
+    table_id: "orders",
+    on: "create",
+    instructions: "Tell me about each new order.",
+    cursor: f.knex.raw("pg_current_xact_id()")
+  }).returning("id");
+  const [task] = await f.knex("app_jobs").insert({
+    workspace_id: f.homeId,
+    kind: "watch",
+    bot_id: f.chef,
+    chat_bot_id: f.seat,
+    user_id: f.pat,
+    watch_id: watch.id,
+    title: "Watch: New orders",
+    prompt: "A new order came in.",
+    status: "running",
+    run_id: randomUUID(),
+    attempts: 1,
+    lease_until: f.knex.raw(`now() + interval '${leaseEnds}'`)
+  }).returning("*");
+  return { f, task, forwarded };
+}
+
+test("an Apps task whose server went away is nobody's to protect: Kim's Stop answers that nothing stopped, not that it's Pat's", async (context) => {
+  const { f } = await withPatsTask(context, "-5 minutes");
+  assert.deepEqual(await f.stop(f.kim), { stopped: 0 });
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
+});
+
+test("Kim's Stop is refused while Pat's Apps task holds its lease, and marks nothing", async (context) => {
+  const { f, task } = await withPatsTask(context, "90 seconds");
+  await assert.rejects(f.stop(f.kim), { statusCode: 403, code: "bots_stop_not_yours" });
+  assert.equal((await f.knex("app_jobs").where({ id: task.id }).first()).stop_asked_at, null);
 });
 
 test("a Stop ends Chef's goal round mid model call: the tool never runs, the goal pauses, and no round follows", async (context) => {
@@ -220,24 +329,12 @@ test("a Stop ends Chef's goal round mid model call: the tool never runs, the goa
   const goal = await f.knex("agent_goals").where({ conversation_id: f.seat }).first();
   assert.deepEqual([goal.status, goal.rounds, goal.round_at], ["paused", 1, null], "paused, no round queued after it");
   assert.equal(f.seen.calls, 2, "the reply and its one round");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a Stop on another server ends a routine's run at its next heartbeat: the tool never runs, and the routine stays on, its run ended unfailed", async (context) => {
   const f = await setup(context);
-  const [row] = await f.knex("bot_routines").insert({
-    workspace_id: f.homeId,
-    chat_bot_id: f.seat,
-    made_by: f.pat,
-    name: "Plant check",
-    schedule: "Every day at 8",
-    instructions: "Check the plants.",
-    cron: "0 8 * * *",
-    timezone: "UTC",
-    next_run_at: f.knex.raw("now() + interval '1 day'"),
-    run_id: randomUUID(),
-    run_attempts: 1,
-    run_lease_until: f.knex.raw("now() + interval '90 seconds'")
-  }).returning("*");
+  const [row] = await patsRoutineRun(f, "90 seconds");
   const running = f.turns.runRoutine(claimedWork(row));
   await f.streaming();
   assert.deepEqual(await f.stop(f.pat, await f.otherServer()), { stopped: 1 });
@@ -248,41 +345,11 @@ test("a Stop on another server ends a routine's run at its next heartbeat: the t
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
   const routine = await f.knex("bot_routines").where({ id: row.id }).first();
   assert.deepEqual([routine.enabled, routine.run_id, routine.failures, routine.run_stop_asked_at], [true, null, 0, null]);
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a Stop on another server ends a watch's run at its next heartbeat: the tool never runs, and its task ends done", async (context) => {
-  // The servers' Apps tasks (apps.jobs, as AppsFeature makes them on the bots' records): the turns are made first, so
-  // they reach them through a stand-in that forwards each call.
-  let jobs = null;
-  const forwarded = new Proxy({}, { get: (_target, name) => (name === "then" ? undefined : (...args) => jobs[name](...args)) });
-  const f = await setup(context, { apps: { jobs: forwarded } });
-  const runtime = await createTestResourceRuntime({ knex: f.knex });
-  const { appJobs } = await runtime.own("mercbot.apps", withPlatformSearch([appJobResource]), { requires: { records: f.records } });
-  jobs = createAppJobs({ appJobs });
-  const [watch] = await f.knex("app_watches").insert({
-    workspace_id: f.homeId,
-    chat_bot_id: f.seat,
-    created_by: f.pat,
-    name: "New orders",
-    table_id: "orders",
-    on: "create",
-    instructions: "Tell me about each new order.",
-    cursor: f.knex.raw("pg_current_xact_id()")
-  }).returning("id");
-  const [row] = await f.knex("app_jobs").insert({
-    workspace_id: f.homeId,
-    kind: "watch",
-    bot_id: f.chef,
-    chat_bot_id: f.seat,
-    user_id: f.pat,
-    watch_id: watch.id,
-    title: "Watch: New orders",
-    prompt: "A new order came in.",
-    status: "running",
-    run_id: randomUUID(),
-    attempts: 1,
-    lease_until: f.knex.raw("now() + interval '90 seconds'")
-  }).returning("*");
+  const { f, task: row, forwarded } = await withPatsTask(context, "90 seconds");
   const running = f.turns.runAppTask(claimedWork(row));
   await f.streaming();
   assert.deepEqual(await f.stop(f.pat, await f.otherServer({ apps: { jobs: forwarded } })), { stopped: 1 });
@@ -293,6 +360,7 @@ test("a Stop on another server ends a watch's run at its next heartbeat: the too
   assert.deepEqual(await botTexts(f), [], "no result, and no failure said");
   const job = await f.knex("app_jobs").where({ id: row.id }).first();
   assert.deepEqual([job.status, job.lease_until], ["done", null], "its task ended, for no server to take over");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });
 
 test("a Stop while a tool call is under way ends the turn at once, without waiting for the call", async (context) => {
@@ -305,7 +373,7 @@ test("a Stop while a tool call is under way ends the turn at once, without waiti
     integrations: {
       createSkill: async (skill) => {
         asked.push(skill.name);
-        f.seen.started = true;
+        f.seen.start();
         await hanging;
         return { ...skill, id: "skill-1" };
       }
@@ -330,4 +398,5 @@ test("a Stop while a tool call is under way ends the turn at once, without waiti
   assert.deepEqual(asked, ["Plant app"], "the call had started");
   await assertStopped(f);
   assert.deepEqual(await botTexts(f), [], "nothing said, though the call never answered");
+  assert.deepEqual(f.warnings(), [], "nothing warned of");
 });

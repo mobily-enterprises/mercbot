@@ -21,6 +21,7 @@ const APP_TEST_SAVE_INPUT = z.object({
   steps: z.array(z.object({
     screen: z.string().max(64).optional().describe("The screen's key: only for the first step when it isn't the home screen"),
     press: z.string().max(200).optional().describe("A button's label, or its press path from app_try's answer"),
+    list: z.string().max(200).optional().describe("The list a press is on (a row's, or a line items part's own), by its heading, tab title or query"),
     typed: z.string().max(500).optional().describe("What's typed into a quick-add box before its Enter is pressed"),
     values: z.record(z.string(), z.any()).optional().describe("A form's values by field name"),
     row: z.union([z.record(z.string(), z.any()), z.string().max(64)]).optional().describe("The row a press is on, named by what it shows: { \"name\": \"Milk\" }"),
@@ -112,7 +113,7 @@ export function buildBuilderTestTools({ apps, call, actor, ctx, failed }) {
         description:
           "Builder: keep a tryout that worked as one of the app's tests, so it can be replayed with no AI and no browser: on every save, before the " +
           "person publishes, and when the app is updated from its template. Give the app's slug, a short name in words people read (\"Ticking an item buys it\"), " +
-          "and steps: the same inputs as app_try, in order, each { screen?, press?, typed?, values?, row?, params?, state?, expect? }. A step goes on from the screen " +
+          "and steps: the same inputs as app_try, in order, each { screen?, press?, list?, typed?, values?, row?, params?, state?, expect? }. A step goes on from the screen " +
           "the one before ended on, so give screen only for the first step when it isn't the home screen. Name a row by what it shows, { \"name\": \"Milk\" }, never by an id. " +
           "A test starts with no records: put the ones it needs in given, [{ table, values }] (a link field takes the title of a record given earlier). " +
           "expect says what to check, on a step or, for the last step, on the whole test: saved [{ table, action: create | update | markObsolete, values? }] " +

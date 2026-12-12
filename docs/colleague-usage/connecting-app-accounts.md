@@ -80,7 +80,7 @@ commands clone the person's private repositories, push branches and open pull re
    says "Next, install Mercbot's GitHub App on GitHub and choose the repositories your bots may work on. Each bot still asks you
    before it uses one." with **Install on GitHub** beside **Close**. On GitHub they choose the account and its
    repositories (all, or only some). GitHub then shows **Mercbot's GitHub App is installed on GitHub** (or **The repositories Mercbot's GitHub App
-   repositories are changed**), which they close.
+   reaches are changed**), which they close.
 2. **The account's line** in Connect apps then says where it's installed, "Mercbot's GitHub App is on ann, acme.", with **Choose
    repositories** (or "Mercbot's GitHub App isn't installed on GitHub yet." with **Install on GitHub**). Both open GitHub's own page
    for it.

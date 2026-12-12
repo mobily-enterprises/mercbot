@@ -26,6 +26,7 @@
     "./mail-servers": "./src/server/mailServers.js",
     "./vault-crypto": "./src/server/vaultCrypto.js",
     "./shared/vault": "./src/shared/vault.js",
+    "./fenced": "./src/shared/fenced.js",
     "./this-copy": "./src/server/thisCopy.js",
     "./server-role": "./src/server/serverRole.js",
     "./server-page": "./src/server/serverPage.js",
@@ -35,9 +36,9 @@
   },
   "description": "The account menu's services: what AI, computers and computation use and cost at their providers, each home's spending (D-73), and the Vault.",
   "dependencies": {
-    "@jskit-ai/kernel": "0.2.54",
-    "@jskit-ai/resource-core": "0.1.245",
-    "@jskit-ai/resource-runtime": "0.2.81",
+    "@jskit-ai/kernel": "0.2.56",
+    "@jskit-ai/resource-core": "0.1.247",
+    "@jskit-ai/resource-runtime": "0.2.86",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.3",
     "undici": "7.30.1"

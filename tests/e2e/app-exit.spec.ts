@@ -1,5 +1,6 @@
-import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, homeApi, makeChat, openShell, shell, test, type Page, keepShot } from "./harness";
+import { HOME, PRACTICE_BANNER, botNamed, connectTestDb, deleteBot, directChat, expect, homeApi, keepShot, makeChat, openShell, practiceBanner, shell, test, type Page } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
+import { bar } from "./appBar";
 
 // Leaving an app and BotApp Center (D-106, D-123, D-202), on the Test Preview target: its fixtures give the owner's home
 // the bots Otto and Vera, the person's direct chat with Vera, and a published Contacts app pinned in the sidebar, whose
@@ -18,6 +19,8 @@ test.use({ apiGuard: true });
 // The app's close: the shell's button in the app's bar, a close named for where it goes.
 const close = (page: Page) => page.getByTestId("jskit-shell-back");
 const position = (page: Page) => page.evaluate(() => Number(window.history.state?.position));
+/** The sidebar's BotApp Center row. */
+const botAppCenter = (page: Page) => shell.sidebar(page).getByRole("button", { name: "BotApp Center", exact: true });
 
 async function expectClose(page: Page, name: string) {
   await expect(close(page)).toHaveAttribute("aria-label", name);
@@ -27,7 +30,7 @@ async function expectClose(page: Page, name: string) {
 // The close with its name showing, for the screenshots.
 async function showName(page: Page, name: string) {
   await close(page).hover();
-  await expect(page.locator(".v-tooltip .v-overlay__content").filter({ hasText: name })).toBeVisible();
+  await expect(page.getByRole("tooltip").filter({ hasText: name })).toBeVisible();
 }
 
 // `count` places a person opens in the app, one after another: a person's record, and the People and Stages tabs, from
@@ -71,17 +74,23 @@ test("a deep link to a record is left for the home's chats in one click", async 
   // The close takes the open entry's place with the home's chats.
   await close(page).click();
   await expect(page).toHaveURL(new RegExp(`${HOME}$`, "u"));
-  await expect(page.locator(".mb-shell")).toBeVisible();
+  await expect(shell.sidebar(page)).toBeVisible();
   expect(await position(page)).toBe(opened + 1);
 });
 
-test("BotApp Center's close goes to the chat it was entered from, Ctrl+[ too, an app opened from it comes up above the bar, and it shows in light, dark and on a phone", async ({ page }, testInfo) => {
+/** BotApp Center, entered from the person's direct chat with Vera: that chat's address. */
+async function centreFromVera(page: Page) {
   const vera = await directChat(page, String((await botNamed(page, "Vera")).id));
   await openShell(page, `?chat=${vera.id}`);
   await expect(shell.chat(page).getByRole("textbox", { name: "Message Vera" })).toBeVisible();
   const chatUrl = page.url();
-  await page.locator(".mb-apps-entry__link").first().click();
+  await botAppCenter(page).click();
   await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
+  return chatUrl;
+}
+
+test("BotApp Center entered from a chat has a close named for that chat, in view in light, dark and on a phone", async ({ page }, testInfo) => {
+  await centreFromVera(page);
   await expectClose(page, "Back to Vera");
   await showName(page, "Back to Vera");
   await keepShot(page, testInfo.outputPath("app-exit-light.png"), { animations: "disabled" });
@@ -91,23 +100,28 @@ test("BotApp Center's close goes to the chat it was entered from, Ctrl+[ too, an
   await expect(close(page)).toBeInViewport();
   await showName(page, "Back to Vera");
   await keepShot(page, testInfo.outputPath("app-exit-phone-dark.png"), { animations: "disabled" });
-  // The pointer off the close, and no tooltip open when Ctrl+[ is pressed.
-  await page.mouse.move(8, 400);
-  await expect(page.locator(".v-overlay--active")).toHaveCount(0);
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test("Ctrl+[ in BotApp Center goes back to the chat it was entered from", async ({ page }) => {
+  const chatUrl = await centreFromVera(page);
+  await expectClose(page, "Back to Vera");
+  // No tooltip open when Ctrl+[ is pressed.
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await page.keyboard.press("Control+BracketLeft");
   await expect(page).toHaveURL(chatUrl);
+  await expect(shell.chat(page).getByRole("textbox", { name: "Message Vera" })).toBeVisible();
+});
 
+test("an app opened from BotApp Center comes up on its own screen above the bar, and its close goes back to the chats", async ({ page }) => {
+  await centreFromVera(page);
   // From BotApp Center, Contacts comes up on its own screen above the bar, in the home's page; its close says so.
-  await page.locator(".mb-apps-entry__link").first().click();
   await page.getByTestId("app-tile-contacts").click();
   await expect(page).toHaveURL(new RegExp(`${HOME}(\\?|$)`, "u"));
   const contacts = page.frameLocator('[data-testid="switcher-frame-contacts"]');
   await expect(contacts.getByText("Ben Okafor").first()).toBeVisible();
   await expect(contacts.getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Back to chats");
   await contacts.getByTestId("jskit-shell-back").click();
-  await expect(page.getByRole("navigation", { name: "App switcher" }).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
 });
 
 /**
@@ -140,7 +154,7 @@ test("from a room, BotApp Center's close goes to the room, and an app's draft op
     const roomUrl = page.url();
     const appsAddress = new RegExp(`${HOME}/apps$`, "u");
 
-    await page.locator(".mb-apps-entry__link").first().click();
+    await botAppCenter(page).click();
     await expect(page).toHaveURL(appsAddress);
     await expectClose(page, `Back to ${title}`);
     // BotApp Center's own close: the room in one press.
@@ -149,11 +163,11 @@ test("from a room, BotApp Center's close goes to the room, and an app's draft op
     await expect(shell.chat(page).getByRole("textbox", { name: `Message ${title}` })).toBeVisible();
 
     // An app never published opens its draft from its tile, above the bar, where it's previewed and published.
-    await page.locator(".mb-apps-entry__link").first().click();
+    await botAppCenter(page).click();
     await page.getByTestId(`app-tile-${app.slug}`).click();
     const draft = page.frameLocator(`[data-testid="switcher-frame-${app.slug}"]`);
     await expect(page.getByTestId(`switcher-frame-${app.slug}`)).toHaveAttribute("src", new RegExp(`/apps/${app.slug}\\?version=draft&in=panel&on=layer$`, "u"));
-    await expect(draft.locator(".app-frame__draft")).toBeVisible();
+    await expect(draft.getByRole("alert").filter({ hasText: PRACTICE_BANNER })).toBeVisible();
     // On a computer's own screen the app's navigation is its rail of links.
     const places = draft.getByRole("navigation", { name: "App" });
     for (const name of ["By location", "Items"]) {
@@ -167,7 +181,7 @@ test("from a room, BotApp Center's close goes to the room, and an app's draft op
     await expect(problem).toContainText("This app hasn't been published yet.");
     await problem.getByRole("link", { name: "Open the draft" }).click();
     await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}\\?version=draft$`, "u"));
-    await expect(page.locator(".app-frame__draft")).toBeVisible();
+    await expect(practiceBanner(page)).toBeVisible();
   } finally {
     // Left first, so the page doesn't go on reading what goes (the API guard would see that).
     await page.goto("about:blank");

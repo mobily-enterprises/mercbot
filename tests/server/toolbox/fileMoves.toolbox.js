@@ -11,6 +11,7 @@ import { startFakeDrive } from "../../support/fakeDrive.mjs";
 import { filesEnv, filesHandles, startFilesServer } from "../../support/filesServer.mjs";
 import { requestContextOptions } from "../../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
+import { testServerEnv } from "../../support/testEnv.mjs";
 import { seal, unseal } from "../../../packages/account/src/server/vaultCrypto.js";
 import { BEAT_MS, LEASE_SECONDS } from "../../../packages/files/src/server/fileMoves.js";
 import { moduleClock } from "../../support/moduleClock.mjs";
@@ -23,8 +24,6 @@ import { toolboxSkip } from "../../support/toolbox.mjs";
 // (tests/support/fakeDrive.mjs, which rclone reaches through its proxy) and the toolbox's rclone; no FUSE mount. The
 // moves' own waits (the settling, the beat that renews a lease and hears a cancel, the wait for a command, the sweep)
 // pass at their real lengths on a clock the test moves, a beat each time it looks; rclone and the Drive run for real.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["rclone"]);
 const VAULT = randomBytes(32).toString("base64");
 const VAULT_KEY = Buffer.from(VAULT, "base64");
@@ -148,8 +147,7 @@ async function setup(context) {
   }, `the move is ${status}`);
   // The home's folder on Mercbot's own storage.
   const own = path.join(filesDir, "homes", homeId);
-  const uploads = () => drive.requests.filter((call) => call.startsWith("POST /upload/")).length;
-  return { knex, drive, env, pat, kim, homeId, serve, account, as, row, stored, moved, own, uploads, until };
+  return { knex, drive, env, pat, kim, homeId, serve, account, as, row, stored, moved, own, until };
 }
 
 test("every switch copies all the home's files and makes the new place an exact copy of them; the old copy goes", { skip: SKIP }, async (context) => {
@@ -277,14 +275,17 @@ test("a home of 1,000 files moves with Drive calls that follow the files, and no
 });
 
 test("a server killed in the middle of a move: another server carries it on, and the copy is exact", { skip: SKIP }, async (context) => {
-  const { knex, drive, env, pat, homeId, serve, account, row, stored, moved, own, uploads, until } = await setup(context);
+  const { knex, drive, env, pat, homeId, serve, account, row, stored, moved, own, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const files = spread(200);
   await writeTree(own, files);
-  drive.state.uploadDelay = 20;
-  // The other server, in a process of its own, starts the move; it and its rclone are killed while it copies.
-  const childEnv = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
+  // Forty uploads go through and the rest wait, so the other server is killed in the middle of its copy.
+  const held = drive.holdUploads({ after: 40 });
+  // The other server, in a process of its own, starts the move; it and its rclone are killed while it copies. It gets a
+  // server's environment (the test database's connection and the machine's basics), and the migration folders the run
+  // found, never this process's whole one.
+  const migrations = process.env.MERCBOT_TEST_PACKAGE_MIGRATIONS;
+  const childEnv = { ...testServerEnv(), ...(migrations ? { MERCBOT_TEST_PACKAGE_MIGRATIONS: migrations } : {}) };
   const other = spawn(process.execPath, [
     path.resolve("tests/support/moveServer.mjs"),
     JSON.stringify({ env, homeId, userId: pat, choice: { kind: "drive", accountId: patDrive.id } })
@@ -293,11 +294,11 @@ test("a server killed in the middle of a move: another server carries it on, and
   context.after(() => {
     if (other.exitCode === null && other.signalCode === null) process.kill(-other.pid, "SIGKILL");
   });
-  await until(() => uploads() >= 40, "the other server is copying");
+  await until(() => held.waiting() >= 1, "the other server is copying");
   const { move: before } = await row();
   process.kill(-other.pid, "SIGKILL");
   await exited;
-  drive.state.uploadDelay = 0;
+  held.release();
   const killed = await row();
   assert.deepEqual([killed.kind, killed.move_status], ["mercbot", "running"], "the home stays where it was meanwhile");
 
@@ -318,7 +319,7 @@ test("a server killed in the middle of a move: another server carries it on, and
 });
 
 test("a cancelled or failed move leaves the home where it was, and its copy goes to the Drive's bin", { skip: SKIP }, async (context) => {
-  const { drive, pat, homeId, serve, account, as, stored, moved, own, uploads, until } = await setup(context);
+  const { drive, pat, homeId, serve, account, as, stored, moved, own, until } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const server = await serve();
   const files = spread(40);
@@ -326,12 +327,12 @@ test("a cancelled or failed move leaves the home where it was, and its copy goes
   const copies = () => [...drive.files.values()].filter((file) => file.name === "Mercbot – Moving test");
 
   // Cancelled while it copies.
-  drive.state.uploadDelay = 100;
+  const held = drive.holdUploads({ after: 4 });
   await server.storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
-  await until(() => uploads() >= 4, "the copy is under way");
+  await until(() => held.waiting() >= 1, "the copy is under way");
   await server.storage.cancelMove(homeId, as(pat));
+  held.release();
   await moved("cancelled");
-  drive.state.uploadDelay = 0;
   assert.equal((await stored()).kind, "mercbot");
   assert.deepEqual(await treeOf(own), withFolders(files), "the home's files as they were");
   assert.equal(await server.storage.folder(homeId), null, "and writable again");

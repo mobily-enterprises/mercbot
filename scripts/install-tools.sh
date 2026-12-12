@@ -16,6 +16,12 @@
 #   .tools/bin/runsc                    gVisor, the sandbox bots' commands run in (D-47)
 #   .tools/toolbox/rootfs               the Ubuntu toolbox those commands see (scripts/build-toolbox.sh)
 #
+# With --test-tools it installs only the programs Mercbot's tests use, and nothing else; that is a Workspace setup step
+# of its own (`npm run tools:test-install`, genesis/stack.md), so sessions and test machines have them and a
+# deployment (`npm run deploy:prepare`) never downloads them:
+#
+#   .tools/bin/bao                      OpenBao, run in dev mode by keyKeeperOpenBao.integration.test.js (D-285)
+#
 # On a host whose programs come from a store (scripts/hosting/store.sh, host_store_toolbox), the toolbox and the
 # desktops' programs come from the store at every start (D-86), so this installs only the downloads above, wherever
 # it runs (the release's build), and leaves no .tools/desktop or .tools/toolbox (D-92).
@@ -25,8 +31,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TOOLS="$ROOT/.tools"
 # The hosting script (HOSTING_SCRIPT, D-68) checks first that this host gives Mercbot what it needs,
 # so a host that doesn't stops here, saying why, before anything is downloaded; a store host is checked when
-# Mercbot starts there, as the install for it runs where its release is built (D-92).
-bash "$ROOT/scripts/namespace.sh" --check-install
+# Mercbot starts there, as the install for it runs where its release is built (D-92). The tests' tools (--test-tools)
+# need none of what it checks, so a machine the bots' computers can't run on (a CI runner without Xvfb) still gets them.
+[ "${1:-}" = "--test-tools" ] || bash "$ROOT/scripts/namespace.sh" --check-install
 # What the install does the host's way comes from it too.
 # shellcheck source=hosting/vibe64.sh
 . "$ROOT/${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}"
@@ -59,6 +66,8 @@ APPS=(
   "pdfcraft 0.13.0 598519ea2bc77c66ca9a906241e1fe3eccf745f50627ce3cdbd5b5e675a456d3"
 )
 PDFCRAFT_CLI_SHA="fd40f80157856cadd4348a464ef0acde8f19894d831d78e9823708ecf70a3352"
+OPENBAO_VERSION="2.7.3"
+OPENBAO_SHA="131df9a21cf3dd2dff47107110b369c9974cbdaa482bcbc723b81b3403c68ecd"
 # What the host's way gives depends on the hosting script and the system's release.
 HOST_KEY="$( { cat "$ROOT/${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}" "$ROOT"/scripts/hosting/lib/*.sh; cat /etc/os-release 2>/dev/null || true; } | sha256sum | cut -c1-12)"
 
@@ -75,6 +84,21 @@ fetch() { # url sha256 name
   say "$name doesn't match the SHA-256 sum pinned in scripts/install-tools.sh, so it was deleted. Run scripts/install-tools.sh again to download it again; if it still doesn't match, $url isn't the file that was pinned."
   return 1
 }
+
+# OpenBao for the tests alone (--test-tools): the release's own build, its sum from the release's checksums.txt.
+install_openbao() { # dir
+  local name="openbao_${OPENBAO_VERSION}_linux_amd64.tar.gz"
+  fetch "https://github.com/openbao/openbao/releases/download/v$OPENBAO_VERSION/$name" "$OPENBAO_SHA" "$name"
+  mkdir -p "$1/bin"
+  tar -xzf "$DOWNLOADS/$name" -C "$1/bin" bao
+  echo "OpenBao $OPENBAO_VERSION installed"
+}
+if [ "${1:-}" = "--test-tools" ]; then
+  tools_install openbao "$OPENBAO_VERSION-r$REVISION" install_openbao bin/bao
+  rm -rf "$DOWNLOADS"
+  echo "Test tools ready in $TOOLS"
+  exit 0
+fi
 
 # rclone reaches a person's own storage (WebDAV, Nextcloud, Google Drive) for their working copy (D-26, D-91)
 install_rclone() { # dir

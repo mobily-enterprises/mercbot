@@ -2,7 +2,7 @@ import { createSSRApp, effectScope, h, nextTick, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import MercbotAppDock from "../../src/components/mercbot/MercbotAppDock.vue";
 import MercbotAppSwitcher from "../../src/components/mercbot/MercbotAppSwitcher.vue";
@@ -51,15 +51,25 @@ describe("the bar of open apps", () => {
     expect(html).toMatch(/aria-current="page"[^>]*aria-label="Pet care\. Press and hold for more"/u);
   });
 
-  it("on a computer, says an app can be dragged beside the chats, opens its menu from Shift+F10 as from a right click, and closes from the mouse's × or the keyboard's Delete", async () => {
-    const html = await bar({ active: "", computer: true });
-    expect(html).toContain('aria-label="Budget. Drag it to the right to keep it beside the chats; right click or Shift+F10 for more"');
-    const items = [...html.matchAll(/<button[^>]*data-testid="switcher-(pets|budget|trips)"[^>]*>([\s\S]*?)<\/button>/gu)];
-    expect(items).toHaveLength(3);
+  /** The bar on a computer with no app on show, drawn once for the checks that read it; each app's button and inside. */
+  let onComputer = null;
+  const computerBar = () => (onComputer ??= bar({ active: "", computer: true }));
+  const computerApps = async () => [...(await computerBar()).matchAll(/<button[^>]*data-testid="switcher-(pets|budget|trips)"[^>]*>([\s\S]*?)<\/button>/gu)];
+
+  it("on a computer, says an app can be dragged beside the chats", async () => {
+    expect(await computerBar()).toContain('aria-label="Budget. Drag it to the right to keep it beside the chats; right click or Shift+F10 for more"');
+  });
+
+  it("on a computer, names the keys an app takes: Shift+F10 for its menu, as a right click, and Delete to close it", async () => {
+    expect((await computerApps()).map(([tag]) => tag.match(/aria-keyshortcuts="([^"]*)"/u)?.[1])).toEqual(["Delete Shift+F10", "Delete Shift+F10", "Delete Shift+F10"]);
+  });
+
+  it("on a computer, closes an app from the mouse's ×, inside the app's button and not a button of its own", async () => {
+    const items = await computerApps();
+    expect(items.map(([, slug]) => slug)).toEqual(["pets", "budget", "trips"]);
     // The × is inside the app's button, so it isn't a button of its own (nested buttons are invalid).
     expect(items.filter(([, , inside]) => inside.includes("<button"))).toEqual([]);
     expect(items.map(([, , inside]) => /mb-switcher__close/u.test(inside))).toEqual([true, true, true]);
-    expect(items.map(([tag]) => tag.match(/aria-keyshortcuts="([^"]*)"/u)?.[1])).toEqual(["Delete Shift+F10", "Delete Shift+F10", "Delete Shift+F10"]);
   });
 
   it("marks the app beside the chats, by its words and a mark, and keeps no frame of it above the bar", async () => {
@@ -97,7 +107,6 @@ const page = () => ({ location: { origin: "https://mercbot.test" }, addEventList
 
 describe("the open apps' frames", () => {
   beforeEach(() => vi.stubGlobal("window", page()));
-  afterEach(() => vi.unstubAllGlobals());
 
   // The layer's frames, as the bar gives them: every open app but the one beside the chats.
   const layer = (state) => useAppFrames({

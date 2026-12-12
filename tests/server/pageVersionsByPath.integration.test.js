@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Moving pages in a home's own folder (any bot's, so read by home and path with no bot: files' pages.pathsChanged)
 // reads only those pages' versions, however many versions of other pages the home keeps (ix_page_versions_path).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const VERSIONS = 10;
 

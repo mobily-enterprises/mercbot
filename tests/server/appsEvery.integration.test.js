@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
@@ -11,8 +12,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // How often something runs out, in the apps' data queries (D-164), on the test database: worked out in one statement
 // for a screen and a script alike, through the data gate, so a script's grouped query reaches only its home's records,
 // only the tables its app uses, only what its person may read, and never writes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const { tenantOf } = anyapiTestables;
 const FIELDS = [{ key: "item", type: "text" }, { key: "bought_on", type: "date" }, { key: "qty", type: "number" }];
@@ -55,7 +54,7 @@ test("how often something runs out, in the data queries", async (context) => {
   const { knex, userId, workspaceId, workspace, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
@@ -64,10 +63,7 @@ test("how often something runs out, in the data queries", async (context) => {
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(owner);
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const kim = String((await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `kim-${workspaceId}`, email: `kim-${workspaceId}@example.com`, username: `kim${workspaceId}`, display_name: "Kim"
-  }).returning("id"))[0].id);
-  cleanup.after(() => knex("users").where({ id: kim }).del());
+  const [kim] = await newPeople({ knex, cleanup }, ["Kim"]);
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
   const kimOptions = home.memberOptions(kim, workspace, { role: "member", permissions: [] });
 
@@ -81,13 +77,11 @@ test("how often something runs out, in the data queries", async (context) => {
   await gate.markObsolete(ctx, "buys", gone.id);
 
   // Another home, with its own purchases of tea, which nothing here may reach.
-  const [other] = await knex("workspaces").insert({ slug: `apps-every-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
-  const otherId = String(other.id);
+  const { homeId: otherId, slug: otherSlug } = await newHome({ knex, cleanup }, userId, { ownerMember: false, name: "Other", slug: "apps-every-other" });
   cleanup.after(async () => {
     for (const table of ["any_records", "any_resource_configs"]) await knex(table).where({ tenant_id: tenantOf(otherId) }).del();
-    await knex("workspaces").where({ id: otherId }).del();
   });
-  const otherOptions = home.memberOptions(userId, { id: otherId, slug: `apps-every-other-${workspaceId}` });
+  const otherOptions = home.memberOptions(userId, { id: otherId, slug: otherSlug });
   await registry.createTable(owner, { key: "buys", fields: FIELDS }, otherOptions);
   for (const day of ["2026-03-01", "2026-03-02"]) await gate.create({ ...ctx, options: otherOptions }, "buys", { item: "tea", bought_on: day, qty: 1 });
 
@@ -121,25 +115,30 @@ test("how often something runs out, in the data queries", async (context) => {
     assert.deepEqual(answer, { totals: EXPECTED });
   });
 
-  await context.test("a script's records.query gives the same groups through the data gate", async () => {
+  // The other home's buys hold tea; the groups here, exactly the screen's, hold none.
+  await context.test("a script's records.query gives the same groups through the data gate, of its own home's records only", async () => {
+    assert.equal((await gate.read({ ...ctx, options: otherOptions }, "buys")).records.length, 2, "the other home's tea is there");
     assert.deepEqual(await run("often"), { groups: EXPECTED, capped: false });
   });
 
-  await context.test("a script's records.query reaches only its own home's records", async () => {
-    assert.deepEqual((await run("often")).groups.map((group) => group.key), ["sugar", "milk", "eggs", "salt", "rice"], "the other home's tea isn't here");
-  });
-
   await context.test("a script's records.query reads only the tables its app uses", async () => {
-    await assert.rejects(run("other_often"), /records\.query reads only the tables this app uses, and Other isn't one of them/u);
+    await assert.rejects(run("other_often"), {
+      code: "apps_script_failed", message: "Something went wrong in “How often, from other”: records.query reads only the tables this app uses, and Other isn't one of them."
+    });
   });
 
   await context.test("a private table's groups reach only whom its owners chose", async () => {
-    await assert.rejects(run("secret_often", kimOptions), /Secret buys is private/iu);
+    await assert.rejects(run("secret_often", kimOptions), {
+      code: "apps_script_failed", message: "Something went wrong in “How often, from secret_buys”: Secret buys is private: only owners and admins can see its records."
+    });
     assert.deepEqual((await run("secret_often")).groups, EXPECTED, "its owner reads it");
   });
 
   await context.test("records.query takes no setting that writes, and sends no write", async () => {
-    const writes = await statementsDuring(knex, () => assert.rejects(run("sneaky"), /records\.query: "values" isn't a setting of a query/u), /any_records/u);
+    const writes = await statementsDuring(knex, () => assert.rejects(run("sneaky"), {
+      code: "apps_script_failed",
+      message: "Something went wrong in “How often, from buys”: records.query: \"values\" isn't a setting of a query: it has from, where, params, groupBy, every, titles, and only reads."
+    }), /any_records/u);
     assert.deepEqual(writes.filter((statement) => /^\s*(insert|update|delete)\b/iu.test(statement.sql)), []);
   });
 

@@ -20,9 +20,9 @@ export function createWarmUpLedger({ resources, systemContext, server = `${os.ho
 
   /**
    * When the latest call on a kind of AI that sent the shared start and finished was, since a moment, or null: any home's
-   * bot's reply or a warm-up (usage_events.shared_start: the Builder's, browser steps, pictures, a reply's checks and
-   * summaries never send it, so they never keep it cached; a failed call warmed nothing). A bounded recent range of
-   * usage_events (partitioned by day, with a block range index on created_at), never its history.
+   * bot's reply or a warm-up (usage_events.shared_start: the Builder's own `build` turns, browser steps, pictures, a
+   * reply's checks and summaries never send it, so they never keep it cached; a failed call warmed nothing). A bounded
+   * recent range of usage_events (partitioned by day, with a block range index on created_at), never its history.
    * @param {{ kind: string, since: Date }} asked
    * @returns {Promise<Date | null>}
    */

@@ -39,8 +39,8 @@ async function recordAttachments({ apps, call, userId, chatReaders = null }, ref
 }
 const withFiles = (args) => (args.attach?.length ? ` with ${args.attach.length === 1 ? "a file" : `${args.attach.length} files`}` : "");
 
-const mailbox = ({ integrations, reach, call, script = false }, account) =>
-  connectedKey({ integrations, reach, call, script }, Object.keys(MAIL), "email", account);
+const mailbox = ({ integrations, reach, call, skip, script = false }, account) =>
+  connectedKey({ integrations, reach, call, skip, script }, Object.keys(MAIL), "email", account);
 
 /** Why an app's script's forward of an email with a sign-in code or link was refused, in its own words (2026-12-06). */
 const SCRIPT_NEVER_FORWARDS = "That email holds a sign-in code or link, and an app's script never forwards one, so it wasn't forwarded.";
@@ -65,6 +65,14 @@ async function forwardable(entry, id, script = false) {
   );
 }
 const emails = (count) => (count === 1 ? "an email" : `${count} emails`);
+
+/**
+ * How a card and an event line name a draft: the subject the change gives it, else its own as the turn read it
+ * (`shownSubject`, with a sign-in code hidden in a mailbox someone else connected), which is only shown, never written.
+ */
+const draftTitle = (args) => (args.subject ?? args.shownSubject) || "(no subject)";
+/** The most drafts a list shows. */
+const DRAFTS_SHOWN = 20;
 
 const DRAFT_ACTIONS = {
   create: { reversible: () => true, verb: "Saved a draft", ask: "save this draft" },
@@ -113,12 +121,12 @@ export const MAIL_ACTIONS = {
       {
         reversible: spec.reversible,
         describe: (args) =>
-          `${spec.ask} "${args.subject || "(no subject)"}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)} in the person's mailbox`,
-        question: (args) => `Shall I ${spec.ask} "${args.subject || "(no subject)"}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)}?`,
+          `${spec.ask} "${draftTitle(args)}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)} in the person's mailbox`,
+        question: (args) => `Shall I ${spec.ask} "${draftTitle(args)}"${args.to?.length ? ` to ${args.to.join(", ")}` : ""}${withFiles(args)}?`,
         async run(context, args) {
           const entry = await mailbox(context, args.account);
           const app = MAIL[entry.pluginId];
-          const subject = args.subject || "(no subject)";
+          const subject = draftTitle(args);
           const send = () => sendOrSimulate(
             context,
             {
@@ -138,10 +146,15 @@ export const MAIL_ACTIONS = {
                   ? await app.deleteDraft(entry.key, args.id)
                   : await send();
           const id = done?.id ? ` ${name === "send" ? "Sent message" : "Draft"} id ${done.id}.` : "";
+          // The subject a change answers, as a bot may read it from this mailbox: from one someone else connected, with
+          // any code hidden (D-111).
+          const result = done?.subject !== undefined && !entry.mine
+            ? { ...done, subject: hiddenInEmail({ subject: done.subject }).subject }
+            : done;
           return eventMessage(
             `${spec.verb}: ${subject}`,
             `${spec.verb} "${subject}" in ${entry.account}${name === "send" && args.to?.length ? `, to ${args.to.join(", ")}` : ""}.${id}`,
-            done || {}
+            result || {}
           );
         }
       }
@@ -274,9 +287,11 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         if (action === "arrived") return await arrived({ account: wanted, mailbox, position });
         const call = { whoami: "mailAccount", labels: "mailLabels", filters: "mailFilters" }[action];
         const accounts = await connectedKeys(appFor(`mail_account.${action}`), Object.keys(MAIL), "email", wanted);
+        // Outlook's folders come as `{ labels, more }`, `more` saying when there are more than it lists (microsoftApps.js).
+        const answered = (answer) => (action === "labels" && !Array.isArray(answer) ? answer : { [action]: answer });
         return {
           mailboxes: await Promise.all(
-            accounts.map(async (entry) => ({ account: entry.account, [action]: await MAIL[entry.pluginId][call](entry.key) }))
+            accounts.map(async (entry) => ({ account: entry.account, ...answered(await MAIL[entry.pluginId][call](entry.key)) }))
           )
         };
       } catch (error) {
@@ -308,15 +323,24 @@ export function buildMailTools({ appFor, attempt, removed, failed, account, stat
         const app = MAIL[entry.pluginId];
         // Sign-in codes and links only from mailboxes the person whose turn it is connected (D-111).
         const hide = (draft) => (entry.mine ? draft : hiddenInEmail(draft));
-        if (action === "list") return { account: entry.account, drafts: (await app.listDrafts(entry.key)).map(hide) };
+        if (action === "list") {
+          // One past the most shown says whether the mailbox has more, which the bot is told rather than calling these all.
+          const drafts = await app.listDrafts(entry.key, DRAFTS_SHOWN + 1);
+          return {
+            account: entry.account,
+            drafts: drafts.slice(0, DRAFTS_SHOWN).map(hide),
+            ...(drafts.length > DRAFTS_SHOWN ? { more: `This mailbox has more drafts than these ${DRAFTS_SHOWN}: say so, and that the others are in its own Drafts folder.` } : {})
+          };
+        }
         if (action !== "create" && !input.id) return { error: "Give the draft's id; list shows them." };
         if (action === "read") return { account: entry.account, draft: hide(await app.readDraft(entry.key, input.id)) };
-        // A draft's own subject and recipients name it on the card and in the event line.
-        const known = action === "create" ? {} : await app.readDraft(entry.key, input.id);
+        // A draft's own subject and recipients name it on the card and in the event line, as this turn may read them: its
+        // subject only shown (draftTitle), never written back, so a change keeps the draft's own unless it gives one.
+        const known = action === "create" ? {} : hide(await app.readDraft(entry.key, input.id));
         const split = (value) => String(value || "").split(",").map((part) => part.trim()).filter(Boolean);
         const args = {
           ...input,
-          subject: input.subject ?? known.subject,
+          ...(input.subject === undefined && known.subject ? { shownSubject: known.subject } : {}),
           to: input.to || split(known.to),
           account: entry.account,
           personAsked: Boolean(input.personAsked)

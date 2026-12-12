@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { appKey } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // An Outlook calendar's or address book's page and sync tokens are Graph's own addresses (microsoftApps.js
 // calendarChanges, contactChanges), handed back by an app's script or a bot. One that names anything but that calendar's
@@ -14,18 +15,7 @@ const EXPIRED_CONTACTS = { expired: true, contacts: [], nextPageToken: "", syncT
 const MONTH = "m24323~";
 
 /** Graph as a table of address parts to [status, body]; every request kept in the list answered. */
-function fakeGraph(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    const match = Object.entries(routes).find(([part]) => String(url).includes(part));
-    const [status, body] = match ? match[1] : [404, { error: { message: "not found" } }];
-    return new Response(JSON.stringify(body), { status });
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
-}
+const fakeGraph = (context, routes) => routeFetch(context, routes, { record: ({ url }) => url });
 
 test("an Outlook calendar's page or sync token naming anything but its own delta reads it afresh, asking Graph for nothing else", async (context) => {
   context.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 11, 5, 9) });

@@ -11,8 +11,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // A record's document (D-140): a button's script fills a template from an invoice and its lines and makes it a PDF in the
 // invoice's file field, as a record's file goes on; a picture field takes none; where the office apps aren't, it says so.
 // The PDF maker is a stand-in for the office apps (their sandbox isn't on a test machine).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const MAKE = `async function main(input) {
   return docs.pdf({
@@ -35,7 +33,7 @@ async function invoicesHome(context, slug) {
   let installed = true;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
@@ -83,14 +81,18 @@ test("a button's script makes an invoice's PDF from it and its lines, into its f
   const documentId = tables.find((table) => table.key === "invoices").fields.find((field) => field.key === "document").id;
   const stored = (await gate.get(ctx, "invoices", invoice.id))[documentId];
   assert.deepEqual([stored.name, stored.type], ["Invoice INV-1.pdf", "application/pdf"]);
-  assert.match(await readFile((await gate.recordFile(ctx, "invoices", invoice.id, "document")).real, "utf8"), /^%PDF-1\.4/u);
   assert.equal(pages.length, 1);
+  assert.equal(await readFile((await gate.recordFile(ctx, "invoices", invoice.id, "document")).real, "utf8"), `%PDF-1.4 ${pages[0].length}`, "this page's PDF, stored");
   assert.equal(pages[0].slice(pages[0].indexOf("<body>")), "<body><h1>Invoice INV-1</h1><p>1,250.50</p><table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody>" +
     "<tr><td>Desk</td><td>1,200.00</td></tr><tr><td>Lamp &#60;LED&#62;</td><td>50.50</td></tr></tbody></table></body></html>", "its own lines, escaped, never another invoice's");
 
-  await assert.rejects(press({ id: invoice.id, number: "INV-1", into: "logo" }), /must be a picture/u, "a picture field takes no PDF");
+  await assert.rejects(press({ id: invoice.id, number: "INV-1", into: "logo" }), {
+    code: "apps_script_failed", message: "Something went wrong in “Makes the invoice's PDF”: Logo: must be a picture (PNG, JPEG, GIF or WebP)."
+  }, "a picture field takes no PDF");
   setInstalled(false);
-  await assert.rejects(press({ id: invoice.id, number: "INV-1" }), /office apps aren't installed/u, "where documents can't be made, it says so");
+  await assert.rejects(press({ id: invoice.id, number: "INV-1" }), {
+    code: "apps_script_failed", message: "Something went wrong in “Makes the invoice's PDF”: Documents can't be made on this server: its office apps aren't installed."
+  }, "where documents can't be made, it says so");
 });
 
 // A PDF lists at most 200 of a record's lines: one with more is refused, saying how many it has and what the script can
@@ -128,7 +130,7 @@ test("a button's script reads a record's file as text: plain text as it is, a PD
   const store = fileStoreIn(dir);
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
@@ -161,6 +163,8 @@ test("a button's script reads a record's file as text: plain text as it is, a PD
 
   assert.deepEqual(await press(await withFile("garden.txt", "Plants need light. They grow.")), { name: "garden.txt", start: "Plants need light. They ", chars: 29, more: false });
   assert.deepEqual(await press(await withFile("garden.pdf", "%PDF-1.4")), { name: "garden.pdf", start: "Chapter 1. Seeds, from g", chars: 33, more: false });
-  await assert.rejects(press(await withFile("garden.zip", "PK")), /garden\.zip can't be read as text here: give it as a text, Word or PDF file/u);
+  await assert.rejects(press(await withFile("garden.zip", "PK")), {
+    code: "apps_script_failed", message: "Something went wrong in “Reads the book”: garden.zip can't be read as text here: give it as a text, Word or PDF file."
+  });
   assert.deepEqual(await press(await withFile("long.md", "a".repeat(1000005))), { name: "long.md", start: "a".repeat(24), chars: 1000000, more: true });
 });

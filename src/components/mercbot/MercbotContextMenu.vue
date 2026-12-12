@@ -3,7 +3,8 @@ import { onBeforeUnmount, ref, watch } from "vue";
 
 // A right-click menu at the pointer. Items: { title, icon, run, danger,
 // disabled }, { divider: true }, or { title, icon, submenu: [items with optional checked] }; the checked one's tick is
-// also said as the current one (aria-current), for a screen reader. A bot's
+// also said as the current one (aria-current), for a screen reader. It is a menu to a screen reader too, its rows menu
+// items (role menu and menuitem, as FileBrowser.vue's and AppMoreMenu.vue's menus are). A bot's
 // message adds a row of reactions above them, the chosen one marked; picking one emits `react`.
 // It takes the keyboard as it opens, so the arrows reach its rows (the Library's "…" opens it too),
 // and as it closes it gives focus back to what had it, unless that moved elsewhere meanwhile.
@@ -74,7 +75,7 @@ function react(emoji) {
 
 <template>
   <v-menu v-model="open" :target="target" context-menu location="bottom start" :close-on-content-click="false" content-class="mb-popover">
-    <v-list ref="list" density="compact" class="mb-menu py-1" width="228">
+    <v-list ref="list" density="compact" class="mb-menu py-1" width="228" role="menu">
       <template v-if="reactions.length">
         <div class="mb-menu__reactions" role="group" aria-label="Reactions">
           <button
@@ -96,16 +97,16 @@ function react(emoji) {
         <v-divider v-if="item.divider" class="my-1" />
         <v-menu v-else-if="item.submenu" open-on-hover location="end" :offset="4" :close-on-content-click="false" content-class="mb-popover">
           <template #activator="{ props: submenuProps }">
-            <v-list-item v-bind="submenuProps" min-height="32" class="px-3">
+            <v-list-item v-bind="submenuProps" min-height="32" class="px-3" role="menuitem">
               <template #prepend><v-icon :icon="item.icon" size="14" /></template>
               <span class="mb-menu__text">{{ item.title }}</span>
               <template #append><v-icon icon="$chevronRight" size="14" /></template>
             </v-list-item>
           </template>
-          <v-list density="compact" class="mb-menu py-1" width="200" max-height="320" style="overflow-y: auto">
+          <v-list density="compact" class="mb-menu py-1" width="200" max-height="320" style="overflow-y: auto" role="menu">
             <template v-for="(sub, subIndex) in item.submenu" :key="subIndex">
               <v-divider v-if="sub.divider" class="my-1" />
-              <v-list-item v-else min-height="32" class="px-3" :disabled="sub.disabled" :aria-current="sub.checked ? 'true' : undefined" @click="runItem(sub)">
+              <v-list-item v-else min-height="32" class="px-3" role="menuitem" :disabled="sub.disabled" :aria-current="sub.checked ? 'true' : undefined" @click="runItem(sub)">
                 <template #prepend><v-icon :icon="sub.checked ? '$check' : sub.icon || '$check'" size="14" :style="{ opacity: sub.checked || sub.icon ? 1 : 0 }" /></template>
                 <span class="mb-menu__text">{{ sub.title }}</span>
               </v-list-item>
@@ -116,6 +117,7 @@ function react(emoji) {
           v-else
           min-height="32"
           class="px-3"
+          role="menuitem"
           :class="{ 'mb-menu__danger': item.danger }"
           :disabled="item.disabled"
           @click="runItem(item)"

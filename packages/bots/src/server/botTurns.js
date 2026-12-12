@@ -228,8 +228,9 @@ export function createBotTurns({
       const recent = [...chat, ...bot, ...shared].sort((a, b) => b.modified.localeCompare(a.modified)).slice(0, 12);
       return recent.length ? recent.map((file) => file.path).join("; ") : "none";
     } catch (error) {
-      // A home's Google Drive to sign in again (D-80) says so, so the bot can tell the person.
-      return error?.code === "files_storage_sign_in_again" ? `unavailable: ${error.message}` : "unavailable right now";
+      // A home's Google Drive to sign in again (D-80) says so, so the bot can tell the person: its sentence without its
+      // full stop, which the state's line ends with.
+      return error?.code === "files_storage_sign_in_again" ? `unavailable: ${String(error.message).replace(/\.$/u, "")}` : "unavailable right now";
     }
   }
 
@@ -570,7 +571,8 @@ export function createBotTurns({
       roomsMemoryTools: roomsMemoryToolsFor({ records, roomsMemory, seat, turn: { remembers, tells, timeZone }, call }),
       commonKnowledgeTools: commonKnowledgeToolsFor({
         turn: { tells, home: homeName },
-        withoutSecrets: (text) => secrets.text(text)
+        // "" when the Vault's values can't be read: nothing is asked then (D-263).
+        withoutSecrets: (text) => secrets.text(text, "")
       })
     });
     // Which tools each route's warm-up sends first, word for word, so a reply's calls are recorded as sending the shared

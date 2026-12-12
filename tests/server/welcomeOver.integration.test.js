@@ -1,19 +1,16 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { startBotRecordsForChecks } from "../support/botRecords.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Whether a person's welcome is over (records.makers.welcomeOver), which the apps tour waits for (D-278): their direct
 // chat with a home's main bot, in any home, has said all its script says (its step null, or only the Gmail nudge left).
 // One statement, read with a system context across homes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("whether a person's welcome is over", async (context) => {
   const knex = await connectTestDatabase();
-  const stamp = randomBytes(5).toString("hex");
   const homes = [];
   const people = [];
   context.after(async () => {
@@ -23,23 +20,20 @@ test("whether a person's welcome is over", async (context) => {
     await knex.destroy();
   });
 
+  // Made without their own cleanup: the test's rows go in the order above.
   /** A new person, with no chat yet. */
   async function person(name) {
-    const [row] = await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `welcome-over-${name}-${stamp}`,
-      email: `welcome-over-${name}-${stamp}@example.test`, username: `wo${name}${stamp}`, display_name: name
-    }).returning("id");
-    people.push(String(row.id));
-    return String(row.id);
+    const [id] = await newPeople({ knex }, [name]);
+    people.push(id);
+    return id;
   }
 
   /** The person's direct chat with a new home's bot (its main bot unless `main` is false), at `step`. */
   async function chatWith(userId, step, { main = true } = {}) {
-    const [home] = await knex("workspaces").insert({ slug: `welcome-over-${homes.length}-${stamp}`, name: "Home", owner_user_id: userId, is_personal: false }).returning("id");
-    homes.push(String(home.id));
-    await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: userId, role_sid: "owner", status: "active" });
-    const [bot] = await knex("bots").insert({ workspace_id: home.id, made_by: userId, name: "Mercbot", color: "#1E86FC", is_main: main }).returning("id");
-    await knex("conversations").insert({ workspace_id: home.id, kind: "private", direct_user_id: userId, direct_bot_id: bot.id, onboarding_step: step });
+    const { homeId } = await newHome({ knex }, userId, { name: "Home", slug: "welcome-over" });
+    homes.push(homeId);
+    const [bot] = await knex("bots").insert({ workspace_id: homeId, made_by: userId, name: "Mercbot", color: "#1E86FC", is_main: main }).returning("id");
+    await knex("conversations").insert({ workspace_id: homeId, kind: "private", direct_user_id: userId, direct_bot_id: bot.id, onboarding_step: step });
   }
 
   const { records, systemContext } = await startBotRecordsForChecks(knex, context);

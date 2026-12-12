@@ -2,11 +2,25 @@
 
 What's new in Mercbot, newest first. To see which version you're using, open the account menu, choose **Help and support**, then **About Mercbot**. You can also ask any bot "What's new in Mercbot?"
 
+## 11 December 2026
+
+- **Reset works again:** **Settings** → **Computer** → **Reset** starts afresh the computers of the chats only you are in, and their old sign-ins don't come back later. See [Computer](/help/settings#computer).
+- **Lists say when they show only part:** a bot's **Library** says when it leaves older things out, a page's **Versions** reaches every version with **Older versions**, **Add from files…** says when a folder's older files are hidden and finds them by name, and an app's totals and charts say when they show only the 100 largest groups. See [The Library](/help/files#the-library).
+- **Search finds Public rooms you aren't in:** type part of a room's name in the search palette and open it; opening it joins it. See [Search everything](/help/messaging#search-everything).
+- **Typing answers your own newest card:** a message you send instead of answering closes your newest waiting card, even when other cards came after it; other people's cards stay open for them. See [When nobody answers](/help/approvals-and-privacy#when-nobody-answers).
+- **Switches hold at the yes:** an action switched off in **Connect apps** after its card appeared isn't done when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. See [Switching actions off in Connect apps](/help/approvals-and-privacy#switching-actions-off-in-connect-apps).
+- **Imports go in whole:** a spreadsheet of up to 10,000 rows goes into a table whole, or, if any row fails, not at all. See [Import a spreadsheet](/help/apps-data#import-a-spreadsheet).
+- **Templates:** Event sign-ups' public page shows only the events you open for sign-ups, Canary carries on reading new mail from where it stopped, and the Contact form tells the home's owners of each new enquiry once its notices are switched on. See [What a template includes](/help/apps-templates#what-a-template-includes).
+
 ## 7 December 2026
 
 - **Install Mercbot with one command:** on Ubuntu, Debian, or Ubuntu in WSL2 on Windows, one command installs Mercbot's newest release on your own computer and starts it. Mercbot now has numbered releases, starting with 0.2.0. See [Installing](/help/own-copy#installing).
 - **Apps put the main thing first:** on a phone, a screen's question, list or main content is on the first screen. Choosing among more than six things, such as quiz topics, is a menu (**Topics: All ▾**) where you can tick several, instead of a wall of buttons, and apps that had one show the menu now.
 - **Faint backgrounds:** a pattern or picture behind an app's words is kept faint, so it never competes with them, and the Builder says how much lighter it made one.
+- **The home's pinned apps:** the apps pinned to the sidebar are the home's now, the same for everyone in it: its owners and admins pin up to eight, and the sidebar's **Apps** section shows them first to everyone, then the home's other published apps. See [Where to find BotApp Center](/help/apps#where-to-find-botapp-center).
+- **A home's tone:** your bots talk in the home's tone, from **Serious** to **Very playful**, **Neutral** unless its owners choose another in the welcome chat or **Settings** → **General**; a bot can have its own. See [A bot's tone](/help/bots#a-bot-s-tone).
+- **Calendar in every home:** every home has a **Calendar** app, with its bot **Planner**, beside Contacts and To-dos. See [Calendar](/help/apps-templates#calendar-your-events-and-your-linked-calendars).
+- **The apps tour:** a one-minute walk over your own screens shows what apps are, once, after your welcome chat; take it again from **Help and support** → **Take the apps tour**. See [The apps tour](/help/apps-tour).
 
 ## 4 December 2026
 
@@ -100,8 +114,9 @@ See [Settings](/help/settings#recurring-tasks).
 - **Contacts and To-dos** are ready in every home: Contacts for people and organisations, To-dos for named lists, departments, who does what, and what's overdue. The **CRM** template now builds on Contacts, keeping each contact's sales stage and next step beside it.
 - **New kinds of field:** a person in your home, tags, a web address, long notes, a date and time, files and pictures. A record's files live in **Database files**, which anyone can open and copy from but nobody can move, rename or delete.
 - **Links you can see:** each table shows what it links to, what links to it and what extends it, and each record shows its related records.
+- **Opening a Public room joins it:** a faded Public room you open, from **Rooms**, search or a link, is yours at once, and what's said there reaches you as it happens; there's no need to write first. A Public room you're in has **Leave room** in its header.
 
-See [Your data: tables, fields and records](/help/apps-data).
+See [Your data: tables, fields and records](/help/apps-data) and [Rooms, people and bots](/help/chats#rooms).
 
 ## 22 November 2026
 

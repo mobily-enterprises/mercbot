@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Discuss (D-115) from the composer: what's written becomes a discussion's question, and the composer clears once the
 // card is there. The card can come after the person has moved to another chat: that chat's unsent text stays. This is
@@ -19,7 +20,7 @@ vi.mock("../../src/components/mercbot/useSelectionPill.js", async () => {
   return { useSelectionPill: () => ({ selectionPill: ref(null), addSelection: () => {} }) };
 });
 // No page lays the panel out here: nothing it watches the size of ever changes.
-vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+stubGlobalForFile("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const { default: MercbotChatPanel } = await import("../../src/components/mercbot/MercbotChatPanel.vue");
 

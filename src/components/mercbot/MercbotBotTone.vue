@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
-import { useJskitText } from "@jskit-ai/kernel/client";
 import MercbotSettingsSelect from "./MercbotSettingsSelect.vue";
+import { saidByServer } from "./accountApi.js";
 import { botsApi } from "./botsApi.js";
 import { HOME_TONE, TONES, TONE_NOTE, toneLabel, useHomeTone } from "./homeTone.js";
 
@@ -12,7 +12,6 @@ const props = defineProps({
 });
 // `changed`: the bot as kept, for the team's list.
 const emit = defineEmits(["changed", "notify"]);
-const { serverMessage } = useJskitText();
 const homeTone = useHomeTone();
 onMounted(homeTone.load);
 
@@ -44,7 +43,7 @@ async function choose(value) {
     emit("changed", bot);
     emit("notify", value === FOLLOWS ? `${props.bot.name} follows the home's tone` : `${props.bot.name}'s tone is now ${toneLabel(value)}`);
   } catch (error) {
-    refusal.value = serverMessage(error, "The tone couldn't be changed. Try again.");
+    refusal.value = saidByServer(error, "The tone couldn't be changed. Try again.");
   } finally {
     saving.value = "";
   }

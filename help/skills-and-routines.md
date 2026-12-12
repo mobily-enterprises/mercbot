@@ -16,7 +16,7 @@ Bots know the whole list and read the right skill when a task calls for it.
 
 Your own skills sit beside Mercbot's. A bot makes one in two ways:
 
-- **Saving one.** When a bot notices a job with several steps that will come back, it offers to save it as a skill. You can also ask: "Save what you just did as a skill called Weekly invoices." A bot only saves, changes or deletes a skill when you agree.
+- **Saving one.** When a bot notices a job with several steps that will come back, it offers to save it as a skill. You can also ask: "Save what you just did as a skill called Weekly invoices." A bot only saves, changes or deletes a skill when you agree, in your own message to it: never in a routine, a task from an app or work another bot asked it for.
 - **Learning by watching.** You do the task once on the chat's computer, and the bot that leads the chat writes it up (see the next section).
 
 Skills never contain passwords or codes. Your skills are yours, in this home. A bot in a chat uses only what everyone who can open that chat can also open, so it uses your skills only in a Private chat where you're the only person. In any other chat it works from Mercbot's skills and its template's.
@@ -88,7 +88,7 @@ A run looks at 10 new messages at most. If more came in, it says so and the next
 
 A run that couldn't finish posts a short message saying so, and the routine tries again at its next scheduled time. If a routine fails five runs in a row, it pauses itself: the bot says so in the chat, with a **Paused routine** line, and the routine shows **Paused** under **Routines** (see [Manage routines](/help/skills-and-routines#manage-routines)). Once whatever was wrong is fixed, the person who set it up can switch it back on, or ask the bot to resume it. A run that works, or resuming it, starts the count again.
 
-If Mercbot restarts while a routine or a watch is running, another of its servers picks the run up where it got to and finishes it, once: you get one result, not two.
+If Mercbot restarts while a routine or a watch is running, the run is picked up where it got to once Mercbot is running again (or by another of its servers, where it runs on several) and finished once: you get one result, not two.
 
 To end a run that's under way, select **Stop** on the bot's status line in the chat (only the person it runs for can). The run ends with a **Stopped** line, it doesn't count as a failure, and the routine runs again at its next scheduled time. See [Stop the bot](/help/messaging#stop-the-bot).
 
@@ -188,7 +188,7 @@ Check these in order:
 
 ### Can my routine run while Mercbot is closed?
 
-Yes. Routines and watches run on Mercbot's servers, as long as Mercbot itself is running. Results wait in the chat, marked unread.
+Yes. Routines and watches run where Mercbot runs, not in your browser, as long as Mercbot itself is running. Results wait in the chat, marked unread.
 
 ### Can a routine send email without asking me?
 

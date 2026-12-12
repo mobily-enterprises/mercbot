@@ -61,6 +61,7 @@ render across compact, medium, and expanded layouts.
 - `src/placementTopology.js`
 - `config/public.js`
 - `src/main.js`
+- `src/components/mercbot/fieldAutocomplete.js`
 - `src/theme/index.js`
 - `src/shellUi.js`
 - `src/components/mercbot/MercbotUiButton.vue`
@@ -86,6 +87,7 @@ render across compact, medium, and expanded layouts.
 - `src/components/mercbot/phoneShortcuts.js`
 - `src/components/mercbot/phoneWidget.js`
 - `src/components/mercbot/phoneActivities.js`
+- `src/components/mercbot/useRoomJoin.js`
 
 ## Public contract
 
@@ -198,6 +200,10 @@ render across compact, medium, and expanded layouts.
   Roboto Flex.
 - A link is the theme's link role (`src/styles/mercbot.css`, `docs/ui-style.md` section 1), never the browser's blue or
   purple, except one of Vuetify's parts drawn as a link (a class starting `v-`), which keeps its own colours.
+- No form offers the browser's memory of what was typed elsewhere (the owner, 22 Nov): a text field or text area that
+  names no autocomplete of its own gets `autocomplete="off"` as it's focused, on every page; one that names its own (an
+  email, a password, a one-time code) keeps it, so password managers still fill sign-in (`fieldAutocomplete.js`,
+  `tests/client/fieldAutocomplete.vitest.js`).
 - JSKIT's own screens (sign-in and registration, password reset, email change, sign-out, two-step sign-in and its
   setup, and the "Confirm it's you" dialog) are drawn in Mercbot's parts, through JSKIT shell-web's UI kit
   (`provideShellUi` in `src/main.js`, with `src/shellUi.js`; `docs/ui-style.md` section 6): their buttons are Mercbot's
@@ -220,7 +226,7 @@ render across compact, medium, and expanded layouts.
     mark and menu, dragged to reorder them (the drop sends every pin's order, `pins`); then every other room (a chat that is neither a
     person's chat with a bot nor a chat between two people) the person is in, in their sections, "Unassigned", rows by
     latest activity; then the home's Public rooms they aren't in (`chatsApi.publicRooms`, every page read), faded, with
-    "You're not in it yet: writing there joins you." in their tooltip: shown when there are three or fewer, else under
+    "You're not in it yet: opening it joins you." in their tooltip (D-125): shown when there are three or fewer, else under
     "N more public rooms" (and "Show fewer").
   - **Apps** (D-151, between Rooms and People, only while there's something in it; `MercbotChatList.vue`'s slot, which
     the sidebar fills with `MercbotAppsEntry` `list`): for everyone in the home (D-35, amended 2026-12-07), the home's
@@ -278,7 +284,7 @@ render across compact, medium, and expanded layouts.
   Pin, Mark as read or unread, Copy chat ID, Leave chat (a chat between two people only) and Delete. Each change is on the
   person's own place or the chat (`genesis/program/bots/chats.md`); Archive ("Archive “<title>”?", "It stays readable
   for everyone in it, and no one can write in it until it's unarchived."), Leave (a Public room: "It's public, so it
-  stays in Rooms, faded, and writing there again brings you back."; the last person of a private chat: "You're the
+  stays in Rooms, faded, and opening it again brings you back."; the last person of a private chat: "You're the
   last one here, so this room and everything in it will be deleted.") and Delete ("This chat goes for everyone in it,
   with its whole history, its files and its bots' computers. Its bots stay in the home. This can't be undone.") ask
   first. Hidden rows offer Show in sidebar, archived ones Unarchive. Pins drag to reorder, the new order shown as they
@@ -289,12 +295,13 @@ render across compact, medium, and expanded layouts.
   with it (made on first use), and `?bot=<id>&files=1` that chat with the bot's card at Files. An old `?team=1` is
   ignored. A chat the person can't open is a 404 and the first chat opens, unless the address names another chat by the time the
   refusal comes (`useShellAddress.js` `followUnlistedChat`); with none named, the chat opens on the first
-  chat in the list's order and keeps it while news reorders the list. A Public room the person isn't in opens with the
-  composer as usual: their first message puts them in it, and its row stops being faded.
+  chat in the list's order and keeps it while news reorders the list. A Public room the person isn't in joins them as it opens,
+  however it's opened (Rooms, search, a link; `useRoomJoin.js`, D-125), and its row stops being faded.
 - The chat's header (`MercbotChatPanel.vue`) shows its title and, for a room, "Public" or "Private" with its members,
   for a direct chat "Private · only you and <name>" (`chatView.js` `directLine`); then **Invite** (for a room's own
   people, Public or Private) or **Invite a bot** (someone reading a Public room without being in it), never in a direct chat, which opens `MercbotInviteDialog.vue`
-  (`genesis/program/bots/chats.md`); in a chat with a bot, "Continue with others…"; and Chat details (i). An archived
+  (`genesis/program/bots/chats.md`); in a chat with a bot, "Continue with others…"; in a Public room the person is in,
+  after those, an outlined **Leave room** ("Leave" on a phone), asking first (D-125); and Chat details (i). An archived
   chat says "This chat is archived, so it's read-only." with Unarchive for whoever may. The composer's + offers Attach
   files and, in a chat with one bot, "Teach <Bot> a task"; "/" picks skills in a chat with one bot, "@" mentions in a
   chat of several. With no chat open: while the home's chats and members load, the chat's shape (its header, three
@@ -317,7 +324,9 @@ render across compact, medium, and expanded layouts.
   a page Open, Share… (who can open it, with Copy text and Download) and Delete,
   which asks first in the app's own dialog, naming the item. A first read that fails says "<Bot>'s library didn't
   load." (or the server's refusal) with Try again, never an empty Library; a later one keeps the rows shown
-  (`useBotLibrary.js`).
+  (`useBotLibrary.js`). When the server left older things out (`older`), a line under the rows says "Only <Bot>'s newest
+  things and every pinned one are listed here. Older ones are still in the files of the chats they were made in."
+  (2026-12-11).
 - Instructions come first on the Details tab (`useBotInstructions.js`, D-98), in their shape while they're read, a
   failed read said in place with Try again:
   "This bot is a <tag> bot, plus its own additions.", the template's box
@@ -378,7 +387,8 @@ render across compact, medium, and expanded layouts.
   and second lines after, and lists chats (by name or who's in them), the home's bots (by name or
   template tag; opens the direct chat) and people (with their role; opens their card), the home's own apps (`GET …/apps`
   as it opens; by name, "BotApp"; opens the app the one way an app opens, D-202), connected apps (by name or description; opens the app's
-  page), hidden chats, archived chats (the loaded ones, and those `GET …/chats?archived=only&q=` finds by the same
+  page), hidden chats, the home's public rooms the person isn't in (the sidebar's faded rows, tagged "not in it", never
+  listed before typing; opening one joins it, D-125), archived chats (the loaded ones, and those `GET …/chats?archived=only&q=` finds by the same
   letters a moment after typing stops), commands, then from `GET …/search?q=` up to 20 routines (the server matches their
   names the same way, from the first letter), made files and up to 5 messages (each in its chat: "In <chat> · <when>", days counted by the calendar, so
   yesterday is the day before today; opens the chat with the message at the top, ringed;
@@ -386,7 +396,8 @@ render across compact, medium, and expanded layouts.
   runs are bold; five placeholder rows show while only messages are pending, then
   results, or "Nothing matches “<what was typed>”." over its ways on: "Search the help for “<what was typed>”" (the help
   centre in a tab of its own at `?q=`, which its search starts with), Add bots and New room; a search that failed says "Routines, archived chats, messages and files
-  couldn't be searched just now. Try again.", never that nothing matches, and a found message whose older pages didn't load says "Older messages
+  couldn't be searched just now. Try again." (beginning "Apps, …", or "Apps couldn't be searched…" alone, while the
+  apps read as it opened failed, which is read again with the next search), never that nothing matches, and a found message whose older pages didn't load says "Older messages
   didn't load.". Up and Down stop at the ends. For a screen reader its field is a combobox over the results, naming the row
   the arrows are on, and the focus stays in it.
 
@@ -397,7 +408,7 @@ longer ones the start of the name). Arrow keys, Enter or Tab choose; the chosen 
 `/Name` token in the bot's colour that is deleted as one unit. The Settings dialog has a Files section (D-26).
 
 Settings' sections, in order (`settingsSections.js`): General, Notifications (this device's, its own section since the UX pass), Computer, Permissions, Files, Website (when a copy has
-it), Templates, Main bot and Builder, Bots' common knowledge, Vault, Spending, Mercbot account, About. The home's main
+it), Templates, Main bot and Builder, Bots' common knowledge, Recurring tasks, Vault, Spending, Mercbot account, About. The home's main
 bot and Builder and its common knowledge are the home's, not a bot's (D-119), so they live in Settings, and each bot's
 card links there: its Details shows a "Main bot" or "Builder" chip when it is one and, for the home's owners and
 admins, "Change in Settings →" (or "Main bot and Builder in Settings →"); under its Rooms memory, "<Bot> also knows
@@ -480,6 +491,8 @@ folder is a "Home files →" link to the Files page, and Move to… still offers
 - `tests/client/chatList.vitest.js`
 - `tests/client/chatEventsStream.vitest.js`
 - `tests/client/paletteTypeAhead.vitest.js`
+- `tests/client/searchPalette.vitest.js`
+- `tests/e2e/rooms-people-bots.spec.ts`
 - `tests/client/serverAddress.vitest.js`
 - `tests/client/timelineRequests.vitest.js`
 - `tests/client/phoneShortcuts.vitest.js`

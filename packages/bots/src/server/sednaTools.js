@@ -57,7 +57,8 @@ const DESCRIPTIONS = {
   sedna_lists:
     "Sedna's lists for the person's teams (reads only): tags, jobs (job references, newest first), teams (the person's own, the only " +
     "inboxes used), contacts (the teams' shared contacts), contact (one by id, in full), templates (the teams' message templates) " +
-    "and template (one by id: its subject and text). words narrows tags, jobs, contacts and templates by name.",
+    "and template (one by id: its subject and text). words narrows tags, jobs, contacts and templates by name; a list longer " +
+    "than one read hands says so in more.",
   sedna_attachments:
     "A Sedna message's attachments (the message in the person's teams, by its id): list them, save one (document: its id or name " +
     "from list) or save_all into your files, under /files/chat/Sedna/. 25 MB each at most; save_all saves 10 files, 60 MB in all, " +

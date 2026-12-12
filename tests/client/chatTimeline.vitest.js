@@ -41,7 +41,6 @@ beforeEach(() => {
     close() {}
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false, waitingTask: null };
 const SHOPPER = { chatBotId: "80", botId: "8", name: "Shopper", color: "#2E7D32", shape: "storm", archived: false, waitingTask: null };

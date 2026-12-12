@@ -1,10 +1,5 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
-import { textOf } from "./ssrRendered.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { keyEvent, pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // One bot in Add bots (MercbotNewBotDialog.vue), for an owner or admin, on a library template that works with an app the
 // home hasn't got: its "Also set up the … app" box, ticked as it starts, sends the app with Create bot, and unticked
@@ -15,7 +10,10 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { homeTempl
 vi.mock("../../src/components/templates/templatesApi.js", () => ({
   templatesApi: { template: async () => ({ slug: "meal-planner", team: "home", tag: "meals", name: "Meal planner", description: "Plans the week.", creator: "Mercbot", appTemplate: "meals", skills: [] }) }
 }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { templates: async () => ({ templates: [{ key: "meals", name: "Meals", inHome: null }], canManage: true }) } }));
+// The home's apps' route answers as a test sets it (`apps.answer`); by default with the Meals app, which an owner may set up.
+const APPS = vi.hoisted(() => async () => ({ templates: [{ key: "meals", name: "Meals", inHome: null }], canManage: true }));
+const apps = vi.hoisted(() => ({ answer: null }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { templates: () => (apps.answer || APPS)() } }));
 vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 const none = vi.hoisted(() => ({ default: { render: () => null } }));
 vi.mock("../../src/components/templates/TemplateAvatar.vue", () => none);
@@ -30,6 +28,9 @@ vi.mock("../../src/components/mercbot/MercbotTemplateTag.vue", () => none);
 const { default: MercbotNewBotDialog } = await import("../../src/components/mercbot/MercbotNewBotDialog.vue");
 
 const MEALS = { key: "meals", name: "Meals", inHome: null, canManage: true };
+afterEach(() => {
+  apps.answer = null;
+});
 
 /**
  * Add bots with the Meal planner chosen and read, after `drive`: its words, the bots it asked to create, its setup, and
@@ -37,22 +38,17 @@ const MEALS = { key: "meals", name: "Meals", inHome: null, canManage: true };
  */
 async function addBots(drive = () => {}) {
   const created = [];
-  let setup = null;
-  const parts = {};
-  const app = createSSRApp({ render: () => h(MercbotNewBotDialog, { modelValue: true, onCreate: (bot) => created.push(bot) }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === MercbotNewBotDialog) {
-        setup = this.$.setupState;
-        await setup.choose({ library: "meal-planner" });
-        await drive(setup);
-      }
-      if (this.$.type.name === "VCheckbox") parts.box = this.$.vnode.props;
-      if (this.$.type.name === "VTextField" && this.$.vnode.props["aria-label"] === "Bot name") parts.name = this.$.vnode.props;
+  const { text, setup, drawn } = await renderedWithPresses(MercbotNewBotDialog, { modelValue: true, onCreate: (bot) => created.push(bot) }, {
+    drive: async (dialog) => {
+      await dialog.choose({ library: "meal-planner" });
+      await drive(dialog);
     }
   });
-  const text = textOf((await renderToString(app)).replaceAll("&#39;", "'"));
+  const parts = {
+    tick: (ticked) => pressOf(drawn, "VCheckbox", undefined, "onUpdate:modelValue")(ticked),
+    name: (words) => pressOf(drawn, "VTextField", "Bot name", "onUpdate:modelValue")(words),
+    press: (key) => pressOf(drawn, "VTextField", "Bot name", "onKeydown")(keyEvent(key))
+  };
   return { text, created, setup, parts };
 }
 
@@ -72,18 +68,40 @@ describe("a library bot's app, for an owner or admin", () => {
 
   it("is not sent once its box is unticked", async () => {
     const { created, setup, parts } = await addBots();
-    parts.box["onUpdate:modelValue"](false);
+    parts.tick(false);
     setup.toLook();
     setup.create();
     expect(created).toStrictEqual([{ name: "Meal planner", shape: setup.shape, color: setup.shownColor, template: { library: "meal-planner" } }]);
   });
 });
 
+// The home's apps that couldn't be read: the failure is said where the offer to set the app up would be, in the
+// server's words, with Try again, which reads them again; never the offer silently missing.
+describe("a library bot's app when the home's apps couldn't be read", () => {
+  const OFFER = "Also set up the Meals app it works with, ready to use";
+  const down = async () => { throw Object.assign(new Error("Mercbot couldn't reach BotApps just now."), { status: 503, code: "apps.unreachable" }); };
+
+  it("says why where the offer would be, with Try again", async () => {
+    apps.answer = down;
+    const { text, setup } = await addBots();
+    expect([text.includes("Mercbot couldn't reach BotApps just now. Try again"), text.includes(OFFER), setup.appChoice]).toEqual([true, false, null]);
+  });
+
+  it("offers the app once Try again reads them", async () => {
+    apps.answer = down;
+    const { text } = await addBots(async (setup) => {
+      apps.answer = null;
+      await setup.loadApp(setup.chosen);
+    });
+    expect([text.includes("couldn't reach BotApps"), text.includes(OFFER)]).toEqual([false, true]);
+  });
+});
+
 describe("Name your bot's Bot name field", () => {
   it("creates the bot on Enter, as Create bot does", async () => {
     const { created, setup, parts } = await addBots((page) => page.toLook());
-    parts.name["onUpdate:modelValue"]("  Nonna ");
-    parts.name.onKeydown({ key: "Enter", preventDefault: () => {}, stopPropagation: () => {} });
+    parts.name("  Nonna ");
+    parts.press("Enter");
     expect(created).toEqual([{ name: "Nonna", shape: setup.shape, color: setup.shownColor, template: { library: "meal-planner" }, app: MEALS }]);
   });
 });

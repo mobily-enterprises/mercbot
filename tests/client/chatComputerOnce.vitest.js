@@ -9,14 +9,15 @@ import { rendered } from "./ssrRendered.js";
 // load, not again with each news while it still doesn't; Hand back and Reset pressed twice are sent once; and until its
 // status comes, a line in the shape of the status shows, still read as "Loading…". The routes are stand-ins that note
 // each call and answer as each test says.
-const computer = vi.hoisted(() => ({ reads: 0, answer: null, handBacks: [] }));
+const computer = vi.hoisted(() => ({ reads: 0, answer: null, handBacks: [], resets: [] }));
 vi.mock("../../src/components/mercbot/computerApi.js", () => ({
   computerApi: {
     status: () => {
       computer.reads += 1;
       return computer.answer instanceof Error ? Promise.reject(computer.answer) : computer.answer ? Promise.resolve(computer.answer) : new Promise(() => {});
     },
-    handBack: (chatId) => new Promise((resolve) => computer.handBacks.push({ chatId, resolve }))
+    handBack: (chatId) => new Promise((resolve) => computer.handBacks.push({ chatId, resolve })),
+    reset: (chatId) => new Promise((resolve) => computer.resets.push({ chatId, resolve }))
   }
 }));
 const { default: MercbotChatComputers } = await import("../../src/components/mercbot/MercbotChatComputers.vue");
@@ -25,6 +26,7 @@ beforeEach(() => {
   computer.reads = 0;
   computer.answer = null;
   computer.handBacks = [];
+  computer.resets = [];
 });
 const KITCHEN = { id: "9", kind: "public", title: "Kitchen", directBotId: null, people: [{ userId: "2", name: "Ben" }], bots: [{ chatBotId: "70", botId: "7", name: "Chef" }], leaderBotId: "7" };
 const DOWN = Object.assign(new Error("down"), { status: 503 });
@@ -73,6 +75,22 @@ describe("a chat's computer's Hand back pressed twice", () => {
     computers().handBack();
     computers().handBack();
     expect(computer.handBacks.map((entry) => entry.chatId)).toEqual(["9"]);
+    unmount();
+  });
+});
+
+describe("a chat's computer's Reset pressed twice", () => {
+  it("resets it once, and takes the next press once the answer came", async () => {
+    computer.answer = { state: "awake", signIns: [], control: null };
+    const { computers, unmount } = shown();
+    await nextTurn();
+    computers().reset();
+    computers().reset();
+    expect(computer.resets.map((entry) => entry.chatId)).toEqual(["9"]);
+    computer.resets[0].resolve({ state: "asleep", signIns: [], control: null });
+    await nextTurn();
+    computers().reset();
+    expect(computer.resets.map((entry) => entry.chatId)).toEqual(["9", "9"]);
     unmount();
   });
 });

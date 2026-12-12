@@ -34,7 +34,6 @@ beforeEach(() => {
 afterEach(() => {
   page?.unmount();
   page = null;
-  vi.unstubAllGlobals();
 });
 
 /** The nudge once the server and the phone have answered: what it shows and says. */

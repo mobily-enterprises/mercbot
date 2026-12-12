@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { generateText } from "ai";
 import { createMeter, createMeteredFetch, currentWork } from "../../packages/account/src/server/meter.js";
 import { aiFetch } from "../../packages/account/src/server/providers/index.js";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
 import { createChatModel } from "../../packages/bots/src/server/model.js";
+import { installFetch } from "../support/routeFetch.mjs";
 
 const ENV = { AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "t", AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "d" };
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
 
 const answer = (extra = {}) =>
   new Response(
@@ -25,14 +22,14 @@ const answer = (extra = {}) =>
     { status: 200, headers: { "content-type": "application/json" } }
   );
 
-/** Every model request as the provider would get it, each answered by `reply`. */
-function capture(reply = () => answer()) {
+/** Every model request of the test as the provider would get it, each answered by `reply`. */
+function capture(context, reply = () => answer()) {
   const calls = [];
-  globalThis.fetch = async (url, init) => {
+  installFetch(context, async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push({ url: String(url), body, chars: init.body.length, key: new Headers(init.headers).get("authorization") });
     return reply(body, calls.length);
-  };
+  });
   return calls;
 }
 
@@ -55,8 +52,8 @@ function keptCalls() {
   };
 }
 
-test("each kind of work runs where the table says", async () => {
-  const calls = capture();
+test("each kind of work runs where the table says", async (context) => {
+  const calls = capture(context);
   const meter = createMeter({ recorder: keptCalls() });
   const model = createChatModel(ENV);
   await ask(model);
@@ -79,8 +76,8 @@ test("each kind of work runs where the table says", async () => {
 
 // D-58: DeepInfra reasons only when asked, and a bot's reply asks itself (JSKIT's REASONING.on), so the request
 // DeepInfra gets asks for it at Standard and at Flex; nothing adds it to a call that asked for none.
-test("a bot's reply asks DeepInfra to reason, at Standard and at Flex, and a call that asks nothing gets nothing added", async () => {
-  const calls = capture();
+test("a bot's reply asks DeepInfra to reason, at Standard and at Flex, and a call that asks nothing gets nothing added", async (context) => {
+  const calls = capture(context);
   const meter = createMeter({ recorder: keptCalls() });
   const model = createChatModel(ENV);
   const reply = () => generateReply({ id: "7", name: "Memo" }, ASKED, {}, "", "", { languageModel: model });
@@ -102,8 +99,8 @@ test("work nested in background work stays background, and chats are the default
   assert.equal(currentWork(), "chat");
 });
 
-test("a kind of AI that isn't set up fails at once, saying which setting, and asks no provider", async () => {
-  const calls = capture();
+test("a kind of AI that isn't set up fails at once, saying which setting, and asks no provider", async (context) => {
+  const calls = capture(context);
   const model = createChatModel({ AI_PREMIUM_PROVIDER: "together", AI_PREMIUM_API_KEY: "t" });
   await assert.rejects(
     createMeter({ recorder: keptCalls() }).track({ work: "background" }, () => ask(model)),
@@ -114,16 +111,16 @@ test("a kind of AI that isn't set up fails at once, saying which setting, and as
   assert.deepEqual(calls.map((call) => call.url), ["https://api.together.xyz/v1/chat/completions"], "the kind that is set up still answers");
 });
 
-// The background route's fetch with `send` as the network: DeepInfra's Flex, metered, with failures kept.
-function flexSend(send) {
-  globalThis.fetch = send;
+// The background route's fetch with `send` as the test's network: DeepInfra's Flex, metered, with failures kept.
+function flexSend(context, send) {
+  installFetch(context, send);
   return aiFetch(ENV, "background");
 }
 const REQUEST = { body: JSON.stringify({ model: "m", messages: [] }) };
 
-test("a Flex call DeepInfra refuses goes again at Standard, once", async () => {
+test("a Flex call DeepInfra refuses goes again at Standard, once", async (context) => {
   const tiers = [];
-  const send = flexSend(async (_url, init) => {
+  const send = flexSend(context, async (_url, init) => {
     tiers.push(JSON.parse(init.body).service_tier);
     return new Response("{}", { status: tiers.length === 1 ? 429 : 200 });
   });
@@ -131,9 +128,9 @@ test("a Flex call DeepInfra refuses goes again at Standard, once", async () => {
   assert.deepEqual(tiers, ["flex", undefined]);
 });
 
-test("other Flex answers come back as they are, for the usual retries", async () => {
+test("other Flex answers come back as they are, for the usual retries", async (context) => {
   let calls = 0;
-  const send = flexSend(async () => {
+  const send = flexSend(context, async () => {
     calls += 1;
     return new Response("{}", { status: 503 });
   });
@@ -144,7 +141,7 @@ test("other Flex answers come back as they are, for the usual retries", async ()
 test("a Flex call that waits too long goes again at Standard", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const tiers = [];
-  const send = flexSend((_url, init) => {
+  const send = flexSend(t, (_url, init) => {
     tiers.push(JSON.parse(init.body).service_tier);
     if (tiers.length > 1) return Promise.resolve(new Response("{}", { status: 200 }));
     return new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
@@ -156,10 +153,10 @@ test("a Flex call that waits too long goes again at Standard", async (t) => {
   assert.deepEqual(tiers, ["flex", undefined]);
 });
 
-test("a reply that's stopped doesn't go again at Standard", async () => {
+test("a reply that's stopped doesn't go again at Standard", async (context) => {
   const stop = new AbortController();
   let calls = 0;
-  const send = flexSend((_url, init) => {
+  const send = flexSend(context, (_url, init) => {
     calls += 1;
     return new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("stopped"))));
   });
@@ -173,10 +170,10 @@ test("a reply that's stopped doesn't go again at Standard", async () => {
 // call that answered is recorded, so a home's spending counts the call once (Q7).
 const STANDARD_ANSWER = () => answer({ usage: { estimated_cost: 0.001 } });
 
-test("a Flex call DeepInfra refuses is recorded once, as the Standard call that answered", async () => {
+test("a Flex call DeepInfra refuses is recorded once, as the Standard call that answered", async (context) => {
   const recorder = keptCalls();
   const tiers = [];
-  const send = flexSend(async (_url, init) => {
+  const send = flexSend(context, async (_url, init) => {
     tiers.push(JSON.parse(init.body).service_tier);
     return tiers.length === 1 ? new Response("{}", { status: 429 }) : STANDARD_ANSWER();
   });
@@ -189,7 +186,7 @@ test("a Flex call that waits too long is recorded once, as the Standard call tha
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const recorder = keptCalls();
   const tiers = [];
-  const send = flexSend((_url, init) => {
+  const send = flexSend(t, (_url, init) => {
     tiers.push(JSON.parse(init.body).service_tier);
     if (tiers.length > 1) return Promise.resolve(STANDARD_ANSWER());
     return new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
@@ -202,12 +199,12 @@ test("a Flex call that waits too long is recorded once, as the Standard call tha
   assert.deepEqual(recorder.calls.map((call) => [call.call.kind, call.outcome.state, call.outcome.reportedCost]), [["economy", "done", 0.001]]);
 });
 
-test("a call is written down before it goes out, and recorded with who served it and what it really cost", async () => {
+test("a call is written down before it goes out, and recorded with who served it and what it really cost", async (context) => {
   const recorder = keptCalls();
   const meter = createMeter({ recorder });
-  const sent = capture(() => answer({ tier: "flex", usage: { estimated_cost: 0.00042 } }));
+  const sent = capture(context, () => answer({ tier: "flex", usage: { estimated_cost: 0.00042 } }));
   await meter.track({ userId: "1", botId: "2", work: "background" }, () => ask(createChatModel(ENV)));
-  capture(() => answer());
+  capture(context, () => answer());
   await meter.track({ userId: "1", botId: "2", workspaceId: "3" }, async () => {
     await createMeteredFetch(ENV, "together")("https://together", { body: "{}" });
   });

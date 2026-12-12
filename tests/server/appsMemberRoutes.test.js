@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createAppRemoval } from "../../packages/apps/src/server/appRemoval.js";
 import { refuseBodyType, registerRoutes } from "../../packages/apps/src/server/registerRoutes.js";
 import { WEBHOOK_BODY_LIMIT, WebhookError } from "../../packages/apps/src/server/appWebhooks.js";
 import { BUNDLED_TEMPLATES, __testables, templateVersionOf, useTemplate } from "../../packages/apps/src/server/templates.js";
@@ -177,19 +178,18 @@ test("only the home's owners and admins choose the Builder; everyone reads which
   const routes = appsRoutes({ apps });
   const call = (key, body, permissions) => callRoute(routes.get(key).handler, benAsks(permissions, { body, params: {} }));
   const member = await call("PUT /api/w/:workspaceSlug/apps/builder", { botId: "8" }, []);
-  assert.deepEqual([member.status, member.body.code], [403, "apps_builder_manage_forbidden"]);
+  assert.deepEqual([member.status, member.body], [403, { error: "Only the home's owners and admins can choose the Builder.", code: "apps_builder_manage_forbidden", params: {} }]);
   assert.deepEqual(chosen, [], "a member's request changes nothing");
   const read = await call("GET /api/w/:workspaceSlug/apps/builder", undefined, []);
   assert.deepEqual(read.body, { builder: { id: "7", name: "Chef" }, canManage: false }, "a member reads it, and may not change it");
   const owner = await call("PUT /api/w/:workspaceSlug/apps/builder", { botId: "8" }, ["workspace.settings.update"]);
-  assert.equal(owner.status, 200);
+  assert.deepEqual([owner.status, owner.body], [200, { builder: { id: "8", name: "Otto" } }], "the Builder as setBuilder answers it");
   assert.deepEqual(chosen, ["8"]);
 });
 
 // Removing an app is the owners' and admins' (D-149): a member's request is refused with why, and changes nothing; an
 // owner's goes through. The removal's own rules are proved in appsRemoval.integration.test.js.
 test("only the home's owners and admins remove an app; a member is told why", async () => {
-  const { createAppRemoval } = await import("../../packages/apps/src/server/appRemoval.js");
   const found = [];
   const apps = { find: async (slug) => (found.push(slug), { id: "a1", slug, name: "Notes", kind: "app" }), notAView: () => {} };
   const withTransaction = async () => {};
@@ -460,6 +460,21 @@ test("Check for updates reads the home's apps once and asks the repository once 
 test("Check for updates takes one request each 30 seconds from an address", () => {
   const routes = appsRoutes();
   assert.deepEqual(routes.get(CHECK).meta, { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 1, timeWindow: "30 seconds" } });
+});
+
+// Publishing and taking template updates each run the app's saved tests first, up to a minute of the server's work
+// (D-175): 10 requests a minute from an address, past which JSKIT's limiter answers 429 (its wiring is proved once in
+// appsPublishLimits.integration.test.js).
+test("publishing and taking template updates take 10 requests a minute from an address", () => {
+  const routes = appsRoutes();
+  const testsFirst = { auth: "required", contextPolicy: "required", visibility: "workspace_user", rateLimit: { max: 10, timeWindow: "1 minute" } };
+  for (const key of [
+    "POST /api/w/:workspaceSlug/apps/:slug/publish",
+    "POST /api/w/:workspaceSlug/apps/:slug/template-update",
+    "POST /api/w/:workspaceSlug/apps/template-update-all"
+  ]) {
+    assert.deepEqual(routes.get(key)?.meta, testsFirst, key);
+  }
 });
 
 test("a copy with no BotApps repository answers there is nothing to check, and reads nothing", async () => {

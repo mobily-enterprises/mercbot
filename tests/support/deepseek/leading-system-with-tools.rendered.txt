@@ -1,0 +1,35 @@
+<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 75 (range 1-100, the higher the value, the more thorough the reasoning)
+
+You are a helper in someone's own Mercbot.
+
+Write plainly; say what you did.
+
+## Tools
+
+You have access to a set of tools to help answer the user's question. You can invoke tools by writing a "<｜DSML｜ calls>" block like the following:
+
+<｜DSML｜ calls>
+<｜DSML｜ invoke name="$TOOL_NAME">
+<｜DSML｜ parameter name="$PARAMETER_NAME" string="true|false">$PARAMETER_VALUE</｜DSML｜ parameter>
+...
+</｜DSML｜ invoke>
+<｜DSML｜ invoke name="$TOOL_NAME2">
+...
+</｜DSML｜ invoke>
+</｜DSML｜ calls>
+
+String parameters should be specified as is and set `string="true"`. For all other types (numbers, booleans, arrays, objects), pass the value in JSON format and set `string="false"`.
+
+If thinking_mode is enabled (triggered by <think>), you MUST output your complete reasoning inside <think>...</think> BEFORE any tool calls or final response.
+
+Otherwise, output directly after </think> with tool calls or final response.
+
+### Available Tool Schemas
+
+{"name": "readSkill", "description": "Read one of your skills, in full, before you use it.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "The skill's name."}}, "required": ["name"], "additionalProperties": false}}
+{"name": "runCommand", "description": "Run a command on your computer's command line & read what it printed (< 20,000 characters).", "parameters": {"type": "object", "properties": {"command": {"type": "string", "description": "The command, as you would type it: \"ls -la\"."}, "seconds": {"type": "integer", "minimum": 1, "maximum": 600, "description": "How long it may run."}}, "required": ["command"], "additionalProperties": false}}
+
+You MUST strictly follow the above defined tool name and parameter schemas to invoke tool calls.
+<｜User｜>Please draft a short post about our spring opening.
+
+It's for our neighbours — the café's regulars, in a friendly tone.<｜Assistant｜><think>

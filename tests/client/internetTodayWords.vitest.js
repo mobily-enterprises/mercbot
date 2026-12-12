@@ -12,6 +12,12 @@ const { default: MercbotInternetToday } = await import("../../src/components/mer
 describe("Internet today", () => {
   it("says what it counts before its figures", async () => {
     const { text } = await rendered(MercbotInternetToday, {}, (setup) => setup.load());
-    expect(text).toMatch(/^Internet today What your bots' commands on their computers downloaded and uploaded today, of the most this home's may in a day\. Used today 0 B of 20\.0 GB/u);
+    expect(text).toBe([
+      "Internet today",
+      "What your bots' commands on their computers downloaded and uploaded today, of the most this home's may in a day.",
+      "Used today 0 B of 20.0 GB",
+      "Received 0 B, sent 0 B. It starts again at midnight UTC.",
+      "Each command may receive 2.0 GB and send 200.0 MB, and each bot may open 120 new connections a minute. A bot whose command goes past one is told why in its output."
+    ].join(" "));
   });
 });

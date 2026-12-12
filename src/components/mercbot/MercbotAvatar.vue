@@ -8,93 +8,47 @@ const REST_MS = 60000;
 const INPUTS = Object.freeze(["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll", "focusin"]);
 const PONDER = Object.freeze([Object.freeze({ at: 0.38, x: 3, y: -3.5, takes: 0.12 }), Object.freeze({ at: 0.88, x: -3, y: -3, takes: 0.12 })]);
 
-// Where a twinkling sparkle grows from: the middle of its own box (SVG's fill-box, without its stroke), as the face's
-// units. A path's box is measured along its curves and arcs.
-const STEPS = 24;
-
-function arcPoints([x0, y0], [rxIn, ryIn, rotation, large, sweep, x, y]) {
-  const phi = (rotation * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
-  const dx = (x0 - x) / 2;
-  const dy = (y0 - y) / 2;
-  const x1 = cos * dx + sin * dy;
-  const y1 = -sin * dx + cos * dy;
-  const grow = Math.sqrt(Math.max(1, (x1 * x1) / (rxIn * rxIn) + (y1 * y1) / (ryIn * ryIn)));
-  const [rx, ry] = [Math.abs(rxIn) * grow, Math.abs(ryIn) * grow];
-  const spare = (rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1) / (rx * rx * y1 * y1 + ry * ry * x1 * x1);
-  const coef = (large !== sweep ? 1 : -1) * Math.sqrt(Math.max(0, spare));
-  const [cxp, cyp] = [(coef * rx * y1) / ry, (-coef * ry * x1) / rx];
-  const [cx, cy] = [cos * cxp - sin * cyp + (x0 + x) / 2, sin * cxp + cos * cyp + (y0 + y) / 2];
-  const angle = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-  const start = angle(1, 0, (x1 - cxp) / rx, (y1 - cyp) / ry);
-  let turn = angle((x1 - cxp) / rx, (y1 - cyp) / ry, (-x1 - cxp) / rx, (-y1 - cyp) / ry);
-  if (!sweep && turn > 0) turn -= 2 * Math.PI;
-  if (sweep && turn < 0) turn += 2 * Math.PI;
-  return Array.from({ length: STEPS }, (_, step) => {
-    const theta = start + (turn * (step + 1)) / STEPS;
-    return [cx + rx * Math.cos(theta) * cos - ry * Math.sin(theta) * sin, cy + rx * Math.cos(theta) * sin + ry * Math.sin(theta) * cos];
-  });
+// The tab watched once for every face on the page (Review pass, 2026-12-11; each face had added eight listeners of its
+// own): one listener per input for the faces that move (`moving`, which rest and wake), none while only still faces
+// show, and one for the tab's visibility for every face (`all`). `lastInput` is when the tab last had an input while a
+// face moved. A tab that is hidden moves nothing (2026-12-06): the page's root takes `mb-motion-paused`, which pauses
+// every animation on the page (src/styles/mercbot.css), the faces' among them; the last face gone while the tab is hidden
+// still clears it when the tab shows again.
+// readable-check: allow module-state - shared resource: the tab's input and visibility, which every face on the page follows
+const tab = { moving: new Set(), all: new Set(), lastInput: 0 };
+const LISTENING = Object.freeze({ capture: true, passive: true });
+function tabInput() {
+  tab.lastInput = Date.now();
+  for (const face of tab.moving) face.input();
 }
-
-function pathPoints(d) {
-  const tokens = d.match(/[a-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/giu) || [];
-  const points = [];
-  let [at, command, x, y, startX, startY] = [0, "M", 0, 0, 0, 0];
-  const bezier = (controls) => {
-    for (let step = 1; step <= STEPS; step += 1) {
-      const t = step / STEPS;
-      const weights = controls.length === 3 ? [(1 - t) ** 2, 2 * (1 - t) * t, t * t] : [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3];
-      points.push([0, 1].map((axis) => weights.reduce((sum, weight, index) => sum + weight * controls[index][axis], 0)));
-    }
-  };
-  while (at < tokens.length) {
-    if (/[a-z]/iu.test(tokens[at])) command = tokens[at++];
-    const upper = command.toUpperCase();
-    if (upper === "Z") {
-      [x, y] = [startX, startY];
-      if (at < tokens.length && !/[a-z]/iu.test(tokens[at])) break;
-      continue;
-    }
-    const [ox, oy] = command === upper ? [0, 0] : [x, y];
-    const take = (count) => tokens.slice(at, (at += count)).map(Number);
-    const point = ([px, py]) => [px + ox, py + oy];
-    if (upper === "M" || upper === "L") {
-      [x, y] = point(take(2));
-      points.push([x, y]);
-      if (upper === "M") {
-        [startX, startY] = [x, y];
-        command = command === "M" ? "L" : "l";
-      }
-    } else if (upper === "H") {
-      x = take(1)[0] + ox;
-      points.push([x, y]);
-    } else if (upper === "V") {
-      y = take(1)[0] + oy;
-      points.push([x, y]);
-    } else if (upper === "Q" || upper === "C") {
-      const values = take(upper === "Q" ? 4 : 6);
-      const controls = [[x, y]];
-      for (let index = 0; index < values.length; index += 2) controls.push(point(values.slice(index, index + 2)));
-      bezier(controls);
-      [x, y] = controls.at(-1);
-    } else if (upper === "A") {
-      const values = take(7);
-      [values[5], values[6]] = point(values.slice(5, 7));
-      points.push(...arcPoints([x, y], values));
-      [x, y] = [values[5], values[6]];
-    } else {
-      break;
-    }
+function tabVisibility() {
+  document.documentElement.classList.toggle("mb-motion-paused", document.visibilityState === "hidden");
+  for (const face of tab.all) face.visibility();
+}
+/** Whether `face` follows the tab's input: the first face that moves adds the listeners, the last one gone takes them. */
+function followInput(face, moves) {
+  if (moves === tab.moving.has(face)) return;
+  if (moves) {
+    if (!tab.moving.size) for (const type of INPUTS) window.addEventListener(type, tabInput, LISTENING);
+    tab.moving.add(face);
+    return;
   }
-  return points;
+  tab.moving.delete(face);
+  if (tab.moving.size) return;
+  tab.lastInput = 0;
+  for (const type of INPUTS) window.removeEventListener(type, tabInput, { capture: true });
 }
-
-function partCentre({ tag, attrs }) {
-  if (tag === "circle" || tag === "ellipse") return [Number(attrs.cx), Number(attrs.cy)];
-  if (tag === "rect") return [Number(attrs.x) + Number(attrs.width) / 2, Number(attrs.y) + Number(attrs.height) / 2];
-  const points = pathPoints(String(attrs.d || ""));
-  const span = (axis) => [Math.min(...points.map((entry) => entry[axis])), Math.max(...points.map((entry) => entry[axis]))];
-  return [0, 1].map((axis) => (span(axis)[0] + span(axis)[1]) / 2);
+function joinTab(face, moves) {
+  if (!tab.all.size) document.addEventListener("visibilitychange", tabVisibility);
+  tab.all.add(face);
+  followInput(face, moves);
+}
+function leaveTab(face) {
+  followInput(face, false);
+  tab.all.delete(face);
+  if (tab.all.size) return;
+  document.removeEventListener("visibilitychange", tabVisibility);
+  if (document.visibilityState === "hidden") document.addEventListener("visibilitychange", tabVisibility, { once: true });
 }
 </script>
 
@@ -105,6 +59,7 @@ import { pageMatchesMedia } from "@/browser.js";
 import { AVATAR_BLUSH, AVATAR_INK, AVATAR_TEAR, ON_IDENTITY } from "@/theme/palettes.js";
 import { isBlack, resolveBotColor } from "./accent.js";
 import { HAT, builderLid, eyeParts, n, shapeById } from "./avatarShapes.js";
+import { partCentre } from "./avatarSparkles.js";
 import { builderBotId } from "./builderBot.js";
 import { useFaceTricks } from "./thinkingMotion.js";
 
@@ -353,13 +308,14 @@ watch([glancing, rhythm], () => {
   resumeGlances();
 });
 
-let lastInput = 0;
+// Resting (above): a face that moves rests a minute after the tab's last input, or after it started, whichever is later.
+let since = 0;
 let restTimer = null;
 /** Rests once a minute has passed since the last input, looking again `ms` from now. */
 function restIn(ms) {
   clearTimeout(restTimer);
   restTimer = setTimeout(() => {
-    const quiet = Date.now() - lastInput;
+    const quiet = Date.now() - Math.max(tab.lastInput, since);
     if (quiet < REST_MS) {
       restIn(REST_MS - quiet);
       return;
@@ -373,7 +329,6 @@ function restIn(ms) {
 }
 /** An input in the tab: the rest is a minute off again, and a resting face glides to where its rhythm is and glances on. */
 function onInput() {
-  lastInput = Date.now();
   if (!resting.value) return;
   resting.value = false;
   restIn(REST_MS);
@@ -382,30 +337,36 @@ function onInput() {
   look(last, last.takes * rhythm.value.length);
   glance();
 }
+/** Starts or stops following the tab's input as the face moves or holds still; a still face never rests. */
+function moveOrHold() {
+  followInput(face, !props.still);
+  clearTimeout(restTimer);
+  restTimer = null;
+  resting.value = false;
+  if (props.still) return;
+  since = Date.now();
+  restIn(REST_MS);
+}
+const face = { input: onInput, visibility: resumeGlances };
+let shown = false;
+watch(() => props.still, () => {
+  if (shown) moveOrHold();
+});
 
-// A tab that is hidden moves nothing (2026-12-06): no glances, and the page's root takes `mb-motion-paused`, which
-// pauses every animation on the page (src/styles/mercbot.css), the faces' among them. Every face keeps the root's class
-// in step with the tab; the last one gone while the tab is hidden still clears it when the tab shows again.
-const onVisibility = () => {
-  document.documentElement.classList.toggle("mb-motion-paused", document.visibilityState === "hidden");
-  resumeGlances();
-};
 onMounted(() => {
   if (typeof document === "undefined") return;
   startedAt = Date.now() - rhythm.value.from;
-  lastInput = Date.now();
-  restIn(REST_MS);
-  for (const type of INPUTS) window.addEventListener(type, onInput, { capture: true, passive: true });
-  document.addEventListener("visibilitychange", onVisibility);
-  onVisibility();
+  shown = true;
+  joinTab(face, false);
+  moveOrHold();
+  document.documentElement.classList.toggle("mb-motion-paused", document.visibilityState === "hidden");
+  resumeGlances();
 });
 onBeforeUnmount(() => {
   stopGlances();
   clearTimeout(restTimer);
   if (typeof document === "undefined") return;
-  for (const type of INPUTS) window.removeEventListener(type, onInput, { capture: true });
-  document.removeEventListener("visibilitychange", onVisibility);
-  if (document.visibilityState === "hidden") document.addEventListener("visibilitychange", onVisibility, { once: true });
+  leaveTab(face);
 });
 </script>
 

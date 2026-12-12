@@ -69,9 +69,8 @@ export function pushRecipients(rows, people, { work, personId, direct = false })
  * @param {(reason: string) => object} dependencies.systemContext the bots' records' system context
  * @param {import("../types.js").BlockRepository} dependencies.blocks who blocked whom
  *   in a home (D-227)
- * @param {() => Date} [dependencies.now]
  */
-export function createPushQueueRepository({ resources, systemContext, blocks, now = () => new Date() }) {
+export function createPushQueueRepository({ resources, systemContext, blocks }) {
   const { pushQueue, chatPeople, conversations, messages } = resources;
 
   /**
@@ -100,7 +99,7 @@ export function createPushQueueRepository({ resources, systemContext, blocks, no
     if (!said.length) return;
     const found = await chatPeople.queryAll({ filters: { conversationIds: said.map((post) => String(post.chatId)) }, fields: ["conversationId", "userId", "muted"] }, home);
     const peopleOf = Map.groupBy(found, (person) => String(person.conversationId));
-    const sendAfter = new Date(now().getTime() + PUSH_DELAY_MS).toISOString();
+    const sendAfter = new Date(Date.now() + PUSH_DELAY_MS).toISOString();
     const authorsOf = (added) => [...new Set(added
       .filter((row) => row.role === "user" && row.authorUserId != null)
       .map((row) => String(row.authorUserId)))];
@@ -203,7 +202,7 @@ export function createPushQueueRepository({ resources, systemContext, blocks, no
    * @param {Array<{ workspaceId: string, userId: string, chatId: string, kind: string, messageId: string }>} due
    */
   async function putBack(due) {
-    const sendAfter = new Date(now().getTime() + PUT_BACK_MS).toISOString();
+    const sendAfter = new Date(Date.now() + PUT_BACK_MS).toISOString();
     for (const [homeId, rows] of Map.groupBy(due, (row) => String(row.workspaceId))) {
       const options = { context: systemContext("put back the notifications a sweep couldn't send").forWorkspace(homeId) };
       const back = rows.map(({ userId, chatId, kind, messageId }) => ({

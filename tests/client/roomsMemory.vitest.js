@@ -67,11 +67,14 @@ describe("a bot's Rooms memory on its card, and the home's common knowledge in S
   // the viewer's en-US (tests/client/viewerDefaults.js), named, since the host's browser language isn't the test's.
   it("says when a memory was made and who asked for an entry", () => {
     shellPreferences.language = "en-US";
-    expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("Nov 22, 02:05 PM");
-    expect(madeLine("not a time")).toBe("");
-    expect(entryLine({ by: { id: "2", name: "Ben" }, viaBot: { id: "7", name: "Chef" } })).toBe("Ben, via Chef");
-    expect(entryLine({ by: null, viaBot: null })).toBe("Someone");
-    shellPreferences.language = "system";
+    try {
+      expect(madeLine("2026-11-22T14:05:00.000Z")).toBe("Nov 22, 02:05 PM");
+      expect(madeLine("not a time")).toBe("");
+      expect(entryLine({ by: { id: "2", name: "Ben" }, viaBot: { id: "7", name: "Chef" } })).toBe("Ben, via Chef");
+      expect(entryLine({ by: null, viaBot: null })).toBe("Someone");
+    } finally {
+      shellPreferences.language = "system";
+    }
   });
 
   it("says when a memory was made in the language the person chose", () => {

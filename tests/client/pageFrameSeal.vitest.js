@@ -1,5 +1,5 @@
 import { markRaw, nextTick } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 
@@ -44,8 +44,6 @@ async function framed() {
   const hear = (source, origin, data) => listeners.forEach((listener) => listener({ source, origin, data }));
   return { mounted, opened, own, hear, focusPage: () => { page.activeElement = mounted.setup.frame; } };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a sealed page's frame", () => {
   it("runs scripts and nothing else: no origin, forms, popups or top navigation, no cookies, referrer or devices", async () => {

@@ -5,6 +5,7 @@ import { ACTIONS } from "../../packages/bots/src/server/botActions.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // A link from outside (a calendar event's page, a drive file's, an app's) is kept in a chat's message only when it is a
 // web address (http or https): one at any other (javascript:, data:) would run in the page that shows it when pressed.
@@ -16,9 +17,7 @@ const RUNS = ["javascript:alert(document.cookie)", "data:text/html,<script>alert
 
 /** Google's and Graph's APIs answering every request with `answer`. */
 function fakeApis(context, answer) {
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify(answer), { status: 200 });
-  context.after(() => { globalThis.fetch = original; });
+  routeFetch(context, { "https://www.googleapis.com/": [200, answer], "https://graph.microsoft.com/": [200, answer] });
 }
 
 /** An action's context with Pat's Google Calendar connected, as an approval card gives it. */

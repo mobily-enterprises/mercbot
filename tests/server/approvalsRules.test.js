@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MockLanguageModelV4 } from "ai/test";
+import { createApprovals, matchRules } from "../../packages/bots/src/server/approvals.js";
+
+// A person's approval rules (approvals.js): how the model's answer on which rules apply is read (matchRules), how a
+// rule is cleaned before it's kept (cleanRule), and what decide() does when matching fails. The model is a stand-in
+// answering a fixed text; the meter only runs the call.
+
+/** A model answering `text` to the rule matcher. */
+const answering = (text) => new MockLanguageModelV4({
+  doGenerate: async () => ({
+    content: [{ type: "text", text }],
+    finishReason: { unified: "stop", raw: "stop" },
+    usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+    warnings: []
+  })
+});
+const meter = { track: async (_work, call) => call() };
+const RULES = [
+  { id: "r1", action: "send an email", behaviour: "ask" },
+  { id: "r2", action: "book a table", behaviour: "allow" }
+];
+const matched = async (answer) => (await matchRules(answering(answer), RULES, "on a web page: Send", meter)).map((rule) => rule.id);
+
+test("the matcher's answer in a ```json fence is read as the JSON inside it", async () => {
+  assert.deepEqual(await matched("```json\n{\"matches\": [2]}\n```"), ["r2"]);
+  assert.deepEqual(await matched("```\n{\"matches\": [1]}\n```"), ["r1"]);
+});
+
+test("a rule number the matcher gives outside the person's list is dropped", async () => {
+  assert.deepEqual(await matched("{\"matches\": [0, 1, 3, 9]}"), ["r1"]);
+});
+
+test("a matcher answer that isn't JSON matches no rule", async () => {
+  assert.deepEqual(await matched("Rule 1 applies."), []);
+});
+
+test("with no rules, the matcher isn't asked", async () => {
+  const model = new MockLanguageModelV4({ doGenerate: async () => assert.fail("the model was asked") });
+  assert.deepEqual(await matchRules(model, [], "on a web page: Send", meter), []);
+});
+
+/** Approvals over a policy stand-in that keeps each rule it's given. */
+function keeping() {
+  const kept = [];
+  const policies = {
+    addRule: async (rule) => kept.push(rule),
+    updateRule: async (id, rule) => (kept.push({ id, ...rule }), true),
+    policy: async () => ({ autoReview: true, rules: kept })
+  };
+  return { approvals: createApprovals({ policies, match: async () => [] }), kept };
+}
+
+test("a rule with no action is refused with what to do", async () => {
+  const { approvals, kept } = keeping();
+  for (const input of [{ action: "   ", behaviour: "ask" }, { behaviour: "allow" }]) {
+    await assert.rejects(approvals.addRule(input, {}), { statusCode: 400, code: "bots_rule_action_missing", message: "Describe the action first." });
+  }
+  await assert.rejects(approvals.updateRule("3", { action: "" }, {}), { statusCode: 400, code: "bots_rule_action_missing", message: "Describe the action first." });
+  assert.deepEqual(kept, [], "nothing kept");
+});
+
+test("a rule's action is kept trimmed, cut to 200 characters", async () => {
+  const { approvals, kept } = keeping();
+  await approvals.addRule({ action: `  ${"a".repeat(250)}  `, behaviour: "ask" }, {});
+  assert.deepEqual(kept, [{ action: "a".repeat(200), behaviour: "ask" }]);
+});
+
+test("a rule's behaviour other than ask is kept as allow", async () => {
+  const { approvals, kept } = keeping();
+  for (const behaviour of ["allow", "never", undefined, "ASK"]) await approvals.addRule({ action: "send an email", behaviour }, {});
+  await approvals.updateRule("3", { action: "book a table", behaviour: "deny" }, {});
+  assert.deepEqual(kept.map((rule) => rule.behaviour), ["allow", "allow", "allow", "allow", "allow"]);
+});
+
+test("when matching the rules fails, decide reads it as no rule matched", async () => {
+  const policies = { policy: async () => ({ autoReview: false, rules: [{ id: "r1", action: "send an email", behaviour: "ask" }] }) };
+  const failing = createApprovals({ policies, match: async () => { throw new Error("the model is down"); } });
+  assert.equal(await failing.decide("send the email", {}, {}), "allow", "auto-review off: allowed, as with no rule");
+  const reviewing = createApprovals({ policies: { policy: async () => ({ autoReview: true, rules: [] }) }, match: async () => { throw new Error("down"); } });
+  assert.equal(await reviewing.decide("send the email", {}, {}), "ask", "auto-review on: asks, as with no rule");
+});

@@ -11,8 +11,8 @@ import { groupRows } from "./appLists.js";
 import MercbotConfirmDialog from "@/components/mercbot/MercbotConfirmDialog.vue";
 import MercbotTooltip from "@/components/mercbot/MercbotTooltip.vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { EVERY_GROUPS, isCalculated, progressPercent } from "@local/apps/shared";
-import { FIELD_REFERENCE, ICON_PATHS, dayText, emptyOf, groupLabel, isDay, listProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
+import { isCalculated, progressPercent } from "@local/apps/shared";
+import { FIELD_REFERENCE, ICON_PATHS, cappedText, dayText, emptyOf, groupLabel, isDay, listProblem, readProblem, recordSource, refersToRemovedField, showValue } from "./appRuntime.js";
 import { APP_FORM_KEY, APP_LAYER_KEY, APP_SCREEN_KEY, NO_APP_FORM } from "./screenKeys.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { fileUrl } from "@/components/mercbot/filesApi.js";
@@ -193,6 +193,9 @@ const emptyState = computed(() => {
   if (!listProblem(runtime.attention[queryName.value]) && list.value.search) return { icon: "$searchOff", text: "Nothing matches that search.", clear: "search" };
   return emptyOf(runtime, queryName.value, props.node.empty);
 });
+
+// Totals or a chart with no groups: why, when its read was refused or failed (D-220), else that there's nothing yet.
+const totalsProblem = computed(() => readProblem(runtime, queryName.value)?.text || "");
 
 // A list's headings (D-165): the rows under each value of its `groupBy`, shown by the field's type when it's one field.
 const groups = computed(() => {
@@ -436,8 +439,8 @@ function undoSwipe() {
         :action="emptyState.clear === 'search' ? 'Clear search' : emptyState.clear ? 'Clear filters' : ''"
         @act="emptyState.clear === 'search' ? runtime.browse(queryName, { search: '' }) : runtime.clearFilters(queryName)"
       />
-      <!-- How often answers its soonest groups only (D-164): past them, the list says so, never silently. -->
-      <p v-if="list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">There are more. Only the {{ EVERY_GROUPS }} soonest are shown.</p>
+      <!-- A grouped query answers its soonest or largest groups only (D-164): past them, the list says so, never silently. -->
+      <p v-if="list.capped" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(screenQuery) }}</p>
       <div v-if="browsing && pages > 1" class="d-flex align-center justify-end ga-2 mt-2">
         <span class="text-on-surface-variant">{{ (list.page - 1) * pageSize + 1 }}–{{ Math.min(list.page * pageSize, list.total) }} of {{ list.total }}</span>
         <v-btn icon="$chevronLeft" size="small" variant="text" aria-label="Previous page" :disabled="list.page <= 1" @click="runtime.browse(queryName, { page: list.page - 1 })" />
@@ -456,12 +459,13 @@ function undoSwipe() {
 
     <AppForm v-else-if="node.type === 'form'" :node="node" :path="path" :scope="scope" />
 
-    <v-card v-else-if="node.type === 'totals'" flat class="pa-4">
+    <!-- A region named by its label, so a screen reader finds it among a screen's parts. -->
+    <v-card v-else-if="node.type === 'totals'" flat class="pa-4" role="region" :aria-label="String(value(node.label) || 'Totals')">
       <div class="mb-3">{{ value(node.label) }}</div>
       <template v-if="isLoading(queryName)">
         <v-skeleton-loader v-for="index in 3" :key="index" type="text" />
       </template>
-      <div v-else-if="!rows.length" class="text-on-surface-variant">Nothing to count yet.</div>
+      <div v-else-if="!rows.length" class="text-on-surface-variant">{{ totalsProblem || "Nothing to count yet." }}</div>
       <div v-for="item in rows" v-else :key="String(item.key)" class="mb-3">
         <div class="d-flex justify-space-between">
           <span>{{ groupLabel(groupField, item) }} <span class="text-on-surface-variant">· {{ item.count }}</span></span>
@@ -469,14 +473,17 @@ function undoSwipe() {
         </div>
         <v-progress-linear :model-value="(Math.abs(item.total ?? item.count) / maxTotal) * 100" color="primary" rounded height="6" />
       </div>
+      <!-- Totals answer their 100 largest groups (a period's newest) only (D-164, amended 2026-12-12): past them, they say so. -->
+      <p v-if="list.capped && rows.length && !isLoading(queryName)" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(screenQuery) }}</p>
       <div v-if="grandTotalText && !isLoading(queryName)" class="d-flex justify-space-between mt-2"><span>Total</span><strong>{{ grandTotalText }}</strong></div>
     </v-card>
 
     <v-card v-else-if="node.type === 'chart'" flat class="pa-4">
       <div v-if="node.label" class="mb-3">{{ value(node.label) }}</div>
       <v-skeleton-loader v-if="isLoading(queryName)" type="image" height="260" />
-      <div v-else-if="!rows.length" class="text-on-surface-variant">No data yet.</div>
+      <div v-else-if="!rows.length" class="text-on-surface-variant">{{ totalsProblem || "No data yet." }}</div>
       <AppChart v-else :kind="node.kind || 'bar'" :label="String(value(node.label) ?? '')" :rows="rows" :field="groupField" :measure-field="measureField" :measure="node.measure || 'count'" />
+      <p v-if="list.capped && rows.length && !isLoading(queryName)" class="mb-text-12 text-on-surface-variant mt-2 mb-0">{{ cappedText(screenQuery) }}</p>
       <div v-if="grandTotalText && !isLoading(queryName)" class="d-flex justify-space-between mt-2"><span>Total</span><strong>{{ grandTotalText }}</strong></div>
     </v-card>
 

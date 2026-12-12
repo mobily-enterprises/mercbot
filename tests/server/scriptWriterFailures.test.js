@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { APICallError } from "ai";
+import { refuseWork } from "../../packages/account/src/server/meter.js";
 import { writeScript } from "../../packages/bots/src/server/scriptWriter.js";
 
 // The Builder's script loop when its model call fails (quality pass, 2026-12-06): each round is kept for the app's
@@ -48,4 +49,29 @@ test("a provider's failure never reaches the Logic tab or the Builder in its own
   assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [
     ["Writing the script count: its model call failed (status 401): Incorrect API key provided: sk-proj-abc123"]
   ]);
+});
+
+test("an unexpected failure on Mercbot's side never reaches the Logic tab in its own words: the round says so plainly", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const { rounds, base } = writing();
+  const broken = new Error("connect ECONNREFUSED 10.0.4.7:5432");
+  const written = await writeScript({ ...base, model: async () => { throw broken; } });
+  const failures = [{
+    error: "the model couldn't answer: Something went wrong on Mercbot's side. Stopped after this round, as another would fail the same way: try writing it again later."
+  }];
+  assert.deepEqual([written.status, written.rounds, written.failures], ["not saved", 1, failures]);
+  assert.deepEqual(rounds, [[1, { passed: 0, failed: 1, failures }]]);
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [["Writing the script count: connect ECONNREFUSED 10.0.4.7:5432"]]);
+});
+
+test("a refusal of the work (the spending limit) keeps its own words, which are for the person", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const { rounds, base } = writing();
+  const limit = refuseWork("This home has reached its spending limit for the month.", { code: "account_spending_limit" });
+  const written = await writeScript({ ...base, model: async () => { throw limit; } });
+  const failures = [{
+    error: "the model couldn't answer: This home has reached its spending limit for the month. Stopped after this round, as another would fail the same way: try writing it again later."
+  }];
+  assert.deepEqual([written.failures, rounds], [failures, [[1, { passed: 0, failed: 1, failures }]]]);
+  assert.deepEqual(warned.mock.calls, [], "a refusal is no failure to log");
 });

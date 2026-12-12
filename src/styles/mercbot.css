@@ -192,10 +192,11 @@
   animation-play-state: paused !important;
 }
 
-/* Settings sections: a grey group label, then a white card of rows. */
+/* Settings sections: a grey group label (a heading where it names its section), then a white card of rows. */
 .mb-set-group {
   margin: 0 0 8px;
   font-size: 13px;
+  font-weight: 400;
   color: rgb(var(--v-theme-on-surface-variant));
 }
 

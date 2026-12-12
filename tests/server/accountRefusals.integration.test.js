@@ -3,7 +3,7 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startIntegrations } from "../support/ownedHandles.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // Who may change a connected account (D-111) is decided before what the call sent is checked: a member who may not
 // change someone else's account is refused, never told what a name would have needed, and nobody learns from a field

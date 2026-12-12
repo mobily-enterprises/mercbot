@@ -11,8 +11,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // row. Two bots in one chat have two of each, the same bot in another chat has its own, and a bot leaving a chat takes
 // what it had there and nothing else. The computer is the chat's (D-197), keyed by the chat: a bot leaving leaves it. On
 // the migrated test database; each test makes its own home, so it runs beside any other file.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

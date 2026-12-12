@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { expect, pastIntro, test, type Page } from "./harness";
+import { expect, homeApi, pastIntro, test, type Page } from "./harness";
 
 // Settings → Website (D-84) on the Test Preview target, a person's own copy: its one person runs it from its own
 // computer (`mercbot.copy-runners`), so they're offered a folder on it first, and S3-compatible storage too, and the
@@ -32,14 +32,17 @@ test("the person who runs the copy is offered a folder on its computer for a hom
     await settings.getByLabel("Folder", { exact: true }).fill(folder);
     await settings.getByLabel("Its address on the web").fill("http://127.0.0.1:9/pages/");
     await settings.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Website saved")).toBeVisible();
+    await expect(page.getByText("Website saved", { exact: true })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Remove website" })).toBeVisible();
+    // What Mercbot saved: the folder chosen and the address, its trailing slash kept, not yet confirmed by a publish.
+    expect(await (await page.request.get(`/api${home}/website`)).json()).toEqual({
+      website: { kind: "folder", baseUrl: "http://127.0.0.1:9/pages/", folder, confirmed: false, hasPages: false },
+      canManage: true,
+      canUseFolder: true
+    });
   } finally {
     // The person's home is other specs' too: its website goes with this test.
-    if (home) {
-      const { csrfToken } = await (await page.request.get("/api/session")).json();
-      await page.request.delete(`/api${home}/website`, { headers: { "csrf-token": csrfToken } });
-    }
+    if (home) await (await homeApi(page, home)).answer("DELETE", "/website");
     await rm(folder, { recursive: true, force: true });
   }
 });

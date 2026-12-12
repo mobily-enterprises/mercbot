@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
-import { appsHome } from "../support/appsHome.mjs";
+import test, { after, before } from "node:test";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { homeWithBot, recordFilesIn } from "../support/studyHomes.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
@@ -11,24 +10,32 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 // writing until its last lesson is in, a book's reading without AI and again once it's on, every book and course of one
 // batch taken, and a lesson still waiting written again when its course is planned again. Its use end to end is
 // appsStudy's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// Study installed by its home's owner with the AI it needs allowed, and published, once for the file: the course test
+// below makes its own course in it, and the reading test reads only how it was installed. The tests whose Study is
+// installed otherwise, or given records before it's published, install their own.
+const fileCleanup = cleanupStack({ after });
+let allowed = null;
+before(async () => {
+  const knex = await connectTestDatabase();
+  fileCleanup.after(() => knex.destroy());
+  const home = await homeWithBot(fileCleanup, knex, "apps-study-ai-on");
+  const actor = { type: "person", id: home.userId, name: "Pat" };
+  const ctx = home.ctx(actor);
+  const installed = await home.apps.installTemplate(ctx, "study", { allowAi: true });
+  assert.deepEqual(installed.errors, []);
+  await earlierTransactionsEnded(knex);
+  await home.apps.apps.publish(actor, installed.app.slug, {}, home.options);
+  allowed = { knex, home, ctx, installed };
+});
 
 // A course is ready only once every lesson of it is written (D-144): the bot writes them one at a time, and each one in
 // sets off make_quiz, which must leave the course writing while others are still to come.
-test("Study: a course stays writing until its last lesson is in", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const home = await homeWithBot(cleanup, knex, "apps-study-writing");
-  const { userId, options } = home;
-  const { gate, apps, scripts, watches } = home.apps;
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", { allowAi: true });
+test("Study: a course stays writing until its last lesson is in", async () => {
+  const { knex, home, ctx, installed: { errors } } = allowed;
+  const { options } = home;
+  const { gate, scripts, watches } = home.apps;
   assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
   const course = await gate.create(ctx, "study_courses", { goal: "Plants", status: "Writing", to_write: 2 });
   const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Seeds", position: 1 });
   const lessons = [];
@@ -111,9 +118,9 @@ test("Study: without AI a book's reading stops with why, and Try again reads it 
   await run();
   assert.deepEqual(await shelf(stuck.id), ["Reading", null]);
 
-  // Installed by an owner or admin (the Templates tab's install), the AI it needs is on from the start.
-  const other = await appsHome(cleanup, { slug: "apps-study-ai-on", knex });
-  const installed = await other.apps.installTemplate(other.ctx({ type: "person", id: other.userId, name: "Pat" }), "study", { allowAi: true });
+  // Installed by an owner or admin (the Templates tab's install), the AI it needs is on from the start: the file's own
+  // install, made so.
+  const { installed } = allowed;
   assert.equal(installed.aiOn, true);
   assert.deepEqual((await knex("apps").where({ id: installed.app.id }).first()).connected_access, ["ai"]);
 });

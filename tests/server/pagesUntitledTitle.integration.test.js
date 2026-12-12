@@ -12,8 +12,6 @@ import { createPages } from "../../packages/files/src/server/pages.js";
 
 // A page with neither a title nor a heading is named by its file, without ".html", whichever way it is saved: an edit,
 // a key given to it, a restored version.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const UNTITLED = "<!DOCTYPE html><html><head></head><body><p>Just a list.</p></body></html>";
 

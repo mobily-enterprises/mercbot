@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { buttonNamed, rendered, textOf } from "./ssrRendered.js";
 
@@ -13,7 +13,6 @@ const PROPS = { chatId: "5", file: { path: "/files/chat/report.pdf", name: "repo
 const answering = (status, body) => async () => ({ ok: status < 400, status, json: async () => body });
 
 beforeEach(() => setCurrentHome("rossi"));
-afterEach(() => vi.unstubAllGlobals());
 
 /** The viewer's problem, in words, and whether it offers Try again, once its preview's read has answered. */
 async function problemShown(fetchStandIn) {

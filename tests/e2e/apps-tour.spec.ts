@@ -1,5 +1,5 @@
 import type { Knex } from "knex";
-import { answered, connectTestDb, expect, homeApi, keepShot, newHome, shell, shotPath, test, type Page } from "./harness";
+import { answered, connectTestDb, expect, homeApi, keepShot, newHome, removeHome, shell, shotPath, test, type Page } from "./harness";
 
 // The apps tour (D-278), on the Test Preview target, at a phone's width (390) and a computer's (1280), in a new home of
 // the test's own, which has Calendar and its bot Planner (D-277). The copy's one person is made due the welcome tour,
@@ -29,7 +29,7 @@ async function tourHome(page: Page, knex: Knex, due: "welcome" | "whats_new" = "
   // Its starter apps, Calendar among them, come with its first read of its apps, as a person's do during their welcome.
   await expect(async () => {
     expect((await api.get("/apps")).apps.map((app: { slug: string }) => app.slug)).toContain("calendar");
-  }).toPass({ intervals: [250], timeout: 30_000 });
+  }).toPass({ intervals: [250] });
   await api.post("/chats/welcome");
   await knex("conversations").where({ workspace_id: homeId }).update({ onboarding_step: null });
   await knex.raw(
@@ -37,20 +37,18 @@ async function tourHome(page: Page, knex: Knex, due: "welcome" | "whats_new" = "
     [owner, due]
   );
   const remove = async () => {
-    if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
+    await removeHome(knex, homeId, { page });
     await knex.raw("update person_tours set apps_seen_at = now() where user_id = ?", [owner]);
-    await knex("conversations").where({ workspace_id: homeId }).del();
-    await knex("bots").where({ workspace_id: homeId }).del();
-    for (const table of ["usage_events", "usage_daily", "usage_monthly", "workspace_settings", "workspace_memberships"]) {
-      await knex(table).where({ workspace_id: homeId }).del();
-    }
-    await knex("workspaces").where({ id: homeId }).del();
   };
   return { slug, path, homeId, owner, remove };
 }
 
-/** The tour's card titled `title`. */
+/** The tour's card titled `title`: a dialog named by its title and described by its words. */
 const card = (page: Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
+/** Any card of the tour: the page's one dialog that isn't modal (the page around it stays usable, MercbotTourCard.vue). */
+const tourCards = (page: Page) => page.getByRole("dialog").and(page.locator('[aria-modal="false"]'));
+/** The shell, shown: its chat panel, named for its chat or "Chat", at every width. */
+const shown = (page: Page) => shell.chat(page);
 /** Calendar's frame, on its own screen above the bar or beside the chats. */
 const calendar = (page: Page) => page.frameLocator('[data-tour="app-frame-calendar"]:visible');
 /** Settings, open over the page: a modal dialog, as any dialog the tour waits under is. */
@@ -83,7 +81,7 @@ for (const size of WIDTHS) {
         home = await tourHome(page, knex);
         await knex.raw("update person_tours set apps_seen_at = now() where user_id = ?", [home.owner]);
         await page.goto(home.path);
-        await expect(page.locator(".mb-shell")).toBeVisible();
+        await expect(shown(page)).toBeVisible();
         if (size.phone) await shell.chat(page).getByRole("button", { name: /^Your chats/u }).click();
         await expect(page.locator('[data-tour="botapp-center"]:visible')).toHaveCount(1);
         const { apps } = await (await homeApi(page, home.path)).get("/apps");
@@ -109,6 +107,8 @@ for (const size of WIDTHS) {
       try {
         home = await tourHome(page, knex);
         await page.emulateMedia({ reducedMotion: "reduce" });
+        // The page's clock, running as usual, for the bar's press and hold on a phone (moved past it, never waited out).
+        await page.clock.install();
         const asked = answered(page, "GET", "/api/tours/apps");
         await page.goto(home.path);
         expect(await (await asked).json()).toEqual({ show: "welcome" });
@@ -118,11 +118,12 @@ for (const size of WIDTHS) {
         await expect(what).toBeVisible();
         await expect(what).toBeFocused();
         await expect(what).toHaveAttribute("aria-modal", "false");
-        await expect(what.locator(".mb-tour-card__count")).toHaveText("Step 1 of 6");
-        await expect(what.locator(".mb-tour-card__body")).toHaveText(
+        await expect(what.getByText("Step 1 of 6", { exact: true })).toBeVisible();
+        await expect(what).toHaveAccessibleDescription(
           "An app is a small program in your home, like Calendar. You open it to see and change things, and your bots can use it for you."
         );
         await expect(page.locator('[data-tour="botapp-center"]:visible')).toHaveCount(1);
+        // The spotlight on what the card shows, by its class: it's drawn for the eye alone (aria-hidden).
         await expect(page.locator(".mb-tour__spot")).toBeVisible();
         await keepShot(page, shotPath(testInfo, `apps-tour-what-${size.width}.png`), { animations: "disabled" });
 
@@ -130,7 +131,7 @@ for (const size of WIDTHS) {
         await page.keyboard.press("Enter");
         const many = card(page, "One of many");
         await expect(many).toBeFocused();
-        await expect(many.locator(".mb-tour-card__body")).toHaveText(
+        await expect(many).toHaveAccessibleDescription(
           "BotApp Center has more to add from Get BotApps, and the Builder makes a new one whenever you ask it in a chat."
         );
 
@@ -147,9 +148,9 @@ for (const size of WIDTHS) {
         // 4. Ask Planner, pressed inside Calendar.
         await bar.getByRole("button", { name: "Next" }).click();
         const ask = card(page, "Ask Planner");
-        await expect(ask.locator(".mb-tour-card__body")).toHaveText("Planner is Calendar's own bot. Press Ask Planner to chat with it right inside the app.");
+        await expect(ask).toHaveAccessibleDescription("Planner is Calendar's own bot. Press Ask Planner to chat with it right inside the app.");
         await calendar(page).locator('[data-tour="app-ask-bot"]').click();
-        await expect(ask.locator(".mb-tour-card__body")).toHaveText("Planner's chat is open beside Calendar. Ask it about your days, such as what's on this week.");
+        await expect(ask).toHaveAccessibleDescription("Planner's chat is open beside Calendar. Ask it about your days, such as what's on this week.");
 
         // 5. The suggested message, in the chat's box for the person to send; the bot adds the event, shown in Calendar.
         await ask.getByRole("button", { name: "Next" }).click();
@@ -165,10 +166,11 @@ for (const size of WIDTHS) {
         expect(await shell.composer(page).evaluate((box: HTMLTextAreaElement) => [box.selectionStart, box.selectionEnd])).toEqual([SUGGESTION.length, SUGGESTION.length]);
         await keepShot(page, shotPath(testInfo, `apps-tour-chat-${size.width}.png`), { animations: "disabled" });
         await shell.chat(page).getByRole("button", { name: "Send message" }).click();
-        await expect(shell.chat(page).getByText("Done: Lunch with Sam is in your calendar for tomorrow at 1pm.", { exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(shell.chat(page).getByText("Done: Lunch with Sam is in your calendar for tomorrow at 1pm.", { exact: true })).toBeVisible();
         const there = card(page, "There it is");
-        await expect(there).toBeVisible({ timeout: 30_000 });
-        await expect(there.locator(".mb-tour-card__body")).toHaveText(/^Lunch with Sam is in Calendar for tomorrow at 1pm\. .+ added it from your chat\.$/u);
+        await expect(there).toBeVisible();
+        // The open chat's one bot added it: the home's main bot, Mercbot, whose chat the tour's message went to.
+        await expect(there).toHaveAccessibleDescription("Lunch with Sam is in Calendar for tomorrow at 1pm. Mercbot added it from your chat.");
         await expect(calendar(page).getByText("Lunch with Sam", { exact: true }).filter({ visible: true }).first()).toBeVisible();
         const { records } = await (await homeApi(page, home.path)).get("/app-data/tables/events/records?search=Lunch%20with%20Sam");
         expect(records.length).toBe(1);
@@ -179,11 +181,16 @@ for (const size of WIDTHS) {
         await expect(close).toBeVisible();
         const calendarButton = page.locator('[data-tour="app-bar-calendar"]');
         if (size.phone) {
-          await calendarButton.click({ delay: 700 });
-          await page.getByRole("menuitem", { name: "Close app" }).or(page.locator(".v-overlay--active .v-list-item", { hasText: "Close app" })).first().click();
+          // Pressed and held past the bar's hold (MercbotAppSwitcher.vue HOLD_MS, 500 ms) on the page's clock, then let go:
+          // its menu, named by its app.
+          await calendarButton.hover();
+          await page.mouse.down();
+          await page.clock.fastForward(600);
+          await page.mouse.up();
+          await page.getByRole("menu", { name: "Calendar" }).getByRole("menuitem", { name: "Close app" }).click();
         } else {
           await calendarButton.hover();
-          await calendarButton.locator(".mb-switcher__close").click();
+          await calendarButton.getByTitle("Close Calendar", { exact: true }).click();
         }
         const done = card(page, "You're all set");
         await expect(done).toBeVisible();
@@ -191,14 +198,14 @@ for (const size of WIDTHS) {
         const seen = answered(page, "POST", "/api/tours/apps/seen");
         await done.getByRole("button", { name: "Done" }).click();
         expect(await (await seen).json()).toEqual({ show: null });
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        await expect(tourCards(page)).toHaveCount(0);
 
         // Shown once: the next visit asks, and the server says it's seen.
         const again = answered(page, "GET", "/api/tours/apps");
         await page.reload();
         expect(await (await again).json()).toEqual({ show: null });
-        await expect(page.locator(".mb-shell")).toBeVisible();
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        await expect(shown(page)).toBeVisible();
+        await expect(tourCards(page)).toHaveCount(0);
       } finally {
         await home?.remove();
         await knex.destroy();
@@ -217,14 +224,14 @@ for (const size of WIDTHS) {
         const seen = answered(page, "POST", "/api/tours/apps/seen");
         await page.keyboard.press("Escape");
         expect(await (await seen).json()).toEqual({ show: null });
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        await expect(tourCards(page)).toHaveCount(0);
 
         // Shown once: a reload asks, and nothing shows.
         const again = answered(page, "GET", "/api/tours/apps");
         await page.reload();
         expect(await (await again).json()).toEqual({ show: null });
-        await expect(page.locator(".mb-shell")).toBeVisible();
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        await expect(shown(page)).toBeVisible();
+        await expect(tourCards(page)).toHaveCount(0);
 
         // Replayed from Help: no call to the tours routes, started or skipped.
         const calls = toursCalls(page);
@@ -233,78 +240,16 @@ for (const size of WIDTHS) {
           await expect(page).toHaveURL(new RegExp(`${home.path}`, "u"));
           await expect(page).not.toHaveURL(/tour=apps/u);
         } else {
-          await page.locator(".mb-account").click();
+          const { display_name: name } = await knex("users").where({ id: home.owner }).first("display_name");
+          await page.getByRole("button", { name, exact: true }).click();
           await page.getByText("Help and support", { exact: true }).hover();
           await page.getByText("Take the apps tour", { exact: true }).click();
         }
         const replay = card(page, "What an app is");
         await expect(replay).toBeVisible();
         await replay.getByRole("button", { name: "Skip tour" }).click();
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
+        await expect(tourCards(page)).toHaveCount(0);
         expect(calls).toEqual([]);
-      } finally {
-        await home?.remove();
-        await knex.destroy();
-      }
-    });
-
-    test("a what's-new tour due while Settings is open waits under it, the focus kept there, and asks once it closes", async ({ page }) => {
-      const knex = connectTestDb();
-      let home: Awaited<ReturnType<typeof tourHome>> | null = null;
-      try {
-        home = await tourHome(page, knex, "whats_new");
-        const asked = answered(page, "GET", "/api/tours/apps");
-        // The tour reads the home's apps as it starts, after the tours route answers.
-        const appsPath = `/api${home.path}/apps`;
-        let toursAnswered = false;
-        const started = new Promise((resolve) => page.on("response", (response) => {
-          const path = new URL(response.url()).pathname;
-          if (path === "/api/tours/apps") toursAnswered = true;
-          else if (toursAnswered && path === appsPath) resolve(null);
-        }));
-        await page.goto(`${home.path}?settings=general`);
-        expect(await (await asked).json()).toEqual({ show: "whats_new" });
-        await expect(settings(page)).toBeVisible();
-        // Started under Settings: still no card, and the focus stays in Settings.
-        await started;
-        await drawn(page);
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
-        expect(await focusInDialog(page)).toBe(true);
-
-        await page.keyboard.press("Escape");
-        await expect(settings(page)).toHaveCount(0);
-        const offer = card(page, "New: apps. A 1-minute tour?");
-        await expect(offer).toBeVisible();
-        await expect(offer).toBeFocused();
-        await offer.getByRole("button", { name: "Take the tour" }).click();
-        await expect(card(page, "What an app is")).toBeFocused();
-      } finally {
-        await home?.remove();
-        await knex.destroy();
-      }
-    });
-
-    test("Settings opened midway pauses the tour, and closing it resumes at the same step", async ({ page }) => {
-      const knex = connectTestDb();
-      let home: Awaited<ReturnType<typeof tourHome>> | null = null;
-      try {
-        home = await tourHome(page, knex);
-        await page.goto(home.path);
-        await card(page, "What an app is").getByRole("button", { name: "Next" }).click();
-        await expect(card(page, "One of many")).toBeFocused();
-
-        await page.keyboard.press("Control+Comma");
-        await expect(settings(page)).toBeVisible();
-        await expect(page.locator(".mb-tour-card")).toHaveCount(0);
-        // Settings takes the focus once it has opened, and the tour takes nothing back while it's open.
-        await expect.poll(() => focusInDialog(page)).toBe(true);
-        await drawn(page);
-        expect(await focusInDialog(page)).toBe(true);
-
-        await page.keyboard.press("Escape");
-        await expect(settings(page)).toHaveCount(0);
-        await expect(card(page, "One of many")).toBeFocused();
-        await expect(card(page, "One of many").locator(".mb-tour-card__count")).toHaveText("Step 2 of 6");
       } finally {
         await home?.remove();
         await knex.destroy();
@@ -312,3 +257,72 @@ for (const size of WIDTHS) {
     });
   });
 }
+
+// What Settings does to the tour is the same at every width (the tour's steps, and the focus Settings takes and gives back):
+// once, at a computer's.
+test.describe("on a computer", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("a what's-new tour due while Settings is open waits under it, the focus kept there, and asks once it closes", async ({ page }) => {
+    const knex = connectTestDb();
+    let home: Awaited<ReturnType<typeof tourHome>> | null = null;
+    try {
+      home = await tourHome(page, knex, "whats_new");
+      const asked = answered(page, "GET", "/api/tours/apps");
+      // The tour reads the home's apps as it starts, after the tours route answers.
+      const appsPath = `/api${home.path}/apps`;
+      let toursAnswered = false;
+      const started = new Promise((resolve) => page.on("response", (response) => {
+        const path = new URL(response.url()).pathname;
+        if (path === "/api/tours/apps") toursAnswered = true;
+        else if (toursAnswered && path === appsPath) resolve(null);
+      }));
+      await page.goto(`${home.path}?settings=general`);
+      expect(await (await asked).json()).toEqual({ show: "whats_new" });
+      await expect(settings(page)).toBeVisible();
+      // Started under Settings: still no card, and the focus stays in Settings.
+      await started;
+      await drawn(page);
+      await expect(tourCards(page)).toHaveCount(0);
+      expect(await focusInDialog(page)).toBe(true);
+
+      await page.keyboard.press("Escape");
+      await expect(settings(page)).toHaveCount(0);
+      const offer = card(page, "New: apps. A 1-minute tour?");
+      await expect(offer).toBeVisible();
+      await expect(offer).toBeFocused();
+      await offer.getByRole("button", { name: "Take the tour" }).click();
+      await expect(card(page, "What an app is")).toBeFocused();
+    } finally {
+      await home?.remove();
+      await knex.destroy();
+    }
+  });
+
+  test("Settings opened midway pauses the tour, and closing it resumes at the same step", async ({ page }) => {
+    const knex = connectTestDb();
+    let home: Awaited<ReturnType<typeof tourHome>> | null = null;
+    try {
+      home = await tourHome(page, knex);
+      await page.goto(home.path);
+      await card(page, "What an app is").getByRole("button", { name: "Next" }).click();
+      await expect(card(page, "One of many")).toBeFocused();
+
+      await page.keyboard.press("Control+Comma");
+      await expect(settings(page)).toBeVisible();
+      await expect(tourCards(page)).toHaveCount(0);
+      // Settings takes the focus once it has opened, and the tour takes nothing back while it's open.
+      await expect.poll(() => focusInDialog(page)).toBe(true);
+      await drawn(page);
+      expect(await focusInDialog(page)).toBe(true);
+
+      await page.keyboard.press("Escape");
+      await expect(settings(page)).toHaveCount(0);
+      await expect(card(page, "One of many")).toBeFocused();
+      await expect(card(page, "One of many").getByText("Step 2 of 6", { exact: true })).toBeVisible();
+    } finally {
+      await home?.remove();
+      await knex.destroy();
+    }
+  });
+});

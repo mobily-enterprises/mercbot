@@ -10,7 +10,7 @@ import { pageAccess } from "../../src/components/mercbot/useBotLibrary.js";
 import { canSwitchRoutine, routineMenuItems, useBotRoutines } from "../../src/components/mercbot/useBotRoutines.js";
 import { theme } from "../../src/theme/index.js";
 import { nextTurn } from "./settle.js";
-import { rendered } from "./ssrRendered.js";
+import { buttonNamed, elements, rendered, wordsIn } from "./ssrRendered.js";
 
 // A member's card (D3, plan 4.2): the card of a person and of a bot, with a bot's sections as they are now: no sharing,
 // notebook, rooms or groups; its files by chat; from its direct chat, that chat's computer, which it leads, or beside
@@ -84,6 +84,14 @@ const chatRow = (id, title, people, bots, extra = {}) => ({
 const kitchen = chatRow("55", "Kitchen reno", [ben, anna], [chef]);
 const party = chatRow("56", "Saturday party", [ben, anna], [shopper], { kind: "private" });
 const direct = chatRow("57", null, [ben], [chef], { directBotId: "7" });
+/** A card's head in words: its face's initials, its name, its template, its line and its buttons. */
+const headOf = (html) => wordsIn(html, /class="mb-card__head"/u);
+/** A card's section of chats you share (or, on your own card, your account), in words. */
+const sharedOf = (html) => wordsIn(html, /class="mb-card__shared"/u);
+/** The names of the chats you share, as a screen reader reads each one's button. */
+const sharedLabels = (html) => [...html.matchAll(/class="mb-card__chat" aria-label="([^"]*)"/gu)].map(([, label]) => label);
+/** The names of the card's [Message] buttons. */
+const messageNames = (html) => elements(html, /mb-card__message/u).map((button) => button["aria-label"]);
 
 beforeEach(() => {
   calls.length = 0;
@@ -101,13 +109,10 @@ describe("a person's card", () => {
     const html = await card(anna);
     await nextTurn();
     expect(html).toContain(">AR</span>");
-    expect(html).toContain("Anna Rossi");
-    expect(html).toContain("Owner");
-    expect(html).toContain("aria-label=\"Message Anna Rossi\"");
-    expect(html).toContain("Chats you share");
-    expect(html).toContain("aria-label=\"Kitchen reno, Public\"");
-    expect(html).toContain("aria-label=\"Saturday party, Private\"");
-    expect(html, "a direct chat she isn't in").not.toContain("aria-label=\"Chef, Public\"");
+    expect(headOf(html)).toEqual(["AR Anna Rossi Owner Message Block"]);
+    expect(messageNames(html)).toEqual(["Message Anna Rossi"]);
+    expect(sharedOf(html)).toEqual(["Chats you share Kitchen reno Saturday party Show hidden and archived"]);
+    expect(sharedLabels(html), "never a direct chat she isn't in").toEqual(["Kitchen reno, Public", "Saturday party, Private"]);
     expect(html).not.toContain("role=\"tablist\"");
     expect(calls).toEqual([]);
   });
@@ -131,7 +136,6 @@ describe("a person's card", () => {
     });
     return html;
   }
-  const sharedLabels = (html) => [...html.matchAll(/class="mb-card__chat" aria-label="([^"]*)"/gu)].map(([, label]) => label);
 
   it("reads only the hidden and archived chats you share, a page at a time, below the others, with Show more while there are more", async () => {
     const oldPlans = chatRow("58", "Old plans", [ben, anna], [], { place: { hidden: true } });
@@ -182,11 +186,9 @@ describe("a person's card", () => {
   it("is yours without [Message] or chats to share, with how the home sees you and where to change it", async () => {
     const html = await card(ben);
     expect(html).toContain("Ben Rossi<span class=\"mb-card__you\"> (you)</span>");
+    expect(headOf(html)).toEqual(["BR Ben Rossi (you) Member"]);
     expect(html).not.toContain("aria-label=\"Message");
-    expect(html).not.toContain("Chats you share");
-    expect(html).toContain("Your account");
-    expect(html).toContain("Everyone in Casa sees you by this name and picture, with your role.");
-    expect(html).toContain("Change your name, picture and settings");
+    expect(sharedOf(html)).toEqual(["Your account Everyone in Casa sees you by this name and picture, with your role. Change your name, picture and settings"]);
     expect((await card(anna))).not.toContain("Your account");
   });
 });
@@ -199,14 +201,12 @@ describe("a bot's card", () => {
   it("has its face, name, template, maker, [Message], the chats you share and its four sections, and none of the old ones", async () => {
     const html = await card();
     expect(html).toContain("aria-label=\"Rename Chef\"");
-    expect(html).toContain("Bot · made by Anna Rossi");
-    expect(html).toContain("aria-label=\"Message Chef\"");
-    expect(html).toContain("aria-label=\"Kitchen reno, Public\"");
-    expect(html).toContain("aria-label=\"Chef, Public\"");
-    expect(html, "a chat without Chef").not.toContain("Saturday party");
+    expect(headOf(html)).toEqual(["Chef meals Bot · made by Anna Rossi Message"]);
+    expect(messageNames(html)).toEqual(["Message Chef"]);
+    expect(sharedLabels(html), "never a chat without Chef").toEqual(["Kitchen reno, Public", "Chef, Public"]);
     // Vuetify's tabs (v-tab), each a button whose words are its content.
     expect([...html.replace(/<!--[\s\S]*?-->/gu, "").matchAll(/role="tab"[\s\S]*?class="v-btn__content"[^>]*>\s*([^<]+?)\s*</gu)].map((match) => match[1])).toEqual(["Details", "Files", "Library", "Computer"]);
-    expect(html).toContain("Archive Chef");
+    expect(buttonNamed(html, "Archive Chef")).not.toBe(null);
     expect(html).toContain("data-stub=\"MercbotAppsSection\"");
     // The card's words and names, not its markup's class names (Vuetify's tabs are a v-slide-group).
     const words = html.replace(/\sclass="[^"]*"/gu, "");
@@ -229,9 +229,9 @@ describe("a bot's card", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-02T10:00:00.000Z"));
     const left = await card({ member: { kind: "bot", bot: pulse }, allBots: [pulse] });
-    expect(left).not.toContain("aria-label=\"Message Pulse\"");
-    expect(left).toContain("Bot · left 20 Nov");
-    expect(left).toContain("Resume Pulse");
+    expect(messageNames(left)).toEqual([]);
+    expect(wordsIn(left, /class="mb-card__line"/u)).toEqual(["Bot · left 20 Nov"]);
+    expect(buttonNamed(left, "Resume Pulse")).not.toBe(null);
   });
 
   it("shows the bot as the team has it now", async () => {

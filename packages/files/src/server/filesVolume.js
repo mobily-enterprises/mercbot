@@ -125,7 +125,7 @@ export async function bucketFilesKey({ bucket, settings, passphrase, keys, make 
  *   (databaseFilesKeys)
  * @param {(line: string) => void} [options.log]
  * @param {() => number} [options.now] the clock, in milliseconds, that spaces the files folder's pulls from the bucket
- *   (syncedTree.js)
+ *   (syncedTree.js), the tries at opening a bucket that failed to open (RETRY_MS) and the logs of failed pushes
  */
 export function createFilesVolume({ env, folder, keys, log = (line) => console.warn(line), now = Date.now }) {
   const settings = s3Settings(env);
@@ -142,11 +142,12 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
 
   const bucket = createS3Bucket(settings);
   let ready = null;
-  let failedAt = 0;
+  // When opening the bucket last failed, and when a failure to push was last logged, on the volume's clock.
+  let failedAt = -Infinity;
   let tree = null;
   let timer = null;
   let pushing = null;
-  let lastFailure = 0;
+  let lastFailure = -Infinity;
   // The working copy's watch (fs.watch, recursive), the areas it saw change since the last push, and when all of it was
   // last pushed; a top folder that came or went is pushed whole at the next tick.
   let watcher = null;
@@ -177,9 +178,9 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
 
   /** Whether the bucket is there to use: its key opened and the files folder claimed. Tried again after a failure. */
   async function available() {
-    if (!ready && Date.now() - failedAt > RETRY_MS) {
+    if (!ready && now() - failedAt > RETRY_MS) {
       ready = start().catch((error) => {
-        failedAt = Date.now();
+        failedAt = now();
         ready = null;
         log(`The files bucket isn't available, so files can't be read or saved: ${error instanceof SealError ? error.message : error?.message}`);
         return false;
@@ -191,6 +192,8 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   async function pushAll() {
     if (!tree) return;
     const failures = await tree.pushAll();
+    // Sent again at the next tick, as an area that failed is.
+    for (const { scope } of failures) changed.add(scope);
     reportFailures(failures);
   }
 
@@ -248,8 +251,8 @@ export function createFilesVolume({ env, folder, keys, log = (line) => console.w
   }
 
   function reportFailures(failures) {
-    if (failures.length && Date.now() - lastFailure > 60000) {
-      lastFailure = Date.now();
+    if (failures.length && now() - lastFailure > 60000) {
+      lastFailure = now();
       log(`Sending files to the files bucket failed for ${failures.length} folder(s), tried again in a moment: ${failures[0].error?.message}`);
     }
   }

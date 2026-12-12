@@ -168,9 +168,13 @@ export function useChatMessages({ chats, currentChatId }) {
     return queued.read;
   }
 
+  // A chat's first read on its way: asked for again meanwhile (its row changed before it loaded), the chat shares it, as
+  // a second read would replace what the page added while the first was on its way.
+  const firstReads = new Map();
   async function loadMessages(chatId) {
     if (messagesByChat.value[chatId]) return;
-    await reloadMessages(chatId);
+    if (!firstReads.has(chatId)) firstReads.set(chatId, reloadMessages(chatId).finally(() => firstReads.delete(chatId)));
+    await firstReads.get(chatId);
   }
 
   function addChat(view) {

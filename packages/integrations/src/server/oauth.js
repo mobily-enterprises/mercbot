@@ -247,9 +247,10 @@ export function createOAuth({ env, insecure = false }) {
 }
 
 /**
- * Whether a token is still good for a minute, so it is used as it is.
- * @param {{ access?: string, expiresAt?: number | null } | null | undefined} tokens
+ * Whether a token is still good for a minute, so it is used as it is. `expiresAt` is milliseconds (a sign-in's, Sedna's)
+ * or an ISO date (the keys the Email, CalDAV, CardDAV and calendar-feed kinds make); one that can't be read isn't good.
+ * @param {{ access?: string, expiresAt?: number | string | null } | null | undefined} tokens
  */
 export function fresh(tokens) {
-  return Boolean(tokens?.access) && (!tokens.expiresAt || tokens.expiresAt > Date.now() + 60000);
+  return Boolean(tokens?.access) && (!tokens.expiresAt || new Date(tokens.expiresAt).getTime() > Date.now() + 60000);
 }

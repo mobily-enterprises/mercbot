@@ -4,6 +4,7 @@ import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import TemplateContents from "../templates/TemplateContents.vue";
 import { templatesApi } from "../templates/templatesApi.js";
 import { appsApi } from "../apps/appsApi.js";
+import { saidByServer } from "./accountApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTemplateDraft from "./MercbotTemplateDraft.vue";
@@ -17,7 +18,8 @@ import { firstNeeds, toggled } from "./useBotPlan.js";
 // as it works (D-203), Read it all and Edit (the draft screen, MercbotTemplateDraft.vue) once its template is written,
 // "Writing its template…" until then, and "Couldn't write this one" with Try again and Remove. A library bot already
 // in the home is shown unticked, and the home's bots that already do a job are listed with why. "Not quite right?"
-// plans again with what to change; Add N bots adds the bots ticked to the team.
+// plans again with what to change; Add N bots adds the bots ticked to the team. A template or the home's apps that
+// couldn't be read say why in place (the server's words, else Mercbot's), with Try again.
 const props = defineProps({
   // The plan's state (useBotPlan.js), made by Add bots.
   planner: { type: Object, required: true },
@@ -37,10 +39,10 @@ const groups = computed(() => GROUPS.map((group) => ({ ...group, bots: bots.valu
 const tagOf = (bot) => ({ template: { tag: bot.tag, source: bot.library ? "library" : "home", description: bot.description } });
 const ticked = (bot) => !bot.inHome && !unticked.value.has(bot.key);
 
-// A library bot's whole template, read when Read it all is pressed: "loading", "failed" or the template. One that
+// A library bot's whole template, read when Read it all is pressed: "loading", { failed: why } or the template. One that
 // failed offers Try again, which reads it again at one press.
 const viewing = ref({});
-const shownWhole = (bot) => Boolean(viewing.value[bot.key]) && viewing.value[bot.key] !== "failed";
+const shownWhole = (bot) => Boolean(viewing.value[bot.key]) && !viewing.value[bot.key].failed;
 async function view(bot) {
   if (shownWhole(bot)) {
     const rest = { ...viewing.value };
@@ -49,7 +51,7 @@ async function view(bot) {
     return;
   }
   viewing.value = { ...viewing.value, [bot.key]: "loading" };
-  const read = await templatesApi.template(bot.library).catch(() => "failed");
+  const read = await templatesApi.template(bot.library).catch((error) => ({ failed: saidByServer(error, "It couldn't be loaded.") }));
   // Hidden again while it loaded: it stays hidden.
   if (viewing.value[bot.key] === "loading") viewing.value = { ...viewing.value, [bot.key]: read };
 }
@@ -65,16 +67,24 @@ function saveEdit({ draft }) {
   editing.value = "";
 }
 
-// The apps the library bots work with, when the person may set them up, and those left out.
+// The apps the library bots work with, when the person may set them up, and those left out; why they couldn't be read,
+// said where a bot's offer to set its app up would be, with Try again ("" otherwise).
 const apps = ref(new Map());
 const withoutApp = ref(new Set());
+const appsProblem = ref("");
 function tickApp(key) {
   withoutApp.value = toggled(withoutApp.value, key);
 }
-onMounted(async () => {
-  const { templates = [], canManage } = await appsApi.templates().catch(() => ({}));
-  apps.value = canManage ? new Map(templates.map((app) => [app.key, app])) : new Map();
-});
+async function loadApps() {
+  appsProblem.value = "";
+  try {
+    const { templates = [], canManage } = await appsApi.templates();
+    apps.value = canManage ? new Map(templates.map((app) => [app.key, app])) : new Map();
+  } catch (error) {
+    appsProblem.value = saidByServer(error, "The app it works with couldn't be checked.");
+  }
+}
+onMounted(loadApps);
 
 // What to change; while Mercbot changes the plan its field is read-only, so the keyboard stays where Enter sent it from.
 const changeWords = ref("");
@@ -143,9 +153,9 @@ function add() {
 
               <template v-if="bot.library && !bot.inHome">
                 <button type="button" class="mb-plan__link" :aria-expanded="shownWhole(bot)" @click="view(bot)">
-                  {{ viewing[bot.key] === "failed" ? "Try again" : viewing[bot.key] ? "Hide it" : "Read it all" }}
+                  {{ viewing[bot.key]?.failed ? "Try again" : viewing[bot.key] ? "Hide it" : "Read it all" }}
                 </button>
-                <p v-if="viewing[bot.key] === 'failed'" class="mb-ctemp__note">It couldn't be loaded.</p>
+                <p v-if="viewing[bot.key]?.failed" class="mb-ctemp__note">{{ viewing[bot.key].failed }}</p>
                 <div v-else-if="viewing[bot.key] === 'loading'" class="mb-ctemp__loading" aria-busy="true" :aria-label="`Loading ${bot.name}`">
                   <v-skeleton-loader type="paragraph" />
                 </div>
@@ -154,6 +164,10 @@ function add() {
                   <v-checkbox-btn :model-value="!withoutApp.has(bot.key)" :disabled="busy" color="secondary" density="compact" class="mb-pick__box" @update:model-value="tickApp(bot.key)" />
                   <span>Also set up its {{ appOf(apps, bot).name }} app, as a draft for you to review</span>
                 </label>
+                <v-alert v-else-if="appsProblem && bot.appTemplate && ticked(bot)" type="error" variant="tonal" density="compact" class="mb-plan__apps-problem">
+                  {{ appsProblem }}
+                  <template #append><v-btn variant="text" size="small" @click="loadApps">Try again</v-btn></template>
+                </v-alert>
               </template>
 
               <template v-if="bot.new">
@@ -361,6 +375,10 @@ function add() {
   font-size: 13px;
   line-height: 18px;
   cursor: pointer;
+}
+
+.mb-plan__apps-problem {
+  margin-top: 8px;
 }
 
 .mb-plan__change {

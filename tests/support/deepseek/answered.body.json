@@ -1,0 +1,26 @@
+{
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "reasoning_effort": "high",
+  "messages": [
+    { "role": "system", "content": "You are a helper in someone's own Mercbot." },
+    { "role": "user", "content": "Read the blog skill." },
+    {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": "The skill first.",
+      "tool_calls": [{ "id": "call_1", "type": "function", "function": { "name": "readSkill", "arguments": "{\"name\": \"blog\"}" } }]
+    },
+    { "role": "tool", "tool_call_id": "call_1", "content": "Blog: write a title, then three short paragraphs." },
+    { "role": "assistant", "content": "Read it: a title, then three short paragraphs.", "reasoning_content": "It says how a post is laid out." }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "readSkill",
+        "description": "Read one of your skills, in full, before you use it.",
+        "parameters": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] }
+      }
+    }
+  ]
+}

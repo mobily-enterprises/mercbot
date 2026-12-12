@@ -36,7 +36,6 @@ test("every bot's instructions have the apps rules, which win over its template 
       const instructions = instructionsFor(told);
       const notes = botNotes(told).join("\n");
       for (const rule of RULES) assert.ok(instructions.includes(rule), `${isBuilder ? "Builder" : "other bot"}, ${template ? "cats" : "no"} template: ${rule}`);
-      const rules = instructions.indexOf(RULES[0]);
       assert.ok(!instructions.includes("Use a spreadsheet for everything.") && notes.includes("Use a spreadsheet for everything."), "the additions are in Mercbot's note on the bot");
       assert.match(notes, /within your template and your instructions; where they differ from your template, your template wins:\n/u);
       if (template) {
@@ -48,7 +47,6 @@ test("every bot's instructions have the apps rules, which win over its template 
       assert.ok(!instructions.includes("You are this home's Builder"), "the instructions are every bot's");
       assert.equal(botNotes(told)[0].includes("You are this home's Builder: you make and change its apps."), isBuilder);
       if (isBuilder) assert.match(botNotes(told)[0], /^Mercbot's note on your work as this home's Builder \(not the person's words\): it's part of your instructions, and where it differs from your template or additions, it wins\./u);
-      assert.ok(rules >= 0);
     }
   }
 });

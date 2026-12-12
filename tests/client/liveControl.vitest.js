@@ -77,6 +77,29 @@ describe("a refusal of the chat's computer", () => {
     }
     expect(said).toEqual(["You couldn't take over just now. Try again.", "That didn't hand back. Try again."]);
   });
+
+  it("says what the server said for a hand-over card it refuses", async () => {
+    const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
+    chatsApi.settleHandover = async () => {
+      throw Object.assign(new Error("That's already been dealt with."), { status: 409, code: "bots_card_closed" });
+    };
+    const said = [];
+    await liveSaying(said).settleHandover({ message: { id: "m5" }, outcome: "done", chatId: "9" });
+    expect(said).toEqual(["That's already been dealt with."]);
+  });
+
+  it("says what the server said for a lesson whose finish it refuses", async () => {
+    const { chatsApi } = await import("../../src/components/mercbot/chatsApi.js");
+    const refusal = "Only the person recording this demonstration can finish it. You can hand the computer back instead.";
+    chatsApi.teachStop = async () => {
+      throw Object.assign(new Error(refusal), { status: 403, code: "bots_teach_not_yours" });
+    };
+    const said = [];
+    const live = liveView({ store: { appendMessages: () => {} }, work: { setWork: () => {} }, reportFailure: (text) => said.push(text) });
+    live.teach({ botId: "8", chatId: "9" });
+    await live.finishTeaching();
+    expect(said).toEqual([refusal]);
+  });
 });
 
 describe("someone else taking over an open computer", () => {

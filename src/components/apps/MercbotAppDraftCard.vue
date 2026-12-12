@@ -23,10 +23,10 @@ async function publish() {
     published.value = (await appsApi.publish(body.value.slug)).number;
     state.value = "published";
   } catch (error) {
-    const message = errorText(error, "");
-    if (/no draft/iu.test(message)) state.value = "gone";
+    // No draft to publish (409 apps_draft_missing): someone published or replaced it meanwhile.
+    if (error?.data?.code === "apps_draft_missing") state.value = "gone";
     else {
-      problem.value = message || "Publishing didn't work.";
+      problem.value = errorText(error, "Publishing didn't work.");
       state.value = "draft";
     }
   }

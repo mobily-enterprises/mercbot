@@ -22,8 +22,6 @@ import { xlsxParts, zipOf } from "../support/zipArchive.mjs";
 // a checklist or deleting, each the same 404 (the computer routes' 404 is chatComputers.integration.test.js's). Through the
 // files routes as a person's request reaches them, on the bots' records, with a stand-in for the multipart reader and
 // for the copy's checker.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

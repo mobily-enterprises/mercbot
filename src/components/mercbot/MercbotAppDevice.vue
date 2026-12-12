@@ -102,16 +102,21 @@ const sharedSummary = computed(() => {
   if (!count) return shared.value.text.length > 80 ? `${shared.value.text.slice(0, 79)}…` : shared.value.text;
   return count === 1 ? shared.value.files[0].name : `${count} files`;
 });
-// The chats a share can go to: the person's own, not archived.
+// The chats a share can go to: the person's own, not archived. The picker lists the first 50 that match, and says how
+// many more there are, to be found by name. The chats are the ones the shell already holds, its sidebar's.
 const listable = (chat) => !chat.visiting && !chat.archivedAt;
-const choices = computed(() => {
+const LISTED = 50;
+const matching = computed(() => {
   const words = sharedFilter.value.trim().toLowerCase();
   return props.chats
     .filter(listable)
     .map((chat) => ({ id: String(chat.id), title: chatTitle(chat, props.me) }))
-    .filter((chat) => !words || chat.title.toLowerCase().includes(words))
-    .slice(0, 50);
+    .filter((chat) => !words || chat.title.toLowerCase().includes(words));
 });
+const choices = computed(() => matching.value.slice(0, LISTED));
+const moreWords = computed(() => (matching.value.length > LISTED
+  ? `Showing ${LISTED} of ${matching.value.length} chats. Type more of a chat's name to find it.`
+  : ""));
 // With nothing listed: no chats yet, or (only for a search) none by that name.
 const emptyWords = computed(() => {
   if (choices.value.length) return "";
@@ -151,6 +156,7 @@ watch(unreadChats, (count) => {
         <span class="mb-app-share__chat">{{ chat.title }}</span>
       </v-list-item>
       <p v-if="emptyWords" class="mb-app-share__empty">{{ emptyWords }}</p>
+      <p v-if="moreWords" class="mb-app-share__empty" role="status">{{ moreWords }}</p>
     </v-list>
     <template #actions>
       <MercbotPill @click="shared = null">Cancel</MercbotPill>

@@ -36,7 +36,8 @@ export function createAppMessages({ records, integrations, env, systemContext, n
   /**
    * A notice to each of `userIds` (members of the call's home): the home's main bot says `text` in their chat with it,
    * made on first use. The same statements for every member at once, however many: their chats found or made together,
-   * and the notices written together. Answers how many it reached.
+   * the notices written together, and each member's open pages told of their chat in one publish. Answers how many it
+   * reached.
    */
   async function notifyMembers(call, { userIds, text }) {
     const home = resolveWorkspaceScopeValue(call?.context);
@@ -48,6 +49,9 @@ export function createAppMessages({ records, integrations, env, systemContext, n
       userIds.map((userId) => ({ chatId: chats.get(String(userId)), kind: "text", role: "bot", authorBotId: String(main.id), body: { text } })),
       asHome
     );
+    // Written already, so a failure to tell leaves it to their pages' next read rather than failing the notice.
+    await notices.publishMany("bots", userIds.map((userId) => ({ keys: [String(userId)], event: { type: "messages", chatId: String(chats.get(String(userId))) } })))
+      .catch((error) => console.warn("Telling members' pages of an app's notice failed; they see it on their next read.", error));
     return userIds.length;
   }
 

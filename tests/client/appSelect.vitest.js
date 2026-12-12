@@ -11,9 +11,11 @@ import { rendered } from "./ssrRendered.js";
 const TOPICS = Array.from({ length: 23 }, (_unused, index) => ({ id: String(index + 1), name: `Topic ${index + 1}` }));
 const NODE = { type: "select", label: "Topics", bind: "state.topics", rows: "=data.topics", option: "=row.name", multiple: true };
 
-function runtimeFor(state = { topics: "" }) {
+function runtimeFor(state = { topics: "" }, { rows = TOPICS, attention = {}, refusals = {} } = {}) {
   return reactive({
-    data: { topics: TOPICS },
+    data: { topics: rows },
+    attention,
+    refusals,
     loading: new Set(),
     state,
     referenced: (reference) => /^=data\.(\w+)$/u.exec(String(reference || ""))?.[1] ?? null,
@@ -63,5 +65,20 @@ describe("a select", () => {
       setup.picked = null;
     });
     expect(runtime.state.topics).toBe("");
+  });
+});
+
+// A select whose rows couldn't be read says why under it (D-220), never an "All" with nothing to choose and no reason.
+describe("a select whose read failed", () => {
+  it("says why under it, in the server's words when it refused", async () => {
+    const failed = await draw(runtimeFor({ topics: "" }, { rows: [], attention: { topics: "failed" } }));
+    expect(failed.text).toBe("Topics Topics This list couldn't load. Try again in a moment.");
+    const refused = await draw(runtimeFor({ topics: "" }, { rows: [], attention: { topics: "failed" }, refusals: { topics: "The topics table was removed." } }));
+    expect(refused.text).toBe("Topics Topics The topics table was removed.");
+  });
+
+  it("says nothing under it when its rows are in", async () => {
+    const { html } = await draw(runtimeFor());
+    expect(html).not.toContain("v-messages__message");
   });
 });

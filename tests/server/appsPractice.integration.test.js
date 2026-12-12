@@ -18,8 +18,6 @@ import { testDatabaseConfig } from "../support/testDatabase.mjs";
 // write a copy of the home's newest records. Save, Edit and scripts work there as in the live app; nothing reaches the
 // live records, the audit trail or the outside world; the copy follows the tables' fields, starts again on Reset, and
 // goes on publishing or after a week unused. Visitors only ever see the live app.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const { practiceTenantOf } = anyapiTestables;
 
@@ -240,8 +238,13 @@ test("a draft preview works on practice data, and nothing reaches the live app",
     broken.screens.people.content[0].value = "=data.all[9].name";
     assert.deepEqual((await apps.saveDraft(person, "crm", broken, "v4", options)).errors, []);
     const failing = await trial.tryScreen(ctx, { slug: "crm" });
-    assert.equal(failing.shown.formulaErrors[0].at, "content/0/value");
-    await assert.rejects(trial.tryScreen(ctx, { slug: "crm", press: "Nope" }), /No button "Nope" on this screen\. Buttons: "Win"/u);
+    assert.deepEqual(failing.shown.formulaErrors, [
+      { at: "content/0/value", formula: "=data.all[9].name", error: "No such key: index out of bounds, index 9 >= size 3" }
+    ]);
+    await assert.rejects(trial.tryScreen(ctx, { slug: "crm", press: "Nope" }), {
+      code: "apps_button_not_found",
+      message: 'No button "Nope" on this screen. Buttons: "Win" (content/1/rowActions/0/do), "Add" (content/3/content/0/buttons/0/do).'
+    });
     assert.deepEqual(await names(), ["Ana Ruiz", "Ben Okafor"], "trying never reaches the live records");
   });
 

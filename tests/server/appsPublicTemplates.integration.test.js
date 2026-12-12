@@ -14,9 +14,11 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // their own. Each app is installed from its template as it is now, and its visitors' calls go through the runtime and
 // the data gate as a public page's do.
 const forbidden = { statusCode: 403, code: "apps_visitor_forbidden" };
-const day = new Date().toISOString().slice(0, 10);
 
 test("the public templates' visitors reach only what each page is for", async (context) => {
+  // Now stands still while the test runs: the presets' today() and now() are this day and this moment.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const day = new Date().toISOString().slice(0, 10);
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
@@ -66,13 +68,15 @@ test("the public templates' visitors reach only what each page is for", async (c
 
   await context.test("a Visitor sign-in is Here, arrived now, with no badge or leaving time from its visitor", async () => {
     const { slug, visitor } = await installed("visitor_log");
-    const before = Date.now();
     await press(visitor(), slug, "sign_in", "content/1/buttons/0/do", {
       name: "Dan", visiting: "Ana", status: "Left", arrived: "2000-01-01T09:00:00.000Z", badge_number: "B-7", left_at: "2000-01-01T10:00:00.000Z"
     });
     const [visit] = await all("office_visits");
-    assert.deepEqual([visit.name, visit.visiting, visit.status, visit.badge_number ?? null, visit.left_at ?? null], ["Dan", "Ana", "Here", null, null]);
-    assert.ok(Date.parse(visit.arrived) >= before - 1000, `arrived at sign-in, not when the visitor said: ${visit.arrived}`);
+    assert.deepEqual(
+      [visit.name, visit.visiting, visit.status, visit.badge_number ?? null, visit.left_at ?? null, new Date(visit.arrived).toISOString()],
+      ["Dan", "Ana", "Here", null, null, new Date().toISOString()],
+      "arrived at sign-in, not when the visitor said"
+    );
     await assert.rejects(gate.read(visitor(), "office_visits"), forbidden, "nobody at reception lists the visits");
   });
 
@@ -107,7 +111,7 @@ test("the public templates' visitors reach only what each page is for", async (c
 
   await context.test("Event sign-ups' sign-up is Going and dated today, for the page's event, whatever its visitor sends", async () => {
     const { slug, visitor } = await installed("event_signups");
-    const fair = await gate.create(ctx, "events", { title: "Fair", starts: new Date(Date.now() + 5 * 86400000).toISOString(), status: "Confirmed" });
+    const fair = await gate.create(ctx, "events", { title: "Fair", starts: new Date(Date.now() + 5 * 86400000).toISOString(), status: "Confirmed", signups_open: true });
     await runtime.action(visitor(), {
       slug, version: "live", screen: "join", path: "content/2/buttons/0/do", params: { id: String(fair.id) },
       values: { name: "Ola", email: "ola@example.com", status: "Not going", signed_up: "2000-01-01" }
@@ -118,12 +122,21 @@ test("the public templates' visitors reach only what each page is for", async (c
   await context.test("no public template's visitors write what its form sets itself", async () => {
     const set = { feedback: ["status", "received"], event_signups: ["status", "signed_up"], contact_form: ["status", "received"], visitor_log: ["status", "arrived"] };
     const tableOf = { feedback: "feedback", event_signups: "signups", contact_form: "enquiries", visitor_log: "office_visits" };
+    const refusals = [];
     for (const [key, fields] of Object.entries(set)) {
       const { definition } = await apps.get(slugs[key], {}, home.options);
       const { write } = definition.public.tables[tableOf[key]];
       assert.deepEqual(fields.filter((name) => write.includes(name)), [], `${key}: its visitors' write`);
       const visitorCtx = { options: home.job, actor: { type: "visitor", id: null, name: key }, visitor: { signedIn: false, email: "" }, access: compile(definition, await registry.loadTables(home.options), { signedIn: false, email: "" }) };
-      await assert.rejects(gate.create(visitorCtx, tableOf[key], { [fields[0]]: "Done" }), { ...forbidden, message: new RegExp(`^Visitors can't write ${fields[0][0].toUpperCase()}${fields[0].slice(1)} of `, "u") }, key);
+      const { statusCode, code, message } = await gate.create(visitorCtx, tableOf[key], { [fields[0]]: "Done" }).then(() => ({}), (error) => error);
+      refusals.push([key, { statusCode, code, message }]);
     }
+    const refusedStatus = (table) => ({ ...forbidden, message: `Visitors can't write Status of ${table}.` });
+    assert.deepEqual(refusals, [
+      ["feedback", refusedStatus("Feedback")],
+      ["event_signups", refusedStatus("Signups")],
+      ["contact_form", refusedStatus("Enquiries")],
+      ["visitor_log", refusedStatus("Office visits")]
+    ]);
   });
 });

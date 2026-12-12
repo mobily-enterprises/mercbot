@@ -223,3 +223,12 @@ test("the Builder is told to keep tryouts as a few light tests, with the tools t
   assert.ok(!TOOLS.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "Eleven", steps: Array.from({ length: 11 }, () => step) }).success, "at most 10 steps");
   assert.ok(!TOOLS.appTestSave.inputSchema.safeParse({ slug: "pantry", name: "None", steps: [] }).success, "at least one step");
 });
+
+// Totals stop at the 100 largest groups (D-164, amended 2026-12-12): a script's records.totals reads every group with
+// all: true or a page with page, and a call saying neither isn't saved, as the script guide says; a screen's totals part
+// says it itself, as the skill tells the Builder. No model is called.
+test("the Builder is told that records.totals and a screen's totals answer at most the 100 largest groups", () => {
+  assert.ok(SCRIPT_GUIDE.includes("params, all: true | page: 1 }) → with all: true every group, [{ key, count, total? }], the largest first (the most records when it counts; ties by the group), a record call for each 100 groups; with page, that page's 100 as { totals, capped, next } (capped: more groups follow; next: the page with them, else null). Each call says all or page, or the script isn't saved"), "script guide: records.totals");
+  assert.ok(SKILL.includes("a script reads every group with records.totals' all: true, or a page at a time with page"), "skill: a script's totals");
+  assert.ok(SKILL.includes("Totals answer at most 100 groups, the largest first (by a period, the newest 100), and past them the totals or chart part says \"Only the 100 largest are shown\""), "skill: totals");
+});

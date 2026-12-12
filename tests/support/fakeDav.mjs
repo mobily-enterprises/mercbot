@@ -1,10 +1,10 @@
 // A stand-in for a CalDAV and CardDAV server, as the account's fetch reaches it: a calendar home with calendars, each holding
 // iCalendar objects with versions (etags), answering the requests tsdav makes (PROPFIND, REPORT sync-collection,
-// calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE), every request
-// kept. `changes` is what a sync-collection from a token answers: the objects changed or gone since it. An object is
-// written only in a calendar or an address book, as a server refuses one anywhere else (403). `state.fail` makes the
-// server fail: every request, or one method's (`method`), or one REPORT's (`report`, a word of its body), answered
-// `status`, or never answered (`error`, thrown as the account's fetch throws for a server down or silent).
+// calendar-multiget and calendar-query) and the object reads and writes (GET, PUT with If-Match, DELETE: 404 for an
+// object it doesn't hold, as a server answers), every request kept. `changes` is what a sync-collection from a token
+// answers: the objects changed or gone since it. An object is written only in a calendar or an address book, as a
+// server refuses one anywhere else (403). `state.fail` makes the server fail: every request, or one method's
+// (`method`), or one REPORT's (`report`, a word of its body), answered `status`, or never answered (`error`, thrown as the account's fetch throws for a server down or silent).
 
 const ORIGIN = "https://dav.example";
 const MULTISTATUS = Object.freeze({ status: 207, headers: { "content-type": "application/xml; charset=utf-8" } });
@@ -104,7 +104,7 @@ export function fakeDav({ calendars = [{ path: "family/", name: "Family", colour
       return new Response(null, { status: current ? 204 : 201, headers: { etag } });
     }
     if (method === "DELETE") {
-      objects.delete(href);
+      if (!objects.delete(href)) return new Response("", { status: 404 });
       return new Response(null, { status: 204 });
     }
     return new Response("", { status: 405 });

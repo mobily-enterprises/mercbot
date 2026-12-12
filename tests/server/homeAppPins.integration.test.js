@@ -4,6 +4,7 @@ import test from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { within } from "../support/within.mjs";
 
 // The home's apps for everyone in it (D-35, amended 2026-12-07). The pins are the home's, one list the same for every
 // person in it, which only those who may install apps (owners and admins) change; a member's install and pinning are
@@ -11,21 +12,34 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // every open page in the home hears on its bot events and reads the apps again. The migration that made the pins the
 // home's put every member's pins together, losing none. The routes are the apps feature's own, on this file's test
 // database, with real notices.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const require = createRequire(import.meta.url);
 const migration = require("../../migrations/20270122130000_home_app_pins.cjs");
 const OWNER = ["workspace.settings.update"];
 const SCREENS = { home: "main", screens: { main: { content: [{ type: "text", value: "Hello" }] } } };
 
-/** Waits until `ready()` holds, failing past a coarse bound (a notice that never arrives). */
-async function until(ready, what) {
-  const deadline = Date.now() + 10_000;
-  while (!(await ready())) {
-    if (Date.now() > deadline) throw new Error(`never: ${what}`);
-    // jskit-test: fixed-wait - a notice crosses PostgreSQL in the background: polled, not waited out
-    await new Promise((resolve) => setTimeout(resolve, 20));
+/** `promise`, failing the test as `what` never happening past a bound that only catches a hang. */
+async function hangCapped(promise, what) {
+  const late = Symbol("late");
+  if ((await within(promise, 10_000, late)) === late) throw new Error(`never: ${what}`);
+}
+
+/**
+ * Resolves once `notices`' listening connection hears what it publishes: it connects in the background, and a notice
+ * sent before it listens is lost, so the probe is sent again each time it goes unheard for a moment.
+ */
+async function listening(notices) {
+  let heard;
+  const probe = new Promise((resolve) => (heard = resolve));
+  const stop = notices.subscribe("home-apps", "ready", () => heard(true));
+  try {
+    for (let tries = 0; tries < 50; tries += 1) {
+      await notices.publish("home-apps", "ready", {});
+      if (await within(probe, 200, false)) return;
+    }
+    throw new Error("never: the listening connection hearing");
+  } finally {
+    stop();
   }
 }
 
@@ -99,21 +113,24 @@ test("a member may not install apps: the home's list says so, and their install 
 test("each change to the home's apps and pins is one notice for the home, naming the app and its live version", async (context) => {
   const { home, owner, path } = await homeOfTwo(context, "pins-news");
   const heard = [];
-  home.notices.subscribe("home-apps", home.workspaceId, (event) => heard.push(event));
-  let ready = false;
-  home.notices.subscribe("home-apps", "ready", () => (ready = true));
-  await until(async () => {
-    if (!ready) await home.notices.publish("home-apps", "ready", {});
-    return ready;
-  }, "the listening connection hearing");
+  // Told of each notice the home hears, as it arrives.
+  let onHeard = () => {};
+  home.notices.subscribe("home-apps", home.workspaceId, (event) => {
+    heard.push(event);
+    onHeard();
+  });
+  await listening(home.notices);
   const actor = { type: "person", id: home.userId, name: "Ada" };
   const { apps, appRemoval: removal } = home.apps;
   /** Runs `change` and answers the notices the home heard for it. */
   const told = async (change) => {
     const before = heard.length;
+    const arrived = new Promise((resolve) => {
+      onHeard = () => heard.length > before && resolve();
+    });
     await change();
     // A notice the change didn't send would come after the one this waits for: the next step's would show it.
-    await until(() => heard.length > before, "the home's notice");
+    await hangCapped(arrived, "the home's notice");
     return heard.slice(before);
   };
   const news = (slug, liveVersionId) => [{ type: "apps", slug, liveVersionId }];

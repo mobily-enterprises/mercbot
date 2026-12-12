@@ -396,7 +396,7 @@
         "params": [
           "birthday"
         ],
-        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\")"
+        "formula": "=birthday == \"\" ? \"\" : yearsSince(birthday) >= 1 ? string(yearsSince(birthday)) + (yearsSince(birthday) == 1 ? \" year old\" : \" years old\") : daysBetween(birthday, today()) >= 30 ? string(daysBetween(birthday, today()) / 30) + (daysBetween(birthday, today()) / 30 == 1 ? \" month old\" : \" months old\") : daysBetween(birthday, today()) == 0 ? \"Born today\" : string(daysBetween(birthday, today())) + (daysBetween(birthday, today()) == 1 ? \" day old\" : \" days old\")"
       },
       "kind_name": {
         "params": [
@@ -533,6 +533,127 @@
               "shows": [
                 "Leo",
                 "1 month old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A baby under a month old is that many days old",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Leo",
+              "birthday": "2026-05-25"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Leo",
+                "14 days old"
+              ],
+              "hides": [
+                "months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A baby born today says so",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Leo",
+              "birthday": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Leo",
+                "Born today"
+              ],
+              "hides": [
+                "days old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A baby of four months is 4 months old",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Leo",
+              "birthday": "2026-02-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Leo",
+                "4 months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Something due up to 30 days ago is overdue, and older is left off",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "family_members",
+            "values": {
+              "name": "Maya"
+            }
+          },
+          {
+            "table": "health_events",
+            "values": {
+              "member": "Maya",
+              "on": "2026-01-10",
+              "kind": "Dentist",
+              "next_due": "2026-06-03"
+            }
+          },
+          {
+            "table": "health_events",
+            "values": {
+              "member": "Maya",
+              "on": "2026-01-10",
+              "kind": "Eyes",
+              "next_due": "2026-05-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "due",
+            "expect": {
+              "shows": [
+                "Overdue",
+                "Dentist",
+                "5 days late"
+              ],
+              "hides": [
+                "Eyes",
+                "31 days late"
               ]
             }
           }

@@ -1,5 +1,5 @@
 import type { TestInfo } from "@playwright/test";
-import { answered, expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
+import { answered, connectTestDb, expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntry, test, type Page, keepShot } from "./harness";
 
 // A home's templates made and changed by drafting (D-98, amended 20 November; D-109): Add bots' new bot suggested for
 // what One bot's search found nothing for, its template changed on Edit, and added to the home's Bots; Change template's Start
@@ -13,7 +13,6 @@ import { answered, expect, HOME, homeApi, makeBot, openShell, shell, sidebarEntr
 test.use({ apiGuard: true });
 
 type Draft = { tag: string; description: string; greeting: string; instructions: string; skills: Array<{ name: string; description: string; instructions: string }> };
-const card = (page: Page, name: string) => shell.details(page, `${name}'s card`);
 const drafted = (page: Page) => answered(page, "POST", `/api${HOME}/bots/templates/draft`);
 const stamp = () => Date.now().toString(36).slice(-5);
 
@@ -93,8 +92,10 @@ test("Add bots: Describe the bot you need, then Edit its template: Ask for chang
     await expect(dialog).toBeHidden();
     // It joins the sidebar's Bots, on its new template (above), with no chat of its own (D-112).
     await sidebarEntry(page, "Bots", "Pond");
-    const chats = (await (await homeApi(page)).get("/chats?hidden=1&archived=1")).chats;
-    expect(chats.filter((chat: { directBotId?: string | null }) => String(chat.directBotId) === String(bot.id)), "no chat of its own").toEqual([]);
+    const api = await homeApi(page);
+    const itsOwn = (chats: Array<{ directBotId?: string | null }>) => chats.filter((chat) => String(chat.directBotId) === String(bot.id));
+    expect(itsOwn((await api.get("/chats?hidden=1")).chats), "no chat of its own").toEqual([]);
+    expect(itsOwn((await api.get("/chats?archived=only")).chats), "not even an archived one").toEqual([]);
   } finally {
     await cleanUp(page, botIds, first ? [first.tag] : []);
   }
@@ -106,9 +107,9 @@ test("Change template: Start from this bot drafts from it, folds its additions i
   try {
     await (await homeApi(page)).patch(`/bots/${bot.id}`, { additions: "We're vegetarian." });
     await openShell(page, `?bot=${bot.id}`);
-    await shell.chat(page).getByRole("button", { name: `${bot.name} details` }).click();
-    await card(page, bot.name).getByRole("tab", { name: "Details" }).click();
-    await card(page, bot.name).getByRole("button", { name: "Change template" }).click();
+    await shell.chatChip(page, bot.name).click();
+    await shell.botCard(page, bot.name).getByRole("tab", { name: "Details" }).click();
+    await shell.botCard(page, bot.name).getByRole("button", { name: "Change template" }).click();
     const dialog = page.getByRole("dialog", { name: `Change ${bot.name}'s template` });
     const answer = drafted(page);
     await dialog.getByRole("button", { name: "Start from this bot" }).click();
@@ -125,7 +126,9 @@ test("Change template: Start from this bot drafts from it, folds its additions i
     const askedAgain = (await folded).request().postDataJSON();
     expect([askedAgain.purpose, String(askedAgain.botId), askedAgain.foldAdditions]).toEqual(["from-bot", bot.id, true]);
     const draft = ((await (await folded).json()) as { draft: Draft }).draft;
-    await expect(instructions).toHaveValue(/We're vegetarian\.$/u);
+    // The stand-in drafts from the bot's template, its additions on the end when folded in (tools/standInModel.mjs).
+    expect(draft.instructions).toBe(`${plain.instructions}\n\nWe're vegetarian.`);
+    await expect(instructions).toHaveValue(draft.instructions);
     await shot(page, info, "change-template-start-from-bot.png");
 
     const saved = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname.endsWith(`/bots/${bot.id}/template`));
@@ -165,16 +168,25 @@ test("Settings → Templates: Edit saves after its warning and records the chang
     const editor = page.getByRole("dialog", { name: `Edit ${tag}` });
     await editor.getByRole("textbox", { name: "Instructions" }).fill("You keep the pond clean and the fish fed.");
     await editor.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Changes reach 1 bot from its next reply.")).toBeVisible();
+    const warning = page.getByRole("dialog", { name: `Save ${tag}?` });
+    await expect(warning.getByText("Changes reach 1 bot from its next reply.", { exact: true })).toBeVisible();
     await shot(page, info, "settings-templates-save-warning.png");
     const saved = page.waitForResponse((response) => response.request().method() === "PUT" && new URL(response.url()).pathname.includes("/home-templates/"));
-    await page.locator(".mb-confirm").getByRole("button", { name: "Save" }).click();
+    await warning.getByRole("button", { name: "Save" }).click();
     expect((await saved).request().postDataJSON().draft.instructions).toBe("You keep the pond clean and the fish fed.");
     expect((await (await saved).json()).changed).toEqual(["instructions"]);
     await expect(editor).toBeHidden();
     const read = await (await homeApi(page)).get(`/bots/${bot.id}/instructions`);
     expect(read.template.instructions).toBe("You keep the pond clean and the fish fed.");
-    expect(read.template.changed.text).toMatch(/^Instructions changed by /u);
+    // Named by the home's owner, who changed it (botTemplates.js changeLine).
+    const knex = connectTestDb();
+    let owner: { name: string };
+    try {
+      owner = await knex("workspaces").join("users", "users.id", "workspaces.owner_user_id").where("workspaces.slug", HOME.slice("/w/".length)).first("users.display_name as name");
+    } finally {
+      await knex.destroy();
+    }
+    expect(read.template.changed.text).toBe(`Instructions changed by ${owner.name}`);
 
     // Once no bot uses it, Delete asks, then it's gone.
     await page.goto("about:blank");
@@ -185,7 +197,9 @@ test("Settings → Templates: Edit saves after its warning and records the chang
     await expect(unused).toContainText("Used by 0 bots");
     await unused.getByRole("button", { name: `Delete ${tag}` }).click();
     const removed = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname.includes("/home-templates/"));
-    await page.locator(".mb-confirm").getByRole("button", { name: "Delete" }).click();
+    const asked = page.getByRole("dialog", { name: `Delete ${tag}?` });
+    await expect(asked.getByText("It goes from your home's templates for good. No bot uses it.", { exact: true })).toBeVisible();
+    await asked.getByRole("button", { name: "Delete" }).click();
     expect((await removed).ok()).toBe(true);
     await expect(unused).toHaveCount(0);
   } finally {

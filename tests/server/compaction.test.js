@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test, { afterEach } from "node:test";
+import test from "node:test";
 import { SUMMARY_LIMITS as LIMITS, cutPoint, transcriptText } from "@jskit-ai/agent/server";
 import { MockLanguageModelV4 } from "ai/test";
 import { createMeter } from "../../packages/account/src/server/meter.js";
@@ -7,6 +7,7 @@ import { generateReply, toModelHistory } from "../../packages/bots/src/server/bo
 import { createBotHistory } from "../../packages/bots/src/server/botHistory.js";
 import { createChatModel } from "../../packages/bots/src/server/model.js";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // Compaction's pure parts: where to cut, what the summariser reads, and how a reply replays an
 // earlier one's tool calls.
@@ -71,22 +72,17 @@ test("a reply reads at most 120,000 tokens of its chat, the oldest giving way wi
   assert.match(prompt[0].content, /The earliest part of this conversation isn't shown/u, "and the bot is told");
 });
 
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-test("two chats' summaries carry one key of their own, after the same system text", async () => {
+test("two chats' summaries carry one key of their own, after the same system text", async (context) => {
   // A summary's system text is the same in every home (D-274): its calls are routed together under mercbot-chat-summary-.
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  installFetch(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return Response.json({
       id: `stand-in-${sent.length}`, object: "chat.completion", created: 1, model: "stand-in",
       choices: [{ index: 0, message: { role: "assistant", content: "SUMMARY" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
     });
-  };
+  });
   const opened = [];
   const meter = createMeter({ recorder: { open: async (call) => (opened.push(call), { id: String(opened.length) }), finish: async () => {} } });
   let hooks = null;

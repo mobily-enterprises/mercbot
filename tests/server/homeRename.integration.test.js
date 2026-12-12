@@ -6,6 +6,7 @@ import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { browser } from "../support/browser.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { within } from "../support/within.mjs";
 
 // Renaming a home (D-103), through the app's real routes on the disposable test database: JSKIT's own route for a
 // workspace's profile (PATCH /api/w/<home>, workspace.workspaces.update) renames it for its owners and admins, and every
@@ -17,7 +18,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
   assert.ok(process.env[name]?.trim(), `${name} must explicitly identify a disposable test database.`);
 }
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const runtimeEnv = {
   ...testServerEnv(),
@@ -28,12 +28,11 @@ const runtimeEnv = {
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   APP_ENV: "test",
-  PORT: "3001",
+  PORT: "0",
   SERVER_SURFACE: "all"
 };
 const JSON_API = "application/vnd.api+json";
 const PASSWORD = "Home-rename-test-password-2026!";
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Someone registered and signed in: their session and email. */
 async function person(app, label) {
@@ -94,22 +93,31 @@ test("a home's owners and admins rename it for everyone in it; a member, an outs
   // again. The listener connects in the background: a probe notice, sent until it's heard, says it is listening.
   const notices = createNotices({ knex });
   context.after(() => notices.close());
-  let listening = false;
-  notices.subscribe("bots", `probe-${homeId}`, () => { listening = true; });
-  for (let tries = 0; tries < 100 && !listening; tries += 1) {
+  // A probe sent before it listens is lost, so it's sent again each time it goes unheard for a moment.
+  let listening;
+  const probe = new Promise((resolve) => (listening = resolve));
+  notices.subscribe("bots", `probe-${homeId}`, () => listening(true));
+  let heardProbe = false;
+  for (let tries = 0; tries < 25 && !heardProbe; tries += 1) {
     await notices.publish("bots", `probe-${homeId}`, { type: "probe" });
-    await pause(100);
+    heardProbe = await within(probe, 200, false);
   }
-  assert.ok(listening, "the test's listener hears notices");
+  assert.ok(heardProbe, "the test's listener hears notices");
   const heard = [];
-  notices.subscribe("bots", await idOf(ben), (event) => heard.push(event));
+  let toldOfRename;
+  const renameHeard = new Promise((resolve) => (toldOfRename = resolve));
+  notices.subscribe("bots", await idOf(ben), (event) => {
+    heard.push(event);
+    if (event.type === "home-changed") toldOfRename();
+  });
 
   // The owner renames it: everyone's list has the new name at once, the server keeping it trimmed.
   const renamed = await rename(ann, slug, "  The Smiths  ");
   assert.equal(renamed.status, 200, JSON.stringify(renamed.body));
   assert.equal(renamed.body.data.attributes.name, "The Smiths");
   for (const who of [ann, ada, ben]) assert.equal((await namesSeenBy(who)).get(slug), "The Smiths");
-  for (let tries = 0; tries < 50 && !heard.some((event) => event.type === "home-changed"); tries += 1) await pause(100);
+  // Bounded only to catch a hang: the notice comes by NOTIFY.
+  await within(renameHeard, 5000, null);
   assert.deepEqual(heard.filter((event) => event.type === "home-changed"), [{ type: "home-changed", homeId }], "Ben's page hears of it");
 
   // An admin may rename it too, to a name of 160 characters, the most a name may have.
@@ -127,11 +135,14 @@ test("a home's owners and admins rename it for everyone in it; a member, an outs
   assert.equal(byOutsider.body?.errors?.[0]?.code, "workspaces.workspace.notFound", JSON.stringify(byOutsider.body));
   assert.equal((await namesSeenBy(sam)).has(slug), false);
 
-  // An empty name, spaces only, and one longer than 160 characters are refused; the name stays.
+  // An empty name, spaces only, and one longer than 160 characters are refused with JSKIT's code and words; the name stays.
+  const refusals = [];
   for (const name of ["", "   ", "L".repeat(161)]) {
     const refused = await rename(ann, slug, name);
-    assert.equal(refused.status, 400, `${JSON.stringify(name.slice(0, 10))}: ${JSON.stringify(refused.body)}`);
+    refusals.push((refused.body?.errors || []).map((error) => [refused.status, error.code, error.detail, error.source?.pointer]));
   }
+  const tooShort = [400, "validation_failed", "Use at least 1 character.", "/data/attributes/name"];
+  assert.deepEqual(refusals, [[tooShort], [tooShort], [[400, "validation_failed", "Use no more than 160 characters.", "/data/attributes/name"]]]);
   assert.equal((await knex("workspaces").where({ id: homeId }).first()).name, "The Smiths", "the name is as the owner last kept it");
 });
 

@@ -11,8 +11,6 @@ import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js
 // address's 2,000 and calls 30 days old: its address by id, its limits' counts by (webhook_id, received_at), its repeat
 // by (webhook_id, dedupe_key), and the 30 days' prune by received_at. appsWebhooks.integration.test.js counts the
 // statements (the 2,000th call reads as often as the first); this reads their plans.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const ENV = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "webhook plans secret" });
 const START = Date.parse("2026-12-02T09:00:00.000Z");
@@ -22,7 +20,7 @@ test("a webhook call's reads and the 30 days' prune each use the index made for 
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "apps-webhook-plans" });
   const { knex, userId, workspaceId, options } = home;
-  const { resources, registry, gate, apps, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, apps, systemContext } = appsParts(home, { context });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV, now: () => new Date(START) });
   const owner = { type: "person", id: String(userId), name: "Pat" };
   await registry.createTable(owner, { key: "pushes", fields: [{ key: "body", type: "longtext" }] }, options);
@@ -32,15 +30,16 @@ test("a webhook call's reads and the 30 days' prune each use the index made for 
   const address = await open("address", ["google", { table: "pushes" }]);
   await open("address", ["github", { table: "pushes" }]);
   const hooks = Object.fromEntries((await knex("app_webhooks").where({ app_id: app.id }).select("id", "name")).map((row) => [row.name, row.id]));
-  // Each address's 1,999 calls in the last day, one each 40 seconds, and 1,000 calls a month old.
-  const seed = (webhookId, prefix, count, spacing, newest) => knex.raw(
+  // Each address's 1,999 calls in the last day, one each 40 seconds, and 1,000 calls a month old, on the database's
+  // clock, which the limits and the prune go by (D-15): the newest `ago` ms before its now.
+  const seed = (webhookId, prefix, count, spacing, ago) => knex.raw(
     `insert into app_webhook_calls (workspace_id, webhook_id, dedupe_key, received_at)
-     select ?, ?, ? || n, to_timestamp((?::bigint - (n - 1) * ?::bigint) / 1000.0) from generate_series(1, ?) as n`,
-    [workspaceId, webhookId, prefix, newest, spacing, count]
+     select ?, ?, ? || n, now() - make_interval(secs => (?::bigint + (n - 1) * ?::bigint) / 1000.0) from generate_series(1, ?) as n`,
+    [workspaceId, webhookId, prefix, ago, spacing, count]
   );
   for (const [name, id] of Object.entries(hooks)) {
-    await seed(id, `${name}-day:`, 1999, 40_000, START - 1000);
-    await seed(id, `${name}-old:`, 1000, 60_000, START - 31 * DAY);
+    await seed(id, `${name}-day:`, 1999, 40_000, 1000);
+    await seed(id, `${name}-old:`, 1000, 60_000, 31 * DAY);
   }
   await knex.raw("analyze app_webhook_calls");
   await knex.raw("analyze app_webhooks");
@@ -50,9 +49,9 @@ test("a webhook call's reads and the 30 days' prune each use the index made for 
   const plans = [];
   for (const statement of reads) plans.push(await planOf(knex, statement));
   const using = (pattern) => plans.filter((plan) => pattern.test(plan.sql)).map((plan) => [...plan.indexes].sort());
-  // The address, by its id (apps joined for a live app's), and again by its id as the call is kept (the write checks the
-  // address is the home's).
-  assert.deepEqual(using(/from "app_webhooks"/u), [["app_webhooks_pkey", "apps_pkey"], ["app_webhooks_pkey"]]);
+  // The address, by its id (apps joined for a live app's), by its id again as it's locked for the limits' counts, and
+  // again as the call is kept (the write checks the address is the home's).
+  assert.deepEqual(using(/from "app_webhooks"/u), [["app_webhooks_pkey", "apps_pkey"], ["app_webhooks_pkey"], ["app_webhooks_pkey"]]);
   // The minute's and the day's counts, each a range of the address's own calls, then the repeat's key.
   assert.deepEqual(using(/count\(\*\)[\s\S]*from "app_webhook_calls"/u), [["ix_app_webhook_calls_recent"], ["ix_app_webhook_calls_recent"]]);
   assert.deepEqual(using(/^select (?![\s\S]*count\(\*\))[\s\S]*from "app_webhook_calls"/u), [["app_webhook_calls_webhook_id_dedupe_key_key"]]);
@@ -65,7 +64,7 @@ test("a webhook call's reads and the 30 days' prune each use the index made for 
   // the day's. Its read is planned once the old calls are back as they were, the ones it deleted vacuumed out of the
   // index (planOf rolls its own run back).
   const pruned = await statementsDuring(knex, () => webhooks.prune({ context: systemContext("prune") }), /"app_webhook_calls"/u);
-  for (const [name, id] of Object.entries(hooks)) await seed(id, `${name}-old:`, 1000, 60_000, START - 31 * DAY);
+  for (const [name, id] of Object.entries(hooks)) await seed(id, `${name}-old:`, 1000, 60_000, 31 * DAY);
   await knex.raw("vacuum analyze app_webhook_calls");
   const prune = await planOf(knex, pruned.find((statement) => /^\s*select/iu.test(statement.sql)));
   assert.deepEqual([...prune.indexes], ["ix_app_webhook_calls_received"]);

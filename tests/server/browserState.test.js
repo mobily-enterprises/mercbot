@@ -239,24 +239,24 @@ async function serverFiles(context) {
 
 test("a snapshot follows no link the profile holds where Chrome keeps its tabs: no file of the server's comes back", async (context) => {
   const server = await serverFiles(context);
+  // Each link, and the tabs that come back: the profile's own files alone, never one a link names.
   const links = {
-    "a tab's file": async (profile) => {
+    "a tab's file": [async (profile) => {
       await chromeTabs(profile, { Session_1: "two tabs" });
       await symlink(path.join(server, "Sessions", "settings"), path.join(profile, "Default", "Sessions", "Session_2"));
-    },
-    "the tabs' folder": async (profile) => {
+    }, { Session_1: "two tabs" }],
+    "the tabs' folder": [async (profile) => {
       await mkdir(path.join(profile, "Default"), { recursive: true });
       await symlink(path.join(server, "Sessions"), path.join(profile, "Default", "Sessions"));
-    },
-    "the profile's Default folder": async (profile) => symlink(server, path.join(profile, "Default"))
+    }, {}],
+    "the profile's Default folder": [async (profile) => symlink(server, path.join(profile, "Default")), {}]
   };
-  for (const [what, link] of Object.entries(links)) {
+  for (const [what, [link, tabs]] of Object.entries(links)) {
     const { state, machines: [machineA, machineB] } = await savedBrowser(context, ["a", "b"]);
     await link(machineA);
     await state.snapshot("14", { cookies: [COOKIE], profileDir: machineA, url: "https://ads.example/campaigns" });
-    await state.restore("14", machineB);
-    const back = await tabsIn(machineB);
-    assert.equal(Object.values(back).some((text) => text.includes("MERCBOT_VAULT_KEY")), false, `a link at ${what}`);
+    assert.deepEqual(await state.restore("14", machineB), { cookies: [COOKIE], url: "https://ads.example/campaigns", apps: [], botTab: null }, `a link at ${what}`);
+    assert.deepEqual(await tabsIn(machineB), tabs, `a link at ${what}`);
   }
 });
 
@@ -268,14 +268,16 @@ test("saving and bringing back a profile writes through no link it holds: the se
   await symlink(path.join(server, "keep"), path.join(machineA, ".mercbot-kept.json"));
   await symlink(path.join(server, "keep"), path.join(machineA, ".mercbot-saved-at"));
   await symlink(server, path.join(machineA, "Default"));
-  await state.save("14", machineA, "https://ads.example/campaigns", { apps: [NOTES] }).catch(() => {});
+  assert.equal(await state.save("14", machineA, "https://ads.example/campaigns", { apps: [NOTES] }), undefined, "saved, its links taken as links");
   context.mock.timers.tick(30_000);
   // A snapshot taken later, with tabs of its own, from a profile whose Default is a folder again.
   const later = await tempFolder(context, "mb-profile-later-");
   await chromeTabs(later, { Session_9: "the sandbox's own words" });
   await state.snapshot("14", { cookies: [COOKIE], profileDir: later, url: "https://ads.example/campaigns" });
 
-  await state.restore("14", machineB).catch(() => {});
+  // The later snapshot's tabs, cookies, page and (no) apps come back.
+  assert.deepEqual(await state.restore("14", machineB), { cookies: [COOKIE], url: "https://ads.example/campaigns", apps: [], botTab: null });
+  assert.deepEqual(await tabsIn(machineB), { Session_9: "the sandbox's own words" });
 
   assert.equal(await readFile(path.join(server, "keep"), "utf8"), "the server's own");
   assert.deepEqual(await readdir(path.join(server, "Sessions")), ["settings"], "nothing went in the server's folder, nor out of it");
@@ -307,4 +309,25 @@ test("a profile past the most a save archives isn't saved: the log says so, and 
   assert.equal(await readFile(path.join(machineB, "Default", "Preferences"), "utf8"), "{\"profile\":{\"name\":\"Bot 14\"}}");
   assert.equal(existsSync(path.join(machineB, "Default", "IndexedDB")), false);
   assert.equal(PROFILE_LIMIT, 256 * 1024 ** 2);
+});
+
+// D-19, D16: a Reset forgets the saved browser where the computer runs (its record and files go, and that server's own
+// profile). Another machine that ran the computer before still has its copy of a profile it saved or brought back,
+// which a later wake there would start Chrome from: the sign-ins the Reset took away came back. Its copy goes too, whether
+// no record is left or one a sign-in made since (the sign-ins list alone).
+test("a machine's copy of a saved profile goes once its saved browser is forgotten by a Reset, its sign-ins never back", async (context) => {
+  const { state, saved, machines: [machineA, machineB, machineC] } = await savedBrowser(context, ["a", "b", "c"]);
+  await chromeProfile(machineA, { scripts: false });
+  await state.save("14", machineA, "https://example.com/inbox");
+  await state.restore("14", machineB);
+  await state.restore("14", machineC);
+  assert.equal(existsSync(path.join(machineB, "Default", "Preferences")), true, "each machine has its copy");
+
+  saved.row = null;
+  assert.deepEqual(await state.restore("14", machineB), { cookies: [], url: "", apps: [], botTab: null });
+  assert.deepEqual(await readdir(machineB), [], "no record left: the copy goes");
+
+  saved.row = { signIns: [{ label: "Codex", kind: "coding", since: "2026-12-11T09:00:00.000Z" }] };
+  await state.restore("14", machineC);
+  assert.deepEqual(await readdir(machineC), [], "a record of sign-ins alone: the copy goes too");
 });

@@ -9,8 +9,6 @@ import { moduleClock } from "../support/moduleClock.mjs";
 // A request's step between servers (D-15, D-46), against the disposable test database, with scripted replies in place
 // of the model: a step whose server stopped is picked up by another, a late heartbeat takes no lease back, and a
 // stopping server hands its step over at once (tests/support/botRequestChats.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a step whose server stopped is picked up by another server", async (context) => {
   const f = await askingChat(context, ["Asker", "Builder"], {

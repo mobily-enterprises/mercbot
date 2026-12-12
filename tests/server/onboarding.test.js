@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { sameGist } from "@jskit-ai/agent/server";
+import { __testables as botAgentTestables } from "../../packages/bots/src/server/botAgent.js";
+import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import {
   DEFAULT_BOT_NAME,
   DESCRIBE,
@@ -9,6 +12,8 @@ import {
   __testables,
   firstNameOf
 } from "../../packages/bots/src/server/onboarding.js";
+
+const { stripNotes } = botAgentTestables;
 
 const { pickNameOptions } = __testables;
 
@@ -69,20 +74,17 @@ test("the welcome asks nothing about the home's people: its question and its ste
 });
 
 test("sidebar previews are plain text", async () => {
-  const { previewOf } = await import("../../packages/bots/src/server/botRows.js");
   assert.equal(previewOf({ kind: "text", body: { text: "**Bold** see [docs](https://x.y) and `code`" } }), "Bold see docs and code");
   assert.equal(previewOf({ kind: "connect", body: { app: "Gmail" } }), "Connect Gmail");
 });
 
 test("bracketed bookkeeping lines never reach the person", async () => {
-  const { stripNotes } = (await import("../../packages/bots/src/server/botAgent.js")).__testables;
   assert.equal(stripNotes("The page is open.\n(I handed you my screen to: sign in.)"), "The page is open.");
   assert.equal(stripNotes("Pick one (or both) of these."), "Pick one (or both) of these.");
   assert.equal(stripNotes("(Mercbot's record of a tool that ran: Starred: an email.)(Mercbot's record of a tool that ran: Marked as read: an email.)\n\nBoth undone."), "Both undone.", "copied records go, several on a line too");
 });
 
 test("a paragraph that says again what a later one says is spotted, but an answer after a status line isn't", async () => {
-  const { sameGist } = await import("@jskit-ai/agent/server");
   assert.equal(sameGist(
     "GitHub isn't signed in, it's waiting for sign-in, so I can't see your activity. If you connect it, I'll pull together the week's activity and flag reviews.",
     "I can't see anything yet because GitHub isn't signed in, it's waiting for sign-in. Connect it and I'll pull this week's activity and flag anything."

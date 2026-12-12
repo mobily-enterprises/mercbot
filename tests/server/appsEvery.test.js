@@ -171,7 +171,7 @@ test("the walking order of 500 stops is the order of their area, then distance d
 });
 
 test("the walking order refuses what isn't a list of stops", () => {
-  assert.throws(() => orderStops("milk"), /route\.order takes a list of stops/u);
-  assert.throws(() => orderStops([1]), /each stop is an object/u);
-  assert.throws(() => orderStops(Array.from({ length: 1001 }, () => ({}))), /at most 1000 stops/u);
+  assert.throws(() => orderStops("milk"), { message: "route.order takes a list of stops: [{ key, area, areaOrder, distance }]." });
+  assert.throws(() => orderStops([1]), { message: "route.order: each stop is an object, like { key, area, areaOrder, distance }." });
+  assert.throws(() => orderStops(Array.from({ length: 1001 }, () => ({}))), { message: "route.order takes at most 1000 stops." });
 });

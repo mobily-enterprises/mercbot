@@ -33,14 +33,22 @@ const likeText = (text) => likeLiteral(String(text).trim());
  * The chats whose name matches `patternOf(text)` (ILIKE, in any case) as a person sees it: a room by its title, a direct
  * chat by its bot's name, a chat between two people by either's name (a display name, else the email before its @;
  * personName): the caller, one of them, tells which is the other. The bots and people are read through their owners'
- * join sources, in the caller's scope.
+ * join sources, in the caller's scope. `seenBy`: the input is `<person's id>:<name>`, and a chat between two people
+ * matches by the other's name only, as that person sees it, so their own name never matches every chat of theirs.
  * @param {(text: string) => string} patternOf
+ * @param {{ seenBy?: boolean }} [how]
  */
-const chatNamed = (patternOf) => Object.freeze({
+const chatNamed = (patternOf, { seenBy = false } = {}) => Object.freeze({
   type: "string",
   joinSources: { bot: ({ owned }) => owned.bots, person: ({ requires }) => requires.profiles },
   applyFilter(query, input, { column, joinSource }) {
-    const pattern = patternOf(input);
+    const given = String(input);
+    const me = seenBy ? given.slice(0, Math.max(0, given.indexOf(":"))) : null;
+    if (seenBy && !/^\d+$/u.test(me)) {
+      query.whereRaw("false");
+      return;
+    }
+    const pattern = patternOf(seenBy ? given.slice(me.length + 1) : given);
     const bot = joinSource("bot");
     const botNamed = bot.query.whereRaw("?? = ??", [bot.column("id"), column("directBotId")]).whereRaw("?? ilike ?", [bot.column("name"), pattern]);
     const personNamed = (field) => {
@@ -48,11 +56,14 @@ const chatNamed = (patternOf) => Object.freeze({
       return person.query.whereRaw("?? = ??", [person.column("id"), column(field)])
         .whereRaw("coalesce(nullif(??, ''), split_part(??, '@', 1)) ilike ?", [person.column("displayName"), person.column("email"), pattern]);
     };
+    const named = seenBy
+      ? (people) => people.where((theirs) => theirs.where(column("directUserId"), me).whereExists(personNamed("directPersonId")))
+          .orWhere((theirs) => theirs.where(column("directPersonId"), me).whereExists(personNamed("directUserId")))
+      : (people) => people.whereExists(personNamed("directUserId")).orWhereExists(personNamed("directPersonId"));
     query.where((either) => either
       .whereRaw("?? ilike ?", [column("title"), pattern])
       .orWhereExists(botNamed)
-      .orWhere((pair) => pair.whereNotNull(column("directPersonId"))
-        .where((people) => people.whereExists(personNamed("directUserId")).orWhereExists(personNamed("directPersonId")))));
+      .orWhere((pair) => pair.whereNotNull(column("directPersonId")).where(named)));
   }
 });
 
@@ -89,9 +100,11 @@ export const CHAT_SEARCH = Object.freeze({
   // A chat at this step of its onboarding script: what moves it on writes only while it's still there.
   onboardingStep: Object.freeze({ type: "string", actualField: "onboardingStep", filterOperator: "=" }),
   // The chats named so, in any case, as a person sees them (the file browser's search): a room by its title, a direct
-  // chat by its bot's name or its people's (chatNamed). `namedExactly`: the whole name (a transfer card's room).
+  // chat by its bot's name or its people's (chatNamed). `namedExactly`: the whole name (a transfer card's room);
+  // `namedExactlyBy`: the whole name as one person sees it, `<their id>:<name>`.
   named: chatNamed((text) => `%${likeText(text)}%`),
   namedExactly: chatNamed(likeText),
+  namedExactlyBy: chatNamed(likeText, { seenBy: true }),
   // The chats a bot in this chat may read (D-112): the migration's readable_from(chat).
   readableFrom: Object.freeze({
     type: "id",
@@ -159,6 +172,20 @@ export const CHAT_BOT_SEARCH = Object.freeze({
   botIds: idList("botId")
 });
 
+/** A person's open choice card (MESSAGE_SEARCH's openCardFor), with `unaddressed` one that names no one too. */
+const openCard = (unaddressed) => Object.freeze({
+  type: "id",
+  applyFilter(query, userId, { column }) {
+    const body = column("body");
+    query
+      .whereRaw("?? = 'choice' and ?? ->> 'chosen' is null and ?? ->> 'inactive' is null", [column("kind"), body, body])
+      .where((mine) => {
+        mine.whereRaw("?? -> 'for' ->> 'id' = ?", [body, String(userId)]);
+        if (unaddressed) mine.orWhereRaw("?? -> 'for' is null", [body]);
+      });
+  }
+});
+
 export const MESSAGE_SEARCH = Object.freeze({
   // A page before the oldest message shown, the messages past a summary, and a window of lines around one (read_chat).
   beforeId: idBound("<"),
@@ -172,11 +199,18 @@ export const MESSAGE_SEARCH = Object.freeze({
   clientId: bodyText((query, body, value) => query.whereRaw("?? ->> 'clientId' = ?", [body, value])),
   routineId: bodyText((query, body, value) => query.whereRaw("?? ->> 'routine' = ?", [body, value])),
   bodyStatus: bodyText((query, body, value) => query.whereRaw("?? ->> 'status' = ?", [body, value])),
+  // A person's open choice card, one typing closes (botChat.js, R4, amended 2026-12-12): neither answered nor closed,
+  // and for them (`for`); or also, in their one-to-one chat with its bot, one that names no one. Its conditions are
+  // ix_messages_open_choice's own, written out, so the newest is read by that index however many cards were answered.
+  openCardFor: openCard(false),
+  openOrUnaddressedCardFor: openCard(true),
   // A page's cards, deleted from the Library together, and the cards that name one slug (rewriteCards).
   bodyPath: bodyText((query, body, value) => query.whereRaw("?? ->> 'path' = ?", [body, value])),
   bodySlug: bodyText((query, body, value) => query.whereRaw("?? ->> 'slug' = ?", [body, value])),
   // What one bot made, in every chat it's in: the messages it wrote (D-112).
   madeBy: Object.freeze({ type: "id", actualField: "authorBotId", filterOperator: "=" }),
+  // The messages some bots wrote: which of a reply's bots already answered (botReplies.js answeredBy).
+  authorBotIds: idList("authorBotId"),
   // The messages of some chats.
   conversationIds: idList("conversationId"),
   // A line said in words, a person's or a bot's: not Mercbot's own, nor a bot's one-line lead (what read_chat reads).

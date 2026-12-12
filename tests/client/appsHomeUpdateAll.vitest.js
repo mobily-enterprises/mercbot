@@ -1,7 +1,8 @@
 import { ref } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Update all (D-221): owners and admins update every app with an update at once; a forked app keeps its own Has
 // updates, and one that couldn't be updated is named. The apps routes are stand-ins.
@@ -17,8 +18,8 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
   vi.doMock(`../../src/components/apps/${part}.vue`, () => ({ default: { render: () => null } }));
 }
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     list: async () => (calls.lists += 1, {
       apps: [
@@ -44,7 +45,12 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
 // The page tells the rest of the home its apps changed.
 const changes = [];
-vi.stubGlobal("window", { dispatchEvent: (event) => changes.push(event.type) });
+stubGlobalForFile("window", { dispatchEvent: (event) => changes.push(event.type) });
+// Each test starts with no update asked for and nothing told, whichever ran before it.
+beforeEach(() => {
+  Object.assign(calls, { canManage: true, updates: 0, results: [], rounds: null, tried: [], lists: 0 });
+  changes.length = 0;
+});
 
 describe("Update all", () => {
   it("is offered to owners and admins only, while an app that isn't forked has an update", async () => {
@@ -125,7 +131,6 @@ describe("Update all", () => {
   it("says how many apps were updated when a later round fails, beside the server's own words, and shows them", async () => {
     const page = bareMount(AppsHome);
     await promiseSteps();
-    changes.length = 0;
     calls.rounds = [
       { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: true }], remaining: 1 },
       Object.assign(new Error("Too many requests. Try again in a minute."), { status: 429 })
@@ -134,6 +139,21 @@ describe("Update all", () => {
     expect(page.setup.snackbar.text).toBe("Too many requests. Try again in a minute. 2 apps were updated before it stopped: press Update all again for the rest.");
     expect(changes).toEqual(["mercbot:apps-changed"]);
     calls.rounds = null;
+    page.unmount();
+  });
+
+  it("says the apps couldn't be updated, never the words of a failure on the server's side, beside how many were", async () => {
+    const page = bareMount(AppsHome);
+    await promiseSteps();
+    calls.rounds = [
+      { results: [{ slug: "a", name: "A", updated: true }, { slug: "b", name: "B", updated: true }], remaining: 1 },
+      Object.assign(new Error("Server error"), { status: 500 })
+    ];
+    await page.setup.updateAll();
+    expect([page.setup.snackbar.text, page.setup.snackbar.color]).toEqual([
+      "The apps couldn't be updated. Try again. 2 apps were updated before it stopped: press Update all again for the rest.",
+      "error"
+    ]);
     page.unmount();
   });
 });

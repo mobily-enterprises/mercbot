@@ -77,10 +77,12 @@ test("opening an app hands its computer files' names, never their contents", asy
   });
 });
 
-test("choosing who sees a table refuses anyone not in the home, and chooses nothing", async () => {
+test("choosing who sees a table asks about the people named alone, refuses anyone not in the home, and chooses nothing", async () => {
   const chosen = [];
+  const asked = [];
   const appsRuntime = {
-    homePeople: async () => [{ id: 2, name: "Ben" }, { id: 5, name: "Cleo" }],
+    // Ben (2) and Cleo (5) are in the home.
+    membersAmong: async (ids) => (asked.push(ids), new Set(ids.filter((id) => ["2", "5"].includes(id)))),
     registry: { chooseAccess: async (_actor, key, input) => (chosen.push([key, input]), { key }) }
   };
   const access = appsRoutes(appsRuntime).get("PUT /api/w/:workspaceSlug/app-data/tables/:key/access").handler;
@@ -89,6 +91,7 @@ test("choosing who sees a table refuses anyone not in the home, and chooses noth
   assert.deepEqual(chosen, []);
   assert.deepEqual(await call(["2", 5]), { status: 200, body: { table: { key: "pay" } } });
   assert.deepEqual(chosen, [["pay", { private: true, people: ["2", 5] }]]);
+  assert.deepEqual(asked, [["2", "9"], ["2", "5"]], "only the people named, by id");
 });
 
 // A request cut short (Cancel, a lost connection) ends its file without an error: what arrived is never set on the record.

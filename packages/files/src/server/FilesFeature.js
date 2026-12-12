@@ -158,9 +158,11 @@ const FilesFeature = defineFeature({
   // Shutting down (D-19): every save reaches people's own storage before the mounts close.
   async shutdown(_dependencies, { outputs }) {
     // Moves running here stop where they are; another server carries them on (D-80).
-    outputs.files.moves.stopAll();
+    await outputs.files.moves.stopAll();
     // Media checks this server took go to another once their lease runs out (D-90).
-    outputs.files.media.stop();
+    await outputs.files.media.stop();
+    // What a key renewal began to look at in a home's Google Drive is kept before the database closes.
+    await outputs.files.storage.drain();
     await outputs.files.programs.drain();
     await outputs.files.shell.drain();
     await outputs.files.mounts.closeAll();

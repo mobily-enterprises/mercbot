@@ -5,7 +5,7 @@ import AppList from "../../src/components/apps/AppList.vue";
 import AppChips from "../../src/components/apps/AppChips.vue";
 import AppNode from "../../src/components/apps/AppNode.vue";
 import { itemTap, lineCount, opensScreen, tickPlace } from "../../src/components/apps/appListItems.js";
-import { MOVES, belowTop } from "../../src/components/apps/appNavigation.js";
+import { belowTop } from "../../src/components/apps/appNavigation.js";
 import { rendered } from "./ssrRendered.js";
 
 // On the server Vuetify's overlays render nothing: a dialog here renders its content in place, as it does once open.
@@ -334,10 +334,6 @@ describe("an app's bar below its top level", () => {
 
   it("is the shell's Up on any screen but the app's first and its everyday navigation's: Settings ones too (D-168)", () => {
     expect(["list", "items", "item", "note"].map((key) => belowTop(definition, key))).toEqual([false, true, true, true]);
-  });
-
-  it("has a button's go open a page of its own, and the app's navigation move in place", () => {
-    expect(MOVES).toEqual({ go: "push", navigation: "replace" });
   });
 });
 

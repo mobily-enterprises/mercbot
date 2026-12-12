@@ -1,18 +1,22 @@
-import { describe, expect, it } from "vitest";
-import { firstNeeds, useBotPlan } from "../../src/components/mercbot/useBotPlan.js";
+import { describe, expect, it, vi } from "vitest";
 import { nextTurn } from "./settle.js";
 
 // Add bots' suggestions on the page (D-109): a plan shows at once, every bot ticked but those already in the home, and
 // each new bot's template is written one call each, all at once; Add waits for the ones ticked; one that couldn't be
 // written says why, to try again or remove; a change keeps the templates written for the new bots it keeps, and a
 // template that answers after its plan changed is dropped. A plan names no section: the bots join the team (plan 5.2).
-// The routes are a stand-in whose answers each test releases.
+// The two routes (botsApi's suggestBots and draftTemplate) are a stand-in whose answers each test releases.
+const stand = vi.hoisted(() => ({ asked: [] }));
+vi.mock("../../src/components/mercbot/botsApi.js", () => {
+  const call = (route) => (body) => new Promise((resolve, reject) => stand.asked.push({ route, body, resolve, reject }));
+  return { botsApi: { suggestBots: call("plan"), draftTemplate: call("draft") } };
+});
+const { firstNeeds, useBotPlan } = await import("../../src/components/mercbot/useBotPlan.js");
 
-/** A stand-in for the two routes: each call waits until the test answers it. */
+/** The two routes' calls from now on: each waits until the test answers it. */
 function routes() {
-  const asked = [];
-  const call = (route) => (body) => new Promise((resolve, reject) => asked.push({ route, body, resolve, reject }));
-  return { asked, api: { suggestBots: call("plan"), draftTemplate: call("draft") } };
+  stand.asked = [];
+  return { asked: stand.asked };
 }
 const bot = (key, extra = {}) => ({ key, name: key.split(":")[1], tag: key.split(":")[1].slice(0, 10), description: `Does ${key}.`, shape: "cloud", color: "#1E86FC", inHome: false, ...extra });
 const PLAN = {
@@ -28,18 +32,45 @@ const PLAN = {
 };
 const draftOf = (tag) => ({ tag, description: "A job.", greeting: "Hi {firstName}.", instructions: "You do it. Ask before anything leaves this chat.", skills: [] });
 
+/** A plan suggested for "a shop with a rota", its answer given: the routes' calls, the planner, and whether it said it
+ * was asking before the answer came. */
+async function suggested() {
+  const { asked } = routes();
+  const planner = useBotPlan();
+  const suggesting = planner.suggest("a shop with a rota");
+  const asking = planner.asking.value;
+  asked[0].resolve({ plan: PLAN });
+  await suggesting;
+  return { asked, planner, asking };
+}
+/** Both new bots' templates written, rota's then payroll's. */
+async function writeBoth(asked) {
+  asked[1].resolve({ draft: draftOf("rota") });
+  await nextTurn();
+  asked[2].resolve({ draft: draftOf("payroll") });
+  await nextTurn();
+}
+
 describe("a suggestion on the page", () => {
-  it("shows the plan at once, writes every new bot's template at the same time, and Add waits for those ticked", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
-    const suggesting = planner.suggest("a shop with a rota");
-    expect(planner.asking.value).toBe(true);
-    asked[0].resolve({ plan: PLAN });
-    await suggesting;
+  it("says it is asking, then shows the plan as soon as it answers", async () => {
+    const { asked, planner, asking } = await suggested();
+    expect(asking).toBe(true);
     expect(asked[0].body).toEqual({ describe: "a shop with a rota" });
     expect([planner.describe.value, planner.asking.value]).toEqual(["a shop with a rota", false]);
+  });
+
+  it("names no section", async () => {
+    const { planner } = await suggested();
     expect(planner, "no section to name").not.toHaveProperty("section");
+  });
+
+  it("ticks every bot but the ones already in the home", async () => {
+    const { planner } = await suggested();
     expect(planner.adding.value.map((entry) => entry.key), "all but the one in the home").toEqual(["library:shop-stock-keeper", "new:rota", "new:payroll"]);
+  });
+
+  it("writes every new bot's template at the same time, one call each, telling it the plan's other bots", async () => {
+    const { asked, planner } = await suggested();
     expect(asked.slice(1).map((call) => [call.route, call.body.bot.name]), "both at once").toEqual([["draft", "rota"], ["draft", "payroll"]]);
     expect(asked[1].body).toEqual({
       purpose: "plan-bot",
@@ -48,14 +79,22 @@ describe("a suggestion on the page", () => {
       team: PLAN.bots.filter((entry) => entry.key !== "new:rota").map((entry) => ({ name: entry.name, description: entry.description }))
     });
     expect(planner.drafts.value["new:rota"].state).toBe("writing");
-    expect(planner.ready.value).toBe(false);
+  });
 
+  it("keeps Add waiting until every ticked bot's template is written", async () => {
+    const { asked, planner } = await suggested();
+    const waiting = [planner.ready.value];
     asked[1].resolve({ draft: draftOf("rota") });
     await nextTurn();
-    expect(planner.ready.value, "payroll is still being written").toBe(false);
+    waiting.push(planner.ready.value);
     asked[2].resolve({ draft: draftOf("payroll") });
     await nextTurn();
-    expect(planner.ready.value).toBe(true);
+    expect([...waiting, planner.ready.value], "payroll is still being written").toEqual([false, false, true]);
+  });
+
+  it("adds the ticked bots together: a library bot by its key, a new one with its template", async () => {
+    const { asked, planner } = await suggested();
+    await writeBoth(asked);
     expect(planner.batch.value).toEqual({
       bots: [
         { library: "shop-stock-keeper" },
@@ -63,6 +102,11 @@ describe("a suggestion on the page", () => {
         { draft: draftOf("payroll"), name: "payroll", shape: "cloud", color: "#1E86FC" }
       ]
     });
+  });
+
+  it("keeps Add waiting with nothing ticked", async () => {
+    const { asked, planner } = await suggested();
+    await writeBoth(asked);
     planner.tick("library:shop-stock-keeper");
     planner.tick("new:rota");
     planner.tick("new:payroll");
@@ -70,8 +114,8 @@ describe("a suggestion on the page", () => {
   });
 
   it("says when a template couldn't be written, to try again or remove; Edit's template takes its place", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
+    const { asked } = routes();
+    const planner = useBotPlan();
     const suggesting = planner.suggest("a shop");
     asked[0].resolve({ plan: PLAN });
     await suggesting;
@@ -94,8 +138,8 @@ describe("a suggestion on the page", () => {
   });
 
   it("a change keeps the templates written for the new bots it keeps; one answering after the plan changed is dropped", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
+    const { asked } = routes();
+    const planner = useBotPlan();
     const first = planner.suggest("a shop");
     asked[0].resolve({ plan: PLAN });
     await first;
@@ -116,8 +160,8 @@ describe("a suggestion on the page", () => {
   });
 
   it("a question is shown, with nothing to write, and a failure says why", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
+    const { asked } = routes();
+    const planner = useBotPlan();
     const asking = planner.suggest("my business");
     asked[0].resolve({ plan: { summary: "", question: "What do you sell?", bots: [], covered: [] } });
     expect(await asking).toMatchObject({ question: "What do you sell?" });
@@ -176,8 +220,8 @@ describe("a refusal without the server's words", () => {
   const bare = (status) => Object.assign(new Error(`Request failed with status ${status}.`), { status });
 
   it("says the plan couldn't be made, in plain words", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
+    const { asked } = routes();
+    const planner = useBotPlan();
     const suggesting = planner.suggest("a shop");
     asked[0].reject(bare(404));
     await suggesting;
@@ -185,8 +229,8 @@ describe("a refusal without the server's words", () => {
   });
 
   it("says a new bot's template couldn't be written, in plain words", async () => {
-    const { asked, api } = routes();
-    const planner = useBotPlan({ api });
+    const { asked } = routes();
+    const planner = useBotPlan();
     const suggesting = planner.suggest("a shop");
     asked[0].resolve({ plan: { ...PLAN, bots: [bot("new:rota", { new: true })] } });
     await suggesting;

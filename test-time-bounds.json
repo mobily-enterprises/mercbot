@@ -1,0 +1,27 @@
+{
+  "browser": {
+    "tests": {
+      "tests/e2e/idle-cpu.spec.ts": {
+        "an idle chat's bot faces glance with nothing running between glances, rest after a minute with no input at next to no cost, glance again on input, and hold still while the tab is hidden": {
+          "ms": 70000,
+          "measuredMs": 33400,
+          "reason": "Its work is 27 s of real time that is the measurement itself (D-44): Chrome's counters read over one whole 17 s rhythm of the slowest bot's glances, then 5 s of rest and 5 s hidden, which no clock the test moves can stand in for; with its home, page and clocks it took 32.1 to 33.4 s (test pass, 2026-12-12)."
+        }
+      },
+      "tests/e2e/drive-storage.spec.ts": {
+        "a home's files go to Google Drive, and a Drive that needs signing in again says so until it's signed in": {
+          "ms": 45000,
+          "measuredMs": 21800,
+          "reason": "Its work is two whole moves of the fixture home's files through rclone, to the stand-in Google Drive and back (each counts both ends, copies, checks and puts the old copy away: 5.6 s a move on a quiet machine, Settings' rereads included), and two sign-ins in their own windows; Settings' 2-second rereads of each move are passed on the page's clock. It took 21.8 s beside eight other specs on seven workers (rv-budget, 2026-12-12), 33.6 s before those rereads were passed, and a whole run is busier still."
+        }
+      },
+      "tests/e2e/chats-first-run.spec.ts": {
+        "a person's first visit to a new home is welcomed in its welcome chat, step by step, through to the apps tour": {
+          "ms": 45000,
+          "measuredMs": 21900,
+          "reason": "Its work is a new home's first visit, which is what it proves: the first read of its apps installs its three starter apps (D-130, and Calendar with Planner, D-277), about 4.6 s on a quiet machine, then the welcome's steps, each a server turn, and Small shop's three bots added; each step's pause is passed on the page's clock. It took 20.3 to 21.9 s beside eight other specs on seven and eight workers (rv-budget, 2026-12-12)."
+        }
+      }
+    }
+  }
+}

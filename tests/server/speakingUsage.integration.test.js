@@ -7,8 +7,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 
 // Who pays for a bot's work in a chat (D-112, R8): a reply is the person's who asked, whoever made the bot; a routine's
 // run is the person's who made the routine. What the meter carries while the model runs is what usage records.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a reply is metered to whoever asked, never the bot's maker, and a routine's run to whoever made the routine", async (context) => {
   const metered = [];

@@ -1,5 +1,5 @@
 import { effectScope, reactive, ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { usePinnedApps } from "../../src/components/apps/usePinnedApps.js";
 import { nextTurn } from "./settle.js";
 
@@ -23,7 +23,6 @@ describe("the sidebar's app rows", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
     route.current = reactive({ params: { workspaceSlug: "casa" }, path: "/w/casa", query: { chat: "1" } });
   });
-  afterEach(() => vi.unstubAllGlobals());
 
   it("are the same rows after another chat opens and the person's chats are read again, so none is drawn again", async () => {
     const chats = ref([]);

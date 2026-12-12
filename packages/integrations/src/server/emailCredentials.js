@@ -55,10 +55,10 @@ function server(kind, typedHost, typedPort, preset) {
  * @param {object} dependencies
  * @param {{ resolve?: Function, Client?: Function, createTransport?: Function }} dependencies.connecting how the
  *   servers are reached (mailServers.js): `resolve`, a server name's public address (a test copy's lets a stand-in on
- *   this machine through); `Client` and `createTransport`, a test's stand-ins for the libraries
- * @param {(ms: number) => Promise<void>} dependencies.wait the pause between looks for the test message
+ *   this machine through); `Client` and `createTransport`, a test's stand-ins for the libraries. The kind hands it on
+ *   (`connecting`) with each key, so the bots' mail tools reach an account's servers as its check did (imapApps.js).
  */
-export function createEmailCredentials({ connecting, wait }) {
+export function createEmailCredentials({ connecting }) {
 
   function normalize(values) {
     const address = String(values.address).trim().toLowerCase();
@@ -178,7 +178,8 @@ export function createEmailCredentials({ connecting, wait }) {
     if (!client) return false;
     try {
       for (let waited = 0; waited <= ARRIVAL.waitMs; waited += ARRIVAL.everyMs) {
-        if (waited) await wait(ARRIVAL.everyMs);
+        // The pause between looks: this module's own timer, so a test's clock (moduleClock) moves it.
+        if (waited) await new Promise((resolve) => setTimeout(resolve, ARRIVAL.everyMs));
         await client.mailboxOpen("INBOX", { readOnly: true });
         const found = await client.search({ subject }, { uid: true });
         if (found?.length) return true;
@@ -195,6 +196,8 @@ export function createEmailCredentials({ connecting, wait }) {
     name: "Email",
     // Saving signs in with the typed password, so it's a try (credentials.js takeTry).
     signsIn: true,
+    // How its servers are reached, handed on with each key (connections.js reachOf) to the bots' mail tools.
+    connecting,
     normalize,
     org,
     api,

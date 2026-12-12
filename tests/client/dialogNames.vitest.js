@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
@@ -54,5 +57,37 @@ describe("Mercbot's dialogs, for a screen reader", () => {
     const html = await rendered(MercbotDialogFrame, { open: true, title: "Rename the room" });
     expect(labelledBy(html)).toBe("Rename the room");
     expect(html.match(/role="dialog"/gu)).toHaveLength(1);
+  });
+});
+
+// Every <v-dialog> a screen writes is that one dialog: Vuetify's element is the one with role="dialog", so the name goes
+// on the <v-dialog> itself (aria-label, or aria-labelledby its title) and nothing inside it is a second dialog, which a
+// screen reader would announce in an unnamed one (the Settings window was two). Read from every .vue file's template as
+// written, so a screen added later is held to it too.
+const APP = fileURLToPath(new URL("../..", import.meta.url));
+const OPENING = /<v-dialog\b(?:[^>"']|"[^"]*"|'[^']*')*>/gu;
+const vueFiles = (dir) => readdirSync(path.join(APP, dir), { recursive: true })
+  .filter((name) => name.endsWith(".vue") && !name.split(path.sep).includes("node_modules"))
+  .map((name) => path.join(dir, name));
+const lineOf = (source, at) => source.slice(0, at).split("\n").length;
+
+/** Each `file:line` problem of a <v-dialog>: unnamed on itself, or holding an element whose role is dialog. */
+function dialogProblems() {
+  return [...vueFiles("src"), ...vueFiles("packages")].flatMap((file) => {
+    const source = readFileSync(path.join(APP, file), "utf8");
+    return [...source.matchAll(OPENING)].flatMap((opening) => {
+      const end = source.indexOf("</v-dialog>", opening.index);
+      const inside = source.slice(opening.index + opening[0].length, end);
+      const nested = [...inside.matchAll(/<[\w-]+\b(?:[^>"']|"[^"]*"|'[^']*')*\brole="dialog"|:role="[^"]*'dialog'/gu)]
+        .map((match) => `${file}:${lineOf(source, opening.index + opening[0].length + match.index)} a dialog inside a dialog`);
+      const named = /\s:?aria-label(?:ledby)?=/u.test(opening[0]) ? [] : [`${file}:${lineOf(source, opening.index)} unnamed`];
+      return [...named, ...nested];
+    });
+  });
+}
+
+describe("every Vuetify dialog on Mercbot's screens", () => {
+  it("is named on itself and holds no second dialog", () => {
+    expect(dialogProblems()).toEqual([]);
   });
 });

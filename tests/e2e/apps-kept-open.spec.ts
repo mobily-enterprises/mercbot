@@ -1,4 +1,5 @@
 import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedChat, seedMessage, shell, test, type Page } from "./harness";
+import { KEPT, bar, beside, drag, kept } from "./appBar";
 
 // Apps kept open (D-185, D-202), and a chat's computer minimised (D-197), on the Test Preview target: its fixtures give the
 // owner's home a published Contacts app pinned in the sidebar (Ana Ruiz, Ben Okafor, Carla Mendes; tabs People and
@@ -9,7 +10,7 @@ import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedCha
 // close. A chat's computer minimised is a small card while the person chats, one at a time. In BotApp Center a tile's menu
 // doesn't open its app and a Ctrl+click opens the app's address in a new tab; an app removed there leaves the bar (its
 // Scripts tab when its list doesn't load: appsScriptsLoads.vitest.js). The sidebar's Apps rows are each app's name alone,
-// never its chat's last words. The tests change no records, but these: the first's Ask Builder makes the Contacts app's
+// never its chat's last words. The tests change no records, but these: Ask Builder's test makes the Contacts app's
 // chat when the home has none, and deletes it; the computer's makes two chats of its own and deletes them; the removal
 // removes the fixtures' Second report app and brings it back; the sidebar's make the person's chat with the Orders app's
 // bot, as its chat button does, when they have none, with a message of theirs, and delete what they made.
@@ -17,11 +18,7 @@ import { connectTestDb, expect, expectRefusal, HOME, homeApi, openShell, seedCha
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
 
-const KEPT = `mercbot.openApps.${HOME.split("/").pop()}`;
-const kept = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), KEPT);
-const bar = (page: Page) => page.getByRole("navigation", { name: "App switcher" });
 const onShow = (page: Page) => page.frameLocator('[data-testid="switcher-frame-contacts"]');
-const beside = (page: Page) => page.getByRole("complementary", { name: "Contacts, beside the chats" });
 
 /**
  * A fresh start: no app kept open on this device, cleared before this tab's first page of the home runs (a page already
@@ -35,49 +32,65 @@ async function noAppsOpen(page: Page, { apps = false } = {}) {
   }, KEPT);
   if (!apps) return openShell(page);
   await page.goto(`${HOME}/apps`);
-  await expect(page.locator(".apps-home__main")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "My BotApps", selected: true })).toBeVisible();
 }
 
-/** Drags with the mouse from the middle of `from` to (x, y), in steps, as a person does. */
-async function drag(page: Page, from: { x: number, y: number, width: number, height: number }, x: number, y: number) {
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 - 20, { steps: 4 });
-  await page.mouse.move(x, y, { steps: 10 });
-}
-
-test("on a computer, a sidebar app opens on its own screen above the bar, stays over a reload, comes back to the chats and closes with Delete", async ({ page }) => {
+/** A fresh start (noAppsOpen), then Contacts opened from the sidebar, on its own screen above the bar. */
+async function contactsOpen(page: Page) {
   await noAppsOpen(page);
   await shell.appRow(page, "Contacts").click();
   await expect(bar(page).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
   await expect(onShow(page).getByText("Ben Okafor").first()).toBeVisible();
+}
+
+/** An open menu, by its name. */
+const menu = (page: Page, name: string) => page.getByRole("menu", { name, exact: true });
+
+/** What the page's snackbar says, found by its words' start (`starts`), checked whole. */
+const said = (page: Page, starts: string) => page.getByRole("status").filter({ hasText: starts });
+
+test("on a computer, a sidebar app opens on its own screen above the bar and stays over a reload", async ({ page }) => {
+  await contactsOpen(page);
   await expect(page).toHaveURL(new RegExp(`${HOME}(\\?|$)`, "u"));
 
   await page.reload();
   await expect(onShow(page).getByText("Ben Okafor").first()).toBeVisible();
+  await expect(bar(page).getByTestId("switcher-contacts")).toHaveAttribute("aria-current", "page");
+});
 
-  // Its close comes back to the chats and keeps it in the bar.
+test("on a computer, an open app's close comes back to the chats and keeps it in the bar", async ({ page }) => {
+  await contactsOpen(page);
   await expect(onShow(page).getByTestId("jskit-shell-back")).toHaveAttribute("aria-label", "Back to chats");
   await onShow(page).getByTestId("jskit-shell-back").click();
   await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  await expect(bar(page).getByTestId("switcher-contacts")).toBeVisible();
   await expect(shell.chat(page).getByRole("textbox").first()).toBeVisible();
+});
 
-  // Ask Builder: the Builder's chat opens in the chats, and the app stays in the bar. The app's chat it makes goes when
-  // the test ends, so the next spec asking the Builder about Contacts (apps.spec.ts) makes its own.
+test("on a computer, the bar's focused app closes with Delete", async ({ page }) => {
+  await contactsOpen(page);
+  await bar(page).getByTestId("switcher-chats").click();
+  await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
+  // The focused app closes with Delete (its × is the mouse's).
+  await bar(page).getByTestId("switcher-contacts").press("Delete");
+  await expect(bar(page)).toHaveCount(0);
+  expect(await kept(page)).toEqual({ apps: [], active: "", beside: "" });
+});
+
+test("on a computer, an open app's Ask Builder opens the Builder's chat in the chats, and the app stays in the bar", async ({ page }) => {
+  // The app's chat it makes goes when the test ends, so the next spec asking the Builder about Contacts (apps.spec.ts)
+  // makes its own.
   const knex = connectTestDb();
   const appChats = () => knex("conversations").whereIn("app_id", knex("apps").select("id").where({ slug: "contacts" })).pluck("id");
   const had = (await appChats()).map(String);
   try {
-    await bar(page).getByTestId("switcher-contacts").click();
+    await contactsOpen(page);
     await onShow(page).getByRole("button", { name: "Ask Builder" }).click();
     await expect(page).toHaveURL(/[?&]chat=\d+/u);
-    await expect(shell.chat(page).getByRole("textbox").first()).toHaveValue(/About the app "Contacts"/u);
+    // Asked from its list, whose navigation label is People (tests/support/fixtures.mjs).
+    await expect(shell.composer(page)).toHaveValue('About the app "Contacts", its People screen: ');
     await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
-
-    // The focused app closes with Delete (its × is the mouse's).
-    await bar(page).getByTestId("switcher-contacts").press("Delete");
-    await expect(bar(page)).toHaveCount(0);
-    expect(await kept(page)).toEqual({ apps: [], active: "", beside: "" });
+    await expect(bar(page).getByTestId("switcher-contacts")).toBeVisible();
   } finally {
     const made = (await appChats()).map(String).filter((id) => !had.includes(id));
     if (made.length) {
@@ -115,7 +128,7 @@ test("on a computer, BotApp Center's tile opens the app the same way, and it's d
 
   // Beside again from its menu, then its header dragged down onto the bar.
   await bar(page).getByTestId("switcher-contacts").click({ button: "right" });
-  await page.locator(".v-overlay--active .v-list-item", { hasText: "Keep beside the chats" }).click();
+  await menu(page, "Contacts").getByRole("menuitem", { name: "Keep beside the chats" }).click();
   const head = await page.getByTestId("beside-head").boundingBox();
   if (!head) throw new Error("The panel's header has no box.");
   await drag(page, { ...head, width: 120 }, head.x + 60, size.height - 20);
@@ -149,11 +162,12 @@ test("on a phone, an app opens over the chats with a bar to switch, comes back t
   if (!box) throw new Error("The bar's Contacts button has no box.");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await expect(page.locator(".v-overlay--active .v-list-item", { hasText: "Close app" })).toBeVisible();
+  const closeApp = menu(page, "Contacts").getByRole("menuitem", { name: "Close app" });
+  await expect(closeApp).toBeVisible();
   await page.mouse.up();
   // The press and hold opened the menu; it didn't also switch.
   await expect(button).toHaveAttribute("aria-current", "page");
-  await page.locator(".v-overlay--active .v-list-item", { hasText: "Close app" }).click();
+  await closeApp.click();
   await expect(bar(page)).toHaveCount(0);
 });
 
@@ -171,7 +185,7 @@ test("a computer minimised is a small card while the person chats, and opening a
     chatIds.push((await seedChat(knex, { homeId, title: garden, people: [me], bots: [await botId("Vera")], madeBy: me })).id);
     /** A chat's details at its Computer tab, and Watch there. */
     const watch = async (title: string) => {
-      await shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }).click();
+      await shell.chatChip(page, title).click();
       const details = shell.details(page, "Chat details");
       await details.getByRole("tab", { name: "Computer", exact: true }).click();
       await details.getByRole("region", { name: "This chat's computer" }).getByRole("button", { name: "Watch", exact: true }).click();
@@ -180,10 +194,12 @@ test("a computer minimised is a small card while the person chats, and opening a
 
     await openShell(page, `?chat=${chatIds[0]}`);
     await watch(errands);
-    await expect(live().locator(".mb-live__whose")).toHaveText(/^Run by Otto · /u);
+    await expect(live().getByText(/^Run by Otto · /u)).toBeVisible();
     await live().getByRole("button", { name: "Minimise the live view" }).click();
-    const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.locator(".mb-live__mini-bar") });
-    await expect(card.locator(".mb-live__whose")).toHaveText("Watching");
+    // The small card, a region named as the chat details' Computer tab is, but with its Restore.
+    const card = page.getByRole("region", { name: "This chat's computer" }).filter({ has: page.getByRole("button", { name: "Restore the live view" }) });
+    // What the person is doing with it, on its bar (the screen under it says so too, for a screen reader).
+    await expect(card.getByRole("button", { name: "Move the small view: drag it, or use the arrow keys" })).toContainText("Watching");
     await expect(live()).toHaveCount(0);
     // The chats take keys and clicks again, and Escape is theirs.
     const box = shell.chat(page).getByRole("textbox").first();
@@ -202,10 +218,12 @@ test("a computer minimised is a small card while the person chats, and opening a
     await shell.chatRow(page, garden).click();
     await watch(garden);
     await expect(live()).toBeVisible();
-    await expect(live().locator(".mb-live__whose")).toHaveText(/^Run by Vera · /u);
-    await expect(page.locator(".mb-live")).toHaveCount(1);
+    await expect(live().getByText(/^Run by Vera · /u)).toBeVisible();
+    await expect(live()).toHaveCount(1);
+    await expect(card).toHaveCount(0);
     await live().getByRole("button", { name: "Close the live view" }).click();
-    await expect(page.locator(".mb-live")).toHaveCount(0);
+    await expect(live()).toHaveCount(0);
+    await expect(card).toHaveCount(0);
   } finally {
     if (page.url() !== "about:blank") await page.goto("about:blank");
     // Through the server first, so the computers it woke go to sleep with the chats; the rows go either way.
@@ -219,8 +237,8 @@ test("a computer minimised is a small card while the person chats, and opening a
 
 test("in BotApp Center, a tile's App menu opens the menu and doesn't open the app", async ({ page }) => {
   await noAppsOpen(page, { apps: true });
-  await page.getByTestId("app-tile-orders").getByRole("button", { name: "App menu" }).click();
-  await expect(page.locator(".v-overlay--active .mb-popover .v-list-item-title")).toHaveText(["Pin to sidebar", "Rename", "Change picture", "Remove app"]);
+  await page.getByRole("button", { name: "App menu: Orders" }).click();
+  await expect(menu(page, "App menu: Orders").getByRole("menuitem")).toHaveText(["Pin to sidebar", "Rename", "Change picture", "Remove app"]);
   await expect(page).toHaveURL(new RegExp(`${HOME}/apps$`, "u"));
   await expect(page.locator('[data-testid^="switcher-frame-"]')).toHaveCount(0);
 });
@@ -246,11 +264,12 @@ test("an app open in the bar and removed in BotApp Center is gone from the bar w
     await expect(bar(page).getByTestId("switcher-second-report")).toHaveAttribute("aria-current", "page");
 
     await page.goto(`${HOME}/apps`);
-    await page.getByTestId("app-tile-second-report").getByRole("button", { name: "App menu" }).click();
-    await page.locator(".v-overlay--active .mb-popover .v-list-item", { hasText: "Remove app" }).click();
-    await expect(shell.question(page).locator(".mb-ctemp__title")).toHaveText("Remove Second report?");
-    await shell.question(page).getByRole("button", { name: "Remove app", exact: true }).click();
-    await expect(page.locator(".v-snackbar__content")).toHaveText("Second report is removed. Bring it back any time from Removed.");
+    await page.getByRole("button", { name: "App menu: Second report" }).click();
+    await menu(page, "App menu: Second report").getByRole("menuitem", { name: "Remove app" }).click();
+    const question = shell.question(page, "Remove Second report?");
+    await expect(question).toBeVisible();
+    await question.getByRole("button", { name: "Remove app", exact: true }).click();
+    await expect(said(page, "Second report is removed")).toHaveText("Second report is removed. Bring it back any time from Removed.");
     removed = true;
 
     await openShell(page);
@@ -259,9 +278,11 @@ test("an app open in the bar and removed in BotApp Center is gone from the bar w
 
     // As it was: back from BotApp Center's Removed.
     await page.goto(`${HOME}/apps`);
-    await page.getByRole("radio", { name: "Removed" }).or(page.locator(".v-chip", { hasText: "Removed" })).first().click();
+    const removedChip = page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Removed" });
+    await removedChip.click();
+    await expect(removedChip).toHaveAttribute("aria-pressed", "true");
     await page.locator('[data-removed="second-report"]').getByRole("button", { name: "Bring back" }).click();
-    await expect(page.locator(".v-snackbar__content")).toHaveText("Second report is back.");
+    await expect(said(page, "Second report is back")).toHaveText("Second report is back.");
     removed = false;
   } finally {
     if (removed) await (await homeApi(page)).answer("POST", "/apps/retired/second-report/bring-back").catch(() => null);

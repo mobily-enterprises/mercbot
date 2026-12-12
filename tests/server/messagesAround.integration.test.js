@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
+import { createMessageRepository } from "../../packages/bots/src/server/records/messageRepository.js";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startBotRecordsForChecks } from "../support/botRecords.mjs";
 
 // records.messages.messagesAround (D-286): the messages around one message of a chat, up to `before` just before it and
 // `after` just after it, oldest first, read in a system context in any home, with the chat's other messages and other
 // chats' never among them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -66,7 +65,6 @@ test("answers null for a message that isn't in that chat", async (context) => {
 });
 
 test("refuses a window wider than a page of a chat", async () => {
-  const { createMessageRepository } = await import("../../packages/bots/src/server/records/messageRepository.js");
   const messages = createMessageRepository({ resources: {}, systemContext: () => ({}), pushQueue: {} });
   await assert.rejects(messages.messagesAround("1", "2", { before: 101, after: 0 }, {}), RangeError);
   await assert.rejects(messages.messagesAround("1", "2", { before: 0, after: -1 }, {}), RangeError);

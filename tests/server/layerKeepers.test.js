@@ -36,7 +36,7 @@ function runAs(person, rows, kind = "action") {
     return assert.fail(`no ${op}`);
   };
   const schedule = { forHome: () => ({ forget: async (id) => forgotten.push(String(id)), note: async () => {}, lease: async () => async () => {} }), address: () => "", nudge: async () => {} };
-  const call = createScriptLayers({ connectedApps: { forRun: () => async () => assert.fail("no provider is asked") }, webhooks: { seal: () => "seal" }, schedule }).forRun({
+  const call = createScriptLayers({ connectedApps: { forRun: () => async () => assert.fail("no provider is asked") }, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } }).forRun({
     ctx: { options: { context: { workspace: { id: "5" } } } },
     limits: { data: 50 },
     row: { kind },

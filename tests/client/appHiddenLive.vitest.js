@@ -16,7 +16,6 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { list: vi.fn(
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
   vi.resetModules();
 });
 

@@ -41,7 +41,7 @@ When a bot writes a message for you, it often shows it as a draft card instead o
 
 A card waits. Nothing happens until someone presses a button, and the bot knows the action is still waiting for your OK. If a routine runs while you're away and needs approval, the card appears in the routine's chat and the chat is marked unread, so you'll see it when you come back.
 
-If you send a new message instead of answering, the waiting card closes and its action isn't done. Ask again if you still want it.
+If you send a new message instead of answering, your newest waiting card closes and its action isn't done, even when other cards came after it. Someone else's cards stay open for them. Ask again if you still want it.
 
 ### In chats with other people
 
@@ -108,7 +108,7 @@ If two rules disagree, asking first wins. Mercbot's AI reads your rules to decid
 
 ### Switching actions off in Connect apps
 
-Every connected app lists what bots can do with it. Open **Connect apps**, choose the app and look at **Tools**: it shows how many actions are enabled ("24 of 24 enabled") and a switch for each one. Switching one off removes just that action from your bots, and they're told not to do it on the app's website either. For example, you can let bots read and sort Gmail but switch off sending.
+Every connected app lists what bots can do with it. Open **Connect apps**, choose the app and look at **Tools**: it shows how many actions are enabled ("25 of 25 enabled") and a switch for each one. Switching one off removes just that action from your bots, and they're told not to do it on the app's website either. It holds at the yes too: a card waiting when its action was switched off isn't done in that app when someone says **Go ahead**, and a draft card's **Send** says sending drafts is switched off. For example, you can let bots read and sort Gmail but switch off sending.
 
 ## Passwords and payment details stay out of chat
 
@@ -125,7 +125,7 @@ A few more protections:
 - Bots never see a saved card's number or security code.
 - When you teach a bot a task by recording it, what you type into password and card fields isn't recorded.
 
-Bots work on the chat's own computer, a desktop that runs on Mercbot's server and can't see your device's files, tabs or passwords, and you can watch it or take over at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
+Bots work on the chat's own computer, a desktop that runs where Mercbot runs, sealed off, and can't see your device's files, tabs or passwords, and you can watch it or take over at any time. Each chat has one computer, used by the bot that leads the chat, and it belongs to the chat: everyone who can open the chat can watch it and use what's signed in there, and the bot says so in one line when it signs in. For a sign-in only you should use, sign in from a Private chat with just you and the bot.
 
 ## What bots treat as untrusted
 

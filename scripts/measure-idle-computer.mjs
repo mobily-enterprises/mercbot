@@ -12,8 +12,8 @@
 // MEASURE_COMPUTERS=N: a capacity curve. One computer more at each step, up to N: it wakes and opens the next of
 // CAPACITY_PAGES; every awake computer takes a screenshot, one after another and then all at once; the machine is
 // measured for MEASURE_SECONDS with all of them just used (none frozen), and, every FROZEN_EVERY steps and at the last,
-// again once the manager has frozen them all. It stops at a wake or page that fails, a screenshot over 15 s, a computer
-// lost, or less than 512 MiB of memory left.
+// again once the manager has frozen them all. It stops at a wake that fails, a screenshot over 15 s, a computer lost, or
+// less than 512 MiB of memory left; a page that fails to open is said, and the curve carries on.
 //
 // Settings: MERCBOT_TOOLS_DIR (gVisor and the toolbox), MERCBOT_GVISOR_PLATFORM (kvm to compare), MERCBOT_RUNSC (a
 // wrapper giving runsc other flags), MEASURE_PLAIN=1 to run Chrome outside gVisor as a floor (MEASURE_CHROME names its

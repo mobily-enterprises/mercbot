@@ -196,6 +196,15 @@ async function typeAcross(page: Page) {
 test("a mention of a person or a bot, and a skill, are drawn once in the composer, each character where the field has it", async ({ page }, testInfo) => {
   await inWorkshop(page, async () => {
     const composer = shell.composer(page);
+    // The open chat publishes how far its composer's top is from the window's foot, which lifts the shell's snackbar
+    // above it (composerClearance.js, mercbot.css).
+    await expect(async () => {
+      const [published, measured] = await page.evaluate(() => [
+        getComputedStyle(document.documentElement).getPropertyValue("--mb-composer-clearance").trim(),
+        `${Math.ceil(window.innerHeight - document.querySelector("main.mb-chat .mb-composer")!.getBoundingClientRect().top)}px`
+      ]);
+      expect(published, "--mb-composer-clearance: the window's height less the composer's top").toBe(measured);
+    }).toPass({ timeout: 10_000 });
     await composer.click();
 
     // Without a token, the field draws its own text.

@@ -87,11 +87,28 @@ test("an action keeps a destination's icon when it goes there, or is on its scre
   assert.deepEqual(messages(definition), []);
 });
 
+/** The lines of a guide from `first` on, as many as `lines` holds: the block one part contributes, in order. */
+const blockOf = (guide, lines) => {
+  const all = guide.split("\n");
+  const at = all.indexOf(lines[0]);
+  return all.slice(at, at + lines.length);
+};
+
 test("the app guide says what an item's indicator shows and that its button can be undone", () => {
   const button = { label: "Opened", icon: "hourglass", showIf: "=!row.open", do: [{ notify: "Opened" }], undo: [{ notify: "Not opened" }] };
   const guide = appGuide({ name: "Kitchen", definition: app(list({ life, trailing: { button } })), tables });
-  assert.ok(guide.includes('  - its life indicator: =row.used of its life used (its arc), coloured by its days left (green, amber from 3 days, red on the last 2, a red disc past it), with its words =row.used >= 1.0 ? "Use today" : "Fine"\n'), guide);
+  const item = [
+    "- list of =data.food, each item =row.name, a page at a time with Show more at its end",
+    '  - its life indicator: =row.used of its life used (its arc), coloured by its days left (green, amber from 3 days, red on the last 2, a red disc past it), with its words =row.used >= 1.0 ? "Use today" : "Fine"',
+    "  - on each item, button Opened: says Opened (shown when =!row.open); its Undo says Not opened",
+    ""
+  ];
+  assert.deepEqual(blockOf(guide, item), item, guide);
   const daysGuide = appGuide({ name: "Kitchen", definition: app(list({ life: { ...life, days: "=row.used * 10.0" } })), tables });
-  assert.ok(daysGuide.includes("  - its life indicator: =row.used of its life used (its arc), coloured by its days left =row.used * 10.0 (green, amber from 3 days, red on the last 2, a red disc past it), with its words"), daysGuide);
-  assert.ok(guide.includes("  - on each item, button Opened: says Opened (shown when =!row.open); its Undo says Not opened\n"), guide);
+  const days = [
+    "- list of =data.food, each item =row.name, a page at a time with Show more at its end",
+    '  - its life indicator: =row.used of its life used (its arc), coloured by its days left =row.used * 10.0 (green, amber from 3 days, red on the last 2, a red disc past it), with its words =row.used >= 1.0 ? "Use today" : "Fine"',
+    ""
+  ];
+  assert.deepEqual(blockOf(daysGuide, days), days, daysGuide);
 });

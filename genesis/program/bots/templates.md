@@ -6,6 +6,56 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 ## Sources
 
 - `bot-templates/planner.json`
+- `bot-templates/accessibility-checker.json`
+- `bot-templates/appointment-bookings.json`
+- `bot-templates/blog-article-desk.json`
+- `bot-templates/brand-mention-digest.json`
+- `bot-templates/brand-voice-editor.json`
+- `bot-templates/bug-triage-helper.json`
+- `bot-templates/coach.json`
+- `bot-templates/competitor-watch.json`
+- `bot-templates/customer-follow-up.json`
+- `bot-templates/deal-follow-ups.json`
+- `bot-templates/design-critique.json`
+- `bot-templates/expense-receipt-tidy.json`
+- `bot-templates/failed-build-investigator.json`
+- `bot-templates/family-chores-rota.json`
+- `bot-templates/habit-tracker.json`
+- `bot-templates/home-maintenance-log.json`
+- `bot-templates/household-bills-tracker.json`
+- `bot-templates/job-description-writer.json`
+- `bot-templates/job-search-helper.json`
+- `bot-templates/kids-activities-planner.json`
+- `bot-templates/language-practice-partner.json`
+- `bot-templates/learner.json`
+- `bot-templates/meeting-recap-writer.json`
+- `bot-templates/money-check-in.json`
+- `bot-templates/new-starter-onboarding.json`
+- `bot-templates/newsletter-writer.json`
+- `bot-templates/on-call-handover.json`
+- `bot-templates/plant-care.json`
+- `bot-templates/presentation-polisher.json`
+- `bot-templates/proposal-writer.json`
+- `bot-templates/prospect-research.json`
+- `bot-templates/pull-request-digest.json`
+- `bot-templates/quote-writer.json`
+- `bot-templates/receipts-and-invoices.json`
+- `bot-templates/recruiting-coordinator.json`
+- `bot-templates/release-notes-writer.json`
+- `bot-templates/renewal-watch.json`
+- `bot-templates/review-replies.json`
+- `bot-templates/sales-call-prep.json`
+- `bot-templates/school-admin-helper.json`
+- `bot-templates/shop-stock-keeper.json`
+- `bot-templates/social-post-calendar.json`
+- `bot-templates/stock-reorder-planner.json`
+- `bot-templates/supplier-contract-tracker.json`
+- `bot-templates/team-check-in.json`
+- `bot-templates/time-off-tracker.json`
+- `bot-templates/ux-copy-writer.json`
+- `bot-templates/website-enquiries.json`
+- `bot-templates/weekly-kpi-report.json`
+- `bot-templates/weekly-meal-planner.json`
 
 - Main: `packages/bots/src/server/templates.js`
 - `packages/bots/src/server/botsService.js`
@@ -57,13 +107,16 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
 - `src/components/mercbot/MercbotDescribeBox.vue`
 - `src/components/mercbot/MercbotPlanReview.vue`
 - `src/components/mercbot/useBotPlan.js`
+- `bot-templates/social-poster.json`
 
 ## Public contract
 
 - **Planner and templates another took over (D-212):** Planner is the gallery's one bot that changes calendars. A
   template with `replacedBy` (a gallery template's slug) is left out of `GALLERY` and teams and kept in `LIBRARY`, so
   its bots keep working; Kitbag's is Planner. Every other template that reads calendars hands event changes to Planner
-  with message_bot.
+  with message_bot. Planner changes a Calendar app event as a record (data_create, data_update, data_mark_obsolete; a
+  linked one in its calendar first, D-253), with tools it has in a hand-off and its own chat, never only through the
+  app's own tools, which app_call reaches only in its chat inside the app (D-164; `plannerTemplate.test.js`, 11 Dec).
 
 
 - **Gallery (public):** `GET /api/templates` lists Mercbot's own templates (summaries: name, look,
@@ -89,7 +142,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   app's tables it works in, their stored fields exactly as the app has them and labelled by their names in the home
   ("Chores", "Habit checks"), so either side makes them and the other reuses them, and a table of its own only for what
   its app has no place for (Nest Egg's Savings goals, Docket's Receipts, Shortlist's Job openings); its words name each
-  (`templateChecks.test.js`, `KEPT_IN`).
+  (`templateChecks.test.js`, `KEPT_IN`). A bot that moves on the dates its app's tick moves on (Joist's Done, Billfold's
+  Paid) keeps the dates it replaces where the tick's Undo reads them (Done before, Paid before, Due before), so the
+  app's Undo after the bot's change puts the right ones back (`templateChecks.test.js`, 11 Dec).
 - **Tested badge (D-43, D-79):** `npm run check:templates [-- <slug> ...]` adds each template's bot
   as a new person through the routes and plays first contact (D-203): an AI-played person asks for the first thing the
   greeting suggests, answers briefly and says "not now" to a regular job, and an AI judge fails a greeting that asks
@@ -152,7 +207,9 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   template's own to start) and **Create bot** (`POST …/bots` with `{ library }`); a bot a person shared is
   added with **Add bot** there, as they made it. Nothing is added before. Owners and admins may also
   install the paired app as a draft, offered only while the home has no app from its template (`teamChoice.js`
-  `appOf`: a template makes one app in a home). `POST …/bots/from-template {slug}` makes the
+  `appOf`: a template makes one app in a home); when the home's apps couldn't be read, there and on Suggested bots, the
+  offer's place says why (the server's words, else "The app it works with couldn't be checked.") with Try again.
+  `POST …/bots/from-template {slug}` makes the
   bot with the template's name and look, pointing at it (`library_template`; for a template a link
   opens, a new home template made from it, `home_template_id`, its tag from its own or its name made
   free with `freeTag`), with no additions, and greets the person in their direct chat with it with the
@@ -186,8 +243,8 @@ templates a link opens, when a copy built on Mercbot keeps them (D-43).
   another template (`changeTemplate`): the bot's maker and the home's owners and admins only (403),
   a library slug or one of the home's templates (404 `bots_template_not_found` otherwise, saying which: "That template
   isn't offered for new bots any more. Choose another." or "There's no such template in this home: someone may have
-  deleted it. Reload to see the home's templates."; a choice is required: 400), the same template changes nothing; it keeps its additions, posts an event "Now a
-  <tag> bot" and the template's greeting under the bot's own name, which says who it is and gives examples, asking nothing (D-203).
+  deleted it. Reload to see the home's templates."; a choice is required: 400), the same template changes nothing; it keeps its additions, posts an event "Now on the
+  <tag> template" in the changer's direct chat with the bot and the template's greeting under the bot's own name, which says who it is and gives examples, asking nothing (D-203).
   `GET …/home-templates` lists the home's templates with how many bots use each (one aggregate read)
   and `canManage`, and `GET …/home-templates/:id` gives one in full with its `updatedAt`, for everyone
   in the home. `{ draft, foldAdditions }` keeps a draft as a new home template and points the bot at
@@ -250,7 +307,9 @@ empty choice or another team's template 400; anyone in the home may
   (JSKIT refuses outsiders: 403 at this pin, 404 from workspaces-core 0.2.58). It answers the home's bot list, with
   `added` (in the team's order), `skipped` and the welcome chat that introduces them (`chatId`). The page shows teams with one component, `MercbotTeamScreen.vue`:
   the cards under For home and life and For work (`teamChoice.js` `teamGroups`: name, line, faces, how many bots),
-  with "Want one made to fit?" to Describe (while they load, rows in their shape), then a team's bots, all ticked, each with its paired app's box for
+  with "Want one made to fit?" to Describe (while they load, rows in their shape; a read that fails says the server's
+  refusal, such as 404 "There's no ready-made set by that name.", else "The sets couldn't be loaded." or "That set
+  couldn't be loaded.", with Try again), then a team's bots, all ticked, each with its paired app's box for
   someone who may set it up, and an action that counts the ticks ("All sets" back to the list), pending while it adds
 them and taking no second press. Add bots' A ready-made set and the welcome
   chat's card (**Show me ready-made teams**, `addBots: "teams"`) open it (`useNewBot.js` `openTeams`,

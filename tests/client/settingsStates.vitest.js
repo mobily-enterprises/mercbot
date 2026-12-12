@@ -1,7 +1,7 @@
 import { computed } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
-import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered } from "./ssrRendered.js";
+import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered, wordsIn } from "./ssrRendered.js";
 import { nextTurn } from "./settle.js";
 
 // Settings' Vault, Files, Website and Templates, a page's place on the home's website, and New home, while they're read
@@ -71,6 +71,11 @@ async function failed(component, call, error, props = {}, start = "load") {
   return place(component, props, (setup) => setup[start]());
 }
 
+/** What a place says while it's read: the words of its part marked busy, and its placeholders, hidden from screen readers. */
+const whileRead = (html) => [wordsIn(html, /aria-busy="true"/u), elements(html, /aria-hidden="true"/u).length];
+/** The words of each alert a place shows. */
+const alertsIn = (html) => wordsIn(html, /role="alert"/u);
+
 beforeEach(() => {
   for (const name of Object.keys(api)) delete api[name];
 });
@@ -103,13 +108,13 @@ describe("Settings → Vault", () => {
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
     const { html, text, failures } = await failed(MercbotSettingsVault, "vault", OFFLINE);
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("The vault didn't load. Try again");
+    expect(alertsIn(html)).toEqual(["The vault didn't load. Try again"]);
     expect([text.includes("Nothing saved yet"), failures]).toEqual([false, []]);
   });
 
   it("says the server's own words when it refused the vault", async () => {
-    const { text } = await failed(MercbotSettingsVault, "vault", refused("Only people in this home see its vault."));
-    expect(text).toContain("Only people in this home see its vault. Try again");
+    const { html } = await failed(MercbotSettingsVault, "vault", refused("Only people in this home see its vault."));
+    expect(alertsIn(html)).toEqual(["Only people in this home see its vault. Try again"]);
   });
 
   it("lists the items once Try again reads them", async () => {
@@ -124,25 +129,21 @@ describe("Settings → Vault", () => {
 
   it("says an empty tab holds none of its kind yet, and to its owners and admins how to add one, not that nothing matches", async () => {
     api.vault = async (params = {}) => (params.kind === "card" ? { items: [], next: null, counts: VAULT.counts } : VAULT);
-    const emptyCards = async (props) => (await place(MercbotSettingsVault, props, async (setup) => {
+    const emptyCards = async (props) => wordsIn((await place(MercbotSettingsVault, props, async (setup) => {
       setup.tab = "card";
       await setup.load();
-    })).text;
-    const managing = await emptyCards({ manages: true });
-    expect(managing).toContain("No cards saved yet. Use New item to add one.");
-    expect(managing).not.toContain("Nothing matches");
-    const member = await emptyCards({});
-    expect(member).toContain("No cards saved yet.");
-    expect(member).not.toContain("Use New item");
+    })).html, /class="mb-vault__empty"/u);
+    expect(await emptyCards({ manages: true })).toEqual(["No cards saved yet. Use New item to add one."]);
+    expect(await emptyCards({})).toEqual(["No cards saved yet."]);
   });
 
   it("says a search found nothing, with Clear search", async () => {
     api.vault = async (params = {}) => (params.q ? { items: [], next: null, counts: VAULT.counts } : VAULT);
-    const { text } = await place(MercbotSettingsVault, {}, async (setup) => {
+    const { html } = await place(MercbotSettingsVault, {}, async (setup) => {
       setup.query = "bank";
       await setup.load();
     });
-    expect(text).toContain("Nothing matches “bank”. Clear search");
+    expect(wordsIn(html, /class="mb-vault__empty"/u)).toEqual(["Nothing matches “bank”. Clear search"]);
   });
 
   it("shows the whole tab again on Clear search", async () => {
@@ -217,13 +218,13 @@ describe("the Vault's contact photo", () => {
 describe("Settings → Files", () => {
   it("shows its choices' shape while it's read", async () => {
     const { html } = await place(MercbotSettingsFiles, {}, (setup) => { setup.read(); });
-    expect(html).toContain("v-skeleton-loader");
+    expect(whileRead(html)).toEqual([["Where this home keeps its files"], 1]);
   });
 
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
-    const { html, text, failures } = await failed(MercbotSettingsFiles, "get", OFFLINE, {}, "read");
+    const { html, failures } = await failed(MercbotSettingsFiles, "get", OFFLINE, {}, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect([text, failures]).toEqual([expect.stringContaining("Where this home keeps its files didn't load. Try again"), []]);
+    expect([alertsIn(html), failures]).toEqual([["Where this home keeps its files didn't load. Try again"], []]);
   });
 
   it("shows the choices once Try again reads them", async () => {
@@ -240,13 +241,13 @@ describe("Settings → Files", () => {
 describe("Settings → Website", () => {
   it("shows its form's shape while it's read", async () => {
     const { html } = await place(MercbotSettingsWebsite, {}, (setup) => { setup.read(); });
-    expect(html).toContain("v-skeleton-loader");
+    expect(whileRead(html)).toEqual([["Where this home's pages are published"], 1]);
   });
 
   it("says it didn't load in place, with Try again, and nothing for the shell to say", async () => {
-    const { html, text, failures } = await failed(MercbotSettingsWebsite, "get", OFFLINE, {}, "read");
+    const { html, failures } = await failed(MercbotSettingsWebsite, "get", OFFLINE, {}, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect([text, failures]).toEqual([expect.stringContaining("The website's settings didn't load. Try again"), []]);
+    expect([alertsIn(html), failures]).toEqual([["The website's settings didn't load. Try again"], []]);
   });
 
   it("keeps Save focusable, marked unavailable, while Mercbot checks the place", async () => {
@@ -257,18 +258,33 @@ describe("Settings → Website", () => {
     });
     expect(keepsFocus(buttonNamed(html, "Checking…"))).toEqual(["enabled", "true"]);
   });
+
+  it("sends Remove website once, pressed again while it runs, and keeps it focusable, marked unavailable", async () => {
+    api.get = async () => ({ website: { kind: "s3", baseUrl: "https://example.com/pages/", hasPages: false }, canManage: true, canUseFolder: false });
+    let asked = 0;
+    api.remove = () => {
+      asked += 1;
+      return never();
+    };
+    const { html } = await place(MercbotSettingsWebsite, {}, async (setup) => {
+      await setup.read();
+      setup.remove();
+      setup.remove();
+    });
+    expect([asked, keepsFocus(buttonNamed(html, "Removing…"))]).toEqual([1, ["enabled", "true"]]);
+  });
 });
 
 describe("a page's place on the home's website", () => {
   it("shows its row's shape while it's read", async () => {
     const { html } = await place(MercbotPageWebsite, PAGE, (setup) => { setup.read(); });
-    expect(html).toContain("v-skeleton-loader");
+    expect(whileRead(html)).toEqual([[""], 1]);
   });
 
   it("says it couldn't be read in place, with Try again, never that the website isn't set up", async () => {
     const { html, text } = await failed(MercbotPageWebsite, "page", OFFLINE, PAGE, "read");
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("Where this page is published couldn't be read. Try again");
+    expect(alertsIn(html)).toEqual(["Where this page is published couldn't be read. Try again"]);
     expect(text).not.toContain("Not set up");
   });
 

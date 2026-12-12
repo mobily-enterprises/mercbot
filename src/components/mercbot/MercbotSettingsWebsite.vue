@@ -28,6 +28,8 @@ const secretAccessKey = ref("");
 const saving = ref(false);
 const problem = ref("");
 const removing = ref(false);
+// Remove website on its way: a second press while it runs sends nothing more.
+const unsetting = ref(false);
 // Why the website's settings couldn't be read (the server's refusal, else Mercbot's words), said with Try again.
 const loadProblem = ref("");
 
@@ -83,18 +85,23 @@ async function save() {
 // Remove website: asked first when no page is published on it; while pages are, nothing to ask, as the server refuses
 // it and its sentence names the pages and where each is unpublished.
 function askRemove() {
+  if (unsetting.value) return undefined;
   if (saved.value?.hasPages) return remove();
   removing.value = true;
   return undefined;
 }
 
 async function remove() {
+  if (unsetting.value) return;
+  unsetting.value = true;
   problem.value = "";
   try {
     show(await websitesApi.remove());
     emit("notify", "Website removed");
   } catch (error) {
     problem.value = errorText(error, "That didn't work. Try again.");
+  } finally {
+    unsetting.value = false;
   }
 }
 </script>
@@ -153,7 +160,9 @@ async function remove() {
     <p v-if="problem" class="mb-site-set__problem" role="alert">{{ problem }}</p>
     <p v-if="!canManage" class="mb-site-set__note mb-site-set__note--alone">The home's owners and admins set this up.</p>
     <div v-else class="mb-site-set__actions">
-      <MercbotPill v-if="saved" :disabled="saving" @click="askRemove">Remove website</MercbotPill>
+      <MercbotPill v-if="saved" :disabled="saving" :aria-disabled="unsetting ? 'true' : undefined" @click="askRemove">
+        {{ unsetting ? "Removing…" : "Remove website" }}
+      </MercbotPill>
       <span v-else class="mb-site-set__note">Publishing a page puts it on the internet, for anyone.</span>
       <MercbotPill tone="dark" :aria-disabled="saving ? 'true' : undefined" @click="save">
         {{ saving ? "Checking…" : "Save" }}

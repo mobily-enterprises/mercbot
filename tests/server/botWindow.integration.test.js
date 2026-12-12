@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { HISTORY_LIMITS as LIMITS } from "../../packages/bots/src/server/botHistory.js";
 import { seedMessages } from "../support/chatFixtures.mjs";
-import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { botsOf, homeOfPeople, startChatTurns, startChatTurnsOnce } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
+import { summaryModel } from "../support/summaryModel.mjs";
 
 // A bot's history window, against the disposable test database, each test in a home of its own: a bot invited into a
 // room with more than 30 messages reads only the last 30 and what is said after it joined, with a line of Mercbot's
@@ -12,8 +13,11 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // doesn't see (counted up to 1,001, said as 1,000+ past 1,000); read_further_back moves its start back 100 at a time (200 at most), until it reads the whole chat; a bot
 // invited again starts afresh; its memory's digest starts from the same point; and joining a long room makes no model
 // call over the history before its start (the stand-in model's calls, at 30 messages and at 2,000, are the same).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// The connection and the bots' parts, started once for the file (startChatTurnsOnce); each test's own turns, stand-ins
+// and home are made on them.
+const shared = await startChatTurnsOnce();
+after(() => shared.stop());
 
 // A long room's lines: 2,000 of them, read from its beginning, are past the summaries' summariseNowAt (Mercbot's
 // HISTORY_LIMITS, D-275, four characters a token), so a reply reading them would need a summary first.
@@ -31,10 +35,11 @@ async function setup(context, { writeMemory } = {}) {
   const seen = [];
   const calls = { summaries: 0, replies: 0 };
   const kit = await startChatTurns(context, {
-    summarize: async () => {
+    shared,
+    model: summaryModel(() => {
       calls.summaries += 1;
       return "SUMMARY";
-    },
+    }),
     writeMemory,
     reply: async (bot, timeline, tools, state) => {
       calls.replies += 1;
@@ -104,6 +109,19 @@ test("a bot invited into a room reads its last 30 messages and what's said after
   const whole = await ask(thirty);
   assert.doesNotMatch(whole.state, /You read this chat from/u);
   assert.equal(whole.timeline.length, 32, "all 30, the added line and Pat's message");
+});
+
+test("read_further_back counts what's still before the start up to 1,001, saying 1,000+ past 1,000, however long the room", async (context) => {
+  const { kit, ada, as, room, startOf, ids, ask } = await setup(context);
+  const chat = await room("Very long", 1300);
+  const all = await ids(chat);
+  await kit.chats.addBot(chat, ada, as);
+  const { tools } = await ask(chat, "Ada, read further back please");
+  const further = (input) => tools.readFurtherBack.execute(input);
+  // 1,270 were before its start: 1,170 are left after 100, said as 1,000+.
+  assert.deepEqual(await further({}), { read: readMore(100, " 1,000+ earlier messages are still before them: call read_further_back again to read those.") });
+  assert.equal(await startOf(chat), all.at(-130));
+  assert.deepEqual(await further({ messages: 200 }), { read: readMore(200, " 970 earlier messages are still before them: call read_further_back again to read those.") });
 });
 
 test("read_further_back moves the start back 100 at a time, 200 at most, until the whole chat; invited again, a bot starts afresh", async (context) => {

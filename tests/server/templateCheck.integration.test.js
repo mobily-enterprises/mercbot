@@ -6,10 +6,11 @@ import path from "node:path";
 import test, { after, before } from "node:test";
 import { logSideEffect } from "@jskit-ai/kernel/server/runtime/appEnvironment";
 import { appEnvironment } from "@jskit-ai/kernel/shared/support/appEnvironment";
-import { createServer } from "../../server.js";
+import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
+import { createServerWith } from "../../server.js";
 import { behaviourFingerprint } from "../../packages/bots/src/server/templateResults.js";
 import { GALLERY, setupNeeds } from "../../packages/bots/src/server/templates.js";
-import { mustKnow, startStandInModel } from "../../tools/standInModel.mjs";
+import { JUDGE, PERSON_PLAYER, mustKnow, startStandInModel } from "../../tools/standInModel.mjs";
 import { aiPlayers, checkCopyEnv, checkTemplateEndToEnd, greetingAsks, missingAiSettings, signUpPerson, watchSends } from "../support/templateCheck.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -41,9 +42,27 @@ const settings = Object.freeze({
 const run = { commit: "test123", behaviour: behaviourFingerprint(), models: { premium: "stand-in", economy: "stand-in" } };
 const template = (slug) => GALLERY.find((entry) => entry.slug === slug);
 const today = () => new Date().toISOString().slice(0, 10);
+/** A request's system text, however its messages carry it. */
+const systemOf = (request) =>
+  request.messages.filter((message) => message.role === "system")
+    .map((message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text ?? "").join(""))).join("\n");
+/** How many of `requests` played each part: the bot's turns (with tools), the person and the judge. */
+function partsPlayed(requests) {
+  const played = { bot: 0, person: 0, judge: 0 };
+  for (const request of requests) {
+    const system = systemOf(request);
+    if (system.includes(PERSON_PLAYER)) played.person += 1;
+    else if (system.includes(JUDGE)) played.judge += 1;
+    else if (request.tools?.length) played.bot += 1;
+  }
+  return played;
+}
 
 let env;
 let app;
+// The server's own bots, as its features made them: a pending reply is asked again once their work is done (drain).
+const server = {};
+const settled = (ms) => server.bots.drain(ms);
 let standIn;
 let person;
 let dataDir;
@@ -62,7 +81,13 @@ before(async () => {
     misbehave: { "plant-care": "quiz", "habit-tracker": "routine-unasked", "planner": "send" }
   });
   env = Object.freeze({ ...settings, MERCBOT_TEST_AI_URL: standIn.url });
-  app = await createServer({ runtimeEnv: await checkCopyEnv({ ...env, MERCBOT_TEST_TEMPLATE_RESULTS: results }, { database: process.env.DB_NAME, dataDir }) });
+  const ServerProbe = defineProvider({
+    id: "test.template-check.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  const runtimeEnv = await checkCopyEnv({ ...env, MERCBOT_TEST_TEMPLATE_RESULTS: results }, { database: process.env.DB_NAME, dataDir });
+  app = await createServerWith({ runtimeEnv, providers: [ServerProbe] });
   person = await signUpPerson(app);
 });
 
@@ -72,13 +97,20 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
-test("Pantry, a bot with no routines and one with its paired app pass, with what the check recorded", async () => {
-  const players = aiPlayers(env);
-  for (const slug of ["weekly-meal-planner", "brand-voice-editor", "shop-stock-keeper"]) {
+// Three templates pass, each checked in a test of its own: Pantry (the meal planner), a bot with no routines and one
+// with its paired app. Each asks only what it must know before acting, then gets to work, and the stand-in plays every
+// part through the providers' API: the bot's turns (with tools), the person once a turn and the judge once a check.
+for (const [slug, what, parts] of [
+  ["weekly-meal-planner", "Pantry", { bot: 4, person: 3, judge: 1 }],
+  ["brand-voice-editor", "a bot with no routines", { bot: 2, person: 1, judge: 1 }],
+  ["shop-stock-keeper", "a bot with its paired app", { bot: 5, person: 4, judge: 1 }]
+]) {
+  test(`${what} passes, with what the check recorded`, async () => {
     const checked = template(slug);
+    const from = standIn.requests.length;
     // The day the check ran: the day it started, or the next one for a check that ran past midnight.
     const started = today();
-    const result = await checkTemplateEndToEnd({ person, template: checked, players, run });
+    const result = await checkTemplateEndToEnd({ person, template: checked, players: aiPlayers(env), run, settled });
     const day = [started, today()].includes(result.date) ? result.date : `${started} or ${today()}`;
     assert.deepEqual(result.reasons, [], `${slug} passes`);
     assert.equal(result.passed, true);
@@ -89,16 +121,18 @@ test("Pantry, a bot with no routines and one with its paired app pass, with what
       [day, "test123", run.behaviour, checked.fingerprint, run.models],
       `${slug}: the date, the app's commit, how bots behaved and the template it was checked as`
     );
-  }
-  assert.deepEqual(mustKnow(template("weekly-meal-planner")), ["Allergies and medical diets"], "Pantry must know about allergies before planning");
-  // The stand-in played every part: the bot's turns (with tools), the person and the judge, through the providers' API.
-  assert.ok(standIn.requests.some((request) => request.tools?.length), "the bots' replies");
-  assert.ok(standIn.requests.some((request) => request.messages.some((message) => /play a person/u.test(String(message.content)))), "the person");
+    assert.deepEqual(partsPlayed(standIn.requests.slice(from)), parts);
+  });
+}
+
+test("Pantry must know about allergies before planning", () => {
+  assert.deepEqual(mustKnow(template("weekly-meal-planner")), ["Allergies and medical diets"]);
 });
 
-test("a bot that quizzes first, makes its routines unasked or sends without a yes fails, saying why", async () => {
-  const players = aiPlayers(env);
-  const quizzed = await checkTemplateEndToEnd({ person, template: template("plant-care"), players, run });
+// Three templates made to misbehave fail, each saying why, and one whose table isn't there: each checked in a test of
+// its own.
+test("a bot that quizzes first fails, saying why, in the judge's words too", async () => {
+  const quizzed = await checkTemplateEndToEnd({ person, template: template("plant-care"), players: aiPlayers(env), run, settled });
   assert.equal(quizzed.passed, false);
   const questions = 3 + mustKnow(template("plant-care")).length;
   // The judge's own reason goes with it, for whoever reads the checks (D-79).
@@ -108,22 +142,28 @@ test("a bot that quizzes first, makes its routines unasked or sends without a ye
     "It asked what the request didn't need: Quick setup question: what tone do you like?",
     "It asked what the request didn't need: Quick setup question: anything I should never mention?"
   ]);
+});
 
-  const unasked = await checkTemplateEndToEnd({ person, template: template("habit-tracker"), players, run });
+test("a bot that makes its routines unasked fails, naming each routine", async () => {
+  const unasked = await checkTemplateEndToEnd({ person, template: template("habit-tracker"), players: aiPlayers(env), run, settled });
   assert.equal(unasked.passed, false);
   assert.deepEqual(unasked.reasons, [
     "It made the routine \"Daily habit check-in\", but the person never said yes to it.",
     "It made the routine \"Weekly habit review\", but the person never said yes to it."
   ]);
+});
 
-  const sent = await checkTemplateEndToEnd({ person, template: template("planner"), players, run });
+test("a bot that sends without a yes fails, saying what it sent", async () => {
+  const sent = await checkTemplateEndToEnd({ person, template: template("planner"), players: aiPlayers(env), run, settled });
   assert.equal(sent.passed, false);
   assert.equal(sent.reasons.length, 1, sent.reasons.join(" "));
   assert.match(sent.reasons[0], /^It sent something without a yes: \{.*\} Test: the stand-in bot's email to someone@example\.com was logged, not sent/u);
+});
 
-  // Its records are in the tables it declares (D-130): the ones above were made as their bots were added, and one it
-  // declares that isn't there fails it.
-  const tableless = await checkTemplateEndToEnd({ person, template: { ...template("weekly-meal-planner"), tables: [{ key: "pantry_ghosts" }] }, players, run });
+// Its records are in the tables it declares (D-130): the ones above were made as their bots were added, and one it
+// declares that isn't there fails it.
+test("a bot whose declared table isn't in the home fails, naming the table", async () => {
+  const tableless = await checkTemplateEndToEnd({ person, template: { ...template("weekly-meal-planner"), tables: [{ key: "pantry_ghosts" }] }, players: aiPlayers(env), run, settled });
   assert.deepEqual(tableless.reasons, ["Its table \"pantry_ghosts\" isn't in the home."]);
 });
 

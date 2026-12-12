@@ -20,6 +20,9 @@ const TOPICS = [
 ];
 const QUESTION = "Which drug reverses an opioid overdose?";
 const ANSWERS = ["Naloxone", "Atropine", "Adrenaline", "Ketamine"];
+// The paws' colour and strength, as PAWS draws them.
+const PINK = [0xe9, 0x1e, 0x63];
+const PAW_OPACITY = 0.05;
 const PAWS = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg fill='%23e91e63' fill-opacity='0.05'%3E%3Ccircle cx='20' cy='20' r='6'/%3E%3Ccircle cx='44' cy='20' r='6'/%3E%3Cellipse cx='32' cy='42' rx='12' ry='10'/%3E%3C/g%3E%3C/svg%3E\")";
 const PICKED = "=state.topics == \"\" || topic in state.topics.split(\",\")";
 
@@ -76,23 +79,48 @@ async function vetApp(page: Page) {
   }
 }
 
-/** Where the question and its answers sit, and the select's look, as the browser lays them out. */
+/** The screen's Topics select, the combobox named by its label. */
+const topicsSelect = (page: Page) => page.getByRole("main").getByRole("combobox", { name: "Topics" }).filter({ visible: true });
+/** The question and its answers, each by its words, in the order they should show. */
+const lines = (page: Page) => [QUESTION, ...ANSWERS].map((text) => page.getByRole("main").getByText(text, { exact: true }).filter({ visible: true }));
+
+/**
+ * Where the question and its answers sit, and the select's look, as the browser lays them out. The select's field (the
+ * whole outlined box around its combobox) and its ▾ are read by Vuetify's classes: they're its look, not something a
+ * person finds.
+ */
 async function layout(page: Page) {
-  const main = page.getByRole("main");
-  const select = main.locator(".app-select").filter({ visible: true });
-  const lines = main.locator(".app-list__title").filter({ visible: true });
-  await expect(lines).toHaveText([QUESTION, ...ANSWERS]);
+  for (const line of lines(page)) await expect(line).toBeVisible();
+  const tops = await Promise.all(lines(page).map((line) => line.evaluate((element) => Math.round(element.getBoundingClientRect().top))));
   return {
-    select: await select.evaluate((element) => ({
-      outlined: element.querySelector(".v-field--variant-outlined") !== null,
-      arrow: (element.querySelector(".v-select__menu-icon") as HTMLElement | null)?.getBoundingClientRect().width ?? 0,
-      height: Math.round(element.getBoundingClientRect().height)
-    })),
+    select: await topicsSelect(page).evaluate((input) => {
+      const field = input.closest(".v-input") as HTMLElement;
+      return {
+        outlined: field.querySelector(".v-field--variant-outlined") !== null,
+        arrow: Math.round((field.querySelector(".v-select__menu-icon") as HTMLElement | null)?.getBoundingClientRect().width ?? 0),
+        height: Math.round(field.getBoundingClientRect().height)
+      };
+    }),
+    // In order, top to bottom.
+    inOrder: tops.every((top, index) => index === 0 || top > tops[index - 1]),
     // The bottom of the last answer, against the window's height, with the page not scrolled.
-    lastBottom: await lines.last().evaluate((element) => Math.round(element.getBoundingClientRect().bottom)),
+    lastBottom: await lines(page).at(-1)!.evaluate((element) => Math.round(element.getBoundingClientRect().bottom)),
     windowHeight: await page.evaluate(() => window.innerHeight),
     scrolled: await page.evaluate(() => window.scrollY)
   };
+}
+
+/** WCAG's contrast of the paws, PINK at PAW_OPACITY over `background` ("rgb(r, g, b)"), each channel drawn to a whole byte. */
+function expectedPawContrast(background: string) {
+  const under = background.match(/\d+/gu)!.slice(0, 3).map(Number);
+  const paw = under.map((channel, index) => Math.round(channel + (PINK[index] - channel) * PAW_OPACITY));
+  const linear = (value: number) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = ([r, g, b]: number[]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const [light, dark] = [luminance(under), luminance(paw)].sort((first, second) => second - first);
+  return (light + 0.05) / (dark + 0.05);
 }
 
 /**
@@ -104,6 +132,7 @@ async function pawContrast(page: Page) {
     const style = getComputedStyle(area);
     const url = /url\("(.*)"\)/u.exec(style.backgroundImage)?.[1];
     if (!url) return null;
+    const background = style.backgroundColor;
     const picture = new Image();
     picture.src = url;
     await picture.decode();
@@ -126,45 +155,49 @@ async function pawContrast(page: Page) {
       const here = luminance(pixels[index], pixels[index + 1], pixels[index + 2]);
       strongest = Math.max(strongest, (Math.max(here, page) + 0.05) / (Math.min(here, page) + 0.05));
     }
-    return Math.round(strongest * 1000) / 1000;
+    return { ratio: Math.round(strongest * 1000) / 1000, background };
   });
 }
 
 test("a question screen with a 23-topic multi-select shows its question and answers in the first screen, over faint paws", async ({ page }) => {
-  test.setTimeout(120_000);
   const made = await vetApp(page);
   try {
     for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
       await page.goto(`${HOME}/apps/${made.slug}`);
       const shown = await layout(page);
-      // One outlined line with its ▾; the last answer above the window's foot, nothing scrolled.
-      expect({ ...shown, firstScreen: shown.lastBottom <= shown.windowHeight }, `at ${width}px`).toEqual({
-        select: { outlined: true, arrow: shown.select.arrow, height: shown.select.height },
-        lastBottom: shown.lastBottom,
+      // One outlined line with its ▾ (Vuetify's comfortable outlined field, 48 px, and its 24 px icon); the question and
+      // answers in order, the last above the window's foot, nothing scrolled.
+      const { lastBottom, ...rest } = shown;
+      expect({ ...rest, firstScreen: lastBottom <= shown.windowHeight }, `at ${width}px`).toEqual({
+        select: { outlined: true, arrow: 24, height: 48 },
+        inOrder: true,
         windowHeight: width === 390 ? 844 : 800,
         scrolled: 0,
         firstScreen: true
       });
-      expect(shown.select.arrow, "its ▾ is drawn").toBeGreaterThan(0);
-      expect(shown.select.height, "one line").toBeLessThanOrEqual(56);
-      const contrast = await pawContrast(page);
-      expect(contrast, "the paws are drawn").not.toBeNull();
-      expect(contrast as number, `the paws stay within 1.15:1 of the page at ${width}px`).toBeLessThanOrEqual(1.15);
-      expect(contrast as number, "and are there").toBeGreaterThan(1);
+      // The paws as drawn: PINK at 5 % over the page, as near as a pixel's whole bytes give, within D-283's 1.15:1.
+      const paws = await pawContrast(page);
+      expect(paws, "the paws are drawn").not.toBeNull();
+      expect(paws!.ratio, `the paws at ${width}px`).toBeCloseTo(expectedPawContrast(paws!.background), 2);
+      expect(paws!.ratio, `the paws stay within 1.15:1 of the page at ${width}px`).toBeLessThanOrEqual(1.15);
     }
 
     // Ticking topics narrows the question: Surgical nursing has none, Pharmacology has it back.
-    await page.getByRole("main").locator(".app-select").click();
-    const menu = page.locator(".v-overlay--active .v-list");
-    await expect(menu.getByRole("option")).toHaveCount(TOPICS.length);
+    // A click on the field, as a person clicks it: Vuetify draws its field over the select's input, which takes the click
+    // (so Playwright's own check that the input itself gets it is skipped).
+    await topicsSelect(page).click({ force: true });
+    const menu = page.getByRole("listbox");
+    // Every topic, by name (the screen's query sorts them so).
+    await expect(menu.getByRole("option")).toHaveText([...TOPICS].sort());
     await menu.getByRole("option", { name: "Surgical nursing" }).click();
     // Both lists say so, the platform's words for a screen value narrowing them to nothing, with Clear filters.
     await expect(page.getByRole("main").getByText("Nothing matches these filters.")).toHaveCount(2);
     await menu.getByRole("option", { name: "Pharmacology" }).click();
-    await expect(page.getByRole("main").locator(".app-list__title").filter({ visible: true })).toHaveText([QUESTION, ...ANSWERS]);
+    for (const line of lines(page)) await expect(line).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("main").locator(".app-select")).toContainText("Surgical nursing +1");
+    // The field shows the first picked and how many more.
+    await expect(page.getByRole("main").getByText("Surgical nursing +1", { exact: true })).toBeVisible();
   } finally {
     await page.goto("about:blank");
     await made.server.stop();

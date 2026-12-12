@@ -52,11 +52,41 @@ test("a page at the address and port a site names is on it, as the vault finds t
   assert.equal(onSite("http://192.168.1.1:9090/login", "192.168.1.1:8080"), false, "another port of the address is another site");
 });
 
-/** A tab as Puppeteer gives it, at `url`, in front: enough for a wake and a fill to read where it is. */
-function standInTab(url) {
+/**
+ * A login form's fields as Puppeteer hands them to a fill (webPage.js loginFields): a username and a password box, each
+ * keeping what is typed into it as a page's input does; `typed` is what each box holds once the fill is done, and
+ * `disposed` is told when the fill lets go of them, just before it waits for the page to take what was typed.
+ */
+function loginForm(disposed) {
+  const typed = {};
+  const box = (name) => {
+    typed[name] = "";
+    return {
+      click: async () => {},
+      press: async (key) => {
+        if (key === "Backspace") typed[name] = "";
+      },
+      type: async (text) => {
+        typed[name] += text;
+      },
+      evaluate: async (script, wanted) => script({ value: typed[name] }, wanted)
+    };
+  };
+  const boxes = { username: box("username"), password: box("password") };
+  const handle = {
+    getProperty: async (name) => ({ asElement: () => boxes[name] || null }),
+    dispose: async () => disposed()
+  };
+  return { typed, handle };
+}
+
+/** A tab as Puppeteer gives it, at `url`, in front: enough for a wake and a fill to read where it is and type its login. */
+function standInTab(url, form = null) {
   const target = { opener: () => null };
   return {
     url: () => url,
+    evaluateHandle: async () => form.handle,
+    screenshot: async () => Buffer.from("a drawn page"),
     target: () => target,
     on: () => {},
     once: () => {},
@@ -80,9 +110,12 @@ function standInTab(url) {
   };
 }
 
-/** A computer manager whose Chrome, once awake, has one tab open at `url` (a stand-in Chrome, as Stagehand needs AI). */
-function computerAt(url) {
-  const tab = standInTab(url);
+/**
+ * A computer manager whose Chrome, once awake, has one tab open at `url` (a stand-in Chrome, as Stagehand needs AI), with
+ * `form` on it when given (loginForm); its pictures are kept as "picture.jpg".
+ */
+function computerAt(url, form = null) {
+  const tab = standInTab(url, form);
   const pptr = {
     pages: async () => [tab],
     newPage: async () => standInTab("about:blank"),
@@ -94,7 +127,7 @@ function computerAt(url) {
   return createComputerManager({
     env: {},
     changed: () => {},
-    store: async () => "",
+    store: async () => "picture.jpg",
     state: { save: async () => {} },
     apps: { launchers: async () => [], closed: async () => {}, command: async () => [], openNow: async () => [], openAgain: () => null },
     browser: async () => null,
@@ -149,10 +182,22 @@ test("a login for a public site isn't typed into its plain http page: refused as
 });
 
 test("a login for a private address or an intranet name is still typed into its http page", async (context) => {
+  // The fill waits 300 ms for the page to take what was typed, on a clock the test moves once the fields are let go.
+  context.mock.timers.enable({ apis: ["setTimeout"] });
   for (const [url, site] of [["http://192.168.1.1/admin", "192.168.1.1"], ["http://nas.local:5000/", "nas.local:5000"], ["http://router/", "router"], ["http://localhost:8080/", "localhost:8080"]]) {
-    const manager = computerAt(url);
+    let letGo;
+    const typedAll = new Promise((resolve) => {
+      letGo = resolve;
+    });
+    const form = loginForm(letGo);
+    const manager = computerAt(url, form);
     context.after(() => manager.shutdown());
-    // The stand-in tab has no fields to find: reaching for them is the fill going ahead.
-    await assert.rejects(manager.fill("5", { site, username: "admin", password: "s3cret!" }), { message: "page.evaluateHandle is not a function" }, url);
+    const filling = manager.fill("5", { site, username: "admin", password: "s3cret!" });
+    // A fill that is refused never lets go of fields: its refusal ends the wait.
+    await Promise.race([typedAll, filling]);
+    await new Promise((resolve) => setImmediate(resolve));
+    context.mock.timers.tick(300);
+    assert.deepEqual(await filling, { filled: ["username", "password"], url, screenshot: "picture.jpg" }, url);
+    assert.deepEqual(form.typed, { username: "admin", password: "s3cret!" }, url);
   }
 });

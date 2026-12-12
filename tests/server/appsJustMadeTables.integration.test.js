@@ -10,8 +10,6 @@ import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 // undefined (reading 'post')", and field_add "(reading 'addKnexFields')", until something dropped the instance again.
 // The race is made exact here: the table's making waits on a row this test holds with its key, uncommitted, while
 // the refusal and the read happen.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The Builder's apps tools in `home`, as a chat turn builds them, and a way to call one. */
 function builderIn(home) {

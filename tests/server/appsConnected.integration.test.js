@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveAuditActorId } from "@jskit-ai/kernel/server/actions/actionContributorHelpers";
-import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -13,8 +13,6 @@ import { createWatches } from "../../packages/apps/src/server/watches.js";
 // rules are tests/server/appConnected.test.js's): who a call acts as, which apps an app may use and who chooses them,
 // only a button changes anything, a screen's data has none, a public app's visitors and public apps never use them,
 // limits, a draft's preview, the activity trail, and a job's person until they leave.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * The shared layer's stand-in: Gmail and Sedna exist; a draft is a change, a search a read, and sending is a change the
@@ -50,17 +48,17 @@ test("connected apps for apps' scripts", async (context) => {
   const cleanup = cleanupStack(context);
   cleanup.after(() => testKnex.destroy());
   const connected = fakeConnected();
-  // The Logic tab's list reads app_jobs, whose row rule is the bots' records' (botsOf's stand-in).
+  // The Logic tab's list reads app_jobs, whose row rule is the bots' records' (botDirectoryOf's stand-in).
   const home = await appsHome(cleanup, {
     slug: "apps-connected",
     knex: testKnex,
-    records: botsOf(testKnex),
+    records: botDirectoryOf(testKnex),
     extras: { inputs: { "mercbot.app-connected": connected } }
   });
   const { knex, userId, workspaceId, options, workspace } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), connected: () => connected });

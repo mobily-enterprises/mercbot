@@ -475,7 +475,8 @@ export async function readEmail(key, id) {
 
 /**
  * The conversation a message belongs to, oldest first: Gmail's own thread where the server is Gmail's, else the messages
- * of the same subject (without Re: and Fwd:) in its folder and in Sent, at most 20.
+ * of the same subject (without Re: and Fwd:) in its folder and in Sent: its newest 20, and `incomplete` when there were
+ * more, as Outlook's says.
  */
 export async function readThread(key, id) {
   return withMailbox(key, async (client, settings) => {
@@ -494,14 +495,16 @@ export async function readThread(key, id) {
       if (sent && sent !== placeOf(id).folder) places.push({ folder: sent, criteria: { subject } });
     }
     const messages = [];
+    let found = 0;
     for (const { folder, criteria } of places) {
       await client.mailboxOpen(folder, { readOnly: true });
-      const uids = ((await client.search(criteria, { uid: true })) || []).slice(-THREAD_MOST);
-      messages.push(...(await readMany(client, folder, uids, THREAD_TEXT_MAX)));
+      const all = (await client.search(criteria, { uid: true })) || [];
+      found += all.length;
+      messages.push(...(await readMany(client, folder, all.slice(-THREAD_MOST), THREAD_TEXT_MAX)));
     }
     const ordered = messages.sort((a, b) => a.date.localeCompare(b.date)).slice(-THREAD_MOST);
     const alone = [{ id: first.id, from: first.from, to: first.to, date: first.date, text: first.text }];
-    return { subject: first.subject, messages: ordered.length ? ordered : alone };
+    return { subject: first.subject, messages: ordered.length ? ordered : alone, ...(found > THREAD_MOST ? { incomplete: true } : {}) };
   });
 }
 
@@ -569,11 +572,12 @@ export async function mailArrived(key, { mailbox = "INBOX", position = "", pageS
 
 // ---- Drafts ----
 
-export async function listDrafts(key) {
+/** The Drafts folder's newest `limit` drafts, newest first. */
+export async function listDrafts(key, limit = DRAFTS_SHOWN) {
   return withMailbox(key, async (client) => {
     const drafts = await specialFolder(client, "drafts");
     await client.mailboxOpen(drafts, { readOnly: true });
-    const uids = ((await client.search({ all: true }, { uid: true })) || []).slice(-DRAFTS_SHOWN);
+    const uids = ((await client.search({ all: true }, { uid: true })) || []).slice(-Math.max(1, Number(limit) || DRAFTS_SHOWN));
     if (!uids.length) return [];
     const found = [];
     for await (const message of client.fetch(uids.join(","), { uid: true, envelope: true }, { uid: true })) {

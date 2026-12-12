@@ -9,6 +9,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { dataFolder } from "@local/account/data-folder";
+import { delayUntil } from "@local/notices/server/wakeLoop";
 import { driveStandIn } from "./driveStorage.js";
 import { FilesError } from "./fileStore.js";
 import { startGateway } from "./gateway.js";
@@ -313,8 +314,12 @@ function drain(entry, { child, until }, idle) {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
   };
   entry.draining.set(child, done);
-  timer = setTimeout(done, Math.max(0, until - Date.now()));
-  timer.unref();
+  // A key good for longer than a timer can wait: the timer is set again when it ends before `until`.
+  const arm = () => {
+    timer = setTimeout(() => (Date.now() < until ? arm() : done()), delayUntil(until, Date.now()));
+    timer.unref();
+  };
+  arm();
   child.once("exit", () => {
     clearTimeout(timer);
     entry.draining.delete(child);
@@ -479,7 +484,8 @@ export function createRemoteMounts({
     } catch (error) {
       if (reached.refusedPrivate()) throw privateStorage();
       const said = String(error.stderr || "").split("\n").find((line) => /ERROR|CRITICAL|Failed/u.test(line)) || "";
-      if (/401|403|unauthori[sz]ed|forbidden/iu.test(said)) {
+      // The storage's own answer ends the line ("…: 401 Unauthorized"); the address before it may hold 401 or 403 too.
+      if (/^40[13]\b|unauthori[sz]ed|forbidden/iu.test(said.slice(said.lastIndexOf(": ") + 2))) {
         throw new FilesError(400, "The storage turned down that username and password.", { code: "files_storage_sign_in_refused" });
       }
       throw new FilesError(400, "Mercbot couldn't reach that storage. Check the address.", { code: "files_storage_unreachable" });
@@ -670,7 +676,10 @@ export function createRemoteMounts({
     const mount = driveMounts.get(entry.driveKey);
     clearTimeout(entry.keyTimer);
     const swapAt = mount.handedUntil - SWAP_BEFORE_MS;
-    entry.keyTimer = mount.handedUntil && swapAt > Date.now() ? setTimeout(() => swap(entry), swapAt - Date.now()) : null;
+    // A key good for longer than a timer can wait is followed again when the timer ends, and swapped only in its last minute.
+    entry.keyTimer = mount.handedUntil && swapAt > Date.now()
+      ? setTimeout(() => (Date.now() < swapAt ? follow(entry) : swap(entry)), delayUntil(swapAt, Date.now()))
+      : null;
     entry.keyTimer?.unref();
     if (entry.checkTimer) return;
     entry.checkTimer = setInterval(async () => {

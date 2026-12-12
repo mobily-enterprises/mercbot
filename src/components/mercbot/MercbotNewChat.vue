@@ -32,10 +32,11 @@ const continuedBot = computed(() => props.bots.find((bot) => String(bot.id) === 
     width="auto"
     :fullscreen="phone"
     :persistent="starting"
+    aria-label="New room"
     @update:model-value="!$event && emit('close')"
     @after-enter="nameInput?.focus()"
   >
-    <div v-if="choice" class="mb-ctemp mb-new-chat" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="New room">
+    <div v-if="choice" class="mb-ctemp mb-new-chat" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <h2 class="mb-ctemp__title">New room</h2>
         <button type="button" class="mb-ctemp__close" aria-label="Close" :disabled="starting" @click="emit('close')">

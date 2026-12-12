@@ -97,7 +97,12 @@ The model only requests changes through tools; its words can't create, claim or
 cancel anything. Every turn the model receives a "current state" note written by
 the server (its computer, any pending hand-over or approval, its routines) and
 treats it as the truth over earlier messages. Hand-over records and their cards
-are written together. Real-model regression tests cover the hand-over cases.
+are written together. The suite proves the hand-over cases on the stand-in model: `handoverHold.test.js` (a reply
+that leaves work on its screen without the card is sent back once), `botTurnsStateLines.test.js` (the state note's
+hand-over and computer lines), `handoverSkipped.integration.test.js`, `holdEnding.integration.test.js` and
+`computerHold.test.js` (D-153's hold). *Corrected 2026-12-12 (test pass): this said real-model regression tests cover
+them. Those are `tests/bench/handover.bench.js`, which call the real chat AI and so run only on demand (`npm run
+bench`), never in the suite or `npm run verify`, and could not run at all before 2026-12-11 (D-113's amendment).*
 
 ## D-15 — Several servers behind a proxy (2026-10-24)
 
@@ -151,6 +156,14 @@ several servers uses `JSKIT_STORAGE_DRIVER=s3` (`JSKIT_STORAGE_S3_BUCKET`, `_REG
 own copy is one instance (D-81), so `mercbot`'s service sets `fs`, the acknowledgement and `<data>/storage`, which
 upgrades keep and backups hold. Mercbot sets no default in its code: a production server without the setting refuses to
 start with JSKIT's words (`productionStart.integration.test.js`).*
+
+*Amended 2026-12-11 (review): the routes whose rate limit each server counts in its own memory are more than "Still
+single-server" above names. Beside signing in and the routes that call a paid AI or another service (which take in
+Check for updates, 1 each 30 seconds, D-248, and the Calendars and Address books parts, 120 a minute), three more have
+one: a chat's typing line (`POST …/chats/:chatId/typing`, 120 a minute), Publish, Has updates' Update and Update all
+(`…/apps/:slug/publish`, `…/apps/:slug/template-update`, `…/apps/template-update-all`, 10 a minute, D-175) and a page's
+sealed frame (`GET /api/pages/*`, 600 a minute, D-74). Each is likewise once per server behind a proxy, and is fixed
+with the rest when JSKIT counts routes' requests in PostgreSQL.*
 
 ## D-16 — The copy's own keys, no plans (2026-10-25)
 
@@ -417,6 +430,8 @@ uses an app whoever runs the copy registers, through Env. Each keeps **b** until
 
 ## D-35 — Apps: mini-apps built by bots on one shared database (2026-10-27)
 
+*Amended by D-293 (2026-12-12): an app installed from BotApp Center is published at once (stage 3's template no longer stays a draft), and offers to be pinned.*
+
 *Amended by D-151 (2026-11-28): pinned apps are a section of the sidebar, above People, not icons beside Apps.*
 
 *Amended 2026-12-07 (the owner, on mercbot.ai: a member saw no Apps section at all; "The pin is PER HOME, not per
@@ -438,6 +453,13 @@ again; one naming an app is also `mercbot:app-updated` `{ slug, liveVersionId }`
 open app to take its new version. Proved by `homeAppPins.integration.test.js`, `ownerOnlyRoutes.test.js`,
 `eventStreams.test.js`, `sidebarApps.vitest.js`, `chatList.vitest.js`, `appsNotices.vitest.js`, `appDetails.vitest.js`
 and `tests/e2e/member-apps.spec.ts`.
+
+*Amended 2026-12-12 (the owner, on the deep review's question from part 12): removing a field a list's tick reads
+removes only the tick, not the whole list.* Before, a list whose checkbox's `checked` read the field went whole, as any
+part whose own setting still reads it does, so a to-do list lost its rows for a tick. Now its `leading` checkbox goes,
+its rows, lines, open, button and menu stay (their steps lose the field as before), and the change is named `tick`
+("a list's tick" where FieldRemoval says what changes, `appRemoval.js`). Proved by `appsRemoval.test.js` and
+`appRemoval.vitest.js`.
 
 A feature designed here (D-18) on 2026-10-25 and 2026-10-27; the full design is in
 [`docs/apps-design.md`](apps-design.md). A home gets internal mini-apps, and apps with public
@@ -606,6 +628,13 @@ Also 2026-10-30: the Builder must have absolute freedom to restyle apps so they 
 different. This replaces "no CSS" for apps: each app may carry its own CSS (`style`), fenced to the
 app's area and loading nothing from outside, with class names on any part. The Builder's own face
 is a thinking one, to set it apart from the other bots.
+
+*Amended 2026-12-12 (the deep review, the owner's answer): the calendar tools' one time zone (`calendarTools.js`
+`zoneFor`) is the primary calendar's of the asker's own Google calendar (the account at their sign-in's address, or one
+they connected), else of the home's first connected Google calendar, each only when it isn't UTC, else the zone the
+bot gives from the state note. It was the first real zone among every connected Google calendar's, so another person's
+calendar connected first set everyone's times, and each read listed every account's calendars. Now at most those two
+accounts are read, and asked for keys, however many are connected. Proof: `tests/server/calendarToolChecks.test.js`.*
 
 ## D-43 — Bot templates: a curated gallery, many templates of our own (2026-10-30)
 
@@ -859,7 +888,11 @@ the Builder building an app from a group request.
 
 A job's cost limit (2026-10-31, as a parameter): a goal and its rounds stop when the job's model
 spend since the goal began reaches `AGENT_JOB_COST_USD` (5 dollars by default, 0 for no limit), and
-the chat says so. Truthful replies about files and `send_files` are built in full.
+the chat says so. Truthful replies about files and `send_files` are built in full. *Amended 2026-12-11 (review,
+D-272): the spend counted is only what providers reported; see D-272's amendment of that day.*
+*Amended 2026-12-12 (the deep review, the owner's answer): the spend is the person's with the goal's bot in the
+goal's own chat alone, not in every chat they share with it (`chatTurns.js` `spent`, `usage.js` `spentSince` with
+`chatId`). See D-272's amendment of that day.*
 
 ## D-49 — Bots' computers run entirely in gVisor (2026-10-31)
 
@@ -974,27 +1007,114 @@ to what reads them; no function falls back to `process.env` (the development tra
 changes one while running (`MERCBOT_SERVER_ID`) passes `process.env` itself, not a copy. The bots
 feature makes the one chat model and hands it to everything that asks the model.
 
-These optional dependencies stay, because tests (or a script) put stand-ins there:
-- **`insecure`** on `createOAuth` and `createWebAccess`: allows plain http and local addresses, for
-  the tests' stand-in providers and sites.
-- **`providers`, `hubFor` and `oauthClient`** on `createConnections`: stand-in providers, hubs and
-  OAuth exchanges.
-- **`createManager`** on `createComputers`: stand-in computers, so the several-server tests need no
-  browser.
-- **`pool` and `web`** on `createScripts`: the script runners and the web access scripts use;
-  tests pass a web access that allows their local stand-in sites.
-- **The bots' model stand-ins** on `createBotsService`: `reply`, `groupReply`, `checkClaims`,
-  `activity`, `writeSkill` and `summarize`, the limits `compactionLimits`, `requestLimits` and
-  `goalLimits`, and `match` on `createApprovals`. Each defaults to the real model call with the
-  feature's chat model.
-- **`scriptModel`** on `buildAppTools`: required; the bot's turn passes the chat model's script
-  writer, tests a stand-in.
+**The seams tests use**, in one list. *Reconciled 2026-12-12 (test pass): this decision began with a list of them, and
+its amendments of 2026-12-02, 2026-12-11 and 2026-12-12 (review, and the test pass's parts) each added to it or took
+from it; this is the list as it now stands, every amendment's seam and reason kept.* The rule (amended 2026-12-02,
+review): only stand-ins stay, never a limit or a timing a test shortens (AGENTS.md, Tests: never an option the product
+takes only so a test can shorten a wait or a bound). Tests run the product's own limits and waits, on a clock the test
+moves or with stored times moved back in the database. Two limits are the exceptions, below. The product passes none of
+these, and each defaults to the real thing.
 
-*Amended 2026-12-02 (review): only stand-ins stay, never limits or timings a test shortens. The bots take no
-`compactionLimits`, `requestLimits`, `goalLimits` or `memoryLimits`, `createMediaChecks` no `timing`, and `groupReply`
-is gone: tests run the product's own limits and waits, on a clock the test moves or with stored times moved back in the
-database (AGENTS.md, Tests). The bots' model stand-ins are `reply`, `checkClaims`, `activity`, `writeSkill`, `writeTemplate`,
-`writePlan`, `writeNote`, `writeMemory` and `summarize`.*
+Options tests pass stand-ins through:
+- **`insecure`** on `createOAuth`, `createWebAccess`, `createPages` and `createPageFiles` (`pages.js`, `pageFiles.js`):
+  allows plain http and local addresses, for the tests' stand-in providers and sites, and so that a page's save copies in
+  from them (`tests/server/pages.test.js`, `tests/server/fileTransfer.integration.test.js`). *Since 2026-12-12 (test
+  pass, part 8):* the same on `publicLookup`, `publicHost` and `publicFetch` (`packages/account/src/server/publicAddress.js`),
+  which the connector, mail and Vibe64 tests' stand-ins on this machine are reached through; a test copy passes it too
+  (`IntegrationsFeature.js`, `MERCBOT_TEST_LOCAL_SERVERS` below). The refusal it turns off is proved without it
+  (`tests/server/publicFetchRefusals.test.js`).
+- **`server`** on `createRetention`, `createWarmUpLedger` and `createVaultKeys` (`retention.js`, `warmUpLedger.js`,
+  `vaultKeys.js`; added 2026-12-12, test pass, part 8): who this server is in a claim of shared work (`usage_jobs`, D-15),
+  its host and process by default. Tests stand in for several web servers in one process through it, so the claims'
+  hand-over (`tests/server/usage.integration.test.js`, `tests/server/usageArchiveChecks.integration.test.js`,
+  `tests/server/warmUpLedger.integration.test.js`, `tests/server/vaultHomeKeys.integration.test.js`) runs without a
+  process per server.
+- **`providers`, `hubFor` and `oauthClient`** on `createConnections`: stand-in providers, hubs and OAuth exchanges.
+- **`createManager`** on `createComputers`: stand-in computers, so the several-server tests need no browser.
+- **`pool` and `web`** on `createScripts`: the script runners and the web access scripts use; tests pass a web access
+  that allows their local stand-in sites.
+- **The bots' model stand-ins** on `createBotsService` (`botsService.js`): `reply`, `checkClaims`, `writeSkill`,
+  `writeTemplate`, `writePlan`, `writeNote` and `writeMemory`, and `match` on `createApprovals`. Each defaults to the
+  real model call with the feature's chat model.
+- **`write` on `createRoomsMemory`** (`roomsMemory.js`, which `createBotsService`'s `writeMemory` passes): the digest's
+  model call, a stand-in in the tests of when and how a refresh runs. Its default, the product's own call with the
+  digest's 20,000-token ceiling, runs on the stand-in model (`tools/standInModel.mjs`) in
+  `tests/server/roomsMemoryDigestWriter.integration.test.js`.
+- **`scriptModel`** on `buildAppTools`: required; the bot's turn passes the chat model's script writer, tests a stand-in.
+- **`connecting` on an Email account's key** (`imapApps.js` settingsOf): the stand-ins for imapflow, nodemailer and the
+  server name's lookup that the mail tools' tests hand a mailbox (`tests/support/fakeImap.mjs`). It is the product's own
+  path too (since 2026-12-12, test pass, part 35): the Email kind's `connecting` (`emailCredentials.js`, a test copy's
+  lookup that lets its stand-ins on this machine through, `MERCBOT_TEST_LOCAL_SERVERS` below) goes with each key
+  (`connections.js` reachOf, `connectedApps.js` accountKey), so the mail tools reach an account's servers as its check
+  did; a test's stand-ins ride on it the same way.
+- **`standIns` on `startGateway`, `start` on `sandboxGateway` and `gateway` on `createPrograms`** (`gateway.js`,
+  `programs.js`): local stand-ins for public "host:port" targets, so a test reaches "the internet" without leaving its
+  machine. Mail ports are refused before a stand-in is read, and every other refusal still applies.
+- **`createServerWith`'s `providers`** (`server.js`): providers installed beside the packages' in the database tests
+  that check the server as Mercbot starts it: a probe of the runtime the server built (its resource runtime, its files,
+  the bots' service), which no route reaches (`serverRoles`, `everyTableOwned`, `turnReplay`, `toneLayers`,
+  `sharedStartAcrossHomes`, `replyUsage`, `requestContextOptions`, `routeTable`, `summaryReplay`, `templateCheck`), or
+  a stand-in for one of its capabilities (`mediaCheckRoutes`' media check).
+  `createServer`, which Mercbot starts with, passes none.
+
+Exports tests read directly, which stay while Mercbot Online may import from `packages/*/src`:
+- **`fileTools.js` `__testables.closestFiles`**: `send_files`' closest matches, read directly by
+  `tests/server/truthfulFiles.test.js`; the same matches are proved through `send_files` itself
+  (`tests/server/sendFilesClosest.test.js`).
+- **`skills.js` `__testables.library`**: the skill library as it is now, read directly by `tests/server/skills.test.js`;
+  the same skills are reachable through `catalogue`, `findSkill` and `pickable`.
+
+Settings a test copy sets for its stand-ins, each read only outside staging and production (`isStagingOrProduction`,
+APP_ENV, D-87): there it changes nothing, whatever it says.
+- **`MERCBOT_TEST_AI_URL`** (`packages/account/src/server/providers/index.js` `standInAddress`, D-83): the stand-in model
+  (`tools/standInModel.mjs`, through `tools/previewAi.mjs`), which every Preview and Test Preview sets. Proved in
+  `tests/server/aiKinds.test.js` and `tests/server/keys.test.js`.
+- **`MERCBOT_TEST_DESKTOPS=stand-in`** (`packages/computer/src/server/standInDesktops.js`): computers that only pretend,
+  for the Test Preview (`tests/support/browserTestServers.mjs`), so a browser test wakes, takes over, browses and signs
+  in on a chat's computer with no desktop, browser or sandbox started. Proved in `tests/server/standInDesktops.test.js`.
+- **`MERCBOT_TEST_GOOGLE_DRIVE_URL`, `_PROXY` and `_CA`** (`packages/files/src/server/driveStorage.js` `driveStandIn`;
+  the URL also `IntegrationsFeature.js` `standInGoogle`, D-80): the stand-in Google Drive (`tests/support/fakeDrive.mjs`),
+  which Mercbot calls at the URL, as Google's sign-in for connected accounts too, and rclone reaches through the proxy,
+  trusting the test authority; the Drive tests, the toolbox mount tests and a Test Preview set them. Proved in
+  `tests/server/driveTokenRoute.test.js` and `tests/server/integrationsFeatureStart.integration.test.js`.
+- **`MERCBOT_TEST_SEDNA_URL`** (`packages/integrations/src/server/IntegrationsFeature.js` credentialKinds, D-93): the
+  stand-in Sedna (`tests/support/fakeSedna.mjs`), answering for every tenant. Proved in
+  `tests/server/integrationsFeatureStart.integration.test.js`.
+- **`MERCBOT_TEST_LOCAL_SERVERS`** (`IntegrationsFeature.js` credentialKinds and `addressOfFor`, D-265): a test copy's
+  stand-in DAV, mail or connector server on this machine, reached at a local address or over plain http. Proved in
+  `tests/server/connectorAnswers.test.js`.
+- **`MERCBOT_TEST_TEMPLATE_RESULTS`** (`packages/bots/src/server/templateResults.js` `resultsFileFor`): a test copy's own
+  bot templates' results file, which the Test Preview and the browser tests' servers set
+  (`tests/support/browserTestServers.mjs`), as `MERCBOT_TEST_AI_URL` gives them the stand-in model. Proved in
+  `tests/server/templateResultsLive.test.js`.
+
+The two limits a test shortens, which the product never sets:
+- **`keySeconds` on `createRemoteMounts`** (`packages/files/src/server/remoteMounts.js`, 60 by default, `KEY_SECONDS`):
+  how long a Google Drive key handed to a mount's rclone lasts. rclone is a process of its own that asks for its next
+  key on its own clock, which no test can move, so the toolbox tests that prove a key's renewal
+  (`tests/server/toolbox/driveMount.toolbox.js`) hand it a 2-second key.
+- **`limits` on `startCodingSandbox`** (`packages/computer/src/server/codingSandbox.js`, `CODING_LIMITS` by default): a
+  coding sandbox is stopped past its 3 GB of memory, watched from outside by gVisor; proving that stop takes a program
+  really holding that much, and a toolbox test that held 3 GB of the test machine while the other files run beside it
+  would starve them, so `tests/server/toolbox/codingSandbox.toolbox.js` gives that one sandbox 300 MB.
+
+Gone, for the rule, each now the product's own value, which tests pass on a clock they move or with the real sizes:
+- 2026-12-02 (review): the bots' `groupReply`, and their limits `compactionLimits`, `requestLimits`, `goalLimits` and
+  `memoryLimits`; `createMediaChecks`' `timing`.
+- 2026-12-11 (review): the bots' `activity`, since D-155's amendment of 2026-12-07 took the activity call out.
+- 2026-12-12 (review): `dataGate`'s `calculatedTotalsMax` (its test proves the real 5,000 bound) and the apps registry's
+  `trustMs` (`registry.js`, how long cached tables are used without news).
+- 2026-12-12 (test pass): `createComputerManager`'s `maxAwake` (how many computers a server runs is
+  `MERCBOT_MAX_COMPUTERS` in its env, which tests set), `idleMs` and `holdLimits`, `createSignInChain`'s `lifetimeMs` and
+  `startProcess`'s `timeoutMs`; `createInternetUsage`'s `writes` (`internetUsage.js`: it shrank the 64 MB shares and
+  stretched the 10-second flush for its tests, which now move the module's clock and count the real sizes);
+  `startMcp`'s `callTimeoutMs` (`mcpClient.js`: a call's two minutes pass on a moved clock,
+  `tests/server/mcpClientEndings.test.js`); `createConnectorStreams`' `timing`; and the bots' `summarize`
+  (`botHistory.js` makes every summary with JSKIT's `writeSummary`; neither `createBotsService` nor `createChatTurns`
+  takes it any more).
+- 2026-12-12 (test pass, part 8): `createAccountService`'s default `vaultKeys` (`accountService.js`), a second key store
+  built otherwise than the feature's, which only tests used: the service now takes the Vault's keys AccountFeature makes,
+  and tests build them as it does (`createVaultKeys` with Mercbot's own keeper).
 
 ## D-55 — Views: live data pages between pages and apps (2026-11-06)
 
@@ -1034,6 +1154,9 @@ $13.59 of the $16.87 recorded on development ($7.85 model, $5.74 Mercbot's own c
   calls, 51,328 of 51,395. This reverses the byte-identical-to-Mastra choice of D-52 on this one point.
   It's `patches/@jskit-ai+agent+0.1.0.patch` until JSKIT ships it:
   https://github.com/mobily-enterprises/jskit-ai/issues/491
+  *Amended 2026-12-12: JSKIT ships it; the patch went on 2026-11-07 (ac652b4b), when `@jskit-ai/agent` 0.1.1 had the
+  same fix. JSKIT's loop puts the state note last itself (`loop.js`, in the 0.1.12 Mercbot pins now), and `patches/`
+  holds no JSKIT patch (`patches/README.md`).*
 - **A routine run reads its instructions and its own last 3 runs**, not the chat or its summary
   (`routineHistory`). Its reply stays in the chat and doesn't count as answering the person. Watch runs
   and app tasks still read the whole chat, and may deserve the same.
@@ -1104,6 +1227,9 @@ DeepInfra too, since people expect to wait. Flex runs every routine.
 Mercbot reads no AI provider's balance for its screens: no balance, provider name or link to buy credit is shown, and
 `GET /api/usage` returns only what was used. Balances are checked on each provider's own website. The account feature
 still answers who runs this copy (`mercbot.copy-runners`), for what only they may do (D-84).
+
+*Amended 2026-12-11 (review): the route is the home's, `GET /api/w/:workspaceSlug/usage`, beside Spending's report and
+its export (D-76); it still answers only what was used.*
 
 ## D-62 — Views are retired, never deleted (2026-11-06)
 
@@ -1221,6 +1347,9 @@ bot's (or a job's) new post as a Draft, whatever status it asks for: only a pers
 `appsChoresTemplate`, `appsExpensesTemplate` and `appsContentCalendarTemplate.integration.test.js`, each seen to fail
 first.*
 
+*Amended by D-301 (2026-12-12): a rule may run as a record is put away, and Expense claims' items of an approved or
+paid claim are put away only by an owner or admin.*
+
 *Amended again 2026-12-02 (security pass, follow-ups): "never on a claim of their own" is gone. On a person's own copy
 (D-81) its one person is the home's only owner and its only claimant, so they could never approve an expense: owners
 and admins decide any claim, their own too; members, bots and jobs none. And a claim's total adds up its items, which a
@@ -1235,6 +1364,31 @@ all's script still queues: an action runs only from a person's button, or as a t
 `approve_story` isn't. Apps made before take both with their update. Proved by `appsExpensesTemplate` (the home's only
 owner approves their own claim; an approved or paid claim's items change only by an owner or admin) and
 `appsContentCalendarTemplate.integration.test.js` (a bot never takes a post out of Draft), each seen to fail first.*
+
+*Amended 2026-12-12 (the deep review's answers): what a person approved is what goes out. A bot (or any caller that
+isn't a person or a script) that changes an approved post's words (headline, subheading, text, picture description,
+hashtags), picture, link or channel sends it back to Draft, for a person to approve again. An approved post is one
+Queued, Typed in, Failed or Posted (`APPROVED_STATUSES` in the rule `publishing_post_checks`,
+`packages/apps/templates/content_calendar.json`): a Failed or Posted one can be queued again, so a bot's rewrite of one
+lands in Draft whether it queues it or not, a Failed one losing what went wrong and a Posted one its posted dates. Its
+time or notes leave its status as it was, and so does a person's change; a Failed or Posted post a bot queues again
+unchanged goes back to Queued. The app's brief tells its bot so. Apps made before take it with their update. Proved by
+`appsPublishingDesk.test.js` (each of the four on a Queued post, the time and a person's change, and a rewrite of a
+Typed in, Failed and Posted post, queued again or not) and `appsContentCalendarTemplate.integration.test.js` (a bot's
+rewrite through the records' gate), each seen to fail first.*
+
+*Amended 2026-12-12 (the deep review's question on Chores and points; the person chose the recommended answer): a chore
+that repeats comes back. A grown-up's Approve (the Waiting for an OK tick, or Approve on its page) makes the next one in
+the same steps, as them: To do, its task, doer, points and notes, due one day after for Every day and seven for Every week
+(from today with no due day), its After chore this one's id; a chore done once makes none. Taking the approval back (the
+tick's Undo, or Mark as not done) takes away the next one it made, unless that one was ticked done already, through the
+button's script `drop_next`, once the rule above let the approval go. An app made before takes it with its update (the new
+field only). Proved by the template's own tests, `appsChoresTemplate.integration.test.js` (made, taken away, one done
+kept) and `appsTemplateScriptCalls.test.js` (one read whatever the history), each seen to fail first.*
+
+*Amended again 2026-12-12 (the review): a chore's Edit form has no status field, so approving always goes through
+Approve (or Waiting for an OK's tick), which makes the next chore. An Edit that set Approved made none. Proved by
+`appsChoresTemplate.integration.test.js` (the Edit form's Save leaves the status as it was), seen to fail first.*
 
 ## D-67 — Every app moves to visitor access; Overview narrows it (2026-11-08)
 
@@ -1949,7 +2103,10 @@ Decided the same day:
   team template's page shows, under its badge, the parts a copy built on Mercbot adds there. People
   see only the badge; the gallery and template pages never carry a check.
 - **A stand-in GitHub later** (`docs/next.md`): until then the templates whose setup needs GitHub
-  stay skipped.
+  stay skipped. *Amended 2026-12-12 (test pass): built. Each person the check signs up has GitHub connected in their
+  home, a stand-in in the check's own process (`tests/support/standInGithub.mjs`, with a Vault key of the run's own)
+  that answers the bots' reads from one repository and refuses every change; a change that reaches it fails the
+  template, naming the request. Only a template needing another app is skipped now.*
 
 *Amended 2026-12-02 (review): the behaviour fingerprint hashes each named file's bytes as they are
 (`templateResults.js` `behaviourFingerprint`), not what they do, so any change to a file in it, even a comment (as
@@ -2224,6 +2381,18 @@ and unpublish. The design is `docs/pages-design.md`, "Publishing to your own web
 `websites_publish_refused` in the check's own words, else "Pages from this home can't be published right now.", asked
 before anything is read or uploaded. Unpublishing is never refused.*
 
+*Amended 2026-12-12 (the test pass): a home's publishes, unpublishes and the follow-up of its pages' moves run one at a
+time, each holding the home's website row (FOR UPDATE) from reading its page's publication to its copy on the website,
+until it commits (`websites.js` withWebsiteHeld). Two publishes of one page at once had shared one reservation: one that
+failed took it away under the other, and a third could then reserve the page again, leaving on the website a copy its
+publication didn't name, which Unpublish then left behind. Now a failed first publish's reservation goes with its
+rolled-back transaction, an unpublish asked during a publish takes the page off once it is in, and a publish waiting
+while the website moved to an address of its own asks to confirm first. Saving the website and removing it hold the row
+too, reading its pages again under the lock: as the reservation is no longer seen until its publish commits, one asked
+during a page's first publish had found no page and moved the place, or removed the website, from under it (review of
+the test pass). The transaction stays open through the upload, holding a connection, and isn't run again on a deadlock,
+as an upload isn't repeated. Tests: `tests/server/websitesPublishFailure.integration.test.js`.*
+
 ## D-85 — A copy built on Mercbot may say where bots' computers run (2026-11-13)
 
 Mercbot runs each bot's computer on the server that needs it, and several servers pass a computer's work to the one
@@ -2246,6 +2415,11 @@ Mercbot's own behaviour is unchanged without it.
 - **Without the seam** a computer goes to the server that needs it, as before (`PLACE_HERE`, a placement like any
   other); one server, or several, works as it did.
 - **Servers of their own start in the computers role (D-131)**, which claims none of the web servers' work.
+
+Proved by `tests/server/computers.integration.test.js` ("a copy that says where computers run passes them to the
+servers it chooses": each computer on the server the placement chooses, none on the asking one; calls signed with the
+placement's secret, the database's refused, a relayed screen signed too; a crashed server's computer placed again on the
+other; with nowhere to place one, 503 `computer_none_free` and nothing run). *Added 2026-12-12 (test pass).*
 
 ## D-86 — The toolbox can come from a host's read-only Nix store (2026-11-15)
 
@@ -2324,6 +2498,13 @@ it, and behaves as before.
   aren't asleep: one read of `mercbot_servers` and the live servers' count (D-15), so a feature can show them without
   reading Mercbot's tables.
 
+Proved by `tests/server/computerManager.test.js` ("a computer put to sleep to make room, and one refused because every
+computer stayed busy, are told": `made_room`, then `refused` with `computer_all_busy` after 90 seconds on a moved clock;
+"a wake refused because every computer here stayed busy is a 503 refusal with its own code"),
+`tests/server/computers.integration.test.js` (the placement's test: `servers()` with each server's address, whether
+it's live and its awake count, and `computer_none_free` told to the listener) and `tests/server/computerEventsLog.test.js`
+(without a listener, the log's information line and warning, word for word). *Added 2026-12-12 (test pass).*
+
 ## D-89 — Programs made for an ordinary Linux system start on the store's toolbox through nix-ld (2026-11-16)
 
 The office apps, Piper (voice memos) and Claude Code are pinned downloads built for an ordinary Linux system (glibc's,
@@ -2352,6 +2533,12 @@ it has. So the store gives them a loader and the libraries they need, named, and
 - **The programs themselves** still come from `npm run tools:install`'s pinned downloads, or from the same downloads
   put in the tools folder by whatever builds the host's release; the store gives them only what an ordinary system
   would have.
+
+Proved by `tests/server/storeToolbox.test.js` ("programs made for an ordinary Linux system find nix-ld as their loader,
+with the store's ld.so and the named libraries where nix-ld looks", "without nix-ld or ld.so on PATH such programs have
+no loader, and the toolbox says which is missing", "a library folder that isn't a folder in the store stops the
+toolbox, naming it", "Mesa's driver manifests are where a computer's desktop looks for them, from the Mesa named, which
+must have both"). *Added 2026-12-12 (test pass).*
 
 ## D-90 — A copy built on Mercbot may check every picture and video before it's kept or sent (2026-11-17)
 
@@ -2515,6 +2702,12 @@ desktop programs that no server there reads: the first release built for such a 
   gVisor, namespaces and the display programs), since the install for it runs where its release is built.
 - **Unchanged:** an Ubuntu host's install, the store toolbox (D-86), and `build-toolbox.sh`, which a store host still
   refuses, as it does obtaining desktop programs. A store host unpacks rclone's Debian package as Ubuntu does.
+
+Proved by `tests/server/hostingScript.test.js` ("on a host whose programs come from a store, the install brings only the
+downloads: no toolbox and no desktop programs", the real `install-tools.sh` and hosting scripts with stand-ins for the
+tools' store and the toolbox build, an earlier install's `.tools/toolbox` and `.tools/desktop` removed, Ubuntu's install
+unchanged; and "on a host whose programs come from a store, the store, the toolbox's folder and gVisor are checked
+first, and the toolbox and desktop programs are never made there"). *Added 2026-12-12 (test pass).*
 
 ## D-93 — Apps connected with a home's API credentials, and who each person is there: Sedna, reads only (2026-11-19)
 
@@ -2770,6 +2963,12 @@ review's 3.2.2).
   to the hub in the browser that connects.
 - **Not cookies:** a pasted address (`connections/finish`, for a copy the provider can't send the browser back to) is
   tied to the signed-in person who owns the account, as before.
+- **Amended 2026-12-11 (whole-app review):** only a copy reached on its own machine (`APP_PUBLIC_URL` at
+  http://localhost or http://127.0.0.1, or none set; `isLocal`) takes a pasted address. Any other copy accepted one too,
+  so someone who started a sign-in there and sent its consent link to another person could finish it by pasting the
+  address that person's browser ended on, though the callback refuses that sign-in from another browser; such a copy
+  now answers 409 `integrations_sign_in_paste_unavailable`. "Owns" is the person who may
+  change the account (`accounts.mayChange`: who added it, and the home's owners and admins).
 - A sign-in started before this keeps no cookie's hash and can't be finished; it is started again.
 
 ## D-98 — Every bot is a template plus its own additions; a template's tag replaces the label (2026-11-20)
@@ -2970,21 +3169,22 @@ their limits, the tags already taken, and Mercbot's blog-article-desk template a
 - change: the whole draft (JSON), "Change it as asked, keeping everything else exactly as it is", and the request, at
   most 2,000 characters; `templateId`, in an owner's or admin's edit, frees that template's own tag.
 
-**Cost per call.** Mercbot's 48 library templates as JSON are 5,659 characters at the median (about 1,450 tokens at
-4 characters a token) and 7,243 at most. `tests/server/templateDraftPrompts.test.js` assembles the three prompts from
-fixtures and reports their sizes: the system prompt 7,371 characters (about 1,840 tokens), a new template's message
-134, a bot's 6,799 with Pantry as its template and a 1,500-character summary, or 26,842 with 20,000 characters of
-additions folded in, and a change's 5,251 with Pantry as the draft. With an answer of about
-1,600 tokens (a whole template), at the Premium AI provider's list prices (`packages/account/src/server/providers`:
-$0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice that (*out of date: see the note
-at the top of D-98*):
+**Cost per call.** Mercbot's 48 library templates as JSON were 5,659 characters at the median (about 1,450 tokens at
+4 characters a token) and 7,243 at most (20 November). `tests/server/templateDraftPrompts.test.js` assembles the three
+prompts from fixtures and checks their exact sizes: the system prompt 10,619 characters (about 2,650 tokens; 7,371 on
+20 November, its example template longer since D-203 spells out what its bot learns as it works), a new template's
+message 134, a bot's 9,417 with Pantry as its template and a 1,500-character summary, or 29,460 with 20,000 characters
+of additions folded in, and a change's 7,869 with Pantry as the draft (sizes of 2026-12-12, test pass). With an answer
+of about 1,600 tokens (a whole template), at the Premium AI provider's list prices
+(`packages/account/src/server/providers`: $0.30 per million tokens in, $0.006 cached, $1.20 out) and a charge of twice
+that (*out of date: see the note at the top of D-98*):
 
 | Call | Tokens in | Tokens out | Charged at 2× |
 | --- | --- | --- | --- |
-| new (a sentence) | ~1,880 | ~1,600 | ~$0.005 |
-| change (the draft and the request; the system prompt cached) | ~1,840 cached + ~1,310 | ~1,600 | ~$0.005 |
-| from a bot (its template, summary and routines) | ~3,540 | ~1,600 | ~$0.006 |
-| from a bot, 20,000 characters of additions folded in | ~8,550 | ~1,800 | ~$0.009 |
+| new (a sentence) | ~2,690 | ~1,600 | ~$0.005 |
+| change (the draft and the request; the system prompt cached) | ~2,650 cached + ~1,970 | ~1,600 | ~$0.005 |
+| from a bot (its template, summary and routines) | ~5,010 | ~1,600 | ~$0.007 |
+| from a bot, 20,000 characters of additions folded in | ~10,020 | ~1,800 | ~$0.010 |
 
 So a draft costs about half a cent to a cent a call, before tax, and a retried answer the same again. These are
 list-price estimates from sizes: test hosts answer with the stand-in model, so a home's first real draft, in
@@ -3176,7 +3376,7 @@ bot answers when it makes sense, without being called, instead of after every me
   goodbye or when an answer would interrupt, and when unsure. The user message is "The conversation, oldest first;
   decide on the last message:" and the tab's last 12 text messages, oldest first, one line each, `[Speaker]: text`,
   each clipped to 400 characters (`packages/bots/src/server/joiningIn.js`).
-- **Cost.** Measured (`tests/server/joinInPrompt.test.js`): the instructions are 688 characters for a 61-character
+- **Cost.** Measured (`tests/server/joinInPrompt.test.js`, removed with the shared tabs, D-112): the instructions are 688 characters for a 61-character
   job, about 170 tokens and cached by the provider after the first call; 12 typical messages make 893 characters
   (about 400 tokens in all), and 12 at the clip 4,967 (about 1,400 tokens in all), with about 8 tokens out. At Premium
   AI's $0.30 per million tokens in and $1.20 out, that is about $0.0001–0.0004 a judged message at the provider. A
@@ -3451,6 +3651,8 @@ the Builder are chosen in Settings.
 
 ## D-109 — Add bots: describe what you need, or choose yourself (2026-11-21)
 
+*Amended by D-295 (2026-12-12): New home asks the home's address, which never changes, as well as its name.*
+
 *Amended by D-112 (2026-11-22): Add bots lives on the Team page too; the bots it adds appear there and don't each open
 a chat, and New home no longer gives the home a default mode.*
 
@@ -3617,10 +3819,12 @@ should be "close", then a little "Back to Mercbot"". The owner said yes to this 
   `tests/server/connections.integration.test.js` (signing in again as another address changes nothing, here and through the
   hub); `tests/server/signInReturn.test.js` (the account chooser and address for each provider; the end page's Close,
   "You can close this tab now", Try again and way back, only on this site); `tests/client/appsCatalogue.vitest.js`,
-  `connectFromCard.vitest.js`, `signInWatch.vitest.js`; `tests/e2e/accounts.spec.ts` on Chromium, Firefox and WebKit
-  (the count of controls that start a sign-in, 0 before the Add account step and 1 on it, the window closing by itself,
-  the bin, removing the app, the phone's same-tab return, and the end page's buttons), with
-  `sedna.spec.ts`, `connector.spec.ts`, `drive-storage.spec.ts` and `shell.spec.ts`.
+  `connectFromCard.vitest.js`, `signInWatch.vitest.js`; `tests/e2e/accounts.spec.ts` (the count of controls that start
+  a sign-in, 0 before the Add account step and 1 on it, the window closing by itself, the bin, removing the app, the
+  phone's same-tab return, and the end page's buttons), in the suite on Chromium, the browser runner's only project
+  (`playwright.config.mjs`), and on Firefox and WebKit only when run by hand with `--browser`, with `sedna.spec.ts`,
+  `connector.spec.ts`, `drive-storage.spec.ts` and `shell.spec.ts`. *Corrected 2026-12-12 (test pass): this said the
+  spec ran on Chromium, Firefox and WebKit, as if the suite ran all three.*
 
 ## D-111 — Every connected account is its home's (2026-11-21)
 
@@ -3908,6 +4112,56 @@ started the turn: any of the home's owners or admins who can open the chat may p
 *Amended 2026-12-08 by D-291: an asked bot works on the brief and its own earlier hand-offs from the same chat (done,
 at most 5, clipped), never another chat's.*
 
+*Amended 2026-12-11 (review): the code, its tests and the Program cite this rebuild's plan by the plan's own numbers,
+and the plan isn't in this repository: D3 to D16 (the owner's decisions), R1 to R12 (its rules) and O9 to O27 (its
+questions, as answered). They are not this file's numbers: D15 is not D-15, nor D3 and D4 the missing D-3 and D-4.
+(docs/agent-loop-dsh.md's L and R numbers are that document's own.) Read from where the code cites them, each is
+recorded here as: **D3** the home's people and bots listed alike, each with a card (Team; since D-117 People and Bots);
+**D4** the chat list starting empty, and where to start with no chat open; **D6** sign-in codes only from the asking
+person's own mailbox (D-111); **D8** the Vault is the home's (D-263); **D9** and **D10** D-113's memory and one-way
+glass; **D11** a bot archived, never deleted (D-108); **D12** the one reading rule (`readable_from`); **D13** the one
+making rule; **D14** a chat's computer belongs to its chat (rule 3); **D15** a new chat Public unless made Private, and
+the home's connections (Sedna as the asking person) used in any chat; **D16** anyone who can open a chat taking over
+its computer and handing it back; **R1** every read for a model through its chat's reader; **R2** a chat's members, the
+home's people changing, and a writer's name kept once they've left; **R3** who speaks; **R4** work running as its
+person, and a card answered only by the person it's for; **R5** a bot's instructions the same in every chat; **R6** one
+folder per chat; **R7** what a bot does belonging to the bot in a chat (`chat_bots`); **R8** who a turn is charged to;
+**R9** a chat's news and working line reaching its people; **R10** a chat of one person reading every chat that person
+is in; **R11** a person seeing only what's in chats they can open; **R12** every path that builds a model's input a row
+of `modelInputs.js`; **O9** the everyone chat; **O12** a sealed note (D-113); **O17** and **O27** bots joining in
+(D-115, D-129); **O18** Discuss (D-115); **O22** requests between bots (D-46, D-291); **O23** forgetting a deleted public
+chat (D-113); **O24** a person's own things opened by them alone; **O26** a new Builder joining every app's chat.*
+
+*Amended 2026-12-12 (the deep review, the owner's answer): the welcome chat asks "Will anyone else use this home?" only
+in a copy people can be invited into (`config.workspaceInvitations.enabled`, the setting the page already reads; a
+person's own copy has none, D-81). There nobody else can use a home, and Me and other people made an everyone chat of
+one, so the welcome goes on to how it works. Proof: `tests/server/welcomeChat.integration.test.js` ("a copy without
+invitations never asks its owner whether anyone else will use the home"), `tests/e2e/chats-first-run.spec.ts`.*
+*Superseded the same day by D-294: every home has its everyone chat from its first welcome, so the welcome asks no copy
+whether anyone else will use the home; the question's card and steps went, and the test named above with them
+(`tests/server/onboarding.test.js`, "the welcome asks nothing about the home's people: its question and its steps are
+gone", proves it now).*
+
+*Amended 2026-12-12 (the deep review, the owner's answer): work another bot asked for (D-46) only reads /files/chat and
+/files/shared, whatever writes there, as its commands already did (D-47's "turns another bot started see the person's
+and the home's folders read-only"). Its file tools could still write them: `move_file`, `save_page`, `make_picture` and
+the rest. Now such a turn's place is the file store's `asked` one (`botTools.js`, `fileStore.js`), so every writer
+through it (the file tools, a download, an export, the office apps' sandboxes) is refused in words, 403
+`files_asked_only_reads` ("This is work another bot asked for, so you only read /files/chat: nothing was changed there.
+Do the job without changing it, or say what's needed."); make_picture says so before anything is checked or drawn. The
+bot's own folder, /files/bot, is written as the chat allows. Proof: `tests/server/botsWorkFiles.test.js`,
+`tests/server/files.test.js` ("work another bot asked for only reads /files/chat and /files/shared, …").*
+
+*Amended 2026-12-12 (the deep review, the owner's answer), R4's cards: a person's message closes their own newest open
+choice card, marked inactive, wherever it is in the chat; before, only the chat's newest choice card, so another
+person's newer card, or one of their own answered since, kept theirs open. Open is neither answered (`chosen`) nor
+closed (`inactive`); theirs is `for` them, or in their one-to-one chat with a bot one naming no one. Another person's
+card, and the person's older open cards, stay as they are (`botChat.js` `sendMessage`, the `openCardFor` and
+`openOrUnaddressedCardFor` filters, read by the new partial index `ix_messages_open_choice`, so a chat's answered cards
+are never read on the way). Proof: `tests/server/typingClosesCard.integration.test.js` (each rule) and
+`tests/server/botsDataReads.integration.test.js` (as many rows read with 3 answered cards as with 600), seen failing
+first.*
+
 ## D-113 — Bots remember their public chats; private chats are one-way glass (2026-11-22)
 
 *Phase B2 of the rebuild, on D-112. It records the owner's D9 and D10 and the prompt's layout, and completes D-112's
@@ -4017,7 +4271,7 @@ for chats on Together and digests on DeepInfra Flex (D-59). Cache lifetime at To
 | State note's cost per turn | to be measured | — |
 | A digest's cost per refresh | to be measured | to be measured |
 
-The bench (`tests/bench/memory.bench.js`, `npm run bench`, the real chat AI) checks how a model uses what it's handed:
+The bench (`tests/bench/roomsMemory.bench.js`, named `memory.bench.js` until D-119, `npm run bench`, the real chat AI) checks how a model uses what it's handed:
 two public chats with conflicting dates kept apart and attributed, a question answerable only from another chat, one
 answerable only by recall, and a clever question that must not reveal a private chat. It has not been run.
 
@@ -4029,6 +4283,10 @@ newest lines and its counts (to 1,000+) go newest first through `ix_messages_wor
 (migrations/20261219120000, `wordsOnly`'s condition written as the index's), counting from the 1,001st newest line on
 rather than joining a capped subquery back to the messages, which PostgreSQL could plan to read every message (once 93
 s). 10,537 and 22,537 rows read before, 4,211 at both sizes after. Proved by `roomsMemoryReach.integration.test.js`.*
+
+*Amended 2026-12-11 (review): the bench is `tests/bench/roomsMemory.bench.js` (renamed with D-119). It, and the
+hand-over bench, could not have run: `jskit test` refuses every outside connection a test file makes unless its first
+line says `// jskit-test: network - <why>`, so each model call was refused. Both files now say so.*
 
 ## D-114 — People in chats: their files, mentions, reactions, and Continue with others (2026-11-22)
 
@@ -4383,6 +4641,10 @@ Decided:
   a workspace"): a home whose owners haven't chosen a Builder has its main bot, its first, as the Builder
   (`apps.builder`), so asking any bot for a database works in a new home; one chosen in Settings → Main bot and Builder
   wins. Proof: `tests/server/appChats.integration.test.js` ("a home's main bot is its Builder until another is chosen").
+
+*Amended 2026-12-12 (the deep review, the owner's answer): kept. A room New room makes is Public unless its maker
+chooses Private (D-112's D15); a room a bot proposes with start_room is Private unless it proposes Public, and its card
+says which ("Start the private room …"), so the person's yes is to that kind. The Blueprint says both.*
 
 ## D-123 — One close for the whole apps area (2026-11-23)
 
@@ -4863,7 +5125,7 @@ main bot makes one in a transaction of its own that locks the home), updating an
 script to an app's draft; saving or taking away a script in an app made from a template, whose first change makes it a
 fork (D-141), so the fork's own write comes after the hold too; and switching a script off or on. Choosing the home's time
 zone writes its audit row first, which names the home, before it locks the home's settings. Tests:
-`tests/server/appsHoldHome.integration.test.js`, `tests/server/appsHomeLockOrder.integration.test.js` and
+`tests/server/appsHomeLockOrder.integration.test.js` (which took in appsHoldHome.integration.test.js on 2026-12-12) and
 `tests/server/appsHoldHomeSettings.integration.test.js`, each stopping the operation part way and deleting the home then
 (`tests/support/homeDelete.mjs`).*
 
@@ -4874,6 +5136,16 @@ home gone, where it deadlocked; and changing a calculated field's formula, whose
 home first (`changeFormula`). `holdHomeOf` moved from `apps.js` to `registry.js`, which takes the homes repository.
 `addChoices` leaves a tags field with no list of its own as it is (a list would take the other tags away). Tests:
 `tests/server/appsRegistryHoldHome.integration.test.js`, each operation stopped part way and the home deleted then.*
+
+*Amended 2026-12-12 (the test pass): a record's file goes from Database files only once nothing holds it, whatever
+transaction the change runs in (`fileEndings.js`). The data gate's own transactions note, as they run, the files a
+change cleared or replaced and the files written for it (attachFile); once one commits the first go, and if it is undone
+the second. A change in a caller's transaction (a script run's, a button's grouped steps, a template update's) leaves
+them to that transaction, where before they were never removed; a file attached in one that is then undone no longer
+stays behind. A draft's practice copy (D-71) holds the live records' files, so its changes remove none, where before
+clearing one there deleted the live record's file. Before Database files is ready (a server starting) a change still goes
+in and its old file stays, the log saying so, where before the change was answered with a 503 after it was in. Tests:
+`tests/server/appsManyRecordsFiles.integration.test.js` and `tests/server/appsRuntimeRefusals.test.js`.*
 
 ## D-131 — A server starts in a role: web, or computers (2026-11-24)
 
@@ -5068,6 +5340,8 @@ another home's tasks queued once it has paused wait one runner turn at most. Als
 
 ## D-135 — Pinned chats are one line, and the everyone chat is Rooms' first row (2026-11-25)
 
+*Amended by D-294 (2026-12-12): the everyone chat is made with every home's first welcome, not by Me and other people.*
+
 *Amends D-112's pinned tiles and D-117's "under the pinned tiles"; O9's everyone chat stays pinned for everyone.*
 
 The owner, of the pinned tile at the top of the chat list (about 95 by 110 px with a 58 px group face):
@@ -5174,6 +5448,17 @@ the group's, and Sedna is the connector that limits who you send as; and apps th
 Proved by `tests/server/appConnected.test.js`, `appAiWork.test.js`, `appsConnected.integration.test.js`,
 `appsAi.integration.test.js` and `appsCanary.integration.test.js` (the Canary app end to end, with stand-ins for Gmail, the model
 and the picture service).
+
+*Amended 2026-12-12 (the deep review's question on Canary; the person chose the recommended answer): Canary's hourly
+`check_mail` reads each Gmail inbox's new mail since a position it keeps for it (`canary_mailboxes`, through
+`mail.arrived`, D-256), page after page, where Gmail's search (`is:unread newer_than:1d`) answered only the newest 10 a
+mailbox, so more unread mail than that was never kept or judged. Each unread message is kept once, matched by its id, and
+judged in one batch. A run reads at most 5 pages, the inbox checked longest ago first, takes no more pages once it has 50
+to judge, and leaves the rest for the next run, from where it stopped; an inbox seen for the first time starts now; a run
+that fails keeps nothing, its positions too, so the next reads the same mail again. An app made before takes it with its
+update (a new table; no record changed). Proved by `appsTemplateScriptCalls.test.js` (three pages past the newest 10, the
+position kept and moved, mail kept once, the same reads for 3 messages as for 60, stopping at 50) and
+`appsCanaryTemplate.integration.test.js` (the update), each seen to fail first.*
 
 ## D-137 — Jobs and public forms may send, switched on per app by an owner or admin (2026-11-27)
 
@@ -5295,7 +5580,17 @@ as-you-type warning, which only the person typing waits on; the server decides w
 
 *Amended by D-220 (2026-12-03): hourly jobs run at their minutes on the local clock, so a zone a half or three-quarter hour off UTC runs its :00 job at its own :00.*
 
+*Amended 2026-12-11 (deep review): a put-away record brought back is checked as one made now is: the table's rules
+on creating run on it whole, with nothing before it, and refuse it as they refuse a save (`apps_rule_refused`). Restoring
+had run no rule, so an expense item put away while its claim was a draft came back into the claim once approved, raising
+what was approved, and a booking came back over a room booked since. The rules on creating, not on changing: a changing
+rule compares with the record as it was, which for a restore is the same record (Room bookings' no-double-booking returns
+early on an unchanged time). `dataGate.js` `broughtBack`; proved by `tests/server/appsTemplateRules.integration.test.js`
+and `tests/server/appsExpensesTemplate.integration.test.js`.*
+
 ## D-141 — A big template catalogue, pictures that fit, and one shared list table (2026-11-28)
+
+*Amended by D-293 (2026-12-12): a template picked from Get BotApps is published at once, no longer a draft.*
 
 The owner: every app tile showed the same person or star, there were only eight templates, and they asked for a
 catalogue for four kinds of use (corporate, small business, family, personal) with a filter, pictures that fit each
@@ -5903,10 +6198,12 @@ computer's one-at-a-time queue held every later step behind it.
   before a site's scripts run is lost; waking a computer still has its own limit (`WAKE_MS`, 150 seconds), which a cold
   wake can still take past the step's two minutes.
 
-Proved by `tests/e2e/page-status.spec.ts` on a plain Chromium and a stand-in site: a page that never fires its load
+Proved by `tests/server/pageStatusChrome.test.js` on a plain Chromium and a stand-in site: a page that never fires its load
 event and one whose scripts never let it finish come back within 10 seconds with what they show (20 and over 30
 seconds before), a refused connection and a page that stops answering are errors that say so (the latter within 40
-seconds; before, a protocol error).
+seconds; before, a protocol error). A site that takes the connection and sends nothing is "Couldn't open that page: The
+site didn't answer within 20 seconds." once its 20 seconds pass on a clock the test moves
+(`tests/server/pageNoAnswerChrome.test.js`, added 2026-12-12, test pass).
 
 *Amended 2026-12-07 (the owner's chat 17 on Production: Chorus opened X's sign-in in a new tab and the picture under its
 reply was a plain white box captioned with X's title, while the live view showed the page drawn moments later).* A page
@@ -6102,12 +6399,17 @@ pictures.
   as formulas; `== true` is unchanged. It also corrects Meal planner's `done != true` and To-dos' `archived == false`
   for records whose field was never set.
 
-Proved by `appsStudy.integration.js` (the draft tried as the Builder tries it: the form alone without courses, the list
+Proved by `appsStudy.integration.test.js` (the draft tried as the Builder tries it: the form alone without courses, the list
 first with one, New course, Archive into Archived courses and Unarchive; live, from a card and from a course's page;
 a lesson's picture drawn through the app's job runner into the field, with its prompt, shown under the title only
 once it has one), `appsFieldTypes.test.js` (the yes/no filter's SQL) and the template tests. Walked in Preview on a
 fresh copy of the template at 390 and 1280: Learn empty, a course made, New course and Cancel, Archive, Archived
 courses and Unarchive; a lesson's picture uploaded, then one drawn by the picture model, shown under its title.
+
+*Amended 2026-12-12 (the deep review's answers): courses stay the whole home's, as their lessons and quizzes are;
+only progress is each person's. So Learn lists them under "Courses", not "Your courses", and `my_courses` says it
+lists the home's courses; Learn to program's Learn (D-146) says the same. Proved by `appsTemplatesStatusWords.test.js`,
+seen to fail first.*
 
 ## D-160 — The service worker keeps only the files the server marks immutable (2026-11-29)
 
@@ -6130,6 +6432,8 @@ in the console as the app failed to start.
   kept in the new one, the app starting.
 
 ## D-161 — Moving between an app's screens swaps once, whole (2026-11-29)
+
+*Amended by D-292 (2026-12-12): a screen returned to with Back, Forward or Up gets its values back, its data read again.*
 
 The owner, on Study's unit screen: "there is SUBSTANTIAL flashing when changing from one page to another in a mini
 app... a mixture of skeleton, and redirect it looks", on "Back to the course". Recorded frame by frame in Preview, the
@@ -6273,6 +6577,35 @@ most 100 ids; a value that isn't an id matches nothing; `params` may hold a list
 `records.list`, `records.get` and `records.query` gives each link's record's title (`titles`, or a group's `title`), one
 read per linked table, never one per record. Shopping needed both to name what's running low without keeping copies of
 the items' names.
+
+Amended (2026-12-12, the owner). Totals stopped at the 100 largest groups (by a period, the newest 100) with no word
+that more were left out; only how often said `capped`. Now a screen's totals query answers `{ totals, capped }` as how
+often does (the data gate's `totalsListed`, reading one group past the 100 to know), and its totals or chart part says
+"There are more. Only the 100 largest are shown." ("newest" by a period, `cappedText`). A script's `records.totals`
+keeps answering the list of those 100, as the templates' scripts read it; the script guide and the Builder's skill tell
+the Builder of the cap. Proved by `tests/server/appsTotalsCapped.integration.test.js` (100 groups say nothing, 150
+say `capped`; the same queries at 5 groups and 150), `tests/client/appTotalsCapped.vitest.js` and
+`tests/server/builderInstructions.test.js`.
+
+Amended again (2026-12-12, the person: fix it in the platform, not per app). Scripts still took the 100 largest for
+every group (Study's and Learn to program's `my_courses`), so each `records.totals` call now says how it reads its
+groups, `all: true` or `page`, and a script with a call saying neither isn't saved. `all: true` answers every group, as
+the same list as before: the largest first, ties by the group (as the aggregate breaks them). The gate reads them one
+grouped statement for each 100 groups (`totalsListed`'s `page` and `pages`; a calculated sum or average is worked out
+in memory), and each 100 after the first counts as one more of the run's record calls; groups past what the run's calls
+left allow are refused as any call past them is ("at most 50 record calls per run" for a button's run, 20 for a rule,
+200 for a job). `page: 1, 2, …` answers that page's 100 as `{ totals, capped, next }`, `next` the following page's
+number while more follow, else null; one call, and `all` with `page` is refused. Why an option, not a word on the list:
+only JSON crosses into a script (`sandbox.js`), so a property on the list would be lost, and a new shape would break the
+scripts that read the list. The scripts saved before that say neither keep running, answered the 100 largest as a list
+(`totalsCall` in `scripts.js`). The save check (`scriptChecks.js`, `TOTALS_UNSAID`) refuses a `records.totals` call
+whose own words say neither, in the words the script guide gives the Builder; the test stand-in answers `all` and
+`page` as the gate does, ties included. The 13 template calls (Study, Habits, Budget, Shopping list,
+Pocket money, Content calendar, Learn to program) say `all: true`: Habits (habits), Pocket money (kids) and Content
+calendar (channels) could pass 100 groups; the rest group at most 100 ids or three values, one call as before. Proved by
+`tests/server/appsScriptTotals.integration.test.js` (100 groups and 250: every group, pages, a calculated sum, the
+allowance, the save refused; 1 grouped statement at 100, 3 at 250), `tests/server/scriptTestTotals.test.js` and
+`tests/server/builderInstructions.test.js`.
 
 
 ## D-165 — Lists with headings, swipe and Undo, quick add, and an app's Settings, for every app (2026-11-29)
@@ -6425,7 +6758,33 @@ falls on in the home's time zone (a date as it is, "" for none, `homeDay()` = `t
 in UTC. The Publishing desk takes a post's day so. Proved by `tests/server/appsDates.integration.test.js` and
 `tests/server/appsPublishingDesk.test.js`.*
 
+*Amended 2026-12-11 (deep review): the Publishing desk's `channel_week` still read a week's times from Monday midnight
+UTC, as the store compares a time with a day, while it dated them by `homeDay`: in Sydney a Monday 9am post counted in
+the week before, Monday showed free and the next Monday's 9am post counted this week. Its week's times now run from the
+home's own Monday midnight, found with `homeDay`. Proved by `tests/server/appsContentCalendarData.integration.test.js`,
+seen to fail first.*
+
+*Amended 2026-12-12 (deep test pass, the recommended answer taken): beside `today()`, a script's clock is the server's.
+`Date.now()` and `new Date()` with no value answer the host's moment, given as the run starts and again with each host
+call's answer (scriptPool.js, sandbox.js `CLOCK`); a date made from a value is that date. What a script stamps (Study's
+`writing_started`) is the server's time, which a test holds still, rather than the sandbox's own clock, which no test
+reaches. Between two host calls the clock stands still, at most a run's CPU time (5 s for a job). Proved by
+`tests/server/scriptClock.test.js` and `tests/server/appsStudy.integration.test.js` (`writing_started` exact), seen to
+fail first.*
+
+*Amended 2026-12-11 (deep review): stopped things are the soonest due of all, so in a home with 100 or more of them
+how often's 100 groups held only those, Running low showed nothing for good and said "Buy some of these and the rest
+show". Each of `to_buy`'s, `shop_run`'s, `shop_route`'s and `add_running_low`'s reads of how often now leaves out the
+things the reads before found stopped (`!(item in params.skip0) && …`, a hundred to a list), at most 5 reads, so what
+runs out behind them shows; a home with nothing else running low says nothing more is. And the sample keeps only each
+thing's last purchase in the Kitchen (D-171), its earlier ones used up, as the upgrade leaves a home's. Proved by
+`tests/server/appsTemplateScriptCalls.test.js` (299 stopped things and Milk, in 3 reads), the integration test
+`tests/server/appsShopping.integration.test.js` (150 stopped things on the test database) and
+`tests/server/appsKitchen.test.js` (the sample), each red first.*
+
 ## D-167 — Screens that make sense: Material 3 lists, chips, a FAB, the shell's Up in apps, one purpose a screen (2026-11-29)
+
+*Amended by D-292 (2026-12-12): the shell's Up gives the screen returned to its values back, not only its scroll.*
 
 The owner, on the Shopping template's Settings > Items > an item: one long page with an edit form (Save and "← Items"
 inside it), a table of the item's shops with Edit and Remove on each row, an add form, and a Bought table. "we don't
@@ -6713,6 +7072,46 @@ admins can install it here: ask one of them to.") before any table, app or recor
 nobody's records is still any member's. Proved by `appsUpgrades.integration.test.js` (a member's template_install through
 the Builder, refused and nothing changed; a member's install of a new app, done), seen to fail first.*
 
+*Amended 2026-12-12 (the deep review's question on Contracts and renewals; the person chose the recommended answer): a
+fill may set a date to another date of the record so many whole days before it, by a number field of the record
+(`{ fill: { table, field, from, daysBefore } }`: an empty number is none, and at most 36,500 days either way), in the same
+one statement, so an update can fill in a date a rule now keeps on each save. Contracts and renewals keeps each
+contract's notice date (`notice_on`, its end less its notice, by the rule `notice_date`) where it was only worked out as
+shown (`notice_by`), and Ending soon lists by it: an active contract that ends in the next 120 days, or renews by itself
+and has its notice date in them, by its notice date, so one with long notice is there before notice is due. Its upgrade
+`notice-dates` fills it in on the contracts made before; the calculated field stays in their homes, unused. The Builder's
+app_data_upgrade takes `daysBefore` too. Proved by `appsUpgrades.test.js` (its checks), the template's own tests and
+`appsContractsTemplate.integration.test.js` (an app on the worked-out date takes the update, each contract's date filled,
+Ending soon by it; a contract saved since keeps its own), each seen to fail first.*
+
+*Amended again 2026-12-12 (the review): Ending soon sorts by the day to act by, the date its chip shows, not by the
+notice date. Sorted by notice date, a contract that ends (or rolls on) with long notice went ahead of a more urgent
+renewal while its chip said "Ends …". Each contract keeps `act_on` (Act by), the notice date for one that renews by
+itself and its end for the rest, set by the same rule `notice_date` on each save; which contracts Ending soon lists is
+unchanged. Its upgrade `act-dates` fills it in on the contracts made before (the notice date where it renews by itself,
+else the end). Proved by `appsContractsTemplate.integration.test.js` (each contract's Act by filled; one that ends listed
+by its end), seen to fail first.*
+
+*Amended a third time 2026-12-12 (the review; changes which contracts Ending soon lists): Ending soon lists only what's
+still to act on, an active contract not yet ended whose Act by is today or in the next 120 days. A contract that renews
+by itself and whose notice date has passed left it: it stayed there, first, with a "Notice by" chip a day gone. It waits
+under Renewing by itself instead, when it renews in the next 120 days, sorted by its end date, its chip the day it renews
+("Renews 31 Jul"); one that renews later is in neither. The list reads today's date, as no stored date could without a
+daily job to move it (`contracts.json`). Proved by `appsContractsTemplate.integration.test.js` (each contract in its
+list) and the template's own test (the chip), seen to fail first.*
+
+*Amended 2026-12-12 (the deep review's question on Customer orders; the person chose the recommended answer): an update
+may relax a field's check, never add one. A fourth kind of step, `{ optional: { table, field } }`, makes a field of the
+template's own that its new version no longer requires optional (`registry.makeOptional`, in the update's transaction,
+audited as a change of checks; the home's cached tables drop once it commits). It changes no record and keeps the field's
+other checks; one already optional stays so. The check refuses it on a field the template still requires, a worked-out
+field, a table the home's apps share (its checks are the home's) or one not the template's. Nothing makes a field
+required through an update. Customer orders' upgrade `unit-price-optional` makes a line's Unit price optional in apps
+installed before, so its rule fills an empty one from the product there too (D-234's amendment). The Builder's
+app_data_upgrade takes no such step (it changes a field's checks with field_checks). Proved by `appsUpgrades.test.js`
+(its checks) and `appsOrdersTemplate.integration.test.js` (an app on the old template, updated, then a line with no price
+takes the product's, its minimum kept), each seen to fail first.*
+
 ## D-170 — An app's screens in Material 3's canonical layouts, actions in the bar, and dialogs in Mercbot's frame (2026-11-30)
 
 The owner wants an app's screens to be a Material 3 masterclass, with Shopping the reference. An independent audit of
@@ -6949,6 +7348,11 @@ and a more row.*
 *Amended 2026-12-07 (D-279): a life list's second line is no longer kept to one line ending in an ellipsis; its life
 words still lead it, and the rest wraps with them, the row growing.*
 
+*Amended 2026-12-12 (the deep review's answers): the sample's items keep as they would in a kitchen, so the Kitchen
+shows its rings and Use first at install: Milk 5 days once open and 10 unopened, Yoghurt 3 and 14, Bananas 7 from the
+day they're bought, Bread 4 once open. A home's own items are left as they are. Proved by `appsKitchen.test.js` (the
+sample's lives, and the Kitchen its records show on the sample's day), seen to fail first.*
+
 ## D-172 — Stop on a bot's working line ends its work on the server (2026-11-30)
 
 A bot's reply could not be stopped: the help said "There's no stop button", and the only way to stop one was to write
@@ -7088,8 +7492,9 @@ test of the app itself, and replayed whenever the app changes.
   own copy, which a person may be looking at. Practice mode holds as ever: nothing is sent, no AI, nothing audited, no live record
   changed; a button that would ask a bot is only recorded as `wouldHave`. A test copy's id carries its start, so the sweep (which
   clears records under a copy with no row) leaves one alone for ten minutes, on every server, and clears what a crash left after.
-  Budget, counted on a `now` the runner takes: 2 seconds a test and 15 an app, checked before each step (a step begun is not
-  cut: a script holds its own limits). A test past its seconds fails naming the step, a run past its own stops and says so, and
+  Budget, counted on a `now` the runner takes: 2 seconds a test and 15 an app (5 and 60 since "D-175, amended: more
+  headroom for a saved test", 2026-11-30, under D-179), checked before each step (a step begun is not cut: a script holds
+  its own limits). A test past its seconds fails naming the step, a run past its own stops and says so, and
   the tests it didn't reach count as not passing. It answers `{ passed, total, ran, line, results: [{ name, ok, step?, why?,
   wouldHave? }], stopped? }`, with the first thing wrong in plain words: `Test "Ticking records a purchase", step 2: expected a
   create in purchases with item Milk; none was saved.` A screen with a failing query or formula fails the step.
@@ -7117,12 +7522,27 @@ test of the app itself, and replayed whenever the app changes.
 
 Proved by `tests/server/appsTests.test.js` (the shape, the limits and their words, names by ids and back, the app guide, the
 skill's example), `tests/server/appsTests.integration.test.js` (a test that passes; a failing expectation in words; two tests
-that don't see each other, nothing real changed, nothing left; practice mode sending nothing; the 2 and 15 seconds; Publish
-refused with `apps_tests_failing` then allowed; an update whose tests fail handed to the Builder with the app unchanged, and one
+that don't see each other, nothing real changed, nothing left; practice mode sending nothing; the 5 and 60 seconds, as
+amended; Publish refused with `apps_tests_failing` then allowed; an update whose tests fail handed to the Builder with the app unchanged, and one
 whose tests pass), `tests/server/appsTestTools.integration.test.js` (both tools, the failing tryout not kept, replacement,
 the save's answer, tests kept across a save, and no other bot with the tools), `tests/server/builderInstructions.test.js` (the
 rules, the skill, the tool descriptions) and `tests/server/appsTemplateTests.integration.test.js`, each seen to fail with its
 rule taken out.
+
+*Amended (2026-12-12, the test pass, the recommended answer taken): a step may name the list a row's press is on,
+`{ "press": "(open an item)", "list": "Got today" }`, by the heading a person reads just above it (a text part, a row
+starting with one, or else the title of the tab it sits in) or by the query its rows come from, as `app_try`'s answer
+shows the list; `app_try` takes `list` too. A screen with several lists gives each list's row the same press label, so
+such a press could only be named by its path, which a part added to the screen moved (Budget's saved test broke so).
+The save check (`shared/appTests.js`) refuses a list the screen hasn't, naming its lists, and a press that list hasn't,
+as a tryout does (`server/trial.js`; `shared/presses.js` listNames). A line items part (D-140) is pressed as it runs
+(lines.js), in tryouts, in the save check and in a step's form values alike, and its own buttons (Add line, its Add, an
+edited line's Save, each line's Edit and Remove) are on its list, named by its label; a tryout's answer shows the part
+with those presses. Content calendar's, Learn to program's and Shopping's tests press rows by label, Shopping's two
+ticks by their list ("wants", "Got today"), and Work orders' by its tab's and pane's lists ("Open", "Done, to invoice")
+and its Parts used. In these templates a press stays by its path only where neither names it: Content calendar's queue
+list, which has no heading and whose query is renamed in a fresh copy, and two buttons that share a label off any list.
+Proved by `tests/server/appsPressByList.test.js`.*
 
 ## D-176 — More rails for what a cheap model builds: an item's button that writes has its undo (2026-11-30)
 
@@ -7568,6 +7988,19 @@ actions on tables, and their commands must be able to as well ("one set of opera
   (D-46). One command sends at most 60 requests a minute and writes at most 20,000 rows, so a script in a loop can't
   flood a table.
 
+*Amended 2026-12-12 (review, the person's answer to its question 2): an import is no longer 500 rows a call. The Data
+tab (`sheets.js` `importRows`) and the bots (`bulkData.js` `importCsv`) sent a bigger file in 500-row pages, each
+written in its own request after every page was checked, so a row refused as a later page was written (a unique value
+someone just took) left the pages before it, and the dialog said how many were added. Now a file goes in whole: up to
+10,000 rows (`IMPORT_LIMITS` in `@local/apps/shared` `sheetColumns.js`; past it 400 `apps_import_too_many`, "An import
+takes at most 10,000 rows: split the file into smaller ones."), in one call of the gate's `importRecords` and one
+transaction, so a row refused anywhere leaves nothing of the file. The Data tab sends it in one request, whose route
+takes a body of up to 20 MB (`IMPORT_LIMITS.bytes`; the server's usual limit is 1 MB), and refuses a bigger file in
+words before sending it; its "some added" wording is gone. No staging table was needed: one request carries the whole
+file. A bulk change (`changeRecords`, the bots' `changeCsv`) goes the same way: the whole file in one call, up to
+10,000 rows ("A change of many records takes at most 10,000 rows: split the file into smaller ones."), so a row refused
+anywhere leaves every record as it was.*
+
 ## D-184 — Bots clean up after themselves: a working folder for each job, and replies that leave only results (2026-12-01)
 
 Amends D-47 (the command line) and D-48 (reply checks). A bot cleaning up five contact files left 13 working files in
@@ -7589,6 +8022,13 @@ themselves, structurally and systematically.
 - **Sent back once to tidy up:** a reply whose turn left more than 3 files in the person's folders goes back once
   (`replyChecks.js` `LEFTOVERS_MOST`), naming at most ten, to keep the results the person asked for (saying what each is)
   and move the in-between ones to /work or delete them.
+
+Proved by `tests/server/workJobEnded.test.js` (a reply empties the working folder; an active or paused goal keeps it;
+emptying that fails never fails the reply), `tests/server/workClear.test.js` (not emptied while one of the bot's commands
+runs on any server; the sweep empties only folders untouched for a week, asking once which have a command running),
+`tests/server/filesBucket.test.js` (the folder reaches every server, and emptying it keeps the folder) and
+`tests/server/leftoversCheck.test.js` (a few results aren't sent back, more are sent back once naming the files, and only
+the person's folders count). *Added 2026-12-12 (test pass).*
 
 
 ## D-185 — Apps kept open with the chats, and a bot's computer minimised (2026-12-01)
@@ -7845,6 +8285,9 @@ On a wide window the screen took all the width between its panes while its lists
 body column), so the supporting pane (D-170) sat at the window's far side across an empty band. With the pane beside
 it, the screen is now as wide as that column and its margins (`AppFrame.vue` `app-frame__main--beside`), so the pane
 sits by the content. Checked in Preview on a 2400px window: the Shopping list's list ends 40px before "Running low".
+Proved by `tests/client/appLayouts.vitest.js` ("narrows the screen to its column and margins while the pane is beside
+it", and "leaves the screen its whole width where the pane isn't beside it": below it on a phone, or a detail beside its
+list). *Added 2026-12-12 (test pass).*
 
 ## D-196 — A records piece filters by a field with chips of its own (2026-12-01)
 
@@ -7999,6 +8442,13 @@ CPUs for an idle browser is insanity.
   bare metal, but in a virtual machine it needs nested virtualization, which gVisor's guidance calls not recommended for
   production, and it opens the host's KVM to a sandbox that escapes gVisor's own kernel. It stays a per-server setting
   for a bare-metal machine.
+
+Proved by `tests/server/computerFreeze.test.js` (frozen after a minute nobody uses it, snapshotted just before and not
+again while frozen; thawed by a bot's call, the live screen or a hold, and not frozen while someone watches, a hold, a
+sign-in the person asked for or a coding run is on it; a call during the freeze keeps it awake; asleep after five idle
+minutes, thawed first; a sandbox that can't be frozen or thawed; a chat's computer by its chat's id) and
+`tests/server/toolbox/desktopFreeze.toolbox.js` (a real frozen desktop sandbox runs nothing until thawed, then its
+Chrome answers). *Added 2026-12-12 (test pass).*
 
 ## D-200 — The Publishing desk, a showcase (2026-12-02)
 
@@ -8320,8 +8770,9 @@ scrolls sideways (`scrollsSideways`); the computer's screen keeps its touches (`
 apps and Get apps.
 
 Proved by `tests/client/chatDirectory.vitest.js`, `tests/client/chatList.vitest.js`, `tests/client/chatDrag.vitest.js`,
-`tests/client/drawer.vitest.js` and `tests/client/sidebarPlaces.vitest.js`; `tests/e2e/pinned-chats.spec.ts` follows
-the new layout but wasn't run for this change.
+`tests/client/drawer.vitest.js` and `tests/client/sidebarPlaces.vitest.js`, and `tests/e2e/pinned-chats.spec.ts`, which
+follows the new layout. *Amended 2026-12-12 (test pass): the spec wasn't run for this change; run once through the
+browser runner on a test machine, all 11 of its tests passed (check b384b16f).*
 
 ## D-208 — A copy built on Mercbot can turn WebDAV storage off (2026-12-02)
 
@@ -8433,7 +8884,7 @@ same trap.
 Proved by `appNavigation.vitest.js` (the move back), `appsMaterialScreens.test.js` (the refusal),
 `appsTemplates.test.js` (every template passes, Study and Learn to program failing first),
 `views.integration.test.js` and `appsTestTools.integration.test.js` (an app saved before it takes its copy's update and
-keeps a test) and `tests/e2e/app-way-back.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).
+keeps a test) and `tests/e2e/study-quiz.spec.ts` (unit, lesson, quiz to the end, Finish, Up: the unit).
 
 ## D-212 — One Planner changes the calendar (2026-12-02)
 *The owner, 2 Dec 2026: "There is no bot who is just a planner … several different bots, especially in the family
@@ -8554,7 +9005,8 @@ redeployment … A separate repository, checked etc."*
   problem. Every web server refreshes, so two may make the same commit live at once: the second found the one-live
   index taken and failed; it now answers live too.
 
-Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a test) and the routes' guard by
+Proved by `appsCatalogue.integration.test.js` (a stand-in for GitHub, a rule a test; since D-221
+`tests/server/appsCatalogue.test.js`) and the routes' guard by
 `appsMemberRoutes.test.js`.
 
 *Amended by D-221 (2026-12-03): apps are read one at a time when opened, with no timer, claim or stored catalogue; Update all updates every app that isn't a fork.*
@@ -8581,7 +9033,8 @@ by the owner's standing rule).*
 
 Proved by the Calendar template's script tests (a big calendar's share, carrying on from a page, the same id in two
 calendars, an all-day event, a calendar since unlinked, a refused channel asked again, notices syncing once),
-`calendarInfo.test.js`, `googleApps.test.js` and `appsCatalogue.integration.test.js` (two servers, one read).
+`calendarInfo.test.js`, `googleApps.test.js` and `appsCatalogue.integration.test.js` (two servers, one read; the claim
+and that file went with D-221, whose `tests/server/appsCatalogue.test.js` replaced it).
 - **Amended (the security pass):** a channel's token is `await webhooks.token()`, 24 bytes from the server's random
   source (`appWebhooks.js`), never a script's `Math.random()`, which QuickJS seeds from the clock, so the token Google
   echoes on each notice can't be worked out. Proved by `appsWebhooks.integration.test.js` (two tokens in the same
@@ -8590,8 +9043,9 @@ calendars, an all-day event, a calendar since unlinked, a refused channel asked 
 - **Amended (the owner, 2 Dec 2026):** the BotApps repository exists, `mobily-enterprises/mercbot-botapps`, public,
   holding the 60 apps public ships (its first commit passed every check a refresh runs). A test copy (APP_ENV test)
   never reads a repository, even one its configuration names, so tests never reach GitHub
-  (`appsCatalogue.integration.test.js`). The apps in `packages/apps/templates/` stay the fallback; a change to an app
-  is made in the repository, and copied back here now and then.
+  (`tests/server/appsCatalogue.test.js`, "with no repository, or on a test copy, nothing is ever read"). The apps in
+  `packages/apps/templates/` stay the fallback; a change to an app is made in the repository, and copied back here now
+  and then.
 
 *Amended by D-220 (2026-12-03): a calendar keeps its sync's problem and its live-change channel's problem in separate fields, so one's success never clears the other, each shown on the Calendars list and the calendar's page with what to do.*
 
@@ -8626,6 +9080,16 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   unit changes two positions and no lesson.
 - **Unique added to an existing field reaches new installs.** A template update never adds a check to a field an app
   already has, so Learn to program's per-person uniques apply to apps installed from now on.
+- **Amended (the review, 2026-12-11):** Study keeps one progress in a lesson and one answer to a question per person
+  too (`study_progress.lesson`, `study_answers.question` unique), for apps installed from now on: its `answer` and
+  `finish` read before they write, so two taps at once had counted an answer twice. A unit added goes after the
+  course's last unit (`last_unit`): its place had been the count of units plus one, so with one put away it took the
+  last unit's place, and Move up or down between the two did nothing.
+- **Amended (the review, 2026-12-12):** Make your own LLM keeps one learner record a person and one piece of work in a
+  lesson for each language (a `slot` field, unique per person: `learner`, and the lesson and language), as `llm_start`
+  and `llm_open` read before they write. The key lets the first of two taps at once in; the second finds the record the
+  first made rather than showing the key's refusal as the script's failure (both templates' scripts that make a
+  person's record the first time).
 
 ## D-219 — The Calendar app's sync reads a page's links at once, and two syncs of one calendar never meet (2026-12-02)
 *Amends D-217, from the Data pass.*
@@ -8678,6 +9142,11 @@ The person chose the recommended answer for each (standing rule, 2026-12-02); ea
   `tests/client/shellStates.vitest.js`, `serverWords.vitest.js`, `failedLoads.vitest.js`, `appsErrorText.vitest.js`,
   `appEmptyFiltered.vitest.js`, `focusRing.vitest.js`, `dialogNames.vitest.js`, `tests/server/appsSampleDays.test.js`,
   `appsWatches.integration.test.js`, `appsSending.integration.test.js` and `mercbotCommand.test.js`.
+
+*Amended 2026-12-12 (the deep review's answers): as a sample's dates move to the day it's installed, its words name
+no date, month or holiday either: the Publishing desk's said "from 10 December" and gave Christmas hours, wrong on a
+desk installed in June. Its stories and posts now say "launch day", "open day" and "holiday hours" instead. Proved by
+`appsPublishingDesk.test.js`, seen to fail first.*
 
 ## D-221 — BotApps checked when they're opened, one at a time, and Update all (2026-12-03)
 *Amends D-216 and D-217. The owner, 3 Dec 2026: the timer, the one server claiming it and the stored catalogue were far
@@ -8768,6 +9237,11 @@ loops each claiming every 5 to 30 seconds; the person's standing rule took the r
   (`media-checks`), whose sweep looks again at once: 9 statements a minute idle become 1. An idle web server sends 68 statements a minute, not 83 (the heartbeat
   12, was 20; command runs 1, was 6; moves 1, was 2; replies 1, was 2). The notices connection's own check every 30
   seconds stays: it is how a server finds a listening connection that stopped hearing.
+- *Amended 2026-12-12: neither "JSKIT patch" above is a patch any more.* The goal rounds' and summaries' next times
+  (`nextDue`) and the stopped replies' (`agent_runs`, `runs.nextStale`) were in
+  `patches/@jskit-ai+agent-runtime+0.1.65.patch`, which went with JSKIT 0.2.155 on 2026-12-04 (D-261): agent-runtime
+  has them as its own (`goalsRepository.js`, `summariesRepository.js`, `runs.js` and its run resumer, in the 0.1.87
+  Mercbot pins now), and `patches/` holds no JSKIT patch (`patches/README.md`).
 
 Proved by `tests/server/idleServer.integration.test.js` (an idle server's statements over a minute, a task picked up
 at once by its notice, a lapsed lease taken over at the slow look), `computerQueryCounts.integration.test.js` (a
@@ -8792,6 +9266,14 @@ The person chose the recommended answer for each (standing rule, 2026-12-03); fo
   times an open, now once.
 - **Why:** a script looping over a list's records made one gate call each, every call its own read, rules, write, audit
   entry and notice; and a screen listing several parts of one script's answer ran the script once a list.
+
+Proved by `tests/server/appsManyRecords.integration.test.js` (made, changed and put away at once, each checked and
+audited, all or none, in the same statements for 3 records as for 40; a record twice, a change without values or 101
+refused), `appsManyRecordsRules.integration.test.js` (a visitor refused; a unique value; another person's record not
+there), `appsManyRecordsFiles.integration.test.js`, `appsPublishingFollowCost.integration.test.js` (a kind's 60 posts
+saved for only each post's rule reads more than 3 cost), `appsScriptPicks.test.js` (the save check of `of` and `pick`, and
+the list picked) and `tests/client/appScreenReads.vitest.js` (a screen's several lists of one script run it once).
+*Added 2026-12-12 (test pass).*
 
 ## D-224 — An app's frame starts at the press, and paints the app's shape (2026-12-03)
 
@@ -9027,6 +9509,26 @@ screens, words, defaults and order is built, and the rest is kept, with why.
 - Proved by `tests/server/appsTemplatesAnswers.test.js` (each answer, red before it) and the templates' own tests
   (Customer orders, Assets, Leave requests, New starter onboarding, Suppliers and orders), run on a fresh install.
 
+*Amended 2026-12-12 (the deep review's questions, the person's recommended answers):*
+- **Contact form** tells the home's owners and admins of each new enquiry, "New enquiry from Rosa", as Appointments'
+  booking page does (the form's `onSubmit`, D-137: only once an owner or admin switches notices on in the app's Logic
+  tab; the enquiry is kept whatever happens).
+- **Appointments' Booking page** lists only the bookable services to the home's members too, as its visitors see it
+  (`where: bookable == true`). Its visitors' read of services is widened by that one field (`bookable`), the least a
+  members' page shared with visitors needs (D-66); they still list only bookable ones and open, change or remove none.
+- **Records that left every screen wait in a closed list**, as Assets' Retired does: Policies and reviews' **Retired**
+  tab; Purchase requests' **Declined**, beside To approve (below the list on a phone), whatever the total (Over 1,000
+  lists only the big ones); Reading list's **Put down or read earlier**, under Finished lately: a book put down,
+  finished over a year ago, or finished with no day.
+- **Customer orders** fills a line's empty price from its product's (its rule `order_lines_amount`, which keeps the
+  amount too); a price typed in stays, 0 too, and a line with no price on it or its product is refused ("Sample has no
+  price: type this line's price, or give the product one."). Unit price is no longer required: an app installed before
+  takes that with its update's upgrade `unit-price-optional` (D-169's amendment of this day: an update may relax a
+  check, never add one).
+- No records move, so none of these brings a fill or a copy: each app takes them with Has updates. Proved by the
+  `apps<Template>Template.integration.test.js` files of the six templates and `appsPublicTemplatesFence` (each red
+  before it), and the templates' own tests.
+
 ## D-235 — BotApp Center always has a way to start an app, which opens the Builder's chat ready to finish (2026-12-03)
 
 Amends D-158. The User experience pass: once the "Create an app" tile's dialog was read on a device the tile went, and
@@ -9052,7 +9554,9 @@ back either. Settled by the person's standing rule's recommended answer: do it, 
 - **Reset acts at once**, then its button reads **Undo** for 8 seconds: pressing it ticks back exactly the items Reset
   unticked, and saves them as any tick is saved. Any other tick, or the time running out, puts **Reset** back.
 - No new permission or stored data: Undo is the same ticks a person could press one by one.
-- Proved by `tests/e2e/page-tabs.spec.ts` ("a checklist's Reset unticks everything at once and offers Undo…").
+- Proved by `tests/e2e/page-tabs.spec.ts` ("a checklist's Reset unticks everything at once and offers Undo…", whose
+  8 seconds pass on the page's moved clock, and, since 2026-12-12, test pass, "a checklist's tick while Undo is offered
+  puts Reset back, and nothing is ticked back").
 
 ## D-237 — The shell's places have addresses, what can be put back offers Undo, and things are found and said once (2026-12-03)
 
@@ -10058,7 +10562,9 @@ Proved by each fix's own test on 0.2.155 with no JSKIT patch: `databasePool`, `i
 `migrationHistoryPartitions`, `goalsResume`, `independentWaits`, `toolSchemasOnce`, `jskitAvatarAlts`, a mistyped
 test file refused, and `idleServer` (71 statements an idle minute with the default, as the patched version sent; 67
 with `server`, the horizon then a single read). Its count was 68 before today's layers' schedule (D-254), whose
-minute claim is a transaction of three statements: the expectation is 71 now.
+minute claim is a transaction of three statements: the expectation is 71 now. *Since 2026-12-12 (the test pass)
+`installedPackagesWalk` is no longer Mercbot's: the walk it proved is the kernel's own, which JSKIT's release tests
+itself (`@jskit-ai/kernel`'s `internal/node/installedPackages.test.js`), so the file was removed.*
 
 *Amended 2026-12-05 (the review): with the apps' event streams (D-265), whose sweep for a stream no server holds
 is a claim every 30 seconds, an idle web server sends 77 statements a minute, not 71: `idleServer.integration.test.js`
@@ -10222,6 +10728,8 @@ its keys apart. So:
   replies (`openSecrets`), and seals what the secure form saves.
 
 *Amended 2026-12-06 (data pass, from mercbot-online's findings): the upkeep is claimed once per hour across the web servers (`usage_jobs`, job `vault-keys`; claims are kept a day). A keeper may answer many keys in one call (`lockMany`, `unlockMany`, `relockMany`, each optional, answering in order with an Error in place of a key it couldn't do), and each batch of 100 keys is one write. A keeper marks its own failure `error.unreachable = true`, and a batch call that throws counts the same; either stops the upkeep at once with one log line, until the next hour. A key that won't open is still left as it is and logged.*
+
+*Amended 2026-12-11 (review, D-15): where each walk stopped at its 2,000 rows was kept in the memory of the server that ran it, so when the next hour's upkeep ran on another web server it started over, and more than 2,000 rows nothing can open would hide every row after them for good. It is now kept with the hour's claim (`usage_jobs.details.resumeAfter`), and each upkeep goes on from the last claim's, whichever server ran it.*
 
 ## D-265 — Vibe64 as a connected app: an address per account, held event streams, links for secrets (2026-12-05)
 *Builds on D-34, D-15, D-19 and D-111.*
@@ -10441,6 +10949,12 @@ socket. It amends D-65 and D-81, which say so.*
   test's temporary folders just before the swap reproduces it exactly on the VPS. A server's own temporary folder (its
   rclone sockets) emptied under it would stop its Drive and WebDAV mounts until it restarts; on Debian and Ubuntu `/tmp`
   is emptied only at boot, so it is left as is.
+- *Amended 2026-12-12 (test pass, looked into again):* it no longer happens on the test machines. Each check there now
+  runs with a temporary folder of its own, `/tmp/v64/<run>` (its `TMPDIR`), beside a `<run>.run` link to the run while it
+  lives (`/vibe64/runs/<run>`), and the test files' folders and JSKIT's `jskit-test-times-*` and
+  `jskit-test-databases-*` are inside it (seen on v64tests-1 on 12 Dec while a check ran). None of the test pass's
+  checks on 12 Dec (over 300 logs kept) lost a time file: no `jskit-test-times` error in any of them. The per-run folder
+  is the host's (Vibe64's), so nothing changes in Mercbot; a server's own temporary folder stays as above.
 - Without `APP_PUBLIC_URL`, links fall back to `http://localhost:<PORT>` (apps' webhooks, connected apps' origin, sign-in
   returns); such a server sets `APP_PUBLIC_URL`, as a staging or production one does.
 
@@ -10605,6 +11119,26 @@ figure worked out from them looked as certain as one a provider reported. Mercbo
 Proved by `cost.test.js` (no provider lists prices; a cost is the report or null; the picture limit), `meter.test.js`
 (the model; unknown costs counted apart), `usage.integration.test.js`, `replyUsage.integration.test.js`,
 `vault.integration.test.js` and `botKnowledge.integration.test.js`, each seen failing first.
+
+*Amended 2026-12-11 (review): a job's cost limit (D-48, `AGENT_JOB_COST_USD`) adds up only known costs too. A goal's
+spending is the person's use of the bot since it began (`usage.js` `spentSince`, the sum of `cost_nano`), so its rounds,
+which run on the slower AI whose provider reports each call's cost (D-59), count toward it, while the person's replies
+on the premium AI and pictures, whose costs are unknown, count nothing. A goal is still held by its rounds (24 at most),
+and a copy's recorder that knows its prices answers `spentSince` with them.*
+
+*Amended 2026-12-12 (the deep review, the owner's answer): a goal's spending is the person's use of its bot in the
+goal's own chat since it began, not their use of that bot in every chat (D-48). The goal's round finds its chat from its
+seat (`chat_bots.conversation_id`) and `spentSince` adds up the per-call rows with that `chat_id` (the `chatIs` filter),
+the only rows that keep the chat; a goal begun before the oldest kept (D-73, 14 days) counts what they still hold, never
+the daily totals of every chat. A copy's recorder that ignores `chatId` counts as before. The read is by
+`ix_usage_events_goal_chat` (workspace_id, bot_id, user_id, chat_id, created_at;
+`20270127120100_usage_events_goal_chat_index.cjs`), so it reads the chat's calls alone, not the person's calls with the
+bot in their other chats. Proof: `tests/server/usage.integration.test.js` ("a goal's spending in a chat adds up the
+person's calls with its bot in that chat alone", "a goal begun before the per-call rows kept counts its own chat's calls
+still kept, …"), `tests/server/botGoals.integration.test.js` ("a job's cost limit leaves out what the person spent with
+its bot in another chat") and `tests/server/accountQueryCounts.integration.test.js` ("a goal's spending in its chat reads
+that chat's calls alone, …": 10 rows read beside 10 or 3,010 calls in another chat, where without the index it read
+those too), each seen failing first.*
 
 ## D-273 — Pictures at the size and shape they are for: posters 4K and portrait 2:3 (2026-12-06)
 
@@ -10957,6 +11491,13 @@ and input the same in a person's turn and in work another bot asked for, with an
 first with the app) and `replyStartKeys.test.js` (a room leader's reply recorded as sending the start; one whose tool
 has the warm-up's name and other words routed with the shared start but not recorded so: seen failing first).
 
+*Amended 2026-12-12 (the deep review, the owner's answer): `save_skill` and `delete_skill` change the person's own skills,
+so they are among `PERSONS_OWN_TOOLS`, refused in work another bot asked for; and a routine's run and an app's task,
+which no person's message started, offer them word for word among every turn's shared tools (D-270) and refuse them
+in the same words ("save_skill isn't available in a routine's run: only the person's own turn can use it. Do the job
+without it, or say what's needed.", "in an app's task"), changing nothing (`botTools.js` `SKILL_CHANGES`). Proof:
+`tests/server/botsWorkRefusals.test.js`.*
+
 ## D-275 — A bot carries 80K of history before summarising, 40K word for word (the owner, 7 Dec 2026)
 
 *Supersedes D-48's sizes (summarise past 450,000 tokens, keep 125,000 word for word, cut at 600,000), which were
@@ -11016,6 +11557,9 @@ with the last turn's last request and that request's output, which the provider 
   them. JSKIT's `withoutClosingWords` kept a closing step that has a reasoning part (every step has one since 0.2.179
   keeps reasoning), so the second pass read its first answer again; patched in `patches/@jskit-ai+agent+0.1.10.patch`
   until JSKIT's release has the fix, which was reported to JSKIT.*
+  *Amended 2026-12-12: no patch holds it any more. JSKIT's release has the fix: `@jskit-ai/agent` 0.1.12, pinned since
+  2026-12-08 (bddadd20), drops a closing message of reasoning and words (`withoutClosingWords`), and `patches/` holds
+  no JSKIT patch (`patches/README.md`). The 0.1.10 patch named above was never kept in `patches/` in any commit.*
 
 Proved by `turnReplay.integration.test.js` (two turns through the routes on the stand-in model: the second's first
 request begins with the first turn's last request and its output, byte for byte as the body's messages and as
@@ -11266,7 +11810,7 @@ couldn't read what they were choosing. Fixed in the platform, so every app has i
 
 Proved by `tests/client/appChoicesWrap.vitest.js` (a 120-character title, supporting text and chip label shown whole;
 the list's, chips' and theme's rules wrap with no ellipsis or clamp; the badge's box; the Builder's words), red before
-the change (`.git/genesis/passes/apps-tour/logs/wrap-client-red.log`), and `tests/e2e/app-choices-wrap.spec.ts` (Study's
+the change (`.git/genesis/passes/apps-tour/logs/wrap-client-red.log`), and `tests/e2e/study-quiz.spec.ts` (Study's
 quiz with a 120-character answer at 390 and 1280px: each choice's words whole in its box, not nowrap or ellipsis, four
 lines on the phone and two on the computer, its letter's middle on the first line's, nothing sideways), red on the old
 code (`wrap-e2e-red.log`: one line, cut) and green after (`wrap-e2e-green.log`). `appParts.vitest.js` and
@@ -11326,6 +11870,13 @@ computer's state at all.
   `tests/server/computerStartPhasesChrome.test.js` (the phases in order from a real start, cold then warm),
   `tests/client/computerStart.vitest.js` (each phase's words, the time on a moved clock, cold, late, failed, the stream
   refused, the wake's answer), and `tests/e2e/computer-start.spec.ts` at 1280 and 390 px.
+- **Amended 2026-12-11 (deep review): a start is put away only by stopping it.** A server stopping (D-19) put its
+  computers away beside a start still under way, which went on opening its desktop and Chrome after the server was
+  done, and another computer's wake could put one still starting to sleep to make room (D-88), its start going on
+  under a computer recorded asleep. Now a stopping server stops each start under way (ended `abandoned`, asleep with no
+  error, so it starts on the next server, the wake that asked refused 503 `computer_server_stopping`) and puts the
+  computer away once its step under way has ended, as a Retry's stopped start is; and a computer still starting is
+  busy, never made room from. Tests: `tests/server/computerStartPutAway.test.js`.
 
 ## D-281 — Refused work may ask one person to do something: a card for them in the chat (the owner, 2026-12-07)
 
@@ -11624,6 +12175,10 @@ Proved by `tests/server/connectorKeys.integration.test.js` (against `tests/suppo
 JSKIT's endpoint), `tests/server/connectorTools.test.js` (a person's own app used only as the person whose turn it is)
 and `tests/client/appsCatalogue.vitest.js` (a person's own account's line).
 
+*Amended 2026-12-11 (review): CompAS's plugin names no path (`plugins/compas/plugin.json`; not `/api/mcp` as above),
+so nothing is added to its address: each account gives its workspace's MCP address in full (`https://<host>/api/w/<workspace>/mcp`), and a bare
+host is explained instead of guessed at (`connector.js` `connectionPoint`; docs/mcp-keys.md).*
+
 ## D-289 — Numbered releases, and one installer for a person's own copy (2026-12-07)
 *Builds on D-81 and docs/standalone-plan.md (phase 2, change 1 and the installer).*
 
@@ -11778,6 +12333,15 @@ seats the bot as the person, reading from its first hand-off's card; the card fo
 the last 30 messages; a person who may not add bots gets the card's refusal and nothing is seated; each refusal, with no
 card) and `tests/server/botRequestsBrief.integration.test.js` (still no chat history, summary or direct chat in a
 hand-off; no app's-bot note for a hand-off from an app's chat; a hand-off's second turn carries on in Mercbot's words).
+
+*Amended 2026-12-12 (the deep review, the owner's answer): only a turn that works on the chat's history carries the
+thread while seated: a person's reply, a goal's round, a follow-up (R3's, or a connect card's), a held computer's
+warning, a button's hand-off and a finished command's report.
+A routine's run (its instructions and its own last 3 runs, D-57), a watch's run (its own last runs, D-60) and a
+discussion's turn (it only talks, D-115) don't (`botReplies.js` `stateNote`). Proof:
+`tests/server/botRequestThread.integration.test.js` ("a seated bot's routine run carries no hand-off thread: …", "a
+seated bot's watch run carries no hand-off thread: …") and `tests/server/discuss.integration.test.js` ("a discussion's
+turn carries no hand-off thread, …"), each seen failing first.*
 
 ## D-292 — A screen returned to comes back as it was left, its data read again (the owner, 2026-12-12)
 
@@ -11999,3 +12563,33 @@ own GitHub key (a copy never holds one) and that only the app's design goes, nev
 Proved by `tests/server/appAsTemplate.integration.test.js`, `tests/server/appProposalChecks.test.js`,
 `tests/server/appProposeRoute.test.js`, `tests/server/appProposalSender.test.js` and `tests/client/appPropose.vitest.js`. Mercbot Online's provider is built in its
 own repository from this contract.
+
+## D-301 — A rule can hold putting a record away; Expense claims' items of a decided claim are put away only by an approver (2026-12-12)
+
+*Amends D-66 (its amendment of 2026-12-02: "Taking an item away isn't held").*
+
+*Written as D-292, then D-300, in the deep test pass's session; given the next free number before it was saved, as main's D-292 and D-300 came first.*
+
+The deep test pass found that a claimant who put away an item of an Approved or Paid expense claim lowered what was
+approved, and nothing refused it: rules ran only on creates and updates (and a record brought back, as a create), never
+as a record was put away. The person's answer (the recommended one, 2026-12-12): build it.
+
+- **A rule may run as a record is put away.** A rule's `settings.on` lists `create`, `update` and now `markObsolete`
+  (scriptChecks.js); none listed is still create and update, so no rule made before runs on a put-away. Every way a
+  record is put away runs the table's rules on `markObsolete` before it's written: one (`gate.markObsolete`, dataGate.js
+  `change`), several at once (`markObsoleteMany`, manyRecords.js, the rules read once for them all) and a bots' change of
+  many records (changeRecords.js, a row marked obsolete). The rule gets `{ action: "markObsolete", record, previous,
+  actor }`, `record` and `previous` both the record as it is; a refusal stops the put-away in the rule's words (400
+  `apps_rule_refused`, a change of many records names the sheet row), and what it sets is ignored, since nothing is
+  written but the put-away. A record already put away runs none.
+- **Expense claims' `claim_items_settled`** runs on `["create", "update", "markObsolete"]`: once a claim is Approved or
+  Paid, only the home's owners and admins put one of its items away, as they alone add, change or move one ("Lyon is
+  approved: only an owner or admin of this home adds to it or changes what it claims."). A claimant still puts away the
+  items of a claim being drafted, submitted or rejected. Apps made before take it with their update.
+
+Proof: `tests/server/appsExpensesPutAway.integration.test.js` (one, several at once and a change of many records
+refused for a claimant; an owner's put-away and a draft's go through), the rule's own tests in `expenses.json`, and
+`tests/server/scriptChecksRules.test.js` (a rule may name `markObsolete`), each seen failing first. What the Builder
+reads says so: its skill's rule line (building-apps.md), the script writer's guide (a rule's `action` may be
+`markObsolete`, with `record` and `previous` the record as it is) and the app guide, which says such a rule runs
+"before a <table> record is put away" (appGuide.js); `tests/server/rulePutAwayGuidance.test.js`.

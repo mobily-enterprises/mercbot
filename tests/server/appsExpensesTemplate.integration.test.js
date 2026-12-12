@@ -7,8 +7,6 @@ import { asMember, day, oldTemplateApp, templateBefore } from "../support/templa
 const BEFORE = await templateBefore("expensesTemplateBefore.json");
 
 const refused = (message) => ({ statusCode: 400, code: "apps_rule_refused", message });
-/** A bot's work for the home, as `ctx`'s. */
-const botOf = (ctx) => ({ ...ctx, actor: { type: "bot", id: "7", name: "Tally" } });
 
 test("an app on the old Expense claims takes the new template and keeps every record where it belongs", async (context) => {
   const { home, ctx, takeUpdate, records, shown } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-update", before: BEFORE });
@@ -26,23 +24,17 @@ test("an app on the old Expense claims takes the new template and keeps every re
 });
 
 // A claimant could approve or mark paid their own claim, though an approver decides it: a rule on saving now keeps
-// approving, rejecting and paying (and taking one back) to the home's owners and admins (D-66, amended 2026-12-02).
+// approving, rejecting and paying (and taking one back) to the home's owners and admins (D-66, amended 2026-12-02). The
+// rule's own tests prove each way of deciding, by whom; here, that the gate runs it on a person's save, with their role,
+// and leaves a decided claim's other fields to its claimant.
 test("on Expense claims only an owner or admin decides a claim", async (context) => {
   const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-deciding", before: BEFORE });
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const { gate } = home.apps;
   const sam = await asMember(home, cleanup, "Sam");
-  const bot = botOf(ctx);
-  const deciding = refused("Only an owner or admin of this home approves, rejects or pays a claim.");
   const sams = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Submitted" });
-  for (const status of ["Approved", "Rejected", "Paid"]) {
-    await assert.rejects(gate.update(sam, "expense_claims", sams.id, { status }), deciding, `Sam, ${status}`);
-    await assert.rejects(gate.update(bot, "expense_claims", sams.id, { status }), deciding, `a bot, ${status}`);
-  }
-  await assert.rejects(gate.create(sam, "expense_claims", { title: "Sneaky", claimant: sam.actor.id, status: "Approved" }), deciding);
+  await assert.rejects(gate.update(sam, "expense_claims", sams.id, { status: "Approved" }), refused("Only an owner or admin of this home approves, rejects or pays a claim."));
   await gate.update(ctx, "expense_claims", sams.id, { status: "Approved", approver: ctx.actor.id });
-  await assert.rejects(gate.update(sam, "expense_claims", sams.id, { status: "Submitted" }), deciding, "Sam taking it back");
-  await gate.update(ctx, "expense_claims", sams.id, { status: "Paid" });
   await gate.update(sam, "expense_claims", sams.id, { notes: "Receipts attached" });
 });
 
@@ -63,33 +55,38 @@ test("the home's only owner approves their own claim and marks it paid", async (
 
 // A claim's total adds up its items, so a claimant who could still add or change items of an approved or paid claim
 // raised what was approved: once it's Approved or Paid, only the home's owners and admins add, change or move its items,
-// never a bot or a job (D-66, amended 2026-12-02).
-test("on Expense claims an approved or paid claim's items change only by an owner or admin", async (context) => {
+// never a bot or a job (D-66, amended 2026-12-02). The rule's own tests prove each change, by whom; here, that the gate
+// runs it on a person's save, and on a move out of an approved claim, which only the record as it was names.
+test("on Expense claims an approved claim's items change only by an owner or admin", async (context) => {
   const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-settled-items", before: BEFORE });
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const { gate } = home.apps;
   const sam = await asMember(home, cleanup, "Sam");
-  const bot = botOf(ctx);
   const item = (claim, amount) => ({ claim: claim.id, spent_on: "2026-11-17", category: "Travel", description: "Train", amount });
   const lyon = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Submitted" });
   const train = await gate.create(sam, "expense_items", item(lyon, 12800));
   const offsite = await gate.create(sam, "expense_claims", { title: "Offsite", claimant: sam.actor.id, status: "Draft" });
-  const markers = await gate.create(sam, "expense_items", item(offsite, 2399));
   await gate.update(ctx, "expense_claims", lyon.id, { status: "Approved", approver: ctx.actor.id });
   const approved = refused("Lyon is approved: only an owner or admin of this home adds to it or changes what it claims.");
   await assert.rejects(gate.create(sam, "expense_items", item(lyon, 50000)), approved, "Sam adding an item");
-  await assert.rejects(gate.update(sam, "expense_items", train.id, { amount: 99999 }), approved, "Sam raising an item");
-  await assert.rejects(gate.update(sam, "expense_items", markers.id, { claim: lyon.id }), approved, "Sam moving an item in");
   await assert.rejects(gate.update(sam, "expense_items", train.id, { claim: offsite.id }), approved, "Sam moving an item out");
-  await assert.rejects(gate.create(bot, "expense_items", item(lyon, 50000)), approved, "a bot adding an item");
   await gate.update(ctx, "expense_items", train.id, { amount: 12000 });
-  await gate.update(ctx, "expense_claims", lyon.id, { status: "Paid" });
-  const paid = refused("Lyon is paid: only an owner or admin of this home adds to it or changes what it claims.");
-  await assert.rejects(gate.update(sam, "expense_items", train.id, { amount: 99999 }), paid, "Sam, once paid");
-  await assert.rejects(gate.update(bot, "expense_items", train.id, { amount: 99999 }), paid, "a bot, once paid");
-  await gate.create(ctx, "expense_items", item(lyon, 800));
-  // A claim still being drafted takes the claimant's changes.
-  await gate.update(sam, "expense_items", markers.id, { amount: 2500 });
-  await gate.create(sam, "expense_items", item(offsite, 1200));
-  assert.equal((await gate.read(ctx, "expense_items")).records.length, 4);
+  const amount = (await home.apps.registry.loadTables(home.options)).find((table) => !table.obsolete && table.key === "expense_items").fields.find((field) => !field.obsolete && field.key === "amount");
+  assert.deepEqual((await gate.read(ctx, "expense_items")).records.map((record) => record[amount.id]), [12000], "the owner's change, and none of Sam's");
+});
+
+test("on Expense claims an item put away while its claim was a draft comes back to it, once approved, only by an owner or admin", async (context) => {
+  const { cleanup, home, ctx, takeUpdate } = await oldTemplateApp(context, { key: "expenses", slug: "expenses-restored-item", before: BEFORE });
+  assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
+  const { gate } = home.apps;
+  const sam = await asMember(home, cleanup, "Sam");
+  const lyon = await gate.create(sam, "expense_claims", { title: "Lyon", claimant: sam.actor.id, status: "Draft" });
+  const hotel = await gate.create(sam, "expense_items", { claim: lyon.id, spent_on: "2026-11-17", category: "Travel", description: "Hotel", amount: 50000 });
+  await gate.markObsolete(sam, "expense_items", hotel.id);
+  await gate.update(sam, "expense_claims", lyon.id, { status: "Submitted" });
+  await gate.update(ctx, "expense_claims", lyon.id, { status: "Approved", approver: ctx.actor.id });
+  const approved = refused("Lyon is approved: only an owner or admin of this home adds to it or changes what it claims.");
+  await assert.rejects(gate.restore(sam, "expense_items", hotel.id), approved, "Sam bringing the hotel back into the approved claim");
+  assert.equal((await gate.get(ctx, "expense_items", hotel.id)).obsolete, true, "it stays put away");
+  assert.equal((await gate.restore(ctx, "expense_items", hotel.id)).obsolete, false, "an owner brings it back");
 });

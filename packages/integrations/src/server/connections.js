@@ -12,7 +12,7 @@ import { createAppRequests } from "./appRequests.js";
 import { createGithubAccess } from "./githubAccess.js";
 import { createGithubApp, githubAppSettings, signedInThroughApp } from "./githubApp.js";
 import { credentialKind, credentialValues, credentialsMissing, credentialsOnly, mustEnterHomeCredentials, takeTry } from "./credentials.js";
-import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, publicUrl } from "./oauth.js";
+import { ConnectionError, PROVIDERS, callbackUrl, createOAuth, credentials, fresh, isLocal, publicUrl } from "./oauth.js";
 import { SIGN_IN_MINUTES, newBinding, sameBrowser } from "./signInBinding.js";
 import { createMcpKeyCredentials, keyKindIn } from "./mcpKeyCredentials.js";
 import { createTokenRenewal, ranOut } from "./tokenRenewal.js";
@@ -99,6 +99,15 @@ const keyless = () => {
 const linkExpired = () =>
   new ConnectionError(400, "This sign-in link has expired. Start again from Connect apps.", { code: "integrations_sign_in_link_expired" });
 
+/**
+ * A pasted address on a copy the provider sends browsers back to (not isLocal): refused, since it would finish, from
+ * anyone's browser, a sign-in whose consent link was sent to someone else (D-97, amended 2026-12-11).
+ */
+const pasteUnavailable = () =>
+  new ConnectionError(409, "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect apps, in this browser.", {
+    code: "integrations_sign_in_paste_unavailable"
+  });
+
 /** The search entries the owns entry of oauth_states adds. */
 export const SIGN_IN_STATE_FILTERS = Object.freeze({
   createdBefore: { type: "dateTime", actualField: "created_at", filterOperator: "<" }
@@ -137,6 +146,15 @@ function mustAddHomeKey(plugin, values, options) {
     params: { app: plugin.name }
   });
 }
+
+/**
+ * What a key made from an account's API credentials reaches: `api`, the address it is for, which the kind builds from
+ * the credentials alone, and the kind's own way to its servers, which its check took (Email's `connecting`,
+ * emailCredentials.js), so the bots' tools reach them as the check did (imapApps.js).
+ * @param {{ api: (values: object) => string, connecting?: object }} kind
+ * @param {object} values the account's credentials
+ */
+const reachOf = (kind, values) => ({ api: kind.api(values), ...(kind.connecting ? { connecting: kind.connecting } : {}) });
 
 /**
  * The app a connector sign-in is for, at its account's own address (D-265); null once the account is gone.
@@ -182,8 +200,11 @@ async function connectingApp({ accounts, pluginOf }, row, options) {
  *   registered apps' sign-ins to (`mercbot.integrations.bridged-sign-ins`), or null when none does
  * @param {Record<string, object>} dependencies.credentialKinds the apps connected with API credentials, by the kind
  *   plugin.json names (credentials.js, D-93)
- * @param {(options: object) => Promise<Array<{ id: string, name: string, email: string }>>} dependencies.homePeople the
- *   call's home's people, matched to the app's users when credentials are entered
+ * @param {(limit: number, options: object) => Promise<{ people: Array<{ id: string, name: string, email: string }>,
+ *   total: number }>} dependencies.firstPeople the call's home's first people by id and how many it has: those a kind of
+ *   the home's credentials matches to the app's users (its `peopleChecked`) when they're entered
+ * @param {(userIds: string[], options: object) => Promise<Array<{ id: string, name: string, email: string }>>}
+ *   dependencies.peopleAmong those of `userIds` in the call's home
  * @param {(userId: string, options: object) => Promise<string>} dependencies.emailOf a person's sign-in address
  * @param {(email: string, options: object) => Promise<string | null>} dependencies.memberWithEmail the id of the call's
  *   home's person who signs in with an address, or null
@@ -203,7 +224,8 @@ export function createConnections({
   fetch: fetchImpl = publicFetch(),
   bridgedSignIns,
   credentialKinds: givenKinds = {},
-  homePeople,
+  firstPeople,
+  peopleAmong,
   emailOf,
   memberWithEmail,
   systemContext,
@@ -405,26 +427,25 @@ export function createConnections({
 
   /**
    * An hourly key for an account connected with API credentials, made from them when the last one runs out or the app
-   * refused it, under the account's row lock (tokenRenewal.js), and `api`: the address the key is for, which the app's
-   * kind builds from the credentials alone.
+   * refused it, under the account's row lock (tokenRenewal.js), with what it reaches (reachOf).
    */
   async function credentialToken(account, options, refused) {
     const kind = credentialKind(pluginOf(account.pluginId), credentialKinds);
     if (!account.tokens || account.status !== "connected") throw credentialsMissing(kind);
     const stored = opened(account.tokens);
-    const api = kind.api(stored.values);
-    if (fresh(stored) && stored.access !== refused) return { accessToken: stored.access, expiresAt: stored.expiresAt, renewed: false, api };
+    const answer = (accessToken, expiresAt, renewed) => ({ accessToken, expiresAt, renewed, ...reachOf(kind, stored.values) });
+    if (fresh(stored) && stored.access !== refused) return answer(stored.access, stored.expiresAt, false);
     const { tokens, renewed } = await mintedTokens(account, kind, refused || stored.access, options);
-    return { accessToken: tokens.access, expiresAt: tokens.expiresAt, renewed, api };
+    return answer(tokens.access, tokens.expiresAt, renewed);
   }
 
   /**
-   * Saves an account's API credentials, entered in Connect apps by someone who may change it; credentials that are the
-   * whole home's (D-93), only by its owners and admins. Nothing is saved until the app has taken them: a key is made,
-   * and the kind's check reads who they belong to (the account's label) and matches the home's people to the app's
-   * users by address. Answers the label and who was matched; the others pick themselves (appPeople.js). A kind that signs
-   * in with a typed password (`signsIn`: Email, CalDAV, CardDAV) takes a try first, as the Test does (credentials.js
-   * takeTry), so saving is never a way round its limit.
+   * Saves an account's API credentials, entered in Connect apps by someone who may change it; credentials that are the whole home's
+   * (D-93), only by its owners and admins. Nothing is saved until the app has taken them: a key is made, and the kind's check reads
+   * who they belong to (the account's label) and matches the home's people to the app's users by address (the first it checks,
+   * `peopleChecked`, read with how many there are). Answers the label and who was matched; the others pick themselves (appPeople.js).
+   * A kind that signs in with a typed password (`signsIn`: Email, CalDAV, CardDAV) takes a try first, as the Test does
+   * (credentials.js takeTry), so saving is never a way round its limit.
    * @param {string} accountId
    * @param {Record<string, unknown>} body the form's values, by field id
    * @param {object} options
@@ -444,7 +465,8 @@ export function createConnections({
     const connectorPart = plugin.mcp
       ? { plugin: atAddress(plugin, account.address), email: plugin.mcp.actAs === "email" ? await emailOf(account.userId, options) : "", options }
       : {};
-    const checked = await kind.check({ values, access, people: await homePeople(options), ...connectorPart });
+    const home = kind.peopleChecked ? await firstPeople(kind.peopleChecked, options) : { people: [], total: 0 };
+    const checked = await kind.check({ values, access, people: home.people, total: home.total, ...connectorPart });
     await accounts.connectedHere(account, {
       tokens: sealed({ values: checked.values || values, access: minted.access, expiresAt: minted.expiresAt }),
       label: labelOf(checked),
@@ -463,7 +485,8 @@ export function createConnections({
       access: { token: (await credentialToken(account, options, "")).accessToken, fetch: accountFetch(account, pluginOf(account.pluginId)) },
       values: opened(account.tokens).values
     }),
-    homePeople,
+    firstPeople,
+    peopleAmong,
     emailOf,
     memberWithEmail
   });
@@ -654,7 +677,8 @@ export function createConnections({
   /**
    * The address a provider sent the person back to, pasted when their browser couldn't reach this
    * copy. It must be this copy's own return address, for a sign-in to an account they may change: the person pasting it,
-   * signed in, is what ties it to them, in place of the callback's cookie (D-97).
+   * signed in, is what ties it to them, in place of the callback's cookie (D-97). Only a copy reached on its own machine
+   * takes one (pasteUnavailable).
    */
   async function finishPasted(address, options) {
     let url;
@@ -670,6 +694,7 @@ export function createConnections({
         params: { address: expected }
       });
     }
+    if (!isLocal(env)) throw pasteUnavailable();
     const query = Object.fromEntries(url.searchParams);
     const signIn = await signInRow(String(query.state || ""), options);
     // A sign-in of an account of this home the person may change (accounts.mayChange).

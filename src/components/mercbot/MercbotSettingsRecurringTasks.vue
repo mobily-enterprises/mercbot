@@ -9,6 +9,7 @@ import { homeChanges } from "./homesApi.js";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotConfirmDialog from "./MercbotConfirmDialog.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotSwitch from "./MercbotSwitch.vue";
 import { FILTERS, KIND_LABELS, costWords, groupsOf, kept, summaryParts, whenWords } from "./recurringTasksView.js";
@@ -165,22 +166,25 @@ function menuOf(task) {
       </p>
 
       <div v-if="list.tasks.length" class="mb-tasks__tools">
-        <v-chip-group v-model="filter" mandatory selected-class="mb-tasks__chip--on" aria-label="Show">
-          <v-chip v-for="entry in filters" :key="entry.value" :value="entry.value" size="small" variant="outlined" class="mb-tasks__chip">
+        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed. -->
+        <v-chip-group v-model="filter" mandatory selected-class="mb-tasks__chip--on" role="group" aria-label="Show">
+          <v-chip v-for="entry in filters" :key="entry.value" :value="entry.value" size="small" variant="outlined" class="mb-tasks__chip" role="button" :aria-pressed="filter === entry.value">
             {{ entry.label }}
           </v-chip>
         </v-chip-group>
-        <v-menu location="bottom end" :offset="4" content-class="mb-popover">
+        <MercbotMenu location="bottom end" :offset="4">
           <template #activator="{ props: sortProps }">
             <MercbotPill v-bind="sortProps" :aria-label="`Sort: ${sort === 'cost' ? 'by cost' : 'by bot'}`">
               {{ sort === "cost" ? "By cost" : "By bot" }} <v-icon icon="$expand" size="14" />
             </MercbotPill>
           </template>
-          <v-list density="compact" class="py-1" width="180">
-            <v-list-item min-height="32" class="px-3" @click="sort = 'bot'"><span class="mb-tasks__menu">By bot</span></v-list-item>
-            <v-list-item min-height="32" class="px-3" @click="sort = 'cost'"><span class="mb-tasks__menu">By cost</span></v-list-item>
-          </v-list>
-        </v-menu>
+          <template #default="{ menu }">
+            <v-list v-bind="menu" density="compact" class="py-1" width="180">
+              <v-list-item min-height="32" class="px-3" role="menuitemradio" :aria-checked="String(sort === 'bot')" @click="sort = 'bot'"><span class="mb-tasks__menu">By bot</span></v-list-item>
+              <v-list-item min-height="32" class="px-3" role="menuitemradio" :aria-checked="String(sort === 'cost')" @click="sort = 'cost'"><span class="mb-tasks__menu">By cost</span></v-list-item>
+            </v-list>
+          </template>
+        </MercbotMenu>
       </div>
 
       <div v-if="onlyBot" class="mb-tasks__only">
@@ -246,16 +250,18 @@ function menuOf(task) {
                   </span>
                 </template>
               </v-tooltip>
-              <v-menu location="bottom end" :offset="4" content-class="mb-popover">
+              <MercbotMenu location="bottom end" :offset="4">
                 <template #activator="{ props: menuProps }">
                   <MercbotIconButton v-bind="menuProps" icon="$moreHoriz" :label="`More for ${task.name}`" tone="bare" size="small" />
                 </template>
-                <v-list density="compact" class="py-1" width="180">
-                  <v-list-item v-for="item in menuOf(task)" :key="item.title" min-height="32" class="px-3" @click="item.run()">
-                    <span class="mb-tasks__menu" :class="{ 'text-error': item.danger }"><v-icon :icon="item.icon" size="16" />{{ item.title }}</span>
-                  </v-list-item>
-                </v-list>
-              </v-menu>
+                <template #default="{ menu }">
+                  <v-list v-bind="menu" density="compact" class="py-1" width="180">
+                    <v-list-item v-for="item in menuOf(task)" :key="item.title" min-height="32" class="px-3" role="menuitem" @click="item.run()">
+                      <span class="mb-tasks__menu" :class="{ 'text-error': item.danger }"><v-icon :icon="item.icon" size="16" />{{ item.title }}</span>
+                    </v-list-item>
+                  </v-list>
+                </template>
+              </MercbotMenu>
             </span>
           </li>
         </ul>

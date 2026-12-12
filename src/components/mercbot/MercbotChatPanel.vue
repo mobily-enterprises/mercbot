@@ -25,6 +25,7 @@ import { useComposerClearance } from "./composerClearance.js";
 import { useSelectionPill } from "./useSelectionPill.js";
 import { shellPreferences } from "./shellPreferences.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotTimeline from "./MercbotTimeline.vue";
 import MercbotTypingDots from "./MercbotTypingDots.vue";
@@ -386,6 +387,9 @@ function startReply(message) {
   replyTarget.value = { id: message.id, text: message.body.text || message.body.heading || "" };
   focusComposer();
 }
+const stopReplying = () => { replyTarget.value = null; };
+// A quote's cross takes that quote alone away.
+const removeQuote = (index) => { quotes.value = quotes.value.filter((_, at) => at !== index); };
 
 const { findQuery, findTotal, findPosition, stepFind, onFindKeydown } = useFindInChat({
   column,
@@ -683,10 +687,20 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
         :home-name="homeName"
         @unarchive="emit('unarchive-bot', archivedBot.id)"
       />
-      <div v-else-if="writing" ref="composerBox" class="mb-composer" data-tour="composer" :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }">
-        <div v-if="replyTarget" class="mb-composer__reply">
+      <!-- The message box: its field, its buttons and the files and quotes going with it, one group a screen reader names. -->
+      <div
+        v-else-if="writing"
+        ref="composerBox"
+        class="mb-composer"
+        data-tour="composer"
+        role="group"
+        aria-label="Message box"
+        :class="{ 'mb-composer--focused': composerFocused, 'mb-composer--stacked': stacked }"
+      >
+        <!-- The message being replied to, a group named Replying to, with its Stop replying. -->
+        <div v-if="replyTarget" class="mb-composer__reply" role="group" aria-label="Replying to">
           <span class="mb-composer__reply-text">{{ replyTarget.text }}</span>
-          <button type="button" class="mb-composer__remove" aria-label="Stop replying" @click="replyTarget = null">
+          <button type="button" class="mb-composer__remove" aria-label="Stop replying" @click="stopReplying">
             <v-icon icon="$close" size="14" />
           </button>
         </div>
@@ -730,14 +744,14 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
           <span v-for="(quote, index) in quotes" :key="index" class="mb-quote-token">
             <v-icon icon="$formatQuote" size="14" />
             <span class="mb-quote-token__text">“{{ quote }}”</span>
-            <button type="button" class="mb-composer__remove" aria-label="Remove quote" @click="quotes = quotes.filter((_, at) => at !== index)">
+            <button type="button" class="mb-composer__remove" aria-label="Remove quote" @click="removeQuote(index)">
               <v-icon icon="$close" size="12" />
             </button>
           </span>
         </div>
 
         <div ref="composerRow" class="mb-composer__main">
-          <v-menu location="top start" :offset="8" content-class="mb-popover">
+          <MercbotMenu location="top start" :offset="8">
             <template #activator="{ props: plusProps }">
               <MercbotIconButton
                 v-bind="plusProps"
@@ -749,36 +763,38 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
                 class="mb-composer__plus"
               />
             </template>
-            <v-list density="compact" class="py-1" width="200">
-              <v-list-item min-height="32" class="px-3" @click="chooseFiles">
-                <template #prepend><v-icon icon="$attachFile" size="16" /></template>
-                <span class="mb-composer__menu-text">Attach files</span>
-              </v-list-item>
-              <v-list-item v-if="touch || hasSource('camera')" min-height="32" class="px-3" @click="takePhoto">
-                <template #prepend><v-icon icon="$photoCameraFilled" size="16" /></template>
-                <span class="mb-composer__menu-text">Take a photo</span>
-              </v-list-item>
-              <v-list-item v-if="hasSource('scan')" min-height="32" class="px-3" @click="fromPhone('scan')">
-                <template #prepend><v-icon icon="$article" size="16" /></template>
-                <span class="mb-composer__menu-text">Scan a document</span>
-              </v-list-item>
-              <!-- Files already in Mercbot, from any place the person can open, copied into this chat. -->
-              <v-list-item min-height="32" class="px-3" @click="startAddFromFiles">
-                <template #prepend><v-icon icon="$folder" size="16" /></template>
-                <span class="mb-composer__menu-text">Add from files…</span>
-              </v-list-item>
-              <!-- Teaching is for one bot: a chat with one. -->
-              <v-list-item v-if="soleBot" min-height="32" class="px-3" @click="emit('teach', { botId: String(soleBot.botId) })">
-                <template #prepend><v-icon icon="$radioOn" size="16" color="error" /></template>
-                <span class="mb-composer__menu-text">Teach {{ soleBot.name }} a task</span>
-              </v-list-item>
-              <!-- Discuss (D-115): in a chat with two or more bots, what's written becomes the question they talk over. -->
-              <v-list-item v-if="liveBots >= 2" min-height="32" class="px-3" @click="discuss">
-                <template #prepend><v-icon icon="$sms" size="16" /></template>
-                <span class="mb-composer__menu-text">Discuss with the bots</span>
-              </v-list-item>
-            </v-list>
-          </v-menu>
+            <template #default="{ menu }">
+              <v-list v-bind="menu" density="compact" class="py-1" width="200">
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="chooseFiles">
+                  <template #prepend><v-icon icon="$attachFile" size="16" /></template>
+                  <span class="mb-composer__menu-text">Attach files</span>
+                </v-list-item>
+                <v-list-item v-if="touch || hasSource('camera')" role="menuitem" min-height="32" class="px-3" @click="takePhoto">
+                  <template #prepend><v-icon icon="$photoCameraFilled" size="16" /></template>
+                  <span class="mb-composer__menu-text">Take a photo</span>
+                </v-list-item>
+                <v-list-item v-if="hasSource('scan')" role="menuitem" min-height="32" class="px-3" @click="fromPhone('scan')">
+                  <template #prepend><v-icon icon="$article" size="16" /></template>
+                  <span class="mb-composer__menu-text">Scan a document</span>
+                </v-list-item>
+                <!-- Files already in Mercbot, from any place the person can open, copied into this chat. -->
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="startAddFromFiles">
+                  <template #prepend><v-icon icon="$folder" size="16" /></template>
+                  <span class="mb-composer__menu-text">Add from files…</span>
+                </v-list-item>
+                <!-- Teaching is for one bot: a chat with one. -->
+                <v-list-item v-if="soleBot" role="menuitem" min-height="32" class="px-3" @click="emit('teach', { botId: String(soleBot.botId) })">
+                  <template #prepend><v-icon icon="$radioOn" size="16" color="error" /></template>
+                  <span class="mb-composer__menu-text">Teach {{ soleBot.name }} a task</span>
+                </v-list-item>
+                <!-- Discuss (D-115): in a chat with two or more bots, what's written becomes the question they talk over. -->
+                <v-list-item v-if="liveBots >= 2" role="menuitem" min-height="32" class="px-3" @click="discuss">
+                  <template #prepend><v-icon icon="$sms" size="16" /></template>
+                  <span class="mb-composer__menu-text">Discuss with the bots</span>
+                </v-list-item>
+              </v-list>
+            </template>
+          </MercbotMenu>
           <!-- eslint-disable-next-line vue/no-restricted-syntax -- a file picker: the browser's own chooser, opened by the composer's + button -->
           <input ref="fileInput" type="file" multiple hidden @change="filesChosen" @cancel="choosingDone">
           <MercbotCameraDialog v-model="photographing" @photo="addFileList([$event])" />
@@ -914,16 +930,17 @@ defineExpose({ focusComposer, addSelection, startReply, toggleDictation, dictati
     </div>
 
     <!-- Files dragged over the chat (D-114): one zone over all of it, which takes the drag, so its children never make
-         it flicker; the line below says it to a screen reader. -->
-    <Transition name="mb-drop">
-      <div v-if="dropping" class="mb-drop" :class="{ 'mb-drop--refused': dropRefused }" aria-hidden="true">
-        <div class="mb-drop__frame">
-          <v-icon :icon="dropRefused ? '$errorFilled' : '$uploadArrow'" size="32" />
-          <p class="mb-drop__text">{{ dropLine }}</p>
+         it flicker. It comes into a live region kept in the page, so a screen reader says its line, once, as it shows. -->
+    <div class="mb-chat__drop-live" aria-live="polite">
+      <Transition name="mb-drop">
+        <div v-if="dropping" class="mb-drop" :class="{ 'mb-drop--refused': dropRefused }">
+          <div class="mb-drop__frame">
+            <v-icon :icon="dropRefused ? '$errorFilled' : '$uploadArrow'" size="32" />
+            <p class="mb-drop__text">{{ dropLine }}</p>
+          </div>
         </div>
-      </div>
-    </Transition>
-    <span class="mb-chat__drop-live" aria-live="polite">{{ dropping ? dropLine : "" }}</span>
+      </Transition>
+    </div>
     <MercbotFileViewer
       v-if="previewing && chat"
       :chat-id="String(chat.id)"

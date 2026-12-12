@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, keyChoices, parts, removeAppQuestion, rowBadge, sharedWith, signInName, signsIn
+  BADGES, BADGE_WORDS, accountLine, actionLabel, addAccountStep, availability, credentialsSavedWords, keyChoices, parts, removeAppQuestion, rowBadge, sharedWith, signInName, signsIn
 } from "../../src/components/mercbot/appsCatalogue.js";
 
 // Connect apps' words for an app people sign in to: through Google, Microsoft or GitHub (`oauth`), or through the
@@ -9,16 +9,32 @@ const info = { availability: "Coming soon" };
 const notion = (fields = {}) => ({ id: "notion", mcp: { url: "https://mcp.notion.com/mcp" }, info, accounts: [], installed: false, ...fields });
 
 describe("an app that hosts its own connection point", () => {
-  it("is signed in to, so it is added, then follows its accounts", () => {
-    expect(signsIn(notion())).toBe(true);
-    expect(signsIn({ oauth: { provider: "google" } })).toBe(true);
-    expect(signsIn({ id: "trello", soon: true })).toBe(false);
+  it("is signed in to, as an app signed in to through a provider is; one that's coming isn't", () => {
+    expect([signsIn(notion()), signsIn({ oauth: { provider: "google" } }), signsIn({ id: "trello", soon: true })]).toEqual([true, true, false]);
+  });
+
+  it("is added with Add", () => {
     expect(actionLabel(notion())).toBe("Add");
+  });
+
+  it("says it isn't added yet before it is", () => {
     expect(availability(notion())).toBe("Not added yet");
+  });
+
+  it("says it needs a sign-in once added with no account signed in", () => {
     expect(availability(notion({ installed: true, accounts: [{ status: "needs-auth" }] }))).toBe("Added; needs sign-in");
+  });
+
+  it("names what an added app's own form still needs", () => {
     const email = { info: {}, credentials: { what: "email address and app password" }, installed: true, accounts: [{ status: "needs-auth" }] };
     expect(availability(email)).toBe("Added; needs your email address and app password");
+  });
+
+  it("counts its connected accounts", () => {
     expect(availability(notion({ installed: true, accounts: [{ status: "connected" }, { status: "connected" }] }))).toBe("Connected (2 accounts)");
+  });
+
+  it("says an app that's coming is coming soon", () => {
     expect(availability({ id: "trello", soon: true, info, accounts: [] })).toBe("Coming soon");
   });
 });
@@ -34,25 +50,45 @@ describe("an account's line", () => {
   const yours = { addedByYou: true, addedBy: "Kim", canChange: true, status: "connected", label: "kim@rivera.example", name: "" };
   const lees = { addedByYou: false, addedBy: "Lee", canChange: false, status: "needs-auth", label: "bookings@rivera.example", name: "" };
 
-  it("says everyone in the home and their bots use it, and who added it", () => {
-    expect(accountLine(yours, gmail, where)).toMatchObject({
-      who: "Everyone in Rivera, and their bots, can read and send from kim@rivera.example.", addedBy: "you",
-      canChange: true, canRemove: true, status: "Connected", signIn: "",
-      removeQuestion: "Remove it for everyone in Rivera? Their bots stop using it."
-    });
-    expect(accountLine(lees, gmail, where)).toMatchObject({
-      who: "Everyone in Rivera, and their bots, can read and send from bookings@rivera.example.", addedBy: "Lee",
-      canChange: false, canRemove: false
-    });
-    // Not a mailbox: used, not read and sent from.
+  it("says everyone in the home and their bots can read and send from a mailbox", () => {
+    expect(accountLine(yours, gmail, where).who).toBe("Everyone in Rivera, and their bots, can read and send from kim@rivera.example.");
+    expect(accountLine(lees, gmail, where).who).toBe("Everyone in Rivera, and their bots, can read and send from bookings@rivera.example.");
+  });
+
+  // Not a mailbox: used, not read and sent from.
+  it("says everyone in the home and their bots can use an account that isn't a mailbox", () => {
     expect(accountLine(yours, drive, where).who).toBe("Everyone in Rivera, and their bots, can use kim@rivera.example.");
-    // The home's owners and admins change any account: the server says so.
-    expect(accountLine({ ...lees, canChange: true }, gmail, where)).toMatchObject({ addedBy: "Lee", canChange: true, canRemove: true });
-    // Never a switch.
-    expect(accountLine(yours, gmail, where)).not.toHaveProperty("canSwitch");
-    // Before sign-in there's no address yet.
+  });
+
+  // Before sign-in there's no address yet.
+  it("names the account you connect before it is signed in to", () => {
     expect(accountLine({ ...yours, label: null, status: "needs-auth" }, gmail, where).who)
       .toBe("Everyone in Rivera, and their bots, can read and send from the account you connect.");
+  });
+
+  it("says who added it: you, or the person by name", () => {
+    expect([accountLine(yours, gmail, where).addedBy, accountLine(lees, gmail, where).addedBy]).toEqual(["you", "Lee"]);
+  });
+
+  it("lets the person who added it change and remove it, and says it is connected", () => {
+    expect(accountLine(yours, gmail, where)).toMatchObject({ canChange: true, canRemove: true, status: "Connected", signIn: "" });
+  });
+
+  it("lets no one else change or remove it", () => {
+    expect(accountLine(lees, gmail, where)).toMatchObject({ canChange: false, canRemove: false });
+  });
+
+  // The home's owners and admins change any account: the server says so.
+  it("lets whoever the server says may change it change and remove it", () => {
+    expect(accountLine({ ...lees, canChange: true }, gmail, where)).toMatchObject({ addedBy: "Lee", canChange: true, canRemove: true });
+  });
+
+  it("is never a switch", () => {
+    expect(accountLine(yours, gmail, where)).not.toHaveProperty("canSwitch");
+  });
+
+  it("asks before removing it, saying everyone's bots stop using it", () => {
+    expect(accountLine(yours, gmail, where).removeQuestion).toBe("Remove it for everyone in Rivera? Their bots stop using it.");
   });
 
   it("signs in again to the address it has", () => {
@@ -170,6 +206,25 @@ describe("the Add account step", () => {
     // An app that names what its form asks for says it in its own words (an Email account's address and app password).
     expect(addAccountStep({ name: "Email (any provider)", credentials: { what: "email address and app password" } }, false))
       .toEqual({ note: "You enter your email address and app password next.", submit: "Add" });
+  });
+});
+
+// Saving an app's API credentials (D-93): who in the home it found by email address, and who it didn't. Sedna looks up
+// only the home's first 50 people (`more` counts the rest, sednaCredentials.js), each found by email address when they
+// open the app's people page: the words never present the first 50 as the whole home.
+describe("saving an app's API credentials", () => {
+  const saved = (fields) => ({ app: "Sedna", label: "Acme", matched: [{ id: "1" }, { id: "2" }], unmatched: [], ...fields });
+  it("says who it found by email address and who wasn't", () => {
+    expect(credentialsSavedWords(saved({ more: 0 }))).toBe("Sedna is connected as Acme. 2 people found by email address.");
+    expect(credentialsSavedWords(saved({ unmatched: [{ id: "3" }], more: false })))
+      .toBe("Sedna is connected as Acme. 2 people found by email address. 1 not found by email: they pick themselves on this page.");
+  });
+
+  it("says how many people past those it looked up weren't checked", () => {
+    expect(credentialsSavedWords(saved({ unmatched: [{ id: "3" }], more: 12 })))
+      .toBe("Sedna is connected as Acme. 2 people found by email address. 1 not found by email: they pick themselves on this page. 12 more weren't checked yet: each is found by email address when they open this page.");
+    expect(credentialsSavedWords(saved({ more: 1 })))
+      .toBe("Sedna is connected as Acme. 2 people found by email address. 1 more wasn't checked yet: each is found by email address when they open this page.");
   });
 });
 

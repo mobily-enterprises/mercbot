@@ -16,16 +16,21 @@ const { createApp } = createRenderer({
   patchProp() {}
 });
 
+// The app installs `plugins` (a page's Vuetify) as main.js installs them. `instance` is the mounted component's own, for
+// what it drew (its subTree).
+
 /**
  * @param {object} component
  * @param {Record<string, unknown>} [props]
+ * @param {object[]} [plugins]
  */
-export function bareMount(component, props = {}) {
+export function bareMount(component, props = {}, plugins = []) {
   const app = createApp(component, props);
   app.config.warnHandler = () => {};
   app.provide(ssrContextKey, {});
+  for (const plugin of plugins) app.use(plugin);
   app.mount({ tag: "root" });
-  return { setup: app._instance.setupState, unmount: () => app.unmount() };
+  return { setup: app._instance.setupState, instance: app._instance, unmount: () => app.unmount() };
 }
 
 /**
@@ -35,14 +40,15 @@ export function bareMount(component, props = {}) {
  * @param {object} component
  * @param {() => Record<string, unknown>} props
  * @param {Record<string, unknown>} [provided]
+ * @param {object[]} [plugins]
  */
-export function bareMountChild(component, props, provided = {}) {
+export function bareMountChild(component, props, provided = {}, plugins = []) {
   let instance = null;
   const mounted = bareMount({
     setup() {
       for (const [key, value] of Object.entries(provided)) provide(key, value);
       return () => h(component, { ...props(), ref: (found) => { if (found) instance = found.$; } });
     }
-  });
+  }, {}, plugins);
   return { state: () => instance.setupState, unmount: mounted.unmount };
 }

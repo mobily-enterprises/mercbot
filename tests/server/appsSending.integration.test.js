@@ -13,8 +13,6 @@ import { compile } from "../../packages/apps/src/server/visitorAccess.js";
 // the app (a mailbox for email), each kind within the app's daily limit, counted in the database; a job sends with
 // notify.member and notify.email; a public form's onSubmit emails the visitor and tells the owners, at most 3 emails a
 // day to one address, its record kept whatever happens; each send is in the activity. The bots' part is a stand-in.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("an app's sends without a button press", async (context) => {
   // Today stands still: the daily limits count by the day, and so do the counts this test makes.
@@ -37,7 +35,7 @@ test("an app's sends without a button press", async (context) => {
   };
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
@@ -55,10 +53,24 @@ test("an app's sends without a button press", async (context) => {
     assert.equal(await code(sending.email(ctx, await app(), mail)), "apps_email_off");
     assert.equal(await code(sending.notify(ctx, await app(), { to: "owners", text: "Hi" })), "apps_notify_off");
   });
-  await context.test("switching email on needs a known mailbox, and the daily limit stays within bounds", async () => {
+  await context.test("switching email on needs a known mailbox", async () => {
     assert.equal(await code(sending.choose(owner, await app(), { email: true }, options)), "apps_sending_mailbox_missing");
-    assert.equal(await code(sending.choose(owner, await app(), { email: true, account: "77" }, options)), "apps_sending_mailbox_unknown");
-    assert.equal(await code(sending.choose(owner, await app(), { notify: true, daily: 501 }, options)), "apps_sending_daily_invalid");
+    // An app sends from any of the home's mailboxes (appMessages.js mailboxes: Gmail, Outlook and Email (any provider)).
+    await assert.rejects(sending.choose(owner, await app(), { email: true, account: "77" }, options), {
+      statusCode: 400,
+      code: "apps_sending_mailbox_unknown",
+      message: "That mailbox isn't one of the home's connected Gmail, Outlook or Email (any provider) accounts."
+    });
+  });
+  await context.test("a daily limit of 500 is taken, and 501 refused", async () => {
+    assert.deepEqual(await sending.choose(owner, await app(), { notify: true, daily: 500 }, options), { notify: true, email: false, account: null, daily: 500 });
+    assert.equal((await app()).sending.daily, 500, "kept as the app's");
+    await assert.rejects(sending.choose(owner, await app(), { notify: true, daily: 501 }, options), {
+      statusCode: 400,
+      code: "apps_sending_daily_invalid",
+      message: "The daily limit is 1 to 500."
+    });
+    assert.equal((await app()).sending.daily, 500, "501 isn't kept");
   });
   await sending.choose(owner, await app(), { notify: true, email: true, account: "9", daily: 3 }, options);
 
@@ -169,7 +181,7 @@ test("an app's daily send limit counts the home's day, in its time zone, and ans
   const owner = { type: "person", id: String(home.userId), name: "Pat" };
   const ctx = home.ctx(owner);
   const bots = { mailboxes: async () => [{ id: "9", app: "gmail", address: "office@acme.example" }], sendEmail: async () => ({ simulated: true }) };
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
   const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
   cleanup.after(() => scripts.close());
   await createHomeZone({ resources }).chooseZone(owner, "Pacific/Auckland", options);
@@ -177,7 +189,7 @@ test("an app's daily send limit counts the home's day, in its time zone, and ans
   const app = () => apps.find("reminders", options);
   await scripts.sending.choose(owner, await app(), { email: true, account: "9", daily: 1 }, options);
   const mail = { to: "sam@example.com", subject: "Reminder", text: "Tomorrow at 9." };
-  const limit = { statusCode: 429, code: "apps_send_limit", message: "This app has sent its 1 emails for today." };
+  const limit = { statusCode: 429, code: "apps_send_limit", message: "This app has sent its 1 email for today." };
 
   assert.deepEqual(await scripts.sending.email(ctx, await app(), mail), { sent: 1, logged: true });
   const counted = await knex("app_send_counts").where({ workspace_id: home.workspaceId, what: "email" }).select(knex.raw("to_char(day, 'YYYY-MM-DD') as day"));
@@ -189,4 +201,67 @@ test("an app's daily send limit counts the home's day, in its time zone, and ans
   // 11:30 UTC is 00:30 on 5 December in Auckland: a new day for the home.
   context.mock.timers.setTime(new Date("2026-12-04T11:30:00Z").getTime());
   assert.deepEqual(await scripts.sending.email(ctx, await app(), mail), { sent: 1, logged: true });
+});
+
+test("an app's daily limit on notices counts each person a notice reaches", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-sending-people" });
+  const { options } = home;
+  const owner = { type: "person", id: String(home.userId), name: "Pat" };
+  const notices = [];
+  const bots = {
+    members: async () => [String(home.userId), "8", "9"],
+    notifyMembers: async (_call, notice) => notices.push(notice.userIds)
+  };
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  cleanup.after(() => scripts.close());
+  await apps.createApp(owner, { name: "Rota" }, options);
+  const app = () => apps.find("rota", options);
+  await scripts.sending.choose(owner, await app(), { notify: true, daily: 3 }, options);
+  const ctx = home.ctx(owner);
+
+  assert.deepEqual(await scripts.sending.notify(ctx, await app(), { to: [String(home.userId), "8"], text: "Your shift" }), { notified: 2 });
+  await assert.rejects(scripts.sending.notify(ctx, await app(), { to: ["8", "9"], text: "Your shift" }), {
+    statusCode: 429,
+    code: "apps_send_limit",
+    message: "This app has sent its 3 notices for today."
+  }, "two more people would make 4 of 3");
+  assert.deepEqual(await scripts.sending.notify(ctx, await app(), { to: "9", text: "Your shift" }), { notified: 1 }, "one more makes 3");
+  assert.deepEqual(notices, [[String(home.userId), "8"], ["9"]]);
+  assert.deepEqual(await scripts.sending.today(await app(), options), { notices: 3, emails: 0 });
+});
+
+test("two sends at once for the last of an app's daily limit: one goes, the other is refused 429", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const cleanup = cleanupStack(context);
+  const home = await appsHome(cleanup, { slug: "apps-sending-race" });
+  const { options } = home;
+  const owner = { type: "person", id: String(home.userId), name: "Pat" };
+  const emails = [];
+  const bots = {
+    mailboxes: async () => [{ id: "9", app: "gmail", address: "office@acme.example" }],
+    sendEmail: async (_call, mail) => {
+      emails.push(mail.to);
+      return { simulated: true };
+    }
+  };
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
+  const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [], connected: () => bots });
+  cleanup.after(() => scripts.close());
+  await apps.createApp(owner, { name: "Alerts" }, options);
+  const app = await apps.find("alerts", options);
+  await scripts.sending.choose(owner, app, { email: true, account: "9", daily: 2 }, options);
+  const ctx = home.ctx(owner);
+  const send = (to) => scripts.sending.email(ctx, { ...app, sending: { email: true, account: "9", daily: 2 } }, { to, subject: "Alert", text: "x" });
+  // Today's count is a row already: the two sends below each read it, so only its lock keeps them from both counting 2.
+  await send("first@example.com");
+
+  const outcomes = await Promise.allSettled([send("a@example.com"), send("b@example.com")]);
+  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
+  const refusal = outcomes.find((outcome) => outcome.status === "rejected").reason;
+  assert.deepEqual([refusal.statusCode, refusal.code, refusal.message], [429, "apps_send_limit", "This app has sent its 2 emails for today."]);
+  assert.equal(emails.length, 2, "the first, then only one of the two");
+  assert.deepEqual(await scripts.sending.today(app, options), { notices: 0, emails: 2 });
 });

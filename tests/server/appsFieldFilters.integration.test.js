@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // Filters that compare two of a record's fields, and calculated numbers filtered and sorted in the database (D-140):
 // stock at or below its reorder level, items worth over $100, the list ordered by its worth (an empty worth last),
 // paging with the right total, and the person's own sort by it. A visitor's reach is appsWhere.test.js's (planFields).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("stock below its reorder level, worth over $100, ordered by worth, through a screen", async (context) => {
   const home = await appsHome(context, { slug: "apps-field-filters" });

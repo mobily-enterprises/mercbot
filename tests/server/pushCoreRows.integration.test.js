@@ -12,8 +12,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // push-core's made, the rows carried across), in a schema of the test's own, inside a transaction rolled back after.
 // Each device becomes a webpush device push-core finds by its hash, and each person's three switches the kinds they
 // turned off, with everything else as it was.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const require = createRequire(import.meta.url);
 const knex = await connectTestDatabase();

@@ -1,5 +1,6 @@
 import { passedOn } from "@jskit-ai/resource-core/shared/callOptions";
 import { earliest } from "@local/notices/server/wakeLoop";
+import { isId } from "./recordRows.js";
 
 /** @typedef {import("@jskit-ai/resource-runtime/server/types").ResourceCallOptions} CallOptions */
 
@@ -73,6 +74,8 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
    * @param {{ withText?: boolean }} [how]
    */
   async function piece(botId, id, options, { withText = false } = {}) {
+    // Something that isn't an id names no piece (never a database error).
+    if (!isId(String(id))) return null;
     const fields = withText ? [...KNOWLEDGE_FIELDS, "text"] : [...KNOWLEDGE_FIELDS];
     const [found] = await pieces.queryAll({ filters: { botId: String(botId), ids: [String(id)] }, fields }, passedOn(options));
     return asPiece(found);
@@ -137,6 +140,7 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
    * @param {CallOptions} options
    */
   async function change(botId, id, changes, options) {
+    if (!isId(String(id))) return null;
     return pieces.withTransaction(passedOn(options), async (txOptions) => {
       const patch = { updatedAt: pieces.raw("now()") };
       if (changes.title !== undefined) patch.title = changes.title;
@@ -159,6 +163,7 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
    * @param {CallOptions} options
    */
   async function retry(botId, id, options) {
+    if (!isId(String(id))) return null;
     const [changed = null] = await pieces.patchWhere(
       { id: [String(id)], botId: String(botId), state: "failed" },
       { state: pieces.raw("case when ?? = 'file' then 'reading' else 'indexing' end", [pieces.column("kind")]), problem: null, partsTotal: 0, partsDone: 0, leaseUntil: null, leaseBy: null, updatedAt: pieces.raw("now()") },
@@ -174,6 +179,7 @@ export function createKnowledgeRepository({ bots, botKnowledge: pieces, botKnowl
    * @param {CallOptions} options
    */
   async function remove(botId, id, options) {
+    if (!isId(String(id))) return false;
     return (await pieces.deleteWhere({ id: [String(id)], botId: String(botId) }, { ...passedOn(options), returning: "count" })) > 0;
   }
 

@@ -11,8 +11,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // people are mentioned: the author, someone of the home who isn't in the chat, anyone of another home and an id that
 // is no one mark nobody and read as "@someone". The writes are one UPDATE whoever is mentioned, and the chat list reads
 // the "@" with its places. Against the disposable test database; no bot is asked to answer.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home of Anna, Ben, Carla and Dario, Anna's bot Chef, and the turns. */
 async function setup(context) {
@@ -28,7 +26,7 @@ async function setup(context) {
   const place = async (chatId, person) => (await kit.chats.get(chatId, as(person))).chat.place;
   const mentionedAt = async (chatId, person) =>
     (await kit.knex("chat_people").where({ conversation_id: chatId, user_id: person }).first("mentioned_at"))?.mentioned_at ?? null;
-  return { ...kit, homeId, anna, ben, carla, dario, chef, as, say, place, mentionedAt };
+  return { ...kit, asIn: kit.as, homeId, anna, ben, carla, dario, chef, as, say, place, mentionedAt };
 }
 
 test("a person mentioned in a chat has it waiting as the chat's \"@\" until they read it", async (context) => {
@@ -95,22 +93,29 @@ test("only the chat's other people are mentioned: no one else is marked, or name
 });
 
 test("a mention's writes are one statement whoever is named, and the list reads the \"@\" with its places", async (context) => {
-  const { knex, chats, homeId, anna, ben, carla, dario, as, say, place } = await setup(context);
-  const pair = (await seedChat(knex, { homeId, kind: "public", title: "Two", people: [anna, ben] })).id;
-  const four = (await seedChat(knex, { homeId, kind: "public", title: "Four", people: [anna, ben, carla, dario] })).id;
-  await say(pair, anna, "warm up");
-  await say(four, anna, "warm up");
+  const { knex, cleanup, chats, turns, asIn, homeId: annasHome, anna, ben, as, say: annaSays, place } = await setup(context);
+  // A home of its own: a host and thirty guests, one of them in a chat of two, all of them in a room of thirty-one.
+  const { homeId, people: [host, ...guests] } = await homeOfPeople({ knex, cleanup }, ["Host", ...Array.from({ length: 30 }, (_, n) => `Guest${n + 1}`)]);
+  const say = (chatId, text) => turns.chat.sendMessage(chatId, { text }, asIn(host, homeId));
+  const pair = (await seedChat(knex, { homeId, kind: "public", title: "Two", people: [host, guests[0]] })).id;
+  const room = (await seedChat(knex, { homeId, kind: "public", title: "Thirty-one", people: [host, ...guests] })).id;
+  await say(pair, "warm up");
+  await say(room, "warm up");
   const marking = { matching: /update "chat_people"[\s\S]*"mentioned_at"/iu };
-  const one = await queriesDuring(knex, () => say(pair, anna, `<@person:${ben}> one`));
+  const one = await queriesDuring(knex, () => say(pair, `<@person:${guests[0]}> one`));
   let updates = 0;
-  const three = await queriesDuring(knex, async () => {
-    updates = await queriesDuring(knex, () => say(four, anna, `<@person:${ben}> <@person:${carla}> <@person:${dario}> three`), marking);
+  const thirty = await queriesDuring(knex, async () => {
+    updates = await queriesDuring(knex, () => say(room, `${guests.map((guest) => `<@person:${guest}>`).join(" ")} thirty`), marking);
   });
-  assert.equal(three, one, "mentioning three people costs what mentioning one does");
-  assert.equal(updates, 1, "one UPDATE marks all three");
-  assert.deepEqual(await Promise.all([ben, carla, dario].map(async (person) => (await place(four, person)).mentioned)), [true, true, true]);
+  assert.equal(thirty, one, "mentioning thirty people costs what mentioning one does");
+  assert.equal(updates, 1, "one UPDATE marks all thirty");
+  const marked = await knex("chat_people").where({ conversation_id: room }).whereIn("user_id", guests).whereNotNull("mentioned_at").count("user_id as n").first();
+  assert.equal(Number(marked.n), 30);
 
   // The list reads the same statements with a mention waiting as without one.
+  const kitchen = (await seedChat(knex, { homeId: annasHome, kind: "public", title: "Kitchen", people: [anna, ben] })).id;
+  await annaSays(kitchen, anna, `<@person:${ben}> oak?`);
+  assert.deepEqual([(await place(kitchen, ben)).mentioned, (await place(kitchen, anna)).mentioned], [true, false]);
   const quiet = await queriesDuring(knex, () => chats.list({}, as(anna)));
   const mentioned = await queriesDuring(knex, () => chats.list({}, as(ben)));
   assert.equal(mentioned, quiet);

@@ -1,0 +1,35 @@
+{
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "reasoning_effort": "high",
+  "messages": [
+    { "role": "system", "content": "You are a helper in someone's own Mercbot.\n\nWrite plainly; say what you did." },
+    { "role": "user", "content": "Please draft a short post about our spring opening." },
+    { "role": "user", "content": "It's for our neighbours — the café's regulars, in a friendly tone." }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "readSkill",
+        "description": "Read one of your skills, in full, before you use it.",
+        "parameters": { "type": "object", "properties": { "name": { "type": "string", "description": "The skill's name." } }, "required": ["name"], "additionalProperties": false }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "runCommand",
+        "description": "Run a command on your computer's command line & read what it printed (< 20,000 characters).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "command": { "type": "string", "description": "The command, as you would type it: \"ls -la\"." },
+            "seconds": { "type": "integer", "minimum": 1, "maximum": 600, "description": "How long it may run." }
+          },
+          "required": ["command"],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

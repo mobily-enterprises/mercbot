@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Whether a bot's command still runs is asked after every reply (D-184, its working folder waits for it): its cost
 // follows the running commands, never the bot's history of finished ones. On the migrated test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

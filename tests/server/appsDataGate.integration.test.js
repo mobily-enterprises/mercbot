@@ -8,8 +8,6 @@ import { compileWhere } from "../../packages/apps/src/shared/where.js";
 
 // The data gate (D-35): every record change is checked by type and audited in the same
 // transaction; nothing is deleted.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the data gate validates, audits atomically and never deletes", async (context) => {
   const home = await appsHome(context, { slug: "apps-gate" });
@@ -41,14 +39,14 @@ test("the data gate validates, audits atomically and never deletes", async (cont
   await context.test("values by field key or id are checked by type, and a refused write leaves no audit", async () => {
     ana = await gate.create(ctx, "contacts", { name: "Ana", email: "ana@example.com", stage: "New", price: 1250, started: "2021-03-03", active: "true" });
     assert.deepEqual([ana[id("name")], ana[id("price")], ana[id("active")]], ["Ana", 1250, true]);
-    for (const [input, message] of [
-      [{ email: "x@example.com" }, /Name is required/u],
-      [{ name: "B", email: "not-an-email" }, /not a valid email/u],
-      [{ name: "B", stage: "Maybe" }, /must be one of: New, Won, Lost/u],
-      [{ name: "B", price: 12.5 }, /whole number of cents/u],
-      [{ name: "B", started: "2021-02-30" }, /must be a date/u],
-      [{ name: "B", nickname: "x" }, /has no field "nickname"/u]
-    ]) await assert.rejects(gate.create(ctx, "contacts", input), message);
+    for (const [input, code, message] of [
+      [{ email: "x@example.com" }, "apps_field_required", "Name is required."],
+      [{ name: "B", email: "not-an-email" }, "apps_value_email_invalid", "Email: not a valid email address."],
+      [{ name: "B", stage: "Maybe" }, "apps_value_choice_unknown", "Stage: must be one of: New, Won, Lost."],
+      [{ name: "B", price: 12.5 }, "apps_value_cents_invalid", "Price: must be a whole number of cents."],
+      [{ name: "B", started: "2021-02-30" }, "apps_value_date_invalid", "Started: must be a date like 2026-10-28."],
+      [{ name: "B", nickname: "x" }, "apps_record_field_unknown", 'Contacts has no field "nickname".']
+    ]) await assert.rejects(gate.create(ctx, "contacts", input), { statusCode: 400, code, message });
     assert.equal(await audits(), 1, "refused writes leave no audit");
   });
 
@@ -81,7 +79,8 @@ test("the data gate validates, audits atomically and never deletes", async (cont
     deal = await gate.create(ctx, "deals", { title: "Laptops", contact: ana.id });
     const readDeal = await gate.get(ctx, "deals", deal.id);
     assert.deepEqual(readDeal[contactField], { id: ana.id, label: "Ana", obsolete: false, missing: false });
-    await assert.rejects(gate.create(ctx, "deals", { title: "Nobody", contact: "999999" }), /doesn't exist/u);
+    await assert.rejects(gate.create(ctx, "deals", { title: "Nobody", contact: "999999" }),
+      { statusCode: 400, code: "apps_link_value_missing", message: "Contact: that Contacts doesn't exist." });
   });
 
   await context.test("a page filter runs as SQL on AnyAPI's slots", async () => {
@@ -116,7 +115,7 @@ test("a page's links cost the same queries at 10 rows and at 200", async (contex
   const home = await appsHome(context, { slug: "apps-gate-links" });
   const { knex, userId, workspaceId, options } = home;
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
-  const { anyapi, registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { anyapi, registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: String(userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "data" });
 
@@ -162,7 +161,7 @@ test("record calls look a home's tables up once, not on every call", async (cont
   const home = await appsHome(context, { slug: "apps-gate-lookups" });
   const { knex, userId, options } = home;
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const ctx = home.ctx({ type: "person", id: String(userId), name: "Tester" }, { kind: "data" });
   await registry.createTable(ctx.actor, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, options);
   const ana = await gate.create(ctx, "contacts", { name: "Ana" });
@@ -235,7 +234,7 @@ test("the Activity tab names the people a person field held, in the same reads f
   const { knex, userId, options } = home;
   // Pat is in the home now, as a person field's value must be.
   await ownerMember(home);
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const pat = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(pat, { kind: "data" });
   const tasks = await registry.createTable(pat, { key: "tasks", fields: [{ key: "title", type: "text" }, { key: "owner", type: "person" }] }, options);

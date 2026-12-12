@@ -3,7 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { asMember, asOwner, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
-import { onDay } from "../../packages/apps/src/server/homeZone.js";
+import { createHomeZone, onDay } from "../../packages/apps/src/server/homeZone.js";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
@@ -550,9 +550,9 @@ test("the Calendar app links the home's calendars and changes a linked event in 
     stand.events["google-calendar"] = [{ id: "g-swim", etag: "2", title: "Swim at 4", start: now, end: now, cancelled: false, description: "" }];
     stand.syncToken = "t2";
     stand.asked.length = 0;
-    const { resources, registry, gate: raw, systemContext } = appsParts(home, { trustMs: Infinity });
+    const { resources, registry, gate: raw, systemContext } = appsParts(home, { context });
     const homes = { findById: async (id) => ({ ownerUserId: String((await home.knex("workspaces").where({ id }).first()).owner_user_id) }) };
-    const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => stand, systemContext, homes, webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
+    const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => stand, systemContext, homes, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
     await schedule.nudge(home.workspaceId, "calendars", family);
     await earlierTransactionsEnded(home.knex);
     await schedule.runDue();
@@ -671,9 +671,9 @@ test("a calendar an old Calendar's update moved over goes on the platform's sche
   assert.deepEqual(await takeUpdate(), { updated: true, forked: false });
   const asked = [];
   const google = { run: async (_call, request) => (asked.push(request), { error: "no account should be asked" }) };
-  const { resources, registry, gate: raw, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate: raw, systemContext } = appsParts(home, { context });
   const homes = { findById: async (id) => ({ ownerUserId: String((await knex("workspaces").where({ id }).first()).owner_user_id) }) };
-  const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => google, systemContext, homes, webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
+  const schedule = createLayerSchedule({ resources, gate: raw, registry, connected: () => google, systemContext, homes, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal-seal-seal-seal-seal", base: () => "https://copy.test" } });
   // The home as the release's migration finds it: one with an old Calendar.
   await knex("layer_homes").insert({ workspace_id: home.workspaceId }).onConflict("workspace_id").ignore();
   await schedule.runDue();

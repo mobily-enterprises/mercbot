@@ -228,7 +228,6 @@
         ]
       },
       "request": {
-        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -367,7 +366,6 @@
         "title": "=data.item.item"
       },
       "new_request": {
-        "parent": "board",
         "content": [
           {
             "type": "form",

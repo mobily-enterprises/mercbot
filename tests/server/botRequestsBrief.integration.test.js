@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { settle } from "../support/botRequestChats.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 
@@ -8,8 +9,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // which is the chat's leader's alone (D-197), nor joins the chat for it: its note says to put what's needed on the
 // computer in its answer. Against the disposable test database, a scripted reply in place of the model and a stand-in
 // computer.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CANARY = /CANARY-[a-z-]+/gu;
 const BRIEF = "Look up the market's opening hours on its website.";
@@ -48,28 +47,7 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
   const as = kit.as(pat, homeId);
   const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
-  // Its steps run until none is left, each when it comes due at its real length (REQUEST_LIMITS), on the requests' clock,
-  // which the test moves: their times (run_after, lease_until and deadline_at, read against the database's now() by
-  // botRequests.js's claim) move back by the wait, with nothing running meanwhile, as if that time had passed; 2 minutes
-  // of it in all.
-  let moved = 0;
-  for (let round = 0; round < 40; round += 1) {
-    await kit.drain();
-    await kit.turns.requests.runDue();
-    await kit.drain();
-    const { pending, ms } = await kit.knex("bot_requests").where({ conversation_id: chat }).whereNotNull("next_step").first(
-      kit.knex.raw("count(*)::int as pending"),
-      kit.knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
-    );
-    if (!pending || moved + ms > 120_000) break;
-    moved += ms;
-    const back = kit.knex.raw("make_interval(secs => ?)", [(ms + 1) / 1000]);
-    await kit.knex("bot_requests").where({ conversation_id: chat }).update({
-      run_after: kit.knex.raw("run_after - ?", [back]),
-      lease_until: kit.knex.raw("lease_until - ?", [back]),
-      deadline_at: kit.knex.raw("deadline_at - ?", [back])
-    });
-  }
+  await settle({ ...kit, chat });
 
   // Only the brief: no message of the asking chat, nor of any other chat, reached the asked bot's model.
   assert.equal(seen.length, 1, "the asked bot had its turn");
@@ -90,31 +68,6 @@ test("the asked bot sees only the brief, answers in the asking chat, and never u
   const askerSaid = await kit.knex("messages").where({ conversation_id: chat, author_bot_id: ids.asker, kind: "text" }).orderBy("id").pluck("body");
   assert.equal(askerSaid.at(-1).text, "The market opens at 9.", "the asking bot carried on with the answer");
 });
-
-/**
- * Every step of the chat's requests, each when it comes due at its real length (REQUEST_LIMITS), on the requests' clock,
- * which the test moves back by each wait, with nothing running meanwhile, as if that time had passed; 2 minutes in all.
- */
-async function runRequests(kit, chat) {
-  let moved = 0;
-  for (let round = 0; round < 40; round += 1) {
-    await kit.drain();
-    await kit.turns.requests.runDue();
-    await kit.drain();
-    const { pending, ms } = await kit.knex("bot_requests").where({ conversation_id: chat }).whereNotNull("next_step").first(
-      kit.knex.raw("count(*)::int as pending"),
-      kit.knex.raw("ceil(greatest(0, extract(epoch from min(greatest(run_after, coalesce(lease_until, run_after))) - now()) * 1000))::int as ms")
-    );
-    if (!pending || moved + ms > 120_000) return;
-    moved += ms;
-    const back = kit.knex.raw("make_interval(secs => ?)", [(ms + 1) / 1000]);
-    await kit.knex("bot_requests").where({ conversation_id: chat }).update({
-      run_after: kit.knex.raw("run_after - ?", [back]),
-      lease_until: kit.knex.raw("lease_until - ?", [back]),
-      deadline_at: kit.knex.raw("deadline_at - ?", [back])
-    });
-  }
-}
 
 const PANTRY = { name: "Pantry", slug: "pantry", guide: "", brief: "Keep the shopping list." };
 
@@ -143,7 +96,7 @@ test("a hand-off from an app's chat gives the asked bot no app's-bot note", asyn
   const as = kit.as(pat, homeId);
   const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
-  await runRequests(kit, chat);
+  await settle({ ...kit, chat });
 
   assert.deepEqual(apps, [["Asker", PANTRY], ["Builder", null], ["Asker", PANTRY]]);
 });
@@ -176,7 +129,7 @@ test("a hand-off's second turn carries on with the request in Mercbot's words, n
   const as = kit.as(pat, homeId);
   const sent = await kit.turns.chat.sendMessage(chat, { text: "Ask the Builder when the market opens" }, as);
   await kit.turns.chat.reply(chat, { afterMessageId: sent.messages.at(-1).id }, undefined, as);
-  await runRequests(kit, chat);
+  await settle({ ...kit, chat });
 
   assert.equal(prompts.length, 2, "the asked bot had two turns");
   assert.equal(prompts[1], "(You're carrying on with this request: pick up from where your steps stopped, without repeating what's done.)");

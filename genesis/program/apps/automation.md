@@ -13,6 +13,7 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261122120000_chats_core.cjs`
 - `migrations/20261223120000_app_watches_pause_reason.cjs`
+- `migrations/20270126120000_app_watches_read_failures.cjs`
 - `packages/bots/src/server/backgroundRuns.js`
 - `packages/apps/src/server/registerRoutes.js`
 - `packages/apps/src/server/appJobs.js`
@@ -36,7 +37,10 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   fire it. It runs at most 30 times an hour (D-134): at each firing its limit counts its runs in the hour and its
   tasks still waiting (`repository.waitingTasks`, the `ix_app_jobs_waiting_watch` index), so a backlog in the shared
   runner never runs more; the firing over that pauses it and records what the limit counted (`runs_in_hour`, over 30:
-  paused by its limit), and its task is queued as any other. New and resumed watches only see changes from then on. A run is one its bot worked on (`watches.ran`, from `backgroundRuns.js` once the run's
+  paused by its limit), and its task is queued as any other. A claim whose changed records fail to be read (a fault, not a refusal) rolls back and is counted
+  (`read_failures`, in the database); at three running the watch is paused, `pause_reason` "read_failed", saying so where
+  watches are listed, so it never holds up the watches after it; a read that works, or resuming it, starts the count afresh
+  (2026-12-11). New and resumed watches only see changes from then on. A run is one its bot worked on (`watches.ran`, from `backgroundRuns.js` once the run's
   first AI call goes out): it adds one to the watch's runs in the hour (a new hour when the hour's first run was an hour
   ago) and is kept as its `last_run_at`; a task that only said its home is paused is neither. The list shows a watch
   paused by its limit (`pausedByLimit`), for the home's recurring tasks (D-132, `genesis/program/bots/routines.md`),
@@ -45,6 +49,8 @@ become queued tasks that exactly one server runs, in the right chat (D-35, D-15)
   read its table, its maker left the home, or its bot or chat was archived. Lists show it as `pausedWhy`, in a
   sentence starting "Mercbot paused it:", under the watch's name in a bot's Details and in recurring tasks, until a
   person pauses or resumes it, which clears it. A limit's or a person's pause has no reason of its own.
+  A bot's Details lists its watches only when it has some; a read of them that failed says so there, with Try again,
+  never as a bot with none (`MercbotAppsSection.vue`, `tests/client/watchSwitch.vitest.js`).
 - The loop's parts (claiming watches, the scripts' due jobs, the hourly prune) each log their own failure and the
   others still run; the next tick tries again. A task that fails is marked failed and its cause logged.
 - A button's `askBot` step queues a task for that bot after all its other steps succeed; a draft

@@ -25,8 +25,8 @@ const orders = {
     { id: "o4", key: "total", label: "Total", type: "money", options: { formula: "=price * quantity" } }
   ]
 };
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     tables: async () => ({ tables: [contacts, orders], people: [] }),
     records: async () => ({ table: contacts, records: [{ id: "12", f1: "Ann Lee" }], total: 1 }),

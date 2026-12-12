@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import test, { after, before } from "node:test";
+import test, { after, before, mock } from "node:test";
 import knex from "knex";
 import { createKnexMigrationConfigFromApp } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
 import { VAULT_IMPORT_LIMIT } from "../../packages/account/src/shared/vault.js";
@@ -30,12 +30,17 @@ const runtimeEnv = {
   AI_IMAGES_API_KEY: "test-key"
 };
 
-/** The address of a person's own home, by their email: where its Vault is. */
-async function homeOf(database, email) {
-  return database("workspaces")
-    .join("users", "users.id", "workspaces.owner_user_id")
-    .where({ "users.email": email, "workspaces.is_personal": true })
-    .first("workspaces.id", "workspaces.slug");
+/**
+ * The home a signed-in person makes, as Mercbot's first visit has them make it (D-295: none is made for them): its id
+ * and address, where its Vault is.
+ */
+async function homeMadeBy(request) {
+  const made = await request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: "Vault home" } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  return { id: String(made.body.data.id), slug: made.body.data.attributes.slug };
 }
 
 async function signedIn(app, email) {
@@ -48,7 +53,6 @@ async function signedIn(app, email) {
 
 /** The stand-in Gemini: what each call to it sent, and how it answers the next (`answer`: "read" or "fail"). */
 const gemini = { sent: [], answer: "read" };
-const realFetch = globalThis.fetch;
 let database;
 let app;
 /** The file's owner of a home of their own, signed in, and their home's Vault. */
@@ -57,24 +61,25 @@ let vault;
 let home;
 
 before(async () => {
-  globalThis.fetch = async (url, options) => {
-    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return realFetch(url, options);
+  mock.method(globalThis, "fetch", async (url, options) => {
+    // Nothing else goes out: the server's routes are reached by app.inject(), and no other service is the test's.
+    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) throw new Error(`The Vault test reaches no service but its Gemini stand-in, not ${url}.`);
     gemini.sent.push(JSON.parse(options.body));
     if (gemini.answer === "fail") return new Response(JSON.stringify({ error: { message: "Internal error" } }), { status: 500 });
     const text = JSON.stringify({ fullName: "Ada Lovelace", email: "ada@example.com" });
     const usageMetadata = { promptTokenCount: 300, candidatesTokenCount: 20 };
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata }), { status: 200 });
-  };
+  });
   database = knex(await createKnexMigrationConfigFromApp({ client: "pg", environment: runtimeEnv }));
   app = await createServer({ runtimeEnv });
   const email = `vault-${randomUUID()}@example.test`;
   owner = await signedIn(app, email);
-  home = await homeOf(database, email);
+  home = await homeMadeBy(owner);
   vault = `/api/w/${home.slug}/vault`;
 });
 
 after(async () => {
-  globalThis.fetch = realFetch;
+  mock.restoreAll();
   await app?.close();
   await database?.destroy();
 });
@@ -223,7 +228,7 @@ test("a chat's Vault cards read their items in one request, ?ids=, and someone o
   assert.deepEqual([refused.status, refused.body.code], [400, "account_vault_ids_invalid"]);
   const otherEmail = `vault-${randomUUID()}@example.test`;
   const other = await signedIn(app, otherEmail);
-  const theirs = await other("GET", `/api/w/${(await homeOf(database, otherEmail)).slug}/vault?ids=${ids}`);
+  const theirs = await other("GET", `/api/w/${(await homeMadeBy(other)).slug}/vault?ids=${ids}`);
   assert.deepEqual([theirs.status, theirs.body], [200, { items: [] }]);
 });
 
@@ -241,7 +246,7 @@ test("someone of another home reaches none of this home's Vault, and someone sig
   const before = await items();
   const otherEmail = `vault-${randomUUID()}@example.test`;
   const other = await signedIn(app, otherEmail);
-  assert.deepEqual((await other("GET", `/api/w/${(await homeOf(database, otherEmail)).slug}/vault`)).body.items, []);
+  assert.deepEqual((await other("GET", `/api/w/${(await homeMadeBy(other)).slug}/vault`)).body.items, []);
   for (const [method, path] of [["GET", vault], ["GET", `${vault}/${item.id}`], ["POST", `${vault}/import`], ["POST", `${vault}/${item.id}/reveal`], ["DELETE", `${vault}/${item.id}`]]) {
     const answer = await other(method, path, method === "POST" ? { json: { kind: "contact", items: [{ data: { fullName: "X" } }] } } : {});
     assert.equal(answer.status, 404, `${method} ${path} by someone of another home: ${JSON.stringify(answer.body)}`);
@@ -296,6 +301,7 @@ test("in a shared home a member's Vault routes refuse every change, a photo incl
   assert.deepEqual((await member("POST", `${vault}/${itemId}/reveal`, { json: {} })).body.values, { value: "Purple-Llama-9", notes: "" });
   // Show is a POST another site's page could aim at the member's session: without the session's CSRF token it's refused.
   const forged = await member("POST", `${vault}/${itemId}/reveal`, { json: {}, csrf: false });
-  assert.equal(forged.status, 403);
-  assert.equal(JSON.stringify(forged.body).includes("Purple-Llama-9"), false);
+  assert.deepEqual([forged.status, forged.body], [403, {
+    error: "Invalid csrf token", code: "FST_CSRF_INVALID_TOKEN", params: {}, details: { code: "FST_CSRF_INVALID_TOKEN" }
+  }], "refused for its missing token, and nothing of the item in the answer");
 });

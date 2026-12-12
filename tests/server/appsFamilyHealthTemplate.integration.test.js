@@ -33,6 +33,5 @@ test("Family health says everyone in the home sees it, as its install leaves its
   const tables = (await home.apps.registry.loadTables(home.options)).filter((table) => ["family_members", "health_events"].includes(table.key));
   assert.deepEqual(tables.map((table) => [table.key, isPrivate(table), isPersonal(table)]).sort(), [["family_members", false, false], ["health_events", false, false]]);
   const { description } = TEMPLATES.find((template) => template.key === "family_health");
-  assert.doesNotMatch(description, /private/u);
-  assert.match(description, /everyone in the home sees/u);
+  assert.equal(description, "Each person's appointments, vaccinations, prescriptions and results, with what's due next. A family shares it: everyone in the home sees it.");
 });

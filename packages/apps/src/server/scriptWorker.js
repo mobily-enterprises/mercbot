@@ -9,9 +9,12 @@ const quickjs = await newQuickJSWASMModuleFromVariant(variant);
 // readable-check: allow no-process-state - per-process: this worker thread's calls awaiting its own parent's answer
 const answers = new Map();
 let nextCall = 0;
+// The host's moment as it last said it (each run's start and each answer), which the script's Date reads.
+let moment = Date.now();
 
 parentPort.on("message", async (message) => {
   if (message.answer !== undefined) {
+    if (message.now !== undefined) moment = message.now;
     const waiting = answers.get(message.answer);
     answers.delete(message.answer);
     if (message.error) {
@@ -21,14 +24,15 @@ parentPort.on("message", async (message) => {
     }
     return;
   }
-  const { code, input, cpuMs, memory, host, today, timeZone } = message.run;
+  const { code, input, cpuMs, memory, host, today, timeZone, now } = message.run;
+  moment = now;
   const call = (group, name, args) => new Promise((resolve, reject) => {
     const id = (nextCall += 1);
     answers.set(id, { resolve, reject });
     parentPort.postMessage({ call: id, group, name, args });
   });
   try {
-    const result = await runScript(quickjs, { code, input, cpuMs, memory, host, call, today, timeZone });
+    const result = await runScript(quickjs, { code, input, cpuMs, memory, host, call, today, timeZone, now: () => moment });
     parentPort.postMessage({ done: true, ...result, retire: hasLeaked() });
   } catch (error) {
     const known = error instanceof ScriptError;

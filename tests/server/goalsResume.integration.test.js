@@ -8,8 +8,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // A person writing again resumes a goal its bot paused to wait for them (D-48), for every bot the message is for: one
 // statement for all of them (agent-runtime's goals resumePaused, a list of seats), so a message to a room of ten bots
 // costs what a message to one does. A stand-in for the model; no reply runs.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a person's message resumes its bots' paused goals in one statement, for 1 bot as for 10", async (context) => {
   const kit = await startChatTurns(context, { reply: async () => ({ text: "Carrying on.", transcript: [] }) });
@@ -33,7 +31,7 @@ test("a person's message resumes its bots' paused goals in one statement, for 1 
   const atOne = await resumes(one);
   const atTen = await resumes(ten);
   context.diagnostic(`statements on agent_goals: ${atOne} for 1 bot, ${atTen} for 10`);
-  assert.equal(atTen, atOne);
+  assert.deepEqual([atOne, atTen], [3, 3], "the same 3 statements on agent_goals for 1 bot as for 10");
   assert.deepEqual(await statuses(one), ["active"]);
   assert.deepEqual(await statuses(ten), Array(10).fill("active"), "every bot's goal carries on");
 });

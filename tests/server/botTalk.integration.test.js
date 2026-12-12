@@ -8,8 +8,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // replies from one bot to another with no person writing, the bot that would have answered says once, plainly, "We
 // need you to go on: …", with no model call; anything a person writes in the chat, to anyone, lets them carry on.
 // Against the disposable test database, a scripted reply in place of the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home of Pat and Kim with Pat's bots Ada, Bo and Cy; `answer(bot, tools, prompt, options)` is the model. */
 async function setup(context, answer) {

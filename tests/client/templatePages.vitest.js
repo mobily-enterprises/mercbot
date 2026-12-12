@@ -5,7 +5,7 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
-import { textOf } from "./ssrRendered.js";
+import { childrenIn, elements, textOf } from "./ssrRendered.js";
 
 // A template's page and its share page (D-43): while the template is read they hold its shape, so nothing jumps when it
 // comes; a template that isn't there says so with the way to the gallery; and the Mercbot team's mark beside "by
@@ -37,8 +37,8 @@ async function render(page, state = {}) {
 describe("a template's page", () => {
   it("holds the template's shape while it's read, and says what's loading to a screen reader", async () => {
     const html = await render(TemplatePage);
-    expect([textOf(html), /<div[^>]*v-skeleton-loader[^>]*aria-?label="Loading the template"/u.test(html), html.includes("Loading…")])
-      .toEqual(["Mercbot", true, false]);
+    expect([textOf(html), elements(html, /aria-?label="Loading the template"/u).length, html.includes("Loading…")]).toEqual(["Mercbot", 1, false]);
+    expect(childrenIn(html, /class="mb-tpage__loading"/u), "the head's shape and the contents'").toHaveLength(2);
   });
 
   it("names the Mercbot team's mark for a screen reader, which Vuetify would otherwise hide", async () => {
@@ -74,7 +74,8 @@ describe("a template's page", () => {
 describe("a template's share page", () => {
   it("holds the bot's card shape while it's read, and says what's loading to a screen reader", async () => {
     const html = await render(TemplateShare);
-    expect([html.includes("Loading…"), /<div[^>]*v-skeleton-loader[^>]*aria-?label="Loading the bot"/u.test(html)]).toEqual([false, true]);
+    const loading = elements(html, /aria-?label="Loading the bot"/u);
+    expect([html.includes("Loading…"), loading.map((card) => card.class.split(" ").includes("mb-share__card"))]).toEqual([false, [true]]);
   });
 
   // A person's own copy has no accounts to create and no terms of use (D-81): whoever opens the link is its person, so the

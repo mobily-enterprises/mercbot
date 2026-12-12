@@ -9,12 +9,15 @@ import { programEnv } from "./programEnv.js";
 /** Waits `ms` milliseconds. */
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** How long a helper program has to get ready, asked every tenth of a second. */
+const READY_MS = 8000;
+
 /**
- * Start a helper program. If it fails before `ready()` is true, what it said goes to the log, where its words about the
- * server's own folders belong, and the error, which the computer's screen shows its people, says only that the desktop
- * didn't start.
+ * Start a helper program. If it fails before `ready()` is true, or isn't ready within `READY_MS` (it's stopped then),
+ * what it said goes to the log, where its words about the server's own folders belong, and the error, which the
+ * computer's screen shows its people, says only that the desktop didn't start.
  */
-export function startProcess(name, command, args, { env, ready, timeoutMs = 8000 }) {
+export function startProcess(name, command, args, { env, ready }) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { env, stdio: ["ignore", "ignore", "pipe"] });
     let output = "";
@@ -37,7 +40,7 @@ export function startProcess(name, command, args, { env, ready, timeoutMs = 8000
       failed(`${name} exited with code ${code}: ${output.trim().slice(-500)}`);
     });
     (async () => {
-      const deadline = Date.now() + timeoutMs;
+      const deadline = Date.now() + READY_MS;
       while (!settled && Date.now() < deadline) {
         if (await ready()) {
           settled = true;
@@ -49,7 +52,7 @@ export function startProcess(name, command, args, { env, ready, timeoutMs = 8000
       if (!settled) {
         settled = true;
         child.kill();
-        failed(`${name} didn't get ready within ${timeoutMs / 1000}s: ${output.trim().slice(-500)}`);
+        failed(`${name} didn't get ready within ${READY_MS / 1000}s: ${output.trim().slice(-500)}`);
       }
     })();
   });

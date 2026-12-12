@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
-import { elements, rendered, textOf } from "./ssrRendered.js";
+import { PLACE_ALERT, elements, rendered, textOf } from "./ssrRendered.js";
 
 // Settings → General's Tone: the home's owners choose one of five levels as a radio group, Neutral the default, kept as
 // soon as it's chosen and once at a time, the server's words shown under it when it refuses; everyone else reads the
 // level and that only owners change it. The home's route (GET and PATCH /api/w/<home>/home-tone) is a stand-in that
 // notes what it's sent and answers as the server's contract says.
-const server = vi.hoisted(() => ({ tone: "neutral", canChange: true, sent: [], refuse: null, hold: null }));
+// `readRefusal`, when set, is the GET's failure, shaped as JSKIT's HTTP client throws it.
+const server = vi.hoisted(() => ({ tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null }));
 vi.mock("../../src/components/mercbot/httpClient.js", () => ({
   httpClient: {
     request: async (url, { method = "GET", body } = {}) => {
-      if (url !== "/api/w/rossi/home-tone") throw new Error(`Not a stand-in route: ${url}`);
+      if (!/^\/api\/w\/[a-z]+\/home-tone$/u.test(url)) throw new Error(`Not a stand-in route: ${url}`);
+      if (method === "GET" && server.readRefusal) throw server.readRefusal;
       if (method === "GET") return { tone: server.tone, canChange: server.canChange };
       server.sent.push(body);
       if (server.hold) await server.hold;
@@ -25,7 +27,7 @@ const { TONES, TONE_NOTE } = await import("../../src/components/mercbot/homeTone
 
 beforeEach(() => {
   setCurrentHome("rossi");
-  Object.assign(server, { tone: "neutral", canChange: true, sent: [], refuse: null, hold: null });
+  Object.assign(server, { tone: "neutral", canChange: true, sent: [], refuse: null, hold: null, readRefusal: null });
 });
 
 /** The section after its read, and after `drive` did what the person would. */
@@ -107,11 +109,12 @@ describe("the home's tone in Settings", () => {
       .toEqual([0, "Slightly playful The occasional joke, emojis welcome.", true]);
   });
 
-  it("says in place when the tone couldn't be read, with Try again", async () => {
-    const { html, text } = await rendered(MercbotHomeTone, {}, async (setup) => {
-      setCurrentHome("elsewhere");
-      await setup.load();
-    });
-    expect([/class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal/u.test(html), text]).toEqual([true, "Tone Not a stand-in route: /api/w/elsewhere/home-tone Try again"]);
+  // The server's refusal of the read, as JSKIT's client throws it (buildHttpError): its words, status and code.
+  it("says in place, with Try again, the server's words when it refuses to read the tone", async () => {
+    server.readRefusal = Object.assign(new Error("Workspace not found."), { status: 404, code: "workspaces.workspace.notFound" });
+    // A home whose tone this page hasn't read before (the tone a page has read is shared, and kept, homeTone.js).
+    setCurrentHome("bruni");
+    const { html, text } = await toneSection();
+    expect([PLACE_ALERT.test(html), text]).toEqual([true, "Tone Workspace not found. Try again"]);
   });
 });

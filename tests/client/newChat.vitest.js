@@ -240,27 +240,32 @@ describe("Continue with others", () => {
     expect(flow.drafts.value).toEqual({ 31: "my own draft in the direct chat", 55: "Continuing from my chat with Chef: dinner for six." });
   });
 
-  it("leaves what the person wrote in the new room, and says so when the note doesn't come", async () => {
+  it("leaves what the person wrote in the new room in place of the note", async () => {
     const flow = flowWith("A note");
     flow.continueWithOthers(DIRECT);
     flow.changeNewChat({ name: "Dinner" });
     flow.drafts.value = { ...flow.drafts.value, 55: "I'll write it myself" };
     await flow.startNewChat();
     expect(flow.drafts.value[55]).toBe("I'll write it myself");
+  });
 
-    log.length = 0;
-    const failed = flowWith(Object.assign(new Error("Chef is archived. Unarchive it to continue."), { status: 409 }));
+  it("says the server's words when it refuses the note, putting nothing in the new room's composer", async () => {
+    const refusal = Object.assign(new Error("Chef is archived. Unarchive it to continue."), { status: 409 });
+    const failed = flowWith(refusal);
     failed.continueWithOthers(DIRECT);
     failed.changeNewChat({ name: "Dinner" });
     await failed.startNewChat();
-    expect(log.find(([what]) => what === "reportFailure")).toEqual(["reportFailure", "Chef is archived. Unarchive it to continue.", expect.any(Error)]);
-    expect(failed.drafts.value[55]).toBeUndefined();
+    const said = log.filter(([what]) => what === "reportFailure");
+    expect([said, failed.drafts.value[55]]).toEqual([[["reportFailure", "Chef is archived. Unarchive it to continue.", refusal]], undefined]);
+    expect(said[0][2]).toBe(refusal);
+  });
 
-    log.length = 0;
+  it("says the note didn't come when the connection fails, putting nothing in the new room's composer", async () => {
     const offline = flowWith(Object.assign(new Error("Failed to fetch"), { status: 0 }));
     offline.continueWithOthers(DIRECT);
     offline.changeNewChat({ name: "Dinner" });
     await offline.startNewChat();
-    expect(log.find(([what]) => what === "reportFailure")?.[1]).toBe("The note didn't come. Write the first message yourself.");
+    const said = log.filter(([what]) => what === "reportFailure").map(([, words]) => words);
+    expect([said, offline.drafts.value[55]]).toEqual([["The note didn't come. Write the first message yourself."], undefined]);
   });
 });

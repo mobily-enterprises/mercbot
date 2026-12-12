@@ -68,6 +68,8 @@ export function createAppsRuntime({
     const named = await people.names(ids, options);
     return ids.map((id) => ({ id, name: named.get(id) ?? "Someone" })).sort((a, b) => a.name.localeCompare(b.name));
   };
+  /** Which of `ids` are in the home now: their own memberships read alone, never every member's (a Set of ids). */
+  const membersAmong = (ids, options) => records.chats.membersAmong(ids, options);
   // Database files' writer (D-130): the files feature plugs it in at start (useRecordFiles), as it depends on apps.
   let recordFiles = null;
   /**
@@ -166,10 +168,12 @@ export function createAppsRuntime({
     homeZone
   });
   // Someone's role, as an install that makes the home's shared records each person's own is an owner's or admin's (D-169),
-  // and the home's today, which a sample's dates move on to from the day it was written for.
+  // and the home's today, which a sample's dates move on to from the day it was written for. A sample is written past the
+  // layers' write-through (`layerGate`): made-up records never go to a linked calendar or address book.
+  const installing = { registry, apps, gate, sampleGate: layerGate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf };
   const installTemplateFor = (ctx, key, options) =>
     installTemplate(
-      { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf: people.roleOf, today: homeZone.today },
+      { ...installing, today: homeZone.today },
       ctx,
       key,
       options
@@ -276,6 +280,7 @@ export function createAppsRuntime({
     catalog,
     starterApps,
     homePeople,
+    membersAmong,
     homeZone,
     useRecordFiles,
     useComputer,

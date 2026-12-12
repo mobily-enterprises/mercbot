@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
+import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
 import { TONE_TEXTS } from "../../packages/homes/src/shared/tones.js";
 import { createServerWith } from "../../server.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
@@ -40,12 +41,19 @@ const ASKED = "Please draft a short post about our spring opening.";
 let app;
 let standIn;
 let dataDir;
+// The server's own bots, as its features made them: its background work is what a reply runs in.
+const server = {};
 
 before(async () => {
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-tone-layers-"));
   standIn = await startStandInModel();
   const runtimeEnv = await checkCopyEnv({ ...settings, MERCBOT_TEST_AI_URL: standIn.url }, { database: process.env.DB_NAME, dataDir });
-  app = await createServerWith({ runtimeEnv });
+  const ServerProbe = defineProvider({
+    id: "test.tone-layers.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  app = await createServerWith({ runtimeEnv, providers: [ServerProbe] });
 });
 
 after(async () => {
@@ -78,19 +86,18 @@ async function made(person, method, url, json) {
 
 /**
  * The first request with tools any kind of AI gets for the reply to `text`, which the person writes in their chat at
- * `chat` (its route), as the chat's page asks for it.
+ * `chat` (its route), as the chat's page asks for it. The reply runs in the server's background work, which the test
+ * waits for (its drain), so the next message finds the bot free: a reply that was pending, its bot still busy with an
+ * earlier one, is there once that work is done.
  */
 async function replyRequest(person, chat, text) {
   const from = standIn.requests.length;
   const sent = await made(person, "POST", `${chat}/messages`, { text, clientId: randomUUID() });
   const json = { afterMessageId: sent.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
-    const answer = await made(person, "POST", `${chat}/reply`, json);
-    if (!answer.pending) break;
-    assert.ok(Date.now() < until, "the reply came within a minute");
-    // jskit-test: fixed-wait - a reply runs on the server, as the chat's page polls for it
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+  let answer = await made(person, "POST", `${chat}/reply`, json);
+  await server.bots.drain(REPLY_BOUND_MS);
+  if (answer.pending) answer = await made(person, "POST", `${chat}/reply`, json);
+  assert.equal(answer.pending, undefined, "the reply came within a minute");
   const request = standIn.requests.slice(from).find((asked) => asked.tools?.length);
   assert.ok(request, "the reply asked the AI, with tools");
   return request;

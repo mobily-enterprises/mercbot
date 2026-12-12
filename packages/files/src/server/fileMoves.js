@@ -444,11 +444,15 @@ export function createFileMoves({ fileStorage, systemContext, env, store, mounts
     });
   }
 
-  /** Stops this server's moves where they are; another server carries them on once their lease runs out. */
-  function stopAll() {
-    sweeper?.stop();
+  /**
+   * Stops this server's moves where they are; another server carries them on once their lease runs out. Answers once
+   * the sweep's look in progress, if any, has ended, so a server shutting down closes its database after it (D-19).
+   */
+  async function stopAll() {
+    const stopping = sweeper?.stop();
     sweeper = null;
     for (const stop of going.values()) stop.abort(new Error(LOST));
+    await stopping;
   }
 
   /** `listener(homeId)` runs here when a move of that home's files starts (D-80): what may still write stops. */

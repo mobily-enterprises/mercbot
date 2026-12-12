@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import pg from "pg";
 import { inParallel } from "../support/inParallel.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { addRecord, makeHome, viewsFixture } from "../support/viewsFixture.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { within } from "../support/within.mjs";
 import { RECONNECT_MS, createNotices } from "../../packages/notices/src/server/notices.js";
 import { checkView } from "../../packages/apps/src/shared/check.js";
 import { scopeStyle } from "../../packages/apps/src/server/appStyle.js";
@@ -16,8 +18,6 @@ import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 // Views (D-55) in the conditions real homes put them in: empty tables, messy data, columns that go
 // away, people and bots that leave, several things happening at once, and definitions a model got
 // wrong. Nothing here may crash, leak or quietly show the wrong figures.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const dealsFields = [
   { key: "title", type: "text" },
@@ -205,10 +205,19 @@ test("a view's CSS that restyles the platform's parts, brings its own colours or
   const f = await viewsFixture(context);
   await makeDeals(f);
   const refused = async (style) => (await f.views.save(f.ctx, { title: "Styled", definition: { ...list(), style } }, { userId: f.maker })).errors.map((error) => error.message);
-  assert.match((await refused(".v-btn { opacity: 0.5 }")).join(" | "), /^"\.v-btn" restyles one of the platform's parts/u);
-  assert.match((await refused(".x-card { background: #ff0000 }")).join(" | "), /^"background: #ff0000" is a colour of the app's own/u);
-  assert.match((await refused(".x-card { opacity: 0.5 !important }")).join(" | "), /^"opacity: … !important" fights the platform's own styles/u);
-  assert.match((await refused(":root { position: fixed; z-index: 99999 }")).join(" | "), /^":root \{ position \}" is the app's area itself.* \| ":root \{ z-index \}" is the app's area itself/u);
+  const area = "is the app's area itself, which stays where Mercbot puts it, painting only inside itself: leave it out, and style the parts inside it (.x-…) instead.";
+  assert.deepEqual(await refused(".v-btn { opacity: 0.5 }"), [
+    "\".v-btn\" restyles one of the platform's parts: the platform draws its own parts (buttons, cards, chips, fields, lists, tables, progress bars), " +
+      "the Material 3 way in every app and in dark mode: leave them be, and style only what's inside your own parts, by their classes (.x-…)."
+  ]);
+  assert.deepEqual(await refused(".x-card { background: #ff0000 }"), [
+    "\"background: #ff0000\" is a colour of the app's own: use the theme's colours, which follow its colour, the home's look and dark mode: " +
+      "rgb(var(--v-theme-primary)), rgba(var(--v-theme-on-surface), 0.6), --v-theme-primary-container, --v-theme-error and the rest."
+  ]);
+  assert.deepEqual(await refused(".x-card { opacity: 0.5 !important }"), [
+    "\"opacity: … !important\" fights the platform's own styles: leave !important out, and style your own parts."
+  ]);
+  assert.deepEqual(await refused(":root { position: fixed; z-index: 99999 }"), [`":root { position }" ${area}`, `":root { z-index }" ${area}`]);
   assert.deepEqual(await f.views.list(f.options), [], "none of them was saved");
 });
 
@@ -426,30 +435,47 @@ test("the chat and the Library know a view", async (context) => {
 
   assert.equal(previewOf({ kind: "view", body }), "View: Deals");
   const history = toModelHistory([{ id: 1, kind: "view", role: "bot", body }]);
-  assert.match(history[0].content, new RegExp(view.key, "u"), "the bot can find it again, even after the conversation moves on");
+  // The bot can find it again by its key, even after the conversation moves on.
+  assert.deepEqual(history, [{ role: "assistant", content: `(View "Deals" shown, always live; its key is ${view.key})` }]);
 });
 
 test("a change on one server reaches a page on another, and survives a dropped connection", async (context) => {
   const f = await viewsFixture(context);
   await makeDeals(f);
+  const deals = (await f.registry.loadTables(f.options)).find((table) => table.key === "deals");
   // Its pause before connecting again passes on a clock the test moves.
   const clock = moduleClock(context, "notices/src/server/notices.js");
-  const other = createNotices({ knex: f.knex });
+  // The other server's listening connections, each told once it listens and once it's gone.
+  const connections = [];
+  const other = createNotices({ knex: f.knex, newClient: (config) => {
+    const client = new pg.Client(config);
+    const connection = {};
+    connection.listening = new Promise((resolve) => (connection.listened = resolve));
+    connection.gone = new Promise((resolve) => {
+      client.once("error", resolve);
+      client.once("end", resolve);
+    });
+    const query = client.query.bind(client);
+    client.query = async (...args) => {
+      const answer = await query(...args);
+      if (/^LISTEN\b/u.test(String(args[0]))) connection.listened(true);
+      return answer;
+    };
+    connections.push(connection);
+    return client;
+  } });
   f.whenDone(() => other.close());
-  const heard = [];
-  other.subscribe("apps-data", f.workspaceId, (event) => heard.push(event));
-  const until = async (done, what) => {
-    for (let tries = 0; tries < 100 && !(await done()); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.ok(await done(), what);
+  let hear = null;
+  other.subscribe("apps-data", f.workspaceId, (event) => hear?.(event));
+  /** A write here, and what the other server hears of it: null past a bound that only catches a hang. */
+  const writeHeard = async () => {
+    const heard = new Promise((resolve) => (hear = resolve));
+    await addRecord(f, "deals", { title: "News" });
+    return within(heard, 10_000, null);
   };
-  const write = () => addRecord(f, "deals", { title: "News" });
   // The other server's listener connects in the background.
-  const heardWrite = async () => {
-    await write();
-    for (const by = Date.now() + 100; heard.length === 0 && Date.now() < by;) await new Promise((resolve) => setTimeout(resolve, 10));
-    return heard.length > 0;
-  };
-  await until(heardWrite, "the other server hears a write");
+  assert.equal(await within(connections[0].listening, 10_000, false), true, "the other server listens");
+  assert.deepEqual(await writeHeard(), { tables: [deals.id] }, "the other server hears a write");
 
   // Each listening connection is ended, and waited for until it is gone (at most 10 s): a write
   // heard from here on came through a connection opened again.
@@ -457,11 +483,10 @@ test("a change on one server reaches a page on another, and survives a dropped c
     "select pg_terminate_backend(pid, 10000) as gone from pg_stat_activity where query ilike 'LISTEN %' and datname = current_database() and pid <> pg_backend_pid()"
   );
   assert.ok(ended.rows.length > 0 && ended.rows.every((row) => row.gone), "the listening connections are gone");
-  heard.length = 0;
-  // Each try moves the clock past the pause before a dropped connection connects again.
-  const movedOn = async () => {
-    await clock.advance(RECONNECT_MS);
-    return heardWrite();
-  };
-  await until(movedOn, "it listens again after losing its connection");
+  // Once the other server has seen its connection go, the pause before it connects again passes on the moved clock.
+  await connections[0].gone;
+  await clock.advance(RECONNECT_MS);
+  assert.equal(connections.length, 2, "it connects again once the pause has passed");
+  assert.equal(await within(connections[1].listening, 10_000, false), true, "it listens again after losing its connection");
+  assert.deepEqual(await writeHeard(), { tables: [deals.id] }, "and hears a write");
 });

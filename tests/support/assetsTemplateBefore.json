@@ -191,7 +191,6 @@
         ]
       },
       "asset": {
-        "parent": "assets",
         "params": {
           "id": {
             "type": "string"

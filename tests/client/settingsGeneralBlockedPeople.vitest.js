@@ -25,8 +25,10 @@ const { default: MercbotSettingsGeneral } = await import("../../src/components/m
 
 describe("Settings → General", () => {
   it("has Blocked people last, after every group whose place its arrival would move", async () => {
-    const { text } = await rendered(MercbotSettingsGeneral);
-    expect(text).toContain("Bots");
+    const { html, text } = await rendered(MercbotSettingsGeneral);
+    // The groups' headings and Blocked people, in the order they're drawn.
+    const order = [...html.matchAll(/<p[^>]*class="mb-set-group"[^>]*>([^<]*)<\/p>|BLOCKED-PEOPLE-HERE/gu)].map(([found, heading]) => heading ?? found);
+    expect(order).toEqual(["Account", "Appearance", "System", "Home", "Tone", "Bots", "BLOCKED-PEOPLE-HERE"]);
     expect(text.trimEnd().endsWith("BLOCKED-PEOPLE-HERE")).toBe(true);
   });
 });

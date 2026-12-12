@@ -139,7 +139,9 @@ async function install(template, sample, copy = {}) {
     const needs = aiOn ? " AI is switched on for it." : template.needs ? ` ${template.needs}` : "";
     const names = bots.map((bot) => bot.name);
     const withBot = names.length ? `, with its bot${names.length > 1 ? "s" : ""}, ${joinNames(names)}` : "";
-    const left = skipped ? ` ${skipped} sample record${skipped === 1 ? "" : "s"} didn't fit your existing tables and were left out.` : "";
+    const left = skipped
+      ? ` ${skipped === 1 ? "1 sample record didn't fit your existing tables and was" : `${skipped} sample records didn't fit your existing tables and were`} left out.`
+      : "";
     const notice = errors.length
       ? { text: `${app.name} was added, but its draft needs the Builder: ${errors[0].message}`, color: "error" }
       : published
@@ -167,9 +169,10 @@ async function install(template, sample, copy = {}) {
       {{ canManage ? "Each installs ready to use: its tables are added, or reused if this home has them already." : "Ask the Builder to install one; the home's owners and admins can install them here." }}
     </div>
     <div class="d-flex flex-wrap align-center ga-3 mb-4">
-      <v-chip-group v-model="audience" mandatory aria-label="Kind of use">
-        <v-chip value="all" size="small" filter>All ({{ countOf("all") }})</v-chip>
-        <v-chip v-for="entry in TEMPLATE_AUDIENCES" :key="entry.key" :value="entry.key" size="small" filter>{{ entry.label }} ({{ countOf(entry.key) }})</v-chip>
+      <!-- Filter chips: to a screen reader a group named Kind of use of toggle buttons, the one chosen pressed. -->
+      <v-chip-group v-model="audience" mandatory role="group" aria-label="Kind of use">
+        <v-chip value="all" size="small" filter role="button" :aria-pressed="audience === 'all'">All ({{ countOf("all") }})</v-chip>
+        <v-chip v-for="entry in TEMPLATE_AUDIENCES" :key="entry.key" :value="entry.key" size="small" filter role="button" :aria-pressed="audience === entry.key">{{ entry.label }} ({{ countOf(entry.key) }})</v-chip>
       </v-chip-group>
       <v-text-field
         :model-value="search"

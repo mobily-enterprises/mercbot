@@ -3,14 +3,13 @@ import test from "node:test";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { queriesDuring, rowsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // What the bots' records read of a home's memberships, on the disposable test database: who can open a chat (D-112,
 // chatRepository.js chatReaders, read on every bot tool call from a chat and on each watch), someone's role in the home
 // and whether they're in it. Each reads the memberships it answers, never every member of the home with their profiles.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PEOPLE = Object.freeze([["Pat", "owner", "active"], ["Lee", "admin", "active"], ["Kim", "member", "active"], ["Ray", "admin", "revoked"]]);
 
@@ -19,31 +18,18 @@ const PEOPLE = Object.freeze([["Pat", "owner", "active"], ["Lee", "admin", "acti
  * their ids by name, and the home's id. All of it goes when the test ends.
  */
 async function homeOf(knex, cleanup, { members = 0 } = {}) {
-  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const stamp = newStamp();
   const people = [...PEOPLE, ...Array.from({ length: members }, (_, index) => [`Member${index + 1}`, "member", "active"])];
   const names = [...people.map(([name]) => name), "Sam"];
-  const rows = await knex("users").insert(names.map((name) => ({
-    auth_provider: "test",
-    auth_provider_user_sid: `${name}-${stamp}`,
-    email: `${name.toLowerCase()}-${stamp}@example.com`,
-    username: `${name.toLowerCase()}${stamp}`,
-    display_name: name
-  }))).returning("id");
-  const ids = Object.fromEntries(names.map((name, index) => [name, String(rows[index].id)]));
-  const [home, other] = await knex("workspaces").insert([
-    { slug: `member-reads-${stamp}`, name: "Member reads", owner_user_id: ids.Pat, is_personal: false },
-    { slug: `member-reads-other-${stamp}`, name: "Sam's home", owner_user_id: ids.Sam, is_personal: false }
-  ]).returning("id");
-  await knex("workspace_memberships").insert([
-    ...people.map(([name, role, status]) => ({ workspace_id: home.id, user_id: ids[name], role_sid: role, status })),
-    { workspace_id: other.id, user_id: ids.Sam, role_sid: "owner", status: "active" }
-  ]);
-  cleanup.after(async () => {
-    await knex("conversations").whereIn("workspace_id", [home.id, other.id]).del();
-    await knex("workspaces").whereIn("id", [home.id, other.id]).del();
-    await knex("users").whereIn("id", Object.values(ids)).del();
+  const kit = { knex, cleanup };
+  const ids = Object.fromEntries((await newPeople(kit, names, { stamp })).map((id, index) => [names[index], id]));
+  const { homeId } = await newHome(kit, ids.Pat, {
+    members: people.map(([name, role, status]) => [ids[name], role, status]), ownerMember: false, name: "Member reads", slug: "member-reads", stamp
   });
-  return { ids, homeId: String(home.id) };
+  const { homeId: otherId } = await newHome(kit, ids.Sam, { name: "Sam's home", slug: "member-reads-other", stamp });
+  // Before the homes go (newest first): their chats.
+  cleanup.after(() => knex("conversations").whereIn("workspace_id", [homeId, otherId]).del());
+  return { ids, homeId };
 }
 
 /** `work`'s answer, its statements and the rows they answered. */

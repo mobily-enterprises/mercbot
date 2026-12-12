@@ -105,13 +105,8 @@ export function minuteMessage(perMinute, at) {
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
  * @param {ReturnType<typeof internetLimits>} dependencies.limits
  * @param {() => Date} [dependencies.now]
- * @param {{ flushMs?: number, flushBytes?: number, shareBytes?: number }} [dependencies.writes] how often a gateway
- *   writes, and how much of the day it takes at a time (tests)
  */
-export function createInternetUsage({ internetDays, internetMinutes, systemContext, limits, now = () => new Date(), writes = {} }) {
-  const flushMs = writes.flushMs ?? FLUSH_MS;
-  const flushBytes = writes.flushBytes ?? FLUSH_BYTES;
-  const shareBytes = writes.shareBytes ?? SHARE_BYTES;
+export function createInternetUsage({ internetDays, internetMinutes, systemContext, limits, now = () => new Date() }) {
   const inHome = (workspaceId) => ({
     context: systemContext("count and limit the internet a home's bot commands use, in that home").forWorkspace(String(workspaceId))
   });
@@ -227,9 +222,9 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
     /** The bot's minute is spent: the connection is refused, saying when it may try again. */
     const minuteRefusal = (at) => ({ status: "429 Too Many Requests", key: "minute", message: minuteMessage(limits.perMinute, at) });
 
-    /** What's waiting is written now once `flushBytes` have gathered (unless writes are pausing after a failure), else later. */
+    /** What's waiting is written now once `FLUSH_BYTES` have gathered (unless writes are pausing after a failure), else later. */
     function writeSoon() {
-      if (waitingBytes() >= flushBytes && !pausing) write();
+      if (waitingBytes() >= FLUSH_BYTES && !pausing) write();
       else later();
     }
 
@@ -244,7 +239,7 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
         return true;
       }, (error) => {
         for (const field of Object.keys(amounts)) waiting[field] += amounts[field];
-        pausing = Math.min(Math.max(pausing * 2, flushMs), RETRY_MOST_MS);
+        pausing = Math.min(Math.max(pausing * 2, FLUSH_MS), RETRY_MOST_MS);
         console.warn(`Writing home ${home}'s internet use failed; it's written next time: ${error?.message}`);
         // The next try waits the whole pause, not a timer set before this write failed.
         clearTimeout(timer);
@@ -262,15 +257,15 @@ export function createInternetUsage({ internetDays, internetMinutes, systemConte
       timer = setTimeout(() => {
         timer = null;
         write();
-      }, pausing || flushMs);
+      }, pausing || FLUSH_MS);
       timer.unref();
     }
 
     /** Takes another share of `day`, one at a time however many connections wait for it. */
     function takeShare(day) {
-      taking ??= takeFromDay(home, day, shareBytes).catch((error) => {
+      taking ??= takeFromDay(home, day, SHARE_BYTES).catch((error) => {
         console.warn(`Taking from home ${home}'s internet day failed; its connections go on: ${error?.message}`);
-        return { got: shareBytes, over: 0 };
+        return { got: SHARE_BYTES, over: 0 };
       }).then(({ got, over }) => {
         if (share.day !== day) share = { day, left: 0, over: 0 };
         share.left += got;

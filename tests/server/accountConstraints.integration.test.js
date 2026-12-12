@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -36,8 +38,10 @@ async function refusedBy(knex, table, row) {
 test("the Vault keeps only logins, cards, secrets and contact info: another kind is refused, by the Vault and by the database", async (context) => {
   const { knex, cleanup, ownerId, homeId } = await setup(context);
   const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
-  const { resources } = features["mercbot.account"];
-  const account = createAccountService({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
+  const { resources, systemContext } = features["mercbot.account"];
+  const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const vaultKeys = createVaultKeys({ resources, keeper: null, localKeeper: createLocalKeeper(env), env, systemContext });
+  const account = createAccountService({ resources, env, copyRunners: null, vaultKeys });
   // Its owner, who changes the Vault (D-263).
   const inHome = memberOptions({ userId: ownerId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
   await assert.rejects(account.addVaultItem({ kind: "note", data: { text: "x" } }, inHome), {

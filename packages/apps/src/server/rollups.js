@@ -56,6 +56,15 @@ function linkedTo(child, group, ids) {
 /** A roll-up with no linked records: nothing to count or add is 0; nothing to compare is empty. */
 const emptyValue = (field) => (["sum", "count"].includes(field.options.rollup.measure) ? 0 : null);
 
+/**
+ * A new record's sum and count roll-ups, each 0 (emptyValue): it has no linked records yet, and holds 0 as one whose
+ * linked records all went does, rather than nothing. Written with the record; the record's own values (its audit entry)
+ * leave them out, as the system's.
+ */
+export const rollupStarts = (table) => Object.fromEntries(
+  table.fields.filter((field) => !field.obsolete && isRollup(field) && emptyValue(field) !== null).map((field) => [field.id, 0])
+);
+
 const measureOf = ({ options: { rollup } }) => (rollup.measure === "count" ? { count: "*" } : { [rollup.measure]: rollup.field });
 
 /** A group's totals for the records linking to `ids`: a Map of linked record id → its row of measures m0, m1… */

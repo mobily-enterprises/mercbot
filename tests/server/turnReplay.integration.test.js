@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
+import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
 import { createServerWith } from "../../server.js";
 import { THINKING, startStandInModel } from "../../tools/standInModel.mjs";
 import { CHECKS, ONLY_WHAT_WAS_ASKED } from "../../packages/bots/src/server/replyChecks.js";
@@ -23,7 +24,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // the words that pass read, so the next turn begins with the second pass's last request and its output too; the second
 // pass itself begins with the first pass's last request, through its last tool result, without the first answer's
 // closing words (its reasoning and words), and then reads the check.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -46,6 +46,8 @@ let knex;
 let standIn;
 let between;
 let dataDir;
+// The server's own bots, as its features made them: the test waits for their background work (its drain).
+const server = {};
 
 /**
  * The stand-in, reached through a pass-through of the test's own: every request goes on to the stand-in, which keeps it;
@@ -98,7 +100,12 @@ before(async () => {
   standIn = await startStandInModel();
   between = await startBetween(standIn.url);
   const runtimeEnv = await checkCopyEnv({ ...settings, MERCBOT_TEST_AI_URL: between.url }, { database: process.env.DB_NAME, dataDir });
-  app = await createServerWith({ runtimeEnv });
+  const ServerProbe = defineProvider({
+    id: "test.turn-replay.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  app = await createServerWith({ runtimeEnv, providers: [ServerProbe] });
   knex = await connectTestDatabase();
 });
 
@@ -120,14 +127,17 @@ async function turn(person, chat, text, beforeReply = async () => {}) {
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   await beforeReply(sent.body.messages.at(-1));
   const json = { afterMessageId: sent.body.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  let answer = null;
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
-    answer = await person.request("POST", `${chat}/reply`, { json });
+  const ask = async () => {
+    const answer = await person.request("POST", `${chat}/reply`, { json });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    if (!answer.body.pending) break;
-    assert.ok(Date.now() < until, "the reply came within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+    return answer;
+  };
+  // The reply runs in the server's background work, which the test waits for (its drain, bounded only for a hang); a
+  // reply that was pending is there once it's done.
+  let answer = await ask();
+  await server.bots.drain(REPLY_BOUND_MS);
+  if (answer.body.pending) answer = await ask();
+  assert.equal(answer.body.pending, undefined, "the reply came within a minute");
   const reply = answer.body.messages.filter((message) => message.role === "bot" && message.kind === "text").at(-1);
   return { reply: reply?.body.text, requests: standIn.requests.slice(from).filter((asked) => asked.kind === "premium" && asked.tools?.length) };
 }
@@ -157,10 +167,10 @@ function assertBeginsWith(next, last, output) {
   const expected = [...last.messages, output];
   const asSent = (messages) => JSON.stringify(messages);
   assert.equal(asSent(replayed), asSent(expected), `the next turn's messages begin with the last request and its output ${divergence(asSent(replayed), asSent(expected))}`);
-  const answered = rendered({ ...last, messages: expected });
-  const ending = "<｜Assistant｜><think>";
-  assert.ok(answered.endsWith(ending), "a rendered request ends with the answer's opening");
-  const through = answered.slice(0, -ending.length);
+  // The last request with its output, as the model's cache holds it once it answered: the request through the answer's
+  // opening, then the answer.
+  const through = rendered({ ...last, messages: expected });
+  assert.ok(through.startsWith(rendered(last)), `the output goes on from the last request's opening of its answer ${divergence(rendered(last), through)}`);
   const nextText = rendered(next);
   assert.ok(nextText.startsWith(through), `the next turn's rendered request begins with the last one and its output ${divergence(through, nextText)}`);
   assert.ok(next.prompt_cache_key, "the request carries the key its provider routes by");
@@ -194,7 +204,7 @@ test("a chat's second turn begins with its first turn's last request and that re
   const call = first.requests[1].messages.at(-1);
   assert.equal(call.role, "tool", "the first reply's last request ends with its skill's result");
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
-  assert.ok(second.requests.length >= 1, "the second reply asks the model");
+  assert.equal(second.requests.length, 1, "the second reply asks the model once");
 
   const last = first.requests.at(-1);
   const next = second.requests[0];
@@ -217,7 +227,7 @@ test("after a reply sent back for a second pass, the next turn begins with the s
   assert.equal(first.requests[2].messages.at(-2).content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`, "the second pass reads the check, then the current state");
   assertCarriesOn(first.requests[2], first.requests[1]);
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
-  assert.ok(second.requests.length >= 1, "the second reply asks the model");
+  assert.equal(second.requests.length, 1, "the second reply asks the model once");
 
   assert.notEqual(first.reply, stopsShort, "only the second pass's answer is posted");
   assertBeginsWith(second.requests[0], first.requests.at(-1), { role: "assistant", content: first.reply, reasoning_content: THINKING });
@@ -243,7 +253,7 @@ test("a reply whose claims its tools don't back is sent back once, carrying on f
   assert.notEqual(first.reply, `${claim}.`, "only the second pass's answer is posted");
 
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
-  assert.ok(second.requests.length >= 1, "the second reply asks the model");
+  assert.equal(second.requests.length, 1, "the second reply asks the model once");
   assertBeginsWith(second.requests[0], first.requests.at(-1), { role: "assistant", content: first.reply, reasoning_content: THINKING });
 });
 
@@ -273,7 +283,7 @@ test("after a reply carried on from a stopped server's steps, the next turn begi
   assert.equal(first.requests.length, 1, "the reply carries on from its saved steps without reading its skill again");
   assert.equal(first.requests[0].messages.at(-2).content, CHECKS.resumed, "it reads that it was interrupted, then the current state");
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
-  assert.ok(second.requests.length >= 1, "the second reply asks the model");
+  assert.equal(second.requests.length, 1, "the second reply asks the model once");
 
   assertBeginsWith(second.requests[0], first.requests.at(-1), { role: "assistant", content: first.reply, reasoning_content: THINKING });
 });

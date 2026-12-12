@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 
 // What the person writes while a reply works reaches the bot with its next tool result (D-48, as
 // Claude Code takes messages mid-task), and isn't answered a second time afterwards. Against the
 // disposable test database, with a scripted reply standing in for the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a message sent mid-reply reaches the bot at its next step", async (context) => {
   const knex = await connectTestDatabase();
@@ -40,7 +38,8 @@ test("a message sent mid-reply reaches the bot at its next step", async (context
   await kit.drain(10000);
 
   assert.equal(results[0].personWrote, undefined, "nothing new yet");
-  assert.match(results[1].personWrote, /Actually make it blue, not red/u, "the next tool result carries it");
+  assert.equal(results[1].personWrote, "While you were working, the person wrote: \"Actually make it blue, not red\". Take it into account " +
+    "now: if it changes what they want, change course; if it's a new request, deal with it in this reply too.", "the next tool result carries it, whole");
   assert.equal(results[1].goal, null, "the result itself is kept");
   assert.equal(results[2].personWrote, undefined, "said once");
   assert.equal(passes, 1, "and it doesn't get a reply of its own afterwards");

@@ -6,8 +6,6 @@ import { addMember, ownerMember } from "../support/homeMembers.mjs";
 
 // Removing a field changes a table (D-35), so on a private table (D-138) it is for whom its owners let change it, and its
 // impact, which names the table's apps and labels, for whom may read it: everyone else is refused at both routes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a field of a private table is removed, and its impact shown, only to whom may change it", async (context) => {
   const cleanup = cleanupStack(context);
@@ -25,9 +23,11 @@ test("a field of a private table is removed, and its impact shown, only to whom 
   const remove = (browser) => browser("POST", `/api/w/${workspace.slug}/app-data/fields/${amount.id}/remove`);
 
   // Kim may neither see nor change it; Ann may see it, so its impact, but not change it.
-  for (const answer of [await impact(as(kim)), await remove(as(kim)), await remove(as(ann))]) {
-    assert.deepEqual([answer.status, answer.body?.code], [403, "apps_table_private"], JSON.stringify(answer.body));
-  }
+  const refused = (error) => [403, { code: "apps_table_private", error, params: { table: "Salaries" } }];
+  const said = (answer) => [answer.status, answer.body];
+  assert.deepEqual(said(await impact(as(kim))), refused("Salaries is private: you can't see it."), "Kim may not see it");
+  assert.deepEqual(said(await remove(as(kim))), refused("Salaries is private: you can't change it."), "Kim may not change it");
+  assert.deepEqual(said(await remove(as(ann))), refused("Salaries is private: you can't change it."), "Ann may see it, not change it");
   const seen = await impact(as(ann));
   assert.deepEqual([seen.status, seen.body], [200, {
     field: { id: amount.id, key: "amount", label: "Amount", obsolete: false },

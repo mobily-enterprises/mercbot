@@ -34,14 +34,19 @@ test("the three drafting prompts, assembled from fixtures, and their sizes", (co
   for (const tag of [...LIBRARY_TAGS, ...HOME_TAGS]) assert.match(prompts["new, with the tags taken"], new RegExp(`[ ,]${tag}[,.]`, "u"), tag);
   assert.ok(system.includes(JSON.stringify(LIBRARY.get("blog-article-desk").instructions)), "the example's instructions");
   // A new template's message is its sentence; a bot's carries its template, summary and routines; a change, the draft.
-  assert.ok(sizes.new < 200);
   assert.ok(prompts["from-bot"].includes(JSON.stringify(PANTRY.instructions)) && prompts["from-bot"].includes(SUMMARY));
   assert.ok(prompts.change.includes(JSON.stringify(PANTRY.greeting)));
-  // The sizes the cost per call is worked from: the system prompt about 2,750 tokens (its example template is longer
-  // since D-203 spells out what its bot learns as it works), a template about 1,450.
-  assert.ok(sizes.system > 6000 && sizes.system < 12500, `system ${sizes.system}`);
-  assert.ok(sizes.change > 4000 && sizes.change < 9000, `change ${sizes.change}`);
-  assert.ok(sizes["from-bot"] - sizes.change > 1000 && sizes["from-bot"] - sizes.change < 2000, "the summary and routines");
+  // The sizes the cost per call is worked from, each exact, as the fixtures and the code fix them: the system prompt about
+  // 2,650 tokens (its example template is longer since D-203 spells out what its bot learns as it works), a change to
+  // Pantry about 1,970. A prompt that changes changes its number here, and the cost note in docs/decisions.md with it.
+  assert.deepEqual(sizes, {
+    system: 10619,
+    new: 134,
+    "new, with the tags taken": 592,
+    "from-bot": 9417,
+    "from-bot, 20,000 characters of additions folded in": 29460,
+    change: 7869
+  });
 });
 
 test("an answer is read as a draft: its JSON, wherever it is in the answer, and the problems with it", () => {

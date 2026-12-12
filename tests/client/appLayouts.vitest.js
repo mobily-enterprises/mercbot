@@ -1,17 +1,19 @@
-import { createSSRApp, h, inject, nextTick, reactive } from "vue";
+import { createSSRApp, h, inject, reactive } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { rendered } from "./ssrRendered.js";
+import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Material 3's canonical layouts in an app's frame (D-170): on an expanded window a screen opened from a list shows
 // beside that list, its item selected, and Up closes it; a screen's supporting content sits in a pane on its right, and
 // under it on a phone; the screen's actions are in its top app bar; every app snackbar sits above the navigation bar and
 // the FAB. The frame's collaborators are stand-ins; each part is drawn as a marker naming its place, and a list's marker
 // says which of its records the pane says is the one shown beside it.
-vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ route: null, update: null, pushed: [] }));
 vi.mock("vue-router", () => ({
   useRoute: () => caught.route,
@@ -113,9 +115,10 @@ const { default: AppFrame } = await import("../../src/components/apps/AppFrame.v
 /**
  * The frame on the screen at `path`, in a window `width` wide, as it shows once its screens have read. The server's
  * renderer draws a component once, as it starts: the frame is drawn again from its own state after its reads, inside
- * what it provides its parts.
+ * what it provides its parts; `change` (when given) changes the frame's own state before it is drawn again, as a press
+ * would.
  */
-async function frame(path, width) {
+async function frame(path, width, change = null) {
   caught.route = reactive({ params: { workspaceSlug: "home", slug: "shop", path }, query: {}, fullPath: `/apps/shop/${path.join("/")}`, path: `/apps/shop/${path.join("/")}` });
   let shown = null;
   const vuetify = () => createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: { clientWidth: width, clientHeight: 800 } });
@@ -127,7 +130,8 @@ async function frame(path, width) {
   });
   app.use(vuetify());
   await renderToString(app);
-  for (let tick = 0; tick < 8; tick += 1) await nextTick();
+  await promiseSteps();
+  change?.(shown.setupState);
   const loadedFrame = { ...AppFrame, setup: () => shown.setupState };
   const again = createSSRApp({ render: () => h(loadedFrame) });
   for (const key of Reflect.ownKeys(shown.provides)) again.provide(key, shown.provides[key]);
@@ -182,6 +186,25 @@ describe("list-detail", () => {
     expect(mainParts(html)).toEqual(["item:content/0", "item:content/2"]);
     const up = { params: { slug: "shop" }, query: {}, path: "/apps/shop", hash: "" };
     expect(caught.update(up, { params: { slug: "shop" }, query: {}, path: "/apps/shop/item/7" })).toBe(true);
+  });
+});
+
+// A button's go opens another screen as the shell's next page (D-167), so Back comes here; from the list beside a detail
+// (D-170) it shows another item in the detail's place, so Up still closes it. The router is the stand-in above, which
+// notes each move.
+describe("a button's go", () => {
+  const goTo = (id) => ({ effects: [{ go: { screen: "item", params: { id } } }] });
+
+  it("opens another screen as a page of its own", async () => {
+    caught.pushed = [];
+    await frame(["items"], 390, (state) => state.carryOut(goTo("8"), state.runtime));
+    expect(caught.pushed).toEqual([["push", { path: "/apps/shop/item/8", query: {} }]]);
+  });
+
+  it("from the list beside a detail, shows the other item in the detail's place", async () => {
+    caught.pushed = [];
+    await frame(["item", "7"], 1400, (state) => state.carryOut(goTo("8"), state.paneRuntime));
+    expect(caught.pushed).toEqual([["replace", { path: "/apps/shop/item/8", query: {} }]]);
   });
 });
 
@@ -243,6 +266,18 @@ describe("the supporting pane", () => {
     }
   });
 
+  // Beside the pane, the screen is as wide as its 840px body column and margins (D-195, AppFrame.vue's
+  // app-frame__main--beside), so the pane sits by the content, never across an empty band at the window's far side.
+  const mainClasses = (html) => /<main\b[^>]*class="([^"]*)"/u.exec(html)?.[1].split(/\s+/u);
+  it("narrows the screen to its column and margins while the pane is beside it", async () => {
+    expect(mainClasses(await frame(["list"], 1400))).toEqual(["app-frame__main", "app-frame__main--fab", "app-frame__main--beside"]);
+  });
+
+  it("leaves the screen its whole width where the pane isn't beside it", async () => {
+    expect(mainClasses(await frame(["run"], 390))).toEqual(["app-frame__main", "app-frame__main--above-bar"]);
+    expect(mainClasses(await frame(["item", "7"], 1400))).toEqual(["app-frame__main"]);
+  });
+
   it("sits under the screen's content on a phone when it says \"narrow\": \"below\"", async () => {
     const html = await frame(["run"], 390);
     expect(mainParts(html)).toEqual(["run:content/0", "run:content/1/content/0"]);
@@ -291,6 +326,18 @@ describe("a screen's actions in its top app bar", () => {
     const html = await frame(["item", "7"], 1400);
     const item = /<div[^>]*app-bar-actions__item--destructive[^>]*>/u.exec(html)?.[0] ?? "";
     expect(item).toContain("text-error");
+  });
+});
+
+// Point and ask (docs/ui-style.md, section 10), a button that stays on, says whether it is on: the bar's button on a
+// wide window, pressed while the frame points.
+describe("Point and ask in the app's bar", () => {
+  it("says whether it is on", async () => {
+    const pressed = async (pointing) => {
+      const bar = barOf(await frame(["list"], 1400, (state) => { state.pointing = pointing; }));
+      return /aria-pressed="([^"]*)"/u.exec(/<button\b[^>]*aria-label="Point and ask"[^>]*>/u.exec(bar)?.[0] ?? "")?.[1];
+    };
+    expect([await pressed(false), await pressed(true)]).toEqual(["false", "true"]);
   });
 });
 

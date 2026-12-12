@@ -5,6 +5,7 @@ import { HISTORY_CUT_TOKENS, toModelHistory } from "../../packages/bots/src/serv
 import { HISTORY_LIMITS as LIMITS } from "../../packages/bots/src/server/botHistory.js";
 import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { summaryModel } from "../support/summaryModel.mjs";
 
 // Compacting chats in the background (owner, 2026-10-30; one summary per chat, D-112): past a size, a chat is queued;
 // one server summarises all but its latest turns, folding in the previous summary; replies read the summary plus every
@@ -12,8 +13,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // wait and try again. A chat's only bot reads it alone, so its tool calls are kept; with several bots, each one's words
 // are under its name and no bot's tool calls are in it (R5). Every size is Mercbot's own (HISTORY_LIMITS, D-275): a few
 // long messages, written straight to the database, take a chat past them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A message's words of `tokens` tokens (four characters each, as the summaries count them), after `label`: a few such
@@ -32,7 +31,14 @@ async function chatOf(kit, names) {
   return { homeId, pat, bots, chat };
 }
 
-test("long chats are summarised in the background and replies read the summary", async (context) => {
+/**
+ * Pat's chat with Memo, whose replies ("Answer n", each with a tool call) and summaries ("SUMMARY n") are kept in `seen`
+ * and `summaries`, and the summaries' model requests in `model.sent`; `summarizer` may be replaced. `say` sends Pat's
+ * message and waits for its reply and the check it starts in the background for whether the chat now needs a summary;
+ * `sayAtLength` writes two long messages of Pat's, together past compactAt; `queued` is the chat's row in the summary
+ * queue.
+ */
+async function memoChat(context) {
   const seen = [];
   const summaries = [];
   /** Keeps what it was asked to summarise and answers SUMMARY <n>, n counting the summaries made. */
@@ -40,9 +46,10 @@ test("long chats are summarised in the background and replies read the summary",
     summaries.push({ previous, text });
     return `SUMMARY ${summaries.length}`;
   };
-  let summarizer = numbered;
+  const stand = { summarizer: numbered };
+  const model = summaryModel((input) => stand.summarizer(input));
   const kit = await startChatTurns(context, {
-    summarize: (input) => summarizer(input),
+    model,
     reply: async (_bot, timeline, _tools, _state, _prompt, options = {}) => {
       seen.push({ timeline, summary: options.summary });
       const n = seen.length;
@@ -57,22 +64,31 @@ test("long chats are summarised in the background and replies read the summary",
     }
   });
   const { knex } = kit;
-  const bots = kit.turns;
   const { homeId, pat, chat } = await chatOf(kit, ["Memo"]);
-  // A reply, and the check it starts in the background for whether the chat now needs a summary.
   const say = async (text) => {
-    const sent = await bots.chat.sendMessage(chat, { text }, kit.as(pat, homeId));
-    await bots.chat.reply(chat, { afterMessageId: sent.messages[0].id }, undefined, kit.as(pat, homeId));
+    const sent = await kit.turns.chat.sendMessage(chat, { text }, kit.as(pat, homeId));
+    await kit.turns.chat.reply(chat, { afterMessageId: sent.messages[0].id }, undefined, kit.as(pat, homeId));
     await kit.drain(5000);
   };
   const queued = () => knex("agent_summary_queue").where({ conversation_id: chat }).first();
-  /** Two long messages of Pat's, together past compactAt. */
   const sayAtLength = async (first, second) => {
     await seedMessage(knex, { homeId, chatId: chat, userId: pat, body: { text: long(first, HALF_PAST) } });
     await seedMessage(knex, { homeId, chatId: chat, userId: pat, body: { text: long(second, HALF_PAST) } });
   };
+  /** Pat's first message, then the chat grown past compactAt and queued: what the first summary takes. */
+  const grown = async () => {
+    await say("My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20));
+    await sayAtLength("Message 2.", "Message 3.");
+    await say("Message 4.");
+  };
+  return { kit, knex, homeId, pat, chat, seen, summaries, numbered, stand, say, queued, sayAtLength, grown, model };
+}
 
-  // Below the size nothing is queued; past it, the conversation is.
+/** The database's clock now. */
+const databaseNow = async (knex) => (await knex.raw("select now() as now")).rows[0].now;
+
+test("a chat is queued for a summary once it grows past its size, and not before; until then replies read it all", async (context) => {
+  const { seen, say, queued, sayAtLength } = await memoChat(context);
   await say("My name is Ada and my budget is 4,200 euros. " + "Some detail. ".repeat(20));
   assert.equal(await queued(), undefined);
   await sayAtLength("Message 2.", "Message 3.");
@@ -80,74 +96,139 @@ test("long chats are summarised in the background and replies read the summary",
   assert.equal((await queued())?.attempts, 0, "queued once the chat grew past the limit, not tried yet");
   assert.equal(seen.at(-1).summary, "", "no summary yet: the reply read everything");
   assert.ok(seen.at(-1).timeline.some((message) => Array.isArray(message.body.transcript)), "replies are read with their transcripts");
+});
 
-  // Two servers try at once: one summarises.
+test("a chat's summary asks the model as Mercbot's memory of the chat, for at most HISTORY_LIMITS' summary length", async (context) => {
+  const { kit, model, grown } = await memoChat(context);
+  await grown();
+  await kit.turns.compaction.runOne();
+  assert.equal(model.sent.length, 1);
+  const [{ system, content, maxOutputTokens }] = model.sent;
+  assert.equal(system.split("\n")[0], "You keep the memory of a long conversation between a person and their assistant bot in Mercbot. " +
+    "The bot will no longer see the messages you summarise, only your summary and the newest messages, so anything you leave out is forgotten.");
+  assert.equal(maxOutputTokens, LIMITS.summaryTokens);
+  assert.equal(maxOutputTokens, 8000);
+  assert.match(content, /^The messages to fold in, oldest first:\n<<messages>>\nPat: My name is Ada and my budget is 4,200 euros\./u);
+  assert.match(content, /\n<<end messages>>\n\nWrite the summary of these messages\.$/u, "a first summary: nothing to fold in");
+});
+
+test("two servers trying a queued chat at once: one summarises it, the other finds nothing to claim", async (context) => {
+  const { kit, knex, chat, summaries, numbered, stand, queued, grown } = await memoChat(context);
+  await grown();
   let release;
   let claimed;
   const gate = new Promise((resolve) => (release = resolve));
   const summarising = new Promise((resolve) => (claimed = resolve));
-  summarizer = async (input) => {
+  stand.summarizer = async (input) => {
     claimed();
     await gate;
     return numbered(input);
   };
-  const first = bots.compaction.runOne();
+  const first = kit.turns.compaction.runOne();
   await Promise.race([summarising, first]); // a run that never summarises fails below instead of waiting
-  assert.equal(await bots.compaction.runOne(), false, "the other server finds nothing to claim");
-  // A message arriving while the summary is written stays word for word after it.
+  assert.equal(await kit.turns.compaction.runOne(), false, "the other server finds nothing to claim");
+  release();
+  await first;
+  assert.equal(summaries.length, 1);
+  assert.equal((await knex("agent_summaries").where({ conversation_id: chat })).length, 1);
+  assert.match(summaries[0].text, /^Pat: My name is Ada and my budget is 4,200 euros\./mu, "each person under their name");
+  assert.match(summaries[0].text, /Bot used lookUp\(\{"q":"question 1"\}\)/u, "the chat's only bot reads it alone: the summariser reads what it did");
+  assert.equal(await queued(), undefined, "done, and nothing more queued while the rest is small");
+});
+
+test("a message arriving while a summary is written isn't in it: the next reply reads it word for word after the summary", async (context) => {
+  const { kit, seen, summaries, numbered, stand, say, grown } = await memoChat(context);
+  await grown();
+  let release;
+  let claimed;
+  const gate = new Promise((resolve) => (release = resolve));
+  const summarising = new Promise((resolve) => (claimed = resolve));
+  stand.summarizer = async (input) => {
+    claimed();
+    await gate;
+    return numbered(input);
+  };
+  const first = kit.turns.compaction.runOne();
+  await Promise.race([summarising, first]);
   await say("Arrived during the summary.");
   release();
   await first;
-  const [summary] = await knex("agent_summaries").where({ conversation_id: chat });
-  assert.equal(summaries.length, 1);
-  assert.match(summaries[0].text, /^Pat: My name is Ada and my budget is 4,200 euros\./mu, "each person under their name");
-  assert.match(summaries[0].text, /Bot used lookUp\(\{"q":"question 1"\}\)/u, "the chat's only bot reads it alone: the summariser reads what it did");
   assert.ok(!summaries[0].text.includes("Arrived during the summary."));
-  assert.equal(await queued(), undefined, "done, and nothing more queued while the rest is small");
+  await say("What is my budget?");
+  assert.deepEqual(seen.at(-1).timeline.map((message) => message.body.text),
+    ["Message 4.", "Answer 2", "Arrived during the summary.", "Answer 3", "What is my budget?"]);
+});
 
-  // The next reply reads the summary and only the messages after it, the newest included.
+test("the next reply reads the summary and only the messages after it, starting at a turn", async (context) => {
+  const { kit, seen, say, grown } = await memoChat(context);
+  await grown();
+  await kit.turns.compaction.runOne();
   await say("What is my budget?");
   const last = seen.at(-1);
   assert.equal(last.summary, "SUMMARY 1");
-  assert.ok(last.timeline.every((message) => Number(message.id) > Number(summary.covers_up_to)));
-  assert.ok(last.timeline.some((message) => message.body.text === "Arrived during the summary."));
+  // Each of the long messages is past keepTokens, so only the turns after them stay word for word.
+  assert.deepEqual(last.timeline.map((message) => message.body.text), ["Message 4.", "Answer 2", "What is my budget?"], "summarised messages aren't read again");
   assert.equal(last.timeline[0].role, "user", "it starts at a turn");
-  assert.ok(!last.timeline.some((message) => /My name is Ada/u.test(message.body.text || "")), "summarised messages aren't read again");
+});
 
-  // A failure waits and tries again later; the chat goes on as it was.
+test("a failed summary waits a minute before it's tried again, and twice as long after a second failure", async (context) => {
+  const { kit, knex, chat, stand, queued, grown } = await memoChat(context);
+  await grown();
+  // The moments the summary failed, by the database's clock, which times the queue's waits.
+  const failedAt = [];
+  stand.summarizer = async () => {
+    failedAt.push(new Date(await databaseNow(knex)).getTime());
+    throw new Error("model unavailable");
+  };
+  /** The queue's row after a failed run, and whether its next try is `minutes` after the failure, by the database's clock. */
+  const failure = async (minutes) => {
+    await kit.turns.compaction.runOne();
+    const doneAt = new Date(await databaseNow(knex)).getTime();
+    const row = await queued();
+    const next = new Date(row.run_after).getTime() - minutes * 60000;
+    return { row, waited: next >= failedAt.at(-1) && next <= doneAt };
+  };
+
+  const first = await failure(1);
+  assert.deepEqual([first.row.attempts, first.row.last_error, first.waited], [1, "model unavailable", true], "a minute after the failure");
+  assert.equal(await kit.turns.compaction.runOne(), false, "not before its time");
+
+  // Its minute passed: the queue waits on the database's clock, which the test can't move, so its row is moved instead.
+  await knex("agent_summary_queue").where({ conversation_id: chat }).update({ run_after: knex.fn.now() });
+  const second = await failure(2);
+  assert.deepEqual([second.row.attempts, second.waited], [2, true], "two minutes after the second failure");
+  assert.equal(failedAt.length, 2);
+});
+
+test("the next summary folds in the previous one, and reads only what came after it", async (context) => {
+  const { kit, seen, summaries, say, sayAtLength, queued, grown } = await memoChat(context);
+  await grown();
+  await kit.turns.compaction.runOne();
   await sayAtLength("Later 0.", "Later 1.");
   await say("Later 2.");
   assert.equal((await queued())?.attempts, 0, "queued again");
-  summarizer = async () => {
-    throw new Error("model unavailable");
-  };
-  await bots.compaction.runOne();
-  const failed = await queued();
-  assert.equal(failed.attempts, 1);
-  assert.match(failed.last_error, /model unavailable/u);
-  assert.ok(new Date(failed.run_after) > new Date(), "tried again later");
-  assert.equal(await bots.compaction.runOne(), false, "not before its time");
-
-  // The next summary folds in the previous one.
-  await knex("agent_summary_queue").where({ conversation_id: chat }).update({ run_after: knex.fn.now() });
-  summarizer = numbered;
-  await bots.compaction.runOne();
+  await kit.turns.compaction.runOne();
   assert.equal(summaries.at(-1).previous, "SUMMARY 1");
   assert.ok(!summaries.at(-1).text.includes("My name is Ada"), "only what came after the previous summary");
   await say("And now?");
   assert.equal(seen.at(-1).summary, "SUMMARY 2");
-  // The page still shows the whole conversation.
-  const { messages: all } = await bots.chat.messages(chat, {}, kit.as(pat, homeId));
+});
+
+test("a summarised chat's page still shows the whole conversation", async (context) => {
+  const { kit, homeId, pat, chat, grown } = await memoChat(context);
+  await grown();
+  await kit.turns.compaction.runOne();
+  const { messages: all } = await kit.turns.chat.messages(chat, {}, kit.as(pat, homeId));
   assert.ok(all.some((message) => /My name is Ada/u.test(message.body?.text || "")));
 });
 
 test("a chat with several bots is summarised with who said what, and none of their tool calls", async (context) => {
   const captured = [];
   const kit = await startChatTurns(context, {
-    summarize: async ({ text }) => {
+    model: summaryModel(({ text }) => {
       captured.push(text);
       return "GROUP SUMMARY";
-    },
+    }),
     reply: async () => ({ text: "ok", transcript: [] })
   });
   const { homeId, pat, bots: [ana, ben], chat } = await chatOf(kit, ["Ana", "Ben"]);
@@ -174,10 +255,10 @@ test("a reply summarises first, rather than dropping messages unseen, when summa
   const summaries = [];
   const seen = [];
   const kit = await startChatTurns(context, {
-    summarize: async ({ text }) => {
+    model: summaryModel(({ text }) => {
       summaries.push(text);
       return `SUMMARY: ${/Lucia's birthday is 14 March/u.test(text) ? "Lucia's birthday is 14 March." : "nothing"}`;
-    },
+    }),
     reply: async (_bot, timeline, _tools, _state, _prompt, options = {}) => {
       seen.push({ timeline, summary: options.summary });
       return { text: "14 March.", transcript: [] };
@@ -215,10 +296,10 @@ async function seededChat(context, turns, tokens) {
   const seen = [];
   const summaries = [];
   const kit = await startChatTurns(context, {
-    summarize: async ({ previous, text }) => {
+    model: summaryModel(({ previous, text }) => {
       summaries.push({ previous, text });
       return `SUMMARY ${summaries.length}`;
-    },
+    }),
     reply: async (_bot, timeline, _tools, _state, _prompt, options = {}) => {
       seen.push({ timeline, summary: options.summary });
       return { text: "Noted.", transcript: [{ role: "assistant", content: "Noted." }] };
@@ -275,10 +356,10 @@ test("a summary keeps at most 64 turns word for word, however small", async (con
 test("the summariser reads a reply's steps without the state note they were written after", async (context) => {
   const captured = [];
   const kit = await startChatTurns(context, {
-    summarize: async ({ text }) => {
+    model: summaryModel(({ text }) => {
       captured.push(text);
       return "SUMMARY";
-    },
+    }),
     reply: async () => ({ text: "ok", transcript: [] })
   });
   const { homeId, pat, bots: [memo], chat } = await chatOf(kit, ["Memo"]);

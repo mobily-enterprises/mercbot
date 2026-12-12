@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 import { actorName, showValue, whenText as when } from "./appRuntime.js";
 
 // The audit trail (D-35): who changed what, where, and each field's old → new value. The same
@@ -26,6 +26,8 @@ const filterActor = ref(null);
 const filterFrom = ref("");
 const filterTo = ref("");
 const actors = ref([]);
+// Who lists the first 1,000 people and bots the server finds (auditReads.js actorsListed); past them it says so.
+const actorsNote = ref("");
 
 const liveTables = computed(() => tables.value.filter((table) => !table.obsolete));
 const tableById = computed(() => new Map(tables.value.map((table) => [table.id, table])));
@@ -45,17 +47,19 @@ async function load(before = null) {
   problem.value = "";
   const askActors = !props.compact && !before && !actorsAsked;
   try {
-    const { events: page, actors: people } = await appsApi.activity({
+    const { events: page, actors: people, actorsMore } = await appsApi.activity({
       table: filterTable.value, app: filterApp.value, actor: filterActor.value, from: filterFrom.value, to: filterTo.value, before, actors: askActors ? "1" : undefined
     });
     if (askActors) actorsAsked = true;
     if (people) actors.value = people.map((person) => ({ ...person, title: actorName(person) }));
+    if (people) actorsNote.value = actorsMore ? "Who lists the first 1,000 people and bots who changed something." : "";
     await listsRead;
     if (turn !== reads) return;
     events.value = before ? [...events.value, ...page] : page;
     more.value = page.length === 50;
-  } catch {
-    if (turn === reads) problem.value = "The changes couldn't load. Try again.";
+  } catch (error) {
+    // A refusal says why in the server's words (D-220).
+    if (turn === reads) problem.value = errorText(error, "The changes couldn't load. Try again.");
   } finally {
     if (turn === reads) loading.value = false;
   }
@@ -197,7 +201,8 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
 <template>
   <div class="d-flex flex-column ga-3">
     <template v-if="!compact">
-      <div class="activity-filters">
+      <!-- A computer's filters: a group named Filters, as the phone's sheet is. -->
+      <div class="activity-filters" role="group" aria-label="Filters">
         <SelectField v-model="filterTable" :items="liveTables" :loading="listsLoading" item-title="label" item-value="id" label="Table" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
         <SelectField v-model="filterApp" :items="apps" :loading="listsLoading" item-title="name" item-value="id" label="App" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
         <SelectField v-model="filterActor" :items="actors" :loading="loading" item-title="title" item-value="id" label="Who" clearable density="compact" variant="outlined" hide-details class="activity-filter" />
@@ -216,6 +221,7 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
           <v-icon icon="$tune" size="18" aria-hidden="true" />Filters<span v-if="filterCount" class="activity-filters-count">{{ filterCount }}</span>
         </button>
       </div>
+      <p v-if="actorsNote" class="mb-text-12 text-on-surface-variant mb-0">{{ actorsNote }}</p>
       <MercbotDialogFrame :open="filtersOpen" title="Filters" :width="480" :frame="{ 'data-testid': 'activity-filters-sheet' }" @close="filtersOpen = false">
         <div class="activity-sheet">
           <SelectField v-model="draft.table" :items="liveTables" :loading="listsLoading" item-title="label" item-value="id" label="Table" clearable variant="outlined" hide-details />
@@ -241,18 +247,21 @@ const showChanges = (event) => ["create", "update"].includes(event.action);
       {{ emptyText }}
       <v-btn v-if="filtered" variant="text" size="small" @click="clearFilters">Clear filters</v-btn>
     </div>
-    <v-card v-for="event in events" :key="event.id" flat class="pa-3 activity-event">
-      <div class="activity-event__what">
-        <strong>{{ who(event) }}</strong> {{ summary(event) }}
-        <a v-if="proposalOf(event)" :href="proposalOf(event).url" target="_blank" rel="noopener noreferrer">{{ proposalOf(event).label }}</a>
-      </div>
-      <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
-      <div v-if="showChanges(event)" class="mt-1">
-        <div v-for="change in changes(event)" :key="change.label">
-          {{ change.label }}: <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ change.before }} → </span>{{ change.after }}
+    <!-- The changes, a list a screen reader names and counts, each change an item of it. -->
+    <div v-if="events.length" class="d-flex flex-column ga-3" role="list" aria-label="Changes">
+      <v-card v-for="event in events" :key="event.id" flat class="pa-3 activity-event" role="listitem">
+        <div class="activity-event__what">
+          <strong>{{ who(event) }}</strong> {{ summary(event) }}
+          <a v-if="proposalOf(event)" :href="proposalOf(event).url" target="_blank" rel="noopener noreferrer">{{ proposalOf(event).label }}</a>
         </div>
-      </div>
-    </v-card>
+        <div class="text-on-surface-variant">{{ where(event) }}<template v-if="where(event)"> · </template>{{ when(event.at) }}</div>
+        <div v-if="showChanges(event)" class="mt-1">
+          <div v-for="change in changes(event)" :key="change.label">
+            {{ change.label }}: <span v-if="event.action === 'update'" class="text-on-surface-variant">{{ change.before }} → </span>{{ change.after }}
+          </div>
+        </div>
+      </v-card>
+    </div>
     <v-btn v-if="more" variant="text" :disabled="loading" @click="load(events.at(-1).id)">{{ loading ? "Loading…" : "Show older" }}</v-btn>
   </div>
 </template>

@@ -12,7 +12,10 @@
 // from a snapshot of the migrations and the test users as the test suites' are (JSKIT's prepareTestDatabases(), knexfile.js's
 // testDatabaseSchema), apart from theirs, since a check runs for many minutes, and kept for the next check, and a
 // temporary folder for its files, gone at the end; as a test copy with APP_ENV=test, as `jskit test` runs tests: every
-// send is logged, not sent (D-69, D-87), and the check hears each one.
+// send is logged, not sent (D-69, D-87), and the check hears each one. Each person's home has GitHub connected, a
+// stand-in in this process with a Vault key of the run's own (tests/support/standInGithub.mjs), so the templates that
+// start by checking it are checked too; a change their bot makes there fails them.
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -42,7 +45,8 @@ if (!String(process.env.TEST_DB_NAME || "").trim()) {
   process.exit(2);
 }
 
-const { GALLERY, setupNeeds } = await import("../packages/bots/src/server/templates.js");
+const { GALLERY } = await import("../packages/bots/src/server/templates.js");
+const githubStandIn = await import("../tests/support/standInGithub.mjs");
 const asked = process.argv.slice(2);
 const unknown = asked.filter((slug) => !GALLERY.some((template) => template.slug === slug));
 if (unknown.length) {
@@ -52,11 +56,13 @@ if (unknown.length) {
 const chosen = asked.length ? GALLERY.filter((template) => asked.includes(template.slug)) : GALLERY;
 
 // Each text kind answers once before anything else, so a refused key stops the run instead of failing every template.
+// The check's own calls, done for no home, as its players' are (templateCheck.mjs), named for the meter's warning.
 const { chatModel, generateOnce } = await import("@jskit-ai/agent/server");
 const { modelSettings } = await import("../packages/account/src/server/providers/index.js");
+const { untracked } = await import("../packages/account/src/server/meter.js");
 for (const [work, kind] of [["chat", "premium"], ["build", "economy"]]) {
   try {
-    await generateOnce({ model: chatModel(modelSettings(process.env, work)), system: "Reply with the word OK.", messages: [{ role: "user", content: "Ready?" }], maxOutputTokens: 20 });
+    await untracked("tests.template-check-ready", () => generateOnce({ model: chatModel(modelSettings(process.env, work)), system: "Reply with the word OK.", messages: [{ role: "user", content: "Ready?" }], maxOutputTokens: 20 }));
   } catch (error) {
     const status = error?.statusCode ?? error?.lastError?.statusCode;
     console.error(`The ${kind} AI didn't answer${status ? ` (status ${status})` : ""}: check its provider and key. Nothing was checked.`);
@@ -74,21 +80,44 @@ const { databases: [database] } = await prepareTestDatabases({
 });
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-template-check-"));
 let app;
+let knex;
+const server = {};
+const settled = (ms) => server.bots.drain(ms);
 const counts = { passed: 0, failed: 0, skipped: 0 };
+// GitHub's API answered by the stand-in; every other address, the real AI's among them, as before.
+const github = githubStandIn.standInGithub({ others: globalThis.fetch });
+globalThis.fetch = github.fetch;
 try {
-  Object.assign(process.env, { DB_NAME: database, TEST_DB_NAME: database });
-  const { createServer } = await import("../server.js");
-  app = await createServer({ runtimeEnv: await check.checkCopyEnv(process.env, { database, dataDir }) });
-  const person = await check.signUpPerson(app);
+  Object.assign(process.env, { DB_NAME: database, TEST_DB_NAME: database, MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
+  const { createServerWith } = await import("../server.js");
+  const { defineProvider } = await import("@jskit-ai/kernel/shared/capabilities");
+  const runtimeEnv = await check.checkCopyEnv(process.env, { database, dataDir });
+  // The server's own bots, as its features made them: a pending reply is asked again once their work is done (drain).
+  const ServerProbe = defineProvider({
+    id: "scripts.check-templates.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  app = await createServerWith({ runtimeEnv, providers: [ServerProbe] });
+  const { connectTestDatabase } = await import("../tests/support/testDatabase.mjs");
+  knex = await connectTestDatabase();
+  // A new person in a home of their own, with the stand-in GitHub connected there.
+  const signUp = async () => {
+    const email = `template-check-${randomUUID()}@example.test`;
+    const signedUp = await check.signUpPerson(app, { email });
+    await githubStandIn.connectStandInGithub(knex, { email, home: signedUp.home }, runtimeEnv);
+    return signedUp;
+  };
+  const person = await signUp();
   const players = check.aiPlayers(process.env);
   // How bots behave, worked out once for the whole run, as Mercbot does at start (D-79).
   const run = { commit: check.appCommit(), behaviour: behaviourFingerprint(), models: check.modelsOf(process.env) };
   const file = JSON.parse(await readFile(RESULTS_FILE, "utf8"));
   console.log(`Checking ${chosen.length} template${chosen.length === 1 ? "" : "s"} at ${run.commit}, how bots behave ${run.behaviour}, on ${run.models.premium} (person and judge: ${run.models.economy}).`);
   for (const template of chosen) {
-    const needs = setupNeeds(template);
+    const needs = githubStandIn.unmetNeeds(template);
     if (needs.length) {
-      console.log(`- ${template.slug} (${template.name}): skipped, its setup needs ${needs.join(" and ")} connected, which the check's home can't have yet. Its result is unchanged.`);
+      console.log(`- ${template.slug} (${template.name}): skipped, its setup needs ${needs.join(" and ")} connected, which the check's home doesn't have. Its result is unchanged.`);
       counts.skipped += 1;
       continue;
     }
@@ -97,7 +126,9 @@ try {
     // unlucky either way).
     const outcomes = [];
     while (!check.decided(outcomes)) {
-      outcomes.push(await check.checkTemplateEndToEnd({ person: outcomes.length ? await check.signUpPerson(app) : person, template, players, run }));
+      const changed = github.writes.length;
+      const outcome = await check.checkTemplateEndToEnd({ person: outcomes.length ? await signUp() : person, template, players, run, settled });
+      outcomes.push(githubStandIn.withGithubWrites(outcome, github.writes.slice(changed)));
     }
     const result = check.combinedResult(outcomes);
     file.results[template.slug] = result;
@@ -116,6 +147,7 @@ try {
   console.log(`Done: ${counts.passed} passed, ${counts.failed} failed, ${counts.skipped} skipped. The results are in ${path.relative(process.cwd(), RESULTS_FILE)}; commit them.`);
 } finally {
   await app?.close();
+  await knex?.destroy();
   await rm(dataDir, { recursive: true, force: true });
 }
 process.exit(counts.failed ? 1 : 0);

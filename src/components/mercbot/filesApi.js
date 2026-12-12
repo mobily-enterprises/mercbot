@@ -37,8 +37,12 @@ export const filesApi = {
   remove: (botId, path, chat) => client.request(`${filesBase()}?${query(path)}${and(botId, chat)}`, { method: "DELETE" }),
   // The places the person can open (the home's folder, each bot's, their newest chats), for the file browser's places
   // and the place picker: { places: [{ kind: "home" } | { kind: "bot", botId, … } | { kind: "chat", chatId, … }], more },
-  // `more` when they have older chats; with `q`, only the chats named so, found on the server.
-  places: (q = "") => client.request(homePath(`/files/places${q ? `?q=${encodeURIComponent(q)}` : ""}`)),
+  // `more` when they have older chats; with `q`, only the chats named so, found on the server; with `chat`, that chat too
+  // when the person can open it (the one the Files page's address names).
+  places: (q = "", chat = "") => {
+    const asked = new URLSearchParams({ ...(q ? { q } : {}), ...(chat ? { chat } : {}) }).toString();
+    return client.request(homePath(`/files/places${joined("?", asked)}`));
+  },
   // A file or folder copied or moved from one place to another (`place` is { kind, botId | chatId }): its new path.
   // 409 `files_wider_needs_confirm` until `confirmed` when it leaves a private chat for a wider place.
   transfer: ({ mode, from, to, confirmed = false }) =>
@@ -61,7 +65,9 @@ export const pagesApi = {
   frame: (botId, path, chat = undefined) => client.request(`${pagesBase(botId)}/frame?${pageQuery(path, chat)}`),
   tick: (botId, path, items, chat = undefined) =>
     client.request(`${pagesBase(botId)}/ticks${inChat(chat)}`, { method: "POST", body: { path, items } }),
-  versions: (botId, path, chat = undefined) => client.request(`${pagesBase(botId)}/versions?${pageQuery(path, chat)}`),
+  // A page of the page's versions, newest first ({ versions, more }); `before` is the last one shown.
+  versions: (botId, path, chat = undefined, before = undefined) =>
+    client.request(`${pagesBase(botId)}/versions?${pageQuery(path, chat)}${joined("&", before ? `before=${encodeURIComponent(before)}` : "")}`),
   restore: (botId, path, versionId, chat = undefined) =>
     client.request(`${pagesBase(botId)}/restore${inChat(chat)}`, { method: "POST", body: { path, versionId } })
 };

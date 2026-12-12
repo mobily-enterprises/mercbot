@@ -18,7 +18,7 @@ export const READ_EVERY_MS = 5_000;
  * @param {{
  *   openApps: ReturnType<typeof import("../../apps/useOpenApps.js").useOpenApps>,
  *   readCalendar: () => Promise<{ app: { slug: string, name: string }, botName: string } | null>,
- *   readEvents: () => Promise<string[]>,
+ *   readEvents: () => Promise<number>,
  *   probe: { askOpen: (slug: string) => boolean | null },
  *   chat: () => ({ messages: object[], me: string, botName: string } | null),
  *   phone: () => boolean,
@@ -28,8 +28,8 @@ export const READ_EVERY_MS = 5_000;
  *   drawer: (open: boolean) => void,
  *   leave: (where: "center") => void,
  *   seen: () => Promise<unknown>
- * }} options `readCalendar` the home's Calendar and its bot's name (null without one), `readEvents` the ids of
- *   Calendar's events named as the suggested message's, `probe.askOpen` whether Ask Planner's chat is open in the app's
+ * }} options `readCalendar` the home's Calendar and its bot's name (null without one), `readEvents` how many of
+ *   Calendar's events are named as the suggested message's (the server's count, never one page of them), `probe.askOpen` whether Ask Planner's chat is open in the app's
  *   frame (null while the button isn't there), `blocked` whether another dialog holds the page (tourModals.js), during
  *   which the tour shows no card, moves no step and takes no focus or key, resuming at the same card once it closes, `chat` the open chat with its one bot's name ("" for several; null with
  *   no bot), `focusMessage` moves the focus to the chat's message box, its text kept and the caret at its end, `drawer`
@@ -51,9 +51,9 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
   let drawerOpen = false;
   let lookedAgain = false;
   let looks = 0;
-  // The chat step's: the messages there as it started, Calendar's events then, and its reads of them.
+  // The chat step's: the messages there as it started, how many of Calendar's events were named so then, and its reads.
   let known = new Set();
-  let before = Promise.resolve(new Set());
+  let before = Promise.resolve(0);
   let botsRead = 0;
   let readAt = 0;
   let reading = false;
@@ -160,7 +160,8 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
     }
     chatBot.value = open.botName;
     known = new Set(open.messages.map((message) => String(message.id)));
-    before = readEvents().then((ids) => new Set(ids), () => new Set());
+    // Not read: counted as none, so any event named so that the read after the message finds counts as the new one.
+    before = readEvents().catch(() => 0);
     openApps.hide();
     suggest(SUGGESTION);
     show("wait");
@@ -172,10 +173,10 @@ export function useAppsTour({ openApps, readCalendar, readEvents, probe, chat, p
     readAt = Date.now();
     botsRead = botsSince(messages);
     const at = index.value;
-    const [earlier, now] = await Promise.all([before, readEvents().catch(() => [])]);
+    const [earlier, now] = await Promise.all([before, readEvents().catch(() => null)]);
     reading = false;
     if (!running.value || index.value !== at || !["working", "late"].includes(stage.value)) return;
-    if (now.some((id) => !earlier.has(String(id)))) {
+    if (now !== null && now > earlier) {
       showCalendar();
       show("done");
     }

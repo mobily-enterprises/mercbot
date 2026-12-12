@@ -21,12 +21,15 @@ const LINK_FIELDS = ["id", "accountId", "userId", "org", "appUserId", "appUserNa
  * @param {(account: object) => object} dependencies.kindOf the account's kind of credentials (credentials.js)
  * @param {(account: object, options: object) => Promise<{ access: string, values: object }>} dependencies.keyFor a key
  *   for the account's credentials, and the credentials
- * @param {(options: object) => Promise<Array<{ id: string, name: string, email: string }>>} dependencies.homePeople
+ * @param {(limit: number, options: object) => Promise<{ people: Array<{ id: string, name: string, email: string }>,
+ *   total: number }>} dependencies.firstPeople the home's first people by id, and how many it has
+ * @param {(userIds: string[], options: object) => Promise<Array<{ id: string, name: string, email: string }>>}
+ *   dependencies.peopleAmong those of `userIds` in the home
  * @param {(userId: string, options: object) => Promise<string>} dependencies.emailOf a person's sign-in address
  * @param {(email: string, options: object) => Promise<string | null>} dependencies.memberWithEmail the id of the home's
  *   person who signs in with an address, or null
  */
-export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, emailOf, memberWithEmail }) {
+export function createAppPeople({ accounts, links, kindOf, keyFor, firstPeople, peopleAmong, emailOf, memberWithEmail }) {
   const me = (options) => String(accounts.personOf(options) || "");
 
   /** A home's account connected with API credentials, its kind, a key, and the organisation it is for. */
@@ -188,29 +191,38 @@ export function createAppPeople({ accounts, links, kindOf, keyFor, homePeople, e
   }
 
   /**
-   * The home's people and who each is at the app, for its owners and admins: by address, picked and confirmed, or
-   * picked and waiting for them to confirm. People past the first fifty are listed unchecked.
+   * Who the home's people are at the app, for its owners and admins: the first the kind checks (its `peopleChecked`, by
+   * id), each by address, picked and confirmed, or picked and waiting for them to confirm, then anyone past them who
+   * picked, confirmed or waiting; `more` counts the others, who aren't checked yet. Only those people are read, never
+   * every member of the home.
    * @param {string} accountId
    * @param {object} options
    */
   async function appPeople(accountId, options) {
     const app = await managed(accountId, options);
     const { kind, values, access } = app;
-    const everyone = await homePeople(options);
+    const { people: first, total } = await firstPeople(kind.peopleChecked, options);
     const picks = await linksOf(app, options);
-    const found = await kind.matches({ values, access, people: everyone });
+    const pickOf = new Map(picks.map((link) => [String(link.userId), link]));
+    const listed = new Set(first.map((entry) => entry.id));
+    const pickedLater = await peopleAmong([...pickOf.keys()].filter((id) => !listed.has(id)), options);
+    const found = await kind.matches({ values, access, people: first });
     const confirmedFor = new Map(picks.filter((entry) => entry.status === "confirmed").map((entry) => [entry.appUserId, String(entry.userId)]));
-    const people = everyone.map((entry, index) => {
-      const pick = picks.find((link) => String(link.userId) === entry.id);
-      const shown = { id: entry.id, name: entry.name, email: entry.email };
-      if (pick?.status === "confirmed") return { ...shown, via: "picked", appUser: { id: pick.appUserId, name: pick.appUserName } };
-      if (index >= found.length) return { ...shown, unchecked: true };
+    const shown = ({ id, name, email }) => ({ id, name, email });
+    /** A pick's row: confirmed, or waiting for an owner or admin. */
+    const picked = (entry, pick) => (pick.status === "confirmed"
+      ? { ...shown(entry), via: "picked", appUser: { id: pick.appUserId, name: pick.appUserName } }
+      : { ...shown(entry), asked: { id: pick.appUserId, name: pick.appUserName } });
+    const people = first.map((entry, index) => {
+      const pick = pickOf.get(entry.id);
+      if (pick?.status === "confirmed") return picked(entry, pick);
       const match = found[index];
-      if (match && (confirmedFor.get(match.id) ?? entry.id) !== entry.id) return { ...shown, taken: match.name };
-      if (match) return { ...shown, via: "email", appUser: { id: match.id, name: match.name } };
-      return { ...shown, asked: pick ? { id: pick.appUserId, name: pick.appUserName } : null };
+      if (match && (confirmedFor.get(match.id) ?? entry.id) !== entry.id) return { ...shown(entry), taken: match.name };
+      if (match) return { ...shown(entry), via: "email", appUser: { id: match.id, name: match.name } };
+      return pick ? picked(entry, pick) : { ...shown(entry), asked: null };
     });
-    return { app: kind.name, people };
+    for (const entry of pickedLater) people.push(picked(entry, pickOf.get(entry.id)));
+    return { app: kind.name, people, more: total - people.length };
   }
 
   return Object.freeze({

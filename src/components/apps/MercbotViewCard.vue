@@ -79,9 +79,10 @@ function loaded({ app, version }) {
   white-space: nowrap;
 }
 
+/* Secondary words in on-surface-variant, never faded (docs/ui-style.md, section 1). */
 .mb-view-card__summary {
   font-size: 13px;
-  opacity: 0.7;
+  color: rgb(var(--v-theme-on-surface-variant));
 }
 
 /* Only a look: it's cut off with a fade, and the whole card opens the view. */

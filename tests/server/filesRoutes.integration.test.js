@@ -15,8 +15,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // caller can open, with a bot in that chat, a bot of the home, or the home's own folder. A chat they can't open, a bot
 // not in that chat, another home's chat or bot, and an id that isn't one are the same 404, so none says which it is.
 // What a person does there is their own doing, so a private chat's wider folders take it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const NOT_HERE = Object.freeze({ error: "That chat or bot isn't here.", code: "files_place_not_found" });
 

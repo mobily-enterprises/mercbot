@@ -1,4 +1,5 @@
-import { expect, HOME, openShell, test, type Page } from "./harness";
+import { expect, openShell, shell, test, type Page } from "./harness";
+import { KEPT, bar, beside, drag, kept } from "./appBar";
 
 // The bar of open apps from the keyboard, and an app's drag and panel beside the chats ended without a drop (D-202), on
 // a computer's window, on the Test Preview target: its fixtures give the owner's home the published apps Contacts,
@@ -16,15 +17,11 @@ test.afterEach(async ({ page }) => {
   if (page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
 });
 
-const KEPT = `mercbot.openApps.${HOME.split("/").pop()}`;
 const NAMES: Record<string, string> = { contacts: "Contacts", orders: "Orders", stays: "Stays" };
-const kept = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}"), KEPT);
-const bar = (page: Page) => page.getByRole("navigation", { name: "App switcher" });
 /** The bar's buttons, by their test ids, in the order they show. */
 const barButtons = (page: Page) => bar(page).locator('[data-testid^="switcher-"]').evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-testid")));
-/** The bar's menu for an app, while it's open. */
-const barMenu = (page: Page) => page.locator(".v-overlay--active .mb-popover");
-const beside = (page: Page) => page.getByRole("complementary", { name: "Contacts, beside the chats" });
+/** The bar's menu for the app named `name`, while it's open: a menu named by its app. */
+const barMenu = (page: Page, name: string) => page.getByRole("menu", { name, exact: true });
 
 /**
  * The shell with `slugs` open in the bar on this device, in that order, and the chats on show. They're kept before the
@@ -40,14 +37,6 @@ async function appsOpen(page: Page, slugs: string[]) {
   await openShell(page);
   await expect.poll(() => barButtons(page)).toEqual(["switcher-chats", ...slugs.map((slug) => `switcher-${slug}`)]);
   await expect(bar(page).getByTestId("switcher-chats")).toHaveAttribute("aria-current", "page");
-}
-
-/** Drags with the mouse from the middle of `from` to (x, y), in steps, as a person does, without letting go. */
-async function drag(page: Page, from: { x: number, y: number, width: number, height: number }, x: number, y: number) {
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2 - 20, { steps: 4 });
-  await page.mouse.move(x, y, { steps: 10 });
 }
 
 test("Delete on an app's button in the bar closes the app and moves the focus to the next app's button", async ({ page }) => {
@@ -68,7 +57,7 @@ test("Delete on the only app's button closes the app and the bar, and the focus 
   await appsOpen(page, ["contacts"]);
   await bar(page).getByTestId("switcher-contacts").press("Delete");
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.locator("main.mb-chat").getByRole("textbox").first()).toBeFocused();
+  await expect(shell.composer(page)).toBeFocused();
 });
 
 test("Shift+F10 on an app's button opens its menu with the focus in it, and Escape closes it, the focus back on the button", async ({ page }) => {
@@ -76,11 +65,13 @@ test("Shift+F10 on an app's button opens its menu with the focus in it, and Esca
   const button = bar(page).getByTestId("switcher-orders");
   await expect(button).toHaveAttribute("aria-keyshortcuts", "Delete Shift+F10");
   await button.press("Shift+F10");
-  await expect(barMenu(page).locator(".v-list-item-title")).toHaveText(["Keep beside the chats", "Close app"]);
-  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".v-overlay--active .mb-popover")))).toBe(true);
+  await expect(barMenu(page, "Orders").getByRole("menuitem")).toHaveText(["Keep beside the chats", "Close app"]);
+  // The focus is on the menu's popover, which holds the menu and takes the focus as it opens, so the arrows reach its
+  // items: the menu named Orders is in what's focused.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.querySelector('[role="menu"]')?.getAttribute("aria-label") ?? null)).toBe("Orders");
 
   await page.keyboard.press("Escape");
-  await expect(barMenu(page)).toBeHidden();
+  await expect(barMenu(page, "Orders")).toBeHidden();
   await expect(button).toBeFocused();
 });
 
@@ -104,7 +95,7 @@ test("Escape during a drag of an app's icon drops the drag: no panel opens besid
 test("Back to the bar on the panel beside the chats closes the panel and puts the focus on the app's button", async ({ page }) => {
   await appsOpen(page, ["contacts"]);
   await bar(page).getByTestId("switcher-contacts").click({ button: "right" });
-  await barMenu(page).locator(".v-list-item", { hasText: "Keep beside the chats" }).click();
+  await barMenu(page, "Contacts").getByRole("menuitem", { name: "Keep beside the chats" }).click();
   await expect(beside(page)).toBeVisible();
 
   await page.getByTestId("beside-back").click();

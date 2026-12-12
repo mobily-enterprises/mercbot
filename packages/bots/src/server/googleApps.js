@@ -84,17 +84,17 @@ async function allPages(read, url) {
 }
 
 /**
- * Events on every calendar the person sees, between two local times in the account's time zone, every page of each;
- * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free. With
- * `q`, only those Google finds with the words (in their title, description, place or people): `searched` says so.
- */
-/**
  * The calendars the person sees (at least as a reader with `readable`), every page of the list (250 each, up to
  * EVENT_PAGES): its items, and `more` when pages were left.
  */
 const calendarList = (key, { readable = false } = {}) =>
   allPages((page) => call(key, page), `${CALENDAR}/users/me/calendarList?${readable ? "minAccessRole=reader&" : ""}maxResults=250`);
 
+/**
+ * Events on every calendar the person sees, between two local times in the account's time zone, every page of each;
+ * `incomplete` when a calendar had more than one read takes (EVENT_PAGES), so nobody calls its later days free. With
+ * `q`, only those Google finds with the words (in their title, description, place or people): `searched` says so.
+ */
 export async function calendarEvents(key, { from, to, timeZone, q = "" }) {
   const { items: calendars, more: moreCalendars } = await calendarList(key, { readable: true });
   const zone = calendarZone(calendars, timeZone);
@@ -483,8 +483,9 @@ const draftOf = (draft) => ({
   text: bodyText(draft.message?.payload).slice(0, 8000)
 });
 
-export async function listDrafts(key) {
-  const { drafts = [] } = await call(key, `${GMAIL}/drafts?maxResults=20`);
+/** The mailbox's newest `limit` drafts. */
+export async function listDrafts(key, limit = 20) {
+  const { drafts = [] } = await call(key, `${GMAIL}/drafts?maxResults=${Number(limit)}`);
   const read = await metadataOf(key, "drafts", drafts.map(({ id }) => id));
   return read.map((draft, index) => ({
     id: drafts[index].id,

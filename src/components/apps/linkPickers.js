@@ -1,4 +1,4 @@
-import { reactive } from "vue";
+import { getCurrentScope, onScopeDispose, reactive } from "vue";
 import { appsApi } from "./appsApi.js";
 
 // How many records a link picker offers at once: the target table's first ones, or those whose text
@@ -22,7 +22,17 @@ export function useLinkPickers() {
   const targets = new Map();
   const asked = {};
   const timers = {};
+  // Each field's search waiting for the typing pause, ended (unread) when a later search takes its place or the form goes.
+  const waiting = {};
   let opened = 0;
+  const endWaiting = (fieldId) => {
+    clearTimeout(timers[fieldId]);
+    const resolve = waiting[fieldId];
+    delete waiting[fieldId];
+    if (resolve) resolve();
+  };
+  // The form gone (its dialog's scope ends), no search waiting reads anything.
+  if (getCurrentScope()) onScopeDispose(() => Object.keys(waiting).forEach(endWaiting));
 
   const choiceOf = (target, record) => ({ title: String(record[target.titleFieldId] ?? `#${record.id}`), value: String(record.id) });
   // A link as the records route answers it: { id, label }.
@@ -70,9 +80,11 @@ export function useLinkPickers() {
     const wanted = kept && text === kept.title ? "" : String(text || "").trim();
     const run = opened;
     const sequence = (asked[fieldId] = (asked[fieldId] || 0) + 1);
-    clearTimeout(timers[fieldId]);
+    endWaiting(fieldId);
     return new Promise((resolve) => {
+      waiting[fieldId] = resolve;
       timers[fieldId] = setTimeout(async () => {
+        delete waiting[fieldId];
         loading[fieldId] = true;
         const items = await page(fieldId, wanted).catch(() => null);
         if (run === opened && sequence === asked[fieldId]) {

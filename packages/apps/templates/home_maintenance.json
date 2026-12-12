@@ -647,7 +647,8 @@
                     "next_due": "2026-07-08"
                   }
                 }
-              ]
+              ],
+              "notify": "Done: moved to its next date."
             }
           },
           {
@@ -666,6 +667,59 @@
                     "next_due": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A one-off job done today from its page says Done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "home_jobs",
+            "values": {
+              "task": "Fit the attic ladder",
+              "area": "Other",
+              "every_months": 0,
+              "next_due": "2026-06-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "task": "Fit the attic ladder"
+            },
+            "expect": {
+              "screen": "job",
+              "shows": [
+                "7 days late",
+                "Done today"
+              ]
+            }
+          },
+          {
+            "press": "Done today",
+            "expect": {
+              "saved": [
+                {
+                  "table": "home_jobs",
+                  "action": "update",
+                  "values": {
+                    "last_done": "2026-06-08",
+                    "next_due": null
+                  }
+                }
+              ],
+              "notify": "Done.",
+              "shows": [
+                "Done"
+              ],
+              "hides": [
+                "Done today",
+                "7 days late"
               ]
             }
           }

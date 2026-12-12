@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import test from "node:test";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { separateHome } from "./testHome.js";
+import { newHome, newPeople, separateHome } from "../support/homes.mjs";
 import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
@@ -17,8 +17,6 @@ import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 // Connected accounts and the bridge (D-31), against the disposable test database, with a stand-in provider in place
 // of Google and a stand-in hub: a copy without its own apps links to a hub, borrows its sign-in and gets hourly keys,
 // while the long-lived permission stays on the hub, which lends its sign-ins through `bridgedSignIns`.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 
 // The stand-in provider: a token endpoint that hands out codes' and refreshes' tokens, and "who am I", whoever `who`
@@ -68,15 +66,6 @@ async function standInProvider(context, who, revocations = { sent: [], fail: fal
       whoami: { url: `${base}/me`, label: (body) => body.email }
     }
   };
-}
-
-/** People of the test's own, named in lower case; their ids, in order. The test removes them. */
-async function newPeople(knex, names) {
-  const stamp = `${Date.now()}-${process.pid}`;
-  const rows = await knex("users").insert(names.map((name) => ({
-    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp.replace("-", "")}`, display_name: name
-  }))).returning("id");
-  return rows.map((row) => String(row.id));
 }
 
 const catalogue = [{ id: "testmail", name: "Testmail", oauth: { provider: "test", scopes: ["mail"] } }];
@@ -191,42 +180,113 @@ const LINKED_ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", MERC
 const OWN_APP_ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_TEST_CLIENT_ID: "client", TESTMAIL_TEST_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
 const PASTED_ENV = Object.freeze({ APP_PUBLIC_URL: "http://127.0.0.1:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
 
-test("a copy without its own apps links to a hub and borrows its sign-in, which the hub lends", async (context) => {
-  const { knex, userId, homeId, account, service, accounts, as } = await setup(context);
+// The refusals a person reads when a sign-in can't be finished, as connections.js gives them.
+const LINK_EXPIRED = { statusCode: 400, code: "integrations_sign_in_link_expired", message: "This sign-in link has expired. Start again from Connect apps." };
+const OTHER_BROWSER = {
+  statusCode: 400,
+  code: "integrations_sign_in_other_browser",
+  message: "This sign-in was started in another browser, so nothing was connected. To connect an account, start from Connect apps in this browser."
+};
+const OTHER_ACCOUNT = {
+  statusCode: 403,
+  code: "integrations_sign_in_other_account",
+  message: "This sign-in is for another Mercbot account, the one the copy of Mercbot that started it is linked to. Sign in here with that account, then start again from that copy."
+};
+const VAULT_KEY = Buffer.from(VAULT, "base64");
+// What a sign-in keeps sealed, from the stand-in provider's "good" code, exchanged on a clock the test stands still at.
+const signedInTokens = (now) => ({ access: "access-1", refresh: "refresh-1", expiresAt: now + 3_600_000, scope: null });
+
+/**
+ * A copy without its own apps and the hub it links to (D-31), as the test's person: `linked()` links them, `lent()` starts
+ * a sign-in on the copy and begins it on the hub, and `signedIn()` also brings the provider's answer back to the hub.
+ */
+async function hubAndCopy(context) {
+  const fixture = await setup(context);
+  const { userId, account, service, as } = fixture;
   const standIn = standInHub(userId);
   const hub = service(HUB_ENV, null, standIn.lent);
   const local = service(LINKED_ENV, (_url, installToken) => standIn.forCopy(hub, installToken));
+  const linked = async () => {
+    await local.startLink("Pat's laptop", as);
+    standIn.state.approved = true;
+    await local.checkLink(as);
+  };
+  const lent = async () => {
+    await linked();
+    const state = lentOf(await local.connect(account.id, as));
+    return { state, begun: await hub.beginLentSignIn(state, as) };
+  };
+  const signedIn = async () => {
+    const started = await lent();
+    await hub.callback({ code: "good", state: started.state }, browserOf(started.begun), NO_ONE);
+    return { ...started, bridged: [...standIn.state.rows.values()][0] };
+  };
+  return { ...fixture, standIn, hub, local, linked, lent, signedIn };
+}
 
-  // Unlinked, it says how to fix it.
-  await assert.rejects(local.connect(account.id, as), /Link it to a Mercbot account/u);
-  // Without MERCBOT_HUB_URL, linking is off and says so (keys.js).
+test("an unlinked copy without its own apps says to link it, or to register its own app", async (context) => {
+  const { account, local, as } = await hubAndCopy(context);
+  await assert.rejects(local.connect(account.id, as), {
+    statusCode: 409,
+    code: "integrations_sign_in_needs_link",
+    message: "This copy of Mercbot can't sign in to Testmail yet. Link it to a Mercbot account in Settings → Mercbot account, or register your own Testmail app."
+  });
+});
+
+// keys.js: without MERCBOT_HUB_URL there is no hub to link to.
+test("a copy without MERCBOT_HUB_URL refuses to link, saying so", async (context) => {
+  const { service, as } = await setup(context);
   await assert.rejects(service({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT }).startLink("Pat's laptop", as), {
     statusCode: 409,
-    code: "integrations_link_hub_unset"
+    code: "integrations_link_hub_unset",
+    message: "No Mercbot to link to is set up for this copy (MERCBOT_HUB_URL)."
   });
+});
 
-  // Linking: the person approves the code on the hub, then the copy picks up its install token.
+test("a copy links to the hub once the person approves its code there", async (context) => {
+  const { local, standIn, as } = await hubAndCopy(context);
   const { approveUrl, code } = await local.startLink("Pat's laptop", as);
   assert.equal(approveUrl, `https://hub.example/account/link?link=${code}`);
   assert.equal(standIn.state.name, "Pat's laptop");
   assert.equal((await local.checkLink(as)).linked, false);
   standIn.state.approved = true;
   assert.equal((await local.checkLink(as)).linked, true);
+});
 
-  // Connecting goes through the hub's app. The person begins it on the hub, signed in to the account the copy is linked
-  // to, which ties it to their browser there (D-97); the provider sends them back to the hub, which hands the sign-in to
-  // the bridge connection it lent it for: its app, its label, and its tokens sealed.
+test("a linked copy keeps its install token sealed", async (context) => {
+  const { knex, linked } = await hubAndCopy(context);
+  await linked();
+  const { token } = await knex("bridge_link").first();
+  assert.equal(JSON.stringify(token).includes("install-token"), false, "nothing of it is stored in plain");
+  assert.equal(unseal(token, VAULT_KEY), "install-token");
+});
+
+// Connecting goes through the hub's app: the person begins it on the hub, signed in there (D-97).
+test("connecting on a linked copy sends the person to the hub's page, and the copy's browser keeps nothing", async (context) => {
+  const { account, local, linked, as } = await hubAndCopy(context);
+  await linked();
   const started = await local.connect(account.id, as);
   assert.deepEqual(Object.keys(started), ["url"], "the copy's browser keeps nothing: the sign-in is the hub's");
   const page = new URL(started.url);
   assert.equal(`${page.origin}${page.pathname}`, "https://hub.example/account/connect");
-  const state = page.searchParams.get("lent");
-  // Begun by anyone else, or finished before it was begun, it's no one's.
-  await assert.rejects(hub.beginLentSignIn(state, requestContextOptions({ user: { id: "999999999" } })), { statusCode: 403, code: "integrations_sign_in_other_account" });
-  await assert.rejects(hub.beginLentSignIn(state, NO_ONE), { statusCode: 403, code: "integrations_sign_in_other_account" });
-  await assert.rejects(hub.beginLentSignIn("not-a-state", as), { code: "integrations_sign_in_link_expired" });
-  await assert.rejects(hub.callback({ code: "good", state }, {}, NO_ONE), { code: "integrations_sign_in_other_browser" });
-  const begun = await hub.beginLentSignIn(state, as);
+});
+
+test("a lent sign-in is begun only by the account the copy is linked to", async (context) => {
+  const { account, hub, local, linked, as } = await hubAndCopy(context);
+  await linked();
+  const state = lentOf(await local.connect(account.id, as));
+  await assert.rejects(hub.beginLentSignIn(state, requestContextOptions({ user: { id: "999999999" } })), OTHER_ACCOUNT, "another person");
+  await assert.rejects(hub.beginLentSignIn(state, NO_ONE), OTHER_ACCOUNT, "no one signed in");
+});
+
+test("beginning a lent sign-in the hub never gave out is refused as expired", async (context) => {
+  const { hub, as } = await hubAndCopy(context);
+  await assert.rejects(hub.beginLentSignIn("not-a-state", as), LINK_EXPIRED);
+});
+
+test("beginning a lent sign-in asks the provider for the hub's app, its return address and the app's access", async (context) => {
+  const { lent } = await hubAndCopy(context);
+  const { state, begun } = await lent();
   assert.equal(begun.app, "Testmail");
   const consent = new URL(begun.url);
   assert.equal(consent.searchParams.get("state"), state);
@@ -234,55 +294,100 @@ test("a copy without its own apps links to a hub and borrows its sign-in, which 
   assert.equal(consent.searchParams.get("redirect_uri"), "https://hub.example/api/connections/callback");
   assert.equal(consent.searchParams.get("code_challenge_method"), "S256");
   assert.equal(consent.searchParams.get("scope"), "profile mail");
-  // The consent link alone, signed in to in another browser (someone it was sent to), connects nothing.
-  await assert.rejects(hub.callback({ code: "good", state }, {}, NO_ONE), { code: "integrations_sign_in_other_browser" });
+});
+
+// Its consent link alone, signed in to in another browser (someone it was sent to), connects nothing, begun or not.
+test("a lent sign-in's callback in a browser that didn't begin it saves nothing", async (context) => {
+  const { account, hub, local, linked, standIn, as } = await hubAndCopy(context);
+  await linked();
+  const state = lentOf(await local.connect(account.id, as));
+  await assert.rejects(hub.callback({ code: "good", state }, {}, NO_ONE), OTHER_BROWSER, "before it was begun");
+  await hub.beginLentSignIn(state, as);
+  await assert.rejects(hub.callback({ code: "good", state }, {}, NO_ONE), OTHER_BROWSER, "begun in another browser");
   assert.deepEqual([...standIn.state.rows.values()].map((row) => row.tokens), [null], "nothing is saved");
+});
+
+test("the hub hands a lent sign-in to the bridge connection it lent it for, its tokens sealed", async (context) => {
+  const { hub, lent, standIn } = await hubAndCopy(context);
+  const { state, begun } = await lent();
+  const now = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now });
   const result = await hub.callback({ code: "good", state }, browserOf(begun), NO_ONE);
   assert.equal(result.label, "pat@example.com");
-  const [bridged] = standIn.state.rows.values();
+  const [bridged, ...more] = standIn.state.rows.values();
+  assert.equal(more.length, 0);
   assert.deepEqual([bridged.pluginId, bridged.label], ["testmail", "pat@example.com"]);
-  assert.ok(bridged.tokens && !JSON.stringify(bridged.tokens).includes("refresh-1"), "tokens are sealed on the hub");
+  assert.equal(JSON.stringify(bridged.tokens).includes("refresh-1"), false, "nothing of them is kept in plain");
+  assert.deepEqual(unseal(bridged.tokens, VAULT_KEY), signedInTokens(now));
+});
 
-  // What waits for a connection (the bots' connect follow-ups) hears of it once, in its home, while it's saved (not
-  // yet seen connected outside its transaction), and what it answers runs once that has committed.
+// What waits for a connection (the bots' connect follow-ups) hears of it once, in its home, while it's saved (not yet
+// seen connected outside its transaction), and what it answers runs once that has committed.
+test("what waits for a connection hears of a hub sign-in once, while it's saved, and its answer runs once committed", async (context) => {
+  const { knex, userId, homeId, account, local, signedIn, as } = await hubAndCopy(context);
+  await signedIn();
   const told = [];
   const statusNow = async () => (await knex("plugin_accounts").where({ id: account.id }).first()).status;
   context.after(local.whenConnected(async (connection) => {
     told.push({ ...connection, seenOutside: await statusNow() });
     return async () => told.push({ committed: await statusNow() });
   }));
-
-  // The screen waiting for one account's sign-in finishes that one only.
-  await local.syncPending(as, { accountId: String(Number(account.id) + 1) });
-  assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).status, "needs-auth", "another account's check leaves it");
-  await local.syncPending(as, { accountId: "not-an-id" });
-  assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).status, "needs-auth");
-  await local.syncPending(as, { accountId: String(account.id) });
-
-  // The copy sees it connected, and gets hourly keys; the long-lived permission stays on the hub.
+  await local.syncPending(as);
   await local.syncPending(as);
   assert.deepEqual(told, [{ pluginId: "testmail", userId: String(userId), homeId, seenOutside: "needs-auth" }, { committed: "connected" }]);
+});
+
+test("the screen waiting for one account's hub sign-in finishes that account only", async (context) => {
+  const { knex, account, local, signedIn, as } = await hubAndCopy(context);
+  await signedIn();
+  const statusNow = async () => (await knex("plugin_accounts").where({ id: account.id }).first()).status;
+  await local.syncPending(as, { accountId: String(Number(account.id) + 1) });
+  assert.equal(await statusNow(), "needs-auth", "another account's check leaves it");
+  await local.syncPending(as, { accountId: "not-an-id" });
+  assert.equal(await statusNow(), "needs-auth", "a check of no account leaves it");
+  await local.syncPending(as, { accountId: String(account.id) });
+  assert.equal(await statusNow(), "connected", "its own check finishes it");
+});
+
+test("a copy sees its hub sign-in connected and gets hourly keys, while the long-lived permission stays on the hub", async (context) => {
+  const { knex, account, local, signedIn, as } = await hubAndCopy(context);
+  await signedIn();
+  await local.syncPending(as);
   const row = await knex("plugin_accounts").where({ id: account.id }).first();
-  assert.equal(row.status, "connected");
-  assert.equal(row.label, "pat@example.com");
-  assert.equal(row.tokens, null);
+  assert.deepEqual([row.status, row.label, row.tokens], ["connected", "pat@example.com", null]);
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-1");
+});
 
-  // An expired key is renewed on the hub, which keeps the renewed tokens, sealed.
-  const key = Buffer.from(VAULT, "base64");
-  bridged.tokens = seal({ ...unseal(bridged.tokens, key), expiresAt: Date.now() - 1000 }, key);
+test("a hub sign-in's expired key is renewed on the hub, which keeps the renewed tokens sealed", async (context) => {
+  const { account, local, signedIn, as } = await hubAndCopy(context);
+  const { bridged } = await signedIn();
+  await local.syncPending(as);
+  bridged.tokens = seal({ ...unseal(bridged.tokens, VAULT_KEY), expiresAt: Date.now() - 1000 }, VAULT_KEY);
+  const now = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now });
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-2");
-  assert.equal(unseal(bridged.tokens, key).access, "access-2");
+  assert.deepEqual(unseal(bridged.tokens, VAULT_KEY), { access: "access-2", refresh: "refresh-1", expiresAt: now + 3_600_000, scope: null });
+});
 
-  // A sign-in link only works once.
-  await assert.rejects(hub.callback({ code: "good", state }, browserOf(begun), NO_ONE), /expired/u);
+test("a hub's sign-in link finishes only once", async (context) => {
+  const { hub, signedIn } = await hubAndCopy(context);
+  const { state, begun } = await signedIn();
+  await assert.rejects(hub.callback({ code: "good", state }, browserOf(begun), NO_ONE), LINK_EXPIRED);
+});
 
-  // Removing the account withdraws the hub's permission first (D-110); unlinking tells the hub, so the copy's token
-  // stops working there.
+// D-110: removing the account withdraws the hub's permission first.
+test("removing an account signed in through the hub withdraws the hub's sign-in", async (context) => {
+  const { account, local, accounts, standIn, signedIn, as } = await hubAndCopy(context);
+  await signedIn();
+  await local.syncPending(as);
   await local.withdraw(await accounts.reachableAccount(account.id, as, { tokens: true }), as);
   assert.equal(standIn.state.rows.size, 0);
-  const installToken = (await knex("bridge_link").first()).token;
-  assert.ok(installToken && !JSON.stringify(installToken).includes("install-token"), "the copy keeps its install token sealed");
+});
+
+// Unlinking tells the hub, so the copy's token stops working there.
+test("unlinking a copy tells the hub, and leaves the copy unlinked", async (context) => {
+  const { local, standIn, linked, as } = await hubAndCopy(context);
+  await linked();
   await local.unlink(as);
   assert.equal(standIn.state.unlinked, true);
   assert.equal((await local.linkStatus(as)).linked, false);
@@ -300,7 +405,10 @@ test("a sign-in lent for a bridge connection is finished only through the featur
   // Lending needs the account the copy is linked to.
   const kept = [];
   const lending = { pluginOf: async () => "testmail", signedIn: async (...args) => kept.push(args) };
-  await assert.rejects(service(HUB_ENV, null, lending).startBridgedSignIn("testmail", { connectionFor, lentTo: null }, NO_ONE), /needs the account the copy is linked to/u);
+  await assert.rejects(service(HUB_ENV, null, lending).startBridgedSignIn("testmail", { connectionFor, lentTo: null }, NO_ONE), {
+    name: "TypeError",
+    message: "A lent sign-in needs the account the copy is linked to (lentTo)."
+  });
   // No feature keeps bridge connections on this server.
   const alone = service(HUB_ENV);
   await assert.rejects(alone.beginLentSignIn(await lentOnce(alone), as), { code: "integrations_sign_in_unavailable" });
@@ -357,15 +465,22 @@ test("a copy with its own app signs in directly", async (context) => {
   assert.equal(consent.searchParams.get("redirect_uri"), "http://localhost:4000/api/connections/callback");
   // Started and not finished, then cancelled: Reconnect, then Retry.
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).sign_in_state, "started");
-  await assert.rejects(local.callback({ error: "access_denied", state: stateOf(started) }, browserOf(started), NO_ONE), /cancelled, so nothing was connected/u);
+  await assert.rejects(local.callback({ error: "access_denied", state: stateOf(started) }, browserOf(started), NO_ONE), {
+    statusCode: 400,
+    code: "integrations_sign_in_cancelled",
+    message: "The Testmail sign-in was cancelled, so nothing was connected. You can try again from Connect apps."
+  });
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).sign_in_state, "failed");
 
   const again = await local.connect(account.id, as);
+  const now = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now });
   await local.callback({ code: "good", state: stateOf(again) }, browserOf(again), NO_ONE);
   const row = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.equal(row.status, "connected");
   assert.equal(row.sign_in_state, null);
-  assert.ok(row.tokens && !JSON.stringify(row.tokens).includes("access-1"), "tokens are sealed");
+  assert.equal(JSON.stringify(row.tokens).includes("access-1"), false, "nothing of them is stored in plain");
+  assert.deepEqual(unseal(row.tokens, VAULT_KEY), signedInTokens(now), "tokens are sealed");
   assert.equal((await local.accessToken(account.id, as)).accessToken, "access-1");
 });
 
@@ -403,7 +518,7 @@ test("removing an account withdraws its sign-in at the provider's revocation end
   const found = await accounts.reachableAccount(other.id, as, { tokens: true });
   await local.withdraw(found, as);
   await accounts.deleteAccount(found, as);
-  assert.equal(revocations.sent.length, 2, "asked to withdraw it");
+  assert.deepEqual(revocations.sent.map((form) => [form.token, form.client_id]), [["refresh-1", "client"], ["refresh-1", "client"]], "asked to withdraw it");
   assert.equal(await knex("plugin_accounts").where({ id: other.id }).first(), undefined, "removed here anyway");
 });
 
@@ -472,7 +587,8 @@ test("a sign-in finishes only in the browser it started in: from another, nothin
   const state = stateOf(started);
   assert.match(started.cookie.name, /^mercbot_sign_in_[\w-]{16}$/u);
   const kept = await knex("oauth_states").where({ state }).first();
-  assert.ok(kept.binding && !JSON.stringify(kept).includes(started.cookie.value), "the sign-in keeps only the cookie's hash");
+  assert.equal(JSON.stringify(kept).includes(started.cookie.value), false, "the sign-in never keeps the cookie itself");
+  assert.equal(kept.binding, createHash("sha256").update(started.cookie.value).digest("base64url"), "the sign-in keeps the cookie's hash");
   for (const [cookies, why] of [
     [{}, "a browser without the cookie"],
     [{ [started.cookie.name]: "another-value" }, "another browser's cookie for it"],
@@ -492,20 +608,47 @@ test("a sign-in finishes only in the browser it started in: from another, nothin
   await assert.rejects(local.callback({ code: "good", state }, browserOf(started), NO_ONE), { code: "integrations_sign_in_link_expired" });
 });
 
+// A pasted address is for a copy the provider can't send the browser back to (D-97, amended 2026-12-11): on a copy
+// reached from elsewhere it would finish, from anyone's browser, a sign-in whose consent link was sent to someone else,
+// as the callback never does. Refused there before the sign-in is read, which stays for its own browser.
+test("a copy reached from elsewhere finishes no pasted address: its sign-ins finish only in their own browser", async (context) => {
+  const { knex, account, service, as } = await setup(context);
+  const reached = service({ APP_PUBLIC_URL: "https://mercbot.example", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
+  const started = await reached.connect(account.id, as);
+  const state = stateOf(started);
+  await assert.rejects(reached.finishPasted(`https://mercbot.example/api/connections/callback?state=${state}&code=good`, as), {
+    statusCode: 409,
+    code: "integrations_sign_in_paste_unavailable",
+    message: "This copy of Mercbot gets sign-ins back by itself, so nothing is pasted here. Start the sign-in again from Connect apps, in this browser."
+  });
+  const row = await knex("plugin_accounts").where({ id: account.id }).first();
+  assert.deepEqual([row.status, row.tokens, row.label], ["needs-auth", null, null], "no token is stored");
+  assert.ok(await knex("oauth_states").where({ state }).first(), "the sign-in is left for its own browser");
+  assert.equal((await reached.callback({ code: "good", state }, browserOf(started), NO_ONE)).label, "pat@example.com");
+});
+
 test("a sign-in that couldn't come back is finished from the pasted address, only by its owner", async (context) => {
   const { knex, homeId, account, service, as } = await setup(context);
   const local = service(PASTED_ENV);
   const state = stateOf(await local.connect(account.id, as));
-  await assert.rejects(local.finishPasted(`https://elsewhere.example/api/connections/callback?state=${state}&code=good`, as), /isn't the address/u);
-  await assert.rejects(local.finishPasted("not an address", as), /isn't the address/u);
-  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, requestContextOptions({ user: { id: "999999999" }, workspace: { id: homeId } })), /expired or was already finished/u, "someone else in the home");
+  const wrongAddress = {
+    statusCode: 400,
+    code: "integrations_sign_in_address_wrong",
+    message: "That isn't the address the sign-in ended on. Copy the whole address starting with http://127.0.0.1:4000/api/connections/callback."
+  };
+  const stateUnknown = {
+    statusCode: 400,
+    code: "integrations_sign_in_state_unknown",
+    message: "This sign-in has expired or was already finished. Sign in again from Connect apps."
+  };
+  await assert.rejects(local.finishPasted(`https://elsewhere.example/api/connections/callback?state=${state}&code=good`, as), wrongAddress, "another site");
+  await assert.rejects(local.finishPasted("not an address", as), wrongAddress, "no address at all");
+  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, requestContextOptions({ user: { id: "999999999" }, workspace: { id: homeId } })), stateUnknown, "someone else in the home");
   const result = await local.finishPasted(`  http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good&scope=mail  `, as);
   assert.equal(result.label, "pat@example.com");
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).status, "connected");
   // Each refusal names where to start again: the account's own button there reads Retry or Reconnect, never Sign in.
-  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), {
-    message: "This sign-in has expired or was already finished. Sign in again from Connect apps."
-  });
+  await assert.rejects(local.finishPasted(`http://127.0.0.1:4000/api/connections/callback?state=${state}&code=good`, as), stateUnknown);
 
   // A code the provider no longer accepts gets a plain answer.
   const late = stateOf(await local.connect(account.id, as));
@@ -586,6 +729,7 @@ test("a provider that never answers the code's exchange is given up at 15 second
     .then(() => { ended = "connected"; }, (error) => { ended = error; });
   await until(() => calls.length > 0 || ended);
   context.mock.timers.tick(14999);
+  // jskit-test: fixed-wait - 20 turns of the loop on a clock standing still, to prove the sign-in has not ended yet.
   await until(() => ended, 20);
   assert.equal(ended, null, "still waiting for the provider just before 15 seconds");
   context.mock.timers.tick(1);
@@ -617,6 +761,7 @@ test("pending hub sign-ins are asked about together: a hub that never answers ho
     const done = local.syncPending(as).then(() => { ended = true; });
     await until(() => calls.length > 0 || ended);
     context.mock.timers.tick(14999);
+    // jskit-test: fixed-wait - 20 turns of the loop on a clock standing still, to prove the list has not ended yet.
     await until(() => ended, 20);
     assert.equal(ended, false, `${pending} pending: still waiting just before 15 seconds`);
     context.mock.timers.tick(1);
@@ -651,10 +796,14 @@ test("a sign-in older than its 15 minutes isn't finished, by its browser, a past
 });
 
 test("a sign-in where the person unticked part of the access isn't connected", async (context) => {
-  const { knex, account, service, connections, as } = await setup(context);
+  const { knex, account, service, connections, as, who } = await setup(context);
   const local = service({ APP_PUBLIC_URL: "http://localhost:4000", TESTMAIL_CLIENT_ID: "client", TESTMAIL_CLIENT_SECRET: "secret", MERCBOT_VAULT_KEY: VAULT });
   const first = await local.connect(account.id, as);
-  await assert.rejects(local.callback({ code: "partial", state: stateOf(first) }, browserOf(first), NO_ONE), /didn't give Testmail access/u);
+  await assert.rejects(local.callback({ code: "partial", state: stateOf(first) }, browserOf(first), NO_ONE), {
+    statusCode: 400,
+    code: "integrations_sign_in_scopes_missing",
+    message: "Testmail didn't give Testmail access: a box on Testmail's screen was left unticked. Sign in again and allow everything Testmail asks for."
+  });
   assert.equal((await knex("plugin_accounts").where({ id: account.id }).first()).status, "needs-auth");
   const again = await local.connect(account.id, as);
   await local.callback({ code: "full", state: stateOf(again) }, browserOf(again), NO_ONE);
@@ -667,7 +816,7 @@ test("a sign-in where the person unticked part of the access isn't connected", a
   assert.equal(local.lacksAccess(record), false);
   const wider = connections({
     catalogue: [{ id: "testmail", name: "Testmail", oauth: { provider: "test", scopes: ["mail", "calendar"] } }],
-    env: { MERCBOT_VAULT_KEY: VAULT }, providers: await standInProvider(context)
+    env: { MERCBOT_VAULT_KEY: VAULT }, providers: await standInProvider(context, who)
   });
   assert.equal(wider.lacksAccess(record), true);
   assert.equal(wider.lacksAccess({ ...record, status: "needs-auth" }), false, "only a connected account");
@@ -679,8 +828,7 @@ test("a sign-in where the person unticked part of the access isn't connected", a
 test("unlinking signs out every account that borrowed the hub's sign-in, in every home", async (context) => {
   const { knex, userId, homeId: here, account, service, as } = await setup(context);
   const stamp = `${Date.now()}-${process.pid}`;
-  const [home] = await knex("workspaces").insert({ slug: `unlink-${stamp}`, name: "Unlink test", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = home.id;
+  const { homeId } = await newHome({ knex }, userId, { ownerMember: false, name: "Unlink test", slug: "unlink" });
   const bridged = { user_id: userId, plugin_id: "testmail", status: "connected", label: "pat@example.com" };
   const seeded = await knex("plugin_accounts").insert([
     { ...bridged, workspace_id: here, name: "this home's, bridged", bridge_ref: `here-${stamp}` },
@@ -712,22 +860,13 @@ test("unlinking signs out every account that borrowed the hub's sign-in, in ever
 // making a home of one's own mustn't be a way to cut everyone else off.
 test("the linker, and the owners and admins of a home the linker is in, may unlink; the home's Activity trail records it", async (context) => {
   const { knex, userId, connections, as } = await setup(context);
-  const stamp = `${Date.now()}-${process.pid}`;
-  const [lee, kim, sam] = await newPeople(knex, ["lee", "kim", "sam"]);
-  const homes = await knex("workspaces").insert([
-    { slug: `linker-${stamp}`, name: "Pat's home", owner_user_id: userId, is_personal: false },
-    { slug: `elsewhere-${stamp}`, name: "Sam's home", owner_user_id: sam, is_personal: false }
-  ]).returning("id");
-  const [patHome, samHome] = homes.map((row) => String(row.id));
-  await knex("workspace_memberships").insert([
-    { workspace_id: patHome, user_id: userId, role_sid: "owner", status: "active" },
-    { workspace_id: patHome, user_id: lee, role_sid: "admin", status: "active" },
-    { workspace_id: patHome, user_id: kim, role_sid: "member", status: "active" },
-    { workspace_id: samHome, user_id: sam, role_sid: "owner", status: "active" }
-  ]);
+  // Made without their own cleanup: the test removes them, in the order below.
+  const [lee, kim, sam] = await newPeople({ knex }, ["lee", "kim", "sam"]);
+  const { homeId: patHome } = await newHome({ knex }, userId, { members: [[lee, "admin"], kim], name: "Pat's home", slug: "linker" });
+  const { homeId: samHome } = await newHome({ knex }, sam, { name: "Sam's home", slug: "elsewhere" });
   try {
     const told = [];
-        const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor: (url, token) => ({ unlink: async () => { told.push([url, token]); } }) });
+    const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor: (url, token) => ({ unlink: async () => { told.push([url, token]); } }) });
     const link = async (linkedBy) => {
       await knex("bridge_link").del();
       await knex("bridge_link").insert({ hub_url: "https://hub.example", name: "Pat's laptop", linked_by: linkedBy, token: seal("install-token", Buffer.from(VAULT, "base64")) });
@@ -777,7 +916,7 @@ test("the linker, and the owners and admins of a home the linker is in, may unli
 // their own), is refused, and nothing reaches the hub.
 test("only whoever runs this copy may start its link or claim it, not a home's admin who doesn't", async (context) => {
   const { knex, connections, runners } = await setup(context);
-  const [lee, kim] = await newPeople(knex, ["lee", "kim"]);
+  const [lee, kim] = await newPeople({ knex }, ["lee", "kim"]);
   const homeId = await separateHome(knex, lee, [kim]);
   await knex("workspace_memberships").where({ workspace_id: homeId, user_id: kim }).update({ role_sid: "admin" });
   runners.add(lee);
@@ -793,7 +932,7 @@ test("only whoever runs this copy may start its link or claim it, not a home's a
         return { pending: true };
       }
     });
-        const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor });
+    const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor });
     const admin = requestContextOptions({ user: { id: kim }, workspace: { id: homeId } });
     const refused = { statusCode: 403, code: "integrations_link_forbidden", message: "Only someone who runs this copy can link it to a Mercbot account." };
     await knex("bridge_link").del();
@@ -815,24 +954,59 @@ test("only whoever runs this copy may start its link or claim it, not a home's a
   }
 });
 
+// A link still waiting for approval is linking under way: withdrawing it takes what starting it takes (D-31), so someone
+// who doesn't run the copy, a home's admin included, can't cancel the runner's link; the runner can.
+test("withdrawing a link still waiting for approval is for whoever runs this copy, not a home's admin who doesn't", async (context) => {
+  const { knex, connections, runners } = await setup(context);
+  const [lee, kim] = await newPeople({ knex }, ["lee", "kim"]);
+  const homeId = await separateHome(knex, lee, [kim]);
+  await knex("workspace_memberships").where({ workspace_id: homeId, user_id: kim }).update({ role_sid: "admin" });
+  runners.add(lee);
+  try {
+    const hubFor = () => ({
+      createLinkRequest: async () => ({ id: "request-1", code: "KQ7M-3PXD", pollSecret: "poll-secret", approveUrl: "https://hub.example/account/link?link=KQ7M-3PXD" })
+    });
+    const local = connections({ catalogue, env: LINKED_ENV, providers: {}, hubFor });
+    const admin = requestContextOptions({ user: { id: kim }, workspace: { id: homeId }, permissions: ["workspace.settings.update"] });
+    const runner = requestContextOptions({ user: { id: lee }, workspace: { id: homeId } });
+    await knex("bridge_link").del();
+    await local.startLink("Lee's laptop", runner);
+    await assert.rejects(local.unlink(admin), {
+      statusCode: 403,
+      code: "integrations_link_forbidden",
+      message: "Only someone who runs this copy can link it to a Mercbot account."
+    });
+    assert.equal((await knex("bridge_link")).length, 1, "the runner's link still waits for approval");
+    assert.equal((await local.unlink(runner)).pending, false);
+    assert.equal((await knex("bridge_link")).length, 0, "the runner withdrew it");
+  } finally {
+    await knex("bridge_link").del();
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex("users").whereIn("id", [lee, kim]).del();
+  }
+});
+
 test("whoever runs the copy lists the accounts a person added in every home, and disconnects any by its id", async (context) => {
   const { knex, userId, homeId: here, account, service, accounts, as } = await setup(context);
   const local = service(OWN_APP_ENV);
   const started = await local.connect(account.id, as);
+  // Signed in on a clock standing still, so the time it was connected is known.
+  const signedInAt = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now: signedInAt });
   await local.callback({ code: "good", state: stateOf(started) }, browserOf(started), NO_ONE);
-  const [home] = await knex("workspaces").insert({ slug: `across-accounts-${randomBytes(4).toString("hex")}`, name: "Across", owner_user_id: userId, is_personal: false }).returning("id");
-  const homeId = String(home.id);
+  const sharedAt = new Date("2026-12-01T09:30:00.000Z");
+  const { homeId } = await newHome({ knex }, userId, { ownerMember: false, name: "Across", slug: "across-accounts" });
   const [homeAccount] = await knex("plugin_accounts")
-    .insert({ user_id: userId, workspace_id: homeId, plugin_id: "testmail", name: "shared", status: "connected", label: "team@example.com", connected_at: new Date() })
+    .insert({ user_id: userId, workspace_id: homeId, plugin_id: "testmail", name: "shared", status: "connected", label: "team@example.com", connected_at: sharedAt })
     .returning("*");
   // Removed before setup's own clean-up closes the database connection.
   try {
     // The person's accounts in two homes, with the home of each and when it was connected, never a key.
     const ours = [String(account.id), String(homeAccount.id)];
     const added = (await accounts.addedBy(userId)).filter((row) => ours.includes(row.id));
-    assert.deepEqual(added.map((row) => [row.id, row.workspaceId, row.status, Boolean(row.connectedAt)]), [
-      [String(account.id), here, "connected", true],
-      [String(homeAccount.id), homeId, "connected", true]
+    assert.deepEqual(added.map((row) => [row.id, row.workspaceId, row.status, new Date(row.connectedAt).toISOString()]), [
+      [String(account.id), here, "connected", new Date(signedInAt).toISOString()],
+      [String(homeAccount.id), homeId, "connected", sharedAt.toISOString()]
     ]);
     assert.ok(added.every((row) => !("tokens" in row) && !("home" in row)), "no keys, and no account is anyone's own");
 
@@ -843,8 +1017,9 @@ test("whoever runs the copy lists the accounts a person added in every home, and
       const stored = await knex("plugin_accounts").where({ id: row.id }).first();
       assert.deepEqual([stored.status, stored.tokens, stored.label, stored.connected_at], ["needs-auth", null, null, null]);
     }
-    await assert.rejects(local.disconnectAnywhere("999999999999"), /Account not found/u);
-    await assert.rejects(local.disconnectAnywhere("not an id"), /Account not found/u);
+    const notFound = { statusCode: 404, code: "integrations_account_not_found", message: "Account not found." };
+    await assert.rejects(local.disconnectAnywhere("999999999999"), notFound);
+    await assert.rejects(local.disconnectAnywhere("not an id"), notFound);
   } finally {
     await knex("plugin_accounts").where({ id: homeAccount.id }).del();
     await knex("workspaces").where({ id: homeId }).del();

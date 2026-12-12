@@ -151,8 +151,8 @@ async function remove() {
       Mercbot's own templates are in the gallery.
     </p>
 
-    <v-dialog :model-value="Boolean(editing)" width="auto" :fullscreen="phone" persistent>
-      <div v-if="editing" class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" role="dialog" :aria-label="`Edit ${editing.tag}`" @keydown.esc="closeEditor">
+    <v-dialog :model-value="Boolean(editing)" width="auto" :fullscreen="phone" persistent :aria-label="editing ? `Edit ${editing.tag}` : undefined">
+      <div v-if="editing" class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" @keydown.esc="closeEditor">
         <div class="mb-ctemp__head">
           <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="saving" @click="closeEditor"><v-icon icon="$close" size="18" /></button>
           <h2 class="mb-ctemp__title">Edit {{ editing.tag }}</h2>

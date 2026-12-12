@@ -40,26 +40,16 @@ test("the latest call on a kind of AI that sent the shared start since a moment 
   await knex("usage_events").insert(call("premium", "warm_up", 7, true));
   assert.deepEqual(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), minutesAgo(7), "a warm-up, 7 minutes ago");
   await knex("usage_events").insert(call("premium", "chat", 5, true));
-  assert.deepEqual(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), minutesAgo(5), "the real one, 5 minutes ago");
-  assert.deepEqual(await one.lastCallAt({ kind: "economy", since: minutesAgo(15) }), minutesAgo(2), "each kind its own");
+  // A bot's chat reply that sent the shared start warmed the fast AI; its background work, the slow AI.
+  assert.deepEqual(await one.lastCallAt({ kind: "premium", since: minutesAgo(15) }), minutesAgo(5), "a bot's chat reply, 5 minutes ago");
+  assert.deepEqual(await one.lastCallAt({ kind: "economy", since: minutesAgo(15) }), minutesAgo(2), "each kind its own: a bot's background work");
 });
 
-test("a bot's chat reply that sent the shared start warmed the fast AI", async (context) => {
+test("calls that don't send the shared start, the Builder's and a reply's own other calls, warmed neither AI", async (context) => {
   const { knex, ledger, call, minutesAgo } = await setup(context);
-  await knex("usage_events").insert(call("premium", "chat", 3, true));
-  assert.deepEqual(await ledger("server-1").lastCallAt({ kind: "premium", since: minutesAgo(10) }), minutesAgo(3));
-});
-
-test("a bot's background work that sent the shared start warmed the slow AI", async (context) => {
-  const { knex, ledger, call, minutesAgo } = await setup(context);
-  await knex("usage_events").insert(call("economy", "background", 4, true));
-  assert.deepEqual(await ledger("server-1").lastCallAt({ kind: "economy", since: minutesAgo(10) }), minutesAgo(4));
-});
-
-test("the Builder's calls, which don't send the shared start, warmed neither AI", async (context) => {
-  const { knex, ledger, call, minutesAgo } = await setup(context);
-  // Its reply in another chat, on the fast AI, and in its own chat, on the slow AI's Standard route.
-  await knex("usage_events").insert([call("premium", "chat", 2), call("economy", "build", 2)]);
+  // The Builder's reply in another chat, on the fast AI, and in its own chat, on the slow AI's Standard route; a status
+  // line or a check a reply asks on the way runs as its work, and a summary as background work.
+  await knex("usage_events").insert([call("premium", "chat", 2), call("economy", "build", 2), call("economy", "background", 2)]);
   const one = ledger("server-1");
   assert.equal(await one.lastCallAt({ kind: "premium", since: minutesAgo(10) }), null, "the fast AI");
   assert.equal(await one.lastCallAt({ kind: "economy", since: minutesAgo(10) }), null, "the slow AI");
@@ -68,15 +58,6 @@ test("the Builder's calls, which don't send the shared start, warmed neither AI"
 test("a browser step and a picture warmed no AI bots' replies run on", async (context) => {
   const { knex, ledger, call, minutesAgo } = await setup(context);
   await knex("usage_events").insert([call("premium", "browser", 2), call("images", "pictures", 2)]);
-  const one = ledger("server-1");
-  assert.equal(await one.lastCallAt({ kind: "premium", since: minutesAgo(10) }), null, "the fast AI");
-  assert.equal(await one.lastCallAt({ kind: "economy", since: minutesAgo(10) }), null, "the slow AI");
-});
-
-test("a reply's own other calls, which don't send the shared start, warmed neither AI", async (context) => {
-  const { knex, ledger, call, minutesAgo } = await setup(context);
-  // A status line or a check a reply asks on the way runs as its work, and a summary as background work.
-  await knex("usage_events").insert([call("premium", "chat", 2), call("economy", "background", 2)]);
   const one = ledger("server-1");
   assert.equal(await one.lastCallAt({ kind: "premium", since: minutesAgo(10) }), null, "the fast AI");
   assert.equal(await one.lastCallAt({ kind: "economy", since: minutesAgo(10) }), null, "the slow AI");

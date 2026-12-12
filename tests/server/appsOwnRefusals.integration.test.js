@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DEFAULT_THEME } from "../../packages/apps/src/shared/theme/index.js";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The home's apps (apps.js): what each of its changes refuses, in the words people read, and what a restore and a new
 // app's address are called. The rest of its rules are proved in appsVersions, appsVisitorAccessChanges, appsRename and
 // appsRemoval (integration).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const refusal = (error) => [error.statusCode, error.message, error.code];
 
@@ -17,7 +15,7 @@ test("the home's apps refuse what isn't there, and name what they make", async (
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const records = botsOf(knex);
+  const records = botDirectoryOf(knex);
   const { userId, workspaceId, options, apps: capability } = await appsHome(cleanup, { slug: "apps-refuse", knex, records });
   const { apps, registry } = capability;
   const person = { type: "person", id: String(userId), name: "Pat" };

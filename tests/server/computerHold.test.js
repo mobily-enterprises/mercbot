@@ -142,7 +142,7 @@ test("a hand-over answered before the hour gives its bot no warning turn, and it
 });
 
 test("another bot's wake doesn't put a held computer to sleep within its hour, and does once the hour is up", async (context) => {
-  const { manager, events, at, state } = managerOn(context, { maxAwake: 1 });
+  const { manager, events, at, state } = managerOn(context, { env: { MERCBOT_MAX_COMPUTERS: "1" } });
   await manager.wake("1");
   manager.hold("1", true);
   await at(30);

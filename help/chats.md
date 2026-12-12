@@ -7,7 +7,7 @@ Everything you do in Mercbot happens in chats. A home's people and its bots are 
 At the top of the sidebar are your home and **Search**, then two rows: **BotApp Center**, where your home's apps are, and **Home files**. Below them are the chats with people and bots you pinned, each a row like the others with a pin beside its name, in the order you pinned them (drag one to reorder), then the sections:
 
 - **Rooms**: your home's everyone chat first, then the rooms you pinned, in your own order (drag one to reorder) however new messages come in, then the other rooms you're in, then the home's Public rooms you aren't in, faded. **+** beside **Rooms** makes a new room.
-- **Apps**: the apps you pinned, and the apps whose bot you've talked to, newest first, each with its picture and its full name, and a dot when its chat has something new. Select one to open the app, with its chat when there's something new. It's only there once you have one.
+- **Apps**: the home's apps, the same for everyone in it: first the ones its owners and admins pinned, then its other published apps and the apps whose bot you've talked to, in **BotApp Center**'s order, each with its picture and its full name, and a dot when its chat has something new. Past seven, the rest are under **N more**, which opens **BotApp Center**. Select one to open the app, with its chat when there's something new. It's there once the home has a published app. See [Where to find BotApp Center](/help/apps#where-to-find-botapp-center).
 - **People**: everyone else in the home. Select someone to open your private chat with just them.
 - **Bots**: the home's bots, the main bot first. Select one to open your chat with it. **+** beside **Bots** opens **Add bots**. Bots that have left the home are under **Archived bots** at the end.
 
@@ -28,7 +28,7 @@ A room is a shared place to talk, with any of the home's people and bots in it.
 
 The room opens with you in it and a first line, for example "Anna started this room." Nobody else is in it and no bot answers until you invite them (see [Invite people and bots](#invite-people-and-bots)). **Invite** opens straight away, so you can bring them in at once.
 
-**Writing in a Public room joins it.** A Public room you aren't in is listed faded in **Rooms** (when there are more than three, under **N more public rooms**). Open it to read it; when you write in it, you're in it, and it stops being faded. There's no Join step.
+**Opening a Public room joins it.** A Public room you aren't in is listed faded in **Rooms** (when there are more than three, under **N more public rooms**), and search (**Ctrl+K**) finds it by its name too. Open it, from either, and you're in it: it stops being faded, and what's said there reaches you as it happens. There's no Join step.
 
 ## Your private chats with a person or a bot
 
@@ -50,7 +50,7 @@ To unblock someone, choose **Unblock** on their card, or in **Settings** → **G
 
 ## Public and Private rooms
 
-Every new room is **Public** unless you choose **Private** when you make it. New room says what each means:
+A room you make with **New room** is **Public** unless you choose **Private**. A room a bot offers to start on a card is **Private** unless the bot proposes **Public**, and the card says which before you select **Go ahead**. New room says what each means:
 
 - **Public:** "Everyone in *your home* can open it, and its bots remember what's said here in their other chats."
 - **Private:** "Only its members can open it, and nothing in it reaches other chats."
@@ -90,7 +90,7 @@ In a chat with two or more bots, the bots can talk a question over together.
 
 1. Write the question in the message box.
 2. Select **+** next to it, then **Discuss with the bots**. A **Discussion** card appears in the chat with your question.
-3. Choose **1 round**, **2 rounds** or **3 rounds**. The card says what it may cost at most, "Up to about $0.12, as your work in this home", and the most a discussion can spend is that amount: it stops by itself before it would spend more.
+3. Choose **1 round**, **2 rounds** or **3 rounds**. Where your copy of Mercbot knows the AI's prices, the card says what it may cost at most, "Up to about $0.12, as your work in this home", and the discussion stops by itself before it would spend more. Where it doesn't, which is usual on your own copy, the card says "What it may cost isn't known here." and only the rounds you choose limit it.
 4. Select **Start**. Each bot takes one turn: it adds something new, or passes when it has nothing to add.
 5. After each round, the card waits for you. Select **One more round** (while you have rounds left), **Wrap up** to have one bot sum the discussion up, or **Stop**.
 
@@ -130,12 +130,12 @@ In your chat with one bot, the bot's card has the same on its **Computer** tab: 
 Open **Chat details** to see who's in a room: **People** and **Bots**, each opening their card.
 
 - **In a Private room,** select **Invite** in its header to add people and bots of the home. Pick them in the list (type to find one), then select **Invite** at the foot of the list. "Whoever you invite to “*the room*” sees everything said here, from its start." Any of the room's people can invite.
-- **In a Public room,** everyone in the home can open it already, but you can still **Invite** people and bots: whoever you invite joins it, so it's in their list and they hear what's said. If you're reading a Public room without being in it, its header has **Invite a bot**: anyone in the home can invite a bot into a Public room, or take one out again in **Chat details**.
+- **In a Public room,** everyone in the home can open it already, but you can still **Invite** people and bots: whoever you invite joins it, so it's in their list and they hear what's said. Anyone in the home can invite a bot into a Public room, or take one out again in **Chat details**. The everyone chat, which has everyone in it already, has **Invite a bot** in its header instead.
 - **A person's card** opens from **People** in **Chat details**. Its arrow at the top goes back to **Chat details**. Your own card shows how everyone in the home sees you, and where to change your name and picture.
 - **The room says who was invited.** A line in it names them, by whoever invited them: "Anna added Ben Rossi and Chef."
 - **A bot invited into a room with a long history** reads only its last 30 messages and what's said after, so it stays quick. A line in the room says so: "Chef joined. It reads the last 30 messages; ask it to read further back." Ask it to read further back, and it reads up to 100 more messages each time. A bot that already worked on hand-offs from the room reads it from its first one instead, when that's further back: "Chef joined. It reads from its first hand-off here. Ask it to read further back."
 - The person who started the room, and the home's owners and admins, can take people out of it (the **×** beside them in **Chat details**; **Undo** in the message that follows brings them back), rename it and delete it, and archive it when it's Public.
-- Anyone can **Leave room**. A Public room you leave stays in **Rooms**, faded, and writing there again brings you back. A Private room you leave is gone from your list unless someone invites you back. When the last person leaves a Private room, it's deleted, and Mercbot says so first: "You're the last one here, so this room and everything in it will be deleted." A Public room stays even with nobody in it.
+- Anyone can **Leave room**. A Public room you leave stays in **Rooms**, faded, and opening it again brings you back. A Private room you leave is gone from your list unless someone invites you back. When the last person leaves a Private room, it's deleted, and Mercbot says so first: "You're the last one here, so this room and everything in it will be deleted." A Public room stays even with nobody in it.
 - Your private chats with a person or a bot take nobody else, so they have no **Invite**.
 
 ### Continue with others
@@ -195,7 +195,7 @@ No. The bot writes it from what was said in your chat with it, as you saw it. Wh
 
 ### Can I read a Public room without joining it?
 
-Yes. Open it from **Rooms**, where it's faded. You're in it only once you write there.
+No. Opening a Public room joins it, from **Rooms**, search or a link, so what's said there reaches you. If you'd rather not follow it, select **Leave room** in its header: it goes back to being faded until you open it again.
 
 ### Where did Team go?
 

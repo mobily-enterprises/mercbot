@@ -42,13 +42,15 @@ async function standInWebdav(context) {
  */
 function storageSettings({ webdav, row = null }) {
   const started = [];
-  // Its check is the copy's own rclone's, on a person's own copy (private addresses allowed).
+  // Its check is the copy's own rclone's, on a person's own copy (private addresses allowed), in a folder of its own.
   const check = async (settings) => {
-    const own = createRemoteMounts({ env: ENV, dataDir: os.tmpdir() });
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-webdav-check-"));
+    const own = createRemoteMounts({ env: ENV, dataDir });
     try {
       await own.check(settings);
     } finally {
       await own.closeAll();
+      await fs.rm(dataDir, { recursive: true, force: true });
     }
   };
   const storage = createStorageSettings({
@@ -169,16 +171,24 @@ test("where private addresses are off, checking a WebDAV storage whose name now 
   }
   assert.deepEqual(reached.asked, []);
   // Each check has a gateway of its own: the first connected nowhere, the second only to the public storage.
-  assert.deepEqual(gateways.map(({ stats }) => [stats.connections > 0, stats.notPublic > 0]), [[false, true], [true, true]]);
+  // [connections, connections refused for a private address, connections refused]
+  assert.deepEqual(gateways.map(({ stats }) => [stats.connections, stats.notPublic, stats.refused]), [[0, 1, 1], [1, 1, 1]]);
 });
 
 test("where private addresses are off, a home's WebDAV storage at a name now leading to a private address is reached neither by its mount nor by a move", { skip: toolboxSkip(["rclone"]) }, async (context) => {
   const { reached, port } = await privateAndRedirecting(context);
-  const { mounts } = await publicOnlyMounts(context, new Map());
+  const { mounts, gateways } = await publicOnlyMounts(context, new Map());
   const settings = { kind: "webdav", url: `http://localhost:${port}/dav/`, user: "pat", password: "pw" };
 
   const moved = await mounts.transfer("7", ["lsjson", "dst:Mercbot"], { dst: settings });
-  assert.notEqual(moved.code, 0);
+  // The move's rclone ran and failed on the gateway's refusal of the private address, its one connection.
+  assert.deepEqual(moved, {
+    code: 1,
+    stdout: "",
+    errors: ["Failed to create file system for \"dst:Mercbot\": read metadata failed: Mercbot's gateway doesn't connect to localhost: it's not a public address.: 403 Forbidden"],
+    started: true
+  });
+  assert.deepEqual(gateways.map(({ stats }) => [stats.connections, stats.notPublic, stats.refused]), [[0, 1, 1]]);
   // Its rclone starts by making Mercbot's folder there.
   await mounts.folder("7", settings);
   assert.deepEqual(reached.asked, []);

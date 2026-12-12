@@ -148,7 +148,7 @@
                     "type": "records",
                     "kind": "list",
                     "from": "job_applications",
-                    "where": "=next_date >= today()",
+                    "where": "=next_date >= today() && status != \"Rejected\" && status != \"Withdrawn\"",
                     "sort": "next_date",
                     "name": "application",
                     "title": "=row.next_step != \"\" ? row.next_step : row.role",
@@ -384,7 +384,7 @@
             "values": {
               "role": "Designer",
               "status": "Interview",
-              "next_step": "Second interview",
+              "next_step": "Portfolio review",
               "next_date": "2026-06-10"
             }
           }
@@ -395,13 +395,7 @@
               "shows": [
                 "Interview",
                 "Designer",
-                "Second interview · 10 Jun"
-              ]
-            }
-          },
-          {
-            "expect": {
-              "shows": [
+                "Portfolio review · 10 Jun",
                 "This week",
                 "In 2 days"
               ]
@@ -445,6 +439,152 @@
               "shows": [
                 "Nothing coming up: give an application its next step and when."
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A closed application's next step is off Next steps",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Withdrawn",
+              "next_step": "Call them back",
+              "next_date": "2026-06-10"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Designer",
+                "Nothing coming up: give an application its next step and when."
+              ],
+              "hides": [
+                "Call them back"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a saved role as applied dates it today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Saved"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "role": "Designer"
+            },
+            "expect": {
+              "screen": "application"
+            }
+          },
+          {
+            "press": "Mark as applied",
+            "expect": {
+              "saved": [
+                {
+                  "table": "job_applications",
+                  "action": "update",
+                  "values": {
+                    "status": "Applied",
+                    "applied_on": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Applied: good luck!"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Moving an application to interview",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Applied"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "role": "Designer"
+            },
+            "expect": {
+              "screen": "application"
+            }
+          },
+          {
+            "press": "Move to interview",
+            "expect": {
+              "saved": [
+                {
+                  "table": "job_applications",
+                  "action": "update",
+                  "values": {
+                    "status": "Interview"
+                  }
+                }
+              ],
+              "notify": "Interview!"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Moving an application to offer",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "job_applications",
+            "values": {
+              "role": "Designer",
+              "status": "Interview"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "role": "Designer"
+            },
+            "expect": {
+              "screen": "application"
+            }
+          },
+          {
+            "press": "Move to offer",
+            "expect": {
+              "saved": [
+                {
+                  "table": "job_applications",
+                  "action": "update",
+                  "values": {
+                    "status": "Offer"
+                  }
+                }
+              ],
+              "notify": "An offer!"
             }
           }
         ]

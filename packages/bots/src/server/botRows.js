@@ -109,6 +109,10 @@ export const cloudShape = (shape) => (SHAPES.has(shape) ? shape : "cloud");
 /** The clouds any bot may have: all but Mercbot's own. */
 export const CLOUD_SHAPES = Object.freeze([...SHAPES].filter((shape) => shape !== "mercbot"));
 
+/** Whether `path` is inside the chat's folder (R6) or the home's, never climbing out of it with "." or "..". */
+const keptInChatOrHome = (path) => /^\/files\/(chat|shared)\/[^\0]{1,400}$/u.test(path) &&
+  !path.split("/").some((part) => part === "." || part === "..");
+
 function cleanAttachments(value) {
   return (Array.isArray(value) ? value : []).slice(0, 10).map((file) => ({
     name: String(file?.name || "file").slice(0, 200),
@@ -116,7 +120,7 @@ function cleanAttachments(value) {
     type: String(file?.type || "").slice(0, 100),
     ...(typeof file?.text === "string" ? { text: file.text.slice(0, 200000) } : {}),
     // Where an uploaded file was kept, so the bot can read it now and later: the chat's folder (R6) or the home's.
-    ...(/^\/files\/(chat|shared)\/[^\0]{1,400}$/u.test(String(file?.path || "")) ? { path: String(file.path) } : {})
+    ...(keptInChatOrHome(String(file?.path || "")) ? { path: String(file.path) } : {})
   }));
 }
 

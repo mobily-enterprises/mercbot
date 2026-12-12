@@ -11,17 +11,20 @@ import { promiseSteps } from "./settle.js";
 // The Data tab's table (D-35) as the person moves from one table to another (a Related or links chip): the records shown
 // are the table it's at, whichever read answers last, and the new table starts at its first page. The records route
 // answers only when the test says.
-const calls = vi.hoisted(() => ({ reads: [], route: null, histories: [], historyDown: false }));
+const calls = vi.hoisted(() => ({ reads: [], route: null, histories: [], historyDown: false, tablesRefusal: null }));
 vi.mock("vue-router", () => ({ useRoute: () => calls.route }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
 vi.mock("@jskit-ai/http-web/client/components/SelectField", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/RecordDialog.vue", () => ({ default: { render: () => null } }));
 vi.mock("../../src/components/apps/FieldRemoval.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
-    tables: async () => ({ tables: [], people: [] }),
+    tables: async () => {
+      if (calls.tablesRefusal) throw calls.tablesRefusal;
+      return { tables: [{ id: "t1", key: "contacts", label: "Contacts", fields: [] }], people: [{ id: "u1", name: "Ana" }], canManage: true };
+    },
     // A record's history, 2 changes a page: its creation on the second.
     recordHistory: async (key, id, before) => {
       calls.histories.push(before);
@@ -103,6 +106,17 @@ describe("the Data tab when a read fails or finds nothing", () => {
     page.unmount();
   });
 
+  it("says the table couldn't load, never the words of a failure on the server's side", async () => {
+    calls.route = reactive({ params: { table: "salaries" } });
+    calls.reads.length = 0;
+    const page = bareMount(AppsTable);
+    page.setup.load();
+    calls.reads[0].refuse(Object.assign(new Error("Server error"), { status: 500 }));
+    await promiseSteps();
+    expect(page.setup.problem).toBe("The table couldn't load.");
+    page.unmount();
+  });
+
   it("says nothing matches a search, which it offers to clear, and a table with none that it has none yet", async () => {
     calls.route = reactive({ params: { table: "contacts" } });
     const page = bareMount(AppsTable);
@@ -111,6 +125,31 @@ describe("the Data tab when a read fails or finds nothing", () => {
     expect(page.setup.noData).toBe("Nothing matches that search.");
     page.setup.clearSearch();
     expect(page.setup.search).toBe("");
+    page.unmount();
+  });
+
+  it("says the home's tables and people couldn't load in the server's words, and reads them on Try again", async () => {
+    calls.route = reactive({ params: { table: "contacts" } });
+    calls.tablesRefusal = Object.assign(new Error("Only the home's members can see its tables."), { status: 403 });
+    const page = bareMount(AppsTable);
+    await promiseSteps();
+    const failed = [page.setup.tablesProblem, page.setup.tables.length, page.setup.people.length];
+    calls.tablesRefusal = null;
+    await page.setup.loadTables();
+    expect([failed, [page.setup.tablesProblem, page.setup.tables.length, page.setup.people.length, page.setup.canManage]]).toEqual([
+      ["Only the home's members can see its tables.", 0, 0],
+      ["", 1, 1, true]
+    ]);
+    page.unmount();
+  });
+
+  it("says the home's tables and people couldn't load, and what is missing, never the words of a failure on the server's side", async () => {
+    calls.route = reactive({ params: { table: "contacts" } });
+    calls.tablesRefusal = Object.assign(new Error("Server error"), { status: 500 });
+    const page = bareMount(AppsTable);
+    await promiseSteps();
+    calls.tablesRefusal = null;
+    expect(page.setup.tablesProblem).toBe("The home's tables and people couldn't load, so links, who can see this table and people to pick are missing.");
     page.unmount();
   });
 

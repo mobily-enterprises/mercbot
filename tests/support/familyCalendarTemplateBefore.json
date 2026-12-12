@@ -183,7 +183,6 @@
         ]
       },
       "event": {
-        "parent": "month",
         "params": {
           "id": {
             "type": "string"
@@ -269,7 +268,6 @@
         "title": "=data.item.title"
       },
       "new_event": {
-        "parent": "month",
         "content": [
           {
             "type": "form",

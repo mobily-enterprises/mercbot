@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService, mustManageVault } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
@@ -37,7 +39,10 @@ async function setup(context) {
   const homeId = await home("home", [[pat, "owner"], [lee, "admin"], [kim, "member"]]);
   const otherHomeId = await home("other", [[pat, "owner"]]);
   const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
-  const account = createAccountService({ resources: features["mercbot.account"].resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
+  const { resources, systemContext } = features["mercbot.account"];
+  const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const vaultKeys = createVaultKeys({ resources, keeper: null, localKeeper: createLocalKeeper(env), env, systemContext });
+  const account = createAccountService({ resources, env, copyRunners: null, vaultKeys });
   return {
     knex,
     homeId,
@@ -62,6 +67,17 @@ test("a member is refused adding, importing, changing and deleting, before what 
   await assert.rejects(account.deleteVaultItem(item.id, member), forbidden);
   await assert.rejects(account.saveLogin({ website: "x.example", username: "kim", password: "x" }, member), forbidden);
   assert.deepEqual(await knex("vault_items").where({ workspace_id: homeId }).pluck("label"), ["bank.example"]);
+});
+
+test("an import of a kind the Vault doesn't keep is refused as such, naming no row, and makes the home no key", async (context) => {
+  const { knex, homeId, account, admin } = await setup(context);
+  await assert.rejects(account.importVaultItems({ kind: "note", items: [{ row: 2, data: { website: "x.example", password: "x" } }] }, admin), {
+    statusCode: 400,
+    code: "account_vault_kind_unknown",
+    message: "Choose a login, a card, a secret or contact info."
+  });
+  assert.equal(await knex("vault_home_keys").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 0);
+  assert.equal(await knex("vault_items").where({ workspace_id: homeId }).count("* as n").first().then((row) => Number(row.n)), 0);
 });
 
 test("a photo is read for the Vault only for the home's owners and admins", () => {

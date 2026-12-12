@@ -17,9 +17,10 @@ Preview, what it needs first, opening it, publishing to staging, and what to do 
 
 ## Before the first start
 
-1. **AI keys (a human step).** Mercbot doesn't start without its premium and its slower, cheaper AI
-   (D-72). The person adds `AI_PREMIUM_PROVIDER=together` with `AI_PREMIUM_API_KEY` (a Together AI
-   key) and `AI_ECONOMY_PROVIDER=deepinfra` with `AI_ECONOMY_API_KEY` (a DeepInfra key) in the
+1. **AI keys (a human step).** Without its premium and its slower, cheaper AI (D-72) Mercbot starts,
+   but its bots start no work: each says the copy's AI isn't set up and which settings to add
+   (`packages/account/src/server/keys.js`). The person adds `AI_PREMIUM_PROVIDER=together` with
+   `AI_PREMIUM_API_KEY` (a Together AI key) and `AI_ECONOMY_PROVIDER=deepinfra` with `AI_ECONOMY_API_KEY` (a DeepInfra key) in the
    project's **Env** view under **Development**, the keys marked **Secret**. Never ask for or paste
    key values in the chat.
 2. **Bots' tools.** Bots' computers, their command line, and the office apps behind their documents
@@ -60,7 +61,7 @@ tools (`npm run deploy:prepare`), then Build, Migrate and Start (`scripts/serve.
 - **The first Publish to staging on a host** installs the tools and builds the toolbox (15 to 25
   minutes). Later ones keep them in the app's own home and take seconds unless a tool changed.
 - **Secrets:** Vibe64 generates `AUTH_LOCAL_SESSION_SECRET`, `MERCBOT_VAULT_KEY`,
-  `MERCBOT_FILES_PASSPHRASE` and the first account's setup code (`AUTH_LOCAL_SETUP_CODE`) once, keeps
+  `MERCBOT_FILES_PASSPHRASE`, `MERCBOT_PUSH_SECRET` and the first account's setup code (`AUTH_LOCAL_SETUP_CODE`) once, keeps
   them in Staging Env across releases, and shows the setup code to the workspace owner.
 - **Files bucket (optional):** the Stack declares an S3 bucket (`files`). With its settings in
   Staging Env (`MERCBOT_FILES_S3_BUCKET`, `_REGION`, `_ENDPOINT`, `_ACCESS_KEY_ID`,
@@ -76,8 +77,9 @@ tools (`npm run deploy:prepare`), then Build, Migrate and Start (`scripts/serve.
   bots' computers need, and Mercbot never starts with them quietly switched off.
   `bash scripts/namespace.sh --check` checks the host alone. On Staging or Production, check that
   the sandbox allowances are approved.
-- **"Mercbot's AI isn't set up."**, then one sentence per setting to add or fix: add those AI
-  settings in Env (step 1), then start again.
+- **"Mercbot's AI isn't set up."**, then one sentence per setting to fix: an AI setting names a
+  provider Mercbot doesn't support, or `MERCBOT_TRACE_DIR` is set on staging or production. Fix those
+  settings in Env, then start again. Missing AI keys don't stop the start (step 1).
 - **"HOSTING_SCRIPT is …, which doesn't exist"**: `HOSTING_SCRIPT` names a file that isn't there;
   unset it to use `scripts/hosting/vibe64.sh`.
 - **Missing or invalid database settings** stop the start with an error. Fix them, then run

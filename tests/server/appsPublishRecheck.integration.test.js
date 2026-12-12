@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // Publishing re-runs the save's checks (D-283, 2026-12-08): a draft saved before a rule, or an older version restored,
 // goes live only when it passes today's checks; refused, it says each finding in the save's own words and the live
 // version stays as it was.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // A dotted background at 20% strength: D-283's rule refuses anything behind the words over 6%.
 const STRONG = ":root { background: radial-gradient(rgba(var(--v-theme-primary), 0.2) 2px, transparent 2px) 0 0 / 16px 16px }";

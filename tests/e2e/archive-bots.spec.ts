@@ -1,12 +1,12 @@
 import type { TestInfo } from "@playwright/test";
-import { connectTestDb, deleteBot, expect, HOME, homeApi, makeBot, openShell, seedMessage, shell, test, type Page, keepShot } from "./harness";
+import { connectTestDb, deleteBot, expect, HOME, homeApi, keepShot, lightAndDarkShots, makeBot, openShell, seedMessage, shell, test, type Page } from "./harness";
 
 // Archiving a whole bot (D-108 under D-112: a member of the home who has left), on the Test Preview target: a bot in
 // the sidebar's Bots is archived from its card's Archive section, after the question; it leaves Bots for its folded
 // "Archived bots", its card saying so with Resume, on this page, and at once on another page that had its direct chat
 // open, which turns read-only with a banner saying it has left and who archived it when, its routine paused with a line
 // in that chat. Resume on the other page's banner brings it back to Bots, the composer back, the routine still paused.
-// Light and dark, with screenshots of its card's Archive section, the question, the archived chat and its card; at a
+// Screenshots light and dark of its card's Archive section, the question, the archived chat and its card; at a
 // phone's width the archived bot is under Archived bots in the drawer, its row opening its card, and Resume is on its
 // chat's banner. A person's own copy has
 // one person (D-81), so "another person" here is another page of theirs; the server's tests (archiveBots.integration.test.js)
@@ -20,13 +20,14 @@ const banner = (page: Page) => shell.chat(page).getByRole("status", { name: "Lef
 /** The bot's row in the sidebar's Bots, by its name (its direct chat has messages, so it's in view). */
 const botRow = (page: Page, name: string) => shell.section(page, "Bots").getByRole("button", { name, exact: true });
 const archivedList = (page: Page) => shell.section(page, "Bots").getByRole("list", { name: "Archived bots" });
+/** Bots' folded "Archived bots" (its count beside it while folded). */
+const archivedToggle = (page: Page) => shell.section(page, "Bots").getByRole("button", { name: /^Archived bots( \d+)?$/u });
 /** Bots' folded "Archived bots", opened. */
 async function openArchived(page: Page) {
-  const toggle = shell.section(page, "Bots").locator("button.mb-more", { hasText: "Archived bots" });
+  const toggle = archivedToggle(page);
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
-const card = (page: Page, name: string) => shell.details(page, `${name}'s card`);
 const shot = (page: Page, info: TestInfo, name: string) => keepShot(page, info.outputPath(name), { animations: "disabled" });
 
 /**
@@ -48,7 +49,6 @@ async function botWithRoutine(page: Page) {
     cron: "0 8 * * *", timezone: "UTC", instructions: "Say what's left", enabled: true, next_run_at: knex.raw("now() + interval '1 day'")
   }).returning("*");
   const routineEnabled = async () => (await knex("bot_routines").where({ id: routine.id }).first()).enabled;
-  const resumeRoutine = () => knex("bot_routines").where({ id: routine.id }).update({ enabled: true, next_run_at: knex.raw("now() + interval '1 day'") });
   const remove = async () => {
     // Every page left first, as deleteBot leaves its own.
     for (const open of page.context().pages()) if (open.url() !== "about:blank") await open.goto("about:blank");
@@ -58,78 +58,73 @@ async function botWithRoutine(page: Page) {
       await knex.destroy();
     }
   };
-  return { id: bot.id, name: bot.name, chatId: bot.chatId, api, routineEnabled, resumeRoutine, remove };
+  return { id: bot.id, name: bot.name, chatId: bot.chatId, api, routineEnabled, remove };
 }
 
-test("a bot archived from its card leaves Bots for Archived bots on another page too, and Resume brings it back, light and dark", async ({ page }, testInfo) => {
+test("a bot archived from its card leaves Bots for Archived bots on another page too, and Resume brings it back", async ({ page }, testInfo) => {
   const bot = await botWithRoutine(page);
   const archivedRow = (shown: Page) => archivedList(shown).getByRole("button", { name: `${bot.name}, archived`, exact: true });
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
-    for (const colorScheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await bot.resumeRoutine();
-      await openShell(page, `?member=bot:${bot.id}`);
-      await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${colorScheme}\\b`, "u"));
-      await expect(botRow(page, bot.name)).toBeVisible();
-      await expect(card(page, bot.name).getByText("Bot · made by you")).toBeVisible();
-      await expect(archivedRow(page)).toHaveCount(0);
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await openShell(page, `?member=bot:${bot.id}`);
+    await expect(botRow(page, bot.name)).toBeVisible();
+    await expect(shell.botCard(page, bot.name).getByText("Bot · made by you")).toBeVisible();
+    await expect(archivedRow(page)).toHaveCount(0);
 
-      // Another page has its direct chat open.
-      const other = await page.context().newPage();
-      await other.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await other.setViewportSize({ width: 1280, height: 800 });
-      await openShell(other, `?chat=${bot.chatId}`);
-      await expect(shell.chat(other).getByText("Noted: 500 for the month.")).toBeVisible();
-      await expect(shell.composer(other)).toBeVisible();
+    // Another page has its direct chat open.
+    const other = await page.context().newPage();
+    await other.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await other.setViewportSize({ width: 1280, height: 800 });
+    await openShell(other, `?chat=${bot.chatId}`);
+    await expect(shell.chat(other).getByText("Noted: 500 for the month.")).toBeVisible();
+    await expect(shell.composer(other)).toBeVisible();
 
-      // Its card's Archive section has Archive; the question first.
-      await card(page, bot.name).getByRole("tab", { name: "Details" }).click();
-      const section = card(page, bot.name).getByRole("region", { name: "Archive" });
-      await expect(section).toContainText(`Removes ${bot.name} for everyone. Its chats stay.`);
-      await section.scrollIntoViewIfNeeded();
-      await shot(page, testInfo, `archive-section-${colorScheme}.png`);
-      await section.getByRole("button", { name: `Archive ${bot.name}` }).click();
-      await expect(shell.question(page).locator(".mb-ctemp__title")).toHaveText(`Archive ${bot.name}?`);
-      await expect(shell.question(page).locator(".mb-confirm__text")).toHaveText(
-        "Removes it for everyone. Its chats stay."
-      );
-      await shot(page, testInfo, `question-${colorScheme}.png`);
-      const archived = page.waitForResponse((response) => new URL(response.url()).pathname === `/api${HOME}/bots/${bot.id}/archive`);
-      await shell.question(page).getByRole("button", { name: "Archive" }).click();
-      expect((await archived).ok()).toBe(true);
+    // Its card's Archive section has Archive; the question first.
+    await shell.botCard(page, bot.name).getByRole("tab", { name: "Details" }).click();
+    const section = shell.botCard(page, bot.name).getByRole("region", { name: "Archive" });
+    await expect(section).toContainText(`Removes ${bot.name} for everyone. Its chats stay.`);
+    await section.scrollIntoViewIfNeeded();
+    await lightAndDarkShots(page, testInfo, "archive-section");
+    await section.getByRole("button", { name: `Archive ${bot.name}` }).click();
+    const question = shell.question(page, `Archive ${bot.name}?`);
+    await expect(question).toBeVisible();
+    await expect(question.getByText("Removes it for everyone. Its chats stay.", { exact: true })).toBeVisible();
+    await lightAndDarkShots(page, testInfo, "question");
+    const archived = page.waitForResponse((response) => new URL(response.url()).pathname === `/api${HOME}/bots/${bot.id}/archive`);
+    await question.getByRole("button", { name: "Archive" }).click();
+    expect((await archived).status()).toBe(200);
 
-      // Here: off Bots, under Archived bots, saying when it left; its card says who archived it and when, with Resume.
-      await expect(botRow(page, bot.name)).toHaveCount(0);
-      await openArchived(page);
-      await expect(archivedRow(page)).toHaveAttribute("title", new RegExp(`^${bot.name}\\nBot · left `, "u"));
-      await expect(section).toContainText("Archived by you on");
-      await expect(section).toContainText("Its routines and watches stay paused when it's resumed.");
-      await expect(section.getByRole("button", { name: `Resume ${bot.name}` })).toBeVisible();
-      await shot(page, testInfo, `archived-${colorScheme}.png`);
+    // Here: off Bots, under Archived bots, saying when it left; its card says who archived it and when, with Resume.
+    await expect(botRow(page, bot.name)).toHaveCount(0);
+    await openArchived(page);
+    await expect(archivedRow(page)).toHaveAttribute("title", new RegExp(`^${bot.name}\\nBot · left `, "u"));
+    await expect(section).toContainText("Archived by you on");
+    await expect(section).toContainText("Its routines and watches stay paused when it's resumed.");
+    await expect(section.getByRole("button", { name: `Resume ${bot.name}` })).toBeVisible();
+    await lightAndDarkShots(page, testInfo, "archived");
 
-      // On the other page, at once: its direct chat read-only and kept, with the line where its routine paused.
-      await expect(banner(other)).toContainText(`${bot.name} has left`);
-      await expect(banner(other)).toContainText("Archived by you on");
-      await expect(banner(other)).toContainText("Resume it to talk again.");
-      await expect(shell.composer(other)).toHaveCount(0);
-      await expect(shell.chat(other).getByText("Noted: 500 for the month."), "its chat is kept").toBeVisible();
-      await expect(shell.chat(other).getByText("Paused while archived", { exact: true }).last()).toBeVisible();
-      expect(await bot.routineEnabled(), "its routine paused").toBe(false);
-      await shot(other, testInfo, `archived-elsewhere-${colorScheme}.png`);
+    // On the other page, at once: its direct chat read-only and kept, with the line where its routine paused.
+    await expect(banner(other)).toContainText(`${bot.name} has left`);
+    await expect(banner(other)).toContainText("Archived by you on");
+    await expect(banner(other)).toContainText("Resume it to talk again.");
+    await expect(shell.composer(other)).toHaveCount(0);
+    await expect(shell.chat(other).getByText("Noted: 500 for the month."), "its chat is kept").toBeVisible();
+    await expect(shell.chat(other).getByText("Paused while archived", { exact: true })).toBeVisible();
+    expect(await bot.routineEnabled(), "its routine paused").toBe(false);
+    await lightAndDarkShots(other, testInfo, "archived-elsewhere");
 
-      // Resume on the other page: the composer back there, back in Bots here, the routine still paused.
-      const unarchived = other.waitForResponse((response) => new URL(response.url()).pathname === `/api${HOME}/bots/${bot.id}/unarchive`);
-      await banner(other).getByRole("button", { name: `Resume ${bot.name}` }).click();
-      expect((await unarchived).ok()).toBe(true);
-      await expect(banner(other)).toHaveCount(0);
-      await expect(shell.composer(other)).toBeVisible();
-      await expect(botRow(page, bot.name)).toBeVisible();
-      await expect(archivedRow(page)).toHaveCount(0);
-      await expect(section.getByRole("button", { name: `Archive ${bot.name}` })).toBeVisible();
-      expect(await bot.routineEnabled(), "its routine stays paused until someone resumes it").toBe(false);
-      await other.close();
-    }
+    // Resume on the other page: the composer back there, back in Bots here, the routine still paused.
+    const unarchived = other.waitForResponse((response) => new URL(response.url()).pathname === `/api${HOME}/bots/${bot.id}/unarchive`);
+    await banner(other).getByRole("button", { name: `Resume ${bot.name}` }).click();
+    expect((await unarchived).status()).toBe(200);
+    await expect(banner(other)).toHaveCount(0);
+    await expect(shell.composer(other)).toBeVisible();
+    await expect(botRow(page, bot.name)).toBeVisible();
+    await expect(archivedRow(page)).toHaveCount(0);
+    await expect(section.getByRole("button", { name: `Archive ${bot.name}` })).toBeVisible();
+    expect(await bot.routineEnabled(), "its routine stays paused until someone resumes it").toBe(false);
+    await other.close();
   } finally {
     await bot.remove();
   }
@@ -150,7 +145,7 @@ test("on a phone an archived bot is under Archived bots in the drawer, its row o
     // Its row opens its card, which says it has left. Its direct chat, by its address (an archived bot's chat isn't in
     // Bots): read-only, the banner within the phone's width.
     await archived.click();
-    await expect(card(page, bot.name).getByText(/^Bot · left /u)).toBeVisible();
+    await expect(shell.botCard(page, bot.name).getByText(/^Bot · left /u)).toBeVisible();
     await page.goto(`${HOME}?chat=${bot.chatId}`);
     await expect(banner(page)).toContainText("Archived by you on");
     await expect(shell.composer(page)).toHaveCount(0);
@@ -162,7 +157,7 @@ test("on a phone an archived bot is under Archived bots in the drawer, its row o
     await expect(shell.composer(page)).toBeVisible();
     await page.getByRole("button", { name: "Your chats" }).click();
     await expect(botRow(page, bot.name)).toBeVisible();
-    await expect(shell.section(page, "Bots").locator("button.mb-more", { hasText: "Archived bots" })).toHaveCount(0);
+    await expect(archivedToggle(page)).toHaveCount(0);
   } finally {
     await bot.remove();
   }

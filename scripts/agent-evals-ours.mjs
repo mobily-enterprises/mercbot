@@ -1,17 +1,16 @@
 // readable-check: allow no-direct-knex - infrastructure: a developer's evaluation run makes and clears a disposable bot's rows on a disposable database
 // Our side of the shared agent cases (D-48): each case runs through a real bot reply (the whole
 // pipeline: every tool, the state note, the reply checks) with the real model and the bots' own
-// command line (the gVisor toolbox), on the test database, in a disposable bot. Same prompts, inputs
-// and judges as scripts/agent-evals-dsh.mjs. Usage:
-//   DB_NAME=$TEST_DB_NAME node scripts/agent-evals-ours.mjs [--runs 3] [--only a,b] [--label name]
+// command line (the gVisor toolbox), on a copy of the test database of its own (`<TEST_DB_NAME>_eval`, made afresh at
+// each run, agentEvalDatabase.mjs), as a person and in homes of its own. Same prompts, inputs and judges as
+// scripts/agent-evals-dsh.mjs. Usage, with TEST_DB_NAME set (.env):
+//   node scripts/agent-evals-ours.mjs [--runs 3] [--only a,b] [--label name]
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createDeepSeek } from "@ai-sdk/deepseek";
-import knexLib from "knex";
 import { createMeter, createMeteredFetch } from "../packages/account/src/server/meter.js";
 import { reportedCostNano } from "../packages/account/src/server/cost.js";
 import { REASONING, createTool, unsupportedClaims } from "@jskit-ai/agent/server";
@@ -25,9 +24,12 @@ import { serviceDoubles } from "../tests/support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../tests/support/botRecords.mjs";
 import { seedChat } from "../tests/support/chatFixtures.mjs";
 import { startShell } from "../tests/support/ownedHandles.mjs";
+import { runCaseSetup } from "./agentEvalCase.mjs";
+import { makeEvalHome, makeEvalPerson, openEvalDatabase } from "./agentEvalDatabase.mjs";
 import { median } from "./evalMedian.mjs";
 
-if (!process.env.TEST_DB_NAME || process.env.DB_NAME !== process.env.TEST_DB_NAME) throw new Error("Run with DB_NAME=$TEST_DB_NAME: evaluations use the test database only.");
+// The evaluations' own database, before anything else reads the settings: knexfile.js loads .env.
+const knex = await openEvalDatabase();
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const runs = Number(option("runs", 3));
@@ -116,7 +118,6 @@ const CASES = path.resolve("tests/agent-evals", suite);
 const OUT = path.resolve("artifacts/agent-evals", label);
 mkdirSync(OUT, { recursive: true });
 
-const knex = knexLib({ client: "pg", connection: { host: process.env.DB_HOST, port: process.env.DB_PORT, user: process.env.DB_USER, password: process.env.DB_PASSWORD, database: process.env.DB_NAME } });
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "mercbot-evals-"));
 // As filesRuntime assembles it: no home has connected its own storage here, and nothing is mounted to settle.
 const store = createFileStore({ root: "", fallback: root, ownStorage: async () => null, settle: async () => {} });
@@ -141,7 +142,7 @@ const meter = createMeter({ recorder });
 const notices = { publish: async () => {}, subscribe: () => () => {} };
 // What BotsFeature gives the bots service on the bots' own records (D-112: chats, their people and bots), and the Apps
 // feature as the server starts it on those records (mercbot.apps: registry, gate, apps, views, runtime, watches,
-// scripts, templates), on the test database, as the integration tests start them (tests/support).
+// scripts, templates), on the evaluations' own database, as the integration tests start them (tests/support).
 const parts = await startBotParts(knex, features);
 const started = await startApps({ knex, env: process.env, records: parts.records });
 features.after(started.stop);
@@ -162,8 +163,8 @@ const service = createBotsService(serviceDoubles({
   reply: variantReply,
   checkClaims: (reply, record) => unsupportedClaims({ model: chatModel, reply, record })
 }));
-const userId = String((await knex("users").orderBy("id").first("id")).id);
-const homeId = (await knex("workspace_memberships").where({ user_id: userId, status: "active" }).orderBy("workspace_id").first()).workspace_id;
+// The run's own person and home, where the folder cases' bots are made.
+const { userId, homeId } = await makeEvalPerson(knex);
 
 // The reply, then any goal rounds (D-48), as the server's runners would carry them on: a chat's bots' runs and goals
 // are keyed by their seats in it (chat_bots ids, D-112).
@@ -225,7 +226,7 @@ async function runCase(name, attempt) {
     // Fixture test files are stored as *.fixture so the app's own test run skips them.
     for (const file of readdirSync(dirs.chat, { recursive: true }).filter((entry) => entry.endsWith(".fixture"))) renameSync(path.join(dirs.chat, file), path.join(dirs.chat, file.slice(0, -".fixture".length)));
     if (existsSync(path.join(dir, "hidden"))) cpSync(path.join(dir, "hidden"), judgeDir, { recursive: true });
-    if (existsSync(path.join(dir, "setup.py"))) spawnSync("python3", [path.join(dir, "setup.py"), dirs.chat, judgeDir], { stdio: "inherit" });
+    runCaseSetup(dir, dirs.chat, judgeDir);
     const prompt = `The project folder is /files/chat.\n\n${readFileSync(path.join(dir, "prompt.md"), "utf8")}`;
     usage = [];
     const started = Date.now();
@@ -253,9 +254,7 @@ async function runCase(name, attempt) {
 // person's words, then the case's judge on the home's apps and data.
 async function runAppCase(name, attempt) {
   const kase = await import(path.join(CASES, `${name}.mjs`));
-  const [home] = await knex("workspaces").insert({ slug: `eval-${name}-${Date.now().toString(36)}`, name: `Eval ${name}`, owner_user_id: userId, is_personal: false }).returning("*");
-  await knex("workspace_memberships").insert({ workspace_id: home.id, user_id: userId, role_sid: "owner", status: "active" });
-  await knex("workspace_settings").insert({ workspace_id: home.id }).catch(() => {});
+  const home = { id: await makeEvalHome(knex, { userId, slug: `eval-${name}-${Date.now().toString(36)}`, name: `Eval ${name}` }) };
   const [bot] = await knex("bots").insert({ made_by: userId, workspace_id: home.id, name: "Builder", color: "#1C1C1C", is_main: true }).returning("*");
   const actor = { type: "person", id: userId, name: "Eval" };
   // The person's call options in the home, as its owner: what a case's setup and judge pass the apps.

@@ -12,6 +12,7 @@ import { createBrowserState } from "../../packages/computer/src/server/browserSt
 import { createCdpBridge } from "../../packages/computer/src/server/cdpBridge.js";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { program } from "../../packages/computer/src/server/desktop.js";
+import { shellAvailable, toolsDir } from "../../packages/files/src/server/gvisor.js";
 import { freePort } from "./freePort.mjs";
 import { testServerEnv } from "./testEnv.mjs";
 
@@ -28,6 +29,13 @@ const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc");
 const CHROMIUM = chromium.executablePath();
 export const missing = !XVFB ? "Xvfb isn't installed" : !X11VNC ? "x11vnc isn't installed"
   : !existsSync(CHROMIUM) ? "Playwright's Chromium isn't installed (npx playwright install chromium)" : "";
+// A machine with the bots' toolbox (gVisor, npm run tools:install) is set up to run bots' computers, as Vibe64's test
+// machines are (README, "Toolbox tests"), and has their Chrome's parts too: there, one missing fails every Chrome test
+// file, naming it, rather than letting its tests skip. Elsewhere (the daily CI run), each test skips saying what's missing.
+if (missing && shellAvailable(process.env)) {
+  throw new Error(`${missing}, on a machine set up to run bots' computers (its toolbox, ${toolsDir(process.env)}, has gVisor): ` +
+    "the Chrome tests run here, so install it (README, \"Toolbox tests\").");
+}
 export const BOT = "41";
 
 /**

@@ -9,15 +9,17 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { plansDuring, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
 import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
 import { registrationKey } from "../../packages/integrations/src/server/connector.js";
-import { STREAMS, createConnectorStreams } from "../../packages/integrations/src/server/connectorStreams.js";
+import { createConnectorStreams } from "../../packages/integrations/src/server/connectorStreams.js";
 import { createConnectorWatches } from "../../packages/integrations/src/server/connectorWatches.js";
 import { INTEGRATIONS_OWNS, addressOfFor } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
@@ -30,8 +32,6 @@ import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 // and the watches the person asks for are kept by Mercbot and asked of the workspace on the stream one server holds
 // under a lease, whose reports reach the person, and which another server takes over, watches and all, when it stops.
 // The catalogue entry is plugins/vibe64/plugin.json itself.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VIBE64 = JSON.parse(readFileSync(new URL("../../plugins/vibe64/plugin.json", import.meta.url), "utf8"));
 const VAULT = randomBytes(32).toString("base64");
 const NO_ONE = requestContextOptions({});
@@ -69,7 +69,10 @@ async function setup(context) {
     await knex.destroy();
   });
   const { profiles, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
-  const accountService = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null });
+  const accountService = createAccountService({
+    ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null,
+    vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(ENV), env: ENV })
+  });
   const { resources, systemContext } = features["mercbot.integrations"];
   const catalogue = [VIBE64];
   // The servers' notices (PostgreSQL's NOTIFY between servers), here in this one process.
@@ -399,8 +402,11 @@ test("a home's Vibe64 switches are its own workspace's actions: another home's e
   await connected(integrations, fake);
   const actions = async () => (await integrations.list(as)).plugins.find((plugin) => plugin.id === "vibe64").actions.map((action) => action.id);
   const listed = await actions();
-  assert.ok(listed.includes("save_session"), "the home's workspace's actions");
-  assert.equal(listed.includes("planted"), false, "never another home's");
+  // The home's workspace's actions, never another home's.
+  assert.deepEqual(listed, [
+    "list_projects", "list_sessions", "read_chat", "send_message", "answer_question", "stop_turn", "watch", "unwatch", "list_watches",
+    "list_watch_sources", "wait_for_events", "save_session", "request_secret"
+  ]);
   const switched = await integrations.switchAction("vibe64", "save_session", false, as);
   assert.equal(switched.plugins.find((plugin) => plugin.id === "vibe64").actions.find((action) => action.id === "save_session").enabled, false);
   await assert.rejects(integrations.switchAction("vibe64", "planted", false, as), {
@@ -535,7 +541,7 @@ test("a server renews the leases of every stream it holds in as many statements 
   // Each stream stays open until its server lets it go, as a workspace's does.
   const open = (_id, _as, { signal }) => new Promise((resolve) => signal.addEventListener("abort", () => resolve("stopped"), { once: true }));
   const streams = createConnectorStreams({
-    accounts, watches, notices, catalogue: [VIBE64], connectorStream: open, systemContext, timing: { ...STREAMS, take: 1000 }
+    accounts, watches, notices, catalogue: [VIBE64], connectorStream: open, systemContext
   });
   await streams.start(async () => true);
   cleanup.after(() => streams.drain(5000));
@@ -545,7 +551,8 @@ test("a server renews the leases of every stream it holds in as many statements 
     address: `https://held${from + index}-${stamp}.example/mcp`
   })));
   const renewed = async () => {
-    await streams.sweep();
+    // The server takes them a sweep at a time (STREAMS.take each), until none is left.
+    while ((await streams.sweep()) > 0);
     // Each lease near its end, so a renewal shows.
     await knex("plugin_accounts").where({ workspace_id: homeId }).update({ stream_until: knex.raw("now() + interval '5 seconds'") });
     const statements = await queriesDuring(knex, () => streams.renew(), { matching: /plugin_accounts/u });

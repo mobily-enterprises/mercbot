@@ -56,8 +56,8 @@ function add() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="auto" :fullscreen="phone">
-    <div v-if="chat" class="mb-ctemp mb-invite" :class="{ 'mb-ctemp--phone': phone }" role="dialog" :aria-label="heading">
+  <v-dialog v-model="open" width="auto" :fullscreen="phone" :aria-label="heading">
+    <div v-if="chat" class="mb-ctemp mb-invite" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <h2 class="mb-ctemp__title">{{ heading }}</h2>
         <button type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">

@@ -97,7 +97,8 @@ the bot says the Builder can make one; only the Builder makes tables.
 - **Chat card:** title, summary and a live preview of the top of the view, cut off with a fade. It
   loads only when scrolled into view. Clicking opens the viewer.
 - **Viewer:** the live view, Share (Only me / Everyone in the home, saying owners and admins can always
-  see it), Versions with Restore, Ask <bot>, Open full page, and Delete (question 6).
+  see it), Versions with Restore, Ask <bot>, Open full page, and Delete (question 6). *Since D-66 there is no
+  Share, and Delete is Retire (D-62): `ViewActions.vue` has Versions, Ask <bot> and Retire this view.*
 - **Finding it:** the bot's Library (pinnable), the Apps area, and search. Search doesn't look at built
   apps today, so it gains the views the person can see.
 
@@ -187,5 +188,8 @@ Pages don't change. These do:
 - A full-page view uses `AppFrame` with `ViewActions` in place of the app's tools and details.
 - A view with parameters shown on its own, outside an app, has empty parameters, so its queries come back empty.
 - A copy takes the app's look: the view's own CSS isn't copied.
-- An app's own screens aren't live; only its view parts are.
+- An app's own screens weren't live at first, only its view parts; since D-144 (2026-11-28) every open screen, an
+  app's as a view's, re-reads the queries whose tables changed (`useLiveData.js`, `AppFrame.vue`).
+- The notice inside the write's transaction is `publishIn` (`@local/notices/server/publishIn`), the design's
+  `publishWithin`.
 

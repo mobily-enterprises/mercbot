@@ -57,7 +57,7 @@
 }
 
 .mb-detail__box {
-  margin-top: 8px;
+  margin: 8px 0 0;
   border: 1px solid rgb(var(--v-theme-outline-variant));
   border-radius: 12px;
 }
@@ -309,6 +309,12 @@
 
 .mb-detail__info > :first-child {
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* Its term and value (dt, dd) take none of the browser's own indent or spacing. */
+.mb-detail__info > dt,
+.mb-detail__info > dd {
+  margin: 0;
 }
 
 .mb-skill-icon {

@@ -18,7 +18,7 @@ test("a call whose Google channel or delivery id is longer than a key holds is r
   const home = await appsHome(cleanup, { slug: "webhook-keys" });
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, homeBots: async () => [], webhooks });
   cleanup.after(() => scripts.close());
@@ -47,9 +47,13 @@ test("a call whose Google channel or delivery id is longer than a key holds is r
   assert.deepEqual(await receive({ "x-request-id": "r-1" }, { n: 5 }), { statusCode: 202, answer: { received: true } });
 
   const keys = (await knex("app_webhook_calls").select("dedupe_key").orderBy("id")).map((row) => row.dedupe_key);
-  assert.equal(keys.length, 5);
-  assert.equal(keys[4], "id:r-1");
-  assert.deepEqual(keys.slice(0, 4).map((key) => key.replace(/[0-9a-f]{64}$/u, "<hash>")), ["goog-sha256:<hash>", "goog-sha256:<hash>", "id-sha256:<hash>", "id-sha256:<hash>"]);
-  assert.equal(new Set(keys).size, 5);
+  // The long ones by the sha256 of what their sender gave: the channel and message number, or the id.
+  assert.deepEqual(keys, [
+    "goog-sha256:33978631afbaff2139a9f9ce22f75d2cda10fd7d7a2a1bc4f521af6613183d24",
+    "goog-sha256:cf40e7cb0facb3265725f87685cbb4245f928ff0711461d753959c80ec8155b6",
+    "id-sha256:f846908b650e8fc190e416eef6411ce4574f4902f45d63fae2d45a4b20dff993",
+    "id-sha256:1999713575d45feda291962f0fd666119ca079419dcd13c5a4e701677000efae",
+    "id:r-1"
+  ]);
   assert.deepEqual((await gate.read(home.ctx(owner), "pushes", { page: { size: 10, number: 1 } })).records.length, 5);
 });

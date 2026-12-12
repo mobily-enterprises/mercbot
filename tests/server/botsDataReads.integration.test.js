@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createBotHistory } from "../../packages/bots/src/server/botHistory.js";
-import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
+import { seedChat, seedChats, seedMessages } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { plansDuring, queriesAndAnswer, queriesDuring, rowsFrom } from "../support/queryCount.mjs";
@@ -9,8 +9,6 @@ import { plansDuring, queriesAndAnswer, queriesDuring, rowsFrom } from "../suppo
 // What the bots' reads cost as a home and its chats grow, on the disposable test database: a read sized by the rows it
 // uses, not by the home's bots or a chat's history. Each is counted as the rows the database reads (a plan's rows
 // returned and filtered out) or sends back, at a few rows and at a realistic number.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home of `people` with the first one's `bots`, on the turns' records: its first person's call options are `pats`. */
 async function homeWith(context, people, bots) {
@@ -109,16 +107,60 @@ test("a chat's latest card of a kind and a resent message are found reading as m
   assert.equal(many.count, few.count, `a chat of 3,000 messages reads ${many.count} rows, one of 20 reads ${few.count}`);
 });
 
+test("a person's newest open card is found reading as many rows in a chat of 3 answered cards as of 600", async (context) => {
+  const { kit, knex, homeId, people: [pat, kim], bots: [ada], pats } = await homeWith(context, ["Pat", "Kim"], ["Ada"]);
+  const chat = await seedChat(knex, { homeId, people: [pat, kim], bots: [ada] });
+  const card = (person, chosen) => ({ botId: ada, kind: "choice", body: { purpose: "question", options: ["Yes", "No"], chosen, for: { id: person, name: "" } } });
+  // Pat's open card comes first: every card after it is answered, or Kim's, or closed by typing.
+  const [open] = await seedMessages(knex, { homeId, chatId: chat.id, rows: [card(pat, null)] });
+  let written = 0;
+  const cards = async (count) => {
+    for (; written < count; written += 300) {
+      const rows = Array.from({ length: Math.min(300, count - written) }, (_, index) => [
+        card(pat, "Yes"),
+        { ...card(pat, null), body: { ...card(pat, null).body, inactive: true } },
+        card(kim, "No")
+      ][index % 3]);
+      await seedMessages(knex, { homeId, chatId: chat.id, rows });
+    }
+    written = count;
+    await knex.raw("ANALYZE messages");
+  };
+  const read = async () => {
+    const found = {};
+    const { rows: count, indexes } = await rowsRead(knex, async () => {
+      found.open = (await kit.records.turns.latestMessage(chat.id, { openCardFor: pat }, pats))?.id;
+    });
+    return { count, indexes, open: String(found.open) };
+  };
+
+  await cards(3);
+  const few = await read();
+  assert.equal(few.open, open);
+  await cards(600);
+  const many = await read();
+  assert.equal(many.open, open);
+  context.diagnostic(`rows read: ${few.count} in a chat of 3 answered cards, ${many.count} in one of 600, through ${[...many.indexes].sort()}`);
+  assert.ok(many.indexes.has("ix_messages_open_choice"), `read through ${[...many.indexes]}`);
+  assert.equal(many.count, few.count, `a chat of 600 answered cards reads ${many.count} rows, one of 3 reads ${few.count}`);
+});
+
 test("a person's chat list and the public rooms they can visit read a page in the same statements for 3 chats as for 120", async (context) => {
   const { kit, knex, homeId, people: [pat, kim], bots: [ada, bo], pats } = await homeWith(context, ["Pat", "Kim"], ["Ada", "Bo"]);
-  /** `count` chats of Pat's with Kim, Ada and Bo, each with a line of Ada's, and as many public rooms of Kim's alone. */
+  /**
+   * `count` chats of Pat's with Kim, Ada and Bo, each with a line of Ada's, and as many public rooms of Kim's alone, made
+   * in turn (a chat, then a room) and written together.
+   */
   const chats = async (count) => {
-    for (let index = 0; index < count; index += 1) {
-      const chat = await seedChat(knex, { homeId, title: `Chat ${index}`, people: [pat, kim], bots: [ada, bo] });
-      await seedMessages(knex, { homeId, chatId: chat.id, rows: [{ botId: ada, body: { text: `Line ${index}` } }] });
-      const room = await seedChat(knex, { homeId, title: `Room ${index}`, people: [kim], bots: [bo] });
-      await seedMessages(knex, { homeId, chatId: room.id, rows: [{ userId: kim, body: { text: `Room line ${index}` } }] });
-    }
+    const numbers = Array.from({ length: count }, (_, index) => index);
+    const ids = await seedChats(knex, homeId, numbers.flatMap((index) => [
+      { title: `Chat ${index}`, people: [pat, kim], bots: [ada, bo] },
+      { title: `Room ${index}`, people: [kim], bots: [bo] }
+    ]));
+    await seedMessages(knex, { homeId, rows: numbers.flatMap((index, at) => [
+      { chatId: ids[2 * at], botId: ada, body: { text: `Line ${index}` } },
+      { chatId: ids[2 * at + 1], userId: kim, body: { text: `Room line ${index}` } }
+    ]) });
   };
   const read = async () => {
     const pages = {};

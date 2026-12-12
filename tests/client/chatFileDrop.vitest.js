@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { keepPageOnFileDrops, useFileDrop } from "../../src/components/mercbot/fileDrop.js";
 import { useComposerFiles } from "../../src/components/mercbot/useComposerFiles.js";
@@ -8,7 +8,8 @@ import { useComposerFiles } from "../../src/components/mercbot/useComposerFiles.
 // dragged over it, across its children without flickering, until the drag leaves, ends, is dropped elsewhere or Esc is
 // pressed; a drop hands every file to the composer's one attach function (useComposerFiles addFileList), the "+"
 // button's; a chat that can't take files refuses them; and a file dropped outside every drop zone never opens in the
-// page. Elements are stand-ins that know what they contain, the page an EventTarget, and the upload routes stand-ins.
+// page. Elements are stand-ins that know what they contain, the page's window an EventTarget, and the upload routes
+// stand-ins.
 
 /** An element of the chat: what it contains is itself and its children. */
 function element(name, children = []) {
@@ -29,11 +30,12 @@ function dragEvent(type, { types = ["Files"], files = [], relatedTarget = null }
 }
 const TEXT = ["text/plain", "text/uri-list", "text/html"];
 
-/** The chat's drop zone, `takes` answering whether it takes files (null: no chat open), on `page`. */
+/** The chat's drop zone, `takes` answering whether it takes files (null: no chat open), in a page whose window is `page`. */
 function dropZone(takes = () => true) {
   const page = new EventTarget();
+  vi.stubGlobal("window", page);
   const dropped = [];
-  const drop = useFileDrop({ zone: () => zone, takes, drop: (files) => dropped.push(files.map((file) => file.name)), page });
+  const drop = useFileDrop({ zone: () => zone, takes, drop: (files) => dropped.push(files.map((file) => file.name)) });
   return { ...drop, page, dropped };
 }
 
@@ -140,7 +142,6 @@ function answeringByName() {
     }
   });
 }
-afterEach(() => vi.unstubAllGlobals());
 
 describe("files dropped on a chat", () => {
   it("are attached as the + button attaches them, a refused one left out in the server's words and the others kept", async () => {
@@ -150,7 +151,8 @@ describe("files dropped on a chat", () => {
     const failures = [];
     const { addFileList } = useComposerFiles({ attachments, chat: () => ({ id: "9", bots: [] }), focusComposer: () => {}, onFailure: (error) => failures.push(error.message) });
     let going = null;
-    const drop = useFileDrop({ zone: () => zone, takes: () => true, drop: (files) => { going = addFileList(files); }, page: new EventTarget() });
+    vi.stubGlobal("window", new EventTarget());
+    const drop = useFileDrop({ zone: () => zone, takes: () => true, drop: (files) => { going = addFileList(files); } });
     drop.enter(dragEvent("dragenter"));
     drop.drop(dragEvent("drop", { files: [new File(["a"], "plan.pdf"), new File(["b"], "huge.mov"), new File(["c"], "cat.png")] }));
     await going;

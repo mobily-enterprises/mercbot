@@ -41,6 +41,7 @@ to account controls.
 - `src/components/mercbot/richText.js`
 - `src/components/mercbot/MercbotNewBotDialog.vue`
 - `src/components/mercbot/avatarShapes.js`
+- `src/components/mercbot/avatarSparkles.js`
 - `src/theme/palettes.js`
 - `src/components/mercbot/shellChat.js`
 - `src/components/mercbot/MercbotSearchPalette.vue`
@@ -119,7 +120,8 @@ a bot may stay quiet (R3, D-129), the sender's page shows a bot working only onc
 page doesn't have yet: one the chat's news brought first may have changed since (a card answered while the answer was on
 its way), and stays as the page has it. Everyone else in the chat sees it too (`working`
 events, `useChatEvents.js` `onWorking`; `useChatWork.js` `chatFromServer` for a page opened, or back, mid-run): the
-step with the working bots' faces until the last of them stops, "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
+step with the working bots' faces until the last of them stops (several take turns on it, each its name and its own
+step, or "Thinking it over" until it names one: `MercbotStatusLine.vue`, `tests/client/statusLineTurns.vitest.js`), "Thinking it over" until the first step is named, its words rolling through other thinking words ("Pondering",
 "Mulling it over"…, `thinkingMotion.js` `useThinkingWords`, D-228) while the screen reader hears it once. Under the composer a line says who can read the chat
 (`chatView.js` `readersLine`): "Everyone in <home> can read this · Chef remembers it" in a Public chat, naming its
 bots, which remember it (D-113; "Chef, Ada and 2 more remember it" past three, no second part with no bots; "Everyone
@@ -192,6 +194,7 @@ service) and speech synthesis; there's no server speech service.
 - `tests/client/finalSweep.vitest.js`
 - `tests/e2e/final-sweep.spec.ts`
 - `tests/client/chatTimeline.vitest.js`
+- `tests/client/statusLineTurns.vitest.js`
 - `tests/client/outsideMarkup.vitest.js`
 - `tests/client/chatComposer.vitest.js`
 - `tests/client/chatPhoneSources.vitest.js`

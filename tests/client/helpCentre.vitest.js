@@ -3,12 +3,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 import { bareMount } from "./bareMount.js";
 import { rule, stylesOf } from "./componentStyles.js";
+import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // The help centre (/help): its search's results are reached from the keyboard as well as the mouse, and Copy for AI
 // says when the browser refused the copy. The pages are Mercbot's own help/ files; the router is a stand-in.
 const route = reactive({ params: { slug: "files" }, hash: "" });
 const pushed = vi.hoisted(() => []);
-vi.mock("vue-router", () => ({ useRoute: () => route, useRouter: () => ({ push: (to) => pushed.push(to) }) }));
+vi.mock("vue-router", async () => {
+  const { RouterLinkAnchor } = await import("./routerLinkAnchor.js");
+  return {
+    useRoute: () => route,
+    useRouter: () => ({ push: (to) => pushed.push(to) }),
+    RouterLink: RouterLinkAnchor
+  };
+});
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/help${path}` }) }));
 const { default: HelpCentre } = await import("../../src/components/help/HelpCentre.vue");
 
@@ -26,7 +34,7 @@ async function opened() {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("the help centre's search", () => {
@@ -34,7 +42,7 @@ describe("the help centre's search", () => {
     const page = await opened();
     page.setup.query = "files";
     await vi.waitFor(() => expect(page.setup.results.length).toBeGreaterThan(2));
-    const [first, second] = page.setup.results;
+    expect(page.setup.results.slice(0, 2).map((entry) => entry.slug)).toEqual(["files", "settings"]);
     expect(page.setup.active).toBe(0);
     page.setup.searchKey(key("ArrowDown"));
     expect(page.setup.active).toBe(1);
@@ -44,8 +52,7 @@ describe("the help centre's search", () => {
     page.setup.searchKey(key("ArrowDown"));
     pushed.length = 0;
     page.setup.searchKey(key("Enter"));
-    expect(pushed).toEqual([`/help/${second.slug}`]);
-    expect(first.slug).not.toBe(second.slug);
+    expect(pushed).toEqual(["/help/settings"]);
     expect(page.setup.query).toBe("");
     page.unmount();
   });
@@ -61,12 +68,33 @@ describe("the help centre's search", () => {
 });
 
 describe("Copy for AI", () => {
-  it("says it couldn't copy when the browser refuses, rather than nothing", async () => {
-    const page = await opened();
+  /** The help centre's HTML once its page's text has come and Copy for AI was pressed, the browser refusing, after `then`. */
+  async function refusedCopy(then = () => {}) {
+    vi.stubGlobal("window", { scrollTo: () => {}, location: { origin: "http://mercbot.test" } });
+    vi.stubGlobal("document", { title: "", getElementById: () => null });
     vi.stubGlobal("navigator", { clipboard: { writeText: async () => { throw new Error("Document is not focused."); } } });
-    await page.setup.copyForAi();
-    expect(page.setup.copied).toBe("failed");
-    page.unmount();
+    const { html } = await rendered(HelpCentre, {}, async (setup) => {
+      await vi.waitFor(() => expect(setup.raw).not.toBe(""));
+      vi.useFakeTimers();
+      await setup.copyForAi();
+      await then();
+    });
+    return html;
+  }
+
+  it("says Couldn't copy on its button when the browser refuses, rather than nothing", async () => {
+    const html = await refusedCopy();
+    expect([buttonNamed(html, "Couldn't copy") !== null, buttonNamed(html, "Copy for AI")]).toEqual([true, null]);
+  });
+
+  it("keeps saying Couldn't copy until 2 seconds have passed", async () => {
+    const html = await refusedCopy(() => vi.advanceTimersByTime(1999));
+    expect(buttonNamed(html, "Couldn't copy") !== null).toBe(true);
+  });
+
+  it("offers Copy for AI again 2 seconds after it couldn't copy", async () => {
+    const html = await refusedCopy(() => vi.advanceTimersByTime(2000));
+    expect([buttonNamed(html, "Copy for AI") !== null, buttonNamed(html, "Couldn't copy")]).toEqual([true, null]);
   });
 });
 

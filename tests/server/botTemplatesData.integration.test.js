@@ -12,8 +12,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // unless asked) with how many match, so a template asks for the rows its work uses with a where, reads the rest of a
 // bigger set with data_export, and looks related rows up once, never one by one. A stand-in for the model can't follow
 // the words, so these tests hold the words and run each where they give through the bot's own tool at a realistic size.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** Everything a template tells its bot: its job, every skill and every routine. */
 const wordsOf = (slug) => {

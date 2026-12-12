@@ -16,7 +16,7 @@ import { createComputerRecords } from "../../packages/computer/src/server/comput
 import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { createMediaChecks } from "../../packages/files/src/server/mediaChecks.js";
-import { separateHome, testBot } from "./testHome.js";
+import { separateHome, testBot } from "../support/homes.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { within } from "../support/within.mjs";
@@ -26,8 +26,6 @@ const NO_CHECKS = createMediaChecks({ guard: createMediaGuard(null), mediaChecks
 
 // Bot computers shared by several servers (D-15), against the disposable test database.
 // A stand-in replaces the real desktop, so this needs no Xvfb or Chrome.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * Desktops that stand in for the real computer manager, saying what they do in `log`. `profile` is the browser profile
@@ -48,6 +46,11 @@ function fakeDesktops(log, name, profile = null) {
         if (states.get(computerId) === "awake") log.push(`${name} slept ${computerId}`);
         states.set(computerId, "asleep");
         await changed(computerId, status(computerId));
+      },
+      // A deleted chat's computer: put to sleep, and this server's copy of its profile gone (D-19).
+      async removed(computerId) {
+        log.push(`${name} removed ${computerId}`);
+        await this.sleep(computerId);
       },
       async browse(computerId, url) {
         log.push(`${name} browsed ${url}`);
@@ -183,13 +186,16 @@ async function firstUser(knex) {
   return userId;
 }
 
-test("two servers share one bot computer through the database", async (context) => {
+/**
+ * Two servers sharing one files volume, as they do in production, and a bot computer both asked to wake at once, which
+ * runs on one of them (`here`, the owner; `there`, the other); another bot's computer, asleep. A copy that checks
+ * pictures (D-90) checks only the screenshots a reply shows, queued once its turn is over (botTools.js): `queued` keeps
+ * any a computer queued. Stopped and removed when the test ends.
+ */
+async function sharedComputer(context) {
   const knex = await connectTestDatabase();
   const log = [];
-  // The servers share one files volume, as they do in production.
   const { volume, store } = await volumeFor(context);
-  // A copy that checks pictures (D-90) checks only the screenshots a reply shows, queued once its turn is over
-  // (botTools.js), so a computer queues none as it keeps them.
   const queued = [];
   const media = {
     on: true,
@@ -211,72 +217,114 @@ test("two servers share one bot computer through the database", async (context) 
     await knex("mercbot_servers").whereIn("id", ["integration-A", "integration-B"]).del();
     await knex.destroy();
   });
-
-  // Both servers ask at once: the computer runs on one of them, and both see it awake.
   const woken = await Promise.all([a.computers.wake(computerId), b.computers.wake(computerId)]);
-  assert.deepEqual(woken.map((status) => status.state), ["awake", "awake"]);
   const owner = (await knex("chat_computers").where({ conversation_id: computerId }).first()).server_id;
+  const [here, there] = owner === "integration-A" ? [a, b] : [b, a];
+  // A computer awake nowhere: no chat has it.
+  const nowhere = String(Number(computerId) + 1_000_000);
+  return { knex, log, volume, queued, bot, other, computerId, woken, owner, here, there, nowhere };
+}
+
+test("two servers asking at once wake a bot computer on one of them, and both see it awake", async (context) => {
+  const { log, computerId, woken, owner } = await sharedComputer(context);
+  assert.deepEqual(woken.map((status) => status.state), ["awake", "awake"]);
   const wakers = new Set(log.filter((line) => line.endsWith(`woke ${computerId}`)).map((line) => line.split(" ")[0]));
   assert.deepEqual([...wakers], [owner]);
-  const [here, there] = owner === "integration-A" ? [a, b] : [b, a];
+});
 
-  // The other server's work runs on the owner, and its screenshot is readable anywhere.
+test("another server's work on a computer runs on the server that owns it, and its screenshot is readable from either", async (context) => {
+  const { log, computerId, owner, there } = await sharedComputer(context);
   const page = await there.computers.browse(computerId, "example.com");
   assert.ok(log.includes(`${owner} browsed example.com`));
   assert.deepEqual(await there.computers.screenshotData(computerId, page.screenshot), Buffer.from("jpeg"));
-  // Screenshots are files on the shared volume, never in the database (D-50).
+});
+
+test("a computer's screenshots are files on the shared volume, never in the database (D-50)", async (context) => {
+  const { knex, volume, computerId, there } = await sharedComputer(context);
+  const page = await there.computers.browse(computerId, "example.com");
   assert.ok(existsSync(path.join(volume, "rooms", computerId, "screenshots", page.screenshot)));
   assert.equal(await knex.schema.hasTable("bot_screenshots"), false);
+});
+
+test("a screenshot is read only by its own name, and only for its own computer", async (context) => {
+  const { other, computerId, there } = await sharedComputer(context);
+  const page = await there.computers.browse(computerId, "example.com");
   assert.equal(await there.computers.screenshotData(computerId, `../${page.screenshot}`), null);
   assert.equal(await there.computers.screenshotData(String(other.conversation_id), page.screenshot), null, "another computer can't read it");
-  assert.deepEqual(queued, [], "a screenshot is kept without being queued for a check: a reply that shows it queues it");
+});
 
-  // A sign-in's chain lives with the browser (D-77): starting one, reading the page in front and ending it run on the owner.
+test("a computer keeps a screenshot without queueing it for a check: a reply that shows it queues it", async (context) => {
+  const { queued, computerId, there } = await sharedComputer(context);
+  await there.computers.browse(computerId, "example.com");
+  assert.deepEqual(queued, []);
+});
+
+test("a sign-in's chain lives with the browser (D-77): starting it, reading the page in front and ending it run on the owner", async (context) => {
+  const { log, computerId, owner, there } = await sharedComputer(context);
   await there.computers.startSignIn(computerId, "https://example.com/sign-in");
   assert.deepEqual(await there.computers.signInPage(computerId), { url: "https://login.example.com/code", inChain: true, startedFrom: "https://example.com/sign-in" });
   await there.computers.endSignIn(computerId);
   assert.ok(["started a sign-in at https://example.com/sign-in", `read the page in front of ${computerId}`, `ended the sign-in on ${computerId}`]
     .every((line) => log.includes(`${owner} ${line}`)));
-  // A computer awake nowhere has no page in front: it is neither woken nor taken for the server that asked.
-  const nowhere = String(Number(computerId) + 1_000_000);
+});
+
+test("a computer awake nowhere has no page in front: it is neither woken nor taken for the server that asked", async (context) => {
+  const { knex, log, there, nowhere } = await sharedComputer(context);
   assert.deepEqual(await there.computers.signInPage(nowhere), { url: "", inChain: false, startedFrom: "" });
   await there.computers.endSignIn(nowhere);
   assert.equal(await knex("chat_computers").where({ conversation_id: nowhere }).first(), undefined);
   assert.ok(!log.some((line) => line.endsWith(nowhere)));
+});
 
-  // A ticket, kept for the computer's chat in its home, sends the screen to the owner, which uses it up once.
+test("a screen's ticket is kept for the computer's chat in its home, and sends the screen to its owner, which uses it up once", async (context) => {
+  const { knex, bot, computerId, here, there } = await sharedComputer(context);
   const ticket = await there.computers.issueTicket(computerId);
   const kept = await knex("chat_computer_tickets").where({ ticket }).first("conversation_id", "workspace_id");
   assert.deepEqual([String(kept.conversation_id), String(kept.workspace_id)], [computerId, String(bot.workspace_id)]);
   assert.equal((await there.computers.findScreen(ticket)).remote, here.url);
   assert.equal((await here.computers.findScreen(ticket)).socketPath, "/tmp/x11vnc.sock");
   assert.equal(await here.computers.findScreen(ticket), null);
-  // A computer whose bot is in no chat has no screen to give a ticket for.
-  await assert.rejects(there.computers.issueTicket(nowhere), /This computer's chat is gone\./u);
+});
 
-  // Only servers holding the shared secret may pass work on.
+test("a computer whose chat is gone has no screen to give a ticket for", async (context) => {
+  const { there, nowhere } = await sharedComputer(context);
+  await assert.rejects(there.computers.issueTicket(nowhere), /This computer's chat is gone\./u);
+});
+
+test("only servers holding the shared secret may pass work on", async (context) => {
+  const { computerId, here } = await sharedComputer(context);
   const refused = await fetch(here.url, { method: "POST", headers: { "x-mercbot-internal": "wrong" }, body: JSON.stringify({ operation: "sleep", computerId }) });
   assert.equal(refused.status, 403);
+});
 
-  // When the owner crashes, the next call finds it unreachable and takes the computer over at once.
+test("when a computer's server crashes, the next call finds it unreachable and takes the computer over at once", async (context) => {
+  const { knex, log, computerId, owner, here, there } = await sharedComputer(context);
   await here.crash();
   const status = await there.computers.wake(computerId);
   assert.equal(status.state, "awake");
   const taken = (await knex("chat_computers").where({ conversation_id: computerId }).first()).server_id;
   assert.notEqual(taken, owner);
   assert.ok(log.some((line) => line === `${taken} woke ${computerId}`));
+});
 
-  // A move of the home's files starting puts the home's awake computers to sleep, wherever they run (D-80).
-  await here.computers.sleepHome(String(bot.workspace_id));
+test("a move of the home's files starting puts the home's awake computers to sleep, wherever they run (D-80)", async (context) => {
+  const { knex, bot, computerId, here, there } = await sharedComputer(context);
+  // Asked of the server that doesn't run it.
+  await there.computers.sleepHome(String(bot.workspace_id));
   assert.equal((await knex("chat_computers").where({ conversation_id: computerId }).first()).state, "asleep");
-  assert.equal((await there.computers.wake(computerId)).state, "awake");
+  assert.equal((await here.computers.wake(computerId)).state, "awake");
+});
 
-  // A cleanly stopped server leaves its computers asleep for everyone.
-  await there.stop();
-  assert.equal((await here.computers.status(computerId)).state, "asleep");
+test("a cleanly stopped server leaves its computers asleep for everyone", async (context) => {
+  const { computerId, here, there } = await sharedComputer(context);
+  await here.stop();
+  assert.equal((await there.computers.status(computerId)).state, "asleep");
+});
 
-  // A computer's files go with its bot's seat in its chat: the sweep removes the folders of seats that are gone, and
-  // keeps those of seats that live.
+test("the files sweep removes the folders of computers whose chat is gone, and keeps those of chats that live", async (context) => {
+  const { knex, volume, bot, other, computerId, here, there } = await sharedComputer(context);
+  await there.computers.browse(computerId, "example.com");
+  assert.equal(existsSync(path.join(volume, "rooms", computerId)), true, "its screenshot made its folder");
   const otherFolder = path.join(volume, "rooms", String(other.conversation_id));
   await mkdir(path.join(otherFolder, "screenshots"), { recursive: true });
   await writeFile(path.join(otherFolder, "screenshots", "kept.jpg"), "jpeg");
@@ -407,6 +455,9 @@ test("a deleted chat's computers go to sleep on whichever server runs them, and 
   await b.computers.chatRemoved({ homeId: String(bot.workspace_id), chatId: bot.conversation_id, chatBotIds: [bot.chat_bot_id] });
   await until(() => log.includes(`removed-A slept ${computerId}`), "A putting the deleted chat's computer to sleep");
   assert.ok(!log.some((line) => line.startsWith("removed-B slept")), "B runs none of them");
+  // Every server removes its own copy of the chat's browser profile, wherever the computer ran before (D-19).
+  await until(() => log.includes(`removed-B removed ${computerId}`), "B removing its copy of the deleted chat's computer");
+  assert.ok(log.includes(`removed-A removed ${computerId}`));
   for (const folder of [path.join(volume, "rooms", computerId), runsFolder, chatFolder]) assert.equal(existsSync(folder), false, folder);
 
   // Another chat's computer goes on as it was.
@@ -559,7 +610,6 @@ test("a person who takes over a chat's computer holds its bot off until it's han
 
   // A computer that goes to sleep is the bot's again, without a line.
   await computers.takeOver(computerId, as(sam));
-  // jskit-test: fixed-wait - not a wait: puts the computer to sleep, the behaviour this test checks
   await computers.sleep(computerId);
   assert.deepEqual(await computers.status(computerId), { state: "asleep", url: "", error: "", control: null, signIns: [], start: null });
   assert.deepEqual(await controlled(), { controlled_by: null, controlled_at: null });
@@ -721,7 +771,6 @@ test("a computer's time awake is recorded for its chat's leader as each block re
   await computers.wake(String(slept.conversation_id));
   await computers.wake(String(left.conversation_id));
   await clock.advance(90_000);
-  // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep; the clock is the test's
   await computers.sleep(String(slept.conversation_id));
   assert.deepEqual(recorded, [[String(slept.conversation_id), String(slept.id), 90]], "the one put to sleep, its 90 seconds");
   await clock.advance(540_000);
@@ -790,7 +839,9 @@ test("a server's shutdown waits for the registration it cut short, so none of it
   assert.equal(await waiting(), 1, "register waits on the table");
   const shut = computers.shutdown().then(() => order.push("shut"));
   // A shutdown that doesn't wait ends meanwhile; one that waits can't.
+  // jskit-test: fixed-wait - the window proves the shutdown doesn't end while the registration it cut short still waits
   await within(shut, 500);
+  assert.deepEqual(order, [], "neither has ended while the table is held");
   await holder.commit();
   await Promise.all([registering, shut]);
   assert.deepEqual(order, ["registered", "shut"], "the shutdown ends after the registration it cut short");
@@ -966,7 +1017,6 @@ test("a chat's computer's Terminal attaches its leader's command line, by the le
   });
 
   await computers.wake(chatId);
-  // jskit-test: fixed-wait - not a wait: computers.sleep puts the chat's computer to sleep (detaches its shell); no clock is waited on
   await computers.sleep(chatId);
   assert.deepEqual(shell, [["attach", String(seat.id), String(bot.id), "Tripbot's commands"], ["detach", String(seat.id)]]);
 });

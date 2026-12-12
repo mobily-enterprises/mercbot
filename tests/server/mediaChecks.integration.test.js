@@ -14,13 +14,12 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // What a copy that checks pictures and videos checks afterwards (D-90): the screenshots a bot's reply shows and the files
 // bots save wait in media_checks, every server takes a batch of the due ones in turn (D-15), a blocked file is removed,
 // and one that can't be checked now waits, longer each time. Without a checker nothing is queued. A copy whose own
 // review judges a file later removes it by the item its check gave (`remove`).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom", "latin1"), Buffer.alloc(4), Buffer.from("isommp41", "latin1"), Buffer.alloc(600)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("JFIF", "latin1"), Buffer.alloc(600)]);
@@ -344,21 +343,14 @@ test("screenshots and the pictures and videos bots save are checked afterwards, 
       leases.push(row?.lease ?? null);
       await held;
     };
-    // Each wait fails within seconds, rather than hanging, when the servers don't share the rows as they should.
-    const within = async (promise, what) => {
-      let timer;
-      try {
-        return await Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${what} never happened`)), 10000)))]);
-      } finally {
-        clearTimeout(timer);
-      }
-    };
+    // Each wait fails within seconds (withinOrFail), rather than hanging, when the servers don't share the rows as they
+    // should.
     // Each server checks three of its batch at a time: six checks start while the first two hold theirs.
     const first = Promise.all([server().sweep(), server().sweep()]);
-    await within(six, "six checks starting");
+    await withinOrFail(six, "six checks starting");
     // While the first two servers hold fifty rows, a third takes only the two left.
     const third = server().sweep();
-    await within(eightStarted, "the eighth check starting");
+    await withinOrFail(eightStarted, "the eighth check starting");
     assert.equal(started.length, 8, "no server checks more than three at once");
     release();
     assert.deepEqual(await first, [25, 25]);

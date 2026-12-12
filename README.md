@@ -23,8 +23,8 @@ npm run develop
 The schema starts from one baseline migration (`migrations/20261113120000_baseline.cjs`); later changes are forward
 migrations after it. A database migrated before that baseline can't be migrated any further (Knex finds its earlier
 migrations missing): recreate it empty, then run `npm run db:prepare` again. This covers development databases, the
-test databases (JSKIT's snapshot, `<TEST_DB_NAME>_snapshot`, and the browser suite's template, `<TEST_DB_NAME>_tpl`,
-which a test run rebuilds by itself) and a Preview's or Test Preview's database.
+test databases (JSKIT's snapshots, `<TEST_DB_NAME>_snapshot` for the node tests and `<BROWSER_TEST_DB_NAME>_snapshot`
+for the browser tests, which a test run rebuilds by itself) and a Preview's or Test Preview's database.
 
 Open Mercbot with its key, as a person's own copy opens (D-81): http://localhost:3001/open?key= followed by the key in `.data/mercbot.key`, which the first start makes. Without it, Mercbot's server answers only that Mercbot opens with `mercbot open`. `npm run build` followed by `npm start` serves a production build. `npm start` (like the `Procfile`'s web process and `npm run server`) goes through `scripts/serve.sh`, so it starts only on a host that passes the checks below. `PORT` chooses the port.
 
@@ -109,17 +109,31 @@ takes every file named as a test, `<name>.test.js`, a database test `<name>.inte
 `tests/server/toolbox`, below), the migration history (`npm run
 test:migrations`, JSKIT's `jskit migration-history`: the whole history replayed from empty builds the schema the tests
 run on, which they never replay themselves), the client tests (`npm run test:client`) and
-the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. It is JSKIT's `jskit verify`, which runs them in that order (`jskitVerify.parts` in `package.json`), stops at the first that fails, naming it, with its exit status, and records a pass for the exact tree, so a whole run on an unchanged tree runs nothing again. While working, run only the files a change touches, and the
-whole suite once at the end, with the person's OK:
+the browser tests (`npm run test:e2e`), which build the production app they serve. The Stack's Verification lists the same sections. It is JSKIT's `jskit verify` (its guide's [Running the checks](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#running-the-checks)),
+which runs JSKIT's own check first, then them in that order (`jskitVerify.parts` in `package.json`), every one though
+an earlier one failed, and at its end names each that failed, with its exit status; a whole run that passes records a
+pass for the exact tree, so a whole run on an unchanged tree runs nothing again
+([A check runs once per tree](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#a-check-runs-once-per-tree);
+the daily CI run, `.github/workflows/verify.yml`, keeps its pass the same way). While working, run only the files a
+change touches, each through its own section's command, and the whole suite once at the end, with the person's OK:
 
 ```sh
 npm test -- tests/server/keys.test.js tests/server/characterization/search.integration.test.js   # exactly these node files
-npx vitest run tests/client/<file>.vitest.js
-npx playwright test tests/e2e/<file>.spec.ts
+npm exec --no -- jskit test --databases --test-global-setup=./tests/support/toolboxRun.mjs tests/server/toolbox/<name>.toolbox.js
+npm run test:client -- tests/client/<file>.vitest.js
+npm run test:e2e -- tests/e2e/<file>.spec.ts
 ```
 
+The toolbox files' own command is the one `npm run test:toolbox` runs without the folder it names (the Stack's
+`## Test files`). On Vibe64 every one of these goes through the host's check runner instead, `vibe64-helper check --`
+followed by the section's command as the Stack's Verification declares it, `--` and the files (`vibe64-helper check --
+npm run test:client -- tests/client/<file>.vitest.js`); the browser specs run on the Stack's `test-app` target, through
+the managed browser runner given the package script (`vibe64-helper playwright --target test-app npm-run test:e2e --
+tests/e2e/<file>.spec.ts`), never `npx playwright test` or `npm run test:e2e` started in the session (JSKIT's
+[Browser verification](https://mobily-enterprises.github.io/jskit-ai/guide/framework/ui-operations#browser-verification)).
+
 A file or glob given to `npm test` (or any `jskit test` script) that matches no file fails the run, naming it, before
-anything runs, rather than running the whole suite in its place (`patches/`).
+anything runs, rather than running the whole suite in its place (JSKIT's `jskit test`).
 
 The suites follow JSKIT's test rules: [Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
 [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once) and the
@@ -127,7 +141,7 @@ The suites follow JSKIT's test rules: [Test files run in parallel](https://mobil
 
 Every database test file (`<name>.integration.test.js`) gets a database of its own (JSKIT's database layer guide, [Integration test
 databases](https://mobily-enterprises.github.io/jskit-ai/guide/app-setup/database-layer#integration-test-databases)); any other
-node test file gets none and may open none, so it leaves no copy to restore (`patches/`):
+node test file gets none and may open none, so it leaves no copy to restore (JSKIT's `jskit test`):
 `TEST_DB_NAME` or one of its numbered copies (`<TEST_DB_NAME>_1`, `_2`, …), one for each file running at once, as
 `DB_NAME` and `TEST_DB_NAME`, restored from JSKIT's stored snapshot (`<TEST_DB_NAME>_snapshot`) before a file takes it,
 so files never see each other's rows. The snapshot holds the migrations' schema and the three test users every database
@@ -137,7 +151,8 @@ migration, the seed or `package-lock.json` changes. A test needing a second data
 (`tests/support/nodeRun.mjs`, `--test-global-setup`) does once what every file only reads: it takes from `.env` only
 the test database's connection and the copy's basics (`withoutOutsideSettings`, below), and finds the packages'
 migration directories for `connectTestDatabase`. The database user needs `CREATEDB`, which Vibe64's development
-databases have. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` and `TEST_DB_NAME`, in the environment or `.env`. A
+databases have. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `TEST_DB_NAME` and `BROWSER_TEST_DB_NAME` (each
+apart from `DB_NAME` and from each other), in the environment or `.env` (`.env.example` shows them). A
 file opens only its own copies: JSKIT's test database guard refuses any other name before anything connects, and a
 test that connects refuses unless `DB_NAME` is `TEST_DB_NAME` (`tests/support/testDatabase.mjs`), so a file never
 migrates or writes the development database.
@@ -177,14 +192,26 @@ Every suite has coarse time bounds, so only something clearly broken trips them:
 after its tests, minutes where seconds are normal. The node suites have JSKIT's (`jskit test`, its defaults, which
 `test-time-bounds.json` would raise): a file past 10 minutes, or still running at ten times its last recorded time (at
 least two minutes), is stopped and named; one still alive 10 s after its last test is stopped, naming what it holds
-open; and a run past 45 minutes fails. Each run records its files' times in
+open; and a run past 45 minutes fails. Each test, and each `before` or `after` hook, has 10 s (`testMs`, node's
+`--test-timeout`), and a test is timed with its subtests: a walk-through of steps is a `describe` whose hooks make what
+it needs and whose steps are tests of their own. A test or hook whose work truly needs more carries its own
+`{ timeout }`, about twice its longest measured time, with a `// Time limit:` comment beside it giving that measurement
+and why (`grep -rn "// Time limit:" tests` lists them all). The root's own `before` hooks start together, not one after
+another: hooks that build on each other go in one `describe`. Each run records its files' times in
 `node_modules/.cache/jskit-test/file-times.json`, starts the longest first, and prints its ten slowest files and tests
-against the bounds. Playwright has its `timeout` and
-`globalTimeout`, which follows the workers the run gets (JSKIT's `browserTestWorkers()`): each takes
-its share of a bound on the tests' summed time (`playwright.config.mjs`). A browser test skips the page's own timed
+against the bounds. The browser tests have JSKIT's (`browserTestConfig()`, `playwright.config.mjs`): 30 s a test
+(`browser.testMs`), a test past its budget failing by name once the run ends, and a test whose measured work needs
+longer its own exception, with its measurement and reason, under `browser.tests` in `test-time-bounds.json` (recorded
+with `jskit test-bounds record --browser`); Playwright's own `timeout`, the largest of those budgets, stops a test that
+hangs; and the whole run has 80 worker-minutes (`globalTimeout`, shared by the workers the run gets, never under 20
+minutes). The client tests have Vitest's 5 s a test, and
+10 minutes for the whole run, past which it stops, naming the files still running; it ends with its ten slowest files
+and tests (`vite.config.mjs`, `tools/clientRunReport.mjs`). A browser test skips the page's own timed
 pauses on the page's clock (`skipPause` in `tests/e2e/harness.ts`) instead of waiting them out, and the Test Preview's
 own (a files move's wait for saves on their way, `fileMoves.js`) on a clock the spec moves through the test database
-(`tests/support/testPreviewClock.mjs`). Fix what got slow rather than raise a bound.
+(`tests/support/testPreviewClock.mjs`), which also holds the time a few of the server's files read (a computer's start,
+a home's apps' today) at a moment a spec sets while it runs, and lets it go when it ends. Fix what got slow rather than
+raise a bound.
 
 A server or feature a test starts gets `testServerEnv()` (or, made in the test's own process, `testFeatureEnv`, with
 what the test sets through `setTestSettings`), both in `tests/support/testEnv.mjs`, and logs warnings and errors only,
@@ -205,15 +232,20 @@ courses on the computer, coding sandboxes, the office apps in gVisor, and Drive 
 need this machine's toolbox (`npm run tools:install`, in `.tools`, or the folder `MERCBOT_TOOLS_DIR` names), with a test
 database as `npm test`'s files have (each file gets its own copy). Each sandbox, desktop and office app is many processes
 of the machine's own, so they run as a suite of their own, after `npm test`, rather than beside its files, whose processes
-share the same limit. One of them runs as any node file does: `npm test -- tests/server/toolbox/<name>.toolbox.js`. Where the toolbox, or a part of it, isn't there, the
-tests that need it skip, and the run says so plainly before and after its files, naming what this machine lacks and
-where it looked (`tests/support/toolbox.mjs`); where it is, every one of them runs. A test machine installs the
-toolbox once, outside the copy of the tree it tests, and gives the run `MERCBOT_TOOLS_DIR`.
+share the same limit. One of them runs through the toolbox section's own command (above, "Check changes"). Where the
+toolbox, or a part of it, isn't there, the tests that need it skip, and the run says so plainly before and after its
+files, naming what this machine lacks and where it looked (`tests/support/toolbox.mjs`); where it is, every one of them
+runs. A test machine installs the toolbox once, outside the copy of the tree it tests, and gives the run
+`MERCBOT_TOOLS_DIR`. Vibe64's test machines have it, so `npm run verify` there (and a check of these files through
+`vibe64-helper check`) runs them all; the daily CI run (`.github/workflows/verify.yml`) has no toolbox, and they skip
+there.
 
 The node files named `*Chrome.test.js` drive a bot's real Chrome on a display of its own (`tests/support/chromeComputers.mjs`):
-they need `Xvfb`, `x11vnc` and Playwright's Chromium, which a machine set up as above has. Where one is missing, each
-of their tests skips, its skip naming what is missing (`missing` there), so a run without them says so rather than
-passing them.
+they need `Xvfb`, `x11vnc` and Playwright's Chromium, which a machine set up as above has. On a machine with the
+toolbox's gVisor, which is set up to run bots' computers, one of them missing fails each of those files, naming it.
+Elsewhere, each of their tests skips, its skip naming what is missing (`missing` there), so a run without them says so
+rather than passing them. Vibe64's test machines have them and run them; the daily CI run has no toolbox and neither
+`Xvfb` nor `x11vnc`, and they skip there.
 
 ### Database integration check
 

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, useId, watch } from "vue";
 import { accountApi, saidByServer, spentWords } from "./accountApi.js";
 import { homeChanges } from "./homesApi.js";
 import MercbotPill from "./MercbotPill.vue";
@@ -9,8 +9,10 @@ import { PERIODS, barWidths, daysKeptFrom, isoDay, kindAmount, kindRows, periodR
 // A spending report (D-76): a day, a week, a month or any range up to a year, as a chart by day and the totals by
 // kind, by bot and, for owners and admins, by person; the whole home for its owners and admins, a member's own use
 // otherwise; and the same as a CSV. Read from the totals the server keeps by day (13 months) and by month (for good),
-// never each call; days are UTC's, as the totals keep them.
+// never each call; days are UTC's, as the totals keep them. The report is a section named by its heading, and its totals
+// by kind, by bot and by person are lists named by theirs, a line each.
 defineEmits(["failure"]);
+const ids = { title: useId(), kinds: useId(), bots: useId(), people: useId() };
 const MercbotSpendingChart = defineAsyncComponent(() => import("./MercbotSpendingChart.vue"));
 
 const period = ref("month");
@@ -81,9 +83,9 @@ defineExpose({ load });
 </script>
 
 <template>
-  <section>
+  <section :aria-labelledby="ids.title">
     <div class="mb-report__head">
-      <p class="mb-set-group">{{ report?.scope === "own" ? "Your spending" : "Spending" }}</p>
+      <h3 :id="ids.title" class="mb-set-group">{{ report?.scope === "own" ? "Your spending" : "Spending" }}</h3>
       <MercbotSettingsSelect v-model="period" :options="PERIODS" label="Period" :width="160" />
     </div>
     <div class="mb-set-card mb-report" data-testid="spending" :aria-busy="loading">
@@ -122,24 +124,30 @@ defineExpose({ load });
             <MercbotSpendingChart :days="report.byDay" />
           </div>
           <p v-else-if="!report.daysKept" class="mb-set-row mb-report__hint">Day-by-day totals are kept 13 months; older months keep only their monthly totals, so there's no chart.</p>
-          <p class="mb-set-row mb-report__part">By kind</p>
-          <div v-for="row in kinds" :key="row.name" class="mb-set-row mb-report__line">
-            <span class="mb-report__name">{{ row.name }}</span>
-            <span class="mb-report__detail">{{ kindAmount(row) }}</span>
-            <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+          <p :id="ids.kinds" class="mb-set-row mb-report__part">By kind</p>
+          <div role="list" :aria-labelledby="ids.kinds" class="mb-report__list">
+            <div v-for="row in kinds" :key="row.name" class="mb-set-row mb-report__line" role="listitem">
+              <span class="mb-report__name">{{ row.name }}</span>
+              <span class="mb-report__detail">{{ kindAmount(row) }}</span>
+              <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+            </div>
           </div>
-          <p class="mb-set-row mb-report__part">By bot</p>
-          <div v-for="(row, index) in bots" :key="row.botId || 'none'" class="mb-set-row mb-report__line">
-            <span class="mb-report__name">{{ row.name || (row.botId ? "A deleted bot" : "Not for a bot") }}</span>
-            <span class="mb-report__bar"><span :style="{ width: `${botWidths[index]}%` }" /></span>
-            <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+          <p :id="ids.bots" class="mb-set-row mb-report__part">By bot</p>
+          <div role="list" :aria-labelledby="ids.bots" class="mb-report__list">
+            <div v-for="(row, index) in bots" :key="row.botId || 'none'" class="mb-set-row mb-report__line" role="listitem">
+              <span class="mb-report__name">{{ row.name || (row.botId ? "A deleted bot" : "Not for a bot") }}</span>
+              <span class="mb-report__bar"><span :style="{ width: `${botWidths[index]}%` }" /></span>
+              <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+            </div>
           </div>
           <template v-if="report.scope === 'home'">
-            <p class="mb-set-row mb-report__part">By person</p>
-            <div v-for="(row, index) in people" :key="row.userId || 'none'" class="mb-set-row mb-report__line" data-testid="report-person">
-              <span class="mb-report__name">{{ row.name || (row.userId ? "Someone who left" : "Bots' own work") }}</span>
-              <span class="mb-report__bar"><span :style="{ width: `${personWidths[index]}%` }" /></span>
-              <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+            <p :id="ids.people" class="mb-set-row mb-report__part">By person</p>
+            <div role="list" :aria-labelledby="ids.people" class="mb-report__list">
+              <div v-for="(row, index) in people" :key="row.userId || 'none'" class="mb-set-row mb-report__line" role="listitem" data-testid="report-person">
+                <span class="mb-report__name">{{ row.name || (row.userId ? "Someone who left" : "Bots' own work") }}</span>
+                <span class="mb-report__bar"><span :style="{ width: `${personWidths[index]}%` }" /></span>
+                <span class="mb-report__amount">{{ spentWords(row.spentNano, row.unknownCalls) }}</span>
+              </div>
             </div>
             <p v-if="people.some((row) => !row.userId)" class="mb-set-row mb-report__hint">Bots' own work is what nobody asked for at the time: the chats' computers, and bots tidying their memory.</p>
           </template>
@@ -191,8 +199,9 @@ defineExpose({ load });
   cursor: pointer;
 }
 
+/* Disabled as docs/ui-style.md section 1 says: its icon on-surface at 38% (an arrow has no fill), never faded. */
 .mb-report__step:disabled {
-  opacity: 0.38;
+  color: rgba(var(--v-theme-on-surface), 0.38);
   cursor: default;
 }
 
@@ -237,6 +246,12 @@ defineExpose({ load });
   font-size: 12px;
   font-weight: 600;
   color: rgb(var(--v-theme-on-surface-variant));
+}
+
+/* A part's lines are a list, each with the line above it, as the card's rows have (.mb-set-row + .mb-set-row). */
+.mb-report__list > .mb-set-row,
+.mb-report__list + .mb-set-row {
+  border-top: 1px solid rgb(var(--v-theme-outline-variant));
 }
 
 /* A row's figures stay on its line, on a phone too, where the dialog lets other rows wrap. */

@@ -20,7 +20,9 @@ that Markdown can't show. D-40 already chose HTML in a sealed frame.
 - **An HTML file** the bot writes, `/files/bot/Pages/<name>.html`, in its folder for everyone and so the
   home's (or `/files/shared/…/Pages/` when the bot is asked to put it there), still listed in Files, the
   Library and search, with a sibling folder `<name>.files/` for what it shows. Old `.md` pages keep
-  working as they are.
+  working as they are. Since D-112, a page asked for in a Private chat is first kept in that chat's folder
+  (`/files/chat/Pages/`), with a card asking whether to share it as a page for everyone in the home
+  (`packages/bots/src/server/fileTools.js` `pageOnCard`).
 - **The bot writes the page:** HTML and, if it wants its own look, a `<style>` block (fonts, colours,
   layout: an invitation can look like an invitation) and `<script>`s of its own. Mercbot wraps it in the
   page shell, whose look is the default when the bot doesn't style it.
@@ -132,7 +134,7 @@ on a website the person already has.
 - **Following the page:** publishing again replaces the copy (files it no longer has go), Unpublish removes it, a page
   moved keeps its place and address, and a page deleted is taken off the website.
 - **Who:** owners and admins publish, anyone in the home unpublishes, as with the link (D-66, D-74). A folder on this
-  computer is chosen only by the people who run the copy (D-59; on a person's own copy, its one person), since Mercbot
+  computer is chosen only by the people who run the copy (D-61; on a person's own copy, its one person), since Mercbot
   writes there with the server's own rights; anyone else's Website is S3-compatible storage and an address on the
   internet: its storage is reached, and its pages read back, only at public internet addresses
   (`@local/account/public-address`), so a private endpoint or address, or a name or redirect leading to one, is refused.

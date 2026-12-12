@@ -67,6 +67,7 @@ install_parse() {
   INSTALL_VERSION=""
   INSTALL_ARCHIVE=""
   INSTALL_PORT="3001"
+  INSTALL_PORT_GIVEN=""
   INSTALL_HOME="${MERCBOT_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/mercbot}"
   INSTALL_ROOT_STEP=1
   INSTALL_START=1
@@ -75,7 +76,7 @@ install_parse() {
     case "$1" in
     --version) [ $# -ge 2 ] || install_fail "--version needs a version, such as --version 0.2.0."; INSTALL_VERSION="${2#v}"; shift ;;
     --archive) [ $# -ge 2 ] || install_fail "--archive needs a release archive's path."; INSTALL_ARCHIVE="$2"; shift ;;
-    --port) [ $# -ge 2 ] || install_fail "--port needs a port, such as --port 3001."; INSTALL_PORT="$2"; shift ;;
+    --port) [ $# -ge 2 ] || install_fail "--port needs a port, such as --port 3001."; INSTALL_PORT="$2"; INSTALL_PORT_GIVEN=1; shift ;;
     --home) [ $# -ge 2 ] || install_fail "--home needs a folder."; INSTALL_HOME="$2"; shift ;;
     --no-root-step) INSTALL_ROOT_STEP="" ;;
     --no-start) INSTALL_START="" ;;
@@ -205,10 +206,15 @@ install_secret_hex() {
 }
 
 # The settings, written once (mode 600): this computer's address, production's protections, the secrets generated
-# and the database's user. Run again, it keeps every secret and value there, and sets only the port and the AI keys
-# the environment now gives.
+# and the database's user. Run again, it keeps every secret and value there, and sets only the port --port gives (and
+# the address on it) and the AI keys the environment now gives; without --port, the port is the settings' own.
 install_settings() {
-  local file="$INSTALL_HOME/mercbot.env" address="http://localhost:$INSTALL_PORT" kind provider name
+  local file="$INSTALL_HOME/mercbot.env" address kind provider name
+  if [ -f "$file" ] && [ -z "$INSTALL_PORT_GIVEN" ]; then
+    INSTALL_PORT="$(install_setting PORT)"
+    INSTALL_PORT="${INSTALL_PORT:-3001}"
+  fi
+  address="http://localhost:$INSTALL_PORT"
   if [ -n "$INSTALL_DRY_RUN" ]; then
     if [ -f "$file" ]; then
       printf 'would keep the settings in %s\n' "$file"
@@ -243,7 +249,7 @@ DB_USER=mercbot
 DB_PASSWORD=$(install_secret_hex)
 SETTINGS
     mv -f "$fresh" "$file"
-  else
+  elif [ -n "$INSTALL_PORT_GIVEN" ]; then
     install_set "$file" PORT "$INSTALL_PORT"
     install_set "$file" APP_PUBLIC_URL "$address"
   fi

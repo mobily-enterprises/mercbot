@@ -7,8 +7,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // several people a bot speaks only when it's named, @-mentioned, replied to or everyone is; a bot another bot mentions
 // answers it there, where PASS stays quiet (botTalk.integration.test.js has the rounds and their limit); a chat with no bot makes no model call. Each bot reads the others'
 // messages under their names (R5). Against the disposable test database, a scripted reply in place of the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A home of Pat and Kim with Pat's bots Ada and Bo, and the turns, whose model is `answer(bot, timeline, prompt,
@@ -44,7 +42,7 @@ test("with one person every bot answers in order, or only the bots mentioned", a
   const both = await say(chat, pat, "Morning, what's on today?");
   assert.deepEqual(spoke(calls), ["Ada", "Bo"], "each bot its own turn, in the chat's order");
   assert.deepEqual(both.map((message) => [message.authorBotId, message.body.text]), [[ada, "Ada here."], [bo, "Bo here."]]);
-  assert.ok(calls.every((call) => call.asker === pat), "each works for the person who wrote");
+  assert.deepEqual(calls.map((call) => call.asker), [pat, pat], "each works for the person who wrote");
 
   const before = calls.length;
   const one = await say(chat, pat, `<@bot:${bo}> just you this time`);
@@ -57,9 +55,13 @@ test("with one person every bot answers in order, or only the bots mentioned", a
   assert.equal(asked.body.authorName, "Pat");
 
   // Bo's turn read Ada's earlier reply as Ada's, and the person's under their name.
-  const read = calls.at(-1).timeline;
-  assert.ok(read.some((message) => message.authorBotId === ada && message.authorName === "Ada" && message.body.text === "Ada here."));
-  assert.ok(read.some((message) => message.authorUserId === pat && message.authorName === "Pat"));
+  const read = calls.at(-1).timeline.map((message) => [message.authorUserId ?? null, message.authorBotId ?? null, message.authorName, message.body.text]);
+  assert.deepEqual(read, [
+    [pat, null, "Pat", "Morning, what's on today?"],
+    [null, ada, "Ada", "Ada here."],
+    [null, bo, "Bo", "Bo here."],
+    [pat, null, "Pat", `<@bot:${bo}> just you this time`]
+  ]);
 });
 
 test("with several people a bot speaks only when named, mentioned, replied to or everyone is", async (context) => {
@@ -129,13 +131,12 @@ test("a chat with no bot makes no model call", async (context) => {
   assert.equal(calls.length, 0);
 });
 
-test("find in chat answers only the chat's people, then refuses a place that is no message and words too long", async (context) => {
-  const { knex, turns, as, homeId, pat, kim, ada } = await setup(context);
+// Who may find in a chat, and words too long, are the two tests below.
+test("find in chat refuses a place that is no message, and finds nothing for no words", async (context) => {
+  const { knex, turns, as, homeId, pat, ada } = await setup(context);
   const { id: theirs } = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
-  const find = (input, person = pat) => turns.chat.findOlder(theirs, input, as(person, homeId));
-  await assert.rejects(find({ q: "x", before: "nope" }, kim), { statusCode: 404 }, "someone outside a private chat learns nothing of it");
+  const find = (input) => turns.chat.findOlder(theirs, input, as(pat, homeId));
   await assert.rejects(find({ q: "x", before: "nope" }), { statusCode: 400, code: "bots_before_invalid" });
-  await assert.rejects(find({ q: "x".repeat(201), before: "1" }), { statusCode: 400, code: "bots_find_too_long" });
   assert.deepEqual(await find({ q: "", before: "1" }), { count: 0, newest: null, oldest: null }, "no words, nothing found");
 });
 
@@ -144,10 +145,12 @@ test("someone outside a private chat is told it isn't there, or it's private, as
   const { id: theirs } = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
   const refusal = { statusCode: 404, code: "bots_chat_not_found", message: "That chat isn't there, or it's private." };
   await assert.rejects(turns.chat.findOlder(theirs, { q: "x", before: "1" }, as(kim, homeId)), refusal);
+  // Before anything of what was asked is read: a place that is no message tells them nothing either.
+  await assert.rejects(turns.chat.findOlder(theirs, { q: "x", before: "nope" }, as(kim, homeId)), refusal);
   await assert.rejects(turns.chat.findOlder("999999999", { q: "x", before: "1" }, as(pat, homeId)), refusal);
 });
 
-test("find in chat's words past 200 characters are refused saying how many it finds", async (context) => {
+test("find in chat's words past 200 characters are refused, saying it finds up to 200 at a time", async (context) => {
   const { knex, turns, as, homeId, pat, ada } = await setup(context);
   const { id: theirs } = await seedChat(knex, { homeId, kind: "private", people: [pat], bots: [ada] });
   await assert.rejects(turns.chat.findOlder(theirs, { q: "x".repeat(201), before: "1" }, as(pat, homeId)), {

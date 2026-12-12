@@ -114,7 +114,7 @@ const afterHeaders = (text) => {
 
 /**
  * A batch's answers by the name each part was asked with (`<response-item-0>` answers `<item-0>`): each one's body, or
- * the refusal `call` would throw for it.
+ * the refusal `call` would throw for it, or Google's trouble (troubleAt) for a body that can't be read.
  * @param {string} text the multipart answer
  * @param {string | null} type its content type, which names the boundary
  * @param {boolean} [change] its calls write
@@ -130,13 +130,15 @@ function batchAnswers(text, type, change = false) {
     if (!name) continue;
     const [statusLine, json] = afterHeaders(http);
     const status = Number(/^HTTP\/[\d.]+\s+(\d{3})/u.exec(statusLine.trim())?.[1]) || 0;
-    let body = {};
+    // A part whose answer can't be read (Gmail garbled it) failed as Google's trouble does, never an empty answer; one
+    // answered with nothing is {} (Gmail's 204s).
+    let body = null;
     try {
       body = JSON.parse(json.trim() || "{}");
     } catch {
-      body = {};
+      body = null;
     }
-    answered.set(name, refusal(status, body, change) || body);
+    answered.set(name, body ? refusal(status, body, change) || body : refusal(status, {}, change) || troubleAt("Google", status, change));
   }
   return answered;
 }

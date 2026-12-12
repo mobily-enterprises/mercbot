@@ -4,6 +4,7 @@ import * as gmail from "../../packages/bots/src/server/googleApps.js";
 import * as email from "../../packages/bots/src/server/imapApps.js";
 import { accessOf } from "../support/appKey.mjs";
 import { fakeMailbox } from "../support/fakeImap.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // The values that become an email's header lines (recipients, the message a reply answers) never carry a line break:
 // one would end its header and start another, such as a Bcc the person's approval never named (2026-12-06). Gmail's raw
@@ -12,13 +13,7 @@ import { fakeMailbox } from "../support/fakeImap.mjs";
 const INJECTED = "kim@example.com\r\nBcc: spy@evil.test";
 
 test("Gmail refuses a line break in a draft's or an email's recipients or the message it answers, before anything is sent", async (context) => {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, init = {}) => {
-    calls.push(`${init.method || "GET"} ${url}`);
-    return new Response(JSON.stringify({ id: "d1" }), { status: 200 });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  const calls = routeFetch(context, {}, { record: ({ method, url }) => `${method} ${url}` });
   const key = accessOf("key-1");
   await assert.rejects(gmail.createDraft(key, { to: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's to can't have a line break in it." });
   await assert.rejects(gmail.createDraft(key, { to: ["kim@example.com"], cc: [INJECTED], subject: "Hi", text: "Hello" }), { message: "An email's cc can't have a line break in it." });

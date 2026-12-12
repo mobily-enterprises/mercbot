@@ -239,7 +239,7 @@
     },
     "tests": [
       {
-        "name": "Entries, newest first, each with its mood",
+        "name": "Each entry shows its title, or its day when it has none, and its mood",
         "today": "2026-06-08",
         "given": [
           {
@@ -264,11 +264,10 @@
           {
             "expect": {
               "shows": [
-                "Jun 2026",
-                "7 Jun 2026",
-                "Low",
                 "First swim",
-                "Good"
+                "Good",
+                "7 Jun 2026",
+                "Low"
               ]
             }
           }

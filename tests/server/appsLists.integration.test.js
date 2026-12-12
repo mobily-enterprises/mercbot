@@ -4,11 +4,9 @@ import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 
 // An app's list pages past its first 100 records, sorts by a column the person picks and searches its text fields,
-// on top of the screen's own filter, in the database: page 3 costs what page 1 does.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// on top of the screen's own filter, in the database: page 2 costs what page 1 does.
 
-test("app lists: pages, the person's sort, search within the screen's filter, the same reads on any page", async (context) => {
+test("an app's list of 250 deals, 125 of them open", async (context) => {
   // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
   holdRegistryClock(context);
   const home = await appsHome(context, { slug: "apps-lists" });
@@ -39,22 +37,30 @@ test("app lists: pages, the person's sort, search within the screen's filter, th
   const appId = (await apps.find("sales", options)).id;
   const read = (extra = {}) => runtime.query(ctx, { slug: appId, version: "live", screen: "list", query: "open", ...extra });
 
-  const first = await read();
-  assert.equal(first.total, 125, "the screen's filter: the open ones");
-  assert.equal(first.records.length, 100);
-  assert.equal(first.records[0].name, "Acme 001", "the screen's own sort, by name");
-  const second = await read({ page: 2 });
-  assert.equal(second.records.length, 25, "page 2 holds the rest");
-  assert.ok(!second.records.some((record) => first.records.some((seen) => seen.id === record.id)), "no record twice");
+  await context.test("a list pages past its first 100 records, each record on one page", async () => {
+    const first = await read();
+    assert.equal(first.total, 125, "the screen's filter: the open ones");
+    assert.equal(first.records.length, 100);
+    assert.equal(first.records[0].name, "Acme 001", "the screen's own sort, by name");
+    const second = await read({ page: 2 });
+    assert.equal(second.records.length, 25, "page 2 holds the rest");
+    assert.ok(!second.records.some((record) => first.records.some((seen) => seen.id === record.id)), "no record twice");
+  });
 
-  const byAmount = await read({ sort: "-amount" });
-  assert.deepEqual(byAmount.records.slice(0, 2).map((record) => record.amount), [2490000, 2470000], "the person's sort wins (amounts in cents, imported as dollars)");
-  assert.equal((await read({ sort: "nope" })).records[0].name, first.records[0].name, "an unknown sort keeps the screen's");
+  await context.test("the person's sort wins over the screen's, and an unknown one keeps the screen's", async () => {
+    const byAmount = await read({ sort: "-amount" });
+    assert.deepEqual(byAmount.records.slice(0, 2).map((record) => record.amount), [2490000, 2470000], "the person's sort wins (amounts in cents, imported as dollars)");
+    assert.equal((await read({ sort: "nope" })).records[0].name, "Acme 001", "an unknown sort keeps the screen's");
+  });
 
-  const searched = await read({ search: "ACME" });
-  const openAcme = Array.from({ length: 25 }, (_, index) => `Acme ${String(index * 10 + 1).padStart(3, "0")}`);
-  assert.deepEqual([searched.total, searched.records.map((record) => record.name)], [25, openAcme], "Acme's open deals: within the screen's filter");
+  await context.test("a search finds within the screen's filter", async () => {
+    const searched = await read({ search: "ACME" });
+    const openAcme = Array.from({ length: 25 }, (_, index) => `Acme ${String(index * 10 + 1).padStart(3, "0")}`);
+    assert.deepEqual([searched.total, searched.records.map((record) => record.name)], [25, openAcme], "Acme's open deals: within the screen's filter");
+  });
 
-  const count = (extra) => queriesDuring(knex, () => read(extra));
-  assert.equal(await count({ page: 2 }), await count({ page: 1 }), "page 2 costs what page 1 does");
+  await context.test("page 2 costs what page 1 does", async () => {
+    const count = (extra) => queriesDuring(knex, () => read(extra));
+    assert.equal(await count({ page: 2 }), await count({ page: 1 }), "page 2 costs what page 1 does");
+  });
 });

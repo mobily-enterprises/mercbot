@@ -9,6 +9,7 @@ import { createRoomsMemoryRepository } from "../../packages/bots/src/server/reco
 import { createDiscussions } from "../../packages/bots/src/server/discussions.js";
 import { planningNotes } from "@jskit-ai/agent-runtime/server";
 import { appKey } from "../support/appKey.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // Waits that don't depend on each other are waited together (speed pass): a bot's reads of GitHub and OneDrive, and the
 // search palette's reads, a write's approval policy, a window of a chat's lines, a discussion's speakers and a turn's planning
@@ -34,12 +35,10 @@ function rounds() {
 /** An app's API answering `routes` (the first part of the address each holds, and its JSON), its rounds counted. */
 function fakeApi(context, routes) {
   const { seen, answered } = rounds();
-  const original = globalThis.fetch;
-  globalThis.fetch = answered(async (url) => {
+  installFetch(context, answered(async (url) => {
     const found = Object.entries(routes).find(([part]) => decodeURIComponent(String(url)).includes(part));
     return new Response(JSON.stringify(found ? found[1] : { message: "Not Found" }), { status: found ? 200 : 404 });
-  });
-  context.after(() => { globalThis.fetch = original; });
+  }));
   return seen;
 }
 
@@ -79,7 +78,21 @@ test("an issue is read in 1 round of GitHub's requests: the issue with its comme
   });
   const read = await readIssue(appKey("gh"), "pat/app", 8);
   assert.deepEqual(seen, { rounds: 1, calls: 2 });
-  assert.equal(read.kind, "issue");
+  assert.deepEqual(read, { kind: "issue", title: "Slow search", state: "open", author: "kim", text: "It waits.", comments: [], link: "https://github.com/pat/app/issues/8" });
+});
+
+test("an issue with more comments than a page shows its 15 newest, read in a second round from its last two pages", async (context) => {
+  // GitHub answers an issue's comments oldest first, 30 a page: 40 comments are pages 1 (1-30) and 2 (31-40).
+  const comment = (n) => ({ user: { login: "kim" }, created_at: `2026-12-01T10:${String(n).padStart(2, "0")}:00Z`, body: `Comment ${n}` });
+  const numbered = (from, to) => Array.from({ length: to - from + 1 }, (_, at) => comment(from + at));
+  const seen = fakeApi(context, {
+    "/repos/pat/app/issues/9/comments?per_page=30&page=2": numbered(31, 40),
+    "/repos/pat/app/issues/9/comments?per_page=30": numbered(1, 30),
+    "/repos/pat/app/issues/9": { title: "Long talk", state: "open", user: { login: "pat" }, body: "Much said.", comments: 40, html_url: "https://github.com/pat/app/issues/9" }
+  });
+  const read = await readIssue(appKey("gh"), "pat/app", 9);
+  assert.deepEqual(read.comments.map((entry) => entry.text), numbered(26, 40).map((entry) => entry.body), "the newest 15, oldest of them first");
+  assert.deepEqual(seen, { rounds: 2, calls: 3 }, "the issue and its first page together, then its last page");
 });
 
 test("a week on GitHub with one page of events is read in 2 rounds: who the person is, then the three searches and the events together", async (context) => {
@@ -119,7 +132,7 @@ test("an Outlook mailbox's folders are read level by level in 4 rounds: the top'
     "/mailFolders/C/childFolders": { value: [folder("C1", "Acme")] },
     "/mailFolders/P26/childFolders": { value: [folder("Q1", "Q1")] }
   });
-  const folders = await mailLabels(appKey("ms"));
+  const { labels: folders } = await mailLabels(appKey("ms"));
   assert.deepEqual(seen, { rounds: 4, calls: 6 });
   assert.deepEqual(folders.map((each) => each.name), [
     "Inbox", "Projects", "Clients", "Archive", "Inbox/Receipts", "Projects/2026", "Projects/2025", "Clients/Acme", "Projects/2026/Q1"
@@ -227,6 +240,8 @@ test("a discussion's press reads the chat's people and bots in 1 round, before i
   assert.deepEqual(seen, { rounds: 1, calls: 2 });
 });
 
+// planningNotes is JSKIT's (agent-runtime), and its own tests don't check that it reads the two together: Mercbot's
+// planning store depends on it (turnRepository.js `planning`, one read of the seat shared by both), so this holds it to it.
 test("a turn's planning note reads its to-do list and its job notes in 1 round", async () => {
   const { seen, answered } = rounds();
   const planning = {

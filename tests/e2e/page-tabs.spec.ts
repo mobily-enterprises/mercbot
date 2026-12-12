@@ -38,7 +38,8 @@ async function weekOpen(page: Page): Promise<MadeBot> {
   return bot;
 }
 
-const sealed = (page: Page) => page.locator(".mb-page-view").frameLocator("iframe");
+/** The open page's sealed frame: the "Page" frame in its region ("Page: <title>"). */
+const sealed = (page: Page) => page.getByRole("region", { name: /^Page: /u }).getByTitle("Page", { exact: true }).contentFrame();
 
 test("a page's tabs move with Left, Right, Home and End, only the tab shown is in the Tab order, and each names its panel", async ({ page }) => {
   await weekOpen(page);
@@ -115,9 +116,11 @@ test("a checklist switch looks the same and is pressed anywhere in the 48 px squ
   await expect(frame.getByRole("switch", { name: "Pack a towel" }), "the row above isn't pressed by either").not.toBeChecked();
 });
 
-// Reset unticks every item at once, for everyone, so it acts without asking and offers Undo for a few seconds instead
-// (D-236): Undo ticks back exactly what was ticked, and saves it.
-test("a checklist's Reset unticks everything at once and offers Undo, which ticks back what was ticked", async ({ page }) => {
+// Reset unticks every item at once, for everyone, so it acts without asking and offers Undo for 8 seconds instead
+// (D-236, helper.js UNDO_MS): Undo ticks back exactly what was ticked, and saves it; once the 8 seconds pass, the button
+// is Reset again and nothing is ticked back. The page's clock runs as usual until it is held, then moves past the wait.
+test("a checklist's Reset unticks everything at once and offers Undo for 8 seconds, which ticks back what was ticked", async ({ page }) => {
+  await page.clock.install();
   const bot = await weekOpen(page);
   const frame = sealed(page);
   const towel = frame.getByRole("switch", { name: "Pack a towel" });
@@ -127,10 +130,13 @@ test("a checklist's Reset unticks everything at once and offers Undo, which tick
   await bottle.check();
   await expect(frame.getByText("2 of 3 done")).toBeVisible();
 
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await frame.getByRole("button", { name: "Reset" }).click();
   await expect(frame.getByText("0 of 3 done")).toBeVisible();
   for (const item of [towel, bottle, watch]) await expect(item).not.toBeChecked();
   await expect(frame.getByRole("button", { name: "Reset" }), "Reset gives way to Undo").toHaveCount(0);
+  await page.clock.runFor(7999);
+  await expect(frame.getByRole("button", { name: "Undo" }), "Undo is still offered a moment before 8 seconds").toBeVisible();
 
   const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/bots/${bot.id}/pages/ticks`));
   await frame.getByRole("button", { name: "Undo" }).click();
@@ -140,4 +146,43 @@ test("a checklist's Reset unticks everything at once and offers Undo, which tick
   await expect(watch).not.toBeChecked();
   expect((await saved).ok(), "the ticks put back are saved").toBe(true);
   await expect(frame.getByRole("button", { name: "Reset" }), "and Reset is back").toBeVisible();
+
+  // Reset again, and Undo left alone: at 8 seconds it gives way to Reset, and nothing is ticked back.
+  await frame.getByRole("button", { name: "Reset" }).click();
+  await expect(frame.getByText("0 of 3 done")).toBeVisible();
+  await page.clock.runFor(7999);
+  await expect(frame.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.clock.runFor(1);
+  await expect(frame.getByRole("button", { name: "Reset" }), "Undo gives way to Reset at 8 seconds").toBeVisible();
+  await expect(frame.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await expect(frame.getByText("0 of 3 done")).toBeVisible();
+  for (const item of [towel, bottle, watch]) await expect(item, "nothing is ticked back").not.toBeChecked();
+});
+
+// Any other tick while Undo is offered puts Reset back at once (D-236): the page's clock is held, so it's the tick, not the
+// 8 seconds, and the button pressed then resets what is ticked now, never ticking back what the first Reset unticked.
+test("a checklist's tick while Undo is offered puts Reset back, and nothing is ticked back", async ({ page }) => {
+  await page.clock.install();
+  await weekOpen(page);
+  const frame = sealed(page);
+  const towel = frame.getByRole("switch", { name: "Pack a towel" });
+  const bottle = frame.getByRole("switch", { name: "Fill the bottle" });
+  const watch = frame.getByRole("switch", { name: "Charge the watch" });
+  await towel.check();
+  await bottle.check();
+  await expect(frame.getByText("2 of 3 done")).toBeVisible();
+
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await frame.getByRole("button", { name: "Reset" }).click();
+  await expect(frame.getByText("0 of 3 done")).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Undo" })).toBeVisible();
+
+  await watch.check();
+  await expect(frame.getByText("1 of 3 done")).toBeVisible();
+  await expect(frame.getByRole("button", { name: "Reset" }), "the tick puts Reset back").toBeVisible();
+  await expect(frame.getByRole("button", { name: "Undo" })).toHaveCount(0);
+
+  await frame.getByRole("button", { name: "Reset" }).click();
+  await expect(frame.getByText("0 of 3 done")).toBeVisible();
+  for (const item of [towel, bottle, watch]) await expect(item, "Reset unticks, and nothing is ticked back").not.toBeChecked();
 });

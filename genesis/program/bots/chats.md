@@ -11,6 +11,7 @@ opens, the home's everyone chat, and search across the chats a person can open.
 
 - Main: `packages/bots/src/server/chatMembers.js`
 - `packages/bots/src/server/chatInvites.js`
+- `packages/bots/src/server/chatLeader.js`
 - `packages/bots/src/server/registerRoutes.js`
 - `packages/bots/src/server/botsService.js`
 - `packages/bots/src/server/BotsFeature.js`
@@ -152,7 +153,8 @@ without a reload):
   Public room that isn't the everyone chat or archived, `useRoomJoin.js`, following the chat shown, so a room just
   left stays left while it's open; a chat's news, `messages` and `working`, goes only to its people, so a faded room
   sends nothing until it's joined, D-125), `…/leave`; `POST …/people {userId}` and
-  `DELETE …/people/:userId`; `POST …/bots {botId}` and `DELETE …/bots/:botId` (an archived bot can be taken out). A bot
+  `DELETE …/people/:userId` (someone who isn't in the room, or an id that's no one, changes nothing and tells no one);
+  `POST …/bots {botId}` and `DELETE …/bots/:botId` (an archived bot can be taken out). A bot
   taken out of a chat takes its runs and watches there with it; the chat's computer stays the chat's; where it led, the
   next bot is chosen, with a line; and its routines there move first to the bot that leads once it's gone (`chatLeader.js` `botLeaves`; with no bot left they wait in
   the chat, paused, for the next bot that joins, `genesis/program/bots/routines.md`). `PUT …/leader {botId}` chooses the chat's leader (D-197; by whoever may invite bots there; 404 `bots_not_in_chat`,
@@ -188,8 +190,10 @@ without a reload):
   bots' computers to sleep and removes its folder, its computers' folders and its command outputs from where the
   home's files are kept; a failure is left to the computers' hourly sweep.
 - `PATCH …/chats/:chatId/place {pinned?, sectionId?, hidden?, muted?, unread?}`: the person's own place, only in a chat
-  they're in (404 `bots_chat_not_in`); `pinned: true` pins it last. `POST …/read {messageId}` moves their read point
-  (`read_up_to`) and marks it read. `POST …/typing {typing}` (true or false, else 400 `bots_typing_invalid`; only one
+  they're in (404 `bots_chat_not_in`, "You aren't in this chat."); `pinned: true` pins it last. `POST …/read {messageId}`
+  marks it read and moves their read point (`read_up_to`) on to that message, never back: an older message (another
+  tab's) or none leaves it where it is (`records/chatRepository.js` `markRead`); in a chat they aren't in, 404
+  `bots_chat_not_in`. `POST …/typing {typing}` (true or false, else 400 `bots_typing_invalid`; only one
   of the chat's people, else 403 `bots_chat_join_first`; at most 120 a minute per client address, past which JSKIT
   answers 429) tells the chat's other people at once, as a `typing` event `{chatId, userId, typing}` on bot-events, and
   keeps nothing. A page says so at the person's first word in the box and again every 3 seconds while they type, and
@@ -232,7 +236,8 @@ without a reload):
   `useBlocks.js`); Block and Unblock are on the person's card (`MercbotMemberCard.vue`), and Settings → General lists
   them (`MercbotBlockedPeople.vue`), only in a home with someone else in it or someone blocked. Nobody is told.
 - A message by someone marks the chat unread for its other people and counts as its activity
-  (`records/messageRepository.js` `append`); Mercbot's own lines do neither.
+  (`records/messageRepository.js` `append`); Mercbot's own lines count as its activity too (`appendLines`) but mark
+  nothing unread.
 - **The messages around one message (D-286).** `records.messages.messagesAround(chatId, messageId, { before, after },
   options)` answers up to `before` messages just before it and `after` just after it, each oldest first, with the
   message (null when it isn't in that chat); each side 0 to 100, else a RangeError; three reads of at most a page
@@ -371,4 +376,5 @@ it wakes and sleeps again).
 - `tests/client/personMentions.vitest.js`
 - `tests/e2e/people-in-chats.spec.ts`
 - `tests/server/appBotChats.integration.test.js`
+- `tests/server/roomLeader.integration.test.js` (the chat's leader chosen, passed on and the routines that follow it)
 - `tests/server/appsRules.test.js` (the app chat's no-setup-questions rule, D-204)

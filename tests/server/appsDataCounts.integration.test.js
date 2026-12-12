@@ -6,8 +6,6 @@ import { newId } from "../../packages/apps/src/server/registry.js";
 
 // The data gate's lists and imports and an app's publishing cost what their rows cost, never a statement per record or
 // script: each is counted at a few rows and at as many as a home really holds, and the counts are the same.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A home whose member is in it (person fields), with the apps' parts on its handles and a registry that never refreshes
@@ -16,7 +14,7 @@ assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match 
 async function home(context, slug) {
   const started = await appsHome(context, { slug });
   await started.knex("workspace_memberships").insert({ workspace_id: started.workspaceId, user_id: started.userId, role_sid: "owner", status: "active" });
-  const parts = appsParts(started, { trustMs: Infinity });
+  const parts = appsParts(started, { context });
   const person = { type: "person", id: started.userId, name: "Pat" };
   await parts.registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, started.options);
   const deals = await parts.registry.createTable(person, {

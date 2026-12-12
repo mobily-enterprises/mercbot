@@ -2,12 +2,13 @@ import { reactive, ref } from "vue";
 import { expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // An app's frame as the window crosses the expanded width (a tablet turned, a window narrowed to a phone's): the list
 // pane and the supporting pane come and go (D-170), and the screen on show stays the same screen, so a dialog open on it
 // (an add form) stays open with what was typed. The window's width is the test's.
 const calls = vi.hoisted(() => ({ route: null, queries: [], width: null, smAndDown: null }));
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   history: { state: null },
   location: { search: "", origin: "http://mercbot.test" },
   navigator: { maxTouchPoints: 0, userAgent: "" },
@@ -16,7 +17,7 @@ vi.stubGlobal("window", {
   addEventListener: () => {},
   removeEventListener: () => {}
 });
-vi.stubGlobal("CSS", { supports: () => false, escape: (text) => text });
+stubGlobalForFile("CSS", { supports: () => false, escape: (text) => text });
 vi.mock("vue-router", () => ({
   useRoute: () => calls.route,
   useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),

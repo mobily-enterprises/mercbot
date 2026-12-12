@@ -48,5 +48,8 @@ test("a web server's start names every missing setting, as a copy's always has",
 });
 
 test("a role there isn't stops the report, naming the roles there are", () => {
-  assert.throws(() => missingKeyLines({ MERCBOT_SERVER_ROLE: "worker" }), /^Error: A Mercbot server needs its role: "web" .+ or "computers" /u);
+  assert.throws(() => missingKeyLines({ MERCBOT_SERVER_ROLE: "worker" }), {
+    message: "A Mercbot server needs its role: \"web\" (pages, the API and the bots' work) or \"computers\" (only bots' computers, for the other " +
+      "servers), and \"worker\" isn't one. Its start gives it: serve({ role: \"web\" })."
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
 // Settings → Usage's This month and Internet today, when their read fails: each says so in its place, with Try again,
 // never a placeholder left waiting for an answer that won't come. The routes are stand-ins that fail; the spending report
@@ -20,21 +20,43 @@ const { default: MercbotSettingsUsage } = await import("../../src/components/mer
 
 /** The part's HTML once its read has failed. */
 const failed = async (component) => (await rendered(component, { onFailure: () => {} }, (setup) => setup.load())).html;
-/** Each tonal compact alert's words, through its Try again. */
-const alerts = (html) => [...html.matchAll(/<div class="v-alert[^"]*v-alert--density-compact[^"]*v-alert--variant-tonal[^"]*"[^>]*role="alert"[^>]*>([\s\S]*?Try again)/gu)]
-  .map(([, inside]) => inside.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim());
+/** Each alert (role="alert"): its opening tag and its words, up to its own closing tag. */
+function alerts(html) {
+  return [...html.matchAll(/<div\b[^>]*\srole="alert"[^>]*>/gu)].map((opening) => {
+    const start = opening.index + opening[0].length;
+    const tags = /<(\/?)div\b[^>]*>/gu;
+    tags.lastIndex = start;
+    let depth = 1;
+    let end = html.length;
+    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+      depth += tag[1] ? -1 : 1;
+      if (!depth) {
+        end = tag.index;
+        break;
+      }
+    }
+    return { tag: opening[0], words: textOf(html.slice(start, end)) };
+  });
+}
+/**
+ * Every alert that says something, each checked to be the in-place failure's look (docs/ui-style.md section 9): a part
+ * still loading is a skeleton, an alert with no words of its own (its loading is named by its label).
+ */
+const failures = (html) => alerts(html)
+  .filter(({ words }) => words !== "")
+  .map(({ tag, words }) => (PLACE_ALERT.test(tag) ? words : `not in place: ${words}`));
 
 describe("Settings → Usage when a read fails", () => {
   it("says Internet today couldn't be read, with Try again, in its place", async () => {
     const html = await failed(MercbotInternetToday);
     expect(html).not.toContain("mb-internet__loading");
-    expect(alerts(html)).toEqual(["Today's internet use couldn't be read. Try again"]);
+    expect(failures(html)).toEqual(["Today's internet use couldn't be read. Try again"]);
   });
 
   it("says this month's use couldn't be read, with Try again, in its place", async () => {
     const html = await failed(MercbotSettingsUsage);
     expect(html).not.toContain("mb-spend__loading");
-    expect(alerts(html)[0]).toBe("This month's use couldn't be read. Try again");
+    expect(failures(html)).toEqual(["This month's use couldn't be read. Try again"]);
   });
 });
 

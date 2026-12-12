@@ -7,6 +7,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 
 - Main: `packages/apps/src/server/runtime.js`
 - `packages/apps/src/shared/library.js`
+- `packages/apps/src/shared/choices.js`
 - `src/components/apps/AppCards.vue`
 - `src/components/apps/AppGallery.vue`
 - `src/components/apps/AppFeed.vue`
@@ -78,6 +79,7 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `src/components/apps/AppCopyUpdate.vue`
 - `src/components/apps/usePointAndAsk.js`
 - `packages/bots/src/shared/onScreen.js`
+- `packages/apps/src/shared/rhythm.js`
 
 ## Public contract
 
@@ -178,11 +180,14 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   `recordTrouble`), never as fields reading "Not set": "This record couldn't load." with Try again, or "This record isn't
   available to you: its table is private."; an edit form says the same in its own place, else "This record doesn't
   exist.". Parts that point at a
-  removed field are skipped and the panel says so. A list part with no rows says why (`appRuntime.js` `listProblem`):
-  its table is private, its read failed ("This list couldn't load. Try again in a moment.", never that it uses a
+  removed field are skipped and the panel says so. A list part with no rows says why (`appRuntime.js` `readProblem`):
+  a read the server refused in its own words (a 4xx but a private table's, such as totals over too many records; the
+  runtime's `refusals`), else (`listProblem`) its table is private, its read failed ("This list couldn't load. Try again in a moment.", never that it uses a
   removed field), or it uses a removed field; a list the screen's search or filter values narrowed to nothing says
   "Nothing matches these filters." with Clear filters, which sets them back to where the screen starts (`emptyOf`,
-  `clearFilters`), and a table's own search "Nothing matches that search." with Clear search. A screen's reads still on their way stop, with those of the views
+  `clearFilters`), and a table's own search "Nothing matches that search." with Clear search. Totals, a chart and filter
+  chips with nothing to show say the same reasons, else "Nothing to count yet.", "No data yet." and "Nothing to choose
+  from yet.". A screen's reads still on their way stop, with those of the views
   on it (`appRuntime.js` `stop()` and `signal`, an aborted fetch), when another screen opens and before Reset or
   Publish, which clear the practice copy they read. Each new screen runtime starts the screen's parts again (after
   Reset, a view copy reads the new practice copy), and Publish that fails reads the draft again.
@@ -256,7 +261,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - Queries also take `limit` (a list's 1 to 100 rows) and `grandTotal` (a totals query's one figure across
   every group, shown as a Total line by totals and chart parts), and a grouped query `every: { date, amount? }` (D-164):
   how often each group runs out, as its `totals` `[{ key, count, last, perDay, usualDays, lastsDays, dueOn, label? }]`,
-  with `capped: true` past 100 groups (data.md's `every`). The save check refuses it without `groupBy`, with `by`,
+  with `capped: true` past 100 groups (data.md's `every`). A totals query answers `{ totals }` too, with `capped: true`
+  past its 100 groups (data.md's `totalsListed`), and its totals or chart part then says "There are more. Only the 100
+  largest are shown." ("newest" by a period; how often's "soonest", `appRuntime.js` `cappedText`; D-164 amended
+  2026-12-12). The save check refuses it without `groupBy`, with `by`,
   `sum` or `avg`, with a `date` that isn't a stored date field or an `amount` that isn't a stored number or money field
   (`rhythm.js` `everyProblem`). The `view` part shows one of the home's
   views (views.md).
@@ -374,8 +382,10 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
   asks for the bot's reply to that card (`afterCard`, as the shell's chats do, D-204), and Try again after that reply
   failed asks for it the same way; otherwise the reply asked for is to the latest message. A card is answered once: a
   second press before the first is in sends nothing, and an answer that didn't go through says so under the card in the
-  server's words with Retry, which sends the same answer. Older messages that didn't load say so at the chat's top with
-  Retry, keeping what's shown. Closed, or moved to another
+  server's words with Retry, which sends the same answer. A message the server wouldn't take, or a reply it wouldn't give,
+  says why in its words as the shell's chats do (`saidByServer`: over the chat, the message staying Not sent with Try
+  again; in the chat's error line), else "Your message didn't send." and "Couldn't get a reply.". Older messages that
+  didn't load say so at the chat's top with Retry, keeping what's shown. Closed, or moved to another
   app's chat, while it opens or a message goes, it stops following the chat's news and asking for the reply, and shows
   nothing more; the reply is in its chat when that opens again.
 
@@ -393,11 +403,12 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/server/appsListRows.integration.test.js`
 - `tests/client/appMaterial.vitest.js`
 - `tests/server/appsRuntime.integration.test.js`
+- `tests/server/appsPublicFormSteps.test.js` (a public form's button runs only a public form's own steps for a visitor)
 - `tests/client/apps.vitest.js`
 - `tests/client/appExit.vitest.js`
 - `tests/client/appNavigation.vitest.js` (a `go` back to the trail's last page leaves the open screen, D-211)
 - `tests/client/shellSizes.vitest.js` (an app framed in the home's page: the rail from a 600 px home, the bar in a phone's)
-- `tests/e2e/app-way-back.spec.ts` (Study: a lesson's quiz finished, Up goes to its unit)
+- `tests/e2e/study-quiz.spec.ts` (Study: a lesson's quiz finished, Up goes to its unit; its choices wrap)
 - `tests/e2e/apps.spec.ts`
 - `tests/e2e/app-exit.spec.ts`
 - `tests/server/appsLinkChoices.integration.test.js`
@@ -418,6 +429,9 @@ definition contains, so an app can't do anything it wasn't saved to do (D-35).
 - `tests/client/appSnapshot.vitest.js`
 - `tests/client/appBotChat.vitest.js`
 - `tests/client/appBotChatReply.vitest.js`
+- `tests/client/appBotChatRefusals.vitest.js` (a refused message and a refused reply say why in the server's words)
+- `tests/client/appReadRefusals.vitest.js` (a refused read, such as totals over too many records, is said by its part in the server's words)
+- `tests/client/appTotalsCapped.vitest.js` (a totals or chart part past 100 groups says only the 100 largest, or a period's newest, are shown)
 - `tests/client/appBotChatLife.vitest.js`
 - `tests/client/appParts.vitest.js`
 - `tests/client/appLayouts.vitest.js`

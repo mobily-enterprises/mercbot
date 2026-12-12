@@ -21,7 +21,8 @@ function withPlace(run) {
 
 // One install run, as scripts/install-tools.sh makes it: the release's .tools, the shared store and
 // a demo tool whose installer counts its runs and writes VERSION into bin/demo (and bin/extra,
-// unless NO_EXTRA is set) and a program, bin/run, that says it, failing halfway when HALFWAY is set.
+// unless NO_EXTRA is set) and a program, bin/run, that says it, failing halfway when HALFWAY is set. Its environment is
+// PATH and what the store reads, never the test process's own (whose MERCBOT_TOOLS_STORE or setup cache would be used).
 function install(place, { release = "release-1", version = "1", env = {} } = {}) {
   const script = `
     set -euo pipefail
@@ -41,7 +42,7 @@ function install(place, { release = "release-1", version = "1", env = {} } = {})
   const result = spawnSync("bash", ["-c", script], {
     cwd: ROOT,
     encoding: "utf8",
-    env: { ...process.env, PLACE: place, MERCBOT_TOOLS_STORE: path.join(place, "store"), ...env }
+    env: { PATH: process.env.PATH, PLACE: place, MERCBOT_TOOLS_STORE: path.join(place, "store"), VIBE64_SETUP_CACHE_DIR: "", ...env }
   });
   return { status: result.status, stderr: result.stderr };
 }
@@ -83,13 +84,30 @@ test("a new version replaces the old in the store, while a running release keeps
   assert.ok(!existsSync(path.join(place, "release-1/.tools/bin/extra")));
 }));
 
-test("a published Mercbot's Prepare keeps the store in its home's cache, which outlives releases", () => {
-  const prepare = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts["deploy:prepare"];
-  assert.equal(prepare, 'npm ci --include=dev && MERCBOT_TOOLS_STORE="${MERCBOT_TOOLS_STORE:-$HOME/.cache/mercbot-tools}" npm run tools:install');
-  const lines = (file) => readFileSync(path.join(ROOT, file), "utf8").split("\n");
-  for (const file of ["scripts/install-tools.sh", "scripts/build-toolbox.sh"]) {
-    assert.ok(lines(file).includes('. "$ROOT/scripts/tools-store.sh"'), file);
-  }
+// A published Mercbot's Prepare (package.json's deploy:prepare), run with an npm stand-in that notes each call and the
+// store it was given.
+function prepare(place, env) {
+  const script = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts["deploy:prepare"];
+  mkdirSync(path.join(place, "bin"));
+  writeFileSync(path.join(place, "bin/npm"), `#!/bin/bash\necho "npm $* (store: \${MERCBOT_TOOLS_STORE:-none})" >> "${place}/npm"\n`, { mode: 0o755 });
+  const result = spawnSync("bash", ["-c", script], { cwd: place, encoding: "utf8", env: { PATH: `${path.join(place, "bin")}:${process.env.PATH}`, ...env } });
+  assert.equal(result.status, 0, result.stderr);
+  return read(place, "npm").trim().split("\n");
+}
+
+test("a published Mercbot's Prepare keeps the store in its home's cache, which outlives releases", () => withPlace((place) => {
+  const home = path.join(place, "home");
+  assert.deepEqual(prepare(place, { HOME: home }), ["npm ci --include=dev (store: none)", `npm run tools:install (store: ${home}/.cache/mercbot-tools)`]);
+}));
+
+test("a published Mercbot's Prepare keeps a store its host names", () => withPlace((place) => {
+  const store = path.join(place, "store");
+  assert.deepEqual(prepare(place, { HOME: path.join(place, "home"), MERCBOT_TOOLS_STORE: store }), [`npm ci --include=dev (store: ${store})`, `npm run tools:install (store: ${store})`]);
+}));
+
+// Running install-tools.sh is a real install (its host checks and downloads), so its use of the store is read here.
+test("install-tools.sh installs into the store tools-store.sh resolves", () => {
+  assert.ok(readFileSync(path.join(ROOT, "scripts/install-tools.sh"), "utf8").split("\n").includes('. "$ROOT/scripts/tools-store.sh"'));
 });
 
 // Where the store is: MERCBOT_TOOLS_STORE when it's set, else the setup cache Vibe64 gives every Workspace setup step
@@ -154,10 +172,28 @@ function toolboxDir(place, env, stamp) {
   }).stdout.trim();
 }
 
-test("build-toolbox.sh builds the toolbox in the folder the store gives its stamp", () => {
+/** build-toolbox.sh's own lines up to where it chooses its toolbox's folder, run: its stamp and that folder. */
+function buildToolboxFolder(env) {
   const lines = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8").split("\n");
-  assert.ok(lines.findIndex((line) => line === 'BOX="$(tools_toolbox_dir "$STAMP")"') > lines.findIndex((line) => line.startsWith("STAMP=")));
-});
+  const head = lines.slice(0, lines.findIndex((line) => line.startsWith("BOX=")) + 1);
+  const result = spawnSync("bash", ["-c", `${head.join("\n")}\nprintf '%s\\n%s' "$STAMP" "$BOX"`, path.join(ROOT, "scripts/build-toolbox.sh")], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, MERCBOT_TOOLS_STORE: "", VIBE64_SETUP_CACHE_DIR: "", ...env }
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const [stamp, box] = result.stdout.split("\n");
+  return { stamp, box };
+}
+
+test("build-toolbox.sh builds the toolbox in the store's toolbox folder", () => withPlace((place) => {
+  assert.equal(buildToolboxFolder({ MERCBOT_TOOLS_STORE: path.join(place, "store") }).box, path.join(place, "store/toolbox"));
+}));
+
+test("build-toolbox.sh builds the toolbox in the folder the setup cache gives its stamp", () => withPlace((place) => {
+  const { stamp, box } = buildToolboxFolder(inCache(place));
+  const stampHash = spawnSync("bash", ["-c", 'printf %s "$1" | sha256sum | cut -c1-16', "bash", stamp], { encoding: "utf8" }).stdout.trim();
+  assert.equal(box, path.join(place, CACHE_STORE, "toolbox", stampHash));
+}));
 
 test("outside the setup cache, every stamp's toolbox is the store's one toolbox folder", () => withPlace((place) => {
   const env = { MERCBOT_TOOLS_STORE: path.join(place, "store") };
@@ -195,7 +231,7 @@ test("a store on a noexec file system is seen as one, even before its folder exi
   const allowed = (dir) => spawnSync("bash", ["-c", `TOOLS="${place}/.tools"; . scripts/tools-store.sh; tools_exec_allowed "${dir}" && echo yes || echo no`], {
     cwd: ROOT,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+    env: { PATH: `${bin}:${process.env.PATH}` }
   }).stdout.trim();
   assert.equal(allowed(path.join(place, "store")), "yes");
   assert.equal(allowed(home), "no");
@@ -210,16 +246,21 @@ test("with the setup cache on a noexec file system, the toolbox is built in .too
 
 // The toolbox's stamp (scripts/build-toolbox.sh) says which package list a store's toolbox was built from. en_US.UTF-8
 // orders that list differently from C, so a stamp sorted in the locale made a toolbox built from a terminal look stale
-// to a Prepare without a locale, which built the same toolbox again (25 to 40 minutes).
-test("the toolbox's stamp is the same in every locale", (t) => {
-  const installed = spawnSync("locale", ["-a"], { encoding: "utf8" }).stdout || "";
-  if (!/^en_US\.utf-?8$/imu.test(installed)) return t.skip("en_US.UTF-8 isn't installed here, so there's no other order to compare");
+// to a Prepare without a locale, which built the same toolbox again (25 to 40 minutes). sort is a stand-in that orders
+// as a locale's dictionary order does (case folded, punctuation passed over) unless its collation is C, so the test needs
+// no locale installed on this machine.
+test("the toolbox's stamp is the same in every locale", () => withPlace((place) => {
+  const realSort = spawnSync("bash", ["-c", "command -v sort"], { encoding: "utf8" }).stdout.trim();
+  mkdirSync(path.join(place, "bin"));
+  writeFileSync(path.join(place, "bin/sort"), `#!/bin/bash
+case "\${LC_ALL:-\${LC_COLLATE:-\${LANG:-C}}}" in C|POSIX) exec env LC_ALL=C "${realSort}" "$@" ;; *) exec env LC_ALL=C "${realSort}" -f -d "$@" ;; esac
+`, { mode: 0o755 });
+  const env = (locale) => ({ PATH: `${path.join(place, "bin")}:${process.env.PATH}`, LANG: locale, LC_ALL: locale });
+  const sorted = (locale) => spawnSync("bash", ["-c", "printf 'libatk-bridge2.0-0t64\\nlibatk1.0-0t64\\n' | sort"], { encoding: "utf8", env: env(locale) }).stdout;
+  assert.notEqual(sorted("en_US.UTF-8"), sorted("C"), "the stand-in orders the toolbox's packages otherwise outside C");
   const lines = readFileSync(path.join(ROOT, "scripts/build-toolbox.sh"), "utf8").split("\n");
   const computed = lines.slice(lines.findIndex((line) => line.startsWith("BASE_RELEASE=")), lines.findIndex((line) => line.startsWith("STAMP=")) + 1);
-  const stamp = (locale) => spawnSync("bash", ["-c", `${computed.join("\n")}\nprintf '%s' "$STAMP"`], {
-    encoding: "utf8",
-    env: { PATH: process.env.PATH, LANG: locale, LC_ALL: locale }
-  }).stdout;
+  const stamp = (locale) => spawnSync("bash", ["-c", `${computed.join("\n")}\nprintf '%s' "$STAMP"`], { encoding: "utf8", env: env(locale) }).stdout;
   assert.match(stamp("C"), /^ubuntu-base-\S+ r\d+ [0-9a-f]{16}$/u);
   assert.equal(stamp("en_US.UTF-8"), stamp("C"));
-});
+}));

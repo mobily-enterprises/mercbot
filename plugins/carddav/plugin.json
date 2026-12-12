@@ -5,7 +5,7 @@
   "kind": "add",
   "description": "Your address books on iCloud, Fastmail, Nextcloud or any CardDAV server, with an app password.",
   "color": "#4527A0",
-  "icon": "person",
+  "icon": "contacts",
   "recommended": false,
   "connectors": [],
   "skills": [],

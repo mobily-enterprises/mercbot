@@ -14,7 +14,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // reads it, only its owners change it and each bot's own (an admin, a bot's maker and a member are refused, and another
 // home's owner as JSKIT refuses a home they aren't in); Team lists each bot's own and the one its chats follow; and an
 // owner's welcome chat asks it and saves the answer.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -63,8 +62,8 @@ async function person() {
 
 /**
  * An owner's home, with an admin and a member in it too, and its routes' start: one for the file, made when first asked
- * for (signing up is rate-limited, so the file signs up few people). Its tests run in order and each says the tone it
- * starts from.
+ * for (signing up is rate-limited, so the file signs up few people). Each test sets the tone it starts from itself, so it
+ * runs alone as it runs after the others.
  */
 let shared = null;
 const homeWithPeople = () => (shared ??= peopleAtHome());
@@ -85,15 +84,29 @@ const answer = async (who, method, url, json) => {
   return { status, body };
 };
 
+/** The shared home as no owner has chosen its tone yet: none kept for it. */
+async function noToneChosen() {
+  const home = await homeWithPeople();
+  await knex("home_tones").where({ workspace_id: home.homeId }).del();
+  return home;
+}
+
+/** The shared home with `tone` chosen by its owner. */
+async function toneChosen(tone) {
+  const home = await homeWithPeople();
+  assert.deepEqual(await answer(home.owner, "PATCH", `${home.base}/home-tone`, { tone }), { status: 200, body: { tone } });
+  return home;
+}
+
 test("a home's tone is Neutral until its owners choose one, and everyone in it reads it, owners as able to change it", async () => {
-  const { owner, admin, member, base } = await homeWithPeople();
+  const { owner, admin, member, base } = await noToneChosen();
   assert.deepEqual(await answer(owner, "GET", `${base}/home-tone`), { status: 200, body: { tone: "neutral", canChange: true } });
   assert.deepEqual(await answer(admin, "GET", `${base}/home-tone`), { status: 200, body: { tone: "neutral", canChange: false } });
   assert.deepEqual(await answer(member, "GET", `${base}/home-tone`), { status: 200, body: { tone: "neutral", canChange: false } });
 });
 
 test("the home's owners change its tone, and it's read back", async () => {
-  const { owner, member, base, homeId } = await homeWithPeople();
+  const { owner, member, base, homeId } = await noToneChosen();
   assert.equal((await answer(owner, "GET", `${base}/home-tone`)).body.tone, "neutral", "from Neutral");
   assert.deepEqual(await answer(owner, "PATCH", `${base}/home-tone`, { tone: "very_playful" }), { status: 200, body: { tone: "very_playful" } });
   assert.deepEqual(await answer(member, "GET", `${base}/home-tone`), { status: 200, body: { tone: "very_playful", canChange: false } });
@@ -102,15 +115,14 @@ test("the home's owners change its tone, and it's read back", async () => {
 });
 
 test("an admin and a member are refused changing the home's tone, in words, and it stays as it was", async () => {
-  const { owner, admin, member, base } = await homeWithPeople();
-  assert.equal((await answer(owner, "GET", `${base}/home-tone`)).body.tone, "serious", "from Serious");
+  const { owner, admin, member, base } = await toneChosen("serious");
   assert.deepEqual(await answer(admin, "PATCH", `${base}/home-tone`, { tone: "playful" }), { status: 403, body: OWNERS_ONLY });
   assert.deepEqual(await answer(member, "PATCH", `${base}/home-tone`, { tone: "playful" }), { status: 403, body: OWNERS_ONLY });
   assert.deepEqual(await answer(owner, "GET", `${base}/home-tone`), { status: 200, body: { tone: "serious", canChange: true } });
 });
 
 test("another home's owner is refused the home's tone as JSKIT refuses a home they aren't in", async () => {
-  const { owner, base } = await homeWithPeople();
+  const { owner, base } = await toneChosen("serious");
   const stranger = await person();
   const outside = await answer(stranger, "GET", `${base}/home-tone`);
   const changing = await answer(stranger, "PATCH", `${base}/home-tone`, { tone: "playful" });
@@ -135,8 +147,7 @@ test("an unknown tone is refused, naming the five", async () => {
 });
 
 test("the home's owners set a bot's own tone and set it back to the home's, and Team lists both", async () => {
-  const { owner, base } = await homeWithPeople();
-  await answer(owner, "PATCH", `${base}/home-tone`, { tone: "playful" });
+  const { owner, base } = await toneChosen("playful");
   const added = await answer(owner, "POST", `${base}/bots/from-template`, { slug: LONGHAND });
   assert.equal(added.status, 200, JSON.stringify(added.body));
   const bot = `${base}/bots/${added.body.bot.id}`;

@@ -50,7 +50,6 @@ beforeEach(() => {
 afterEach(() => {
   configureAppCredentials(NO_APP_CREDENTIALS);
   setClientAppConfig({});
-  vi.unstubAllGlobals();
 });
 
 /** A request as the app sends it to its server: the server's address, the app's token and no cookies. */

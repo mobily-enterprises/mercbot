@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 import { rendered } from "./ssrRendered.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // The template gallery as a picker (TemplateBrowser.vue, D-98, D-109): Enter in the search box picks the first template
 // found, a library one by its slug and one of the home's own by its id; a gallery that couldn't load says so and loads
@@ -33,7 +34,7 @@ const { default: TemplateBrowser } = await import("../../src/components/template
 const enter = (target) => ({ key: "Enter", target, preventDefault: vi.fn() });
 // No DOM here: an element stands in for the input the key comes from, inside the search field Vuetify draws round it
 // (the field's root, which the picker marks), as the browser hands the key to the picker.
-vi.stubGlobal("Element", class {});
+stubGlobalForFile("Element", class {});
 const searchInput = Object.assign(new Element(), { closest: (selector) => (selector === "[data-template-search]" ? {} : null) });
 
 describe("the template picker", () => {

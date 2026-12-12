@@ -10,7 +10,7 @@ If you have several homes, check which one is open with the switcher at the top 
 
 ### The page stays on the loading screen
 
-Select **Reload** on the loading screen. If it still doesn't start, check your internet connection, then try a private window or another browser. An out-of-date browser can stop Mercbot from starting; update it and try again.
+Select **Reload page** on the loading screen. If it still doesn't start, check your internet connection, then try a private window or another browser. An out-of-date browser can stop Mercbot from starting; update it and try again.
 
 ### Your message or a reply seems lost
 
@@ -24,7 +24,7 @@ Some jobs take a while, especially ones that use several websites or make files.
 
 Every job ends with a message. If a job fails, runs out of steps or takes too long, the bot posts its own account of what it did and what's still left to do. Reply to tell it how to carry on, or to try a different approach.
 
-You can send another message while a bot is working. It gets its own reply once the bot has finished the current one.
+You can send another message while a bot is working: it reads it as soon as it finishes the step it's on, and changes course within the same reply. To end the work instead, select **Stop** at the end of its status line. See [Change course mid-way](/help/messaging#change-course-mid-way).
 
 ### A chat says "Waiting for you" in the sidebar
 
@@ -68,7 +68,7 @@ If a bot's browser keeps failing on sites that used to work, you can start the c
 
 When a bot reaches a sign-in, it tries a login you gave it for the task, then the vault's login for that site, then a secure form in the chat, and finally hands you the screen. If it keeps failing:
 
-- Check the saved login in **Settings** → **Vault**: is the website address right, and is the password current? Saved passwords can't be shown, so if in doubt, replace it.
+- Check the saved login in **Settings** → **Vault**: is the website address right, and is the password current? The eye button on its row shows the saved password; an owner or admin changes it with the pencil button.
 - If the site sends a code by text message or email, the bot shows a secure form for the code. Type it there, not in the chat.
 - If the site asks for something only a person can do, such as a puzzle or approving on your phone, the bot hands you the screen. Select **Take over** on the **Your turn** card.
 
@@ -123,7 +123,7 @@ Someone who is no longer in the home takes the accounts they connected there wit
 
 ### The app you want says "Coming soon"
 
-Mercbot's connection to some apps is still being prepared. Select **Ask for it** on the app to tell Mercbot's team you want it; it then shows **Asked for**. Meanwhile, a bot can still use the app's website in its browser: just ask it.
+Mercbot's connection to some apps is still being prepared. Select **Ask for it** on the app to note that you want it, where whoever runs your copy of Mercbot can see it; it then shows **Asked for**. Meanwhile, a bot can still use the app's website in its browser: just ask it.
 
 ### A bot says an action is switched off
 
@@ -131,7 +131,7 @@ Each connected app has a list of actions you can turn on and off. If a bot says 
 
 ### A sent email or invitation never arrived
 
-On a test copy of Mercbot, such as one being tried out before it goes live, nothing is really sent. Emails, calendar invitations and answers, Drive sharing and comments, and GitHub comments, reviews, issues, pull requests, merges, releases and reruns of automation runs from connected accounts, and Mercbot's own sign-in emails, are written to its log instead, while the chat says they were done. A test copy shows a small tab at the top of every page naming where it runs, such as **Development**, **Test** or **Staging**, and whoever runs your Mercbot can tell you too. On the copy real people use, they arrive as usual.
+On a test copy of Mercbot, such as one being tried out before it goes live, nothing is really sent. Emails, calendar invitations and answers, Drive sharing and comments, and GitHub comments, reviews, issues, pull requests, merges, releases and reruns of automation runs from connected accounts are written to its log instead, while the chat says they were done. A test copy shows a small tab at the top of every page naming where it runs, such as **Development**, **Test** or **Staging**, and whoever runs your Mercbot can tell you too. On the copy real people use, they arrive as usual.
 
 ## Approvals
 
@@ -141,7 +141,7 @@ An approval card with **Go ahead** and **Don't do it** sits in the chat until yo
 
 ### Bots ask too often, or not often enough
 
-Open **Settings** → **Permissions**. **Auto-review** makes your bots look over each action and ask first when it changes or sends something. Below it, add your own rules, one per kind of action, to **Always ask** or **Allow without asking**. When two rules disagree, asking first wins. Some actions, such as inviting people to a calendar event or commenting on GitHub, always ask first.
+Open **Settings** → **Permissions**. **Auto-review** makes your bots look over each action and ask first when it changes or sends something. Below it, add your own rules, one per kind of action, to **Always ask** or **Allow without asking**. When two rules disagree, asking first wins. Some actions ask first even when your message asked for exactly that, such as posting a comment on GitHub under your name. See [What always asks first](/help/approvals-and-privacy#what-always-asks-first).
 
 ## A routine didn't run
 
@@ -171,7 +171,7 @@ The viewer shows pictures of up to the first 20 pages of a document, spreadsheet
 
 ### You can't find a file
 
-- Open the bot's card and choose **Library**. It lists everything that bot made, by day, in chats you can open.
+- Open the bot's card and choose **Library**. It lists what that bot made, by day, in chats you can open: its newest things and every pinned one, saying when older ones are left out.
 - Press Ctrl+K and type part of the file's name. Search finds files bots made.
 - What a bot makes in a chat is in that chat's folder: open **Chat details** → **Files**. If a bot in another chat can't see a file, ask a bot in the first chat to put it in Home files.
 - If your home keeps its files in its own storage, files made before the change stay where they were.

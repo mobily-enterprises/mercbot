@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
+import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Pocket money, remade on the ready-made pieces: an app made from the old template takes the new version and keeps
 // every child and money move exactly as they were, each child's balance worked out from them.
@@ -19,4 +22,31 @@ test("an app on the old pocket money takes the new template and keeps every reco
   assert.deepEqual(await records(["kids", "money_moves"]), before, "every record exactly as it was");
   assert.deepEqual((await query("kids", "kids_shown")).map((row) => [row.name, row.balance, row.left]), [["Maya", 1700, 4300]]);
   assert.deepEqual((await query("kid", "money_moves_shown", { id: String(maya.id) })).map((row) => [row.kind, row.amount]), [["Spent", 300], ["Gift", 2000]], "her moves, newest first");
+});
+
+// The review, 2026-12-12: Children read at most 50 children and showed them as every one, so a home with more had the
+// rest missing from its list. It reads them all, a page at a time, and its reads grow with the pages, not the children.
+test("Children lists every child with their balance, past 50, in the same reads for 101 children as for 199", async (context) => {
+  holdToday(context);
+  const home = await appsHome(cleanupStack(context), { slug: "pocket-money-many" });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "pocket_money");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate } = home.apps;
+  const names = Array.from({ length: 199 }, (_, index) => `Child ${String(index).padStart(3, "0")}`);
+  // A createMany makes at most 100 records.
+  const add = async (some) => (await gate.createMany(ctx, "kids", some.slice(0, 100).map((name) => ({ name, weekly: 500 })))).concat(some.length > 100 ? await add(some.slice(100)) : []);
+  const kids = await add(names.slice(0, 101));
+  await gate.create(ctx, "money_moves", { kid: kids[100].id, on: day(-2), kind: "Gift", amount: 700 });
+  await gate.create(ctx, "money_moves", { kid: kids[100].id, on: day(-1), kind: "Spent", amount: 200 });
+  const children = () => home.apps.runtime.query(ctx, { slug: app.slug, screen: "kids", query: "kids_shown" });
+
+  const few = await queriesAndAnswer(home.knex, children);
+  assert.deepEqual(few.answer.records.map((row) => row.name), names.slice(0, 101));
+  assert.deepEqual(few.answer.records.map((row) => row.balance), [...Array(100).fill(0), 500], "the 101st child's balance too");
+  await add(names.slice(101));
+  const many = await queriesAndAnswer(home.knex, children);
+  assert.deepEqual(many.answer.records.map((row) => row.name), names);
+  assert.equal(many.queries, few.queries, "the same reads for 199 children as for 101");
 });

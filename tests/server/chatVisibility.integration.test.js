@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // public chat of their home, and the private chats they're in), a job for a person what that person may, the model's
 // reader `readable_from` its chat whoever asked, an anonymous caller nothing. Read through the records the services
 // use, and the computers' and personal skills' tables under their own features' policies.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // One connection pool for the file, closed after every test's own cleanup has run.
 const knex = await connectTestDatabase();
@@ -189,10 +187,18 @@ test("a person's chat with a bot and a chat between two people are their own peo
 
   // A bot in a public chat, a private chat of Anna's, one of Anna and Ben's, or Anna's chat with Shopper reaches neither,
   // whoever asks: not by id, history, search, recall or read_chat's window. A chat with a bot reads itself.
-  for (const from of [chats.Family, chats.Plans, chats.Diary, withShopper]) {
+  // D-112's rule: the chat itself, the home's public rooms, and from a private room every private room whose people
+  // include all of its own (Plans, Anna's and Ben's, from Diary, Anna's alone); never a direct chat from another.
+  const readableFrom = new Map([
+    ["Family", sorted(chats.Family.id)],
+    ["Plans", sorted(chats.Family.id, chats.Plans.id)],
+    ["Diary", sorted(chats.Family.id, chats.Plans.id, chats.Diary.id)],
+    ["Anna's chat with Shopper", sorted(chats.Family.id, withShopper.id)]
+  ]);
+  for (const [name, from] of [["Family", chats.Family], ["Plans", chats.Plans], ["Diary", chats.Diary], ["Anna's chat with Shopper", withShopper]]) {
     const reader = { context: records.readers.forBot({ homeId, botId: shopper, chatId: from.id, askerId: anna }) };
     const readable = await records.chats.readableFrom(from.id, reader);
-    assert.ok(!readable.includes(String(withChef.id)) && !readable.includes(String(pair.id)), `from ${from.title ?? "a direct chat"}`);
+    assert.deepEqual(readable.sort((a, b) => a - b), readableFrom.get(name), `from ${name}: neither Anna's chat with Chef nor Anna and Ben's`);
     for (const chat of [withChef, pair]) {
       assert.equal(await records.chats.find(chat.id, reader), null);
       assert.equal((await records.messages.timeline(chat.id, {}, reader)).messages.length, 0);

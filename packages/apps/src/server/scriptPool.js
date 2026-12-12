@@ -5,6 +5,11 @@ import { ScriptError } from "../shared/sandbox.js";
 const inScript = new AsyncLocalStorage();
 // Host calls whose wait a run's wall clock doesn't count: a program on the computer keeps its own limit (D-146).
 const UNTIMED = Object.freeze(["computer"]);
+/** A run's wall time in words: whole seconds, or under one "its limit of less than a second". */
+const wallWords = (ms) => {
+  const seconds = Math.round(ms / 1000);
+  return ms < 1000 ? "its limit of less than a second" : `${seconds} second${seconds === 1 ? "" : "s"}`;
+};
 // Warm workers nobody has used for this long stop; the next run starts one again (~80 ms).
 export const IDLE_MS = 10 * 60 * 1000;
 
@@ -47,6 +52,11 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
     if (!nested) {
       if (active >= size) await new Promise((resolve) => waiting.push(resolve));
       active += 1;
+      // The pool closed while this run waited its turn: no worker is started for it.
+      if (closed) {
+        give(null, false, false);
+        throw new ScriptError("scripts are stopping on this server");
+      }
     }
     try {
       return idle.pop() || (await spawn());
@@ -72,10 +82,11 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
 
   /**
    * Runs `code` with `input`; the script's host calls are answered by `call(group, name, args)`. The wall clock stops
-   * while a call of an `untimed` group is answered (a program on the computer, which keeps its own limit, D-146).
-   * `today` is the day the script's `today()` answers ("YYYY-MM-DD"), `timeZone` the zone its `homeDay()` is in.
+   * while a call of an UNTIMED group is answered (a program on the computer, which keeps its own limit, D-146).
+   * `today` is the day the script's `today()` answers ("YYYY-MM-DD"), `timeZone` the zone its `homeDay()` is in; its Date
+   * reads this server's moment, given as it starts and with each answer (sandbox.js CLOCK).
    */
-  async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, timeZone = "UTC", untimed = UNTIMED }) {
+  async function run({ code, input, cpuMs, memory, host, call, wallMs, today = null, timeZone = "UTC" }) {
     const nested = Boolean(inScript.getStore());
     const worker = await take(nested);
     return new Promise((resolve, reject) => {
@@ -92,7 +103,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
       let since = Date.now();
       const outOfTime = () => {
         end(false);
-        reject(Object.assign(new ScriptError(`it ran longer than ${Math.round(wallMs / 1000)} seconds`), { logs: [], calls: 0 }));
+        reject(Object.assign(new ScriptError(`it ran longer than ${wallWords(wallMs)}`), { logs: [], calls: 0 }));
       };
       let timer = setTimeout(outOfTime, left);
       const pause = () => {
@@ -110,13 +121,13 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
       };
       const onMessage = async (message) => {
         if (message.call !== undefined) {
-          const paused = untimed.includes(message.group);
+          const paused = UNTIMED.includes(message.group);
           if (paused) pause();
           try {
             const value = await inScript.run(true, () => call(message.group, message.name, message.args));
-            if (!over) worker.postMessage({ answer: message.call, value: value === undefined ? null : value });
+            if (!over) worker.postMessage({ answer: message.call, value: value === undefined ? null : value, now: Date.now() });
           } catch (error) {
-            if (!over) worker.postMessage({ answer: message.call, error: String(error?.message || error) });
+            if (!over) worker.postMessage({ answer: message.call, error: String(error?.message || error), now: Date.now() });
           } finally {
             if (paused && !over) resume();
           }
@@ -133,7 +144,7 @@ export function createScriptPool({ warm = 2, size = 4 } = {}) {
       worker.on("message", onMessage);
       worker.once("error", onFailure);
       worker.once("exit", onFailure);
-      worker.postMessage({ run: { code, input, cpuMs, memory, host, today, timeZone } });
+      worker.postMessage({ run: { code, input, cpuMs, memory, host, today, timeZone, now: Date.now() } });
     });
   }
 

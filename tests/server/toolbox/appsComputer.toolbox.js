@@ -13,9 +13,8 @@ import { toolboxSkip } from "../../support/toolbox.mjs";
 
 // Programs on the app's bot's computer (D-146): a button's or job's script runs a program with computer.run in the bots'
 // own sandbox (gVisor, the toolbox), with the app's own files read-only beside its own, no internet, its own time limit
-// and its computation recorded for the app's bot; never for a public app's visitor, and refused where there's no sandbox.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// and its computation recorded for the app's bot; never for a public app's visitor. What is refused before and around the
+// run, which needs no sandbox (none on the server, too many programs a run), is appsComputerRefusals.integration.test.js's.
 const SKIP = toolboxSkip(["gvisor"]);
 
 const RUN = `async function main(input) {
@@ -35,7 +34,7 @@ async function runner(context, { computer = undefined, programs = "real", slug =
   let scripts = null;
   const store = fileStoreIn(await tempFolder(cleanup, "mercbot-computer-"));
   const parts = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts,
     recordFiles: {
       write: store.writeRecordFile,
@@ -93,10 +92,19 @@ test("an app's own files are in its program's folder, read-only, beside the scri
   await assert.rejects(press({ command: "true", files: { "check.js": "mine" } }), /check\.js is one of the app's own files, which a run can't replace/u);
 });
 
+// Probed without naming a real host: a TEST-NET address (RFC 5737), never routed anywhere, whose direct connection says
+// whether there is a network at all, and a name under .invalid, which no resolver knows, whose lookup says whether there
+// is a resolver to ask.
 test("a program has no internet", { skip: SKIP }, async (context) => {
   const { press } = await runner(context, { slug: "apps-computer-offline" });
-  const result = await press({ command: "curl -sS -m 5 https://example.com; echo \"curl=$?\"" });
-  assert.equal(result.output, "curl: (6) Could not resolve host: example.com\ncurl=6\n");
+  const result = await press({
+    command: [
+      "python3 -c 'import socket; socket.create_connection((\"192.0.2.1\", 80), 3)' 2>&1 | tail -1",
+      "python3 -c 'import socket; socket.getaddrinfo(\"mercbot.invalid\", 80)' 2>&1 | tail -1"
+    ].join("\n")
+  });
+  // No route anywhere, and no resolver to ask ("Temporary failure", where a resolver would answer that no such name exists).
+  assert.equal(result.output, "OSError: [Errno 101] Network is unreachable\nsocket.gaierror: [Errno -3] Temporary failure in name resolution\n");
 });
 
 test("a program past its time limit is stopped, and the script is told", { skip: SKIP }, async (context) => {
@@ -132,30 +140,4 @@ test("a program reads a record's file and keeps what it writes in a record's fil
 test("a public app's visitor never runs a program", { skip: SKIP }, async (context) => {
   const { press } = await runner(context, { slug: "apps-computer-visitor" });
   await assert.rejects(press({ command: "true" }, { visitor: { id: "v1" }, access: {} }), /a public app's visitors can't run them/u);
-});
-
-test("where the server has no sandbox, a program is refused in words", async (context) => {
-  const { press } = await runner(context, { programs: { available: () => false, run: async () => assert.fail("never runs") }, slug: "apps-computer-none" });
-  await assert.rejects(press({ command: "true" }), /Apps can't run programs on this server: it has no computer for them/u);
-});
-
-// A button's person is waiting, so it runs at most 3 programs a run; a job, such as one checking a course's new lessons,
-// may run 10.
-test("a button runs at most 3 programs a run, and a job 10", async (context) => {
-  const programs = { available: () => true, run: async () => ({ exitCode: 0, output: "", seconds: 0, timedOut: false, files: {}, kept: {} }) };
-  const { scripts, apps, owner, home, app } = await runner(context, { programs, slug: "apps-computer-many" });
-  const many = (count) => `async function main() { for (let i = 0; i < ${count}; i += 1) await computer.run({ command: "true" }); return ${count}; }`;
-  assert.equal(await scripts.runNamed("action", app.id, "run", { command: "true" }, { kind: "button" }, null, home.options).then((result) => result.exitCode), 0);
-  const saved = await scripts.save(owner, "runner", { key: "four", kind: "action", summary: "Runs four", code: many(4), tests: [{ name: "runs", input: null, computer: { run: {} }, expect: 4 }] }, home.options);
-  assert.deepEqual(saved.errors, []);
-  for (const [key, count] of [["ten", 10], ["eleven", 11]]) {
-    const job = await scripts.save(owner, "runner", { key, kind: "job", summary: `Runs ${count}`, code: many(count), settings: { every: "hour" }, tests: [{ name: "runs", input: {}, computer: { run: {} }, expect: count }] }, home.options);
-    assert.deepEqual(job.errors, []);
-  }
-  await apps.publish(owner, "runner", {}, home.options);
-  await assert.rejects(scripts.runNamed("action", app.id, "four", null, { kind: "button" }, null, home.options), /at most 3 computer\.run a run/u);
-  await home.knex("app_scripts").where({ app_id: app.id, kind: "job", draft: false }).update({ next_run_at: new Date(Date.now() - 1000) });
-  await scripts.runDue({ matchChanges: async () => ({ matches: [], count: 0 }) });
-  const runs = await home.knex("app_script_runs as r").join("app_scripts as s", "s.id", "r.script_id").where("s.app_id", app.id).where("s.kind", "job").select("s.key", "r.ok", "r.error");
-  assert.deepEqual(runs.map((run) => [run.key, run.ok, run.error]).sort(), [["eleven", false, "Error: at most 10 computer.run a run"], ["ten", true, null]]);
 });

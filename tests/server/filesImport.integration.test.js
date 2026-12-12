@@ -18,8 +18,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // files bucket, each file sealed with the bucket's one files key, never over a different file already there. The bucket
 // is the stand-in every bucket test uses (tests/support/s3Bucket.mjs, which checks every request's signature), the
 // folder a real one of the test's own, and files_keys the test database's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const SCRIPT = fileURLToPath(new URL("../../scripts/files-import.mjs", import.meta.url));
 // A server reading the bucket back after the import finds its key record there, so it never offers one of its own.

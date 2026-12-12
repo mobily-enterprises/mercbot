@@ -9,8 +9,6 @@ import { statementsDuring } from "../support/queryCount.mjs";
 // and passed on, and the home's saved logins and secrets read once, so their values never show in its reply (D-263);
 // the home's tone is read once for the turn's state note (D-276), and its hand-off thread from this chat once (O22).
 // The model is the turns' reply stand-in, so the statements are the turn's own.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const TABLES = ["agent_runs", "chat_bots", "users", "chat_people", "bots", "home_tones", "bot_requests"];
 

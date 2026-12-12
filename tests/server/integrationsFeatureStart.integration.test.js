@@ -10,14 +10,12 @@ import { IntegrationsFeature } from "../../packages/integrations/src/server/Inte
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // The integrations feature as a server starts it (D-31, D-87, D-93, D-111), on the disposable test database: the Test
 // Preview's stand-in Google and Sedna are reached only outside staging and production, whatever its settings say, and
 // only a change of a home's people withdraws the accounts of someone no longer in it. Nothing here reaches Google or
 // Sedna: a sign-in is only begun, and every request to Sedna is kept and refused.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const STAND_IN = "http://127.0.0.1:9";
 /** A copy's settings: its Google app, its Vault key, and the Test Preview's stand-ins for Google and Sedna. */

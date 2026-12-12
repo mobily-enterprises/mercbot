@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { TEMPLATES_DIR } from "../../packages/bots/src/server/templateResults.js";
@@ -39,8 +39,14 @@ test("no template, team or skill speaks of the chat model chats replaced", () =>
     { file: "teams.json", text: readFileSync(path.join(TEMPLATES_DIR, "teams.json"), "utf8") },
     ...skillFiles().map((file) => ({ file, text: readFileSync(path.join(APP, file), "utf8") }))
   ];
-  assert.ok(templates.length >= 40, "every template is read");
-  assert.ok(said.filter(({ file }) => file.startsWith("packages/bots/skills/")).length >= 20, "and Mercbot's skills");
+  // Every file in the folders, as the folders list them: a template or skill the reading leaves out fails here.
+  const filesIn = (folder, kept) => readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isFile() && kept(entry.name)).map((entry) => entry.name).sort();
+  assert.deepEqual(templates.map(({ file }) => file), filesIn(TEMPLATES_DIR, (name) => name.endsWith(".json") && name !== "teams.json"), "every template is read");
+  assert.deepEqual(
+    said.filter(({ file }) => file.startsWith("packages/bots/skills/")).map(({ file }) => file).sort(),
+    filesIn(path.join(APP, "packages/bots/skills"), (name) => name.endsWith(".md")).map((name) => `packages/bots/skills/${name}`),
+    "and Mercbot's skills"
+  );
   assert.ok(said.some(({ file }) => file === "plugins/sedna/skill.md"), "and the connected apps' skills");
   for (const { file, text } of said) {
     for (const [pattern, what] of OLD_MODEL) assert.doesNotMatch(text, pattern, `${file}: ${what}`);

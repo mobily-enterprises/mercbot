@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import RecordFileField from "../../src/components/apps/RecordFileField.vue";
-import { rendered, textOf as text } from "./ssrRendered.js";
+import { elements, rendered, textOf as text } from "./ssrRendered.js";
 
 // A record's file field (D-130) shows a chosen file as a card (the person, 28 Nov: one clear, calm step): its name and
 // size; while it goes up, how much has gone, as a bar and in words, readable and still, with Cancel; when it didn't, why,
@@ -43,7 +43,8 @@ describe("a file field", () => {
   it("before the browser has said how much, shows a moving bar and that it's starting", async () => {
     const html = await render({ chosen: book, busy: true, progress: null });
     expect(text(html)).toBe("Book file vet-nursing.pdf Starting the upload… Cancel");
-    expect(html).toContain("v-progress-linear__indeterminate");
+    // A progress bar with no value is one that moves without saying how much (WAI-ARIA's indeterminate progressbar).
+    expect(elements(html, /role="progressbar"/u).map((bar) => [bar["aria-label"], bar["aria-valuenow"]])).toEqual([["Uploading vet-nursing.pdf", undefined]]);
   });
 
   it("when its file didn't go up, says why with Try again and Remove", async () => {

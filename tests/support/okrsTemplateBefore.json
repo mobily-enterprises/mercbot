@@ -264,7 +264,6 @@
         ]
       },
       "objective": {
-        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -453,7 +452,6 @@
         "title": "=data.item.title"
       },
       "new_objective": {
-        "parent": "board",
         "content": [
           {
             "type": "form",

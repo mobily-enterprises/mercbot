@@ -2,20 +2,26 @@
 // the environment each program is given, the server's secrets beside it, and reading back the environment a stand-in
 // program was started with. The server's own process holds its secrets, so each test makes this process's environment
 // the server's, and gives it back when it ends.
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+// The home, temporary and runtime folders the programs are given: a folder of this test file's own (each file runs in a
+// process of its own), so what a started program writes there meets no other file's or run's, removed as the file ends.
+const OWN = mkdtempSync(path.join(os.tmpdir(), "mb-program-env-"));
+process.once("exit", () => rmSync(OWN, { recursive: true, force: true }));
+
 /** What every program is given: the machine's basics, locale, temporary folders and where fonts and Mesa's EGL are. */
 export const BASICS = Object.freeze({
   PATH: process.env.PATH,
-  HOME: os.tmpdir(),
+  HOME: OWN,
   LANG: "C.UTF-8",
   LC_ALL: "C.UTF-8",
   LC_CTYPE: "C.UTF-8",
   TZ: "Australia/Perth",
-  TMPDIR: os.tmpdir(),
-  XDG_RUNTIME_DIR: path.join(os.tmpdir(), "mb-runtime-dir"),
+  TMPDIR: OWN,
+  XDG_RUNTIME_DIR: path.join(OWN, "runtime"),
   FONTCONFIG_FILE: "/etc/fonts/fonts.conf",
   __EGL_VENDOR_LIBRARY_FILENAMES: "/usr/share/glvnd/egl_vendor.d/50_mesa.json"
 });

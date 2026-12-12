@@ -273,11 +273,11 @@ doesn't accept, a public address that isn't https) still stops the start, saying
   links that Mercbot doesn't have. In staging and production it is `false` unless set, as nobody registers on a person's own copy;
   a copy built on Mercbot that confirms new accounts' addresses sets it and adds its own sender.
 - Usage (D-73) needs no setting: every AI call is recorded with what it cost at its provider, and a
-  computer's days and its commands' time as use, with no cost; nothing is ever refused or paused. Daily
+  computer's time awake (D-206) and its commands' time as use, with no cost; nothing is ever refused or paused. Daily
   totals older than 13 months are archived to
   `usage-archive/daily/<YYYY-MM>/homes-<from>-<to>.csv.gz` with bots' files, one file per 100,000 homes,
-  so the files bucket or folder holds seven years of them; each AI call's own row is kept 14 days in the database and
-  not archived.
+  so the files bucket or folder holds seven years of them; each AI call's and each block of a computer's time awake's
+  own row is kept 14 days in the database and not archived.
 - `APP_ENV=production` with `NODE_ENV=production` in a copy for real use (D-87); `SIDE_EFFECTS` is gone, and JSKIT
   refuses to start while it is set. Mercbot doesn't start without `APP_ENV`, naming the fix. In `development`, `test`
   or `staging` (which needs `NODE_ENV=production` too) the copy is a test copy (D-69): what bots would send from

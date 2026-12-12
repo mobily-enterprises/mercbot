@@ -69,7 +69,7 @@ test("the Team list and the chat list send as many statements with 200 bots in 2
   assert.deepEqual(many, few, `200 bots in 200 chats took ${JSON.stringify(many)} statements, 10 took ${JSON.stringify(few)}`);
 });
 
-test("a chat's catch-up sends as many statements at 200 messages as at 11", async () => {
+test("a chat's catch-up sends as many statements at 200 messages as at 12", async () => {
   const bot = String((await seedBot(knex, home, pat.id, { name: "Catcher" })).id);
   const { id: chatId } = await seedChat(knex, { homeId: home.id, title: "Catching up", people: [pat.id], bots: [bot] });
   const chat = `${home.url}/chats/${chatId}`;

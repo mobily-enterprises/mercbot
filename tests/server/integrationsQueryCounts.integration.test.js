@@ -10,14 +10,12 @@ import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // What Connect apps costs as a home's accounts grow (D-111), against the disposable test database: its list, Remove from
 // this home, and the accounts someone leaving a home takes with them send as many statements for a home of a few accounts
 // as for one of tens, and their picks of who they are at an app go with them. Each account's sign-in is still withdrawn
 // on its own, at its app: that is one call an account.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CATALOGUE = Object.freeze([
   { id: "gmail", name: "Gmail", oauth: { provider: "google", scopes: [] } },

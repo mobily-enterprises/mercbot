@@ -40,7 +40,6 @@ beforeEach(() => {
 afterEach(() => {
   builderBotId.value = null;
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 /** The person does something in the tab: an event of `type` reaches the page. */
@@ -258,5 +257,45 @@ describe("an idle face rests when nobody is there (D-44)", () => {
       expect(face.state().classes.includes("mb-face--resting"), state).toBe(state === "asleep");
       face.unmount();
     }
+  });
+});
+
+// A page shows dozens of faces (the sidebar's, a chat's, its details'): the tab's input and visibility are watched once
+// for all of them, not by each face, and a still face, which never glances or rests, watches no input at all (Review
+// pass, 2026-12-11: each face added seven input listeners and one for visibility).
+describe("the tab watched once for every face", () => {
+  const INPUTS = ["pointerdown", "pointermove", "keydown", "touchstart", "wheel", "scroll", "focusin"];
+  /** How many listeners the page holds: per input, and for visibility. */
+  const held = () => ({ input: INPUTS.map((type) => (page.input[type] || []).length), visibility: page.listeners.length });
+
+  it("holds one listener per input and one for visibility however many faces move, and none once they're gone", () => {
+    const moving = ["7", "8", "9"].map((id) => mountFace(() => ({ bot: { ...CHEF, id }, state: "idle" })));
+    const still = ["10", "11"].map((id) => mountFace(() => ({ bot: { ...CHEF, id }, state: "idle", still: true })));
+    expect(held()).toEqual({ input: [1, 1, 1, 1, 1, 1, 1], visibility: 1 });
+    for (const face of moving) face.unmount();
+    expect(held(), "still faces alone: no input, the tab's visibility once").toEqual({ input: [0, 0, 0, 0, 0, 0, 0], visibility: 1 });
+    for (const face of still) face.unmount();
+    expect(held()).toEqual({ input: [0, 0, 0, 0, 0, 0, 0], visibility: 0 });
+  });
+
+  it("wakes every resting face on one input", () => {
+    const faces = ["7", "8"].map((id) => mountFace(() => ({ bot: { ...CHEF, id }, state: "idle" })));
+    vi.advanceTimersByTime(120000);
+    expect(faces.map((face) => face.state().classes.includes("mb-face--resting"))).toEqual([true, true]);
+    input("keydown");
+    expect(faces.map((face) => face.state().classes.includes("mb-face--resting"))).toEqual([false, false]);
+    for (const face of faces) face.unmount();
+  });
+
+  it("rests a face mounted later a minute after its own start, not the tab's last input", () => {
+    const first = mountFace(() => ({ bot: CHEF, state: "idle" }));
+    vi.advanceTimersByTime(50000);
+    const later = mountFace(() => ({ bot: { ...CHEF, id: "8" }, state: "idle" }));
+    vi.advanceTimersByTime(10000);
+    expect([first.state().classes.includes("mb-face--resting"), later.state().classes.includes("mb-face--resting")]).toEqual([true, false]);
+    vi.advanceTimersByTime(50000);
+    expect(later.state().classes).toContain("mb-face--resting");
+    first.unmount();
+    later.unmount();
   });
 });

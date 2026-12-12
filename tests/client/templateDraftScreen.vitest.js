@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
-import { PLACE_ALERT, buttonNamed, elements, keepsFocus, rendered, textOf } from "./ssrRendered.js";
+import { PLACE_ALERT, buttonNamed, childrenIn, elements, keepsFocus, rendered, textOf, wordsIn } from "./ssrRendered.js";
 
 // The draft screen (MercbotTemplateDraft.vue) while a draft is written and when it couldn't be: the shape of the template
 // while Mercbot writes it, the failure in place with Try again, the fields and buttons keeping the keyboard's focus while
@@ -38,7 +38,8 @@ describe("drafting a template from a bot", () => {
   it("shows the template's shape while Mercbot writes it, and says so as it starts", async () => {
     server.draft = waiting();
     const { html, text } = await rendered(MercbotTemplateDraft, FROM_BOT, (setup) => { setup.foldChanged(); });
-    expect(html).toContain("v-skeleton-loader");
+    // Said to be loading: the words a screen reader hears, then the template's shape, hidden from it.
+    expect(childrenIn(html, /aria-busy="true"/u).map((child) => (child["aria-hidden"] === "true" ? "hidden" : child.role))).toEqual(["status", "hidden"]);
     expect(html).toMatch(/<p class="mb-tdraft__state" role="status">Drafting a template from Chef…<\/p>/u);
     expect(text).not.toContain("Try again");
   });
@@ -48,9 +49,9 @@ describe("drafting a template from a bot", () => {
     server.draft.catch(() => {});
     const { html, text } = await rendered(MercbotTemplateDraft, FROM_BOT, (setup) => setup.foldChanged());
     expect(html).toMatch(PLACE_ALERT);
-    expect(text).toContain("The draft couldn't be written. Try again. Try again");
+    expect(wordsIn(html, /role="alert"/u)).toEqual(["The draft couldn't be written. Try again. Try again"]);
     expect(text.split("The draft couldn't be written.").length - 1, "said once").toBe(1);
-    expect(html).not.toContain("v-skeleton-loader");
+    expect(elements(html, /aria-busy="true"/u), "no longer loading").toEqual([]);
   });
 });
 

@@ -148,7 +148,6 @@
         ]
       },
       "entry": {
-        "parent": "entries",
         "params": {
           "id": {
             "type": "string"

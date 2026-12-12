@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts, botsOf, holdRegistryClock } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf, holdRegistryClock } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -12,12 +12,10 @@ import { createViews } from "../../packages/apps/src/server/views.js";
 // its app's tables, the version list pages without definitions, a copy or a view part reads its own
 // view, pins read the apps asked for, a button finds its one bot, and the Builder's overview reads apps
 // alone.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** The bots' directory over the test's bots (botsOf), counting each read. */
+/** The bots' directory over the test's bots (botDirectoryOf), counting each read. */
 function countedBots(knex) {
-  const { directory } = botsOf(knex);
+  const { directory } = botDirectoryOf(knex);
   const calls = { listHomeBots: 0, findBot: 0 };
   const counted = (name) => (...args) => {
     calls[name] += 1;
@@ -58,7 +56,7 @@ async function home(context, slug) {
   const started = await appsHome(cleanup, { slug, knex, records: bots.records });
   const rows = {};
   const handles = { ...started.handles, apps: counted(started.handles.apps, rows, "apps"), appVersions: counted(started.handles.appVersions, rows, "appVersions") };
-  const parts = appsParts({ ...started, handles }, { trustMs: Infinity, records: bots.records });
+  const parts = appsParts({ ...started, handles }, { context, records: bots.records });
   const { apps, gate, registry, practices, systemContext } = parts;
   const runtime = createRuntime({ apps, gate, practices, scripts: { functionsFor: async () => null, runNamed: async () => null } });
   const views = createViews({ resources: handles, records: bots.records, systemContext, registry, apps, runtime });
@@ -191,8 +189,10 @@ test("saving a draft reads the views it names alone, however many the home has",
   assert.deepEqual(await save([{ type: "view", view: shown.key }]), { errors: [], versions: 1 }, "with eight views, still the one");
   // A view that isn't there is refused with every view's key, to pick the right one.
   const missing = await save([{ type: "view", view: "nope" }]);
-  assert.equal(missing.errors.length, 1);
-  assert.match(missing.errors[0].message, /there is no view "nope"\..* Views: .*, .*, .*, .*, .*, .*, .*, .*\./u);
+  assert.deepEqual(missing.errors, [{
+    path: "screens.main.content[0].view",
+    message: 'there is no view "nope". Did you mean "one"? Views: kept, shown, one, two, three, four, five, six.'
+  }]);
 });
 
 test("an app that shows a view names it from that view's row alone", async (context) => {
@@ -238,8 +238,18 @@ test("a view part reads the view's screen, tables and style alone", async (conte
   assert.deepEqual([partReads, partReads < fullReads], [2, true], `the part's own reads, fewer than the app's page (${partReads} against ${fullReads})`);
 
   const app = await apps.createApp(h.person, { name: "Not a view" }, h.options);
-  assert.equal((await call("GET", `${base}/${app.slug}/part`)).status, 404, "an app is no view part");
-  assert.equal((await call("GET", `${base}/nothing-here/part`)).status, 404);
+  const notAView = await call("GET", `${base}/${app.slug}/part`);
+  assert.deepEqual(
+    [notAView.status, notAView.body],
+    [404, { error: `No view "${app.slug}".`, code: "apps_view_not_found", params: { view: app.slug } }],
+    "an app is no view part"
+  );
+  const nothing = await call("GET", `${base}/nothing-here/part`);
+  assert.deepEqual(
+    [nothing.status, nothing.body],
+    [404, { error: 'No app "nothing-here".', code: "apps_app_not_found", params: { app: "nothing-here" } }],
+    "nothing by that name"
+  );
 });
 
 test("a view's card in a chat reads its part and the look it's drawn in, not the app's whole page", async (context) => {
@@ -309,4 +319,27 @@ test("the Builder's overview reads the apps without the views", async (context) 
   const overview = await builder.appsOverview.execute({}, {});
   assert.deepEqual(overview.apps.map((app) => app.name), ["Companies"]);
   assert.equal(h.rows.apps, 1, "the one app, not the two views");
+});
+
+// Saving a view looks once at which apps show it (views.js usesOf): what the Builder may change, and which apps' copies
+// to name, come from that one look at every app's live and draft versions, never a second one after the save.
+test("saving a view reads the apps that show it once, however many apps the home has", async (context) => {
+  const { h, kept } = await viewsHome(context, "narrow-view-uses");
+  const { views } = h.parts;
+  await publishedApp(h, "Keeps", [{ type: "view", view: kept.key, copy: true }]);
+  const saved = async (stage) => {
+    h.reset();
+    const result = await views.save(h.ctx, { view: kept.key, title: "Kept", definition: viewDefinition(stage) }, { userId: h.userId });
+    assert.deepEqual(result.copies, ["Keeps"]);
+    return h.rows.apps + h.rows.appVersions;
+  };
+  const looked = async () => {
+    h.reset();
+    await views.usesOf(kept.id, h.options);
+    return h.rows.apps + h.rows.appVersions;
+  };
+  const [before, oneLookBefore] = [await saved("Won"), await looked()];
+  for (const name of ["Ann", "Ben", "Cal"]) await publishedApp(h, name, [{ type: "text", value: "Hello" }]);
+  const [after, oneLookAfter] = [await saved("Lost"), await looked()];
+  assert.equal(after - before, oneLookAfter - oneLookBefore, `three more apps cost the save one look's rows (${before} → ${after})`);
 });

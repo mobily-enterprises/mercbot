@@ -10,6 +10,7 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `packages/bots/src/server/botChat.js`
 - `packages/bots/src/server/botReplies.js`
 - `packages/bots/src/server/addressedBots.js`
+- `packages/bots/src/shared/awake.js`
 - `packages/bots/src/server/replyHandover.js`
 - `packages/bots/src/server/stepLine.js`
 - `packages/bots/src/server/botTalk.js`
@@ -70,6 +71,10 @@ follow-ups after a sign-in, summaries of long chats, and the news every open pag
 - `src/components/mercbot/MercbotWorkingScreen.vue`
 - `src/components/mercbot/liveScreens.js`
 - `src/components/mercbot/MercbotDiscussionCard.vue`
+- `packages/account/src/server/usage.js`
+- `packages/bots/src/server/records/searchSchemas.js`
+- `migrations/20270127120000_messages_open_choice_index.cjs`
+- `migrations/20270127120100_usage_events_goal_chat_index.cjs`
 
 ## Public contract
 
@@ -99,9 +104,12 @@ archived chats refuse every write, `genesis/program/bots/chats.md`):
   the chat or no one marks nobody and reads "@someone"; mentioning a person makes no bot speak; the model reads
   "@Name", `botAgent.js` `contentOf`), a skill picked with "/"
   (`<@skill:ID>`, stored with its name in `body.skills`), and with `replyTo` the quoted message's id, first 200
-  characters and bot. Typing closes the person's own open choice card (marked inactive); another person's card stays
-  theirs. It moves the welcome chat's steps on (`genesis/program/bots/onboarding.md`), resumes a goal a bot paused to
-  wait for them, for the bots the message is for, marks the chat unread for its other people and tells open pages.
+  characters and bot. Typing closes the person's own newest open choice card (marked inactive), wherever it is in the
+  chat: one for them, or in their one-to-one chat with a bot one naming no one, neither answered nor closed (the
+  `openCardFor`/`openOrUnaddressedCardFor` filters, by `ix_messages_open_choice`; R4, amended 2026-12-12); another
+  person's card, and the person's older open ones, stay as they are. It moves the welcome chat's steps on
+  (`genesis/program/bots/onboarding.md`), resumes a goal a bot paused to wait for them, for the bots the message is
+  for, marks the chat unread for its other people and tells open pages.
   Answers `{ messages, chat }`.
 - The first bot a person's message is for reacts as it's kept, picked in code with no AI call (`reactionTo`, D-155):
   ❤️ 🎉 😂 🙌 👍, else 👀; it comes back on the sent message. `PUT …/messages/:messageId/reaction {emoji}`: one
@@ -212,7 +220,10 @@ person's message (`body.answers`) aren't asked twice, except the card's bot afte
 chat's latest (`afterCard`; asking again once it has answered gets the latest message's reply, D-19); with none left,
 what was said since the page's last message is the answer. Every reply ends with a message: one that
 fails, runs out of steps (8; 40 with office apps or commands; 60 with web tools) or past its deadline (15 minutes; 30
-for the Builder and background work) ends with the bot's own account of what it did and what's left. A model call
+for the Builder and background work) ends with the bot's own account of what it did and what's left. The one exception
+is a reply that is only PASS (in any case, in bold or quotes, or with a full stop), which posts nothing whatever the bot
+was asked, as a bot that may not pass can copy the PASS it sees elsewhere (the owner, 10 Dec; `botAgent.js`
+`ONLY_PASS`); a turn that may pass (a follow-up, a bot joining in) also stays quiet when PASS only leads its words. A model call
 that fails while a route works answers 502 `bots_model_failed` ("The AI provider couldn't answer just now. Try again
 in a moment."), never the provider's own status; each failure is logged in one line with the provider's status and
 the error's message. In a paused home (D-73) the bots say the pause in one line and nothing starts; routes that would
@@ -335,10 +346,14 @@ home's owners and admins, "Only owners and admins can change this." for the othe
 `…/drafts/:messageId {action: "send", text, subject?} | {action: "discard"}` keeps the person's edits and sends exactly
 that text (from a connected mailbox, or Sedna as the person's own user, D-94; else by the bot on its computer) or
 marks it `discarded`. A Send that fails says so in the person's words, never the bot's instructions: 502
-`bots_draft_send_failed` "It wasn't sent: <why>", `bots_draft_send_unsure` when Sedna may have sent it all the same (it
-says to check Sent in Sedna before pressing Send again), and 409 `bots_draft_mailbox_gone` when the mailbox it comes
+`bots_draft_send_failed` "It wasn't sent: <why>", `bots_draft_send_unsure` when its app (Sedna, or a mailbox that
+didn't answer in time) may have sent it all the same: the card waits again marked `unsure`, as the page that pressed
+Send marks it at once (`useChatActions.js` `settleDraft`), and says to check Sent in that app or address before pressing
+Send again, what was typed on it kept (2026-12-11); and 409 `bots_draft_mailbox_gone` when the mailbox it comes
 from was disconnected since ("<address> isn't connected any more, so it wasn't sent. Connect it again in Connect apps,
-then press Send."). A fill the computer refused (its page left the site or moved on) is 409 `bots_form_fill_failed`
+then press Send."), and 403 `bots_draft_send_switched_off` when Send drafts (Sedna's drafts for a Sedna card) was switched off for its app
+in Connect apps since the bot wrote it ("Sending drafts is switched off for <app> in this home's Connect apps, so it wasn't sent. An
+owner or admin can switch it on there.", the card waiting again; 2026-12-11). A fill the computer refused (its page left the site or moved on) is 409 `bots_form_fill_failed`
 with the computer's words and to ask the bot to open its sign-in page again; any other fill failure is logged and said
 to have gone wrong on the bot's computer. A Connect card is claimed before its wait is kept, so two presses at once
 keep one wait. A secure form is claimed before it's filled (`filling`, opened again when the fill fails) and a
@@ -361,9 +376,11 @@ Permissions (`bot_policies`, `approval_rules`): a matching "Always ask" rule win
 rule lets it run, otherwise auto-review (on by default) asks; reversible actions only ask when a rule says so. Rules
 are matched to the action by a model call that reads only the action and the asker's rules. Asking parks the action
 on a "Go ahead" / "Don't do it" card; approving claims the card in a short transaction, then runs exactly the stored
-action outside it and adds its event line; one that fails adds "That didn't work" with why for the bot to tell the
-person: an app's or Mercbot's own refusal as it said it, anything else logged and said to be a failure on Mercbot's
-side. A rule edited or deleted that's gone is 404 `bots_rule_not_found`, "That rule isn't there any more: it may have
+action outside it and adds its event line, under Connect apps' per-app switches as they are at the yes: an action an
+owner or admin switched off for the card's app since it was made isn't run there (2026-12-11); one that fails adds
+"That didn't work" with why for the bot to tell the person: an app's or Mercbot's own refusal as it said it (a switched-off
+action's, that it's switched off and an owner or admin can switch it on), anything else logged and said to be a failure
+on Mercbot's side. A rule edited or deleted that's gone is 404 `bots_rule_not_found`, "That rule isn't there any more: it may have
 been deleted in another tab." A web step asks first only when it sends, buys, books, posts, deletes or
 saves a change, and the reply straight after a decision takes no new actions. Routes: `GET`/`PATCH
 /api/w/:workspaceSlug/bot-policy` (auto-review) and `…/bot-policy/rules` to add, edit and delete rules.
@@ -372,8 +389,10 @@ saves a change, and the reply straight after a decision takes no new actions. Ro
 task:
 - **Goals:** a multi-step job opens a goal (`create_goal`, `get_goal`, `update_goal`, `agent_goals` under the seat);
   while one is active each finished turn queues another round, claimed with a lease, until it's complete, blocked (not
-  before round 3), at 24 rounds, or when the job's model spend since the goal began reaches `AGENT_JOB_COST_USD` (5
-  dollars by default; 0 for no limit), which a "Stopped working on the goal" line reports ("<why>: <objective>. Ask to
+  before round 3), at 24 rounds, or when the job's model spend since the goal began, its person's with its bot in the
+  goal's chat alone (`chatTurns.js` `spent`, `spentSince` with `chatId`, by `ix_usage_events_goal_chat`; D-48, amended
+  2026-12-12; only the per-call rows keep the chat, so a goal older than the 14 days they're kept counts only its
+  chat's spend still kept), reaches `AGENT_JOB_COST_USD` (5 dollars by default; 0 for no limit), which a "Stopped working on the goal" line reports ("<why>: <objective>. Ask to
   carry on to continue.", the full stop added only when the objective doesn't end in one, `.`, `!` or `?`: JSKIT's own
   since 0.2.155). A reply that runs out of
   steps or time opens a goal for the request and carries on in rounds by itself. Only the person's own turn opens one.
@@ -412,7 +431,8 @@ task:
   so no round takes the work up again. Nothing more of the person's turn starts after it: the bots they asked after
   the stopped one, a follow-up round and a message that arrived meanwhile wait for them to ask again. The Stop answers how many runs it reached (`{ stopped }`); with only other
   people's work running there it is refused, 403 `bots_stop_not_yours`, "Only the person a bot is working for can stop
-  it.", and marks nothing. A request's step and a discussion's turn aren't on it: their cards' Cancel and Stop end
+  it.", and marks nothing; a run whose server stopped beating isn't counted as anyone's (`anyStoppableIn`, 2026-12-11),
+  nor is a routine's run or an Apps task whose lease lapsed (the `workingIn` filters, 2026-12-12), so Stop is never refused over work nobody is doing. A request's step and a discussion's turn aren't on it: their cards' Cancel and Stop end
   them. A tool's own work on its far side is not undone: a computer step, a shell command, an app's call or a picture
   being made finishes there, and only its answer is dropped.
 - **Messages mid-reply:** what the person writes while a reply works reaches the bot with its next tool result, when
@@ -467,7 +487,8 @@ chat, at most 4,000 characters (`botRequests.js` `postedReply`; a turn that post
 turn ends on an approval card is `waiting_approval`, not done; the person's answer gives it one more turn
 (`approvalAnswered`), after which it is done. A new request carries the asked bot's thread from the same chat
 (`threadFor`, `threadText`): its earlier requests from that chat (`conversation_id`) to that bot, `done`, asked before
-this one (`records/workRepository.js` `doneRequests`, filter `idBelow`, one read by `ix_bot_requests_chat`), newest
+this one (`records/workRepository.js` `doneRequests`, filter `idBelow`, one read by `ix_bot_requests_chat` of each one's
+kind, brief and answer, never the steps it kept), newest
 first, at most 5, each brief clipped to 1,200 characters and each answer to 1,500, the whole at most 8,000, the oldest
 dropped first. `targetPrompt` puts it before the brief, as "Your earlier work from this chat, newest first:" and
 `- You were asked (pass|ask): "…". You ended with: "…"` for each; the rest of the prompt is unchanged ("You don't see
@@ -477,7 +498,9 @@ it from the earlier of its first hand-off's card there and its 30-message window
 `startsFor`: one read of the window, one of the added bots' first cards, the `toBotIds` and `firstCard` filters, any
 status), and its join line says "<Bot> joined. It reads from its first hand-off here. Ask it to read further back."
 (`chatInvites.js`). While seated, each of its turns ends its state note with "Your hand-off work in this chat before
-you joined:" and the same list (`botReplies.js` `handOffsIn`); a request's seat (`chat_bot_id` null) gets none. The
+you joined:" and the same list (`botReplies.js` `handOffsIn`, through `stateNote`), when the turn works on the chat's
+history; a routine's or a watch's run, a discussion's turn (D-291, amended 2026-12-12) and a request's seat
+(`chat_bot_id` null) get none. The
 chat's bot brings it in only on a card: `invite_bot { bot }` (`roomTools.js`, `ROOM_ACTIONS.invite_bot`, always
 asking "Bring <Bot> into this chat?" with what it will read, as `startsFor` works it out: from when it first worked on it
 here, the last 30 messages, or the whole of a short chat) is offered in a person's own turn to a bot seated in the chat, never to a
@@ -534,15 +557,16 @@ past 1,000, as the rooms memory says it, so a long room's note costs every turn 
 `read_further_back` (`roomsMemoryTools.js`, a
 person's turn, defined the same in every chat so the cached prefix is too, R5) takes `messages` (1 to 200, 100 when
 left out) and moves the speaking bot's start back by that many of this chat's messages from its next turn on (one
-count, one read of the new start, one write), answering how many more it now reads and how many are still before
-them, or "You already read this whole chat." A bot invited again after leaving starts afresh.
+count of at most the messages it moves and 1,001 more, however long the chat, one read of the new start, one write),
+answering how many more it now reads and how many are still before them (said as "1,000+" past 1,000), or "You already
+read this whole chat." A bot invited again after leaving starts afresh.
 
 **Background work in a chat** (`backgroundRuns.js`, `botLoops.js`): a watch's run, a finished background command's
 follow-up and an Apps task each run in their bot's seat in the chat, as their own person, and post nothing when that
 seat, its bot or chat is gone, archived, or the person can no longer open the chat (`chatSeats.js`
 `backgroundSeat`). A routine's run reads its instructions and its own last 3 runs, not the chat or its summary
-(D-57); a watch run likewise its own (D-60); a finished command's follow-up the chat's last 6 text messages in words
-only. A button's hand-off to a bot (Apps) runs in the presser's direct chat with that bot, made on first use. Routines
+(D-57); a watch run likewise its own (D-60), neither with its seated bot's hand-off thread; a finished command's
+follow-up the chat's last 6 text messages in words only. A button's hand-off to a bot (Apps) runs in the presser's direct chat with that bot, made on first use. Routines
 are `genesis/program/bots/routines.md`.
 
 **Bot events** (`GET /api/w/:workspaceSlug/bot-events`, server-sent, from any server through PostgreSQL `NOTIFY`, `@local/notices` topic
@@ -619,6 +643,7 @@ chat (`chatId`).
 - `tests/e2e/stop-work.spec.ts`
 - `tests/server/botRequestsBrief.integration.test.js`
 - `tests/server/botRequestThread.integration.test.js`
+- `tests/server/replyOwnName.test.js` (a reply that is only PASS posts nothing)
 - `tests/server/inviteBotCard.integration.test.js`
 - `tests/server/connectFollowUps.integration.test.js`
 - `tests/server/compaction.integration.test.js`
@@ -629,17 +654,20 @@ chat (`chatId`).
 - `tests/server/stopShort.integration.test.js`
 - `tests/server/cutReplies.test.js`
 - `tests/server/approvalAction.integration.test.js`
+- `tests/server/cardFailures.integration.test.js` (an approved action's and a draft's Send failures, and Connect apps' switches at the yes)
 - `tests/server/approvals.test.js`
 - `tests/server/backgroundPerson.integration.test.js`
 - `tests/server/workKinds.integration.test.js`
 - `tests/server/botModelFailures.test.js`
 - `tests/server/mentions.test.js`
 - `tests/server/chatReactions.integration.test.js`
+- `tests/server/typingClosesCard.integration.test.js` (typing closes the person's own newest open card, and no other)
 - `tests/server/promptPrefix.test.js`
 - `tests/server/appsRules.test.js`
 - `tests/server/cachePrefix.test.js`
 - `tests/server/botWindow.integration.test.js`
 - `tests/server/turnContext.test.js`
+- `tests/server/botTurnsStart.test.js` (a turn's start: its reads together, and the person's language line)
 - `tests/server/eventStreams.test.js`
 - `tests/client/chatReplies.vitest.js`
 - `tests/client/chatTimeline.vitest.js`

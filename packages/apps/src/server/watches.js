@@ -6,7 +6,7 @@ import { celSchema, checkFormula, evaluateFormula, isFormula } from "../shared/f
 import { dataOnly, isCalculated, withCalculated } from "../shared/index.js";
 import { formulaRecord } from "./runtime.js";
 import { readableByAll } from "./tableGuard.js";
-import { GateError } from "./validate.js";
+import { GateError, isRefusal } from "./validate.js";
 
 const ON = { create: ["create"], update: ["update"], any: ["create", "update"] };
 // Changes are read a page at a time; a claim reads every page up to the horizon.
@@ -20,15 +20,19 @@ const NEWS_GAP_MS = 5000;
 // What a claim reads of a watch, with the home it is in.
 const WATCH_FIELDS = [
   "id", "workspaceId", "chatBotId", "createdBy", "name", "tableId", "on", "condition", "instructions", "enabled", "cursor",
-  "runsHourStart", "runsInHour"
+  "runsHourStart", "runsInHour", "readFailures"
 ];
+// A watch whose changed records fail to be read (a fault, not a refusal) this many claims running is paused, so it never
+// holds up the watches after it, which the claims take in id order.
+const READ_TRIES = 3;
 // Why Mercbot paused a watch by itself (app_watches.pause_reason), as where watches are listed says it (`pausedWhy`).
 const PAUSED_BECAUSE = Object.freeze({
   table_removed: () => "Mercbot paused it: its table was removed.",
   table_private: (table) => `Mercbot paused it: someone in this chat may not see ${table}, so its records can't be shown here.`,
   maker_left: () => "Mercbot paused it: the person who made it left the home, and it runs as them.",
   bot_archived: () => "Mercbot paused it: its bot was archived.",
-  chat_archived: () => "Mercbot paused it: its chat was archived."
+  chat_archived: () => "Mercbot paused it: its chat was archived.",
+  read_failed: () => `Mercbot paused it: its records couldn't be read ${READ_TRIES} times running. Resume it to try again.`
 });
 // The reasons a caller of pauseIn gives for pausing the watches of bots in chats.
 const SEAT_PAUSES = new Set(["bot_archived", "chat_archived"]);
@@ -257,7 +261,7 @@ export function createWatches({ resources, repository, systemContext, registry, 
     }
     // Resuming starts from now, at the snapshot horizon: changes made while it was paused don't fire it.
     await appWatches.withTransaction(options, async (txOptions) => {
-      const resumed = enabled ? { cursor: await appWatches.changeHorizon(txOptions), runsInHour: 0 } : {};
+      const resumed = enabled ? { cursor: await appWatches.changeHorizon(txOptions), runsInHour: 0, readFailures: 0 } : {};
       // A person's pause or resume: no longer Mercbot's, so no reason of its own.
       await appWatches.patch(row.id, { enabled, pauseReason: null, ...resumed }, { ...txOptions, returning: "none" });
     });
@@ -317,10 +321,15 @@ export function createWatches({ resources, repository, systemContext, registry, 
       person: person == null ? null : String(person),
       ...(everyone ? { everyone: true } : {})
     };
+    // Records the person may not read are left out (a refusal); any other failure stops the claim, so its transaction
+    // rolls back and its cursor stays: a watch's claim counts it, and pauses the watch at READ_TRIES (evaluateOnce).
     const records = wanted.length
       ? await gate
         .getMany(reader, table.id, wanted.map((event) => event.recordId))
-        .catch(() => new Map())
+        .catch((error) => {
+          if (!isRefusal(error)) throw error;
+          return new Map();
+        })
       : new Map();
     const matches = [];
     for (const event of wanted) {
@@ -378,9 +387,29 @@ export function createWatches({ resources, repository, systemContext, registry, 
 
   /**
    * One claim: the watch's new changes, matched, become at most one task. Returns false when no
-   * watch had anything to read.
+   * watch had anything to read. A claim whose records couldn't be read (a fault) rolls back, its cursor where it was, and
+   * the failure is counted on the watch; at READ_TRIES running it's paused (`read_failed`), saying so where its watches are
+   * listed, and the server's log has why. A failure before any watch was claimed stays itself, for the loop to log.
    */
   async function evaluateOnce() {
+    try {
+      return await claimOnce();
+    } catch (error) {
+      if (!error?.watch) throw error;
+      const { watch } = error;
+      const failures = Number(watch.readFailures || 0) + 1;
+      console.warn(`Watch ${watch.id} couldn't read its changed records (try ${failures} of ${READ_TRIES}).`, error.cause);
+      const home = { context: systemContext("watch loop").forWorkspace(watch.workspaceId) };
+      const parked = failures >= READ_TRIES ? { enabled: false, pauseReason: "read_failed" } : {};
+      await appWatches.patch(watch.id, { readFailures: failures, ...parked }, { ...home, returning: "none" });
+      return true;
+    }
+  }
+
+  /** A failure of a claimed watch's own reading, naming the watch (evaluateOnce counts it). */
+  const readFailed = (watch, cause) => Object.assign(new Error(`Watch ${watch.id} couldn't read its changed records.`, { cause }), { watch });
+
+  async function claimOnce() {
     return appWatches.withTransaction({ context: systemContext("watch loop") }, async (txOptions) => {
       // The change horizon, read in the claim's transaction.
       const horizon = await appWatches.changeHorizon(txOptions);
@@ -416,7 +445,11 @@ export function createWatches({ resources, repository, systemContext, registry, 
         keep: SHOWN,
         // Its run is as the person who made it (R4), and so are the records it reads (D-138).
         person: watch.createdBy
+      }).catch((error) => {
+        throw readFailed(watch, error);
       });
+      // A read that worked again starts the watch's count of failures afresh.
+      if (Number(watch.readFailures || 0)) advance.readFailures = 0;
       if (!count) {
         await appWatches.patch(watch.id, advance, { ...home, returning: "none" });
         return true;

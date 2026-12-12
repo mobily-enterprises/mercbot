@@ -1,4 +1,4 @@
-import { connectTestDb, expect, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessage, test } from "./harness";
+import { connectTestDb, expect, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessage, shell, test } from "./harness";
 
 // R9 on the page: a bot working in a room shows the step its run is on (stepLine.js) on the status line of everyone in
 // the room, here the owner, who didn't ask: opened a minute into the run, the room reads the step with the chat (its
@@ -30,7 +30,8 @@ test("a room opened while its bot works shows the step it's on to someone who di
       doing: "Still waiting for facebook.com to open (1 min)…",
       doing_at: knex.fn.now()
     });
-    const status = page.locator(".mb-status__text");
+    // The open chat's working line, found as a screen reader finds it (MercbotStatusLine.vue: role status).
+    const status = shell.chat(page).getByRole("status");
 
     await openShell(page, `?chat=${chat.id}`, home.path);
     await expect(status).toHaveText("Still waiting for facebook.com to open (1 min)…");

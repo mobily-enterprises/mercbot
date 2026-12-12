@@ -248,7 +248,6 @@
         ]
       },
       "appointment": {
-        "parent": "week",
         "params": {
           "id": {
             "type": "string"

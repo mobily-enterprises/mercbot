@@ -1,9 +1,11 @@
 <script setup>
 import { ref } from "vue";
+import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 
 // One card of a board, calendar or timeline (D-140): its title and subtitle, its click, dragging, and a menu that moves
-// it without dragging: to one of `choices` (a board's columns), or to a day (`day`: a calendar's or timeline's). A
-// `bar` (a timeline's) shows no words, which its lane's label shows: only its colour and its menu.
+// it without dragging: to one of `choices` (a board's columns), a menu (docs/ui-style.md, "Menus"), or to a day (`day`: a
+// calendar's or timeline's), a small dialog its button says it opens. A `bar` (a timeline's) shows no words, which its
+// lane's label shows: only its colour and its Move.
 const props = defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: "" },
@@ -22,14 +24,14 @@ function press(event) {
   event.preventDefault();
   emit("open");
 }
-const menu = ref(false);
+const moving = ref(false);
 const chosenDay = ref("");
 function openMenu(open) {
-  menu.value = open;
+  moving.value = open;
   if (open) chosenDay.value = props.day;
 }
 function moveTo(to) {
-  menu.value = false;
+  moving.value = false;
   emit("move", to);
 }
 </script>
@@ -56,15 +58,30 @@ function moveTo(to) {
         <div v-if="subtitle && !dense" class="mb-text-12 text-on-surface-variant">{{ subtitle }}</div>
       </template>
     </div>
-    <v-menu content-class="mb-popover" v-if="movable" :model-value="menu" :close-on-content-click="false" @update:model-value="openMenu">
-      <template #activator="{ props: menuProps }">
-        <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="x-small" :aria-label="`Move ${title}`" @click.stop />
+    <MercbotMenu v-if="movable && choices" :model-value="moving" :close-on-content-click="false" @update:model-value="openMenu">
+      <template #activator="{ props: opener }">
+        <v-btn v-bind="opener" icon="$moreVert" variant="text" size="x-small" :aria-label="`Move ${title}`" @click.stop />
       </template>
-      <v-list v-if="choices" density="compact" :aria-label="`Move ${title} to`">
-        <v-list-subheader>Move to</v-list-subheader>
-        <v-list-item v-for="choice in choices" :key="choice.value" :title="choice.label" @click="moveTo(choice.value)" />
-      </v-list>
-      <v-card v-else class="pa-3" min-width="240">
+      <!-- "Move to" is for the eye: the menu's name, its button's, says it. -->
+      <template #default="{ menu }">
+        <v-list v-bind="menu" density="compact">
+          <v-list-subheader aria-hidden="true">Move to</v-list-subheader>
+          <v-list-item v-for="choice in choices" :key="choice.value" role="menuitem" :title="choice.label" @click="moveTo(choice.value)" />
+        </v-list>
+      </template>
+    </MercbotMenu>
+    <v-menu
+      v-else-if="movable"
+      content-class="mb-popover"
+      :model-value="moving"
+      :close-on-content-click="false"
+      :activator-props="{ 'aria-haspopup': 'dialog' }"
+      @update:model-value="openMenu"
+    >
+      <template #activator="{ props: opener }">
+        <v-btn v-bind="opener" icon="$moreVert" variant="text" size="x-small" :aria-label="`Move ${title}`" @click.stop />
+      </template>
+      <v-card class="pa-3" min-width="240" role="dialog" :aria-label="`Move ${title}`">
         <v-text-field v-model="chosenDay" type="date" label="Move to" variant="outlined" density="compact" hide-details class="mb-2" />
         <v-btn color="primary" variant="flat" block :disabled="!chosenDay || chosenDay === day" @click="moveTo(chosenDay)">Move</v-btn>
       </v-card>

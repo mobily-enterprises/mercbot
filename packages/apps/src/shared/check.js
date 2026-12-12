@@ -290,6 +290,7 @@ function checkPublicScreen(base, screen, { screens, report, tableNamed, rules })
     steps(`${at}.swipe.do`, node?.swipe?.do, form);
     steps(`${at}.swipe.undo`, node?.swipe?.undo, form);
     steps(`${at}.onClick`, node?.onClick, form);
+    steps(`${at}.onOpen`, node?.onOpen, form); // cards, a gallery or a feed opening a record (D-177)
     nodes(`${at}.rowActions`, node?.rowActions, form);
     nodes(`${at}.content`, node?.content, form);
     (node?.tabs || []).forEach((tab, tabIndex) => nodes(`${at}.tabs[${tabIndex}].content`, tab?.content, form));
@@ -427,7 +428,7 @@ function checkScreen(base, screen, { screens, tableNamed, report, named, bots, s
         const environment = formulas.environment(variables);
         const compiled = compileWhere(variables, query.where, { calculated: calculatedFormulas(table), environment });
         if (!idsOnlyMatched(compiled)) {
-          report(`${path}.where`, 'a record\'s id is matched with == or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".');
+          report(`${path}.where`, 'a record\'s id is matched with ==, != or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".');
         }
       } catch (error) {
         if (!refusals.length) report(`${path}.where`, error.message);

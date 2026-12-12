@@ -7,7 +7,7 @@
   "audiences": [
     "family"
   ],
-  "description": "Chores on a board for each child; a grown-up approves what's done, and the points add up.",
+  "description": "Each child's chores by when they're due; a grown-up approves what's done, the points add up, and a chore that repeats comes back.",
   "bot": "family-chores-rota",
   "tables": [
     {
@@ -55,6 +55,11 @@
         {
           "key": "notes",
           "type": "text"
+        },
+        {
+          "key": "after",
+          "type": "text",
+          "label": "After chore"
         }
       ]
     }
@@ -128,7 +133,7 @@
           }
         },
         {
-          "name": "a chore isn't added already approved, but by a grown-up",
+          "name": "a child doesn't add a chore already approved",
           "input": {
             "action": "create",
             "record": {
@@ -147,6 +152,25 @@
           "expect": {
             "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
           }
+        },
+        {
+          "name": "a grown-up adds a chore already approved",
+          "input": {
+            "action": "create",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
         },
         {
           "name": "a grown-up approves a chore",
@@ -169,6 +193,31 @@
               "id": "1",
               "name": "Pat",
               "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "an admin approves a chore",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "person",
+              "id": "3",
+              "name": "Sam",
+              "role": "admin"
             }
           },
           "expect": {}
@@ -251,6 +300,96 @@
             }
           },
           "expect": {}
+        }
+      ]
+    },
+    {
+      "key": "drop_next",
+      "kind": "action",
+      "summary": "Takes away the next chore an approval made when the approval is taken back, unless it was done already.",
+      "settings": {},
+      "code": "// Taking an approval back (the tick's Undo, or Mark as not done) takes away the next chore that approval made (its After\n// chore is this one), unless it was ticked done already: one read, whatever the home's history. Answers how many it took\n// away.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  if (!id) return { dropped: 0 };\n  const next = await records.list(\"chores\", { where: \"=after == params.id && (status == \\\"To do\\\" || status == \\\"\\\")\", params: { id }, limit: 5 });\n  for (const chore of next) await records.markObsolete(\"chores\", chore.id);\n  return { dropped: next.length };\n}",
+      "tests": [
+        {
+          "name": "takes away the next chore still to do",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Done",
+                "repeat": "Every day"
+              },
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-09",
+                "status": "To do",
+                "repeat": "Every day",
+                "after": "1"
+              }
+            ]
+          },
+          "expect": {
+            "dropped": 1
+          }
+        },
+        {
+          "name": "a next one done already stays",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Done",
+                "repeat": "Every day"
+              },
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-09",
+                "status": "Done",
+                "repeat": "Every day",
+                "after": "1"
+              }
+            ]
+          },
+          "expect": {
+            "dropped": 0
+          }
+        },
+        {
+          "name": "a chore that made none has nothing to take away",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "chores": [
+              {
+                "task": "Feed the cat",
+                "who": "Maya",
+                "points": 2,
+                "due": "2026-06-08",
+                "status": "Done",
+                "repeat": "Every day"
+              }
+            ]
+          },
+          "expect": {
+            "dropped": 0
+          }
         }
       ]
     }
@@ -370,6 +509,28 @@
                       }
                     },
                     {
+                      "if": {
+                        "when": "=row.repeat == \"Every day\" || row.repeat == \"Every week\"",
+                        "then": [
+                          {
+                            "create": {
+                              "table": "chores",
+                              "values": {
+                                "task": "=row.task",
+                                "who": "=row.who",
+                                "points": "=row.points",
+                                "due": "=addDays(row.due != \"\" ? row.due : today(), row.repeat == \"Every day\" ? 1 : 7)",
+                                "status": "To do",
+                                "repeat": "=row.repeat",
+                                "notes": "=row.notes",
+                                "after": "=row.id"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
                       "notify": "=row.who + \" gets \" + points_words(row.points)"
                     }
                   ],
@@ -379,6 +540,14 @@
                         "record": "=row",
                         "set": {
                           "status": "Done"
+                        }
+                      }
+                    },
+                    {
+                      "runScript": {
+                        "script": "drop_next",
+                        "input": {
+                          "id": "=row.id"
                         }
                       }
                     }
@@ -501,6 +670,28 @@
                     }
                   },
                   {
+                    "if": {
+                      "when": "=row.repeat == \"Every day\" || row.repeat == \"Every week\"",
+                      "then": [
+                        {
+                          "create": {
+                            "table": "chores",
+                            "values": {
+                              "task": "=row.task",
+                              "who": "=row.who",
+                              "points": "=row.points",
+                              "due": "=addDays(row.due != \"\" ? row.due : today(), row.repeat == \"Every day\" ? 1 : 7)",
+                              "status": "To do",
+                              "repeat": "=row.repeat",
+                              "notes": "=row.notes",
+                              "after": "=row.id"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
                     "notify": "Approved."
                   }
                 ]
@@ -515,6 +706,14 @@
                       "record": "=row",
                       "set": {
                         "status": "To do"
+                      }
+                    }
+                  },
+                  {
+                    "runScript": {
+                      "script": "drop_next",
+                      "input": {
+                        "id": "=row.id"
                       }
                     }
                   },
@@ -536,15 +735,14 @@
                 "field": "repeat",
                 "label": "Repeats"
               },
-              "notes",
-              "status"
+              "notes"
             ],
             "remove": true
           }
         ]
       }
     },
-    "brief": "You help with Chores and points. Answer who has what to do, what's done and who has the most points from the app's own chores (task, who, points, due, status, repeat), never from memory. A chore is done when its doer ticks it, and its points count once a grown-up approves it.",
+    "brief": "You help with Chores and points. Answer who has what to do, what's done and who has the most points from the app's own chores (task, who, points, due, status, repeat), never from memory. A chore is done when its doer ticks it, and its points count once a grown-up approves it. A chore that repeats (Every day, Every week) comes back: approving it makes the next one, To do, due a day or a week after it, and taking the approval back takes that one away.",
     "formulas": {
       "due_group": {
         "params": [
@@ -653,6 +851,150 @@
               "shows": [
                 "Waiting for an OK",
                 "Feed the cat"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving a chore done every day makes the next one, due the day after",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Feed the cat",
+              "who": "Maya",
+              "points": 3,
+              "due": "2026-06-08",
+              "status": "Done",
+              "repeat": "Every day"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/1/leading/checkbox/do",
+            "row": {
+              "task": "Feed the cat"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                },
+                {
+                  "table": "chores",
+                  "action": "create",
+                  "values": {
+                    "task": "Feed the cat",
+                    "who": "Maya",
+                    "points": 3,
+                    "due": "2026-06-09",
+                    "status": "To do",
+                    "repeat": "Every day"
+                  }
+                }
+              ],
+              "shows": [
+                "This week",
+                "Tomorrow",
+                "Feed the cat",
+                "Maya · 3 points"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving a weekly chore makes the next a week on; a one-off makes none",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Tidy your room",
+              "who": "Theo",
+              "points": 5,
+              "due": "2026-06-07",
+              "status": "Done",
+              "repeat": "Every week"
+            }
+          },
+          {
+            "table": "chores",
+            "values": {
+              "task": "Wash the car",
+              "who": "Maya",
+              "points": 10,
+              "due": "2026-06-08",
+              "status": "Done",
+              "repeat": "Once"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/1/onOpen",
+            "row": {
+              "task": "Tidy your room"
+            },
+            "expect": {
+              "screen": "chore"
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                },
+                {
+                  "table": "chores",
+                  "action": "create",
+                  "values": {
+                    "task": "Tidy your room",
+                    "who": "Theo",
+                    "points": 5,
+                    "due": "2026-06-14",
+                    "status": "To do",
+                    "repeat": "Every week"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "screen": "chores",
+            "press": "content/2/content/1/leading/checkbox/do",
+            "row": {
+              "task": "Wash the car"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                }
+              ],
+              "shows": [
+                "In 6 days",
+                "Tidy your room"
+              ],
+              "hides": [
+                "Wash the car"
               ]
             }
           }

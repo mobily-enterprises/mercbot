@@ -1,5 +1,5 @@
-import { ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { markRaw, ref } from "vue";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rule, stylesOf } from "./componentStyles.js";
 
@@ -30,11 +30,26 @@ beforeEach(() => {
     removeEventListener: (type, listener) => { keyListeners = keyListeners.filter((kept) => kept !== listener); }
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
-// Which viewers keep their focus so, each with its root component (rendered only in a browser: the tests render none).
+// Which viewers keep their focus so, each with the root it gives. The tests render no viewer (their components are
+// compiled for the server), so no element ever reaches a viewer's `root` ref (its template's ref="root", on its
+// role="dialog" element): each check puts one there, as the browser's render does, and sees whether the root the viewer
+// gave its focus is that element.
 const used = vi.hoisted(() => []);
-vi.mock("../../src/components/mercbot/useViewerFocus.js", () => ({ useViewerFocus: (root) => used.push(root) }));
+vi.mock("../../src/components/mercbot/useViewerFocus.js", async () => {
+  const { getCurrentInstance } = await import("vue");
+  return { useViewerFocus: (root) => used.push({ root, instance: getCurrentInstance() }) };
+});
+/**
+ * Each viewer that kept the keyboard, and whether the root it gave is its own element: `held` is what its `root` ref
+ * holds once drawn, a component (Vuetify's theme provider, whose `$el` is its element) or the element itself.
+ */
+const keepers = (held) => used.map(({ root, instance }) => {
+  // Raw, as a page's element is: Vue never wraps an element in a reactive proxy, as it would a plain object.
+  const element = markRaw({ name: `${instance.type.__name}'s dialog` });
+  instance.setupState.root = held === "component" ? { $el: element } : element;
+  return [instance.type.__name, root.value?.$el === element];
+});
 const { useViewerFocus } = await vi.importActual("../../src/components/mercbot/useViewerFocus.js");
 const { default: MercbotLightbox } = await import("../../src/components/mercbot/MercbotLightbox.vue");
 const { default: MercbotFileViewer } = await import("../../src/components/mercbot/MercbotFileViewer.vue");
@@ -85,12 +100,14 @@ describe("a full-screen viewer's focus", () => {
 
 // Each viewer keeps its focus so: the screenshot's and the file's, each with its own element.
 describe("the viewers", () => {
-  it("each keep the keyboard with them", () => {
+  it("each keep the keyboard with them, on their own element", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     used.length = 0;
-    bareMount(MercbotLightbox, { src: "/shot.jpg" }).unmount();
-    bareMount(MercbotFileViewer, { chatId: "5", file: { path: "/files/chat/report.pdf", name: "report.pdf" } }).unmount();
-    expect(used.map((root) => "value" in root)).toEqual([true, true]);
+    const lightbox = bareMount(MercbotLightbox, { src: "/shot.jpg" });
+    const fileViewer = bareMount(MercbotFileViewer, { chatId: "5", file: { path: "/files/chat/report.pdf", name: "report.pdf" } });
+    expect(keepers("component")).toEqual([["MercbotLightbox", true], ["MercbotFileViewer", true]]);
+    lightbox.unmount();
+    fileViewer.unmount();
   });
 });
 
@@ -102,8 +119,9 @@ describe("a view opened large", () => {
     vi.doMock("../../src/components/apps/ViewActions.vue", () => ({ default: { render: () => null } }));
     const { default: MercbotViewViewer } = await import("../../src/components/apps/MercbotViewViewer.vue");
     used.length = 0;
-    bareMount(MercbotViewViewer, { slug: "weekly", title: "Weekly" }).unmount();
-    expect(used.map((root) => "value" in root)).toEqual([true]);
+    const viewer = bareMount(MercbotViewViewer, { slug: "weekly", title: "Weekly" });
+    expect(keepers("element")).toEqual([["MercbotViewViewer", true]]);
+    viewer.unmount();
   });
 
   it("has a close that takes a touch 48px across, centred on its 32px circle", () => {

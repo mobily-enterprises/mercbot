@@ -24,7 +24,7 @@ function partAs(person, rows, answers) {
   };
   const schedule = { forHome: () => ({ forget: async () => {}, note: async () => {}, lease: async () => async () => {} }), address: () => "", nudge: async () => {} };
   const connectedApps = { forRun: () => async (_name, [app, , input]) => answers(app, input) };
-  return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule }).forRun({
+  return createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } }).forRun({
     ctx: { options: { context: { workspace: { id: "5" } } } },
     limits: { data: 50 },
     row: { kind: "action" },

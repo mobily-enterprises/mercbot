@@ -40,7 +40,7 @@ The home you're in:
 
 - **Time zone:** used for routines and the times your bots mention. The list can be searched and shows the time now in each zone.
 
-Language, accent, timezone, spell check and microphone are kept on the device you're using. The home's name and tone are kept for the whole home. Set them on each computer or phone you use.
+Language, accent, time zone, spell check and microphone are kept on the device you're using: set them on each computer or phone you use. The home's name and tone are kept for the whole home.
 
 ## Notifications
 
@@ -236,7 +236,7 @@ Mercbot can also tell you on your phone or computer, with notifications you turn
 - **A bot's job went wrong:** the bot says so in the chat. A reply that fails or runs out of time ends with the bot's own account of what it did and what's left. A routine that couldn't finish says it'll try again at the next scheduled time.
 - **A dropped connection:** Mercbot retries sending and waiting for replies by itself, so a brief drop usually goes unnoticed.
 - **The screen:** if a chat's computer can't be shown, the live view says **Couldn't reach the screen**, with **Try again**.
-- **Mercbot doesn't start:** the page explains, with a **Reload** link.
+- **Mercbot doesn't start:** the page explains, with a **Reload page** link.
 
 For fixes, see [Fixing common problems](/help/troubleshooting).
 

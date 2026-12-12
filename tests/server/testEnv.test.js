@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { shellAvailable } from "../../packages/files/src/server/gvisor.js";
 import { buildLoggerOptions } from "../../server/lib/loggerOptions.js";
+import { filesEnv } from "../support/filesServer.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { testPreviewEnv, testServerEnv, withoutOutsideSettings } from "../support/testEnv.mjs";
+import { toolboxSkip } from "../support/toolbox.mjs";
 
 // A test's own server or feature takes only the test database's connection and the machine's basics from the test's
 // process (tests/support/testEnv.mjs): .env and a session's Development Env hold real keys, and a server given them
@@ -37,6 +40,38 @@ test("a test's server env keeps the database's connection and the toolbox, and n
   );
 });
 
+// A host may name gVisor's runsc only through MERCBOT_RUNSC (the hosting script does, from its store), run sandboxes as
+// a powerless user (MERCBOT_SANDBOX_USER) and on KVM (MERCBOT_GVISOR_PLATFORM): how this machine runs sandboxes, none of
+// them a credential, kept for a test's server as the toolbox's places are, so the toolbox check, which reads this
+// process, and the shell of a server the test starts agree on whether there is one.
+test("a test's server runs sandboxes as this machine does, so the toolbox check and its shell agree", async (context) => {
+  const before = Object.assign({}, process.env);
+  context.after(() => {
+    for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+    Object.assign(process.env, before);
+  });
+  const dir = await tempFolder(context, "mercbot-test-env-");
+  const runsc = path.join(dir, "store", "runsc");
+  const toolbox = path.join(dir, "toolbox");
+  await mkdir(path.dirname(runsc), { recursive: true });
+  await writeFile(runsc, "");
+  await mkdir(path.join(toolbox, "etc"), { recursive: true });
+  await writeFile(path.join(toolbox, "etc", "mercbot-toolbox"), "");
+  Object.assign(process.env, {
+    MERCBOT_TOOLS_DIR: path.join(dir, "tools"),
+    MERCBOT_TOOLBOX_DIR: toolbox,
+    MERCBOT_RUNSC: runsc,
+    MERCBOT_SANDBOX_USER: "mercbot-sandbox",
+    MERCBOT_GVISOR_PLATFORM: "kvm"
+  });
+  assert.equal(toolboxSkip(["gvisor"]), false, "the toolbox check finds gVisor");
+  const sandboxes = (env) => [shellAvailable(env), env.MERCBOT_RUNSC, env.MERCBOT_SANDBOX_USER, env.MERCBOT_GVISOR_PLATFORM];
+  const asHere = [true, runsc, "mercbot-sandbox", "kvm"];
+  assert.deepEqual(sandboxes(testServerEnv()), asHere, "a test's server");
+  const drive = { url: "http://drive.test", proxy: "http://proxy.test", caFile: path.join(dir, "ca.pem"), client: { id: "client", secret: "secret" } };
+  assert.deepEqual(sandboxes(await filesEnv({ vault: "vault", drive, filesDir: dir })), asHere, "a files test server (filesServer.mjs)");
+});
+
 // A test's server logs only what a person reading a passing run needs, its warnings and errors, not every request
 // (server/lib/loggerOptions.js takes its level from LOG_LEVEL); a run that asks for more (LOG_LEVEL=debug) gets it.
 test("a test's server logs warnings and errors only, unless the run asks for more", (context) => {
@@ -57,7 +92,7 @@ test("a test's server logs warnings and errors only, unless the run asks for mor
 // or spec opens it by, and its own data folder.
 test("a Test Preview's environment empties the run's credentials and names its own database and data folder", () => {
   const from = { ...PARENT, PATH: "/bin", DB_HOST: "db.test", DB_PORT: "5432", DB_NAME: "development", TEST_DB_NAME: "node_test", STRIPE_PUBLISHABLE_KEY: "pk_live_x", PAY_KEY: "sk_live_parent" };
-  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from }), {
+  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile: null }), {
     AI_PREMIUM_API_KEY: "",
     TURNSTILE_SECRET_KEY: "",
     GOOGLE_CLIENT_SECRET: "",
@@ -65,6 +100,33 @@ test("a Test Preview's environment empties the run's credentials and names its o
     PAY_KEY: "",
     DB_HOST: "db.test",
     DB_PORT: "5432",
+    DB_NAME: "browser_1",
+    TEST_DB_NAME: "browser_1",
+    BROWSER_TEST_DB_NAME: "browser_1",
+    MERCBOT_DATA_DIR: "/run/worker-1",
+    MERCBOT_FILES_DIR: "/run/worker-1/files",
+    JSKIT_STORAGE_FS_BASE_PATH: "/run/worker-1/storage"
+  });
+});
+
+// As the node suites' processes do (withoutOutsideSettings), a Test Preview takes no setting .env names but the test
+// database's connection, the machine's basics, where the copy runs and a payment provider's test-mode key: an outside
+// service's address or provider choice, not shaped like a credential, is emptied too, whether the run's process holds
+// it or only .env does, which the Test Preview's server loads as it starts (start-test-app.mjs).
+test("a Test Preview's environment empties every outside setting .env names, credential-shaped or not", async (context) => {
+  const dir = await tempFolder(context, "mercbot-test-env-");
+  const envFile = path.join(dir, ".env");
+  await writeFile(envFile, [
+    "DB_HOST=db.from-file", "TEST_DB_NAME=node_test", "BROWSER_TEST_DB_NAME=browser", "APP_ENV=development", "NODE_ENV=development",
+    "MERCBOT_TOOLS_DIR=/opt/tools", "SOME_SERVICE_URL=https://service.example", "AI_PREMIUM_PROVIDER=deepinfra",
+    "MERCBOT_OPERATORS=owner@example.test", "STRIPE_SECRET_KEY=sk_test_file", ""
+  ].join("\n"));
+  const from = { PATH: "/bin", DB_HOST: "db.test", APP_ENV: "development", NODE_ENV: "development", MERCBOT_TOOLS_DIR: "/opt/tools", SOME_SERVICE_URL: "https://service.example", STRIPE_SECRET_KEY: "sk_test_file" };
+  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile }), {
+    SOME_SERVICE_URL: "",
+    AI_PREMIUM_PROVIDER: "",
+    MERCBOT_OPERATORS: "",
+    DB_HOST: "db.test",
     DB_NAME: "browser_1",
     TEST_DB_NAME: "browser_1",
     BROWSER_TEST_DB_NAME: "browser_1",
@@ -128,7 +190,7 @@ test("a test process takes no OpenBao setting from the shell, and keeps the stor
 });
 
 test("a Test Preview's server gets no OpenBao setting from the run, nor the real-OpenBao test's store", () => {
-  const preview = testPreviewEnv({ database: "preview_db", dataDir: "/tmp/preview", from: { PATH: "/bin", ...SHELL_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: "{}" } });
+  const preview = testPreviewEnv({ database: "preview_db", dataDir: "/tmp/preview", from: { PATH: "/bin", ...SHELL_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: "{}" }, envFile: null });
   assert.deepEqual(
     Object.fromEntries(Object.entries(preview).filter(([name]) => name.includes("OPENBAO"))),
     { ...NO_OPENBAO, MERCBOT_TEST_OPENBAO_STORE: "" }
@@ -154,7 +216,6 @@ const SCRIPT_RUNS = new Set([
   "tests/server/sessionLog.test.js",
   "tests/server/storeToolbox.test.js",
   "tests/server/templateChecks.test.js",
-  "tests/server/toolbox/fileMoves.toolbox.js",
   "tests/server/toolboxRun.test.js",
   "tests/server/toolsStore.test.js",
   "tests/server/xtermWindow.test.js"

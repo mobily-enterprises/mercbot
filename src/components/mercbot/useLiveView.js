@@ -152,7 +152,8 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
       store.appendMessages(chatId, result.messages);
     } catch (error) {
       work.setWork(chatId, "");
-      reportFailure("The recording didn't save. Try teaching it again.", error);
+      // A refusal says why (only the person recording finishes it, D16): the server's words.
+      reportFailure(saidByServer(error, "The recording didn't save. Try teaching it again."), error);
     }
   }
 
@@ -177,7 +178,8 @@ export function useLiveView({ store, work, chatBotFace, chatLeader, reportFailur
       if (result.chat) store.updateChat(result.chat);
       await handBack({ chatId: where.chatId });
     } catch (error) {
-      reportFailure("That didn't go through. Try again.", error);
+      // A refusal says why (the card dealt with already, or someone else's to answer): the server's words.
+      reportFailure(saidByServer(error, "That didn't go through. Try again."), error);
       onFail();
       return;
     } finally {

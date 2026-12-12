@@ -1,16 +1,18 @@
-import { createSSRApp, h, nextTick } from "vue";
+import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Live screens (D-144): an app's running screen, like a view's (D-55), is what the home's change stream keeps current, so
 // records a job, a bot or someone else changes show on an open screen without reloading. The frame's collaborators are
 // stand-ins; useLiveData is caught to see what the frame hands it first: the screen on show (the list pane beside a
 // detail, D-170, is handed over after it).
 // The page the frame runs on: its history entry and storage, as a browser has them.
-vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ live: null, kind: "app" }));
 vi.mock("../../src/components/apps/useLiveData.js", () => ({ useLiveData: (screen) => { caught.live ??= screen; return { catchUp: () => {} }; } }));
 vi.mock("vue-router", () => ({
@@ -51,7 +53,7 @@ async function framed(kind) {
   const app = createSSRApp({ render: () => h(AppFrame) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   await renderToString(app);
-  for (let tick = 0; tick < 5; tick += 1) await nextTick();
+  await promiseSteps();
   return caught.live?.value ?? null;
 }
 

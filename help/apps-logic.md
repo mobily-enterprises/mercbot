@@ -15,6 +15,8 @@ Formulas are deliberately simple. They can compare, combine and format values, a
 
 Totals and charts can group a date field by **day**, **week**, **month** or **year**, such as sales by month, in time order and named like "Nov 2026".
 
+Totals and charts show at most 100 groups: the 100 largest, or by a date, the newest 100. When there are more, they say so under them: **There are more. Only the 100 largest are shown.** (or **newest**). Ask the Builder to narrow them down, such as to this year, if you need every one.
+
 A formula can't change anything, so a formula can never break your data. You can read the formulas of any screen in the app's details: **Screens**, then **View source**. They start with an equals sign.
 
 ### Calculated fields and named formulas
@@ -70,7 +72,7 @@ Open a script to see three views:
 
 - **Code**: the script itself, read-only.
 - **Tests**: each test with its input and the expected result.
-- **Runs**: recent runs, each marked **OK** or **Failed**, with when it ran, how long it took, how many record or web calls it made, what started it, any error and anything the script noted down. The last 200 runs of each script are kept.
+- **Latest runs**: its 20 latest runs, each marked **OK** or **Failed**, with when it ran, how long it took, how many record or web calls it made, what started it, any error and anything the script noted down. The last 200 runs of each script are kept.
 
 Below, you may see how the script was written, such as "round 1: 3 passed, 1 failed · round 2: 4 passed, 0 failed".
 
@@ -125,6 +127,8 @@ Scripts run sealed off from the rest of Mercbot. In plain words:
 
 A job that runs when records change gets up to 100 of the changes since its last run, and how many more there were. It isn't given the others again, so a job that must handle every record reads the table itself.
 
+When a script adds things up by group, such as sales by item, it reads every group, each 100 groups using one record call, or reads them a page of 100 at a time and knows when more follow. The Builder can't save a script that would quietly use only the 100 largest groups as if they were all of them.
+
 Formula functions are smaller still: a tenth of a second and 8 MB, with no record or web calls. If a script goes over a limit, the run stops and is marked **Failed** with the reason, such as using too much memory.
 
 **All or nothing.** A run's changes to records are kept only if the whole run succeeds. If a script fails halfway, for example after adding two records and before updating a third, none of them stay, and neither does any bot work or picture it asked for. What it did outside the app can't be undone this way: a web call it made, or a change in a connected app such as a saved email draft. A job's own changes never set the same job off again, so a job can't trigger itself in a loop.
@@ -141,17 +145,17 @@ Each call has 10 seconds and up to 1 MB of answer, and doesn't follow redirects 
 
 Some services can call an address whenever something changes there, instead of the app asking them over and over. A button's or a job's script opens such an address for the app, names the table its calls go into, and gives the address to the service.
 
-- **Each call becomes one record** in that table, with what the service sent. A job watching the table picks the calls up in batches and does what they ask: a script, never a bot, so a flood of calls can't spend your credit on AI.
+- **Each call becomes one record** in that table, with what the service sent. A job watching the table picks the calls up in batches and does what they ask: a script, never a bot, so a flood of calls can't run up AI costs on your keys.
 - **Limits.** An address takes at most 60 calls a minute and 2,000 a day; past that, calls are turned away. A call the service sends twice is kept once, and one larger than 256 KB is turned away.
 - **Its address is its key.** Anyone with it can call it, so the script keeps it to itself and the service. Renewing it gives a new address and stops the old one; closing it stops it.
 - **JSON only.** A call's body is JSON, or empty. A service that sends a form instead is turned away with a message saying so: set it to send JSON.
 - **A removed app hears nothing.** While an app is removed, calls to its addresses are turned away and nothing is kept. Bring it back and they're taken again.
 
-The Calendar template uses one to hear about changes in your Google calendars.
+The Calendar template doesn't need one: Mercbot itself keeps every linked calendar up to date, hearing from Google and Outlook when something changes there.
 
 ## Connected apps
 
-Scripts can use the home's connected apps directly, with no bot in between: read mail in Gmail or Outlook, look at calendars, contacts, Google Drive, OneDrive, GitHub and Sedna, and use connectors such as Notion, Calendly and Todoist. They use the same connections, and the same rules, as the bots.
+Scripts can use the home's connected apps directly, with no bot in between: read mail in Gmail, Outlook or Email (any provider), look at calendars, contacts, Google Drive, OneDrive, GitHub and Sedna, and use connectors such as Notion, Calendly and Todoist. They use the same connections, and the same rules, as the bots.
 
 The app's **Logic** tab has **Connected apps its scripts may use**: a switch for each app connected in the home, and one for **AI: bots and pictures** (below). Until a home's owner or admin turns one on, the app's scripts can't use it. Members see the switches but can't change them.
 
@@ -162,7 +166,7 @@ The app's **Logic** tab has **Connected apps its scripts may use**: a switch for
 - **Never public.** An app that uses connected apps or AI stays inside the home: it can't be made public, and a public app can't be given either. Visitors never reach them.
 - **Limits.** Up to 5 connected-app calls a run, and up to 1 MB in each answer.
 - **Recorded.** Each change a script makes in a connected app is in the app's activity trail, with the app, the action and the person.
-- **Files on email drafts.** A button's email draft in Gmail or Outlook can carry up to 3 of the records' files, 3 MB each, such as an invoice's PDF. They're read as the person pressing the button, so only files they can see go.
+- **Files on email drafts.** A button's email draft in Gmail, Outlook or Email (any provider) can carry up to 3 of the records' files, 3 MB each, such as an invoice's PDF. They're read as the person pressing the button, so only files they can see go.
 
 In a draft's preview, a button reads for real but only pretends to change anything, and the preview says what it would have done.
 
@@ -177,7 +181,7 @@ Your Mercbot doesn't keep a copy of anyone's mail for this. The app remembers on
 Some things need to go out without anyone pressing a button: a reminder the day before a booking, a thank-you to someone who signed up on a public form, a note to the owners when a new order comes in. An app's **jobs** and **public forms** can do two kinds of sending, each switched on for the app by a home's owner or admin, in the app's **Logic** tab under **What it sends by itself**:
 
 - **Notify members.** A message to people in the home, from the home's main bot, in each person's chat with that bot, the one **Message** opens on its card ("From Bookings: Kim's booking is tomorrow"). It shows as unread and reaches their phone like any message.
-- **Send email.** An email from one of the home's connected Gmail or Outlook mailboxes, the one the owner or admin chooses.
+- **Send email.** An email from one of the home's connected mailboxes (Gmail, Outlook or Email (any provider)), the one the owner or admin chooses.
 
 Each has a daily limit for the app (50 unless you choose another, up to 500), and a public form emails any one address at most 3 times a day, so nobody can use your form to flood someone's inbox. Until it's switched on, the app sends nothing. Every send is in the app's activity. In a draft's preview, nothing is sent: the preview says what would have been. On a copy of Mercbot that isn't live, emails are only logged, never sent.
 
@@ -223,7 +227,7 @@ No. Scripts are only changed by the Builder, with tests. You can read everything
 Ask an owner or admin to press **Turn off** on it in the Logic tab, then **Ask Builder to fix**.
 
 ### Why did my job not run?
-Check its **Runs**. It may be switched off, or it may have failed with an error shown there.
+Check its **Latest runs**. It may be switched off, or it may have failed with an error shown there.
 
 ## Related pages
 

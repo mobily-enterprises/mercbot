@@ -120,14 +120,18 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   // depends on how its goroutines are scheduled; which folders it lists, and how often, doesn't.
   const listed = [];
   const codes = new Set();
-  // `renewalDelay`: how long a renewal takes, in ms, so two at once overlap; `uploadDelay`: how long each upload takes,
-  // so a copy is still going when a test looks; `unavailable`: Drive answers 503.
-  const state = { refreshes: 0, refused: false, quota, renewalDelay: 0, uploadDelay: 0, unavailable: false };
+  // `holdUploads` holds uploads until the test releases them, so a copy is still going when a test looks;
+  // `unavailable`: Drive answers 503.
+  const state = { refreshes: 0, refused: false, quota, unavailable: false };
+  // Keys and sign-in codes are numbered in the order they're handed out, so a run's keys are the same every time.
+  let handedOut = 0;
+  // While uploads are held (`holdUploads`): how many more go through, the ones waiting, and what they wait for.
+  let uploadHold = null;
   let url = "";
 
   /** A key Drive takes for `seconds`. */
   function accessKey(seconds) {
-    const access = `drive-access-${randomBytes(9).toString("hex")}`;
+    const access = `drive-access-${++handedOut}`;
     keys.set(access, Date.now() + seconds * 1000);
     return access;
   }
@@ -135,7 +139,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
   /** A key Drive takes for `seconds`, and the refresh key that renews it. */
   function issue(seconds = 3600) {
     const access = accessKey(seconds);
-    const refresh = `drive-refresh-${randomBytes(9).toString("hex")}`;
+    const refresh = `drive-refresh-${++handedOut}`;
     refreshKeys.add(refresh);
     return { access, refresh, expiresAt: Date.now() + seconds * 1000 };
   }
@@ -232,7 +236,7 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     }
 
     if (route === "/authorize" && request.method === "GET") {
-      const code = `drive-code-${randomBytes(9).toString("hex")}`;
+      const code = `drive-code-${++handedOut}`;
       codes.add(code);
       const back = new URL(query.get("redirect_uri"));
       back.searchParams.set("code", code);
@@ -255,8 +259,6 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
       if (form.get("grant_type") !== "refresh_token" || !refreshKeys.has(form.get("refresh_token")) || state.refused) {
         return { status: 400, body: { error: "invalid_grant", error_description: "Token has been expired or revoked." } };
       }
-      // jskit-test: fixed-wait - the latency of a renewal, which this stand-in for Google Drive simulates when a test asks
-      if (state.renewalDelay) await new Promise((resolve) => setTimeout(resolve, state.renewalDelay));
       state.refreshes += 1;
       return { status: 200, body: { access_token: accessKey(3600), expires_in: 3599, token_type: "Bearer", scope: "https://www.googleapis.com/auth/drive" } };
     }
@@ -314,8 +316,10 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
 
     const upload = /^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/u.exec(route);
     if (upload) {
-      // jskit-test: fixed-wait - the latency of an upload, which this stand-in for Google Drive simulates when a test asks
-      if (state.uploadDelay) await new Promise((resolve) => setTimeout(resolve, state.uploadDelay));
+      if (uploadHold && uploadHold.through-- <= 0) {
+        uploadHold.waiting += 1;
+        await uploadHold.released;
+      }
       const existing = upload[1] ? files.get(decodeURIComponent(upload[1])) : null;
       if (upload[1] && !existing) return failure(404, "notFound", `File not found: ${upload[1]}.`);
       const type = query.get("uploadType");
@@ -440,6 +444,22 @@ export async function startFakeDrive({ proxy: withProxy = true, quota = 15 * 102
     },
     /** Takes back one key, as Google does when it runs out. */
     expire: (access) => keys.set(access, 0),
+    /**
+     * Holds Drive's uploads from now, after `after` more go through, until `release()`, so a test sees a copy under way
+     * without timing it: `waiting()` is how many are held.
+     */
+    holdUploads({ after = 0 } = {}) {
+      let release;
+      const hold = { through: after, waiting: 0, released: new Promise((resolve) => { release = resolve; }) };
+      uploadHold = hold;
+      return {
+        waiting: () => hold.waiting,
+        release() {
+          if (uploadHold === hold) uploadHold = null;
+          release();
+        }
+      };
+    },
     async close() {
       server.closeAllConnections?.();
       proxyServer?.closeAllConnections?.();

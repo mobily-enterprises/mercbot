@@ -28,7 +28,8 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   }
 }));
 const { default: MercbotSettingsPermissions } = await import("../../src/components/mercbot/MercbotSettingsPermissions.vue");
-
+/** The skeleton's bones, in order, each named by its type (Vuetify's v-skeleton-loader__<type>). */
+const bones = (html) => [...html.matchAll(/v-skeleton-loader__bone v-skeleton-loader__([\w-]+)/gu)].map(([, type]) => type);
 
 /** The section's words once its first read has answered, as a browser shows it a moment after it opens. */
 const loadedWords = async () => (await rendered(MercbotSettingsPermissions, {}, (setup) => setup.load())).text;
@@ -106,7 +107,7 @@ describe("Settings → Permissions while its rules load", () => {
   it("holds the shape of its cards, saying nothing yet", async () => {
     const { html, text } = await rendered(MercbotSettingsPermissions);
     expect(html).toContain('aria-busy="true"');
-    expect(html).toContain("v-skeleton-loader");
+    expect(bones(html)).toEqual(["list-item-two-line", "sentences", "text", "text"]);
     expect(text).toBe("");
   });
 });

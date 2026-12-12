@@ -15,6 +15,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { startFakeOpenBao } from "../support/fakeOpenBao.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Mercbot's OpenBao keeper of homes' Vault keys (D-264, D-285; openBaoKeeper.js): OpenBao's transit engine, signed in with AppRole, here
@@ -294,7 +295,13 @@ test("no message or log line the keeper and the Vault give carries a role or sec
   await account(keeper).vaultKeys.rewrap();
   await attempt(() => account(keeper).account.revealVaultItem(item.id, ownerOptions));
   const lines = [...logged, ...said];
-  assert.ok(logged.length >= 2 && said.length >= 4, "the failures were said");
+  // Each failure as it was said: two log lines, and three refusals, each a message and its stack.
+  assert.deepEqual(logged, [
+    "OpenBao refused to renew the vault keeper's token (403); it signed in again.",
+    "The vault's key keeper isn't reachable (OpenBao answered 403 to encrypt.); the upkeep stops here and tries again next time."
+  ]);
+  assert.deepEqual(said.filter((_line, at) => at % 2 === 0), ["OpenBao answered 400 to decrypt.", "OpenBao answered 403 to encrypt.", "OpenBao answered 400 to login."]);
+  assert.equal(said.length, 6);
   const secrets = [ROLE_ID, SECRET_ID, ...bao.issued, key.toString("base64"), key.toString("hex"), value];
   for (const line of lines) {
     for (const secret of secrets) assert.ok(!line.includes(secret), `a line carries a secret: ${line.slice(0, 80)}`);
@@ -454,16 +461,12 @@ test("OpenBao refusing one lock (400: another home's, or damaged) is that key's 
 
 /** globalThis.fetch replaced, until the test ends, by one that keeps each address asked and answers that nothing is there. */
 function fetchesTried(context) {
-  const tried = [];
-  const real = globalThis.fetch;
-  globalThis.fetch = async (address) => {
-    tried.push(String(address));
-    throw new TypeError("fetch failed");
-  };
-  context.after(() => {
-    globalThis.fetch = real;
+  return routeFetch(context, {}, {
+    record: ({ url }) => url,
+    otherwise: () => {
+      throw new TypeError("fetch failed");
+    }
   });
-  return tried;
 }
 
 test("in staging and production OpenBao is reached only over https (or on this machine): otherwise the server starts and the keeper refuses every home key, saying why", async (context) => {
@@ -514,7 +517,7 @@ test("an OpenBao address or key name the keeper can't use safely refuses every h
   assert.ok(logged.every((line) => !line.includes("pa55word")));
 });
 
-const noOpenssl = spawnSync("openssl", ["version"]).error ? "these tests make their certificates with openssl, which isn't installed here" : false;
+const noOpenssl = spawnSync("openssl", ["version"]).error ? "these tests make their certificates with openssl, which isn't installed here: covered by `npm test` on a machine with openssl" : false;
 
 /**
  * A private authority and OpenBao's certificate it signed, for 127.0.0.1 alone, and another authority that signed

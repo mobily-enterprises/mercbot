@@ -114,3 +114,25 @@ test("a new bot's welcome and first question fall back on their standard words w
     ["Bot 21's first question is the standard one: its model call failed (status 401): Invalid API key"]
   ]);
 });
+
+test("a new bot's welcome and first question that fail for another reason fall back on their standard words and log it", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const bot = { id: "21", name: "Juno" };
+  const broken = () => failingModel(new TypeError("Cannot read the answer"));
+  const greeted = await ONBOARDING_STEPS["intro-greet"]({ firstName: "Ada", bot, model: broken() });
+  assert.deepEqual(greeted.messages.map((message) => message.body.text), ["Hi Ada, I'm Juno. Happy to get started whenever you are."]);
+  const asked = await ONBOARDING_STEPS["intro-ask"]({ bot, model: broken() });
+  assert.equal(asked.messages[0].body.question, "Where should I start helping?");
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [
+    ["Bot 21's welcome is the standard one: it failed: Cannot read the answer"],
+    ["Bot 21's first question is the standard one: it failed: Cannot read the answer"]
+  ]);
+});
+
+test("a paused home's new bot asks its standard first question and logs nothing: no AI is no failure", async (t) => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const paused = await ONBOARDING_STEPS["intro-ask"]({ bot: { id: "21", name: "Juno" }, model: null });
+  assert.equal(paused.messages[0].body.question, "Where should I start helping?");
+  assert.deepEqual(warn.mock.calls.map((call) => call.arguments), []);
+});
+

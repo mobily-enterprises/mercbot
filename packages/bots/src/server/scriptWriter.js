@@ -1,5 +1,5 @@
 import { LOOP_OUTPUT_TOKENS, REASONING, generateOnce } from "@jskit-ai/agent/server";
-import { sendingFixedStart } from "@local/account/meter";
+import { refusalOf, sendingFixedStart } from "@local/account/meter";
 import { isModelFailure, modelFailure } from "./modelFailures.js";
 
 // The Builder's small coding loop (D-35, owner 2026-10-29: "happy for us to write a small agent
@@ -20,12 +20,15 @@ Record functions ` +
   `(not in functions; rules only read):
 - await records.list(table, { where: "=formula over the table's fields, values in params", ` +
   `params: { name: value }, sort: "field" | "-field", limit: up to 100, page: 1, titles?: true }) → [{ id, field: value, … }]; ` +
-  `a where matches records by id with == or in ("=id in params.ids", at most 100 ids; params may hold a list of texts); ` +
+  `a where matches records by id with ==, != or in ("=id in params.ids", at most 100 ids; params may hold a list of texts); ` +
   `titles: true adds titles: { linkField: the linked record's title } to each record, read once per linked table
 - await ` +
   `records.get(table, id, { titles?: true }) → record or null
 - await records.totals(table, { groupBy: "field", sum: "field" | avg: "field", where, ` +
-  `params }) → [{ key, count, total? }]
+  `params, all: true | page: 1 }) → with all: true every group, [{ key, count, total? }], the largest first (the most ` +
+  `records when it counts; ties by the group), a record call for each 100 groups; with page, that page's 100 as ` +
+  `{ totals, capped, next } (capped: more groups follow; next: the page with them, else null). Each call says all or ` +
+  `page, or the script isn't saved
 - await records.query({ from: table, groupBy: "field", every: { date: "a date field", amount?: "a number field" }, where, ` +
   `params, titles?: true }) → { groups: [{ key, count, last, perDay, usualDays, lastsDays, dueOn, title? }], capped }: how often each group runs ` +
   `out, worked out in the database (perDay: the amounts before the last day over the days from the first to the last; ` +
@@ -109,8 +112,9 @@ What main returns, by kind:
   `what was typed, notify saying why) }
 - source (a screen's data): a list of objects (a table's rows), [{ label, value }] (totals and charts), or ` +
   `one object
-- rule (before a record is saved; input { action: "create" | "update", record, previous, actor: { type, id, name, role } }, ` +
-  `role "owner" | "admin" | "member" for a person, else "bot", "script" or "visitor"; compare a person field with ` +
+- rule (before a record is saved, or put away when its settings.on lists markObsolete; input { action: "create" | "update" | "markObsolete", record, previous, actor: ` +
+  `{ type, id, name, role } }, role "owner" | "admin" | "member" for a person, else "bot", "script" or "visitor"; on ` +
+  `markObsolete, record and previous are both the record as it is and a set is ignored; compare a person field with ` +
   `actor.id, so an approver is never the claimant): {} to accept, { ` +
   `refuse: "reason for the person" }, or { set: { field: value } } to fill fields in
 - function: the value (number, text, yes/no, ` +
@@ -170,6 +174,14 @@ export async function writeScriptRound(model, prompt, meter) {
     maxOutputTokens: LOOP_OUTPUT_TOKENS
   })));
   return JSON.parse(String(text || "").replace(/^\s*```(?:json)?|```\s*$/gu, "").trim());
+}
+
+/** Why the model's call didn't answer, for the Logic tab: a refusal's own words, else plain ones, the error's in the log. */
+function couldntAnswer(key, error) {
+  const refusal = refusalOf(error);
+  if (refusal) return refusal.message;
+  console.warn(`Writing the script ${key}: ${isModelFailure(error) ? modelFailure(error) : error?.message || error}`);
+  return isModelFailure(error) ? "The AI provider didn't answer just now." : "Something went wrong on Mercbot's side.";
 }
 
 const describeTables = (tables) =>
@@ -241,11 +253,11 @@ export async function writeScript({
     } catch (error) {
       // An answer that isn't JSON is the model's to fix, so the next round tries again; a call that failed is said as
       // such, not as bad JSON, and ends the loop: the next round's call would fail the same way.
-      // The provider's own words ("Incorrect API key provided: sk-…", its status) go to the log, never to the app's Logic
-      // tab, which people read, nor to the Builder.
+      // The provider's own words ("Incorrect API key provided: sk-…", its status) and any other failure's on Mercbot's
+      // side go to the log, never to the app's Logic tab, which people read, nor to the Builder; a refusal of the work
+      // (the meter's, D-73) is for the person, in its own words.
       const unusable = error instanceof SyntaxError;
-      if (isModelFailure(error)) console.warn(`Writing the script ${key}: ${modelFailure(error)}`);
-      const said = isModelFailure(error) ? "The AI provider didn't answer just now." : error.message;
+      const said = unusable ? "" : couldntAnswer(key, error);
       failures = [{
         error: unusable
           ? `the model's answer wasn't usable JSON: ${error.message}`

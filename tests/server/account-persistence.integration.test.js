@@ -6,20 +6,12 @@ import { prepareDatabaseFromApp } from "@jskit-ai/database-runtime/server/databa
 import { createKnexMigrationConfigFromApp } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
 import { createServer } from "../../server.js";
 import { browser } from "../support/browser.mjs";
+import { testDatabaseConfig } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
-for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
-  assert.ok(process.env[name]?.trim(), `${name} must explicitly identify a disposable test database.`);
-}
-assert.ok(
-  Object.hasOwn(process.env, "DB_PASSWORD"),
-  "DB_PASSWORD must be explicit; an empty password is allowed."
-);
-assert.equal(
-  process.env.DB_NAME,
-  process.env.TEST_DB_NAME,
-  "DB_NAME must match the dedicated TEST_DB_NAME."
-);
+// The server and the app's own settings below reach the database without connectTestDatabase(): its settings' check
+// refuses first unless DB_NAME is this file's own copy of TEST_DB_NAME (tests/support/testDatabase.mjs).
+await testDatabaseConfig();
 const runtimeEnv = {
   ...testServerEnv(),
   AUTH_LOCAL_SESSION_SECRET: "account-persistence-test-only-secret",

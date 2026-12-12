@@ -28,7 +28,7 @@ function screen(answers, options = {}) {
 }
 
 describe("the draft screen", () => {
-  it("highlights the parts a change made, word by word in long parts", async () => {
+  it("highlights the parts a change made", async () => {
     const { asked, state } = screen([draftOf(), draftOf({ instructions: "You keep the garden and the pond watered. Ask before buying anything.", skills: [setup, { ...setup, name: "Pond" }] })]);
     await state.draftNew("keep our garden watered");
     expect(asked[0]).toEqual({ purpose: "new", describe: "keep our garden watered" });
@@ -38,6 +38,9 @@ describe("the draft screen", () => {
     await state.askForChanges("Add the pond.");
     expect(asked[1]).toEqual({ purpose: "change", draft: draftOf(), request: "Add the pond." });
     expect([...state.changes.value]).toEqual(["instructions", "skills.1.name", "skills.1.description", "skills.1.instructions", "skills"]);
+  });
+
+  it("marks a long part's change word by word: the words kept, added and removed", () => {
     expect(wordDiff("You keep the garden watered.", "You keep the garden and the pond watered.")).toEqual([
       { text: "You keep the garden ", change: "kept" },
       { text: "and the pond ", change: "added" },
@@ -48,6 +51,9 @@ describe("the draft screen", () => {
       { text: "Mondays.", change: "removed" },
       { text: "Fridays.", change: "added" }
     ]);
+  });
+
+  it("shows a change in a long part with a few words either side of it", () => {
     const long = `${"word ".repeat(30)}old ${"tail ".repeat(30)}`;
     expect(diffExcerpt(wordDiff(long, long.replace("old", "new"))).map((part) => part.text)).toEqual([
       `… ${"word ".repeat(8)}`,
@@ -55,6 +61,9 @@ describe("the draft screen", () => {
       "new ",
       `${"tail ".repeat(8)}… `
     ]);
+  });
+
+  it("names only the parts that differ between two drafts", () => {
     expect(changedParts(draftOf(), draftOf({ tag: "pond" }))).toEqual(new Set(["tag"]));
   });
 
@@ -101,7 +110,7 @@ describe("the draft screen", () => {
   });
 
   it("shows each problem at its part and keeps Save off while there are any", async () => {
-    const { state } = screen([draftOf(), Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 })]);
+    const { state } = screen([draftOf()]);
     expect(state.canSave.value).toBe(false);
     await state.draftNew("keep our garden watered");
     expect(state.canSave.value).toBe(true);
@@ -130,11 +139,21 @@ describe("the draft screen", () => {
     expect(state.problemsAt.value.get("instructions")).toBe("Write the bot's instructions.");
     state.edit("instructions", instructions);
     expect([state.problems.value, state.canSave.value]).toEqual([[], true]);
-    // The server's own refusal shows at its part until the draft changes, and a failed call leaves the draft as it was.
+  });
+
+  it("shows the server's own refusal at its part, with Save off, until the draft changes", async () => {
+    const { state } = screen([draftOf()]);
+    await state.draftNew("keep our garden watered");
     state.refuse([{ field: "tag", text: "Another template already has this tag." }]);
     expect([state.problemsAt.value.get("tag"), state.canSave.value]).toEqual(["Another template already has this tag.", false]);
     state.edit("tag", "plants");
-    expect(state.canSave.value).toBe(true);
+    expect([state.problemsAt.value.get("tag"), state.canSave.value]).toEqual([undefined, true]);
+  });
+
+  it("leaves the draft as it was when a change request fails, and says why", async () => {
+    const { state } = screen([draftOf(), Object.assign(new Error("Couldn't write a template from that. Try different words."), { status: 422 })]);
+    await state.draftNew("keep our garden watered");
+    state.edit("tag", "plants");
     const before = JSON.stringify(state.draft.value);
     expect(await state.askForChanges("Anything.")).toBe(false);
     expect([state.failure.value, JSON.stringify(state.draft.value)]).toEqual(["Couldn't write a template from that. Try different words.", before]);

@@ -1,9 +1,10 @@
-import { computed, nextTick, ref } from "vue";
+import { computed, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { botsApi } from "../../src/components/mercbot/botsApi.js";
 import { newMessagesAfter, useChatScroll } from "../../src/components/mercbot/useChatScroll.js";
 import { MENU_REACTIONS, messageMenuItems, offersRequestId, pictureMenuItems } from "../../src/components/mercbot/messageMenus.js";
 import { itemAge, itemType, libraryMenuItems, pageAccess, useBotLibrary } from "../../src/components/mercbot/useBotLibrary.js";
+import { promiseSteps } from "./settle.js";
 
 // The final sweep's finishing touches, on the page's side: the "new messages" count while scrolled up, the
 // right-click menus on messages and pictures, and a bot's Library: its ages, hover card types, who can open a page,
@@ -22,9 +23,6 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
 }));
 
 const titles = (items) => items.map((item) => (item.divider ? "—" : item.title));
-const flush = async () => {
-  for (let turn = 0; turn < 4; turn += 1) await nextTick();
-};
 
 beforeEach(() => {
   for (const call of Object.values(botsApi)) call.mockReset();
@@ -52,16 +50,16 @@ describe("new messages while scrolled up", () => {
     const scroll = useChatScroll({ scroller: ref(element), column: ref(null), dock: ref(null), messages: () => list.value, status: () => "", me: () => "me" });
     scroll.updateScrollState();
     list.value = [...list.value, text("3")];
-    await flush();
+    await promiseSteps();
     list.value = [...list.value, text("4", "me"), text("5")];
-    await flush();
+    await promiseSteps();
     expect(scroll.unseen.value, "the reader's own message isn't news").toBe(2);
     // Another chat shown: its messages aren't news, and counting starts again from them.
     list.value = [text("40"), text("41")];
-    await flush();
+    await promiseSteps();
     expect(scroll.unseen.value).toBe(0);
     list.value = [...list.value, text("42")];
-    await flush();
+    await promiseSteps();
     expect(scroll.unseen.value).toBe(1);
     scroll.scrollToBottom("auto");
     expect(scroll.unseen.value).toBe(0);
@@ -80,7 +78,7 @@ describe("right-click menus on messages and pictures", () => {
       ["reply", "41"],
       ["copy", { text: "Plan\nEggs\nMilk", what: "Message" }]
     ]);
-    expect(MENU_REACTIONS).toHaveLength(6);
+    expect(MENU_REACTIONS).toEqual(["👍", "👎", "❤️", "😂", "🎉", "🙏"]);
   });
 
   // The request ID is for support, about a reply that failed: offered there alone, out of everyone else's way.
@@ -141,14 +139,15 @@ describe("the Library's rows", () => {
     expect(done.map(([name]) => name)).toEqual(["open", "share", "pin", "remove"]);
   });
 
-  it("delete a page only once it's confirmed, then show the Library and the page's cards as the server answers", async () => {
-    const page = { kind: "page", path: "/files/chat/Pages/plan.md", name: "Plan", chatId: "5", messageId: "12", createdAt: ago(5) };
-    const picture = { kind: "picture", path: "/files/chat/Pictures/cake.png", name: "Cake", chatId: "5", messageId: "11", createdAt: ago(9) };
+  const page = { kind: "page", path: "/files/chat/Pages/plan.md", name: "Plan", chatId: "5", messageId: "12", createdAt: ago(5) };
+  const picture = { kind: "picture", path: "/files/chat/Pictures/cake.png", name: "Cake", chatId: "5", messageId: "11", createdAt: ago(9) };
+  // The … button a row's menu opens under.
+  const button = { getBoundingClientRect: () => ({ left: 300, bottom: 120 }) };
+
+  /** Bot 7's Library, read with the page and the picture in it; its open chat's last activity is `activity`. */
+  async function libraryOf(activity = ref("2026-11-11T11:00:00Z")) {
     botsApi.library.mockResolvedValue({ items: [page, picture] });
-    botsApi.deletePage.mockResolvedValue({ items: [picture], messages: [{ id: "12", kind: "page", body: { ...page, removed: true } }] });
     const changed = [];
-    // The open chat's last activity: the Library is read again as it changes.
-    const activity = ref("2026-11-11T11:00:00Z");
     const library = useBotLibrary({
       bot: () => ({ id: "7" }),
       tab: computed(() => "library"),
@@ -156,15 +155,35 @@ describe("the Library's rows", () => {
       onFailure: (error) => { throw error; },
       onMessages: (change) => changed.push(change)
     });
-    await flush();
+    await promiseSteps();
+    return { library, changed };
+  }
+
+  it("are read again as the open chat's activity changes", async () => {
+    const activity = ref("2026-11-11T11:00:00Z");
+    const { library } = await libraryOf(activity);
     expect(library.libraryItems.value).toEqual([page, picture]);
     activity.value = "2026-11-11T11:30:00Z";
-    await flush();
-    expect(botsApi.library.mock.calls, "read again as the open chat's activity changed").toEqual([["7"], ["7"]]);
+    await promiseSteps();
+    expect(botsApi.library.mock.calls).toEqual([["7"], ["7"]]);
+  });
 
-    const button = { getBoundingClientRect: () => ({ left: 300, bottom: 120 }) };
+  it("open a row's menu under its … button on a click", async () => {
+    const { library } = await libraryOf();
     library.openItemMenu({ type: "click", currentTarget: button }, page);
     expect(library.itemMenu.value.target).toEqual([300, 120]);
+  });
+
+  it("open a row's menu at the pointer on a right-click", async () => {
+    const { library } = await libraryOf();
+    library.openItemMenu({ type: "contextmenu", clientX: 40, clientY: 50, currentTarget: button }, picture);
+    expect(library.itemMenu.value.target).toEqual([40, 50]);
+  });
+
+  it("delete a page only once it's confirmed, then show the Library and the page's cards as the server answers", async () => {
+    botsApi.deletePage.mockResolvedValue({ items: [picture], messages: [{ id: "12", kind: "page", body: { ...page, removed: true } }] });
+    const { library, changed } = await libraryOf();
+    library.openItemMenu({ type: "click", currentTarget: button }, page);
     library.itemMenu.value.items.find((item) => item.title === "Delete").run();
     expect(library.pendingDelete.value).toEqual(page);
     expect(botsApi.deletePage).not.toHaveBeenCalled();
@@ -174,14 +193,20 @@ describe("the Library's rows", () => {
     expect(library.pendingDelete.value).toBe(null);
     expect(library.libraryItems.value).toEqual([picture]);
     expect(changed, "the page's cards, with the chat they're in").toEqual([{ chatId: "5", messages: [{ id: "12", kind: "page", body: { ...page, removed: true } }] }]);
+  });
 
+  it("pin an item from its menu, then show the Library as the server answers", async () => {
+    botsApi.pinItem.mockResolvedValue({ items: [page, { ...picture, pinned: true }] });
+    const { library } = await libraryOf();
     library.openItemMenu({ type: "contextmenu", clientX: 40, clientY: 50, currentTarget: button }, picture);
-    expect(library.itemMenu.value.target, "a right-click opens it at the pointer").toEqual([40, 50]);
-    botsApi.pinItem.mockResolvedValue({ items: [{ ...picture, pinned: true }] });
-    library.itemMenu.value.items[0].run();
-    await flush();
-    expect(botsApi.pinItem).toHaveBeenCalledWith("7", picture, true);
-    expect(library.libraryItems.value).toEqual([{ ...picture, pinned: true }]);
+    library.itemMenu.value.items.find((item) => item.title === "Pin").run();
+    await promiseSteps();
+    expect(botsApi.pinItem.mock.calls).toEqual([["7", picture, true]]);
+    expect(library.libraryItems.value).toEqual([page, { ...picture, pinned: true }]);
+  });
+
+  it("share a page from its menu with Share…", async () => {
+    const { library } = await libraryOf();
     library.openItemMenu({ type: "click", currentTarget: button }, page);
     library.itemMenu.value.items.find((item) => item.title === "Share…").run();
     expect(library.sharingItem.value).toEqual(page);

@@ -19,8 +19,9 @@ Mercbot's own look), and each app's own CSS on top, with complete freedom (owner
   logo (PNG, JPEG or WebP data URL up to 200 KB); an app may override colour and spacing
   (`apps.theme`). A colour under 3:1 contrast against the page it's used on is refused, and a theme sent as nothing is
   checked as an empty one, refused in words, never a server error.
-- `GET/PUT /api/w/:slug/apps-theme` and `PUT /api/w/:slug/apps/:app/theme` (owners and admins; anyone else 403
-  `apps_style_manage_forbidden`, nothing changed).
+- `GET /api/w/:slug/apps-theme` reads the home's theme for everyone in it; `PUT /api/w/:slug/apps-theme` and
+  `PUT /api/w/:slug/apps/:app/theme` change it for owners and admins only (anyone else 403 `apps_style_manage_forbidden`,
+  nothing changed).
   App and public pages get the effective theme and draw it through a Vuetify theme and defaults. App Center's Look tab
   says a look that couldn't be read with Try again, never the default look shown as the home's.
 - An app's own CSS (owner, 2026-10-30): the definition's `style`, checked when a draft is saved

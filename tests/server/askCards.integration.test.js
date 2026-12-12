@@ -7,8 +7,6 @@ import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/
 // Work refused inside a bot's turn that names what a person has to do (meter.js refuseWork's `ask`, D-281): one card
 // in the chat for that person alone, the bot told exactly who and where, and that person's pages told of the refusal.
 // Against the disposable test database, a scripted reply in place of the model and a computer that refuses its steps.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const ASK = { title: "Agree to how Mercbot uses AI", body: "Read how Mercbot uses AI for you, then agree.", actionLabel: "Review and agree", code: "ai_terms" };
 const REFUSED = "Agree to how Mercbot uses AI first.";

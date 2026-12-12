@@ -47,6 +47,5 @@ test("the launch screen's background and bar are the splash's light background, 
   assert.equal(manifest.theme_color, lightBar);
 });
 
-test("the service worker answers the app's own requests, as Chrome's install prompt needs (a fetch handler)", async () => {
-  assert.match(String(await read("src/public/sw.js")), /self\.addEventListener\("fetch", \(event\) => \{/u);
-});
+// The service worker's fetch handler, which Chrome's install prompt needs too, is serviceWorker.test.js's: it fires the
+// app's own requests at the worker and reads what it answers.

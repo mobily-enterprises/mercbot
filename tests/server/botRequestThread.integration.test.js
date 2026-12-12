@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { askingChat, lastText, requestOf, settle } from "../support/botRequestChats.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { memberOptions } from "../support/botRecords.mjs";
+import { claimedWork, memberOptions } from "../support/botRecords.mjs";
+import { rowsDuring } from "../support/queryCount.mjs";
 
 // What each hand-off between bots ended with (D-46, O22), kept on its request: an ask keeps the answer the asked bot
 // sent back (answer_request), a pass (message_bot) the reply the asked bot wrote in the asking chat; a pass whose turn
 // ends on an approval card waits for the person, and their yes gives it one more turn. Against the disposable test
 // database, with scripted replies in place of the model (tests/support/botRequestChats.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PASS_REPLY = "Asker passed this on: the market opens at nine, Monday to Saturday. ".repeat(80);
 
@@ -51,7 +50,12 @@ test("an ask keeps the answer answer_request gave, not the line the asked bot po
   assert.deepEqual([request.kind, request.status, request.answer], ["ask", "done", "It opens at 9, Monday to Saturday."]);
 });
 
-test("a pass whose turn ends on an approval card waits for the person, and their yes gives it one more turn before it is done", async (context) => {
+/**
+ * The Asker passes the Builder a routine to set up in a room; the Builder's first turn ends on its approval card, and
+ * `afterYes` is what its turn after the person's yes answers. Answers the fixture, the request once the card waits, and
+ * the Builder's turns so far (`turns()`), before the yes is given (`yes()`, which settles the request again).
+ */
+async function passOnApproval(context, afterYes) {
   let builderTurns = 0;
   // The Builder is seated in the room, leading it, once passed the task (only a chat's leader sets up routines there,
   // D-197), before its step can be claimed.
@@ -86,23 +90,40 @@ test("a pass whose turn ends on an approval card waits for the person, and their
         await tools.createRoutine.execute({ name: "Plant check", schedule: "Every day at 9:00 (UTC)", timezone: "UTC", instructions: "Check the plants.", cron: "0 9 * * *", acknowledgement: "Setting it up" });
         return { text: "The plant check is waiting for your OK.", transcript: [] };
       }
-      return { text: "The daily plant check is set up for 9am.", transcript: [] };
+      return afterYes;
     }
   });
   await f.ask("Have the Builder set up a daily plant check");
   await settle(f);
+  const request = await requestOf(f);
+  /** The person's yes on the Builder's approval card, and the request settled after it. */
+  async function yes() {
+    const approval = await f.knex("messages").where({ conversation_id: f.chat, kind: "choice", author_bot_id: f.bots.Builder.id }).orderBy("id", "desc").first();
+    assert.equal(approval.body.requestId, String(request.id));
+    await f.turns.chat.answerChoice(f.chat, String(approval.id), [approval.body.options[0]], f.as);
+    await settle(f);
+    return requestOf(f, { id: request.id });
+  }
+  return { f, request, turns: () => builderTurns, yes };
+}
 
-  let request = await requestOf(f);
+test("a pass whose turn ends on an approval card waits for the person, and their yes gives it one more turn before it is done", async (context) => {
+  const { request, turns, yes } = await passOnApproval(context, { text: "The daily plant check is set up for 9am.", transcript: [] });
   assert.deepEqual([request.kind, request.status, request.next_step], ["pass", "waiting_approval", null]);
-  assert.equal(builderTurns, 1);
-  const approval = await f.knex("messages").where({ conversation_id: f.chat, kind: "choice", author_bot_id: f.bots.Builder.id }).orderBy("id", "desc").first();
-  assert.equal(approval.body.requestId, String(request.id));
-  await f.turns.chat.answerChoice(f.chat, String(approval.id), [approval.body.options[0]], f.as);
-  await settle(f);
+  assert.equal(turns(), 1);
 
-  request = await requestOf(f, { id: request.id });
-  assert.deepEqual([request.status, request.next_step, request.answer], ["done", null, "The daily plant check is set up for 9am."]);
-  assert.equal(builderTurns, 2, "exactly one more turn after the person's yes");
+  const done = await yes();
+  assert.deepEqual([done.status, done.next_step, done.answer], ["done", null, "The daily plant check is set up for 9am."]);
+  assert.equal(turns(), 2, "exactly one more turn after the person's yes");
+});
+
+test("a pass whose last turn posts no reply keeps the reply its earlier turn posted as what it ended with", async (context) => {
+  const { request, turns, yes } = await passOnApproval(context, { text: "", transcript: [], passed: true });
+  assert.deepEqual([request.status, request.answer], ["waiting_approval", "The plant check is waiting for your OK."]);
+
+  const done = await yes();
+  assert.equal(turns(), 2);
+  assert.deepEqual([done.status, done.answer], ["done", "The plant check is waiting for your OK."]);
 });
 
 // The thread a new hand-off carries (O22, amending D-112's brief-only rule for the asked bot's own hand-offs from the
@@ -115,18 +136,22 @@ const threadLine = (kind, brief, answer) => `- You were asked (${kind}): "${brie
 
 /**
  * Pat's direct chat with the Asker, which asks the Builder `brief` on each `handOff(brief, answer)`, the Builder answering
- * `answer` with answer_request; `prompts` holds each Builder turn's prompt, in order.
+ * `answer` with answer_request; `prompts` and `states` hold each Builder turn's prompt and state note, in order. `records`
+ * wraps the turns' records, as askingChat's does.
  */
-async function handOffs(context) {
+async function handOffs(context, { records } = {}) {
   const prompts = [];
+  const states = [];
   const next = { brief: "", answer: "" };
   const f = await askingChat(context, ["Asker", "Builder"], {
-    reply: async (current, _history, tools, _state, prompt) => {
+    records,
+    reply: async (current, _history, tools, state, prompt) => {
       if (String(current.id) === String(f.bots.Asker.id)) {
         if (!prompt) await tools.askBot.execute({ bot: f.name("Builder"), brief: next.brief });
         return { text: prompt ? "Done." : "I've asked the Builder.", transcript: [] };
       }
       prompts.push(prompt);
+      states.push(state);
       await tools.answerRequest.execute({ answer: next.answer });
       return { text: "Sent it back.", transcript: [] };
     }
@@ -152,7 +177,7 @@ async function handOffs(context) {
       status
     })));
   }
-  return { ...f, prompts, handOff, earlier };
+  return { ...f, prompts, states, handOff, earlier };
 }
 
 test("a second hand-off from a chat to the same bot carries the first's brief and answer in the asked bot's prompt", async (context) => {
@@ -200,6 +225,43 @@ test("a hand-off's thread clips each brief to 1,200 characters and answer to 1,5
   assert.equal(threadOf(f.prompts[0]), [THREAD_HEAD, ...[5, 4].map((n) => threadLine("ask", brief(n).slice(0, 1200), answer(n).slice(0, 1500)))].join("\n"));
 });
 
+test("a hand-off's thread holds only hand-offs asked before it: one asked after it and done first stays out", async (context) => {
+  // Once the new hand-off is asked, and before its step is claimed, another hand-off to the Builder from this chat, asked
+  // after it (another person's, say), is done.
+  let later = null;
+  const f = await handOffs(context, {
+    records: (given) => ({
+      ...given,
+      work: {
+        ...given.work,
+        claimRequest: async (...args) => {
+          later ??= f.knex("bot_requests").where({ conversation_id: f.chat, status: "queued" }).first()
+            .then((queued) => (queued ? f.earlier([{ brief: "Job asked later", answer: "Result asked later" }]) : (later = null)));
+          await later;
+          return given.work.claimRequest(...args);
+        }
+      }
+    })
+  });
+  await f.earlier([{ brief: "Job asked before", answer: "Result asked before" }]);
+  await f.handOff("Job new", "Result new");
+
+  const requests = await f.knex("bot_requests").where({ conversation_id: f.chat }).orderBy("id").select("brief");
+  assert.deepEqual(requests.map((row) => row.brief), ["Job asked before", "Job new", "Job asked later"], "the later one was asked after the new one");
+  assert.equal(threadOf(f.prompts[0]), `${THREAD_HEAD}\n${threadLine("ask", "Job asked before", "Result asked before")}`);
+});
+
+test("a hand-off's own turn carries its thread in its prompt alone: its state note has no seated bot's list", async (context) => {
+  const f = await handOffs(context);
+  await f.earlier([{ brief: "CANARY-earlier: plan the week.", answer: "CANARY-earlier-answer: here's the plan." }]);
+  await f.handOff("Job new", "Result new");
+
+  assert.equal(f.states.length, 1);
+  assert.ok(threadOf(f.prompts[0]).includes("CANARY-earlier-answer"), "its thread is in its prompt");
+  assert.equal(f.states[0].includes("Your hand-off work in this chat before you joined:"), false);
+  assert.equal(f.states[0].match(/CANARY-[a-z-]+/gu), null, "nothing of its thread in its state note");
+});
+
 test("only hand-offs that are done join the thread, and only those to the same bot", async (context) => {
   const f = await handOffs(context);
   await f.earlier([
@@ -244,4 +306,82 @@ test("a bot seated in a chat carries its hand-off thread from that chat in its t
   ].join("\n");
   assert.ok(states[0].endsWith(`\n${thread}`), "its thread from this chat, newest first, last in its state note");
   assert.deepEqual(states[0].match(/CANARY-[a-z-]+/gu), ["CANARY-second", "CANARY-second-answer", "CANARY-first", "CANARY-first-answer"], "nothing of the other chat's");
+});
+
+test("a seated bot's hand-off thread reads each hand-off's brief and answer, never the steps it kept", async (context) => {
+  const states = [];
+  const f = await askingChat(context, ["Asker", "Builder"], {
+    together: true,
+    reply: async (current, _history, _tools, state) => {
+      if (String(current.id) === String(f.bots.Builder.id)) states.push(state);
+      return { text: "Hello.", transcript: [] };
+    }
+  });
+  const steps = [{ role: "assistant", content: "CANARY-steps: what the Builder did, step by step." }];
+  await f.knex("bot_requests").insert({
+    workspace_id: f.homeId, user_id: f.pat, kind: "pass", conversation_id: f.chat, from_chat_bot_id: f.seats[0], to_bot_id: f.bots.Builder.id,
+    brief: "Plan the week's meals.", answer: "Here's the plan.", status: "done", steps: JSON.stringify(steps)
+  });
+  await f.chats.addBot(f.chat, f.bots.Builder.id, memberOptions({ userId: f.pat, homeId: f.homeId, role: "owner" }));
+
+  const sent = await f.turns.chat.sendMessage(f.chat, { text: `<@bot:${f.bots.Builder.id}> Where are we?`, clientId: `s-${Date.now()}` }, f.as);
+  const { rows } = await rowsDuring(f.knex, async () => {
+    await f.turns.chat.reply(f.chat, { afterMessageId: sent.messages.at(-1).id }, undefined, f.as);
+    await f.drain();
+  });
+
+  assert.equal(states.length, 1);
+  assert.ok(states[0].endsWith(`\n${threadLine("pass", "Plan the week's meals.", "Here's the plan.")}`), "its thread is in its state note");
+  assert.deepEqual(rows.filter((row) => row.includes("CANARY-steps")), [], "no row the turn read holds the hand-off's steps");
+});
+
+// Only a turn that reads the chat carries the thread (2026-12-12, D-291 amended): a routine's run reads its instructions
+// and its own last runs (D-57), a watch's run its own last runs (D-60), so neither carries it, though its bot is seated
+// where it worked on hand-offs; a discussion's turn neither (discuss.integration.test.js).
+const NO_THREAD = /CANARY-[a-z]+|Your hand-off work in this chat/gu;
+
+/**
+ * The Builder seated in the room after a hand-off it finished there, its seat (`seat`), and each of its turns' state
+ * notes in `states`.
+ */
+async function seatedAfterHandOff(context) {
+  const states = [];
+  const f = await askingChat(context, ["Asker", "Builder"], {
+    together: true,
+    reply: async (current, _history, _tools, state) => {
+      if (String(current.id) === String(f.bots.Builder.id)) states.push(state);
+      return { text: "Hello.", transcript: [] };
+    }
+  });
+  await f.knex("bot_requests").insert({
+    workspace_id: f.homeId, user_id: f.pat, kind: "pass", conversation_id: f.chat, from_chat_bot_id: f.seats[0], to_bot_id: f.bots.Builder.id,
+    brief: "CANARY-brief: plan the week's meals.", answer: "CANARY-answer: here's the plan.", status: "done"
+  });
+  await f.chats.addBot(f.chat, f.bots.Builder.id, memberOptions({ userId: f.pat, homeId: f.homeId, role: "owner" }));
+  const seat = String((await f.knex("chat_bots").where({ conversation_id: f.chat, bot_id: f.bots.Builder.id }).first()).id);
+  return { ...f, states, seat };
+}
+
+test("a seated bot's routine run carries no hand-off thread: it reads its instructions and its own last runs alone", async (context) => {
+  const f = await seatedAfterHandOff(context);
+  const [routine] = await f.knex("bot_routines").insert({
+    workspace_id: f.homeId, chat_bot_id: f.seat, made_by: f.pat, name: "Plant check", schedule: "Every day at 9:00 (UTC)",
+    instructions: "Check the plants.", cron: "0 9 * * *", timezone: "UTC", next_run_at: f.knex.fn.now()
+  }).returning("*");
+  await f.turns.runRoutine(claimedWork(routine));
+  await f.drain();
+
+  assert.equal(f.states.length, 1);
+  assert.equal(f.states[0].match(NO_THREAD), null);
+});
+
+test("a seated bot's watch run carries no hand-off thread: it reads its own last runs alone", async (context) => {
+  const f = await seatedAfterHandOff(context);
+  await f.turns.runAppTask(claimedWork({
+    workspace_id: f.homeId, kind: "watch", chat_bot_id: f.seat, user_id: f.pat, watch_id: "1", title: "Watch: Plants", prompt: "Check the plants."
+  }));
+  await f.drain();
+
+  assert.equal(f.states.length, 1);
+  assert.equal(f.states[0].match(NO_THREAD), null);
 });

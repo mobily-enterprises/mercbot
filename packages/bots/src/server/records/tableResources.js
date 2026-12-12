@@ -425,8 +425,8 @@ export const roomsMemoryResource = defineTableResource({
 });
 
 /** push_queue
- * A notification waiting to be sent (D-133): one per person and chat, sent once `sendAfter` has come if the message is
- * still unread then, by whichever server claims it first.
+ * A notification waiting to be sent (D-133): one per message batch and person it concerns; once one of a person's for a
+ * chat is due, whichever server claims it first sends them all as one, about the newest message, if it is still unread.
  */
 export const pushQueueResource = defineTableResource({
   name: "pushQueue",

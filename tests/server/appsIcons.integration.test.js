@@ -8,8 +8,6 @@ import { createAppIcon } from "../../packages/apps/src/server/appIcon.js";
 
 // An app's picture and colour (D-141): anyone in the home sets them through the app's route, as they change its screens;
 // a picture outside the set, a colour that isn't #RRGGBB, or neither is refused; each change is in the activity trail.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("anyone in the home sets an app's picture and colour; anything else is refused", async (context) => {
   const home = await appsHome(context, { slug: "apps-icons" });
@@ -27,9 +25,13 @@ test("anyone in the home sets an app's picture and colour; anything else is refu
   assert.deepEqual([found.icon, found.color], ["pets", "#7A4E2D"]);
   assert.deepEqual((await put({ color: "#0B7A5B" })).body, { icon: "pets", color: "#0B7A5B", picture: null }, "the colour alone keeps the picture");
 
-  for (const [body, code] of [[{ icon: "nope" }, "apps_icon_unknown"], [{ color: "red" }, "apps_color_invalid"], [{}, "apps_icon_nothing"]]) {
+  for (const [body, answer] of [
+    [{ icon: "nope" }, { code: "apps_icon_unknown", error: "“nope” isn't one of the app pictures.", params: { icon: "nope" } }],
+    [{ color: "red" }, { code: "apps_color_invalid", error: "A colour is written #RRGGBB, such as #1E5BD8.", params: {} }],
+    [{}, { code: "apps_icon_nothing", error: "Choose a picture or a colour.", params: {} }]
+  ]) {
     const refused = await put(body);
-    assert.deepEqual([refused.status, refused.body.code], [400, code], JSON.stringify(body));
+    assert.deepEqual([refused.status, refused.body], [400, answer], JSON.stringify(body));
   }
   const trail = await knex("audit_events").where({ workspace_id: workspaceId, action: "app" }).whereRaw("changes \\? 'icon'").orderBy("id");
   assert.deepEqual(trail.map((row) => row.changes.icon.to), [{ icon: "pets", color: "#7A4E2D", picture: null }, { icon: "pets", color: "#0B7A5B", picture: null }]);
@@ -53,7 +55,8 @@ test("a bot's picture goes on an app's tile, is replaced and taken away cleanly"
   };
   const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
 
-  await assert.rejects(icons.putPicture(pat, app.slug, await fileOf("notes.txt", "hello"), home.options), { code: "apps_icon_not_picture" });
+  const notPicture = { code: "apps_icon_not_picture", message: "An app's picture must be a PNG, JPEG, GIF or WebP picture." };
+  await assert.rejects(icons.putPicture(pat, app.slug, await fileOf("notes.txt", "hello"), home.options), notPicture);
   const first = await icons.putPicture(pat, app.slug, await fileOf("paw.png", PNG), home.options);
   assert.equal(first.picture, `/files/db/tables/app-pictures/${app.id}/tile/paw.png`, "kept with the home's Database files");
   assert.deepEqual([first.icon, (await apps.find(app.slug, home.options)).picture], ["pets", first.picture]);
@@ -67,9 +70,11 @@ test("a bot's picture goes on an app's tile, is replaced and taken away cleanly"
   assert.equal(await exists(second.picture), false);
 
   // A colour goes on with the picture, in the same change; a refused picture leaves the colour as it was.
-  await assert.rejects(icons.putPicture(pat, app.slug, { ...(await fileOf("notes2.txt", "hello")), color: "#123456" }, home.options), { code: "apps_icon_not_picture" });
+  await assert.rejects(icons.putPicture(pat, app.slug, { ...(await fileOf("notes2.txt", "hello")), color: "#123456" }, home.options), notPicture);
   assert.equal((await apps.find(app.slug, home.options)).color, "#0B7A5B");
-  await assert.rejects(icons.putPicture(pat, app.slug, { ...(await fileOf("paw3.png", PNG)), color: "red" }, home.options), { code: "apps_color_invalid" });
+  await assert.rejects(icons.putPicture(pat, app.slug, { ...(await fileOf("paw3.png", PNG)), color: "red" }, home.options), {
+    code: "apps_color_invalid", message: "A colour is written #RRGGBB, such as #1E5BD8."
+  });
   const coloured = await icons.putPicture(pat, app.slug, { ...(await fileOf("paw4.png", PNG)), color: "#123456" }, home.options);
   assert.deepEqual([coloured.color, (await apps.find(app.slug, home.options)).color], ["#123456", "#123456"]);
 });

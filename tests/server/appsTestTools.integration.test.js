@@ -12,8 +12,6 @@ const READ_GUIDE = new Set(["Building apps"]);
 
 // The Builder's two test tools (D-175): app_test_save runs a tryout as a test first and keeps it in the draft only when
 // it passes; app_test_run replays one or all; every app_save_draft answers the tests too. Only the Builder has them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PANTRY = {
   home: "list",

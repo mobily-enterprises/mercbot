@@ -122,7 +122,7 @@ Each home has its own Apps: small apps its bots build on the home's own data, su
 - **One Builder per home.** One bot holds the Builder role and makes and changes apps when people ask. A person previews a draft and publishes it.
 - **One chat per app.** Each app has its own Public chat with the Builder, named after the app, which everyone can follow: **Ask Builder** inside an app opens it, and makes it the first time anyone asks.
 - **Everyone's bots read and add to the same data** from chat, and any bot can watch a table and act when records change.
-- **Pins are personal.** Each person pins up to 8 apps to their sidebar.
+- **Pins are the home's.** Its owners and admins pin up to 8 apps to the sidebar, the same for everyone in the home.
 
 Nothing in a home's Apps is private: everyone in the home uses every app and view, and reads and changes every table. Owners and admins choose the home's settings:
 

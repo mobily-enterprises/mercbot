@@ -109,3 +109,19 @@ test("Staff rota heads each shift by Earlier, Today, Tomorrow or its day", (cont
     ["Earlier", "Today", "Tomorrow", "10 Jun", "15 Jun", "16 Jun", "22 Jun"]
   );
 });
+
+// A home's courses are everyone's (2026-12-12): Learn lists every course made in the home, so it says "Courses", never
+// "Your courses", and the script it lists them with says they're the home's.
+const courseList = (key) => {
+  const list = partOf(key, "learn", (part) => part.type === "records" && part.rows?.script === "my_courses");
+  const script = TEMPLATES.find((template) => template.key === key).scripts.find((entry) => entry.key === "my_courses");
+  return [list.label, script.summary];
+};
+
+test("Study lists the home's courses under Courses, and my_courses says they're the home's", () => {
+  assert.deepEqual(courseList("study"), ["Courses", "The home's courses that aren't archived, newest first, each with how many of its lessons the person has done and the stars they've won."]);
+});
+
+test("Learn to program lists the home's courses under Courses, and my_courses says they're the home's", () => {
+  assert.deepEqual(courseList("learn_to_program"), ["Courses", "The home's courses, newest first, each with how many of its lessons the person has done."]);
+});

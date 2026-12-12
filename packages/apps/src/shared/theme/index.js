@@ -37,7 +37,7 @@ export function checkTheme(given = {}, { partial = false } = {}) {
   }
   for (const [key, choices] of Object.entries(THEME_CHOICES)) {
     if (theme[key] === undefined) {
-      if (!partial) problems.push(`Choose a ${key}.`);
+      if (!partial) problems.push(`Choose ${key === "corners" ? "the corners" : `a ${key}`}.`);
     } else if (!choices.includes(theme[key])) {
       problems.push(`${key} must be one of: ${choices.join(", ")}.`);
     }

@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // The avatars JSKIT draws beside a name or inside a named button (the shell's account button, Settings' account line,
-// the homes list) are decorative: an empty alt keeps a screen reader from reading an image with no name. Mercbot keeps
-// that as a patch of the installed packages (patches/README.md), so this reads the installed components: after an
-// install without the patch, it fails by name.
+// the homes list) are decorative: an empty alt keeps a screen reader from reading an image with no name. Mercbot once
+// patched that in; JSKIT's own release has it since 0.2.155 and the patch is gone (patches/README.md, D-261), so this
+// reads the installed components: a JSKIT update that drops it fails here, by name.
 const components = [
   "node_modules/@jskit-ai/auth-web/src/client/views/AuthProfileWidget.vue",
   "node_modules/@jskit-ai/users-web/src/client/components/AccountSettingsClientElement.vue",

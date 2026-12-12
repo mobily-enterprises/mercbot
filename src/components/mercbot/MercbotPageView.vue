@@ -7,6 +7,7 @@ import { doorwayLocation } from "./pageMessages.js";
 import { useOpenApp } from "@/components/apps/useOpenApps.js";
 import MercbotIconButton from "./MercbotIconButton.vue";
 import MercbotMarkdownPage from "./MercbotMarkdownPage.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPageFrame from "./MercbotPageFrame.vue";
 import MercbotPageShare from "./MercbotPageShare.vue";
 import MercbotPill from "./MercbotPill.vue";
@@ -84,16 +85,18 @@ function restored() {
       <MercbotPill v-if="html" tone="dark" @click="shareOpen = true">
         <v-icon icon="$iosShare" size="16" /> Share
       </MercbotPill>
-      <v-menu location="bottom end" :offset="6" content-class="mb-popover">
+      <MercbotMenu location="bottom end" :offset="6">
         <template #activator="{ props: menuProps }">
           <MercbotIconButton v-bind="menuProps" icon="$moreHoriz" label="More" />
         </template>
-        <v-list class="py-1" width="220" density="compact">
-          <v-list-item v-if="html" prepend-icon="$history" title="Versions" @click="versionsOpen = true" />
-          <v-list-item prepend-icon="$download" title="Download a copy" :href="copyUrl" />
-          <v-list-item v-for="item in pageAdded" :key="item.title" :prepend-icon="item.icon" :title="item.title" @click="item.run()" />
-        </v-list>
-      </v-menu>
+        <template #default="{ menu }">
+          <v-list v-bind="menu" class="py-1" width="220" density="compact">
+            <v-list-item v-if="html" role="menuitem" prepend-icon="$history" title="Versions" @click="versionsOpen = true" />
+            <v-list-item role="menuitem" prepend-icon="$download" title="Download a copy" :href="copyUrl" />
+            <v-list-item v-for="item in pageAdded" :key="item.title" role="menuitem" :prepend-icon="item.icon" :title="item.title" @click="item.run()" />
+          </v-list>
+        </template>
+      </MercbotMenu>
     </header>
     <div class="mb-page-view__body">
       <div class="mb-page-view__sheet" :style="{ background: PAPER }">

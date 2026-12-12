@@ -97,9 +97,18 @@ test("a dry run says each step it would take, in order, and changes nothing on t
   const run = install(["--dry-run", "--version", "0.2.0"]);
   assert.equal(run.status, 0, run.stderr);
   const packages = "postgresql xvfb x11vnc openbox tar xz-utils bzip2 curl ca-certificates xdg-utils";
-  // The trusted programs' steps, where this machine's AppArmor restricts user namespaces, are the next test's.
-  const trustedStep = (line) => restricted && /gvisor|\/usr\/local\/lib\/mercbot|apparmor/u.test(line);
-  assert.deepEqual(run.stdout.trim().split("\n").filter((line) => !trustedStep(line)), [
+  // Where this machine's AppArmor restricts user namespaces, the root step also says how it would make the trusted
+  // programs (the next test runs them), in its work folder (a mktemp folder, named here as <work>).
+  const trusted = restricted ? [
+    "would download: https://github.com/google/gvisor/releases/download/(the release's pinned gVisor)/gvisor-x86_64.tar.bz2, checked against its digest",
+    "would run as root: install -d -o root -g root -m 755 /usr/local/lib/mercbot",
+    "would run as root: install -o root -g root -m 755 /usr/bin/unshare /usr/local/lib/mercbot/unshare",
+    "would run as root: install -o root -g root -m 755 <work>/runsc /usr/local/lib/mercbot/runsc",
+    "would run as root: install -o root -g root -m 644 <work>/apparmor-mercbot /etc/apparmor.d/mercbot",
+    "would run as root: apparmor_parser -r /etc/apparmor.d/mercbot"
+  ] : [];
+  const lines = run.stdout.trim().split("\n").map((line) => line.replace(/\/tmp\/tmp\.\w+/gu, "<work>"));
+  assert.deepEqual(lines, [
     "A dry run: nothing on this computer changes.",
     "would download: https://github.com/mobily-enterprises/mercbot/archive/refs/tags/v0.2.0.tar.gz",
     `would write the settings to ${mercbotHome}/mercbot.env (only you can read it), with new secrets, answering at http://localhost:3001`,
@@ -107,6 +116,7 @@ test("a dry run says each step it would take, in order, and changes nothing on t
     `would run as root: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ${packages}`,
     'would run as root: make the database "mercbot" and its user "mercbot", with the password in the settings',
     `would run as root: loginctl enable-linger ${USER}`,
+    ...trusted,
     `would download: Node 26 from https://nodejs.org/dist/latest-v26.x, checked against SHASUMS256.txt, into ${mercbotHome}/node`,
     `would install Mercbot 0.2.0 in ${mercbotHome}/releases/0.2.0`,
     "would run: npm run deploy:prepare, npm run build and npm run db:migrate there",
@@ -260,6 +270,20 @@ test("run again, the installer keeps the secrets and the installed release, and 
   assert.deepEqual(calls(), [], "nothing prepared or run again");
 });
 
+test("run again without --port, the installer keeps the port and the address the settings have", (context) => {
+  const { root, mercbotHome, install, withNode } = computer(context);
+  withNode();
+  const archive = releaseArchive(root, "0.2.0");
+  assert.equal(install(["--archive", archive, "--no-start", "--no-root-step", "--port", "3005"]).status, 0);
+  const file = path.join(mercbotHome, "mercbot.env");
+  const before = settingsOf(file);
+  assert.equal(before.PORT, "3005");
+  const again = install(["--archive", archive, "--no-start", "--no-root-step"]);
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(settingsOf(file), before);
+  assert.equal(again.stdout.trim(), "Mercbot is installed. Start it with: mercbot start, then open it with: mercbot open (http://localhost:3005)");
+});
+
 test("a newer release goes in through mercbot upgrade, which backs up first, and an older one is refused", (context) => {
   const { root, mercbotHome, install, withNode } = computer(context);
   withNode();
@@ -279,8 +303,4 @@ test("a downloaded release whose own version isn't the one asked for is refused 
   assert.equal(run.status, 1);
   assert.equal(run.stderr.trim().split("\n").at(-1), "Mercbot's release 0.4.0 says it is 0.2.0 inside, so the installer stopped.");
   assert.equal(existsSync(mercbotHome), false);
-});
-
-test("install.sh is valid bash", () => {
-  assert.equal(spawnSync("bash", ["-n", INSTALL]).status, 0);
 });

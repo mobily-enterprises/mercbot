@@ -213,7 +213,6 @@
         ]
       },
       "contract": {
-        "parent": "contracts",
         "params": {
           "id": {
             "type": "string"

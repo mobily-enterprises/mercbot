@@ -6,8 +6,6 @@ import { appsHome, appsParts } from "../support/appsHome.mjs";
 // The layers' locks (D-252) hold for what a change writes once the table's rules have run: an app's rule on saving that
 // fills in a field the contacts layer keeps, on a contact of a linked address book, is refused as the person's own change
 // of it would be, by a single change as by a change of many; on the home's own contact the rule's value is saved.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const catalog = (key) => JSON.parse(readFileSync(new URL(`../../packages/apps/catalog/${key}.json`, import.meta.url), "utf8"));
 const only = (key, keys) => catalog(key).fields.filter((field) => keys.includes(field.key));

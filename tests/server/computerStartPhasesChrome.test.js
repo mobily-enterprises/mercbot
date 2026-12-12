@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BOT, missing, servers } from "../support/chromeComputers.mjs";
 
+// Where Xvfb, x11vnc or Playwright's Chromium is missing, the test skips saying which; `npm test` on a machine set up as
+// README's "Check changes" says (the host's Xvfb and x11vnc, `npx playwright install chromium`) runs it.
+const skip = missing ? `${missing}: covered by npm test on a machine with Xvfb, x11vnc and Playwright's Chromium (README, "Check changes")` : false;
+
 // D-280 with a real Chromium on a real Xvfb (tests/support/chromeComputers.mjs): a start's phases are told as its own
 // steps begin, in their order, and whether it's cold comes from the server itself: its first start, before it has loaded
 // the computers' toolbox, is cold; the next, after a sleep, is warm.
-test("a start's phases are told in order as its steps begin, cold on its server's first start and warm on the next", { skip: missing || false }, async (context) => {
+test("a start's phases are told in order as its steps begin, cold on its server's first start and warm on the next", { skip }, async (context) => {
   const told = [];
   const starts = {
     begin: async (computerId, { cold }) => {

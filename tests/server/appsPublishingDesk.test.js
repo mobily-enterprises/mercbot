@@ -14,7 +14,7 @@ test("the app's bot may call what's due, each channel's week, how publishing wen
   assert.deepEqual(tools, { channel_week: false, due_now: false, publish_result: true, newsletter_roundup: true });
 });
 
-// Copy to a channel's dialog (its app test presses Copy with no channel picked, and is asked for one): it asks which
+// Copy to a channel's dialog (its app test picks a channel and a time and sees the draft made and opened): it asks which
 // channel and when, and copies with both, an empty time keeping the post's own (copy_post's tests).
 test("Copy to a channel's dialog asks which channel and when, and copies with both", () => {
   const dialogs = [];
@@ -124,4 +124,91 @@ test("posts_follow_kind saves again the posts not yet out of every channel of a 
   const { result, records: calls } = await run(pool, "posts_follow_kind", { input, records, expect: { posts: 2 } });
   assert.equal(result.passed, true, JSON.stringify(result));
   assert.deepEqual(saves(calls).map(([, id, values]) => [id, values.limit]), [["1", 300], ["2", 300]]);
+});
+
+// Only a person approves a post (2026-12-12): an approved post (Queued, Typed in, or Failed or Posted, which may be
+// queued again) a bot then changes goes back to Draft, so what goes out is always what a person saw. Its words, picture,
+// link or channel do; its time doesn't, nor a person's change. (The rule has the most tests a script may have, so these
+// run here.)
+test("a bot's change to an approved post's words, picture, link or channel sends it back to Draft", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const records = {
+    publishing_brands: [{ name: "Lantern Coffee" }],
+    publishing_kinds: [{ name: "X post", family: "Social", max_characters: 280, pictures: "Optional" }, { name: "Newsletter issue", family: "Newsletter", pictures: "None" }],
+    publishing_channels: [{ name: "Lantern on X", brand: "1", kind: "1" }, { name: "Lantern newsletter", brand: "1", kind: "2" }]
+  };
+  const queued = { id: "1", title: "Winter blend", text: "Our winter blend is back.", channel: "1", status: "Queued", ideal_at: "2026-12-10T08:30:00.000Z" };
+  const bot = { type: "bot", id: "7", name: "Chorus", role: "bot" };
+  const onX = { brand: "1", kind: "X post", family: "Social", limit: 280 };
+  /** The rule's answer when `actor` saves the post `before` (the queued one unless given) with `changes`. */
+  const saved = async (actor, changes, before = queued) => {
+    const input = { action: "update", record: { ...before, ...changes }, previous: before, actor };
+    const { result } = await run(pool, "publishing_post_checks", { input, records, expect: null });
+    return result.got;
+  };
+  const typedIn = { ...queued, status: "Typed in" };
+  const failed = { ...queued, status: "Failed", problem: "X asked to sign in again on the bot's computer." };
+  const darker = "Our winter blend is back, and darker.";
+  const posted = { ...queued, status: "Posted", posted_at: "2026-12-10T08:30:00.000Z", posted_on: "2026-12-10" };
+  const undated = { posted_at: null, posted_on: null };
+  await context.test("its words", async () => assert.deepEqual(await saved(bot, { text: darker }), { set: { ...onX, status: "Draft" } }));
+  await context.test("its picture", async () => assert.deepEqual(await saved(bot, { picture: "5" }), { set: { ...onX, status: "Draft" } }));
+  await context.test("its link", async () => assert.deepEqual(await saved(bot, { link: "https://lantern.example/winter" }), { set: { ...onX, status: "Draft" } }));
+  await context.test("its channel", async () => assert.deepEqual(await saved(bot, { channel: "2" }), { set: { brand: "1", kind: "Newsletter issue", family: "Newsletter", limit: null, status: "Draft" } }));
+  await context.test("its time keeps it Queued", async () => assert.deepEqual(await saved(bot, { ideal_at: "2026-12-11T08:30:00.000Z" }), { set: onX }));
+  await context.test("a person's change to its words keeps it Queued", async () => assert.deepEqual(await saved({ type: "person", id: "1", name: "Pat", role: "owner" }, { text: "Darker." }), { set: onX }));
+  await context.test("a typed-in post's words, queued again", async () => assert.deepEqual(await saved(bot, { text: darker, status: "Queued" }, typedIn), { set: { ...onX, status: "Draft" } }));
+  await context.test("a typed-in post's words, still typed in", async () => assert.deepEqual(await saved(bot, { text: darker }, typedIn), { set: { ...onX, status: "Draft" } }));
+  await context.test("a failed post's words, queued again", async () => assert.deepEqual(await saved(bot, { text: darker, status: "Queued" }, failed), { set: { ...onX, status: "Draft", problem: null } }));
+  // Else its words could change while it's Failed and go out once it's queued again, unchanged since.
+  await context.test("a failed post's words, still failed", async () => assert.deepEqual(await saved(bot, { text: darker }, failed), { set: { ...onX, status: "Draft", problem: null } }));
+  await context.test("a queued post a bot marks failed, then rewrites and queues again", async () => {
+    assert.deepEqual(await saved(bot, { status: "Failed" }), { set: onX }, "marked failed, its words unchanged, it stays Failed");
+    assert.deepEqual(await saved(bot, { text: darker, status: "Queued" }, { ...queued, status: "Failed" }), { set: { ...onX, status: "Draft" } });
+  });
+  await context.test("a failed post a bot queues again unchanged stays Queued", async () => assert.deepEqual(await saved(bot, { status: "Queued" }, failed), { set: { ...onX, problem: null } }));
+  await context.test("a posted post's words, queued again", async () => assert.deepEqual(await saved(bot, { text: darker, status: "Queued" }, posted), { set: { ...onX, status: "Draft", ...undated } }));
+  // Else its words could change while it's Posted and go out once it's queued again, unchanged since.
+  await context.test("a posted post's words, still posted", async () => assert.deepEqual(await saved(bot, { text: darker }, posted), { set: { ...onX, status: "Draft", ...undated } }));
+  await context.test("a posted post a bot queues again unchanged stays Queued", async () => assert.deepEqual(await saved(bot, { status: "Queued" }, posted), { set: { ...onX, ...undated } }));
+});
+
+// What went wrong belongs to a post that didn't go out: once it's out, typed in or queued again, the Edit form no longer
+// keeps the old problem (Mark as posted and publish_result's "typed in" set only the status).
+test("a post that failed no longer says what went wrong once it's out, typed in or queued again", async (context) => {
+  const pool = createScriptPool({ warm: 1, size: 1 });
+  context.after(() => pool.close());
+  const records = {
+    publishing_brands: [{ name: "Lantern Coffee" }],
+    publishing_kinds: [{ name: "X post", family: "Social", max_characters: 280, pictures: "Optional" }],
+    publishing_channels: [{ name: "Lantern on X", brand: "1", kind: "1" }]
+  };
+  const problem = "Instagram asked to sign in again on the bot's computer.";
+  const failed = { id: "1", title: "Winter blend", text: "Our winter blend is back.", channel: "1", status: "Failed", problem, ideal_at: "2026-12-10T08:30:00.000Z" };
+  const onX = { brand: "1", kind: "X post", family: "Social", limit: 280 };
+  const person = { type: "person", id: "1", name: "Pat", role: "owner" };
+  const script = { type: "script", id: "40", name: "Records how publishing a post went", role: "script" };
+  /** The rule's answer when `actor` saves the failed post with `changes`. */
+  const saved = async (actor, changes) => {
+    const input = { action: "update", record: { ...failed, ...changes }, previous: failed, actor };
+    const { result } = await run(pool, "publishing_post_checks", { input, records, expect: null });
+    return result.got;
+  };
+  const out = { status: "Posted", posted_at: "2026-12-10T09:00:00.000Z", posted_on: "2026-12-10" };
+  await context.test("marked as posted", async () => assert.deepEqual(await saved(person, out), { set: { ...onX, problem: null } }));
+  await context.test("typed in", async () => assert.deepEqual(await saved(script, { status: "Typed in" }), { set: { ...onX, problem: null } }));
+  await context.test("queued again", async () => assert.deepEqual(await saved(person, { status: "Queued" }), { set: { ...onX, problem: null } }));
+  await context.test("still failed, it keeps why", async () => assert.deepEqual(await saved(person, { text: "Our winter blend is back, darker." }), { set: onX }));
+});
+
+// The sample's dates move on by whole days to the day it's installed (sampleDays.js), so its words name no day of the
+// year, weekday, month or holiday: installed in June, "from 10 December" or "Christmas hours" would be wrong, and
+// "Rainy Tuesday" would sit on a Thursday. Days a thing happens every week ("on Fridays") stay true.
+test("the sample's stories and posts name no date, weekday, month or holiday, as their dates move to the day it's installed", () => {
+  const CALENDAR = /\b(January|February|March|April|May|June|July|August|September|October|November|December|Christmas|New Year|Black Friday|Bonfire night|Easter|Halloween|[Hh]alf-term|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2} (and \d{1,2} )?(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/u;
+  const words = ["title", "angle", "long_version", "text", "subtitle", "alt_text", "notes"];
+  const { publishing_stories: stories, publishing_posts: posts } = desk().sample;
+  const dated = [...stories, ...posts].flatMap((row) => words.filter((key) => CALENDAR.test(String(row[key] || ""))).map((key) => `${row.title}: ${row[key]}`));
+  assert.deepEqual(dated, []);
 });

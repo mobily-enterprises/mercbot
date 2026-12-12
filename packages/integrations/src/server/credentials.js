@@ -95,9 +95,13 @@ const TESTS = Object.freeze({ most: 5, minutes: 10 });
  */
 const TRIES = Object.freeze({ most: 10, minutes: 10 });
 
-/** The search entries credential_tests' owns entry adds: `testedBefore`, the tests made before a time. */
+/**
+ * The search entries credential_tests' owns entry adds: `testedBefore`, the tests made before a time, and
+ * `testedSince`, the ones made since.
+ */
 export const CREDENTIAL_TEST_FILTERS = Object.freeze({
-  testedBefore: { type: "dateTime", actualField: "tested_at", filterOperator: "<" }
+  testedBefore: { type: "dateTime", actualField: "tested_at", filterOperator: "<" },
+  testedSince: { type: "dateTime", actualField: "tested_at", filterOperator: ">=" }
 });
 
 /** An app whose API credentials are the whole home's (D-93): its owners' and admins' to enter and test (403). */
@@ -115,8 +119,10 @@ export function mustEnterHomeCredentials(plugin, options) {
  * under the account's row lock and a lock on the person's tries in the window, then counted afresh, so two tries at
  * once never both take the last one, on one account or two (with none in the window there's no row to lock: tries at
  * that very moment on different accounts each count, far from the limit, and each route takes ten a minute from one
- * address). The person's and the account's tries older than the window go as one is taken. Past the person's limit, 429
- * `integrations_credentials_tests_limit`, saying when to try again; past the account's Tests, 429
+ * address). Only the window's tries are locked and counted; the person's and the account's older ones go once the try is
+ * taken or refused, each in a statement of its own outside its transaction, since a row that is both one account's and
+ * the person's, deleted inside two tries at once, would leave each waiting for the other (a deadlock). Past the person's
+ * limit, 429 `integrations_credentials_tests_limit`, saying when to try again; past the account's Tests, 429
  * `integrations_credentials_account_tests_limit`; 404 once the account is gone.
  * @param {{ accounts: { personOf: Function, withLockedAccount: Function }, tests: any, systemContext: (reason: string) => object }} parts
  * @param {{ id: string }} account
@@ -127,24 +133,31 @@ export async function takeTry({ accounts, tests, systemContext }, account, what,
   const person = String(accounts.personOf(options) ?? "");
   if (!person) throw new Error("integrations: a typed password is tried by a signed-in person.");
   const since = new Date(Date.now() - TRIES.minutes * 60000).toISOString();
-  const taken = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
-    if (!locked) return { gone: true };
-    const own = { ...passedOn(txOptions), returning: "none" };
-    const anyHome = { ...passedOn(txOptions), context: systemContext("count a person's tries of a typed password in every home") };
-    await tests.deleteWhere({ accountId: account.id, testedBefore: since }, own);
-    await tests.deleteWhere({ userId: person, testedBefore: since }, { ...anyHome, returning: "none" });
-    // A try at once on another of the person's accounts waits here until this one ends, then counts this one's row.
-    await tests.lockWhere({ userId: person }, anyHome);
-    if (what === "test") {
-      const [row] = await tests.aggregate({ measures: { made: { count: "*" } }, filters: { accountId: account.id, what: "test" } }, passedOn(txOptions));
-      if (Number(row?.made) >= TESTS.most) return { full: "account" };
-    }
-    // The person's tries in the window, oldest first: never more than TRIES.most, as the next is refused.
-    const { records } = await tests.query({ filters: { userId: person }, sort: ["testedAt"], fields: ["testedAt"], page: { size: TRIES.most } }, anyHome);
-    if (records.length >= TRIES.most) return { full: "person", oldest: records[0].testedAt };
-    await tests.createMany([{ accountId: account.id, userId: person, what }], own);
-    return { taken: true };
-  });
+  const anyHomeOf = (given) => ({ ...passedOn(given), context: systemContext("count a person's tries of a typed password in every home") });
+  let taken;
+  try {
+    taken = await accounts.withLockedAccount(account, options, async (locked, txOptions) => {
+      if (!locked) return { gone: true };
+      const anyHome = anyHomeOf(txOptions);
+      // A try at once on another of the person's accounts waits here until this one ends, then counts this one's row.
+      await tests.lockWhere({ userId: person, testedSince: since }, anyHome);
+      if (what === "test") {
+        const filters = { accountId: account.id, what: "test", testedSince: since };
+        const [row] = await tests.aggregate({ measures: { made: { count: "*" } }, filters }, passedOn(txOptions));
+        if (Number(row?.made) >= TESTS.most) return { full: "account" };
+      }
+      // The person's tries in the window, oldest first: never more than TRIES.most, as the next is refused.
+      const { records } = await tests.query({ filters: { userId: person, testedSince: since }, sort: ["testedAt"], fields: ["testedAt"], page: { size: TRIES.most } }, anyHome);
+      if (records.length >= TRIES.most) return { full: "person", oldest: records[0].testedAt };
+      await tests.createMany([{ accountId: account.id, userId: person, what }], { ...passedOn(txOptions), returning: "none" });
+      return { taken: true };
+    });
+  } finally {
+    // The tries older than the window no longer count: forgetting them is tidying, which a later try does again.
+    await tests.deleteWhere({ accountId: account.id, testedBefore: since }, { ...passedOn(options), returning: "none" })
+      .then(() => tests.deleteWhere({ userId: person, testedBefore: since }, { ...anyHomeOf(options), returning: "none" }))
+      .catch((error) => console.warn(`Forgetting old tries of a typed password failed; a later try forgets them: ${error?.message || error}`));
+  }
   if (taken.gone) throw new ConnectionError(404, ACCOUNT_GONE, { code: "integrations_account_not_found" });
   if (taken.full === "account") {
     throw new ConnectionError(429, `That's ${TESTS.most} tests in ${TESTS.minutes} minutes: wait a few minutes before testing again.`, {

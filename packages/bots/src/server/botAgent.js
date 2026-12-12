@@ -698,7 +698,9 @@ const unchangedInstructions = (instructions) => instructions;
  * true to end the reply with that error instead of an account (background work that did nothing yet).
  * signal: aborting it stops the reply at once with its reason (a background run whose lease is gone).
  * languageModel: the chat model the reply runs on (the bots service passes its own).
- * transformInstructions, reasoning and modelSettings: for the D-48 evaluations' variants only.
+ * transformInstructions: the D-48 evaluations' variants' change to the instructions (scripts/agent-evals-ours.mjs).
+ * reasoning: a discussion's turns (discussions.js, without reasoning) and the variants that change it.
+ * modelSettings: a discussion's turns (discussions.js, their output capped).
  * onReasoning(text): told each step's reasoning as the step finishes, when the model gave some (D-178).
  */
 export async function generateReply(
@@ -723,7 +725,7 @@ export async function generateReply(
 ) {
   const instructions = transformInstructions(instructionsFor());
   // A reply starts as every home's bots' requests do (D-274), the Builder's too, and its model calls are recorded so,
-  // unless it's an evaluation's variant.
+  // unless its instructions or reasoning are changed (an evaluation's variant, or a discussion's turn without reasoning).
   const shared = transformInstructions === unchangedInstructions && reasoning === REASONING.on;
   const history = withinBudget(toModelHistory(timeline, { botId: bot.id }), HISTORY_CUT_TOKENS);
   while (history.length && history[0].role === "assistant") history.shift();

@@ -2,19 +2,21 @@
 // its bot is told, so it can keep what's on the screen (D-153). The hold lives on the computer's own entry
 // (computerManager.js), in memory on the server running it, as the computer does.
 
+/** How long a hold keeps its computer awake at most, and how long before it ends its bot is told. */
+const HOLD_MS = 60 * 60 * 1000;
+const WARNING_MS = 5 * 60 * 1000;
+
 /**
  * The holds of one server's computers, each kept on its entry as `heldUntil`, `warned` and `warning`.
  * @param {object} dependencies
- * @param {number} dependencies.ms How long a hold keeps its computer awake at most.
- * @param {number} dependencies.warningMs How long before a hold ends its bot is told.
- * @param {(computerId: string) => Promise<unknown>} dependencies.holdEnding Told once when a hold ends in `warningMs`; the
- *   computer counts as held until it resolves, and an answer of false (its bot was busy) has it told again at the next
- *   round, while the hold lasts.
+ * @param {(computerId: string) => Promise<unknown>} dependencies.holdEnding Told once when a hold ends in `WARNING_MS`;
+ *   the computer counts as held until it resolves, and an answer of false (its bot was busy) has it told again at the
+ *   next round, while the hold lasts.
  */
-export function createComputerHolds({ ms, warningMs, holdEnding }) {
+export function createComputerHolds({ holdEnding }) {
   /** Held from now (the hand-over's card posted), or not (it was answered): either way the computer was just used. */
   function hold(computer, held) {
-    Object.assign(computer, { heldUntil: held ? Date.now() + ms : 0, warned: false, lastUsed: Date.now() });
+    Object.assign(computer, { heldUntil: held ? Date.now() + HOLD_MS : 0, warned: false, lastUsed: Date.now() });
   }
 
   /** Whether the computer is held now, or its bot is being told its hold is ending: busy either way. */
@@ -23,7 +25,7 @@ export function createComputerHolds({ ms, warningMs, holdEnding }) {
   /** Each round of the idle timer: an awake computer in its hold's last minutes has its bot told, once per hold. */
   function warnIfEnding(computer) {
     const now = Date.now();
-    if (computer.state !== "awake" || computer.warned || now < computer.heldUntil - warningMs || now >= computer.heldUntil) return;
+    if (computer.state !== "awake" || computer.warned || now < computer.heldUntil - WARNING_MS || now >= computer.heldUntil) return;
     Object.assign(computer, { warned: true, warning: true });
     Promise.resolve()
       .then(() => holdEnding(computer.computerId))

@@ -10,7 +10,8 @@ import { seedChat } from "./chatFixtures.mjs";
  * Pat's home with Pat's bots of `names` (`${name} ${tag}`), and the turns, whose model is `options.reply`. The asking
  * chat is Pat's direct chat with the first bot, or, with `together`, a room of Pat and the first bot, where Pat names
  * it. A bot in the chat is mentioned, never asked (D-124), so in the room each bot asked with `askBot` takes a seat
- * there once asked, as an asked bot joins to use its computer: then it can pass the job on.
+ * there once asked (the test seats it: an asked bot never joins the asking chat by itself, D-197, D-291), so it can
+ * pass the job on. `options.shared`, the parts its file started once (startChatTurnsOnce), goes to startChatTurns.
  */
 export async function askingChat(context, names, { together = false, ...options }) {
   // In the room, the asked bot is seated before its step can be claimed: this server starts the step at once
@@ -100,7 +101,7 @@ export const card = async ({ knex, chat }) => {
   const first = await knex("bot_requests").where({ conversation_id: chat }).orderBy("id").first();
   if (!first) return undefined;
   const cards = await knex("messages").where({ kind: "bot_request" }).whereRaw("body->>'requestId' = ?", [String(first.id)]);
-  assert.ok(cards.length === 1 && String(cards[0].conversation_id) === chat, "one card, in the asking chat");
+  assert.deepEqual(cards.map((shown) => String(shown.conversation_id)), [String(chat)], "one card, in the asking chat");
   return cards[0].body;
 };
 export const requestOf = ({ knex, chat }, where = {}) => knex("bot_requests").where({ conversation_id: chat, ...where }).orderBy("id").first();

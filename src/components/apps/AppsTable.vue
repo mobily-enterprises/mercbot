@@ -13,10 +13,11 @@ import { linksOf } from "./tableLinks.js";
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
 import { accessOf, isCalculated, isPersonal, isPrivate, isRollup } from "@local/apps/shared";
 import { FIELD_TYPE_WORDS, actorName, showValue, whenText as when } from "./appRuntime.js";
-import { exportTable, importRows, matchColumns, readSheetFile } from "./sheets.js";
+import { exportTable, importProblemsLead, importRows, matchColumns, readSheetFile } from "./sheets.js";
 import { useSnackbar } from "./useSnackbar.js";
 import { useReturnFocus } from "../mercbot/useReturnFocus.js";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
+import MercbotMenu from "../mercbot/MercbotMenu.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import MercbotSwitch from "../mercbot/MercbotSwitch.vue";
 
@@ -140,12 +141,21 @@ async function load() {
   }
 }
 
-onMounted(async () => {
-  const read = await appsApi.tables({ brief: true }).catch(() => ({ tables: [], people: [] }));
-  tables.value = read.tables;
-  people.value = read.people || [];
-  canManage.value = Boolean(read.canManage);
-});
+// The home's tables and people (this table's links, who can see it, a person field's choices): a read that failed says
+// so in the server's words, with Try again, rather than the table seeming to have no links and the home no people.
+const tablesProblem = ref("");
+async function loadTables() {
+  tablesProblem.value = "";
+  try {
+    const read = await appsApi.tables({ brief: true });
+    tables.value = read.tables;
+    people.value = read.people || [];
+    canManage.value = Boolean(read.canManage);
+  } catch (error) {
+    tablesProblem.value = errorText(error, "The home's tables and people couldn't load, so links, who can see this table and people to pick are missing.");
+  }
+}
+onMounted(loadTables);
 let timer = null;
 watch(search, () => {
   clearTimeout(timer);
@@ -245,10 +255,14 @@ async function runImport() {
   importing.busy = true;
   importing.errors = [];
   try {
-    const { imported, errors } = await importRows(key.value, importing.file, importing.rows, importing.match.columns);
+    // The whole file or none of it (decision of 2026-12-12): a file too big to send is refused before it goes.
+    const { imported, errors, refused } = await importRows(key.value, importing.file, importing.rows, importing.match.columns);
+    if (refused) {
+      importing.problem = refused;
+      return;
+    }
     if (errors.length) {
       importing.errors = errors;
-      if (imported) importing.problem = `${imported} records were added before row ${errors[0].row} failed.`;
       return;
     }
     importing.open = false;
@@ -279,15 +293,17 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <v-btn v-if="canManage" variant="text" :disabled="!table" data-testid="apps-table-access" @click="openAccess">Who can see it</v-btn>
       <v-btn variant="text" :disabled="!table" @click="Object.assign(fieldsDialog, { open: true, removing: null })">Fields</v-btn>
       <v-btn variant="text" :disabled="!table" prepend-icon="$uploadArrow" @click="openImport">Import</v-btn>
-      <v-menu content-class="mb-popover">
+      <MercbotMenu>
         <template #activator="{ props: menuProps }">
           <v-btn v-bind="menuProps" v-pending="exporting" variant="text" :disabled="!table" prepend-icon="$download">Export</v-btn>
         </template>
-        <v-list density="compact">
-          <v-list-item title="CSV (.csv)" @click="download('csv')" />
-          <v-list-item title="Excel (.xlsx)" @click="download('xlsx')" />
-        </v-list>
-      </v-menu>
+        <template #default="{ menu }">
+          <v-list v-bind="menu" density="compact">
+            <v-list-item role="menuitem" title="CSV (.csv)" @click="download('csv')" />
+            <v-list-item role="menuitem" title="Excel (.xlsx)" @click="download('xlsx')" />
+          </v-list>
+        </template>
+      </MercbotMenu>
       <MercbotPill tone="dark" :disabled="!table" @click="edit()"><v-icon icon="$add" size="16" aria-hidden="true" />New record</MercbotPill>
     </header>
 
@@ -295,6 +311,10 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="mb-4" data-testid="apps-table-problem">
         {{ problem }}
         <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+      </v-alert>
+      <v-alert v-if="tablesProblem" type="error" variant="tonal" density="compact" class="mb-4">
+        {{ tablesProblem }}
+        <template #append><v-btn variant="text" size="small" @click="loadTables">Try again</v-btn></template>
       </v-alert>
       <div class="d-flex align-center flex-wrap ga-4 mb-4">
         <v-text-field v-model="search" label="Search" density="comfortable" variant="outlined" hide-details clearable class="apps-table__search" />
@@ -336,17 +356,19 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
           <template #[`item.actions`]="{ item }">
             <div class="d-flex align-center justify-end ga-1">
               <v-chip v-if="item.obsolete" size="x-small" variant="tonal">Obsolete</v-chip>
-              <v-menu content-class="mb-popover">
+              <MercbotMenu>
                 <template #activator="{ props: menuProps }">
                   <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" aria-label="Record menu" @click.stop />
                 </template>
-                <v-list density="compact">
-                  <v-list-item v-if="!item.obsolete" title="Edit" @click="edit(item)" />
-                  <v-list-item title="History" @click="openHistory(item)" />
-                  <v-list-item v-if="!item.obsolete" title="Mark obsolete" @click="setObsolete(item, true)" />
-                  <v-list-item v-else title="Restore" @click="setObsolete(item, false)" />
-                </v-list>
-              </v-menu>
+                <template #default="{ menu }">
+                  <v-list v-bind="menu" density="compact">
+                    <v-list-item v-if="!item.obsolete" role="menuitem" title="Edit" @click="edit(item)" />
+                    <v-list-item role="menuitem" title="History" @click="openHistory(item)" />
+                    <v-list-item v-if="!item.obsolete" role="menuitem" title="Mark obsolete" @click="setObsolete(item, true)" />
+                    <v-list-item v-else role="menuitem" title="Restore" @click="setObsolete(item, false)" />
+                  </v-list>
+                </template>
+              </MercbotMenu>
             </div>
           </template>
           <template #no-data>
@@ -419,7 +441,7 @@ const titleOf = (record) => (record ? String(record[table.value?.titleFieldId] ?
       </template>
       <v-alert v-if="importing.problem" type="error" variant="tonal" density="compact" class="mt-3">{{ importing.problem }}</v-alert>
       <v-alert v-if="importing.errors.length" type="error" variant="tonal" density="compact" class="mt-3">
-        <div class="mb-1">{{ importing.problem ? "" : "Nothing was imported. " }}Fix these rows and try again:</div>
+        <div class="mb-1">{{ importProblemsLead(importing.errors) }}</div>
         <div v-for="error in importing.errors" :key="`${error.row}-${error.message}`">Row {{ error.row }}: {{ error.message }}</div>
       </v-alert>
       <template #actions>

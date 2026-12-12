@@ -230,7 +230,10 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
     ends `stopped`, saying "It was stopped because its server shut down."
   - **Answer:** `{status: done|failed|stopped, run, exitCode, output, truncated, seconds, stopped?,
     changed}` (files changed in the folders: the newest 50 across the chat's, bot's and home's folders together, newest
-    first), the status its record has (`stopped` when the server's
+    first, hidden ones left out; from the bots' listing, or, when it stopped in a folder of more than 5,000 files, from
+    every file of the place, `store.changedSince(place, since, { hidden: false })`, so what a command wrote past them, as
+    beside a node_modules it installed, still gets its card; never a Database file, which a command only reads, nor a
+    look at every file because Database files hold more than 5,000), the status its record has (`stopped` when the server's
     shutdown stopped it, or its home's work was paused: the meter refused its next block, which Mercbot's own recorder
     never does; `stopped?` says why for every stop). A run still going after `foregroundSeconds` (120)
     answers `{status: "running", run}` and carries on up to `maxSeconds` (1800).
@@ -251,7 +254,8 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
   the output so far. `shell.sweep()` (on each serving server once the oldest running heartbeat is 90 s old, read at
   least once a minute, D-222) marks a running row whose
   heartbeat is older than 90 s `stopped`, once, and (at most hourly) deletes run logs over a week old.
-  `shell.check(home, run)` reads a run of that home.
+  `shell.check(run, options)` reads a run the call may read (`shell_runs` is read by whoever may read its chat, the
+  bots' chat rule, D-112).
   `shell.onEnd(handler)` hears the end of background runs (finished, failed or stopped).
   `shell.drain()` on shutdown kills running commands, which end as `stopped`.
 - **The computer's session:** `shell.attach({key, place, label})` (key: the computer's, the seat's chat_bots id)
@@ -332,3 +336,4 @@ does, within limits per command, per bot and per home (D-47, D-112, D-126, D-127
 - `tests/server/filesBucket.test.js`
 - `tests/server/workClear.test.js`
 - `tests/server/workRunning.integration.test.js`
+- `tests/server/shellChanged.test.js`

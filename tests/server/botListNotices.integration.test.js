@@ -8,8 +8,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 
 // Everyone in a home hears of its bots changing (botList.js tellHome): a team's eight new bots at once (botTeams.js,
 // PLAN_LIMITS.bots) are told in the statements one bot is, through the notices every server listens to.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("everyone in the home hears of 8 bots made at once in the statements one bot takes, each of them told of each", async (context) => {
   const kit = await startChatTurns(context);

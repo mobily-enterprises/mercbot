@@ -1,6 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { HOME, botNamed, connectTestDb, deleteBot, directChat, expect, holdDraftReads, homeApi, homeWithBen, makeBot, openShell, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
+import { HOME, PRACTICE_BANNER, botNamed, connectTestDb, deleteBot, directChat, expect, holdDraftReads, homeApi, homeWithBen, keepHome, makeBot, openShell, practiceBanner, seedMessage, shell, test, textContrast, type Page, keepShot } from "./harness";
 import type { FrameLocator } from "@playwright/test";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
@@ -10,13 +11,51 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // a Notes column. The test target's AI is the stand-in model, so Otto's replies only say so. A button's task for a bot
 // runs in the presser's direct chat with it; Ask Builder opens the app's own chat with the home's Builder (D-41, D-112).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/apps.spec.ts
-// The tests run in order and change that data (the last removes the Notes field), so each run
-// needs a fresh start of the target.
+// Each test changes that data (a record edited, the draft published, the Notes field removed, records imported, the
+// home's look and Builder chosen, a script run and its address added) on the fixtures' home as it was before the test,
+// once its first open has made what it makes (To-dos, Calendar and Planner), which is put back after it (keepHome), so
+// each test starts from the same home, runs alone, and the files after this one on the same Test Preview find the home as
+// every other file does, which each test checks.
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
-test.describe.configure({ mode: "serial" });
 
-const snackbar = (page: Page) => page.locator(".v-snackbar__content");
+let knexOfHome: ReturnType<typeof connectTestDb> | null = null;
+let fixturesHome: Awaited<ReturnType<typeof keepHome>> | null = null;
+test.beforeEach(async ({ page }) => {
+  knexOfHome = connectTestDb();
+  fixturesHome = await keepHome(page, knexOfHome, HOME.slice("/w/".length));
+});
+test.afterEach(async ({ page }) => {
+  try {
+    // Away from the home first, so the page reads nothing of it while it's put back.
+    if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
+    // Put back until nothing differs: a script's run is recorded just after the answer that ran it, so one may land
+    // after a first restore.
+    await expect.poll(async () => {
+      await fixturesHome?.restore();
+      return fixturesHome?.changes();
+    }, { message: "the fixtures' home's tables that differ from before the test" }).toEqual([]);
+  } finally {
+    await knexOfHome?.destroy();
+  }
+});
+
+/** What the page's snackbar says, found by `text` and checked whole. */
+const notice = (page: Page | FrameLocator, text: string) => expect(page.getByRole("status").filter({ hasText: text })).toHaveText(text);
+
+/** The app's table's column headings (the row buttons' column has none). */
+const headings = (page: Page) => page.getByRole("columnheader", { name: /\S/u });
+
+/** The bundled templates' keys, in the gallery's order (packages/apps/templates, by name: templates.js). */
+const TEMPLATE_KEYS = (() => {
+  const folder = new URL("../../packages/apps/templates/", import.meta.url);
+  return readdirSync(folder).filter((name) => name.endsWith(".json"))
+    .map((name) => JSON.parse(readFileSync(new URL(name, folder), "utf8")) as { key: string, name: string })
+    .sort((a, b) => a.name.localeCompare(b.name)).map((template) => template.key);
+})();
+
+/** The stand-in model's reply to a bot on Mercbot's General helper, which it plays as no template (tools/standInModel.mjs). */
+const STAND_IN_REPLY = "This copy runs on a stand-in model, which only plays the bot templates' first steps.";
 
 /**
  * The app's main list as shown, each item with the heading of its group: [heading, the item's text up to its first
@@ -33,12 +72,12 @@ const groupsOf = (app: FrameLocator) => app.getByRole("main").locator(".app-list
   return items;
 });
 
-/** What's said in a chat, newest page (GET /chats/:id/messages); while it can't be read, its refusal, for the failure. */
+/** What's said in a chat, newest page (GET /chats/:id/messages), each message's words; while it can't be read, its refusal, for the failure. */
 async function chatText(page: Page, chatId: string) {
   const response = await page.request.get(`/api${HOME}/chats/${chatId}/messages`);
-  if (!response.ok()) return `${response.status()} ${await response.text()}`;
+  if (!response.ok()) return [`${response.status()} ${await response.text()}`];
   const { messages } = await response.json();
-  return messages.map((message: { body?: { text?: string } }) => message.body?.text || "").join("\n");
+  return messages.map((message: { body?: { text?: string } }) => message.body?.text || "").filter(Boolean) as string[];
 }
 
 async function contacts(page: Page) {
@@ -56,17 +95,19 @@ test("a pinned app opens, a record is edited, and Activity shows the change", as
   await expect(page.frameLocator('[data-testid="switcher-frame-contacts"]').getByText("Ben Okafor").first()).toBeVisible();
   await page.goto(`${HOME}/apps/contacts`);
   await expect(page).toHaveURL(/\/apps\/contacts/u);
-  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
+  await expect(headings(page)).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
 
   await page.getByRole("row", { name: /Ben Okafor/u }).click();
-  await page.locator(".v-select", { has: page.getByRole("combobox", { name: "Stage" }) }).click();
-  await page.locator(".v-overlay--active .v-list-item").filter({ hasText: "Active" }).click();
-  await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
-  await expect(snackbar(page)).toHaveText("Saved Ben Okafor");
+  // Opened from the keyboard: the field over the select's input takes its clicks (Vuetify), and Enter opens it as a click does.
+  await page.getByRole("combobox", { name: "Stage" }).press("Enter");
+  await page.getByRole("option", { name: "Active", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await notice(page, "Saved Ben Okafor");
   await expect(page.getByRole("row", { name: /Ben Okafor/u })).toContainText("Active");
 
   await page.goto(`${HOME}/apps?tab=activity`);
-  const change = page.locator(".v-card").filter({ hasText: "Stage: New → Active" });
+  // A change, an item of the list of changes, by its words.
+  const change = page.getByRole("list", { name: "Changes" }).getByRole("listitem").filter({ has: page.getByText("Stage: New → Active", { exact: true }) });
   await expect(change).toContainText("changed Contacts #");
   await expect(change).toContainText("Contacts › edit");
 });
@@ -81,36 +122,36 @@ test.describe("a draft", () => {
   test("Reset starts again the list beside an open record, as well as the record", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`${HOME}/apps/contacts?version=draft`);
-    const banner = page.locator(".app-frame__draft");
-    await expect(banner).toContainText("Practice data");
+    const banner = practiceBanner(page);
+    await expect(banner).toBeVisible();
     await page.getByRole("row", { name: /Ana Ruiz/u }).click();
     const list = page.getByTestId("app-list-pane");
     await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toBeVisible();
     await page.getByRole("textbox", { name: "Notes" }).fill("Beside the record");
-    await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
-    await expect(snackbar(page)).toHaveText("Saved Ana Ruiz");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await notice(page, "Saved Ana Ruiz");
     // Open again: the list beside it shows the saved note.
     await page.getByRole("row", { name: /Ana Ruiz/u }).first().click();
     await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toContainText("Beside the record");
 
     await banner.getByRole("button", { name: "Reset" }).click();
-    await expect(snackbar(page)).toHaveText("Practice data reset: it's a fresh copy of the live records.");
+    await notice(page, "Practice data reset: it's a fresh copy of the live records.");
     await expect(list.getByRole("row", { name: /Ana Ruiz/u })).toBeVisible();
     await expect(list.getByRole("row", { name: /Ana Ruiz/u })).not.toContainText("Beside the record");
   });
 
   test("a draft preview works on practice data: Save shows in the list, Reset starts again, and Publish leaves it behind", async ({ page }) => {
     await page.goto(`${HOME}/apps/contacts?version=draft`);
-    const banner = page.locator(".app-frame__draft");
-    await expect(banner).toContainText("Practice data: changes here are thrown away when you publish.");
-    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
+    const banner = practiceBanner(page);
+    await expect(banner).toContainText(PRACTICE_BANNER);
+    await expect(headings(page)).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
     const row = (name: string) => page.getByRole("row", { name: new RegExp(name, "u") });
 
     // Save works on the copy: the draft's list shows the change, the live records don't have it.
     await row("Ana Ruiz").click();
     await page.getByRole("textbox", { name: "Notes" }).fill("Written in the draft");
-    await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
-    await expect(snackbar(page)).toHaveText("Saved Ana Ruiz");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await notice(page, "Saved Ana Ruiz");
     await expect(row("Ana Ruiz")).toContainText("Written in the draft");
     expect((await contacts(page)).find((record: { name: string }) => record.name === "Ana Ruiz").notes).toBeNull();
 
@@ -125,16 +166,16 @@ test.describe("a draft", () => {
 
     // A hand-off to a bot is only reported.
     await row("Ben Okafor").getByRole("button", { name: "Ask Otto" }).click();
-    await expect(snackbar(page)).toHaveText("Practice data: nothing was sent. Once published, this would ask Otto.");
+    await notice(page, "Practice data: nothing was sent. Once published, this would ask Otto.");
 
     // Reset: a fresh copy of the live records. The draft's reads still on their way when it's pressed are dropped.
     const readsAtReset = await holdDraftReads(page, `**/api${HOME}/apps/contacts/query`);
     await page.reload();
-    await expect(banner).toContainText("Practice data");
+    await expect(banner).toBeVisible();
     await expect.poll(() => readsAtReset.held(), "the draft's reads are on their way").toBeGreaterThan(0);
     readsAtReset.stopHolding();
     await banner.getByRole("button", { name: "Reset" }).click();
-    await expect(snackbar(page)).toHaveText("Practice data reset: it's a fresh copy of the live records.");
+    await notice(page, "Practice data reset: it's a fresh copy of the live records.");
     expect(await readsAtReset.release(), "reads of the old copy the page still waited for").toBe(0);
     await expect(row("Pia Practice")).toHaveCount(0);
     await expect(row("Ana Ruiz")).not.toContainText("Written in the draft");
@@ -149,14 +190,14 @@ test.describe("a draft", () => {
     // Publish, with the draft's reads still on their way: the page drops them.
     const readsAtPublish = await holdDraftReads(page, `**/api${HOME}/apps/contacts/query`);
     await page.reload();
-    await expect(banner).toContainText("Practice data");
+    await expect(banner).toBeVisible();
     await expect.poll(() => readsAtPublish.held(), "the draft's reads are on their way").toBeGreaterThan(0);
     readsAtPublish.stopHolding();
     await banner.getByRole("button", { name: "Publish" }).click();
     await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
     expect(await readsAtPublish.release(), "reads of the draft the page still waited for").toBe(0);
     await page.goto(`${HOME}/apps/contacts`);
-    await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
+    await expect(headings(page)).toHaveText(["Name", "Email", "Stage", "Visits", "Spent", "Notes"]);
     await expect(row("Ana Ruiz")).toBeVisible();
     await expect(row("Pia Practice")).toHaveCount(0);
     expect((await contacts(page)).map((record: { name: string }) => record.name)).not.toContain("Pia Practice");
@@ -200,7 +241,7 @@ test.describe("a draft", () => {
       expect([published.draft_version_id, published.live_version_id === null]).toEqual([null, false]);
       await page.goto(`${HOME}/apps/${app.slug}`);
       await expect(page.getByRole("button", { name: "Add an item" })).toBeVisible();
-      await expect(page.locator(".app-frame__draft")).toHaveCount(0);
+      await expect(practiceBanner(page)).toHaveCount(0);
     } finally {
       const { bots, chats } = await additions.made(knex);
       for (const id of bots) await deleteBot(page, id);
@@ -231,7 +272,7 @@ test("the Data tab imports a CSV file (all rows or none) and exports it again", 
 
   await dialog.locator("input[type=file]").setInputFiles(good);
   await dialog.getByRole("button", { name: "Import 2 records" }).click();
-  await expect(snackbar(page)).toHaveText("Imported 2 records.");
+  await notice(page, "Imported 2 records.");
   await expect(page.getByRole("row", { name: new RegExp(`Eli ${tag}`, "u") })).toContainText("Won");
   expect((await contacts(page)).length).toBe(before + 2);
 
@@ -246,56 +287,53 @@ test("the Data tab imports a CSV file (all rows or none) and exports it again", 
 test("removing a field asks first, then takes it out of the table and the app", async ({ page }) => {
   await page.goto(`${HOME}/apps/data/contacts`);
   await page.getByRole("button", { name: "Fields" }).click();
+  const fields = page.getByRole("dialog", { name: "Fields of Contacts" });
   // Each field is its name over its type in words (UX pass): Notes, a text field.
-  await page.locator(".v-list-item").filter({ hasText: /^\s*Notes\s*Text\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
-  await expect(page.getByText("Remove Notes from Contacts?")).toBeVisible();
-  await expect(page.locator(".v-dialog")).toContainText("Contacts");
-  await page.getByRole("button", { name: "Remove everywhere" }).click();
-  await expect(snackbar(page)).toHaveText("Field removed.");
+  await fields.getByRole("listitem").filter({ hasText: /^\s*Notes\s*Text\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
+  await expect(fields.getByText("Remove Notes from Contacts?", { exact: true })).toBeVisible();
+  await fields.getByRole("button", { name: "Remove everywhere" }).click();
+  await notice(page, "Field removed.");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("columnheader", { name: "Notes" })).toHaveCount(0);
 
   await page.goto(`${HOME}/apps/contacts`);
-  await expect(page.locator("thead th:not(.app-actions-column)")).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
+  await expect(headings(page)).toHaveText(["Name", "Email", "Stage", "Visits", "Spent"]);
 });
 
 test("a chart shows the totals of a query", async ({ page }, testInfo) => {
   // The chart draws its bars at once rather than growing them in, so the screenshot shows them.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  // How many contacts are at each stage, as "<stage> <count>", from the records the tests before this one left.
-  const counts = new Map<string, number>();
-  for (const { stage } of await contacts(page)) counts.set(stage ?? "(none)", (counts.get(stage ?? "(none)") ?? 0) + 1);
   await page.goto(`${HOME}/apps/contacts/stages`);
-  const chart = page.locator(".app-chart");
+  const chart = page.getByRole("img", { name: /^Bar chart of People by stage: /u });
   await expect(chart.locator("canvas")).toBeVisible();
-  await expect(chart).toHaveAttribute("aria-label", /^Bar chart of People by stage: /u);
-  // The bars come most first (dataGate.js totals); stages with as many contacts may come either way round.
+  // The fixtures' contacts, one at each stage: Ana Ruiz Active, Ben Okafor New, Carla Mendes Won. The bars come most
+  // first (dataGate.js totals); stages with as many contacts may come either way round.
   const label = String(await chart.getAttribute("aria-label")).replace(/^Bar chart of People by stage: /u, "");
-  expect(label.split(", ").sort()).toEqual([...counts].map(([stage, count]) => `${stage} ${count}`).sort());
+  expect(label.split(", ").sort()).toEqual(["Active 1", "New 1", "Won 1"]);
   await keepShot(page, testInfo.outputPath("chart.png"));
 });
 
 test("a button hands a task to a bot, which works on it in the presser's direct chat with it", async ({ page }) => {
   await page.goto(`${HOME}/apps/contacts`);
   await page.getByRole("row", { name: /Carla Mendes/u }).getByRole("button", { name: "Ask Otto" }).click();
-  await expect(snackbar(page)).toHaveText("Sent to Otto");
-  // The person's one direct chat with Otto: asking for it finds the one the task went to.
+  await notice(page, "Sent to Otto");
+  // The person's one direct chat with Otto: asking for it finds the one the task went to, its line and Otto's reply last.
   const chat = await directChat(page, String((await botNamed(page, "Otto")).id));
-  await expect.poll(() => chatText(page, String(chat.id)))
-    .toMatch(/Task from Contacts[\s\S]*runs on a stand-in model, which only plays the bot templates/u);
+  await expect.poll(async () => (await chatText(page, String(chat.id))).slice(-2)).toEqual(["Task from Contacts", STAND_IN_REPLY]);
 });
 
 test("the home's look applies to its apps", async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps?tab=look`);
-  await page.locator('button[aria-label="Use #0B7A5B"]').click();
-  await page.locator(".apps-look__form").getByRole("button", { name: "Save" }).click();
-  await expect(snackbar(page)).toHaveText("Saved. Every app in this home uses the new look.");
+  // The look's own part, not its Preview's pretend app with a Save of its own.
+  const look = page.getByRole("region", { name: "How this home's apps look" });
+  await look.getByRole("button", { name: "Use #0B7A5B" }).click();
+  await look.getByRole("button", { name: "Save", exact: true }).click();
+  await notice(page, "Saved. Every app in this home uses the new look.");
   await page.goto(`${HOME}/apps/contacts`);
-  const themed = page.locator(".v-theme--app-light-0b7a5b-soft").first();
-  await expect(themed).toBeVisible();
-  // Its primary colour is Material 3's light primary tone of the look's colour (the whole scheme is made from that one
-  // colour); Vuetify's theme variable is its red, green and blue.
-  expect(await themed.evaluate((element) => getComputedStyle(element).getPropertyValue("--v-theme-primary").trim())).toBe("27,107,81");
+  await expect(page.getByRole("row", { name: /Ben Okafor/u })).toBeVisible();
+  // Its primary colour, as the app's screen has it, is Material 3's light primary tone of the look's colour (the whole
+  // scheme is made from that one colour); Vuetify's theme variable is its red, green and blue.
+  await expect.poll(() => page.getByRole("main").evaluate((element) => getComputedStyle(element).getPropertyValue("--v-theme-primary").trim())).toBe("27,107,81");
   await keepShot(page, testInfo.outputPath("themed-app.png"));
 });
 
@@ -310,10 +348,11 @@ test("a template installs ready to use, pinned when the person says so", async (
     await page.goto(`${home.path}/apps?tab=templates`);
     const crm = page.locator('[data-template="crm"]');
     await expect(crm).toContainText("CRM");
-    // Every template of the catalogue (D-141), Contacts and To-dos among them (D-130).
+    // Every template of the catalogue (D-141), Contacts and To-dos among them (D-130), in the gallery's order.
     const api = await homeApi(page, home.path);
     const { templates } = await api.get("/apps-templates");
-    expect(templates.length).toBeGreaterThan(8);
+    expect(templates.map((template: { key: string }) => template.key)).toEqual(TEMPLATE_KEYS);
+    expect(TEMPLATE_KEYS).toEqual(expect.arrayContaining(["contacts", "todos", "crm"]));
     await expect(page.locator("[data-template]")).toHaveCount(templates.length);
     await keepShot(page, testInfo.outputPath("templates.png"));
     const pinnedBefore = (await api.get("/apps")).pins;
@@ -328,8 +367,8 @@ test("a template installs ready to use, pinned when the person says so", async (
     const frame = page.locator('[data-testid^="switcher-frame-crm"]');
     await expect(frame).toHaveAttribute("src", /\/apps\/crm[^/?]*\?in=panel&/u);
     const app = frame.contentFrame();
-    await expect(app.locator(".v-snackbar__content")).toHaveText("CRM is installed and ready, with its bot, Rapport.");
-    await expect(app.locator(".app-frame__draft")).toHaveCount(0);
+    // CRM comes with its bot, Rapport (customer-follow-up), and needs nothing switched on.
+    await notice(app, "CRM is installed and ready, with its bot, Rapport.");
     await expect(app.getByRole("button", { name: "Publish" })).toHaveCount(0);
     const { apps, pins } = await api.get("/apps");
     const installed = apps.find((one: { templateKey: string }) => one.templateKey === "crm");
@@ -347,80 +386,118 @@ test("a template installs ready to use, pinned when the person says so", async (
     await expect(chart).toBeVisible();
     expect((await chart.getAttribute("aria-label"))!.replace(/^[^:]*: /u, "").split(", ").sort()).toEqual(["Customer 1,200.00", "Qualified 4,800.00"]);
   } finally {
+    // Its records too, AnyAPI's tenant ws:<home>, and each draft's practice copy ws:<home>:p:<copy> (removeHome).
     await home.remove();
-    // Its records are AnyAPI's tenant ws:<home>, and each draft's practice copy ws:<home>:p:<copy>, not the home's
-    // rows, so they don't go with it.
-    for (const table of ["any_links", "any_records", "any_resource_configs"]) {
-      await knex(table).where({ tenant_id: `ws:${home.homeId}` }).orWhereLike("tenant_id", `ws:${home.homeId}:p:%`).del();
-    }
     await knex.destroy();
   }
 });
 
-test("scripts: a formula function, data worked out by a script, a button and a rule", async ({ page }, testInfo) => {
+// The Leads fixture's scripts (tests/support/fixtures.mjs): grade, a formula function; top, a screen's data; promote, a
+// row's button; lead_rules, a rule on the leads table.
+
+/** Leads, with Fay Moss promoted by its row's Promote button (the promote script), once its note says so. */
+async function promoteFay(page: Page) {
   await page.goto(`${HOME}/apps/leads`);
-  const dora = page.getByRole("row", { name: /Dora Lee/u }).first();
-  await expect(dora).toContainText("A"); // grade(91), worked out in the browser's sandbox
+  await page.getByRole("row", { name: /Fay Moss/u }).first().getByRole("button", { name: "Promote" }).click();
+  await notice(page, "Promoted Fay Moss");
+}
+
+/** The leads as their table's records: each one's values by field key. */
+async function leads(page: Page) {
+  const { table, records } = await (await page.request.get(`/api${HOME}/app-data/tables/leads/records?size=50`)).json();
+  const field = (key: string) => table.fields.find((entry: { key: string }) => entry.key === key).id;
+  return records.map((record: Record<string, unknown>) => ({ id: String(record.id), name: record[field("name")], stage: record[field("stage")], ref: record[field("ref")] }));
+}
+
+test("a formula function grades each lead in its column", async ({ page }) => {
+  await page.goto(`${HOME}/apps/leads`);
+  // grade(score), worked out in the browser's sandbox: A from 80, B from 50, else C.
+  await expect(page.getByRole("row", { name: /Dora Lee/u }).first()).toContainText("A");
   await expect(page.getByRole("row", { name: /Eli Park/u }).first()).toContainText("B");
   await expect(page.getByRole("row", { name: /Fay Moss/u }).first()).toContainText("C");
-  const top = page.locator(".app-node[data-app-type='table']").nth(1);
-  await expect(top.getByRole("row")).toHaveCount(4); // the header and three leads, best first
+});
+
+test("data worked out by a script lists the three best leads, best first", async ({ page }, testInfo) => {
+  await page.goto(`${HOME}/apps/leads`);
+  // The second table, Top 3: the header and three leads, best first (Dora Lee 91, Gus Hill 77, Eli Park 64).
+  const top = page.getByRole("table").nth(1);
+  await expect(top.getByRole("row")).toHaveCount(4);
   await expect(top.getByRole("row").nth(1)).toContainText("Dora Lee");
+  await expect(top.getByRole("row").nth(2)).toContainText("Gus Hill");
   await expect(top.getByRole("row").nth(3)).toContainText("Eli Park");
-  await page.getByRole("row", { name: /Fay Moss/u }).first().getByRole("button", { name: "Promote" }).click();
-  await expect(snackbar(page)).toHaveText("Promoted Fay Moss");
-  await expect(page.getByRole("row", { name: /Fay Moss/u }).first()).toContainText("Won");
   await keepShot(page, testInfo.outputPath("scripts-app.png"));
+});
 
-  // The rule refuses a score over 100, wherever the change comes from, and fills in references.
-  const tableResponse = await page.request.get(`/api${HOME}/app-data/tables/leads/records?size=50`);
-  const { table, records } = await tableResponse.json();
-  const field = (key: string) => table.fields.find((entry: { key: string }) => entry.key === key).id;
-  const fay = records.find((record: Record<string, unknown>) => record[field("name")] === "Fay Moss");
-  expect(fay[field("ref")]).toBe("L-FAY"); // the button's change went through the rule
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
-  const refused = await page.request.patch(`/api${HOME}/app-data/tables/leads/records/${fay.id}`, { headers: { "csrf-token": csrfToken }, data: { values: { score: 150 } } });
-  expect(refused.status()).toBe(400);
-  expect((await refused.json()).error).toBe("A score is at most 100.");
+test("a row's button runs its script, which changes the record", async ({ page }) => {
+  await promoteFay(page);
+  await expect(page.getByRole("row", { name: /Fay Moss/u }).first()).toContainText("Won");
+  expect((await leads(page)).find((lead: { name: string }) => lead.name === "Fay Moss").stage).toBe("Won");
+});
 
-  // The Logic tab: each script in plain words, its code and its runs.
+test("a rule fills in a lead's reference, on a button's change too", async ({ page }) => {
+  await promoteFay(page);
+  expect((await leads(page)).find((lead: { name: string }) => lead.name === "Fay Moss").ref).toBe("L-FAY");
+});
+
+// A rule's refusal of a score over 100 is the record route's: tests/server/appsRuleRefusalRoute.integration.test.js.
+
+test("the Logic tab shows each script in plain words, with its code and its latest runs, readable when chosen", async ({ page }, testInfo) => {
+  await promoteFay(page);
   await page.getByRole("button", { name: "App details" }).click();
   await page.getByRole("tab", { name: "Logic" }).click();
-  await expect(page.locator(".app-logic .v-expansion-panel")).toHaveCount(4);
-  const promote = page.locator(".app-logic .v-expansion-panel", { hasText: "Marks a lead as won" });
+  // Each script a panel, named by what it does, its kind, its key, when and its version.
+  await expect(page.getByRole("button", { name: / · version \d+$/u })).toHaveCount(4);
+  const promote = page.getByRole("button", { name: /^Marks a lead as won /u });
   await promote.click();
-  await expect(promote.locator("pre")).toContainText("records.update('leads'");
-  // The selected view's label reads clearly (it was drawn in its segment's own colour, so it looked blank).
-  const code = promote.getByRole("button", { name: "Code" });
-  await expect(code).toHaveClass(/v-btn--active/u);
+  await expect(page.getByText("records.update('leads'", { exact: false })).toBeVisible();
+  // The views, a group named Show, the one on show pressed; the selected view's label reads clearly (it was drawn in its
+  // segment's own colour, so it looked blank).
+  const views = page.getByRole("group", { name: "Show" });
+  const code = views.getByRole("button", { name: "Code", exact: true });
+  await expect(code).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => textContrast(code)).toBeGreaterThanOrEqual(4.5);
-  const runs = promote.getByRole("button", { name: /Runs/u });
+  // Its latest runs (a page of the ones kept), named so: the one run this test made.
+  const runs = views.getByRole("button", { name: "Latest runs (1)", exact: true });
   await runs.click();
-  await expect(runs).toHaveClass(/v-btn--active/u);
+  await expect(runs).toHaveAttribute("aria-pressed", "true");
+  await expect(code).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByText(/^OK · /u)).toHaveCount(1);
+  await expect(page.getByText("records.update('leads'", { exact: false })).toHaveCount(0);
   await expect.poll(() => textContrast(runs)).toBeGreaterThanOrEqual(4.5);
-  await expect(promote).toContainText("OK");
-  // An owner can switch a script off at once, and back on.
-  await promote.getByRole("button", { name: "Turn off" }).click();
-  await expect(promote.getByText("Off", { exact: true })).toBeVisible();
-  await promote.getByRole("button", { name: "Turn on" }).click();
-  await expect(promote.getByText("Off", { exact: true })).toHaveCount(0);
   await keepShot(page, testInfo.outputPath("logic-tab.png"));
+});
 
-  // The Scripts tab: every script of the home, grouped by app, each app opened to list its scripts, each with its key, its
-  // kind and its last run (D-202), and the addresses scripts may call.
+test("an owner switches a script off at once in the Logic tab, and back on", async ({ page }) => {
+  await page.goto(`${HOME}/apps/leads`);
+  await page.getByRole("button", { name: "App details" }).click();
+  await page.getByRole("tab", { name: "Logic" }).click();
+  const promote = page.getByRole("button", { name: /^Marks a lead as won /u });
+  await promote.click();
+  await page.getByRole("button", { name: "Turn off" }).click();
+  await expect(promote.getByText("Off", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(promote.getByText("Off", { exact: true })).toHaveCount(0);
+});
+
+test("the Scripts tab lists an app's scripts, each with its key, its kind and its last run", async ({ page }) => {
+  await promoteFay(page);
   await page.goto(`${HOME}/apps?tab=scripts`);
   await page.getByRole("button", { name: "Leads 4 scripts" }).click();
   const promoteRow = page.getByRole("main").getByRole("list", { name: "Scripts of Leads" }).getByRole("listitem").filter({ hasText: "Marks a lead as won" });
   await expect(promoteRow.getByRole("code")).toHaveText("promote");
   // What it does, its key, its kind and its last run's result, then how long ago that was.
   await expect(promoteRow).toHaveText(/^Marks a lead as won\s*promote\s*Button\s*OK · /u);
+});
+
+test("the Scripts tab keeps the addresses scripts may call, and never shows a secret header again", async ({ page }, testInfo) => {
+  await page.goto(`${HOME}/apps?tab=scripts`);
   await page.getByRole("button", { name: "Add an address" }).click();
   await page.getByLabel("Address (e.g. https://api.example.com)").fill("https://api.example.com");
   await page.getByRole("button", { name: "Add a secret header" }).click();
   await page.getByLabel("Header").fill("X-Api-Key");
   await page.getByLabel("Secret value").fill("not-a-real-key");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(snackbar(page)).toHaveText("Saved. Scripts can call these addresses.");
+  await notice(page, "Saved. Scripts can call these addresses.");
   await expect(page.getByLabel("Secret kept (type to replace)")).toHaveValue("");
   await keepShot(page, testInfo.outputPath("scripts-tab.png"));
 });
@@ -439,15 +516,16 @@ test("Ask Builder opens the app's own chat with the home's Builder, the same one
   const { chat } = await api.get(`/chats/${chatId}`);
   expect([chat.title, chat.kind, chat.directBotId, Boolean(chat.appId), chat.people.length]).toEqual(["Contacts", "public", null, true, 1]);
   expect(chat.bots.map((bot: { botId: string }) => String(bot.botId))).toEqual([String(otto.id)]);
-  await expect(shell.chat(page).getByRole("button", { name: "Contacts details" })).toContainText("Public");
-  await expect(shell.composer(page)).toHaveValue(/^About the app "Contacts", its .+ screen: $/u);
+  await expect(shell.chatChip(page, "Contacts")).toContainText("Public");
+  // Asked from its list, whose navigation label is People (tests/support/fixtures.mjs).
+  await expect(shell.composer(page)).toHaveValue('About the app "Contacts", its People screen: ');
   await keepShot(page, testInfo.outputPath("app-chat.png"));
 
   // The second time the same chat opens, and the home still has one chat for the app.
   await page.goto(`${HOME}/apps/contacts`);
   await page.getByRole("button", { name: "Ask Builder" }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]chat=${chatId}(&|$)`, "u"));
-  await expect(shell.chat(page).getByRole("button", { name: "Contacts details" })).toBeVisible();
+  await expect(shell.chatChip(page, "Contacts")).toBeVisible();
   const { chats } = await api.get("/chats");
   expect(chats.filter((entry: { appId: string | null }) => entry.appId === chat.appId)).toHaveLength(1);
 });
@@ -467,41 +545,54 @@ test("an app's own CSS restyles its area, and only its area", async ({ page }, t
   await keepShot(page, testInfo.outputPath("styled-app.png"));
 });
 
-test("a calculated total shows in the list, the totals and the form, follows an edit, and a named formula shows with it", async ({ page }, testInfo) => {
-  // The Orders fixture: total = price × quantity (D-78), worked out on every read; "With VAT" is the app's named formula.
+// The Orders fixture: total = price × quantity (D-78), worked out on every read; "With VAT" is the app's named formula,
+// amount × 1.2. Mug: 12.50 × 4 = 50.00 (60.00 with VAT); Desk: 250.00 × 1.
+
+/** The Orders list's totals by item, as shown: a region named by its label. */
+const ordersTotals = (page: Page) => page.getByRole("region", { name: "Totals by item", exact: true });
+const totalsText = (page: Page) => ordersTotals(page).innerText().then((text) => text.replace(/\s+/gu, " ").trim());
+
+test("a calculated total shows in each row, and the totals add up the worked-out totals", async ({ page }, testInfo) => {
   await page.goto(`${HOME}/apps/orders`);
   const mug = page.getByRole("row", { name: /Mug/u }).first();
   await expect(mug).toContainText("50.00");
   await expect(mug).toContainText("60.00");
-  const totals = page.locator(".app-node--totals");
-  await expect(totals).toContainText("250.00");
-  await expect(totals).toContainText("300.00"); // the grand total, summed from the records' worked-out totals
+  // Each item's total, most first, and the grand total, summed from the records' worked-out totals.
+  await expect.poll(() => totalsText(page)).toBe("Totals by item Desk · 1 250.00 Mug · 1 50.00 Total 300.00");
   await keepShot(page, testInfo.outputPath("orders-list.png"));
+});
 
-  // The edit form shows the total read-only, works it out as the person types, and never sends it.
-  await mug.click();
-  await expect(page.locator(".app-node--text")).toContainText("Mug: 60.00 with VAT");
-  const total = page.getByTestId("app-form-calculated");
-  await expect(total.locator("input")).toHaveValue("50.00");
-  await expect(total).toContainText("Calculated");
-  await expect(total.locator("input")).toHaveAttribute("readonly", "");
-  await page.locator(".app-form").getByLabel("Quantity").fill("6");
-  await expect(total.locator("input")).toHaveValue("75.00");
+test("a record's page shows the app's named formula worked out for it", async ({ page }) => {
+  await page.goto(`${HOME}/apps/orders`);
+  await page.getByRole("row", { name: /Mug/u }).first().click();
+  await expect(page.getByText("Mug: 60.00 with VAT", { exact: true })).toBeVisible();
+});
+
+// The edit form's calculated total, read-only and worked out as the person types, never sent: appFormCalculated.vitest.js.
+test("a saved edit's total is worked out again in the list and the totals", async ({ page }, testInfo) => {
+  await page.goto(`${HOME}/apps/orders`);
+  await page.getByRole("row", { name: /Mug/u }).first().click();
+  await page.getByLabel("Quantity", { exact: true }).fill("6");
   await keepShot(page, testInfo.outputPath("orders-form.png"));
-  await page.locator(".app-form").getByRole("button", { name: "Save" }).click();
-  await expect(snackbar(page)).toHaveText("Saved Mug");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await notice(page, "Saved Mug");
   await expect(page.getByRole("row", { name: /Mug/u }).first()).toContainText("75.00");
-  await expect(totals).toContainText("325.00");
+  await expect.poll(() => totalsText(page)).toBe("Totals by item Desk · 1 250.00 Mug · 1 75.00 Total 325.00");
+});
 
-  // The Data tab: the total is a column that can't be sorted, which a line says, and a new record's dialog works it
-  // out too.
+test("the Data tab can't sort by a calculated total, and a line says so", async ({ page }) => {
   await page.goto(`${HOME}/apps/data/orders`);
-  await expect(page.getByRole("row", { name: /Mug/u })).toContainText("75.00");
-  await expect(page.getByRole("columnheader", { name: "Total" })).not.toHaveClass(/sortable/u);
-  await expect(page.getByRole("columnheader", { name: "Price" })).toHaveClass(/sortable/u);
+  await expect(page.getByRole("row", { name: /Mug/u })).toContainText("50.00");
+  // A column that sorts is one the keyboard reaches (tabindex 0); the total is none.
+  await expect(page.getByRole("columnheader", { name: "Total" })).not.toHaveAttribute("tabindex", "0");
+  await expect(page.getByRole("columnheader", { name: "Price" })).toHaveAttribute("tabindex", "0");
   await expect(page.getByTestId("apps-table-calculated-note")).toHaveText("Search and sorting leave out Total: it's calculated each time a record is shown, not stored.");
+});
+
+test("the Data tab's new record works out a calculated total as it's typed", async ({ page }, testInfo) => {
+  await page.goto(`${HOME}/apps/data/orders`);
   await page.getByRole("button", { name: "New record" }).click();
-  const dialog = page.locator(".v-overlay--active .mb-dialog-frame");
+  const dialog = page.getByRole("dialog", { name: "New in Orders" });
   await dialog.getByLabel("Item *").fill("Pen");
   await dialog.getByLabel("Price").fill("3");
   await dialog.getByLabel("Quantity").fill("2");
@@ -510,19 +601,25 @@ test("a calculated total shows in the list, the totals and the form, follows an 
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("row", { name: /Pen/u })).toContainText("6.00");
   await keepShot(page, testInfo.outputPath("orders-data.png"));
+});
 
-  // Fields says what a calculated field can't do: group a list, or filter or sort one unless it's arithmetic. Removing a field the total is worked out
-  // from lists the apps using it and warns about the total too.
+test("Fields says what a calculated field can't do", async ({ page }) => {
+  await page.goto(`${HOME}/apps/data/orders`);
   await page.getByRole("button", { name: "Fields" }).click();
-  await expect(page.getByTestId("apps-fields-calculated-note")).toContainText("Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields.");
-  await page.locator(".v-list-item").filter({ hasText: /^\s*Quantity\s*Number\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
-  const removal = page.locator(".field-removal");
-  await expect(removal).toContainText("Remove Quantity from Orders?");
+  await expect(page.getByTestId("apps-fields-calculated-note")).toHaveText("Calculated fields aren't stored, so lists can't group by them, and filter or sort by one only when it's a number worked out by adding, subtracting, multiplying or dividing number fields. If you need more, ask the Builder for a stored field instead.");
+});
+
+test("removing a field a total is worked out from lists the apps using it and warns about the total", async ({ page }) => {
+  await page.goto(`${HOME}/apps/data/orders`);
+  await page.getByRole("button", { name: "Fields" }).click();
+  const fields = page.getByRole("dialog", { name: "Fields of Orders" });
+  await fields.getByRole("listitem").filter({ hasText: /^\s*Quantity\s*Number\s*Remove…\s*$/u }).getByRole("button", { name: "Remove…" }).click();
+  await expect(fields.getByText("Remove Quantity from Orders?", { exact: true })).toBeVisible();
   // Where the field is used, by screen and in plain words (UX pass), never screen keys or the Builder's "part".
-  await expect(removal.locator("li")).toHaveText(["Orders: on Edit, a box in a form; on List, a column"]);
-  await expect(removal).toContainText("Total is worked out from it, and will show “—” until the Builder changes its formula.");
-  await removal.getByRole("button", { name: "Keep it" }).click();
-  await expect(page.getByText("Fields of Orders")).toBeVisible();
+  await expect(fields.getByRole("listitem")).toHaveText(["Orders: on Edit, a box in a form; on List, a column"]);
+  await expect(fields.getByText("Total is worked out from it, and will show “—” until the Builder changes its formula.", { exact: true })).toBeVisible();
+  await fields.getByRole("button", { name: "Keep it" }).click();
+  await expect(fields.getByRole("listitem").filter({ hasText: /^\s*Quantity\s*Number\s*Remove…\s*$/u })).toBeVisible();
 });
 
 test("on a phone the Data tab's buttons all fit, New record included", async ({ page }, testInfo) => {
@@ -533,6 +630,6 @@ test("on a phone the Data tab's buttons all fit, New record included", async ({ 
   for (const name of ["Fields", "Import", "Export", "New record"]) await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "New record" }).click();
-  await expect(page.locator(".v-overlay--active .mb-dialog-frame").getByLabel("Item *")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "New in Orders" }).getByLabel("Item *")).toBeVisible();
   await keepShot(page, testInfo.outputPath("data-tab-phone.png"));
 });

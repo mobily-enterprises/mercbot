@@ -3,19 +3,18 @@ import test from "node:test";
 import { GOAL_LIMITS } from "@jskit-ai/agent-runtime/server";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
-import { testBot } from "./testHome.js";
-import { memberOptions } from "../support/botRecords.mjs";
+import { testBot } from "../support/homes.mjs";
+import { claimedWork, memberOptions } from "../support/botRecords.mjs";
+import { seedChat } from "../support/chatFixtures.mjs";
 import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
 
 // Goal rounds (D-48, after DeepSeek Harness P3–P5), against the disposable test database, with
 // scripted replies in place of the model: a bot that stops short is sent another round until it
 // marks the goal complete; "blocked" needs real attempts; the cap ends it; only the person opens one.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context, reply, { onEvent = async () => {} } = {}) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const bot = await testBot(knex, userId, { name: `Goal ${Date.now().toString(36)}` });
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
@@ -136,15 +135,23 @@ test("the round cap stops a goal that never completes", async (context) => {
 });
 
 test("only the person's own turn opens a goal, and a quick answer needs none", async (context) => {
-  let seen = null;
-  const { knex, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
-    seen = Object.keys(tools);
+  const offered = [];
+  const { knex, userId, bot, service, ask, settle } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
+    offered.push([prompt ? "routine" : "person", ["createGoal", "getGoal", "updateGoal"].filter((name) => name in tools)]);
     if (prompt) return { text: "Routine done.", transcript: [] };
     return { text: "Hi!", transcript: [] };
   });
   await ask("Hello");
-  assert.ok(seen.includes("createGoal"), "the person's turn has the goal tools");
   assert.equal(await goalOf(knex, bot), undefined, "nothing opened a goal");
+  // The bot's routine in the same chat runs as the person's, yet it's no turn of theirs: it has no goal tools (D-48).
+  const seat = await knex("chat_bots").where({ conversation_id: bot.conversation_id, bot_id: bot.id }).first();
+  const [routine] = await knex("bot_routines").insert({
+    workspace_id: bot.workspace_id, chat_bot_id: seat.id, made_by: userId, name: "Plant check", schedule: "Every day at 9:00 (UTC)",
+    instructions: "Check the plants.", cron: "0 9 * * *", timezone: "UTC", next_run_at: knex.fn.now()
+  }).returning("*");
+  await service.runRoutine(claimedWork(routine));
+  await settle();
+  assert.deepEqual(offered, [["person", ["createGoal", "getGoal", "updateGoal"]], ["routine", []]], "the person's turn has the goal tools, the routine's none");
 });
 
 test("a reply that runs out of steps carries on by itself, without the person asking", async (context) => {
@@ -168,12 +175,15 @@ test("a job stops at its cost limit and says so, its objective's own full stop n
   const { knex, userId, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
     if (!prompt) {
       await tools.createGoal.execute({ objective: "A big job." });
-      // What the job has cost so far, as the meter records it: half as much again as its limit, in nanodollars.
+      // What the job has cost so far in its chat, as the meter records it: half as much again as its limit, in
+      // nanodollars.
       await knex("usage_events").insert({
         workspace_id: goalBot.workspace_id,
         created_at: new Date(),
         user_id: userId,
         bot_id: goalBot.id,
+        chat_id: goalBot.conversation_id,
+        chat_kind: "direct",
         kind: "premium",
         cost_nano: Math.round(GOAL_LIMITS.costUsd * 1.5 * 1e9)
       });
@@ -188,6 +198,40 @@ test("a job stops at its cost limit and says so, its objective's own full stop n
   assert.equal(goal.reason, `Goal reached its cost limit of $${GOAL_LIMITS.costUsd}.`);
   const line = await lastEvent(knex, bot);
   assert.equal(line.body.detail, `Stopped at the job's cost limit ($${GOAL_LIMITS.costUsd}) without finishing: A big job. Ask to carry on to continue.`);
+  await knex("usage_events").where({ bot_id: bot.id }).del();
+});
+
+// A goal's cost limit counts the person's spend with its bot in the goal's chat alone (2026-12-12, D-48 amended): the
+// same person's work with the same bot in another chat is that chat's.
+test("a job's cost limit leaves out what the person spent with its bot in another chat", async (context) => {
+  let goalBot = null;
+  let other = null;
+  const { knex, userId, bot, ask } = await setup(context, async (_bot, _history, tools, _state, prompt) => {
+    if (!prompt) {
+      await tools.createGoal.execute({ objective: "A big job." });
+      // Twice the limit, spent by the same person with the same bot in another chat of theirs.
+      await knex("usage_events").insert({
+        workspace_id: goalBot.workspace_id,
+        created_at: new Date(),
+        user_id: userId,
+        bot_id: goalBot.id,
+        chat_id: other,
+        chat_kind: "room",
+        kind: "premium",
+        cost_nano: Math.round(GOAL_LIMITS.costUsd * 2 * 1e9)
+      });
+      return { text: "Working on it.", transcript: [] };
+    }
+    await tools.updateGoal.execute({ action: "complete" });
+    return { text: "The big job is done.", transcript: [] };
+  });
+  goalBot = bot;
+  other = (await seedChat(knex, { homeId: bot.workspace_id, people: [userId], bots: [bot.id] })).id;
+  await ask("Do the big job");
+
+  const goal = await goalOf(knex, bot);
+  assert.deepEqual([goal.status, goal.rounds], ["complete", 1], "its round ran, and finished the job");
+  assert.deepEqual(await botTexts(knex, bot), ["Working on it.", "The big job is done."]);
   await knex("usage_events").where({ bot_id: bot.id }).del();
 });
 

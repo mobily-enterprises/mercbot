@@ -13,8 +13,6 @@ import { createTrial } from "../../packages/apps/src/server/trial.js";
 // A script's rows take a tap, row buttons and a swipe (D-166): their steps hand the row's fields to a script, which works
 // through the data gate as the person. And scripts read records by id (D-166: id == and id in, at most 100 ids), and a
 // link's title when they ask for it (titles: true), one read per linked table however many records.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const { tenantOf } = anyapiTestables;
 const action = (key, code, test) => ({ key, kind: "action", summary: `The ${key} button`, code, tests: [test] });
@@ -67,7 +65,7 @@ test("a script's rows, and scripts reading records by id with their links' title
   const { knex, userId, workspaceId, workspace, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
@@ -155,7 +153,7 @@ test("a script's rows, and scripts reading records by id with their links' title
   await context.test("a script's row is at most 50 plain fields, each text cut at 2,000 characters", async () => {
     assert.deepEqual((await press("content/0/rowActions/1/do", { item: "x".repeat(2500), qty: 1 })).effects, [{ notify: "x".repeat(2000) }]);
     const crowded = { ...Object.fromEntries(Array.from({ length: 50 }, (_, index) => [`extra_${index}`, index])), item: "Milk" };
-    await assert.rejects(press("content/0/rowActions/1/do", crowded), /No such key: item/u);
+    await assert.rejects(press("content/0/rowActions/1/do", crowded), { message: "No such key: item\n\n>    1 | row.item\n             ^" });
   });
 
   await context.test("trying the draft presses a script's row, named by its place among the script's rows", async () => {
@@ -174,17 +172,19 @@ test("a script's rows, and scripts reading records by id with their links' title
 
   await context.test("a script's params hold a list of at most 100 texts, and say so past it", async () => {
     assert.deepEqual(await run("named_params", { ids: [rice.id, milk.id] }), ["Milk", "Rice"]);
-    await assert.rejects(run("named_params", { ids: Array.from({ length: 101 }, (_, index) => String(index + 1)) }),
-      /where: params\.ids is a list of at most 100 texts \(ids are texts, as records give them\)/u);
-    await assert.rejects(run("named_params", { ids: [1, 3] }), /where: params\.ids is a list of at most 100 texts/u);
+    const tooMany = "Something went wrong in “The named_params data”: where: params.ids is a list of at most 100 texts (ids are texts, as records give them).";
+    await assert.rejects(run("named_params", { ids: Array.from({ length: 101 }, (_, index) => String(index + 1)) }), { message: tooMany });
+    await assert.rejects(run("named_params", { ids: [1, 3] }), { message: tooMany });
   });
 
   await context.test("a script's row is its fields, never a record's id", async () => {
-    await assert.rejects(press("content/0/onRowClick", "12"), /Which row\?/u);
+    await assert.rejects(press("content/0/onRowClick", "12"), { code: "apps_form_row_missing", message: "Which row?" });
   });
 
   await context.test("someone without access to what the row's script changes is refused, and nothing changes", async () => {
-    await assert.rejects(press("content/0/rowActions/0/do", { item: "Milk", qty: 2 }, kimCtx), /Secret buys is private/iu);
+    await assert.rejects(press("content/0/rowActions/0/do", { item: "Milk", qty: 2 }, kimCtx), {
+      message: "Something went wrong in “The add_secret button”: Secret buys is private: only owners and admins can change its records."
+    });
     assert.deepEqual(await kept("secret_buys"), []);
     assert.deepEqual((await press("content/0/rowActions/0/do", { item: "Milk", qty: 2 })).effects, [{ notify: "Kept Milk" }], "its owner may");
   });
@@ -200,7 +200,9 @@ test("a script's rows, and scripts reading records by id with their links' title
   });
 
   await context.test("at most 100 ids at once", async () => {
-    await assert.rejects(run("named", { ids: Array.from({ length: 101 }, (_, index) => String(index + 1)) }), /id in takes at most 100 ids/u);
+    await assert.rejects(run("named", { ids: Array.from({ length: 101 }, (_, index) => String(index + 1)) }), {
+      message: "Something went wrong in “The named data”: id in takes at most 100 ids."
+    });
   });
 
   await context.test("links come back with their titles only when asked", async () => {

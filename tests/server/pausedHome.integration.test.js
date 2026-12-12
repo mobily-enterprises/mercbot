@@ -7,15 +7,13 @@ import { claimedWork, memberOptions, startBotParts } from "../support/botRecords
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 
 // A home whose work its copy has paused (D-73; Mercbot's own recorder never does, a copy built on it may): its bots
 // start nothing new and Mercbot says why in the chat (one line of its own, R3), to each message a person sends and once
 // for work no one waits on; nothing is deleted, and they carry on once it's resumed. Work refused part-way says the
 // same. Each bot is in its direct chat with the person (testBot, D-112). Against the disposable test database, with a
 // scripted reply.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PAUSED = "This home's work is paused, so I can't start anything new.";
 const NOTICE = "(This home's work is paused.)";
@@ -27,7 +25,7 @@ const refused = () => refuseWork("This home's work is paused.", { code: "work_pa
  */
 async function setup(context, ...names) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   const made = [];
   for (const name of names) made.push(await testBot(knex, userId, { name }));
   const cleanup = cleanupStack(context);
@@ -75,7 +73,7 @@ test("a paused home's bot says why instead of replying, once for routines, and r
   await say("Are you there?");
   assert.deepEqual(await answers(), [pausedLine, pausedLine, pausedLine],
     "the routines say why once between them, and each message a person sends is answered with why");
-  assert.ok(asked.every((homeId) => homeId === String(bot.workspace_id)), "it asks about the bot's own home");
+  assert.deepEqual(asked, Array(4).fill(String(bot.workspace_id)), "it asks about the bot's own home, once for each of the two runs and two messages");
   const runs = await knex("bot_routines").where({ chat_bot_id: bot.chat_bot_id }).select("run_id", "failures", "last_run_at");
   assert.deepEqual(runs, [{ run_id: null, failures: 0, last_run_at: null }, { run_id: null, failures: 0, last_run_at: null }],
     "each run ends there, unfailed, so no server carries it on");
@@ -135,7 +133,6 @@ test("work refused part-way says what a paused home says: a routine, a person's 
   const said = await knex("messages").where({ conversation_id: both }).whereIn("role", ["bot", "system"]).orderBy("id");
   assert.deepEqual(said.map((row) => [row.kind, row.body.paused ? row.body.text : ""]), [["event", NOTICE]],
     "the chat gets the paused home's line once, not a bot's apology nor a card from the refused turn");
-  assert.ok(!said.some((row) => /couldn't answer/u.test(row.body.text || "")));
 });
 
 test("a one-off routine that comes due in a paused home isn't removed as if it ran, and runs once the home is resumed", async (context) => {

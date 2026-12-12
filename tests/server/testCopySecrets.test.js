@@ -26,7 +26,7 @@ const emptied = Object.fromEntries(Object.keys(OWN_SECRETS).map((name) => [name,
 
 test("a Test Preview takes none of the development copy's own secrets, the files passphrase among them", () => {
   const from = { PATH: "/bin", DB_HOST: "db.test", DB_PASSWORD: "database-password", AUTH_LOCAL_SESSION_SECRET: "development-session", ...OWN_SECRETS };
-  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from }), {
+  assert.deepEqual(testPreviewEnv({ database: "browser_1", dataDir: "/run/worker-1", from, envFile: null }), {
     AUTH_LOCAL_SESSION_SECRET: "",
     ...emptied,
     DB_HOST: "db.test",

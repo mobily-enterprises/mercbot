@@ -302,7 +302,6 @@
         ]
       },
       "project": {
-        "parent": "timeline",
         "params": {
           "id": {
             "type": "string"
@@ -503,7 +502,6 @@
         "title": "=data.item.name"
       },
       "new_project": {
-        "parent": "timeline",
         "content": [
           {
             "type": "form",

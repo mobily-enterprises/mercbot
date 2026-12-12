@@ -7,13 +7,11 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // (made, changed, moved to another invoice, removed, restored, imported), a client's total of its invoices' totals
 // follows on, lists filter and sort by them, nobody sets one, a roll-up added later starts worked out, and keeping
 // them costs the same however many lines an invoice has.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home with clients, their invoices and the invoices' lines, on parts whose tables stay cached (steady counts). */
 async function invoicing(context, slug) {
   const home = await appsHome(context, { slug });
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: home.userId, name: "Pat" };
   const ctx = home.ctx(person);
   const { options } = home;
@@ -84,21 +82,57 @@ test("roll-ups on invoices and clients", async (context) => {
   });
 
   await context.test("nobody sets a roll-up", async () => {
-    await assert.rejects(gate.update(ctx, "invoices", first.id, { total: 1 }), { code: "apps_field_rollup" });
+    await assert.rejects(gate.update(ctx, "invoices", first.id, { total: 1 }), {
+      code: "apps_field_rollup",
+      message: "Total adds up the records linked to this one, so it can't be set: change those records."
+    });
   });
 
   await context.test("a roll-up is refused unless it adds up a table linking here, by a known measure, into the right type", async () => {
-    const refused = async (table, key, type, rollup) => (await add(table, key, type, rollup).catch((error) => error)).code;
-    assert.equal(await refused("invoices", "a", "text", { from: "lines", link: "invoice", measure: "count" }), "apps_rollup_invalid", "a number or money field");
-    assert.equal(await refused("invoices", "b", "number", { from: "nowhere", link: "invoice", measure: "count" }), "apps_rollup_invalid", "an existing table");
-    assert.equal(await refused("clients", "c", "number", { from: "lines", link: "invoice", measure: "count" }), "apps_rollup_invalid", "a link to this table");
-    assert.equal(await refused("invoices", "d", "number", { from: "lines", link: "invoice", measure: "sum", field: "amount" }), "apps_rollup_invalid", "a sum of money is money");
-    assert.equal(await refused("invoices", "e", "money", { from: "lines", link: "invoice", measure: "sum", field: "item" }), "apps_rollup_invalid", "a number field to add up");
-    assert.equal(await refused("invoices", "f", "number", { from: "lines", link: "invoice", measure: "median" }), "apps_rollup_invalid", "a known measure");
-    assert.equal(await refused("invoices", "g", "number", { from: "lines", link: "invoice", measure: "count", where: "=nothing == 1" }), "apps_rollup_invalid", "a filter on its fields");
-    assert.equal(
-      (await registry.createTable(ctx.actor, { key: "notes", fields: [{ key: "n", type: "number", rollup: { from: "lines", link: "invoice", measure: "count" } }] }, options).catch((error) => error)).code,
-      "apps_rollup_new_table",
+    const refused = async (table, key, type, rollup) => {
+      const { code, message } = await add(table, key, type, rollup).catch((error) => error);
+      return { code, message };
+    };
+    const invalid = (message) => ({ code: "apps_rollup_invalid", message: `A roll-up ${message}` });
+    assert.deepEqual(
+      await refused("invoices", "a", "text", { from: "lines", link: "invoice", measure: "count" }),
+      invalid("is a number or money field: it holds a count or a total."),
+      "a number or money field"
+    );
+    assert.deepEqual(
+      await refused("invoices", "b", "number", { from: "nowhere", link: "invoice", measure: "count" }),
+      invalid('adds up the records of an existing table ("from"), and there\'s no table "nowhere".'),
+      "an existing table"
+    );
+    assert.deepEqual(
+      await refused("clients", "c", "number", { from: "lines", link: "invoice", measure: "count" }),
+      invalid('follows a link field of lines that points to clients ("link"), and lines has no such field "invoice".'),
+      "a link to this table"
+    );
+    assert.deepEqual(
+      await refused("invoices", "d", "number", { from: "lines", link: "invoice", measure: "sum", field: "amount" }),
+      invalid("of a money field is a money field too."),
+      "a sum of money is money"
+    );
+    assert.deepEqual(
+      await refused("invoices", "e", "money", { from: "lines", link: "invoice", measure: "sum", field: "item" }),
+      invalid('sum needs a stored number or money field of lines ("field"), and "item" isn\'t one.'),
+      "a number field to add up"
+    );
+    assert.deepEqual(
+      await refused("invoices", "f", "number", { from: "lines", link: "invoice", measure: "median" }),
+      invalid("measure is one of sum, count, min, max."),
+      "a known measure"
+    );
+    assert.deepEqual(
+      await refused("invoices", "g", "number", { from: "lines", link: "invoice", measure: "count", where: "=nothing == 1" }),
+      invalid('filter: lines has no field "nothing".'),
+      "a filter on its fields"
+    );
+    const newTable = await registry.createTable(ctx.actor, { key: "notes", fields: [{ key: "n", type: "number", rollup: { from: "lines", link: "invoice", measure: "count" } }] }, options).catch((error) => error);
+    assert.deepEqual(
+      { code: newTable.code, message: newTable.message },
+      { code: "apps_rollup_new_table", message: "n: add a roll-up once the table it adds up links to this one, with a field of its own." },
       "a new table has no links to it yet"
     );
   });

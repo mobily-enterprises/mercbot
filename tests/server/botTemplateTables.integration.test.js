@@ -7,8 +7,6 @@ import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 // A bot template's own tables keep the rules its instructions give, in the home's data and not only in what the bot
 // remembers to check (D-130, D-140): made as adding the bot makes them, a second row the template says there's one of is
 // refused with words the bot or the person can act on, whoever writes it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home with the tables `slug`'s template declares, made as adding its bot makes them (botTemplates.js templateTables). */
 async function homeWith(context, slug) {

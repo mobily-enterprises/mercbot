@@ -1,8 +1,9 @@
-import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
+import { FIELD_REFERENCE, celSchema, evaluateFormula, formulaRecord, isFileField, isFormula, plainValue, progressPercent, refersToRemovedField, showValue } from "../shared/formulas.js";
 import { withNamedFormulas } from "../shared/index.js";
 import { DATA_REFERENCE, formFieldKey } from "../shared/definitions.js";
 import { SHOWN_RECORDS, fromScript, pickedAnswer, rowStepPlaces } from "../shared/listParts.js";
-import { buttonsOf, placeLabel } from "../shared/presses.js";
+import { buttonsOf, listNames, onList, placeLabel } from "../shared/presses.js";
+import { expandLines } from "../shared/lines.js";
 import { isBoard } from "../shared/boards.js";
 import { barPlaces } from "../shared/screenShape.js";
 import { sameValue, setsOf } from "../shared/appTests.js";
@@ -18,6 +19,9 @@ import { phoneView } from "./phoneView.js";
 const ROWS_SHOWN = 5;
 const GROUPS_SHOWN = 8;
 const STATE_TYPES = new Set(["string", "double", "bool"]);
+/** Whether a part's value has nothing in it, as a screen's grid reads it to leave out an optional row (AppNode.vue). */
+const emptyValue = (raw) => raw === undefined || raw === null || raw === "" || (Array.isArray(raw) && !raw.length) ||
+  (typeof raw === "object" && !Array.isArray(raw) && !raw.name && !raw.path && !Object.keys(raw).length);
 
 /** The part whose rows a press at `path` runs on (a table, list, chips or board), as the runtime finds it, or null. */
 function rowsPartAt(screen, path) {
@@ -31,6 +35,31 @@ function rowsPartAt(screen, path) {
   return part;
 }
 
+/** Whether the button at `path` (its press) or a part it sits in has a showIf, so whether it's on the screen depends on it. */
+function shownOnlyIf(screen, path) {
+  let node = screen;
+  for (const step of String(path || "").split("/").filter(Boolean)) {
+    node = Array.isArray(node) ? node[Number(step)] : node?.[step];
+    if (node && typeof node === "object" && !Array.isArray(node) && node.showIf !== undefined) return true;
+  }
+  return false;
+}
+
+/** Whether the part pressed at `press` is hidden in a screen's outline (it, or a part it sits in): null when it isn't there. */
+function hiddenIn(value, press, hidden = false) {
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const found = hiddenIn(entry, press, hidden);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const here = hidden || value.hidden === true;
+  if (value.press === press) return here;
+  return hiddenIn(Object.values(value), press, here);
+}
+
 /**
  * Trying drafts (see above).
  * @param {object} dependencies
@@ -39,17 +68,26 @@ function rowsPartAt(screen, path) {
  * @param {import("./types.js").Scripts} dependencies.scripts the app's formula functions
  */
 export function createTrial({ apps, runtime, scripts }) {
-  /** The button `press` names: its path, or its label (one button with it on the screen). */
-  function buttonNamed(screen, press) {
-    const buttons = buttonsOf(screen);
+  /**
+   * The button `press` names: its path, or its label (one button with it on the screen), on the list `list` names by its
+   * query, its heading or its tab's title when given (presses.js listNames).
+   */
+  function buttonNamed(screen, press, list = null) {
+    const all = buttonsOf(screen);
+    const buttons = onList(screen, all, list);
+    if (list !== null && !buttons.length) {
+      const lists = [...new Set(all.flatMap((button) => listNames(screen, button.press)))].map((name) => `"${name}"`).join(", ") || "none";
+      throw new GateError(404, `No list "${list}" with a button to press on this screen. Its lists, by their query, heading or tab: ${lists}.`, { code: "apps_list_not_found" });
+    }
     const byPath = buttons.find((button) => button.press === press);
     if (byPath) return byPath;
     const named = buttons.filter((button) => String(button.label ?? "").trim().toLowerCase() === String(press).trim().toLowerCase());
     if (named.length === 1) return named[0];
-    const list = buttons.map((button) => `"${button.label}" (${button.press})`).join(", ") || "none";
+    const shown = buttons.map((button) => `"${button.label}" (${button.press})`).join(", ") || "none";
+    const where = list === null ? "this screen" : `the list "${list}"`;
     throw new GateError(404, named.length
-      ? `More than one button is labelled "${press}"; give its press path instead. Buttons: ${list}.`
-      : `No button "${press}" on this screen. Buttons: ${list}.`, { code: "apps_button_not_found" });
+      ? `More than one button is labelled "${press}"; give its press path instead. Buttons: ${shown}.`
+      : `No button "${press}" on ${where}. Buttons: ${shown}.`, { code: "apps_button_not_found" });
   }
 
   /** What a press saved or changed in the practice copy, by table and field names. */
@@ -145,6 +183,25 @@ export function createTrial({ apps, runtime, scripts }) {
       const result = evaluate(setting, at, scope);
       return result === undefined || result === null || result === "" ? "—" : typeof result === "object" ? JSON.stringify(result) : String(result);
     };
+    /** The record and table a "=data.<query>.<field>" value reads from: none for any other value. */
+    const readFrom = (value) => {
+      const source = /^=data\.(\w+)\.\w+$/u.exec(String(value || ""));
+      return source ? { record: data[source[1]]?.record ?? null, table: queryTable(source[1]) } : { record: null, table: null };
+    };
+    // A record page's row, as the page shows it (AppField.vue): "=data.<query>.<field>" read from the query's record and
+    // shown by the field's type (a link by its label, a date as the page writes it), a yes/no never set as No, and a row
+    // with nothing in it as "Not set"; any other value as it works out.
+    const fieldShown = (node, at, scope) => {
+      const { record, table } = readFrom(node.value);
+      const key = FIELD_REFERENCE.exec(String(node.value || ""))?.[1];
+      const field = record && table && key ? table.fields.find((entry) => entry.key === key) : null;
+      if (field?.type === "yesno") return record[field.key] === true ? "Yes" : "No";
+      const stored = field ? record[field.key] : evaluate(node.value, at, scope);
+      if (stored === undefined || stored === null || stored === "" || (Array.isArray(stored) && !stored.length) || (isFileField(field) && !stored?.name && !stored?.path)) {
+        return "Not set";
+      }
+      return field ? showValue(field, stored) : shown(node.value, at, scope);
+    };
     const rowScope = (table, record) => (table
       ? { variables: { row: celSchema(table) }, values: { row: formulaRecord(table, record) } }
       : { variables: { row: "map" }, values: { row: record || {} } });
@@ -167,12 +224,16 @@ export function createTrial({ apps, runtime, scripts }) {
     const describePart = (node, path, scope) => {
       switch (node.type) {
         case "row":
-        case "grid":
           return describe(node.content, `${path}/content`, scope);
+        // A grid leaves out a field marked hideEmpty with nothing in it (a record page's optional rows), as the page does
+        // (AppNode.vue); the others keep their places.
+        case "grid":
+          return describe((Array.isArray(node.content) ? node.content : []).map((child, index) => (
+            child?.type === "field" && child.hideEmpty && emptyValue(evaluate(child.value, `${path}/content/${index}/value`, scope)) ? null : child
+          )), `${path}/content`, scope);
         case "text": {
-          const source = /^=data\.(\w+)\.\w+$/u.exec(String(node.value || ""));
-          const record = source ? data[source[1]]?.record : null;
-          return { text: shown(node.value, `${path}/value`, scope, record, source ? queryTable(source[1]) : null) };
+          const { record, table } = readFrom(node.value);
+          return { text: shown(node.value, `${path}/value`, scope, record, table) };
         }
         case "chip":
           return { chip: shown(node.value, `${path}/value`, scope) };
@@ -184,7 +245,7 @@ export function createTrial({ apps, runtime, scripts }) {
         case "notice":
           return { notice: shown(node.text, `${path}/text`, scope), ...(node.title === undefined ? {} : { title: shown(node.title, `${path}/title`, scope) }) };
         case "field":
-          return { field: shown(node.label, `${path}/label`, scope), value: shown(node.value, `${path}/value`, scope) };
+          return { field: shown(node.label, `${path}/label`, scope), value: fieldShown(node, `${path}/value`, scope) };
         case "button":
           return {
             button: shown(node.label, `${path}/label`, scope),
@@ -315,6 +376,13 @@ export function createTrial({ apps, runtime, scripts }) {
           return { dialog: node.key, title: shown(node.title, `${path}/title`, scope), parts: describe(node.content, `${path}/content`, scope) };
         case "view":
           return { view: node.view ?? node.screen ?? null };
+        // A line items part (D-140) as it runs (lines.js): its label, and what can be pressed on it, at the paths the
+        // screen as it runs gives them, so a press there is found hidden with the part it sits in.
+        case "lines": {
+          const grid = expandLines({ data: screen.data, content: [node] }).content[0];
+          const presses = grid === node ? [] : buttonsOf({ content: [grid] }).map((button) => ({ label: button.label, press: `${path}${button.press.slice("content/0".length)}` }));
+          return { lines: node.label ?? node.table ?? "", presses };
+        }
         // The platform's layouts (D-170): where the frame draws a screen's supporting pane and its bar's actions, which
         // the Builder can't see; each action is pressed by its label, as any button.
         case "supporting":
@@ -363,8 +431,9 @@ export function createTrial({ apps, runtime, scripts }) {
    * runtime.js rowWhere), and when none is, the query's real number of rows.
    */
   async function rowOf(ctx, slug, loaded, screenKey, path, row, state, params) {
-    const name = DATA_REFERENCE.exec(String(rowsPartAt(loaded.definition.screens[screenKey], path)?.rows || ""))?.[1];
-    const query = name ? loaded.definition.screens[screenKey].data?.[name] : null;
+    const running = expandLines(loaded.definition.screens[screenKey]); // a lines part's rows as the runtime reads them
+    const name = DATA_REFERENCE.exec(String(rowsPartAt(running, path)?.rows || ""))?.[1];
+    const query = name ? running.data?.[name] : null;
     // A script's rows, and a totals query's groups (D-198), are sent whole: there's no record to name by its id.
     const script = Boolean(fromScript(query) || query?.groupBy);
     const byValues = row !== null && typeof row === "object";
@@ -400,16 +469,16 @@ export function createTrial({ apps, runtime, scripts }) {
   }
 
   /**
-   * Tries a screen of an app's draft on its practice copy: presses `press` (a button's label or
-   * path) first when given, with the form's `values` (by field name) or the table `row` it needs,
-   * then shows the screen it ended on.
+   * Tries a screen of an app's draft on its practice copy: presses `press` (a button's label or path, on the list `list`
+   * names when given) first when given, with the form's `values` (by field name) or the table `row` it needs, then shows
+   * the screen it ended on.
    * @param {object} ctx the data gate's ctx of whoever tries it (the Builder)
    * @param {object} ask
    * @param {{ prepared?: object | null }} [made] the draft as prepare() answered it, by a caller trying it many times (an
    *   app's tests); never anything a bot's input names
    * @param {boolean} [made.phone] with what a 390 px phone shows of the screen (D-283, phoneView.js), for the Builder
    */
-  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, values = {}, row = null, typed = "" }, { prepared = null, phone = false } = {}) {
+  async function tryScreen(ctx, { slug, screen: screenKey, params = {}, state = {}, press = null, list = null, values = {}, row = null, typed = "" }, { prepared = null, phone = false } = {}) {
     const loaded = prepared ?? (await prepare(ctx, await apps.get(slug, { version: "draft", botNames: false, running: true }, ctx.options)));
     if (!loaded.version?.draft) {
       throw new GateError(409, "This app has no draft to try: save one with app_save_draft first.", { code: "apps_draft_missing" });
@@ -423,10 +492,22 @@ export function createTrial({ apps, runtime, scripts }) {
     let shownState = state;
     let pressed = null;
     if (press) {
-      const button = buttonNamed(screens[key], press);
+      // Pressed on the screen as it runs: a lines part's Add line, Edit, Remove, Add and Save are buttons there (lines.js).
+      const running = expandLines(screens[key]);
+      const button = buttonNamed(running, press, list);
       try {
+        // Pressed as the screen shows it: a button its showIf hides, or the part it sits in, isn't there to press. Worked
+        // out on the screen as it is before the press, only for a button a showIf can hide. A row's button is left to its
+        // row's own steps: the outline shows only the first row's.
+        const hidden = !button.row && shownOnlyIf(running, button.press)
+          && hiddenIn((await outline(ctx, slug, loaded, key, params, state)).parts, button.press);
+        if (hidden) {
+          const label = button.label ?? button.press;
+          throw new GateError(409, `"${label}" isn't on the screen right now (its showIf hides it), so it can't be pressed.`, { code: "apps_button_hidden" });
+        }
         const pressedRow = button.row ? await rowOf(ctx, slug, loaded, key, button.press, row, state, params) : row;
-        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed, state, params, loaded });
+        // Pressed as the screen shows it: a button its `disabled` turns off isn't pressed (runtime.js asShown).
+        const result = await runtime.action(ctx, { slug, version: "draft", screen: key, path: button.press, row: pressedRow, values, typed, state, params, loaded, asShown: true });
         const practice = result.practice || { changes: [], wouldSend: [], simulated: [] };
         pressed = {
           button: button.label ?? button.press,

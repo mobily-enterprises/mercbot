@@ -155,8 +155,9 @@ with the message "An AI call was made outside tracked work, so no home is charge
 done outside tracked work on purpose runs inside `untracked(caller, work)`, which names its caller and needs one (a
 call no site named logs `unnamed`), so a host can see whether each is legitimate before refusing them (D-73, amended 6
 Dec 2026): `bots.app-button-rules` (an app's button matching the person's approval rules to its change),
-`bots.answer-once` (`bots.answerOnce`, when a copy asks outside tracked work) and `tests.template-check-players` (the
-template check's AI-played person and judge); `tests/server/meter.test.js` lists them and fails on an unnamed one. A computer's time is
+`bots.answer-once` (`bots.answerOnce`, when a copy asks outside tracked work), `tests.template-check-players` (the
+template check's AI-played person and judge) and `tests.template-check-ready` (the template check's first call to each
+text kind, `scripts/check-templates.mjs`); `tests/server/meter.test.js` lists them and fails on an unnamed one. A computer's time is
 opened ten minutes at a time as it wakes (computerManager's `withTime`, `meter.startComputerTime`), and one that can't
 start lets it go (`release`) and counts nothing; `computerTime.js` renews it before each block runs out while it's
 awake (frozen too, D-199), each renewal recording the whole seconds since the last record
@@ -183,14 +184,17 @@ daily partitions), in one transaction, again if a first use of a row raced anoth
 day each computer was last counted while computers were counted by the day; nothing writes it now. The measures are
 calls (none for a computer or commands; a computer's days before 2 Dec 2026), estimated calls, cache-hit, cache-miss and output tokens, images, seconds,
 `cost_nano` and `unknown_cost_calls` (`20270114120000_usage_unknown_cost.cjs`, which also lets `usage_events.cost_nano`
-be null). `spentSince({ workspaceId, userId, botId, since })`, a goal's spending in dollars, adds up the calls' own
-rows while they're kept and the daily totals after that. The account keeps these four tables with what work used and
+be null). `spentSince({ workspaceId, userId, botId, chatId?, since })`, a goal's spending in dollars, adds up the
+calls' own rows while they're kept and the daily totals after that; with `chatId` (a goal's, D-48 amended 2026-12-12)
+only that chat's calls (`chatIs`, by `ix_usage_events_goal_chat`), from the calls' own rows alone, which alone keep
+the chat. The account keeps these four tables with what work used and
 its cost, and the archive's and the AI warm-ups' claims in a table of their own, `usage_jobs`. The meter's `warmUps`
 (`warmUpLedger.js`, for the bots' warm-up of the providers' prompt caches, D-274, `genesis/program/bots/turns.md`)
-answers when the latest real call on a kind of AI that sent the shared start was within a recent range of
-`usage_events` (any home's work with `shared_start`, which the meter's `sendingSharedStart` sets on a bot's reply's own
-model calls, the Builder's aside, and `20270115120000_usage_events_shared_start.cjs` added; never a warm-up, `purpose`
-`warm_up`), and claims a provider's warm-up once across servers (`usage_jobs`, job `warm-up`, the
+answers when the latest finished call (`state` "done") on a kind of AI that sent the shared start was within a recent
+range of `usage_events` (any home's work with `shared_start`, which the meter's `sendingSharedStart` sets on a bot's
+reply's own model calls that send all of their route's warm-up start, never on the Builder's own `build` turns, and
+`20270115120000_usage_events_shared_start.cjs` added; a warm-up's own calls, `purpose` `warm_up`, count too, D-274
+amended 2026-12-07), and claims a provider's warm-up once across servers (`usage_jobs`, job `warm-up`, the
 provider its period). Work a recurring task runs for (a routine's
 or a watch's run, `task` in `track()`'s who, D-132) also adds its AI calls and cost to `usage_tasks_daily` (by home,
 UTC day and task, with the person it runs as; never a computer's day), and each run adds one there, once, when its
@@ -283,8 +287,10 @@ its API address, model, billing page, and what its API needs (DeepInfra's Flex t
 balance, Gemini's pictures); none lists prices (D-272). A picture request asks for no more output than its picture at
 the size it names (1K when none: 1,120 tokens, 2K 1,680, 4K 2,520, Google's counts for gemini-3.1-flash-image) and
 1,024 more for its thinking and any text (every picture call measured wrote 373 to 407 tokens beyond its picture), or less when it names less (`providers/pictureLimit.js`, applied in `aiFetch` for `pictures` work). Every kind is optional: `startServer` refuses to start only while a kind names a type it
-doesn't accept (`checkAiSettings`), with one sentence per setting to fix; a provider setting's value is said back only
-when it looks like a type, so a key put there by mistake never reaches the log. `aiReady(env, kind)` says whether a kind
+doesn't accept, or, in staging and production, while `MERCBOT_TRACE_DIR` (the meter's development trace, which writes
+every request to the AI and its answer to disk) is set (`checkAiSettings`, `aiSettingsProblems`), with one sentence per
+setting to fix; a provider setting's value is said back only when it looks like a type, so a key put there by mistake
+never reaches the log. `aiReady(env, kind)` says whether a kind
 has an accepted type and a key, and `aiSettingsNeeded(env, kind)` names the settings it still needs; `aiFetch` for a
 kind that isn't ready fails at once, naming them, and sends nothing. Without the premium or the economy AI, bots are
 off: `botsAiOff(env)` is the sentence a bot says in place of new work ("Bots can't work on this copy of Mercbot yet:
@@ -494,7 +500,7 @@ Try again. Its rules and
   (`localKeeper.js`); a keeper that fails is 503
   `account_vault_keeper_missing`. Values sealed before (`v: 1`) still open, and the web servers' upkeep seals them again
   and moves keys to the keeper in use, re-locks them under the newest version after the keeper's own key is rotated
-  (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, and leaving (and logging) a row it can't open; each search reads
+  (`currentPrefix`, `relock`), walking forward by id, 2,000 rows a run, each run going on where the last stopped, on whichever web server that ran (kept with the hour's claim, `usage_jobs.details.resumeAfter`, D-15), and leaving (and logging) a row it can't open; each search reads
   only the rows it moves (partial index `ix_vault_items_sealed_before`, the keeper index). The bots get the home's logins that mention a site's domain opened (`openLogins`, narrowed in the query), the values to blank out of
   replies (`openSecrets`, bots `vaultLogins.js`, which reads the home's logins and secrets alone through the
   `(workspace_id, kind)` index `ix_vault_items_home_kind`, built concurrently), and the secure form's login sealed by
@@ -535,15 +541,15 @@ Try again. Its rules and
     read from a photo: a card's number never goes into an AI's prompt
     (docs/architecture.md §3.1 rule 2), so the card form has no photo buttons and says
     in a line that a card is typed in.
-- **Spending (D-73, D-76):** this month (`AccountSettingsUsageSection.vue`, which the account page's Spending shows
-  too), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind
+- **Spending (D-73, D-76):** this month (`AccountSettingsUsageSection.vue`: "This home" with what every bot did to owners and admins, else
+  "Your use", saying the home's owners and admins see the whole home), a report of a Day, a Week, a Month or a Custom range of up to a year with a chart by day and the totals by kind
   (one **AI** line, then Pictures, Computer time and Commands; `kindRows` adds up kinds of one name), bot and, for
-  owners and admins, person, with Download CSV (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
+  owners and admins, person, with Download CSV (inside a phone app its signed link, offered once it has come,
+  `accountApi.js` `spendingExportUrl` through `serverAddress.js`) (`MercbotSpendingReport.vue`, `MercbotSpendingChart.vue`,
   `spendingView.js`), and How spending is counted: the AI providers' cost of the copy's own keys' work, as each reports
   it, a use whose cost it didn't report shown as unknown ("$1.20 + unknown", or "Unknown", `spentWords`, in the
   account menu, this month's figure, the report's total and kinds and each recurring task's cost), with a chat's computer's time awake and commands counted as use with no cost (D-206). When this month's
-  spending can't be read it says "Your spending couldn't be loaded." with Try again; Settings' own summary says "This
-  month's use couldn't be read." with Try again, and a report that fails says "The spending report didn't load." (or
+  spending can't be read it says "This month's use couldn't be read." with Try again (`MercbotSettingsUsage.vue`), and a report that fails says "The spending report didn't load." (or
   the server's refusal) with Try again, showing no other period's figures under its name.
 - **About:** the version, which updates itself.
 - Sections a copy built on Mercbot adds (`extensions.js` `settingsSections`, each `{ value, title, icon, component,
@@ -594,5 +600,5 @@ answered: the refused or given-up Flex attempt is never counted (Q7).
 - `tests/client/settingsSections.vitest.js`
 - `tests/e2e/settings-sections.spec.ts`
 - `tests/server/pausedHome.integration.test.js`
-- `tests/client/accountMenuSpending.vitest.js`, `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`, `tests/client/accountMenuCreditAction.vitest.js`, `tests/client/settingsVisibleSections.vitest.js`
+- `tests/client/accountMenuSpendingPhone.vitest.js`, `tests/client/spendingBox.vitest.js`, `tests/client/accountMenuHelpPhone.vitest.js`, `tests/client/accountMenuCreditAction.vitest.js`, `tests/client/settingsVisibleSections.vitest.js`
 - `tests/e2e/account-menu-spending.spec.ts`

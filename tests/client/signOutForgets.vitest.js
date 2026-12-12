@@ -1,5 +1,6 @@
 import { effectScope } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Signing out forgets the person on this device (D-284): the chats' unsent drafts, the home used last and the values an
 // app's form remembers for its next record, none of them kept by person, go before the session ends, and a shell still
@@ -30,8 +31,8 @@ const storage = {
     stored.delete(key);
   }
 };
-vi.stubGlobal("window", { localStorage: storage, addEventListener: () => {}, removeEventListener: () => {} });
-vi.stubGlobal("localStorage", storage);
+stubGlobalForFile("window", { localStorage: storage, addEventListener: () => {}, removeEventListener: () => {} });
+stubGlobalForFile("localStorage", storage);
 const { configureSignOutForgets } = await import("../../src/components/mercbot/signOutForgets.js");
 const { useDrafts } = await import("../../src/components/mercbot/useDrafts.js");
 const { lastHome, rememberHome } = await import("../../src/components/mercbot/homeApi.js");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
@@ -18,27 +18,50 @@ const TAKES_AWAY = [
   /\.drop(?:Table|TableIfExists|Column|Columns|View|ViewIfExists|MaterializedView|Schema|SchemaIfExists)\s*\(/u,
   /\.rename(?:Table|Column)\s*\(/u,
   /\brename\s+(?:to|column)\b/iu,
-  /\balter\s+column\s+\S+\s+(?:type|set\s+data\s+type|set\s+not\s+null)\b/iu,
+  /\balter\s+column\s+\S+\s+(?:type|set\s+data\s+type|set\s+not\s+null|drop\s+not\s+null)\b/iu,
+  /\.alter\s*\(/u,
   /\.(?:truncate|del|delete)\s*\(/u,
   /\b(?:truncate|delete\s+from)\b/iu
 ];
-
-/** Each migration file of a folder, by name, with the folder it is in. */
-function migrationsIn(folder) {
-  return readdirSync(path.join(ROOT, folder), { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".cjs"))
-    .map((entry) => path.join(folder, entry.name));
-}
 
 /** What a migration's `up` does that takes something away, or [] when it only adds. */
 function takesAway(source) {
   return TAKES_AWAY.filter((pattern) => pattern.test(source)).map(String);
 }
 
+/** Every migration file under a folder and its folders, by name. */
+function migrationsUnder(folder) {
+  return readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return migrationsUnder(path.join(folder, entry.name));
+    return entry.isFile() && entry.name.endsWith(".cjs") ? [path.join(folder, entry.name)] : [];
+  });
+}
+
+/**
+ * Every migration the check reads, all but the baseline: the app's, in each folder they run from (migrations/,
+ * constraints/, and those package.json `jskit.migrations` runs after a package's), and Mercbot's own packages'.
+ */
+function checkedMigrations() {
+  const packages = readdirSync(path.join(ROOT, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(path.join(ROOT, "packages", entry.name, "migrations")))
+    .map((entry) => path.join("packages", entry.name, "migrations"));
+  return [...migrationsUnder("migrations"), ...packages.flatMap(migrationsUnder)].filter((file) => path.basename(file) !== BASELINE);
+}
+
+test("the check reads the migrations of every folder they run from, the app's and its packages'", () => {
+  const checked = checkedMigrations();
+  for (const file of [
+    path.join("migrations", "20270123120000_internet_day_shares.cjs"),
+    path.join("migrations", "after-push-core", "20261204120100_push_core_rows.cjs"),
+    path.join("packages", "websites", "migrations", "constraints", "20261113090000_websites.cjs")
+  ]) {
+    assert.ok(checked.includes(file), file);
+  }
+  assert.equal(checked.includes(path.join("migrations", BASELINE)), false);
+});
+
 test("every migration after the baseline only adds, unless it says why it may take away", () => {
-  const files = [...migrationsIn("migrations"), ...migrationsIn(path.join("migrations", "constraints"))]
-    .filter((file) => path.basename(file) !== BASELINE);
-  for (const file of files) {
+  for (const file of checkedMigrations()) {
     const migration = require(path.join(ROOT, file));
     assert.equal(typeof migration.up, "function", `${file} has an up`);
     if (typeof migration.contracts === "string" && migration.contracts.trim()) continue;
@@ -46,7 +69,7 @@ test("every migration after the baseline only adds, unless it says why it may ta
   }
 });
 
-test("the check sees a migration that drops, renames or deletes, and lets one that adds through", () => {
+test("the check sees a migration that drops, renames, deletes or changes a column, and lets one that adds through", () => {
   for (const source of [
     "await knex.schema.dropTable('home_balances')",
     "await knex.schema.dropTableIfExists('charge_holds')",
@@ -56,6 +79,8 @@ test("the check sees a migration that drops, renames or deletes, and lets one th
     "await knex.schema.renameTable('bots', 'agents')",
     "await knex.raw('alter table bots rename column name to title')",
     "await knex.raw('alter table bots alter column name type text')",
+    "await knex.raw('alter table usage_events alter column cost_nano drop not null')",
+    "await knex.schema.alterTable('bots', (t) => t.string('name', 40).alter())",
     "await knex('home_top_ups').del()",
     "await knex.raw('truncate home_ledger')"
   ]) {

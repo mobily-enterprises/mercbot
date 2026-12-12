@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // A computer is its chat's (D-197): its id is the chat's, its place the chat with no bot (its files are the chat's and
 // the home's), and the bot that uses it is the chat's leader, to whom a coding run's report and a held computer's
 // warning go. A chat the caller can't read has no computer for them. Against the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

@@ -112,17 +112,22 @@ export function createBotDirectory(resources) {
    * The chats the caller can open, newest made first, `size` of them at most, in one read whatever their history: their
    * own, hidden and archived ones too, and the home's public rooms they aren't in, as the row policies decide; with `q`,
    * only those named so (CHAT_SEARCH `named`: a room's title, a direct chat's bot or person; `exactly`, the whole name,
-   * `namedExactly`). `more` says there are
+   * `namedExactly`, and with `me`, a chat between two people by the other's name only, as `me` sees it,
+   * `namedExactlyBy`); with `id`, that chat alone, when the caller can open it. `more` says there are
    * others past them. The file browser's places and Copy to…, and a transfer card's room (the files package's
    * fileTransfer.js).
    * @param {CallOptions} options
-   * @param {{ q?: string, exactly?: boolean, size?: number }} [which]
+   * @param {{ q?: string, exactly?: boolean, me?: string, size?: number, id?: string }} [which]
    * @returns {Promise<{ chats: Array<{ id: string, kind: string, title: string | null, directBotId: string | null,
    *   directUserId: string | null, directPersonId: string | null, archivedAt: string | null }>, more: boolean }>}
    */
-  async function openableChats(options, { q = "", exactly = false, size = 30 } = {}) {
+  async function openableChats(options, { q = "", exactly = false, me = "", size = 30, id = "" } = {}) {
+    // An id from an address no chat can have (0, past bigint) names none.
+    if (id && !isId(id)) return { more: false, chats: [] };
     const fields = ["kind", "title", "directBotId", "directUserId", "directPersonId", "archivedAt"];
-    const filters = String(q).trim() ? { [exactly ? "namedExactly" : "named"]: String(q).trim() } : {};
+    const name = String(q).trim();
+    const byName = exactly && me ? { namedExactlyBy: `${me}:${name}` } : { [exactly ? "namedExactly" : "named"]: name };
+    const filters = id ? { id: [String(id)] } : name ? byName : {};
     const { records, page } = await conversations.query({ filters, sort: ["-id"], fields, page: { size } }, passedOn(options));
     return {
       more: Boolean(page?.hasMore),

@@ -103,6 +103,7 @@
             "name",
             "minutes",
             "price",
+            "bookable",
             "description"
           ]
         },
@@ -413,6 +414,7 @@
         "data": {
           "services": {
             "from": "services",
+            "where": "=bookable == true",
             "sort": "name"
           }
         },
@@ -730,6 +732,138 @@
         ]
       },
       {
+        "name": "Marking a confirmed appointment done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Lena Novak",
+              "email": "lena@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-10T10:00:00.000Z",
+              "status": "Confirmed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lena Novak"
+            },
+            "expect": {
+              "screen": "appointment",
+              "shows": [
+                "Confirmed",
+                "Mark as done",
+                "Cancel appointment"
+              ]
+            }
+          },
+          {
+            "press": "Mark as done",
+            "expect": {
+              "saved": [
+                {
+                  "table": "appointments",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "notify": "Marked as done.",
+              "shows": [
+                "Done"
+              ],
+              "hides": [
+                "Mark as done",
+                "Cancel appointment"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cancelling an appointment takes it off Upcoming",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "appointments",
+            "values": {
+              "name": "Sam Patel",
+              "email": "sam@example.com",
+              "service": "Haircut",
+              "starts": "2026-06-10T10:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Sam Patel"
+            },
+            "expect": {
+              "screen": "appointment",
+              "shows": [
+                "Requested",
+                "Cancel appointment"
+              ]
+            }
+          },
+          {
+            "press": "Cancel appointment",
+            "expect": {
+              "saved": [
+                {
+                  "table": "appointments",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled"
+                  }
+                }
+              ],
+              "notify": "Appointment cancelled.",
+              "shows": [
+                "Cancelled"
+              ],
+              "hides": [
+                "Confirm",
+                "Cancel appointment"
+              ]
+            }
+          },
+          {
+            "screen": "upcoming",
+            "expect": {
+              "hides": [
+                "Sam Patel"
+              ]
+            }
+          }
+        ]
+      },
+      {
         "name": "A service says how long it takes and what it costs",
         "today": "2026-06-08",
         "given": [
@@ -790,6 +924,43 @@
               ],
               "hides": [
                 "0 minutes"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "The booking page lists only the services shown on it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "services",
+            "values": {
+              "name": "Haircut",
+              "minutes": 45,
+              "price": 3800,
+              "bookable": true
+            }
+          },
+          {
+            "table": "services",
+            "values": {
+              "name": "Staff training",
+              "minutes": 60,
+              "price": 0,
+              "bookable": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "book",
+            "expect": {
+              "shows": [
+                "Haircut"
+              ],
+              "hides": [
+                "Staff training"
               ]
             }
           }

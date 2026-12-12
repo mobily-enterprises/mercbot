@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts, holdRegistryClock } from "../support/appsHome.mjs";
 import { planOf, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { holdToday } from "../support/templateTests.mjs";
 
 // A screen's lists, the Data tab's export, the hourly sweep and removing a field cost what their rows cost (the data
 // pass): a list showing several pages is read again in one read; a calendar or timeline reads the days it shows, before
 // its page; an export pages by record id without counting; old coding rounds and send counts are swept in batches; a
 // field used by many apps is taken out of them in the same statements as of a few.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home whose member is in it, with a deals table: title, due (a date), visit (a date and time), ends (a date). */
 async function home(context, slug) {
@@ -125,6 +124,8 @@ test("an export pages the table by record id, without counting it, each page rea
 });
 
 test("the hourly sweep keeps each script's newest 50 coding rounds and 90 days of send counts, in the same statements for many as for few", async (context) => {
+  // The sweep's 90 days count back from the test's day, which stands still, so the days written here are the days it keeps.
+  holdToday(context);
   const h = await home(context, "apps-list-sweep");
   const day = (back) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
   /** `scripts` scripts of a new app with 60 rounds each, and `stale` send counts from 91 days back, one a day, and today's. */
@@ -180,7 +181,7 @@ test("the hourly sweep keeps each script's newest 50 coding rounds and 90 days o
 
 test("removing a field used by 10 apps sends the same statements as by 2, each app a new version without it", async (context) => {
   const h = await home(context, "apps-list-remove");
-  const parts = appsParts(h, { trustMs: Infinity });
+  const parts = appsParts(h, { context });
   await h.registry.createTable(h.person, { key: "notes", fields: [{ key: "text", type: "text", required: true }, { key: "a", type: "text" }, { key: "b", type: "text" }] }, h.options);
   const using = async (prefix, count, key) => {
     const made = [];

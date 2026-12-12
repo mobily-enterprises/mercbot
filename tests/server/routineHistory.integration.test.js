@@ -6,8 +6,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 
 // A routine run reads its instructions and its own last few runs, never the whole chat (D-57): a
 // headline check every ten minutes must cost the same in week three as on day one. In Pat's direct chat with the bot.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** Pat's home, Pat's bot `name`, their direct chat, and `count` messages in it, a bot's every other one with `body`. */
 async function longChat(kit, name, count, body = {}) {
@@ -58,7 +56,6 @@ test("a routine reads only its own last three runs, however long the chat", asyn
   for (let times = 0; times < 4; times += 1) await bots.runRoutine(headline);
   const last = seen.at(-1);
   assert.deepEqual(words(last), ["Headline 3", "Headline 4", "Headline 5"], "its own last three, oldest first");
-  assert.ok(!words(last).includes("Headline 2"), "another routine's run isn't its business");
 
   // Its reply is still in the chat, marked as its run; and it doesn't count as answering the person.
   const saved = await knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first();
@@ -72,11 +69,20 @@ test("a routine reads only its own last three runs, however long the chat", asyn
   const sent = await bots.chat.sendMessage(chat, { text: "What did you find?", clientId: `c-${Date.now()}` }, kit.as(pat, homeId));
   await bots.chat.reply(chat, { afterMessageId: sent.messages[0].id }, undefined, kit.as(pat, homeId));
   await kit.drain(5000);
-  assert.ok(words(seen[0]).includes("Chat 5"), "a person's reply reads the chat");
-  assert.ok(words(seen[0]).includes("Headline 6"));
+  assert.deepEqual(
+    words(seen[0]),
+    // The chat's first line is in its summary (covers_up_to).
+    [...Array.from({ length: 39 }, (_, n) => `Chat ${n + 1}`), "Headline 1", "Headline 2", "Headline 3", "Headline 4", "Headline 5", "Headline 6", "What did you find?"],
+    "a person's reply reads the chat, routine runs included"
+  );
 });
 
-test("a watch run reads only its own last runs, and a finished command the chat's latest words", async (context) => {
+/**
+ * Pat's bot in their direct chat of 12 messages, a bot's every other one with an old tool call, and a turn that keeps what
+ * it read: a queued job as the Apps job runner claims it (apps.jobs), a watch run's and a finished command's in the
+ * bot's seat there, a button's hand-off for the bot in the presser's direct chat with it.
+ */
+async function taskChat(context) {
   const seen = [];
   let run = 0;
   // Apps tasks run in the bots' system context, as a job for their person in the bot's home.
@@ -87,12 +93,8 @@ test("a watch run reads only its own last runs, and a finished command the chat'
       return { text: `Task ${run}`, transcript: [{ role: "assistant", content: `Task ${run}` }] };
     }
   });
-  const { knex } = kit;
-  const bots = kit.turns;
   const transcript = [{ role: "assistant", content: [{ type: "text", text: "An old step" }] }];
   const { homeId, pat, botId, chat, seat } = await longChat(kit, "Task reader", 12, { transcript });
-  // A queued job as the Apps job runner claims it (apps.jobs): a watch run's and a finished command's in the bot's seat
-  // there, a button's hand-off for the bot in the presser's direct chat with it.
   const job = (kind, watchId = null) => claimedWork({
     workspace_id: homeId,
     kind,
@@ -103,7 +105,14 @@ test("a watch run reads only its own last runs, and a finished command the chat'
     prompt: `Do ${kind}`
   });
   const texts = (entry) => entry.history.map((message) => message.body.text);
+  return { kit, seen, job, texts, chat };
+}
 
+const TWELVE = Array.from({ length: 12 }, (_, n) => `Chat ${n}`);
+
+test("a watch run reads only its own last three runs", async (context) => {
+  const { kit, seen, job, texts, chat } = await taskChat(context);
+  const bots = kit.turns;
   await bots.runAppTask(job("watch", "1"));
   assert.deepEqual(texts(seen[0]), [], "its first run reads nothing old");
   assert.equal(seen[0].summary, "");
@@ -112,17 +121,23 @@ test("a watch run reads only its own last runs, and a finished command the chat'
   assert.deepEqual(texts(seen.at(-1)), [], "another watch's runs aren't its business");
   await bots.runAppTask(job("watch", "1"));
   assert.deepEqual(texts(seen.at(-1)), ["Task 2", "Task 3", "Task 4"], "its own last three, oldest first");
-  const stored = await knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first();
+  const stored = await kit.knex("messages").where({ conversation_id: chat, role: "bot" }).orderBy("id", "desc").first();
   assert.equal(stored.body.routine, "watch:1");
   assert.equal(stored.body.answers, 0, "a watch run doesn't answer the person");
+});
 
-  await bots.runAppTask(job("shell"));
+test("a finished command's run reads the chat's latest words, without old tool calls or its summary", async (context) => {
+  const { kit, seen, job, texts } = await taskChat(context);
+  await kit.turns.runAppTask(job("shell"));
   const command = seen.at(-1);
-  assert.equal(command.history.length, 6, "the latest few messages");
+  assert.deepEqual(texts(command), TWELVE.slice(-6), "the latest few messages");
   assert.equal(command.summary, "");
-  assert.ok(command.history.every((message) => !message.body.transcript), "in words only, without old tool calls");
+  assert.deepEqual(command.history.map((message) => message.body.transcript), Array(6).fill(undefined), "in words only, without old tool calls");
+});
 
-  await bots.runAppTask(job("task"));
-  assert.ok(texts(seen.at(-1)).includes("Chat 5"), "a button's hand-off reads the chat");
+test("a button's hand-off reads the chat and its summary", async (context) => {
+  const { kit, seen, job, texts } = await taskChat(context);
+  await kit.turns.runAppTask(job("task"));
+  assert.deepEqual(texts(seen.at(-1)), [...TWELVE, "Task from Test"], "a button's hand-off reads the chat, and the hand-off itself");
   assert.equal(seen.at(-1).summary, "Weeks of chat");
 });

@@ -1,12 +1,10 @@
 import { effectScope, nextTick } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // Point and ask (D-41) has a way out from the keyboard (UX pass): Escape stops pointing, as the button does, and the
 // page hears keys only while pointing.
 vi.mock("@/browser.js", () => ({ closestElement: () => null }));
 const { usePointAndAsk } = await import("../../src/components/apps/usePointAndAsk.js");
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("Point and ask", () => {
   it("stops on Escape", async () => {

@@ -26,8 +26,10 @@ test("a decision reads the latest messages under their authors' names, its own a
   assert.ok(lines.at(-2).startsWith(">> [Kim]: @Bo, long long"), "the message decided on");
   assert.equal(lines.at(-2).length, ">> [Kim]: ".length + DECIDED_CHARACTERS, "each clipped");
   assert.equal(lines.at(-1), "[Someone]: who's free on Saturday?", "said since; spaces folded; no name is Someone");
+});
 
-  // The same instructions for every bot of every home (D-274): which bot decides, and its job, start its message.
+// The same instructions for every bot of every home (D-274): which bot decides, and its job, start its message.
+test("a decision's instructions are the same for every bot, the deciding bot's name and job in its first message", () => {
   const instructions = decidingInstructions();
   assert.ok(instructions.startsWith(`${DECIDING}\nThe first message says which of its bots you are, and your job.\n`));
   assert.equal(decidingBot({ name: "Ada", job: "Plans trips." }), "You are Ada, one of the bots in it. Your job: Plans trips.");

@@ -7,8 +7,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // hand-over waits on, to keep what's on its screen before the computer sleeps: with no hand-over to make again, so the
 // hold can't start over, and only while that hand-over is still unanswered. Against the disposable test database, with
 // a scripted reply.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const TASK = "Check and send the 7 post drafts";
 const KEPT = "My screen goes to sleep in 5 minutes, so here are your 7 drafts to copy: …";
@@ -46,9 +44,13 @@ test("a held computer's bot gets a turn of its own to keep what's on its screen,
   assert.equal(await turns.holdEnding({ computerId: seat, place }), true);
   await drain();
   assert.equal(passes.length, 1, "one turn");
-  assert.match(passes[0].prompt, /^\(Your computer goes to sleep in 5 minutes/u);
-  assert.ok(passes[0].prompt.includes(`"${TASK}"`), "it names the hand-over");
-  assert.match(passes[0].prompt, /keep_notes/u, "its own notes, where it keeps what it needs later");
+  // What goes when it sleeps, where it keeps what it needs (its reply or its notes), and what it tells the person.
+  assert.equal(passes[0].prompt,
+    `(Your computer goes to sleep in 5 minutes. You left your screen for the person an hour ago ("${TASK}"), and they ` +
+    "haven't answered yet. When it sleeps, everything open on it is gone: its tabs, what's typed into forms, that page. " +
+    "Read what you'll need from your screen now (open_web_page on the page that's open), then keep it: write it into your " +
+    "reply, such as a draft's words, or keep it with keep_notes. Tell the person briefly that your screen goes to sleep in " +
+    "5 minutes, what you kept, and that you'll set it up again whenever they ask.)");
   assert.ok(passes[0].tools.includes("openWebPage"), "it can still read its screen");
   assert.ok(!passes[0].tools.includes("askForHelp"), "and can't hold its computer for another hour");
   assert.deepEqual((await said()).map((message) => message.body.text), [KEPT], "what it says is what the person sees");

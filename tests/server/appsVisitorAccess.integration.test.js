@@ -14,15 +14,13 @@ const { tenantOf } = anyapiTestables;
 // access. Each path is its own subtest, so each one shows. The apps feature runs as the server starts it
 // (tests/support/appsFeatures.mjs), and the gate's checks get a visitor's context in the home, as a visitor's call
 // runs (a system context for that home).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const forbidden = (message) => ({ statusCode: 403, code: "apps_visitor_forbidden", message });
 const notFound = { statusCode: 404, code: "apps_record_not_found", message: "That record doesn't exist." };
 const missing = { statusCode: 400, code: "apps_link_value_missing", message: "Team: that Teams doesn't exist." };
 
 test("a visitor's context reaches only what a public app lists, on every method of the gate", async (context) => {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const slug = `apps-access-${Date.now()}`;
   const [home] = await knex("workspaces").insert({ slug, name: "Access test", owner_user_id: userId, is_personal: false }).returning("id");
   const workspaceId = home.id;
@@ -193,6 +191,21 @@ test("a visitor's context reaches only what a public app lists, on every method 
       ["actors", () => gate.actors(bare), doThat],
       ["importRecords", () => gate.importRecords(bare, "people", [{ name: "Gus" }]), doThat]
     ]) await assert.rejects(call(), forbidden(message), name);
+  });
+
+  await context.test("a record's related records give a visitor only the tables they may list by a link they may read; the rest stay out, as a private table's do", async () => {
+    // Rosters link to teams too, and the public app lists no rosters.
+    const rosters = await registry.createTable(person, { key: "rosters", fields: [{ key: "label", type: "text" }, { key: "team", type: "link", target: teams.id }] }, member);
+    await gate.create(ctx, "rosters", { label: "Red's roster", team: red.id });
+    const groupsOf = async (definition) => (await gate.related(visitorCtx(definition), "teams", red.id))
+      .map((group) => [group.table.key, group.field.key, group.total, group.records.map((record) => record[idOf("name")])]);
+    assert.deepEqual(await groupsOf(base()), [["people", "team", 1, ["Ann"]]], "people's rows, without the rosters the app doesn't list");
+    const teamHidden = base();
+    teamHidden.public.tables.people.read = ["name"];
+    assert.deepEqual(await groupsOf(teamHidden), [], "nor people, whose team visitors can't read");
+    const asMember = await gate.related(ctx, "teams", red.id);
+    assert.deepEqual(asMember.map((group) => [group.table.key, group.total]).sort(), [["people", 1], ["rosters", 1]], "a member sees both");
+    assert.equal(asMember.find((group) => group.table.key === "rosters").table.id, rosters.id);
   });
 
 });

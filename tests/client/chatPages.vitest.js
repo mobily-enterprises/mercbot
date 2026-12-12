@@ -115,6 +115,28 @@ describe("a chat's pages", () => {
     expect(shown()).toEqual(["1", "2", "3", "4"]);
   });
 
+  // The open chat asks for its messages again whenever its row changes before they've loaded (useOnboarding's watch: the
+  // list read on the event stream's first connection merges new rows). That ask joins the read on its way, so a
+  // "Couldn't get a reply." line added meanwhile isn't replaced by a second read that couldn't know it.
+  it("a chat asked for again while its first read is on its way reads it once, and keeps what the page added meanwhile", async () => {
+    const store = chat(3);
+    let arrive = () => {};
+    server.late = new Promise((resolve) => {
+      arrive = resolve;
+    });
+    const loading = store.loadMessages("7");
+    const again = store.loadMessages("7");
+    await vi.waitFor(() => expect(server.calls).toHaveLength(1));
+    server.messages.push(said("4", "Sent while loading", 3));
+    const failure = { id: "error-1", kind: "error", role: "system", body: { text: "Couldn't get a reply." } };
+    store.appendMessages("7", [server.messages[3], failure]);
+    server.late = null;
+    arrive();
+    await Promise.all([loading, again]);
+    expect(store.messagesByChat.value["7"].map((message) => message.id)).toEqual(["1", "2", "3", "4", "error-1"]);
+    expect(server.calls, "one read").toEqual([{ since: null, before: null }]);
+  });
+
   it("a message found in search brings the pages down to it, and no further", async () => {
     const store = chat(350);
     await store.loadThrough("7", "120");

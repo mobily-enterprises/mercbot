@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
 
-// The account menu's Spending on a phone (D-73): the row and its box, in the menu itself rather than beside it under a
-// pointer a phone hasn't got, with the computer's words. The window's width is the test's (Vuetify's display); the
-// usage route is a stand-in that answers, or fails, when the test says.
+// The account menu's Spending (D-16, D-73), this month's and whose it is, on a phone and a computer: on a phone the row
+// and its box are in the menu itself rather than beside it under a pointer a phone hasn't got, with the computer's
+// words. Each case is checked at both widths. The window's width is the test's (Vuetify's display); the usage route is a
+// stand-in that answers, or fails, when the test says.
 const usage = vi.hoisted(() => ({ asks: [] }));
 const display = vi.hoisted(() => ({ width: null }));
 vi.mock("vuetify", async () => {

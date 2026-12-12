@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { expectFlatQueries, expectScoped } from "@jskit-ai/resource-runtime/test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotRecordsForChecks } from "../support/botRecords.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
@@ -13,14 +14,12 @@ import { createBotsService } from "../../packages/bots/src/server/botsService.js
 // whatever home B holds (expectScoped), and a bot, chat or seat of B is not found from A by its id. The Team list and
 // the chat list send as many statements for 10 bots in 10 chats as for 200 (expectFlatQueries). A read point is a bigint
 // read back as the id it was written.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const WORDS = "scoped-words";
 
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const userId = String((await knex("users").first()).id);
+  const userId = String((await knex("users").orderBy("id").first()).id);
   const homes = [];
   context.after(async () => {
     if (homes.length) await knex("workspaces").whereIn("id", homes).del();
@@ -77,7 +76,7 @@ test("the Team list, the chat list, a chat, search and the directory read only t
   const scoped = async (run) => {
     seeded.clear();
     const owners = [await newHome(), await newHome()];
-    const answer = await expectScoped({ environment: process.env, handles: touched, systemContext: systemContext("read back every home's bots"), owners, seed, run });
+    const answer = await expectScoped({ environment: testServerEnv(), handles: touched, systemContext: systemContext("read back every home's bots"), owners, seed, run });
     return { answer, mine: seeded.get(owners[0]), theirs: seeded.get(owners[1]), home: owners[0] };
   };
 
@@ -128,8 +127,8 @@ test("the Team list and the chat list cost as many statements for 10 bots in 10 
     homes.set(size, { home, chatIds: await seedChats(home, size) });
     return homes.get(size);
   };
-  await expectFlatQueries({ environment: process.env, knex, seed, run: ({ home }) => bots.listBots(home.options) });
-  await expectFlatQueries({ environment: process.env, knex, seed, run: ({ home }) => bots.chats.list({}, home.options) });
+  await expectFlatQueries({ environment: testServerEnv(), knex, seed, run: ({ home }) => bots.listBots(home.options) });
+  await expectFlatQueries({ environment: testServerEnv(), knex, seed, run: ({ home }) => bots.chats.list({}, home.options) });
   const { home, chatIds } = homes.get(200);
   assert.equal((await bots.listBots(home.options)).bots.length, 200);
   // The list is a page at a time (100): every page, as the page reads them, has all 200.

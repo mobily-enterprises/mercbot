@@ -105,9 +105,8 @@ export function createBotSettings({ records, computer, notices, tellHome, listed
       // Every chat it's in, the private ones the person can't open too, read before they go.
       const everyone = archives.forEveryone(txOptions);
       const seats = await archives.seatsOf(bot.id, txOptions);
-      const direct = (await chats.byIds(seats.map((seat) => seat.chatId), everyone))
-        .filter((chat) => String(chat.direct_bot_id) === String(bot.id))
-        .map((chat) => String(chat.id));
+      // Its direct chats alone, found by their own key, however many other chats it's in.
+      const direct = await archives.directChatsOf(bot.id, txOptions);
       const people = await chats.peopleOf(direct, everyone);
       const passed = await leadershipPasses(records, seats.filter((seat) => !direct.includes(seat.chatId)), everyone, { leaving: true });
       await bots.remove(bot.id, txOptions);

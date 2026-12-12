@@ -6,7 +6,7 @@ import { createRuns, createGoals, createSummaries } from "@jskit-ai/agent-runtim
 import { AGENT_TABLE_RESOURCES, lookingRuns } from "./agentTables.js";
 import { createArchiveRepository } from "./archiveRepository.js";
 import { createBotRepository } from "./botRepository.js";
-import { chatReaders, createChatRepository } from "./chatRepository.js";
+import { chatReaders, createChatRepository, membersAmong, severalIn } from "./chatRepository.js";
 import { createCallerReaders } from "./recordRows.js";
 import { createBotDirectory } from "./directory.js";
 import { COMMON_KNOWLEDGE_SEARCH, createCommonKnowledgeRepository } from "./commonKnowledgeRepository.js";
@@ -163,10 +163,17 @@ const BotRecordsFeature = defineFeature({
     const records = Object.freeze({
       // Bots, chats and bots in chats, for the other features: read-only, but for the main bot every home has (D-169),
       // and who can open a chat (D-112), to whom a bot's or a watch's words there show what it read.
-      directory: Object.freeze({ ...createBotDirectory(resources), ensureMainBot, chatReaders: readersOf }),
+      directory: Object.freeze({
+        ...createBotDirectory(resources),
+        ensureMainBot,
+        chatReaders: readersOf,
+        // Whether the call's home has more than one person, at most two memberships read (Add bots' suggestions, D-109).
+        sharedHome: (options) => severalIn(memberships, homeOf(options), options)
+      }),
       // The home's bots.
       bots: botRows,
-      chats,
+      // With which of some people are in the call's home, their own memberships read alone (choosing who sees a table).
+      chats: Object.freeze({ ...chats, membersAmong: (userIds, options) => membersAmong(memberships, homeOf(options), userIds, options) }),
       // The people each person blocked in the home (D-227).
       blocks,
       // Everything said in a chat, and the notifications it queues for the chat's people (D-133).

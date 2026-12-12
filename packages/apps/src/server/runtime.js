@@ -19,10 +19,10 @@ import { expandLines } from "../shared/lines.js";
 import { isBoard, movedValues } from "../shared/boards.js";
 import { SHOWN_RECORDS, checkboxUndo, fromScript, pickedAnswer, scriptAnswer, scriptRowRefusal } from "../shared/listParts.js";
 import { sendOnSubmit } from "./submitSends.js";
-import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, storedFieldIds, withNamedFormulas } from "../shared/index.js";
+import { PAGE_MAX, calculate, calculatedFormulas, dataOnly, isCalculated, isWorkedOut, limitProblem, storedFieldIds, withNamedFormulas } from "../shared/index.js";
 import { NeedsAttention, calculatedOrder, compileWhere, planToIds } from "../shared/where.js";
 import { bothWhere } from "./sqlPlan.js";
-import { GateError } from "./validate.js";
+import { GateError, cleanValueOf } from "./validate.js";
 
 // Running screens (D-35). The server is in charge: the browser names a screen and a query or a
 // button, and the server runs only what the stored app version says, through the data gate. A
@@ -48,6 +48,111 @@ const asViewerReads = (error, ctx) => (TOO_MANY_TOTALS.has(error?.code) && ctx.a
 const WINDOWS_MAX = 4;
 
 const live = (table) => table.fields.filter((field) => !field.obsolete);
+
+/**
+ * A form's `valid` and `changed` as the browser's form works them out (AppForm.vue) from what it holds: `values` given
+ * (by field name) over its record's (`current`, as formulas read it; null for a new one). Valid: every field it shows
+ * (its showIf) filled when required (the field's own or its entry's formula) and of its type and limits, a new record's
+ * fields starting at its buttons' presets as the browser starts them (D-231); changed: a value given that isn't the record's.
+ * @param {object} formNode
+ * @param {object} table
+ * @param {Record<string, unknown> | null} current
+ * @param {Record<string, unknown>} values
+ * @param {(setting: unknown) => unknown} evaluate the press's formulas, the form's record in scope
+ * @param {Record<string, string>} [picked] files chosen for its file and picture fields, by name (pickedFiles): filled
+ */
+function formAsShown(formNode, table, current, values, evaluate, picked = {}) {
+  const blank = (value) => value === "" || value === null || value === undefined || Object.is(value, -0) || (Array.isArray(value) && !value.length);
+  const fieldOf = (entry) => live(table).find((field) => field.key === formFieldKey(entry));
+  const entries = (formNode.fields || []).map((entry) => ({ entry, field: fieldOf(entry) })).filter(({ field }) => field);
+  const problem = ({ entry, field }) => {
+    if (isWorkedOut(field) || Object.hasOwn(picked, field.key)) return false;
+    const given = Object.hasOwn(values, field.key);
+    const value = given ? values[field.key] : current ? current[field.key] : presetOf(formNode, field, evaluate);
+    const required = field.options?.required || (typeof entry === "object" && entry?.required !== undefined && evaluate(entry.required) === true);
+    if (required && blank(value)) return true;
+    if (!given || blank(value)) return false;
+    try {
+      return Boolean(limitProblem(field, cleanValueOf(field, value)));
+    } catch {
+      return true;
+    }
+  };
+  const shown = ({ entry }) => typeof entry !== "object" || entry?.showIf === undefined || evaluate(entry.showIf) === true;
+  const valid = entries.filter(shown).every((item) => !problem(item));
+  const was = (key) => String(blank(current?.[key]) ? "" : current[key]);
+  const changed = entries.some(({ field }) => Object.hasOwn(values, field.key) && String(values[field.key] ?? "") !== was(field.key));
+  return { valid, changed };
+}
+
+/**
+ * A tryout's or a test's form values with the files it chose taken out (D-175): a text for a file or picture field the
+ * form shows is a file of that name chosen, as the browser's form holds one until the record exists (AppForm.vue). The
+ * form's formulas see it by its name and it fills the field; it is never a value saved, as only an upload stores a file.
+ * @param {object[]} fields the form's fields that can be written through it
+ * @param {Record<string, unknown>} values
+ * @returns {{ formValues: Record<string, unknown>, picked: Record<string, string> }}
+ */
+function pickedFiles(fields, values) {
+  const formValues = { ...values };
+  const picked = {};
+  for (const field of fields.filter((entry) => isFileField(entry) && typeof values[entry.key] === "string" && values[entry.key].trim())) {
+    picked[field.key] = values[field.key].trim();
+    delete formValues[field.key];
+  }
+  return { formValues, picked };
+}
+
+/**
+ * What a press's form holds: the values given for the fields it shows that can be written through it (a calculated one
+ * only shows, D-78), the files a tryout or test chose (`asShown`, pickedFiles), and its record's fields by id, what it
+ * was given over `current`'s (its record's, as formulas read it; null for a new one), a chosen file by its name.
+ */
+function formHolds(formNode, table, values, current, asShown) {
+  const shown = new Set((formNode.fields || []).map(formFieldKey));
+  const allowed = live(table).filter((field) => shown.has(field.key) && !isWorkedOut(field));
+  const given = Object.fromEntries(
+    allowed.filter((field) => Object.hasOwn(values || {}, field.key)).map((field) => [field.key, values[field.key]])
+  );
+  const { formValues, picked } = asShown ? pickedFiles(allowed, given) : { formValues: given, picked: {} };
+  const held = { ...formValues, ...Object.fromEntries(Object.entries(picked).map(([key, name]) => [key, { name }])) };
+  const merged = Object.fromEntries(
+    live(table).map((field) => [field.id, Object.hasOwn(held, field.key) ? held[field.key] : current?.[field.key]])
+  );
+  return { formValues, picked, merged };
+}
+
+/** The attaches a tryout's or test's created record would get, as the browser puts its chosen files on (pickedFiles). */
+const attachesOf = (picked, files) => files.filter((key) => Object.hasOwn(picked, key)).map((key) => `attach ${picked[key]} as its ${key}`);
+
+/** A new record's form field's start (AppForm.vue presets): its buttons' create presets, a link's left out; else empty. */
+function presetOf(formNode, field, evaluate) {
+  if (field.type === "link") return undefined;
+  const flat = (list) => (Array.isArray(list) ? list : [])
+    .flatMap((step) => (step?.if ? [...flat(step.if.then), ...flat(step.if.else)] : [step]));
+  const adding = (formNode.buttons || []).flatMap((button) => flat(button?.do))
+    .filter((step) => step?.create?.table === formNode.table && step.create.values === "=form.values")
+    .filter((step) => Object.hasOwn(step.create.preset || {}, field.key));
+  return adding.length ? evaluate(adding.at(-1).create.preset[field.key]) : undefined;
+}
+
+/**
+ * Whether the button whose steps a press runs (`owner`) is turned off as the screen shows it: its `disabled`, with its
+ * form's valid and changed worked out (formAsShown) into `scope.form`. A formula the press can't work out (a list's rows
+ * aren't read for a press) leaves it on.
+ */
+function buttonOff(owner, formNode, scope, table, formValues, evaluate, picked) {
+  if (!isFormula(owner?.disabled)) return false;
+  try {
+    if (formNode && scope.form && table) {
+      const current = formNode.table ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
+      Object.assign(scope.form, formAsShown(formNode, table, current, formValues, evaluate, picked));
+    }
+    return evaluate(owner.disabled) === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Records as formulas see them: by field name, empty values typed, links as their id. */
 export function formulaRecord(table, record) {
@@ -246,6 +351,39 @@ async function scriptQuery(scripts, ctx, loaded, page, query) {
 }
 
 /**
+ * Refuses pressing a row's button (`path`, inside the row's part `tableNode`; `owner`, the button) its showIf hides on
+ * that row, or a part holding it there: it isn't on the screen (trial.js refuses the screen's own; a row's depends on the
+ * row). A showIf the press can't work out (a list it doesn't read) leaves it shown.
+ */
+function refuseHiddenOnRow(screen, path, tableNode, owner, evaluate) {
+  const inside = [];
+  let node = screen;
+  for (const part of String(path || "").split("/").filter(Boolean)) {
+    if (node === null || typeof node !== "object") break;
+    if (inside.length || node === tableNode) inside.push(node);
+    node = Array.isArray(node) ? node[Number(part)] : node[part];
+  }
+  const hidden = inside.slice(1).some((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry) || entry.showIf === undefined) return false;
+    try {
+      return evaluate(entry.showIf) !== true;
+    } catch {
+      return false;
+    }
+  });
+  if (hidden) {
+    const label = owner?.label ?? path;
+    throw new GateError(409, `"${label}" isn't on the screen right now (its showIf hides it), so it can't be pressed.`, { code: "apps_button_hidden" });
+  }
+}
+
+/** A record a create step made, as its form's sends read it (D-137): a visitor's own is theirs, kept as their email. */
+function savedValues(actx, table, input) {
+  const owner = actx.visitor ? live(table).find((field) => field.id === actx.access?.tables?.get(table.id)?.owner) : null;
+  return owner ? { ...input, [owner.key]: actx.visitor.signedIn ? actx.visitor.email : null } : input;
+}
+
+/**
  * Running an app's screens: their queries and their buttons' actions (see above).
  * @param {object} dependencies
  * @param {import("./types.js").AppStore} dependencies.apps
@@ -380,15 +518,17 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         if (!groupBy || (measureField && !measured.get(measureField))) throw new NeedsAttention();
         const measure = query.sum ? "sum" : query.avg ? "avg" : "count";
         const field = measureField ? measured.get(measureField) : null;
-        const totals = await gate.totals(ctx, table.id, { where, groupBy, by: query.by ?? null, measure, field });
+        // At most 100 groups, `capped` when there were more, which the part says (D-164, amended 2026-12-12).
+        const { totals, capped } = await gate.totalsListed(ctx, table.id, { where, groupBy, by: query.by ?? null, measure, field });
         // Grouped by a period, each group is named by it, in key order (the first day of each).
         if (query.by) {
           totals.sort((a, b) => String(a.key ?? "").localeCompare(String(b.key ?? "")));
           for (const item of totals) item.label = periodLabel(query.by, item.key);
         }
         await labelLinked(ctx, table, groupBy, totals);
-        if (!query.grandTotal) return { totals };
-        return { totals, grandTotal: await gate.grandTotal(ctx, table.id, { where, measure, field }) };
+        const answer = { totals, ...(capped ? { capped: true } : {}) };
+        if (!query.grandTotal) return answer;
+        return { ...answer, grandTotal: await gate.grandTotal(ctx, table.id, { where, measure, field }) };
       }
     } catch (error) {
       if (error instanceof NeedsAttention) return { needsAttention: true, records: [] };
@@ -499,7 +639,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     if (!Array.isArray(node) || !runnable) {
       throw new GateError(404, "That isn't a button of this screen.", { code: "apps_button_not_found" });
     }
-    return { steps: node, tableNode, formNode, entered };
+    return { steps: node, owner: parent, tableNode, formNode, entered };
   }
 
   /**
@@ -511,7 +651,8 @@ export function createRuntime({ apps, gate, scripts, practices }) {
    * only pretended to send (`simulated`). With no draft to preview, it writes nothing (`dryRun`).
    */
   async function action(ctx, {
-    slug, version, screen: screenKey, path, row: rowId = null, values, typed = "", state, params, pretend = false, loaded: given = null
+    slug, version, screen: screenKey, path, row: rowId = null, values, typed = "", state, params, pretend = false, loaded: given = null,
+    asShown = false
   }) {
     const publicOnly = Boolean(ctx.visitor);
     const { loaded, actx } = await screenFor(ctx, slug, version, screenKey, given);
@@ -520,7 +661,7 @@ export function createRuntime({ apps, gate, scripts, practices }) {
     const dryRun = pretend || (!publicOnly && version === "draft" && !practice);
     const { screen } = loaded;
     const page = withVisitor(pageValues(screen, state, params), ctx.visitor, ctx.actor);
-    const { steps, tableNode, formNode, entered } = stepsAt(screen, path);
+    const { steps, owner, tableNode, formNode, entered } = stepsAt(screen, path);
     // What a quick-add box's Enter adds (D-165): the typed text, as its steps read it, `input.value`.
     const text = entered ? String(typed ?? "").trim().slice(0, 500) : "";
     if (entered && !text) throw new GateError(400, "Type something to add first.", { code: "apps_input_empty" });
@@ -595,28 +736,28 @@ export function createRuntime({ apps, gate, scripts, practices }) {
       scope.row = formulaRecord(table, record);
     }
     let formValues = {};
+    let picked = {}; // the files a tryout's or test's form chose, by field (pickedFiles)
     if (formNode) {
       const target = formNode.table ? { table: loaded.tableNamed(formNode.table), id: null } : referenced(formNode.record);
       if (formNode.table && !target.table) {
         throw new GateError(409, "This form's table has been removed: ask the Builder to fix the form.", { code: "apps_form_table_removed" });
       }
       if (!target) throw new GateError(404, "This form's record is missing.", { code: "apps_form_record_missing" });
-      // Only the fields this form shows can be written through it; a calculated one only shows (D-78).
-      const shown = new Set((formNode.fields || []).map(formFieldKey));
-      const allowed = live(target.table).filter((field) => shown.has(field.key) && !isWorkedOut(field));
-      formValues = Object.fromEntries(
-        allowed.filter((field) => Object.hasOwn(values || {}, field.key)).map((field) => [field.key, values[field.key]])
-      );
       const current = formNode.table ? null : scope.data[DATA_REFERENCE.exec(formNode.record)[1]];
+      let merged;
+      ({ formValues, picked, merged } = formHolds(formNode, target.table, values, current, asShown));
       variables.form = { ...celSchema(target.table), valid: "bool", changed: "bool", values: "map" };
-      const merged = Object.fromEntries(
-        live(target.table).map((field) => [field.id, Object.hasOwn(formValues, field.key) ? formValues[field.key] : current?.[field.key]])
-      );
       // The form's calculated fields are worked out from what it holds now, as the browser shows them.
       const record = calculate(target.table, formulaRecord(target.table, { ...merged, id: current?.id ?? "" }), { asFormulas: true });
       scope.form = { ...record, valid: true, changed: true, values: formValues };
     }
     const evaluate = (setting) => (isFormula(setting) ? plainValue(evaluateFormula(variables, setting, scope, loaded.functions)) : setting);
+    // A draft's tryout and an app's tests (`asShown`, trial.js) press a button as the screen shows it (D-175).
+    const formTable = referenced(formNode?.record)?.table ?? loaded.tableNamed(formNode?.table);
+    if (asShown && tableNode) refuseHiddenOnRow(screen, path, tableNode, owner, evaluate);
+    if (asShown && buttonOff(owner, formNode, scope, formTable, formValues, evaluate, picked)) {
+      throw new GateError(409, "This button is turned off on the screen right now, so it can't be pressed.", { code: "apps_button_disabled" });
+    }
     const valuesOf = (setting) => {
       if (typeof setting === "string") {
         const result = evaluate(setting);
@@ -650,7 +791,10 @@ export function createRuntime({ apps, gate, scripts, practices }) {
         const made = await gate.create(writer, table.id, input, { txOptions });
         const shown = formNode?.table === table.key ? (formNode.fields || []).map(formFieldKey) : [];
         const files = live(table).filter((field) => isFileField(field) && shown.includes(field.key)).map((field) => field.key);
-        created.push({ table: table.key, id: String(made.id), values: input, ...(files.length ? { files } : {}) });
+        const values = savedValues(actx, table, input);
+        created.push({ table: table.key, id: String(made.id), values, ...(files.length ? { files } : {}) });
+        // A file a tryout or test chose goes on once the record exists, as the browser puts it on: only said, never uploaded.
+        if (practice && typed === formValues) practice.simulated.push(...attachesOf(picked, files));
       } else {
         const target = referenced(step[kind].record);
         if (!target?.id) throw new GateError(404, "This button's record is missing.", { code: "apps_button_record_missing" });

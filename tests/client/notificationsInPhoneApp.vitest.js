@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { rendered } from "./ssrRendered.js";
 import { nextTurn } from "./settle.js";
@@ -42,7 +42,6 @@ beforeEach(() => {
   Object.assign(device, { allowed: false, permission: "default" });
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 /** Settings → Notifications as the person sees it once the server and the phone have answered: its HTML and state. */
 const settingsShown = () => rendered(MercbotSettingsNotifications, {}, (setup) => setup.load());

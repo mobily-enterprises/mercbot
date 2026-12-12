@@ -8,7 +8,7 @@
     "corporate",
     "business"
   ],
-  "description": "People report what's broken; tickets move across a board from New to Resolved, with priorities.",
+  "description": "People report what's broken; each ticket goes from New to Resolved, with its priority and who's on it.",
   "tables": [
     {
       "key": "tickets",
@@ -77,6 +77,119 @@
       ]
     }
   ],
+  "scripts": [
+    {
+      "key": "resolved_date",
+      "kind": "rule",
+      "summary": "Keeps each ticket's resolved day true to its status: dated today as it becomes Resolved, cleared as it's reopened.",
+      "settings": {
+        "table": "tickets",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A ticket's resolved day is true to its status, however the status changes (Mark as resolved, or Edit's status):\n// dated today as it becomes Resolved without one, kept while it stays Resolved, and cleared as it leaves Resolved, so\n// Summary's Resolved each week counts each resolved ticket once, by the day it was resolved, and a reopened one not at\n// all (2026-12-12).\nfunction main(input) {\n  const ticket = input.record || {};\n  if (ticket.status !== \"Resolved\") return ticket.resolved_on ? { set: { resolved_on: null } } : {};\n  return ticket.resolved_on ? {} : { set: { resolved_on: today() } };\n}",
+      "tests": [
+        {
+          "name": "a ticket resolved through Edit is dated today",
+          "today": "2026-06-08",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Printer jammed",
+              "status": "Resolved"
+            },
+            "previous": {
+              "title": "Printer jammed",
+              "status": "In progress"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "resolved_on": "2026-06-08"
+            }
+          }
+        },
+        {
+          "name": "a resolved ticket keeps its day",
+          "today": "2026-06-08",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Printer jams",
+              "status": "Resolved",
+              "resolved_on": "2026-06-03"
+            },
+            "previous": {
+              "title": "Printer jammed",
+              "status": "Resolved",
+              "resolved_on": "2026-06-03"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a reopened ticket loses its resolved day",
+          "today": "2026-06-08",
+          "input": {
+            "action": "update",
+            "record": {
+              "title": "Printer jammed",
+              "status": "In progress",
+              "resolved_on": "2026-06-03"
+            },
+            "previous": {
+              "title": "Printer jammed",
+              "status": "Resolved",
+              "resolved_on": "2026-06-03"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "resolved_on": null
+            }
+          }
+        },
+        {
+          "name": "an open ticket has no resolved day to clear",
+          "today": "2026-06-08",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Printer jammed",
+              "status": "New"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ],
   "definition": {
     "suggestions": {
       "tickets": [
@@ -110,7 +223,7 @@
             "sort": "-opened",
             "name": "ticket",
             "title": "=row.title",
-            "overline": "=row.priority + (row.category != \"\" ? \" · \" + row.category : \"\")",
+            "overline": "=[row.priority, row.category].filter(s, s != \"\").join(\" · \")",
             "image": "=row.priority",
             "colour": "=prio_colour(row.priority)",
             "chip": {
@@ -138,7 +251,8 @@
           },
           {
             "type": "supporting",
-            "label": "Mine",
+            "label": "Mine and resolved",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -148,7 +262,7 @@
                 "sort": "-opened",
                 "name": "ticket",
                 "title": "=row.title",
-                "overline": "=row.priority + (row.category != \"\" ? \" · \" + row.category : \"\")",
+                "overline": "=[row.priority, row.category].filter(s, s != \"\").join(\" · \")",
                 "image": "=row.priority",
                 "colour": "=prio_colour(row.priority)",
                 "chip": {
@@ -161,6 +275,24 @@
                 "supporting": "=row.requester",
                 "add": false,
                 "empty": "Nothing assigned to you."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "tickets",
+                "where": "=status == \"Resolved\"",
+                "sort": "-resolved_on",
+                "name": "ticket",
+                "title": "=row.title",
+                "overline": "=[row.priority, row.category].filter(s, s != \"\").join(\" · \")",
+                "image": "=row.priority",
+                "colour": "grey",
+                "open": "ticket",
+                "label": "Resolved",
+                "icon": "done",
+                "supporting": "=row.resolved_on != \"\" ? \"Resolved \" + formatDate(row.resolved_on, \"d MMM yyyy\") : \"\"",
+                "add": false,
+                "empty": "Nothing resolved yet: a ticket you resolve waits here."
               }
             ]
           }
@@ -174,6 +306,7 @@
           },
           "byWeek": {
             "from": "tickets",
+            "where": "=status == \"Resolved\" && resolved_on != \"\"",
             "groupBy": "resolved_on",
             "by": "week"
           }
@@ -409,6 +542,135 @@
                     "resolved_on": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A resolved ticket waits under Resolved",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "tickets",
+            "values": {
+              "title": "Printer jammed",
+              "priority": "Normal",
+              "status": "Resolved",
+              "resolved_on": "2026-06-03"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Printer jammed",
+                "Resolved 3 Jun 2026"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Taking a new ticket puts it in progress",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "tickets",
+            "values": {
+              "title": "Printer jammed",
+              "category": "Hardware",
+              "priority": "Normal",
+              "status": "New"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Printer jammed"
+            },
+            "expect": {
+              "screen": "ticket",
+              "shows": [
+                "Take it"
+              ],
+              "hides": [
+                "Mark as waiting"
+              ]
+            }
+          },
+          {
+            "press": "Take it",
+            "expect": {
+              "saved": [
+                {
+                  "table": "tickets",
+                  "action": "update",
+                  "values": {
+                    "status": "In progress"
+                  }
+                }
+              ],
+              "notify": "It's yours.",
+              "shows": [
+                "In progress",
+                "Mark as waiting"
+              ],
+              "hides": [
+                "Take it"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A ticket in progress is marked as waiting",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "tickets",
+            "values": {
+              "title": "Printer jammed",
+              "category": "Hardware",
+              "priority": "Normal",
+              "status": "In progress"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Printer jammed"
+            },
+            "expect": {
+              "screen": "ticket",
+              "shows": [
+                "Mark as waiting"
+              ],
+              "hides": [
+                "Take it"
+              ]
+            }
+          },
+          {
+            "press": "Mark as waiting",
+            "expect": {
+              "saved": [
+                {
+                  "table": "tickets",
+                  "action": "update",
+                  "values": {
+                    "status": "Waiting"
+                  }
+                }
+              ],
+              "notify": "Waiting.",
+              "hides": [
+                "Mark as waiting"
               ]
             }
           }

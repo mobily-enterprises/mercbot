@@ -61,6 +61,7 @@ card in the chat with a viewer and a download (D-20, D-21).
 - `src/pages/w/[workspaceSlug]/files/index.vue`
 - `packages/files/src/server/computerFolders.js`
 - `packages/files/src/server/tableResources.js`
+- `packages/files/src/server/programEnv.js`
 
 ## Public contract
 
@@ -103,7 +104,12 @@ files are kept.
   place only reads `/files/bot` and `/files/shared`, in the store and in every sandbox (403
   `files_wider_needs_card`: "This is a private chat, so its bots only read …"), unless it is widened
   (`store.widened(place)`): what a person does themselves (the file routes) or a card a person tapped, never the bot
-  alone; only server code can mark a place so. `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
+  alone; only server code can mark a place so. Work another bot asked for (D-46) has the store's `asked(place)`, which
+  only reads `/files/chat` and `/files/shared`, as that work's commands do, in the store and in the command and office-app
+  sandboxes (403
+  `files_asked_only_reads`, `params.folder`: "This is work another bot asked for, so you only read /files/chat: nothing
+  was changed there. Do the job without changing it, or say what's needed."), and writes `/files/bot` as the chat allows
+  (D-112 amended 2026-12-12). `store.removeChatFolder(homeId, chatId)` removes a deleted chat's
   folder. When an account is deleted (JSKIT's `account.deleting`, once every package agreed), the homes the person
   owns, which go with it, are emptied from Mercbot's own storage; a home kept in the person's own Google Drive or
   WebDAV keeps its files (`accountFiles.js`, two reads whatever the number of homes). **Database files** (D-130): `homes/<home>/db/` (`/files/db`) is in every place and always read-only, by
@@ -144,7 +150,9 @@ files are kept.
   row; every other origin's is null. The screenshots a bot's reply shows (the last four under it and a hand-over
   card's) and the files a bot's turn saves are checked afterwards, every file a command changes included: a
   command's `changed` names its newest 50, so the shell queues the rest itself from `store.changedSince(place,
-  since)` (every file, hidden ones too, without `list`'s limits, read only with a checker), and all of them once the
+  since)` (every file, hidden ones too, newest first, without `list`'s limits, Database files left out, which a command
+  only reads and whose files were checked on their way in; read only with a checker, or by the shell past a folder
+  `list` stopped in, `shell.md`), and all of them once the
   command runs on after its turn. Each picture or video among them gets a `media_checks` row (`{workspaceId, origin,
   place, path, chatBotId, userId, conversationId, attempts, checkAfter}`; a screenshot's computer is its chat's
   (D-197), so its row and its check name it as `conversationId`), a shown screenshot's once its reply's turn is
@@ -165,8 +173,9 @@ files are kept.
   nothing. A path outside the place is refused (`files_path_outside`), as are a place missing or in another home
   than the item's (`media_place_invalid`) and a name or computer that isn't a screenshot's
   (`media_screenshot_invalid`), each a 400 `FilesError`.
-- `store.prepare(place)` answers the place's real folders, `{chat, bot, shared, db, readOnly}` (`chat` and `bot` null when
-  the place has none; `readOnly` the ones it may only read, always `db`). `resolve`, `existingFile`,
+- `store.prepare(place)` answers the place's real folders, `{chat, bot, shared, db, readOnly, askedReads}` (`chat` and
+  `bot` null when the place has none; `readOnly` the ones it may only read, always `db`; `askedReads` those of them an
+  `asked` place only reads, `chat` and `shared`, else none). `resolve`, `existingFile`,
   `list(place)` (the files of each folder and its sub-folders, newest first, `{chat?, bot?,
   shared, left, partial}`: each folder's newest 300 files, and in `left` how many older ones each
   longer folder has; a folder's walk stops at 5,000 files, so listings stay cheap on every turn
@@ -174,11 +183,12 @@ files are kept.
   once, and each folder's files are looked at 32 at a time), `listFolder(place, folder)` (what
   is directly in one folder, for the file browser: `{path, entries, left, partial}`, its
   sub-folders as `{path, folder: true}` by name, then its newest 300 files; `left` counts its
-  older files, only its first 5,000 entries are read and `partial` says it has more; a folder
+  older files, only its first 5,000 files and its first 5,000 sub-folders by name are read, so files never crowd a
+  sub-folder out of Copy to… and Move to…, and `partial` says it has more of either; a folder
   that isn't there is empty; with `{q}` (Find) only the entries whose name has it, in any case, are kept, chosen from
   the whole folder before the 5,000 and newest-300 cuts, so only the matches are looked at and `left` counts the
-  matches left out), `folderTree(place)` (`{chat?, bot?, shared}`: every sub-folder's
-  path, in name order, at most 5,000 in each folder), `move`
+  matches left out), `folderTree(place)` (`{chat?, bot?, shared}`: sub-folders' paths, in name order, the first
+  5,000 found in each folder with nothing saying more were left out; no page asks it any more, see the route), `move`
   (files and folders, between any of the folders, never over a file or a folder into itself),
   `remove` (a file or an empty folder: 409 `files_folder_not_empty`, "That folder isn't empty. Move or delete what's in
   it first.") and `makeFolder` only reach the place's folders, a name already there refused with 409
@@ -322,7 +332,8 @@ through `chatPlace.js` `placeQuery`), and `path` is a bot path (`/files/chat/…
 
 - `GET …/files?folder=[&q=]` lists one of the place's folders (`listFolder`; `q`, Find's words, at most 200
   characters, searches the whole folder on the server), and
-  `GET …/files/folders` every folder there is (`folderTree`, for Move to…); `POST …/files/move
+  `GET …/files/folders` the place's sub-folders (`folderTree`), which no page asks any more: Copy to… and Move to…
+  read one folder at a time, as the browser does (`GET …/files?folder=`, `MercbotPlacePicker.vue`); `POST …/files/move
   {from, to}` (moving and renaming inside one place), `POST …/files/folder {path}` and `DELETE …/files?path=` change
   them. An archived chat's files are read and downloaded, never written: an upload, move, new folder, delete or
   checklist tick naming it answers 409 `bots_chat_archived` ("This chat is archived. Unarchive it to continue.").
@@ -337,11 +348,15 @@ Two routes name their places in the body instead (`fileTransfer.js`, D-120), eac
 (404 `files_place_not_found` for one they can't open, a bot of another home or an id that isn't one; a chat's place is
 widened, the person's own doing):
 
-- `GET …/files/places` answers `{places}`: `{kind: "home", label: "Home files"}`, then every bot of the home that isn't
-  archived, in id order (`{kind: "bot", botId, name, color, shape, main}`), then every chat the person can open, newest
-  made first (`{kind: "chat", chatId, title, private, direct: "bot" | "person" | null, archived}`): their own, hidden
-  and archived ones too, and the public rooms they aren't in, a direct chat titled by its other side. Three reads (the
-  bots, `directory.openableChats`, the other people's names) whatever the number of chats.
+- `GET …/files/places` answers `{places, more}`: `{kind: "home", label: "Home files"}`, then every bot of the home that
+  isn't archived, in id order (`{kind: "bot", botId, name, color, shape, main}`), then the newest 30 chats the person
+  can open, newest made first (`{kind: "chat", chatId, title, private, direct: "bot" | "person" | null, archived}`):
+  their own, hidden and archived ones too, and the public rooms they aren't in, a direct chat titled by its other side;
+  `more` says they have older ones. `?q=` answers only the chats named so, found on the server among all of them (a
+  room's title, a direct chat's bot or person, in any case), for Find a room or chat; `?chat=<id>` adds that chat after
+  the newest when it's older and they can open it (the one the Files page's address names, 2026-12-11). Three reads
+  (the bots, `directory.openableChats`, the other people's names) whatever the number of chats, and the named chat's
+  own.
 - `POST …/files/transfer {mode: "copy" | "move", from: {place, path}, to: {place, folder}, confirmed?}` copies or moves
   a file or a whole folder and answers `{path}`, the full path where it arrived. Paths are full bot paths under the
   place's own folder: `/files/shared/…` for the home, `/files/bot/…` for a bot, `/files/chat/…` for a chat (400
@@ -358,7 +373,8 @@ widened, the person's own doing):
   (`media.filesLater`, 200 at a time, each batch after the files are settled, D-90); the moved pages' versions and
   publications follow them, into another bot's folder too, all of the move's pages together once the files have moved
   (`pages.pathsChanged` with `toBotId`, D-74: the same statements for 2 pages or 40); a copied page gets a
-  new key and no versions (`pages.copied`).
+  new key and no versions (`pages.copied`, all of a copy's pages together once they're copied: where the home keeps its
+  files is asked, and the files sent on, as often for 2 pages as for 40).
 
 - `GET …/files/content?path=[&download=1]` sends the file (read whole;
   the router doesn't pass streams through). Only
@@ -437,7 +453,8 @@ folder into itself and a move to where it already is). Rows drag onto the places
 with Ctrl held (⌥ on a Mac), the place saying "Move to <place>" or "Copy to <place>" while something is over it.
 On the home's Files page (`HomeFiles.vue`, `FileBrowser` `addressed`) the place and folder open are in the address
 (`?place=<key>&folder=<path>`, the folder left out at the place's root, replaced in place as they change), which a reload
-or a shared link opens; a place it doesn't list opens Home files. New folder's dialog says "Make folder". The folder's
+or a shared link opens, an older chat than the newest listed too (read with the places, `?chat=`); a place the
+person can't open opens Home files. New folder's dialog says "Make folder". The folder's
 tools are worded buttons, New folder and Upload; uploads that went are said once, "Uploaded <name or N files> to
 <folder in place>."; "Find in <folder>" narrows a folder read whole (no older files left out) on screen at once, with no
 request; one the server listed only the newest 300 of is searched in the whole folder on the server once the person
@@ -451,7 +468,9 @@ open <place> will see this file.", sending it again with `confirmed: true` on it
 Move (`confirmLabel`; Continue for a file added to a chat). In the browser, one that went says what went
 where in the shared snackbar ("Copied budget.xlsx to Invoices in Ledger's files.", "Moved notes.txt to Home files."),
 with Open, which opens that folder. Refusals go to the shared snackbar, in the server's words, never the transport's
-(`accountApi.js` `saidByServer`). The message box's + has Add from files…: the same picker over every other place, choosing files, each
+(`accountApi.js` `saidByServer`). The message box's + has Add from files…: the same picker over every other place, choosing files (in a folder
+the server listed only the newest 300 files of, it says how many older ones aren't shown, and its Find searches the whole
+folder on the server once the person pauses typing, so an older file can be added too), each
 copied into the chat's `Uploads` by the same transfer and attached to the message being written as an attached upload
 is (`useComposerFiles` `addCopies`: its name, size and path in the chat's folder); a file not copied is left out. A file
 chosen with Attach files shows above the message box at once and goes up through `sendToFolder` (XMLHttpRequest, so its

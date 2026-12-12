@@ -1,6 +1,5 @@
 import type { Knex } from "knex";
-import type { TestInfo } from "@playwright/test";
-import { answered, composerFits, connectTestDb, expect, homeApi, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page, keepShot } from "./harness";
+import { answered, composerFits, connectTestDb, expect, homeApi, homeWithBen, lightAndDarkShots, openShell, seedChat, seedMessages, shell, shots, test, type Page } from "./harness";
 
 // People in chats (D-114, B3), on the Test Preview target, in a home of each test's own with a second person, Ben
 // Rossi, and the owner's bot Chef. A person's own copy has one person who signs in (D-81), so what Ben writes is seeded
@@ -18,23 +17,10 @@ test.use({ apiGuard: true });
 
 type Home = Awaited<ReturnType<typeof homeWithBen>>;
 
-/** Light and dark, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
-async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  await expect(page.locator(".v-application")).toHaveClass(/\bv-theme--(workspace-)?light\b/u);
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
-  if (size) await page.setViewportSize(size);
-}
-
-const message = (page: Page, text: string) => shell.chat(page).locator("[data-message-id]").filter({ hasText: text }).last();
+/** A message of the chat's, an article, by its words. */
+const message = (page: Page, text: string) => shell.chat(page).getByRole("article").filter({ hasText: text }).last();
+/** A message's reactions: one picture, named with each emoji, how many chose it past one, and the person's own. */
+const reactions = (page: Page, text: string) => message(page, text).getByRole("img", { name: /^Reactions: /u });
 /** The owner's direct chat with Chef in the test's home, where they talked about dinner on Saturday. */
 async function dinnerWithChef(knex: Knex, home: Home) {
   const direct = await seedChat(knex, { homeId: home.homeId, direct: { userId: home.owner, botId: home.chef } });
@@ -47,13 +33,11 @@ async function dinnerWithChef(knex: Knex, home: Home) {
 const mentionedAt = async (knex: Knex, chatId: string, userId: string) =>
   (await knex("chat_people").where({ conversation_id: chatId, user_id: userId }).first("mentioned_at"))?.mentioned_at ?? null;
 
-test("@ offers the chat's people; a mention shows by name and waits as the chat list's \"@\" until it's read", async ({ page }, testInfo) => {
+test("@ in a chat offers its people, and a person picked is sent as their marker and shown by name", async ({ page }) => {
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
     home = await homeWithBen(page, knex);
-    const title = `Kitchen ${home.stamp}`;
-    const kitchen = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef] });
     const garden = await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.owner, home.ben] });
     await openShell(page, `?chat=${garden.id}`, home.path);
 
@@ -69,9 +53,25 @@ test("@ offers the chat's people; a mention shows by name and waits as the chat 
     await shell.composer(page).press("Enter");
     const body = (await (await sent).request().postDataJSON()) as { text: string };
     expect(body.text).toBe(`<@person:${home.ben}> can you bring the tiles?`);
-    await expect(message(page, "can you bring the tiles?").locator(".mb-bubble__mention--person")).toHaveText("@Ben Rossi");
-    expect(await mentionedAt(knex, garden.id, home.ben), "it waits for Ben").not.toBeNull();
+    // The marker shows as his name, never as "<@person:…>".
+    await expect(message(page, "can you bring the tiles?").getByText("@Ben Rossi", { exact: true })).toBeVisible();
+    await expect(message(page, "can you bring the tiles?")).not.toContainText("<@person:");
+    expect(await mentionedAt(knex, garden.id, home.ben), "it waits for Ben").toBeInstanceOf(Date);
     expect(await mentionedAt(knex, garden.id, home.owner), "not for the owner who wrote it").toBeNull();
+  } finally {
+    await home?.remove();
+    await knex.destroy();
+  }
+});
+
+test("a mention of the person waits as the chat list's \"@\" until they read the chat", async ({ page }, testInfo) => {
+  const knex = connectTestDb();
+  let home: Home | null = null;
+  try {
+    home = await homeWithBen(page, knex);
+    const title = `Kitchen ${home.stamp}`;
+    const kitchen = await seedChat(knex, { homeId: home.homeId, title, people: [home.owner, home.ben], bots: [home.chef] });
+    const garden = await seedChat(knex, { homeId: home.homeId, title: `Garden ${home.stamp}`, people: [home.owner, home.ben] });
 
     // Ben mentions the owner in Kitchen, as the server writes it: the owner's list shows "@" on Kitchen.
     const api = await homeApi(page, home.path);
@@ -91,7 +91,8 @@ test("@ offers the chat's people; a mention shows by name and waits as the chat 
 
     // Opened, the mention is marked as the owner's, and reading it clears the "@".
     await openShell(page, `?chat=${kitchen.id}`, home.path);
-    await expect(message(page, "oak or walnut").locator(".mb-bubble__mention--me")).toHaveText(`@${ownerName}`);
+    // The mention of the person reading is marked, as a screen reader says it too.
+    await expect(message(page, "oak or walnut").getByRole("mark")).toHaveText(`@${ownerName}`);
     await expect.poll(() => mentionedAt(knex, kitchen.id, home!.owner)).toBeNull();
     await expect(shell.chatRow(page, title).getByLabel("Mentioned you")).toHaveCount(0);
     await shots(page, testInfo, "mention-chat");
@@ -117,7 +118,7 @@ test("a file attached in a room with people, or in a room just made, goes in the
     expect(await (await kept).json()).toMatchObject({ path: "/files/chat/Uploads/beds.md" });
     await shell.composer(page).fill("the plan for the beds");
     await shell.composer(page).press("Enter");
-    await expect(message(page, "the plan for the beds").locator(".mb-bubble__file-name")).toHaveText("beds.md");
+    await expect(message(page, "the plan for the beds").getByRole("button", { name: "Preview beds.md", exact: true })).toBeVisible();
     const api = await homeApi(page, home.path);
     expect((await api.get(`/files?chat=${garden.id}&folder=${encodeURIComponent("/files/chat/Uploads")}`)).entries.map((entry: { path: string }) => entry.path))
       .toEqual(["/files/chat/Uploads/beds.md"]);
@@ -140,7 +141,7 @@ test("a file attached in a room with people, or in a room just made, goes in the
     const firstSent = answered(page, "POST", new RegExp(`/chats/${chat.id}/messages$`, "u"));
     await shell.composer(page).fill("the shed's list");
     await shell.composer(page).press("Enter");
-    await expect(message(page, "the shed's list").locator(".mb-bubble__file-name")).toHaveText("shed.md");
+    await expect(message(page, "the shed's list").getByRole("button", { name: "Preview shed.md", exact: true })).toBeVisible();
     expect((await firstSent).ok()).toBe(true);
     const [first] = await knex("messages").where({ conversation_id: chat.id, role: "user", kind: "text" }).orderBy("id");
     expect(first.body.attachments.map((file: { path: string }) => file.path)).toEqual(["/files/chat/Uploads/shed.md"]);
@@ -167,17 +168,16 @@ test("the owner reacts to Ben's message as to a bot's, and never to their own", 
     await bens.getByRole("button", { name: "React" }).click();
     const reacted = answered(page, "PUT", /\/reaction$/u);
     await page.getByRole("button", { name: "React with 👍" }).click();
-    await expect(bens.locator(".mb-reaction__one--mine")).toHaveText("👍");
+    await expect(reactions(page, "The tomatoes are in.")).toHaveAccessibleName("Reactions: 👍 (yours)");
     expect((await reacted).ok()).toBe(true);
     const [row] = await knex("messages").where({ conversation_id: garden.id, author_user_id: home.ben });
     expect(row.body.reactions).toEqual({ [`user:${home.owner}`]: "👍" });
     // On the owner's own message, Ben's reaction shows, not as theirs, and there's none for them to make.
     const mine = message(page, "Lovely, thank you.");
-    await expect(mine.locator(".mb-reaction__one")).toHaveText(["❤️"]);
-    await expect(mine.locator(".mb-reaction__one--mine")).toHaveCount(0);
+    await expect(reactions(page, "Lovely, thank you."), "Ben's, not the owner's").toHaveAccessibleName("Reactions: ❤️");
     await mine.hover();
     await expect(mine.getByRole("button", { name: "React" })).toHaveCount(0);
-    await mine.locator(".mb-bubble").click({ button: "right" });
+    await mine.getByText("Lovely, thank you.", { exact: true }).click({ button: "right" });
     await expect(page.getByRole("button", { name: "React with 👍" }), "no reactions row on your own message").toHaveCount(0);
     await page.keyboard.press("Escape");
     await shots(page, testInfo, "reaction-person");
@@ -187,7 +187,7 @@ test("the owner reacts to Ben's message as to a bot's, and never to their own", 
   }
 });
 
-test("Continue with others takes a direct chat on into a new Public room, the bot coming along, starting from its note", async ({ page }, testInfo) => {
+test("Continue with others takes a direct chat on into a new Public room, the bot coming along, starting from its note in a message box as tall as it needs, on a phone too", async ({ page }, testInfo) => {
   const knex = connectTestDb();
   let home: Home | null = null;
   try {
@@ -218,37 +218,6 @@ test("Continue with others takes a direct chat on into a new Public room, the bo
     await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
     const note = "Continuing from my chat with Chef: we were on \"Dinner for six on Saturday\". Can you all help from here?";
     await expect(shell.composer(page)).toHaveValue(note);
-    await expect.poll(() => composerFits(page)).toBe(true);
-    await shell.composer(page).fill(`${note} Ben, can you bring wine?`);
-    const noteSent = answered(page, "POST", new RegExp(`/chats/${chat.id}/messages$`, "u"));
-    await shell.composer(page).press("Enter");
-    await expect(message(page, "Ben, can you bring wine?")).toBeVisible();
-    expect((await noteSent).ok()).toBe(true);
-    const said = await knex("messages").where({ conversation_id: chat.id, role: "user" }).orderBy("id");
-    expect(said.map((row) => [String(row.author_user_id), row.kind, row.body.text]).slice(0, 2), "the start line, then the note")
-      .toEqual([[home.owner, "event", expect.stringMatching(/ started this room\.$/u)], [home.owner, "text", `${note} Ben, can you bring wine?`]]);
-
-    // The direct chat is as it was: the owner's with Chef alone.
-    expect(await knex("chat_people").where({ conversation_id: direct.id }).pluck("user_id").then((ids) => ids.map(String))).toEqual([home.owner]);
-    expect(await knex("messages").where({ conversation_id: direct.id }).count("* as count").first()).toEqual({ count: "2" });
-  } finally {
-    await home?.remove();
-    await knex.destroy();
-  }
-});
-
-test("on a phone, the composer is as tall as Continue with others' note needs", async ({ page }, testInfo) => {
-  const knex = connectTestDb();
-  let home: Home | null = null;
-  try {
-    home = await homeWithBen(page, knex);
-    const direct = await dinnerWithChef(knex, home);
-    await openShell(page, `?chat=${direct.id}`, home.path);
-    await shell.chat(page).getByRole("button", { name: "Continue with others…" }).click();
-    const newRoom = page.getByRole("dialog", { name: "New room" });
-    await newRoom.getByRole("textbox", { name: "Name" }).fill(`Dinner ${home.stamp}`);
-    await newRoom.getByRole("button", { name: "Create room", exact: true }).click();
-    await expect(shell.composer(page)).toHaveValue("Continuing from my chat with Chef: we were on \"Dinner for six on Saturday\". Can you all help from here?");
     // On a wide window the box is as tall as the note needs there.
     await expect.poll(() => composerFits(page)).toBe(true);
     const wide = await shell.composer(page).evaluate((field: HTMLTextAreaElement) => field.offsetHeight);
@@ -264,16 +233,28 @@ test("on a phone, the composer is as tall as Continue with others' note needs", 
 
     // On the phone, the person makes the note longer: as tall as it needs, up to six lines, and in view.
     await page.setViewportSize({ width: 390, height: 844 });
-    const longer = `${await shell.composer(page).inputValue()} Ben, can you bring the wine and the bread? Carla said she'd do a salad, ` +
+    const longer = `${note} Ben, can you bring the wine and the bread? Carla said she'd do a salad, ` +
       "and I'll ask Chef for a shopping list for the risotto and the tart once we know who's coming. Starts at eight.";
     await shell.composer(page).fill(longer);
     await expect.poll(() => composerFits(page), "as tall as the longer note needs").toBe(true);
     await expect(shell.composer(page)).toBeInViewport();
-    for (const scheme of ["light", "dark"] as const) {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-      await keepShot(page, testInfo.outputPath(`continue-tall-note-phone-${scheme}.png`), { animations: "disabled" });
-    }
+    await lightAndDarkShots(page, testInfo, "continue-tall-note-phone");
+    if (size) await page.setViewportSize(size);
+
+    // What the owner sends instead, on the wide window: the note with a line of their own.
+    await shell.composer(page).fill(`${note} Ben, can you bring wine?`);
+    const noteSent = answered(page, "POST", new RegExp(`/chats/${chat.id}/messages$`, "u"));
+    await shell.composer(page).press("Enter");
+    await expect(message(page, "Ben, can you bring wine?")).toBeVisible();
+    expect((await noteSent).ok()).toBe(true);
+    const said = await knex("messages").where({ conversation_id: chat.id, role: "user" }).orderBy("id");
+    const ownerName = String(chat.people[0].name);
+    expect(said.map((row) => [String(row.author_user_id), row.kind, row.body.text]), "the start line, then the note, and nothing else of the owner's")
+      .toEqual([[home.owner, "event", `${ownerName} started this room.`], [home.owner, "text", `${note} Ben, can you bring wine?`]]);
+
+    // The direct chat is as it was: the owner's with Chef alone.
+    expect(await knex("chat_people").where({ conversation_id: direct.id }).pluck("user_id").then((ids) => ids.map(String))).toEqual([home.owner]);
+    expect(await knex("messages").where({ conversation_id: direct.id }).count("* as count").first()).toEqual({ count: "2" });
   } finally {
     await home?.remove();
     await knex.destroy();

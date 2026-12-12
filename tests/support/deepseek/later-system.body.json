@@ -1,0 +1,11 @@
+{
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "reasoning_effort": "max",
+  "messages": [
+    { "role": "system", "content": "You are a helper in someone's own Mercbot." },
+    { "role": "user", "content": "What time do we open on Saturday?" },
+    { "role": "assistant", "content": "You open at 9 on Saturdays.", "reasoning_content": "The home's notes say Saturdays 9 to 1." },
+    { "role": "system", "content": "Current state, from the system:\n- Their time zone: Europe/Rome.\n- The home: Spring Café." },
+    { "role": "user", "content": "And on Sunday?" }
+  ]
+}

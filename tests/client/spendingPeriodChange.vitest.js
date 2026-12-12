@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { rule, stylesOf } from "./componentStyles.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
 // Quality pass: a spending report moved to another period shows its shape while that period's figures come, never the
@@ -61,5 +62,13 @@ describe("a spending report's bots and people", () => {
     });
     const amounts = [...html.matchAll(/class="mb-report__amount"[^>]*>([^<]*)</gu)].map((match) => textOf(match[1]));
     expect(amounts).toEqual(["$4.00", "$0.50 + unknown", "$0.50 + unknown", "Unknown"]);
+  });
+});
+
+// The period's arrows at its ends are disabled as docs/ui-style.md section 1 says: their icon on-surface at 38% (they have
+// no fill), never the button faded by its opacity.
+describe("a spending report's period arrows", () => {
+  it("draw disabled in on-surface at 38%, not faded", () => {
+    expect(rule(stylesOf("MercbotSpendingReport.vue"), ".mb-report__step:disabled")).toEqual({ color: "rgba(var(--v-theme-on-surface), 0.38)", cursor: "default" });
   });
 });

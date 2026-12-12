@@ -1,15 +1,13 @@
-import { readFileSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { parse } from "@vue/compiler-sfc";
 import { describe, expect, it, vi } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import { rendered } from "./ssrRendered.js";
 
 // What a keyboard and a screen reader meet in an app (docs/ui-style.md, section 10): an app's dialog is named by its
-// title; a board's card opens with Space as with Enter, as a button does; and Point and ask, a button that stays on,
-// says whether it is on. On the server Vuetify's overlays render nothing: a dialog here renders its content in place,
-// with what it was given, as it does once open in a browser.
+// title; and a board's card opens with Space as with Enter, as a button does (Point and ask, a button that stays on,
+// says whether it is on in appLayouts.vitest.js, which draws the app's bar). On the server Vuetify's overlays render
+// nothing: a dialog here renders its content in place, with what it was given, as it does once open in a browser.
 vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 // A card, a button and a menu as plain elements, so a card can be made without a page (below).
 const cards = vi.hoisted(() => []);
@@ -102,20 +100,5 @@ describe("a board's card that opens", () => {
   it("takes no key when it doesn't open", async () => {
     const card = await cardWith({ clickable: false });
     expect([card.press(" "), card.press("Enter"), card.opened]).toEqual([false, false, []]);
-  });
-});
-
-describe("Point and ask in the app's bar", () => {
-  it("says whether it is on", () => {
-    const source = readFileSync(new URL("../../src/components/apps/AppFrame.vue", import.meta.url), "utf8");
-    const found = [];
-    const walk = (node) => {
-      if (node.type === 1 && node.props.some((prop) => prop.type === 6 && prop.name === "aria-label" && prop.value?.content === "Point and ask")) found.push(node);
-      for (const child of node.children || []) walk(child);
-    };
-    walk(parse(source).descriptor.template.ast);
-    expect(found).toHaveLength(1);
-    const pressed = found[0].props.find((prop) => prop.type === 7 && prop.name === "bind" && prop.arg?.content === "aria-pressed");
-    expect(pressed?.exp?.content).toBe("pointing");
   });
 });

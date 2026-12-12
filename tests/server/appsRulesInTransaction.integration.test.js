@@ -8,8 +8,6 @@ import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 
 // A save given its transaction explicitly (a button's grouped steps, an import's changes) runs its table's rules in that
 // transaction too (D-200), so a rule reads what earlier steps of the same save wrote, before it commits.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a rule on a save given its transaction reads the records written earlier in it, for a new record and a change", async (context) => {
   const home = await appsHome(context, { slug: "apps-rule-tx" });

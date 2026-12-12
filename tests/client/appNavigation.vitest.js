@@ -33,10 +33,15 @@ vi.mock("vuetify/components/VDialog", async () => {
 });
 
 // The router's link, as the app's router registers it: a destination's address and its move, and Vuetify's links'.
+// Each link notes the move it makes when followed: vue-router's replaces the page on show when told to, else pushes one.
+const linkMoves = [];
 const RouterLink = Object.assign(defineComponent({
   name: "RouterLink",
   props: { to: { type: Object, required: true }, replace: { type: Boolean, default: false }, custom: { type: Boolean, default: false } },
-  setup: (props, { slots }) => () => (props.custom ? slots.default?.({ href: props.to.path, navigate: () => {} }) : h("a", { href: props.to.path }, slots.default?.()))
+  setup: (props, { slots }) => {
+    linkMoves.push([props.replace ? "replace" : "push", props.to.path]);
+    return () => (props.custom ? slots.default?.({ href: props.to.path, navigate: () => {} }) : h("a", { href: props.to.path }, slots.default?.()));
+  }
 }), {
   useLink: ({ to }) => ({
     route: computed(() => ({ href: unref(to).path, query: {} })),
@@ -139,6 +144,15 @@ describe("where the person is, on the rail", () => {
     const definition = expandApp(template.definition, []);
     expect(destinationOf(definition, "private_details", [])).toBe("private");
     expect(listPaneOf(definition, "private_details", { expanded: true })).toBe("private");
+  });
+});
+
+// The app's navigation moves in place (D-168): a destination takes the page on show's place, so they never stack.
+describe("an app's navigation, followed", () => {
+  it("takes the place of the page on show, in the rail and on its Settings", async () => {
+    linkMoves.length = 0;
+    await navigation("run", { width: 1280 });
+    expect(linkMoves).toEqual([["replace", "/apps/shop/list"], ["replace", "/apps/shop/run"], ["replace", "/apps/shop/settings"]]);
   });
 });
 

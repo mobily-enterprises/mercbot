@@ -76,7 +76,8 @@ export function vaultProblem(kind, data = {}) {
     if (digits.length < 13 || digits.length > 19 || !luhn(digits)) {
       return { message: "That card number isn't valid.", code: "account_vault_card_number_invalid" };
     }
-    return /^(0[1-9]|1[0-2])\/\d{2}$/u.test(vaultText(data.expiry, 5))
+    // The whole expiry as written, never its first five characters: "12/2027" cut to "12/20" would be another year.
+    return /^(0[1-9]|1[0-2])\/\d{2}$/u.test(vaultText(data.expiry))
       ? null
       : { message: "Give the expiry as MM/YY.", code: "account_vault_card_expiry_invalid" };
   }

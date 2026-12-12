@@ -89,8 +89,8 @@ async function createHome() {
 </script>
 
 <template>
-  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy" @update:model-value="close" @after-enter="nameInput?.focus()">
-    <div class="mb-ctemp mb-newhome" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="New home">
+  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy" aria-label="New home" @update:model-value="close" @after-enter="nameInput?.focus()">
+    <div class="mb-ctemp mb-newhome" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
           <v-icon icon="$close" size="18" />

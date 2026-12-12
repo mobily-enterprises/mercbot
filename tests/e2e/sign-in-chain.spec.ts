@@ -89,7 +89,8 @@ function standInSites() {
 
 /**
  * The person's Gmail, as its API answers: one sign-in code from example.com, a minute old, its batch requests answered
- * part by part (withGmailBatches). Other requests go out as usual.
+ * part by part (withGmailBatches). A request to this machine (Chromium's remote control) goes as usual; one to any other
+ * host is refused, naming it, so nothing the code under test asks for reaches the network unseen.
  */
 function standInGmail() {
   const original = globalThis.fetch;
@@ -109,7 +110,11 @@ function standInGmail() {
     }
   };
   globalThis.fetch = withGmailBatches(async (url, options) => {
-    if (!String(url).includes("gmail.googleapis.com")) return original(url, options);
+    const { hostname } = new URL(String(url instanceof Request ? url.url : url));
+    if (hostname !== "gmail.googleapis.com") {
+      if (["127.0.0.1", "localhost", "[::1]"].includes(hostname)) return original(url, options);
+      throw new Error(`The sign-in chain's test reached for ${String(url)}, outside this machine and its stand-ins.`);
+    }
     const found = Object.entries(routes).find(([part]) => String(url).includes(part));
     return new Response(JSON.stringify(found ? found[1] : { error: { message: "not found" } }), { status: found ? 200 : 404 });
   });
@@ -320,7 +325,9 @@ test("a sign-in the person asked for gets its code, through a redirect, a popup 
   expect(turn.after, "no card").toEqual([]);
   expect(await typedCode(), "typed into the popup's code field").toBe(CODE);
   expect(JSON.stringify([filled, turn.before]), "never shown to the bot or the chat").not.toContain(CODE);
-  expect(turn.before[0].body.detail).toContain("into http://login.example.com/code, where the sign-in you asked for led from http://www.example.com/");
+  expect(turn.before.map(({ body }) => body.detail)).toEqual([
+    "Typed in the sign-in code example.com emailed to Gmail: Pat · pat@example.org, without showing it, into http://login.example.com/code, where the sign-in you asked for led from http://www.example.com/."
+  ]);
 });
 
 test("a form on the same site that the bot opened itself gets a card with its address and sender, and the code only after a yes", async () => {
@@ -352,11 +359,11 @@ test("a yes for a page that has moved on since types nothing", async () => {
 
   const said = await turn.approve(card.body.action.args);
   expect(said.body.text).toBe("Couldn't type in the sign-in code");
-  expect(said.body.detail).toContain("The page has moved on since, so nothing was typed.");
+  expect(said.body.detail).toBe("The page has moved on since, so nothing was typed. It was for http://forms.example.com/f/collect.");
   expect(await typedCode()).toBe("");
 });
 
-test("the chain closes 10 minutes after it started, when the bot opens an address itself, and when the sign-in is over", async () => {
+test("the chain closes 10 minutes after it started, and the computer checks it again just before typing", async () => {
   const turn = personTurn("Please sign in to example.com for me, at login.example.com/code");
   await turn.start("http://login.example.com/code");
   expect((await manager!.signInPage(COMPUTER)).inChain).toBe(true);
@@ -370,8 +377,10 @@ test("the chain closes 10 minutes after it started, when the bot opens an addres
     url: "http://login.example.com/code"
   });
   expect(await typedCode()).toBe("");
+});
 
-  // An address the bot opens itself closes the whole chain: a window the sign-in's popup opens afterwards isn't in it.
+test("an address the bot opens itself closes the whole chain: a window the sign-in's popup opens afterwards isn't in it", async () => {
+  const turn = personTurn();
   await turn.start("http://www.example.com/");
   await manager!.act(COMPUTER, "click #with-id");
   await expect.poll(async () => (await manager!.signInPage(COMPUTER)).url).toBe("http://id.example.net/consent");
@@ -386,9 +395,12 @@ test("the chain closes 10 minutes after it started, when the bot opens an addres
   });
   await expect.poll(async () => (await manager!.signInPage(COMPUTER)).url).toBe("http://login.example.com/code");
   expect((await manager!.signInPage(COMPUTER)).inChain, "a window the popup opened later").toBe(false);
+});
 
+test("the chain closes when the sign-in's turn ends with nothing waiting on the person", async () => {
   const finishing = personTurn("Sign in at login.example.com/code please");
   await finishing.start("http://login.example.com/code");
+  expect((await manager!.signInPage(COMPUTER)).inChain, "the sign-in the person asked for").toBe(true);
   await finishing.finished();
   expect((await manager!.signInPage(COMPUTER)).inChain, "the turn ended with nothing waiting on the person").toBe(false);
 });

@@ -48,13 +48,12 @@ test("a draft that names no one it's to is refused in words, and nothing is aske
   assert.deepEqual(asked, []);
 });
 
-test("a label Gmail hasn't finished listing, or one of its system labels but the inbox, is no mailbox", async () => {
+test("one of Gmail's system labels but the inbox is no mailbox", async () => {
   const { mail } = mailFor({
     "gmail mail_account.labels": { mailboxes: [{ account: "pat@example.com", labels: [
       { id: "INBOX", name: "INBOX", system: true },
       { id: "SENT", name: "SENT", system: true },
-      { id: "Label_1", name: "Quotes" },
-      { id: "Label_2", name: "Half read", incomplete: true }
+      { id: "Label_1", name: "Quotes" }
     ] }] },
     "outlook mail_account.labels": { mailboxes: [] },
     "email mail_account.labels": { mailboxes: [] },

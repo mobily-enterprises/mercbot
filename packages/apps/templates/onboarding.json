@@ -248,8 +248,8 @@
             "title": "=row.name",
             "subtitle": "=row.role",
             "focus": {
-              "value": "=due_words(row.start_date)",
-              "label": "=\"Starts \" + formatDate(row.start_date, \"d MMM yyyy\")",
+              "value": "=start_words(row.start_date)",
+              "label": "=(row.start_date < today() ? \"Started \" : \"Starts \") + formatDate(row.start_date, \"d MMM yyyy\")",
               "tone": "primary"
             },
             "chips": [
@@ -439,6 +439,12 @@
         ],
         "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
       },
+      "start_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=daysBetween(today(), d) > 1 ? \"In \" + string(daysBetween(today(), d)) + \" days\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(d, today()) == 1 ? \"Yesterday\" : string(daysBetween(d, today())) + \" days ago\""
+      },
       "status_tone": {
         "params": [
           "status"
@@ -627,6 +633,222 @@
                 }
               ],
               "notify": "Sam is into the first month."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A starter who has started says how long ago, never late",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Sam",
+              "start_date": "2026-06-01",
+              "status": "First week"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Sam"
+            },
+            "expect": {
+              "screen": "starter",
+              "shows": [
+                "7 days ago",
+                "Started 1 Jun 2026"
+              ],
+              "hides": [
+                "days late",
+                "Starts 1 Jun"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a starter as started welcomes them aboard",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-01",
+              "status": "Preparing"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter"
+            }
+          },
+          {
+            "press": "Mark as started",
+            "expect": {
+              "saved": [
+                {
+                  "table": "starters",
+                  "action": "update",
+                  "values": {
+                    "status": "First week"
+                  }
+                }
+              ],
+              "notify": "Priya has started: welcome aboard!"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a starter as settled in finishes their onboarding",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-01",
+              "status": "First month"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter"
+            }
+          },
+          {
+            "press": "Mark as settled in",
+            "expect": {
+              "saved": [
+                {
+                  "table": "starters",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "notify": "Onboarding done."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A step added on a starter's page is that starter's, and not done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-01",
+              "status": "Preparing"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter"
+            }
+          },
+          {
+            "press": "Add a step"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "step": "Book a desk"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "onboarding_steps",
+                  "action": "create",
+                  "values": {
+                    "step": "Book a desk",
+                    "starter": "Priya",
+                    "done": false
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a done step puts it back to do",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "starters",
+            "values": {
+              "name": "Priya",
+              "role": "Designer",
+              "start_date": "2026-06-01",
+              "status": "Preparing"
+            }
+          },
+          {
+            "table": "onboarding_steps",
+            "values": {
+              "starter": "Priya",
+              "step": "Order a laptop",
+              "stage": "Before day one",
+              "due": "2026-06-10",
+              "done": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Priya"
+            },
+            "expect": {
+              "screen": "starter"
+            }
+          },
+          {
+            "press": "(untick)",
+            "row": {
+              "step": "Order a laptop"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "onboarding_steps",
+                  "action": "update",
+                  "values": {
+                    "done": false
+                  }
+                }
+              ]
             }
           }
         ]

@@ -189,7 +189,6 @@ test("a contact added with no name is named by its email, else \"(no name)\"", a
 });
 
 test("removing a contact the CardDAV server no longer has answers removed", async () => {
-  const { key, server } = account();
-  server.state.fail = { method: "DELETE", status: 404 };
+  const { key } = account();
   assert.deepEqual(await carddav.deleteContact(key, { contactId: `${BOOK}gone.vcf` }), { id: `${BOOK}gone.vcf`, removed: true });
 });

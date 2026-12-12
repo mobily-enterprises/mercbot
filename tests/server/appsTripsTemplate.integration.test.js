@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { day, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
+import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { asOwner, day, holdToday, oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Trip planner, remade on the ready-made pieces (and Packing list's place): an app made from the old template (a timeline
 // and a table of trips, each with line items) takes the new version with Has updates and keeps every trip, plan item and
@@ -28,4 +30,23 @@ test("an app on the old Trip planner takes the new one and keeps every trip, pla
   const id = String(rome.id);
   assert.deepEqual(await shown("trip", "trip_items_shown", { id }), ["Flight out", "Colosseum"]);
   assert.deepEqual(await shown("trip", "packing_items_shown", { id }), ["Passports"]);
+});
+
+// The review, 2026-12-12: a trip ends on the day it starts or after it, however it's saved (dates_in_order, as Projects'
+// and Leave requests' rules). One typed ending before it started was kept, went under Past trips before it began, and
+// read "18 Jun – 10 Jun".
+test("Trip planner refuses a trip that ends before it starts, and keeps a day trip", async (context) => {
+  holdToday(context);
+  const home = await appsHome(cleanupStack(context), { slug: "trips-dates" });
+  const ctx = await asOwner(home);
+  const { app, errors } = await home.apps.installTemplate(ctx, "trips");
+  assert.deepEqual(errors, []);
+  await home.apps.apps.publish(ctx.actor, app.slug, { canManage: true }, home.options);
+  const { gate, runtime } = home.apps;
+  const refused = { code: "apps_rule_refused", message: "A trip ends on the day it starts or after it: check its start and end dates." };
+  await assert.rejects(gate.create(ctx, "trips", { name: "Backwards", starts: day(10), ends: day(2) }), refused);
+  const dayTrip = await gate.create(ctx, "trips", { name: "Seaside", starts: day(10), ends: day(10) });
+  await assert.rejects(gate.update(ctx, "trips", dayTrip.id, { ends: day(9) }), refused);
+  const trips = (await runtime.query(ctx, { slug: app.slug, screen: "trips", query: "trips_shown" })).records;
+  assert.deepEqual(trips.map((trip) => [trip.name, trip.starts, trip.ends]), [["Seaside", day(10), day(10)]]);
 });

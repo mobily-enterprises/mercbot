@@ -95,7 +95,7 @@ function keptHeaders(headers) {
  * @param {Record<string, any>} dependencies.env
  * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
  *   a home publishes beyond itself (D-267); none allows every call
- * @param {() => Date} [dependencies.now]
+ * @param {() => Date} [dependencies.now] the server's time, which a closed address keeps; a call's is the database's
  */
 export function createAppWebhooks({ resources, systemContext, gate, env, publishCheck = null, now = () => new Date() }) {
   const { appWebhooks, appWebhookCalls } = resources;
@@ -186,11 +186,14 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
     if (!answer.ok) throw new WebhookError(403, "This webhook isn't taking calls.", "apps_webhook_refused");
   }
 
-  /** Whether an address took as many calls as its limits allow, in the last minute or day. */
+  /**
+   * Whether an address took as many calls as its limits allow, in the last minute or day, on the database's clock (D-15):
+   * a server whose own clock is off counts as every other does. Asked in the transaction that keeps the call, under the
+   * address's row lock, so calls at once, on any server, are counted one after another.
+   */
   async function overLimit(row, options) {
-    const at = now().getTime();
-    for (const [span, limit] of [[60_000, WEBHOOK_LIMITS.minute], [86_400_000, WEBHOOK_LIMITS.day]]) {
-      const filters = { webhookId: row.id, receivedFrom: new Date(at - span).toISOString() };
+    for (const [seconds, limit] of [[60, WEBHOOK_LIMITS.minute], [86_400, WEBHOOK_LIMITS.day]]) {
+      const filters = { webhookId: row.id, receivedWithinSeconds: seconds };
       const [{ calls = 0 } = {}] = await appWebhookCalls.aggregate({ filters, measures: { calls: { count: "*" } } }, options);
       if (Number(calls) >= limit) return true;
     }
@@ -226,7 +229,6 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
     const home = { context: systemContext("an app's webhook is called").forWorkspace(row.workspaceId) };
     const text = body === undefined || body === null ? "" : typeof body === "string" ? body : JSON.stringify(body);
     if (Buffer.byteLength(text) > WEBHOOK_BODY_LIMIT) throw new WebhookError(413, "This call is too large for a webhook.", "apps_webhook_too_large");
-    if (await overLimit(row, home)) throw new WebhookError(429, `This webhook takes at most ${WEBHOOK_LIMITS.minute} calls a minute and ${WEBHOOK_LIMITS.day.toLocaleString("en")} a day: send this call again later.`, "apps_webhook_busy");
     const lower = Object.fromEntries(Object.entries(headers || {}).map(([name, value]) => [name.toLowerCase(), value]));
     const dedupeKey = callKey(lower, text);
     const ctx = {
@@ -237,14 +239,18 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
     };
     const table = (await gate.tableFor(row.tableId, home)).table;
     const has = (fieldKey) => table.fields.some((field) => !field.obsolete && field.key === fieldKey);
-    // The call is kept, by its key and the server's time (the limits' and the 30 days' clock), and made a record in one
-    // transaction: one its table refuses is kept nowhere, so its service's retry is no repeat.
-    const receivedAt = now().toISOString();
+    // The call is kept, by its key and the database's time (the limits' and the 30 days' clock, D-15), and made a record
+    // in one transaction: one its table refuses is kept nowhere, so its service's retry is no repeat. The address's row is
+    // locked first, so its limits hold for calls at once (overLimit).
     const fresh = await appWebhookCalls.withTransaction(home, async (txOptions) => {
+      await appWebhooks.lock(row.id, { ...txOptions, fields: ["id"], lockMode: "noKeyUpdate" });
+      if (await overLimit(row, txOptions)) throw new WebhookError(429, `This webhook takes at most ${WEBHOOK_LIMITS.minute} calls a minute and ${WEBHOOK_LIMITS.day.toLocaleString("en")} a day: send this call again later.`, "apps_webhook_busy");
       const [taken] = await appWebhookCalls.queryAll({ filters: { webhookId: row.id, dedupeKey }, take: 1 }, txOptions);
       if (taken) return false;
-      await appWebhookCalls.create({ webhookId: row.id, dedupeKey, receivedAt }, { ...txOptions, returning: "none" });
-      const values = { body: text, ...(has("headers") ? { headers: keptHeaders(lower) } : {}), ...(has("received") ? { received: receivedAt } : {}) };
+      // Its time is the database's own (received_at's default), read back only for a table whose `received` says it.
+      const received = has("received");
+      const kept = await appWebhookCalls.create({ webhookId: row.id, dedupeKey }, received ? txOptions : { ...txOptions, returning: "none" });
+      const values = { body: text, ...(has("headers") ? { headers: keptHeaders(lower) } : {}), ...(received ? { received: kept.receivedAt } : {}) };
       await gate.create(ctx, table.id, values, { txOptions });
       return true;
     }).catch((error) => {
@@ -256,10 +262,9 @@ export function createAppWebhooks({ resources, systemContext, gate, env, publish
     return { statusCode: 202, answer: { received: true } };
   }
 
-  /** Removes the calls past their 30 days, in every home. */
+  /** Removes the calls past their 30 days on the database's clock, in every home. */
   async function prune(options) {
-    const before = new Date(now().getTime() - CALLS_KEPT_DAYS * 86_400_000).toISOString();
-    await appWebhookCalls.deleteWhere({ receivedBefore: before }, options);
+    await appWebhookCalls.deleteWhere({ receivedDaysAgo: CALLS_KEPT_DAYS }, options);
   }
 
   return Object.freeze({

@@ -251,6 +251,137 @@
           "expect": {
             "notify": "Added 7up, new to your items: say where to buy it in Shopping."
           }
+        },
+        {
+          "name": "a new amount for one already on the list replaces its amount",
+          "input": {
+            "text": "3 courgettes"
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Courgettes is on the list: now 3."
+          }
+        },
+        {
+          "name": "an amount after the name, as in milk x2",
+          "input": {
+            "text": "lasagne sheets x2",
+            "meal": "1"
+          },
+          "today": "2026-11-29",
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Added Lasagne sheets (2 boxes)."
+          }
+        },
+        {
+          "name": "an empty line asks what to add",
+          "input": {
+            "text": "   "
+          },
+          "records": {
+            "shopping_units": [
+              {
+                "name": "box"
+              }
+            ],
+            "shopping_items": [
+              {
+                "name": "Lasagne sheets",
+                "unit": "1",
+                "section": "Pantry"
+              },
+              {
+                "name": "Courgettes",
+                "section": "Fruit and veg"
+              }
+            ],
+            "meals": [
+              {
+                "dish": "Vegetable lasagne",
+                "day": "2026-11-30"
+              }
+            ],
+            "shopping_wants": [
+              {
+                "name": "Courgettes",
+                "item": "2",
+                "amount": 2,
+                "section": "Fruit and veg",
+                "done": false,
+                "removed": false
+              }
+            ]
+          },
+          "expect": {
+            "notify": "Type what to add, like \"2 milk\"."
+          }
         }
       ]
     },
@@ -1024,6 +1155,191 @@
               "shows": [
                 "Eggs",
                 "On the list · 2 boxes"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Swiping a thing off the shopping list takes it off",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Omelette",
+              "day": "2026-06-08",
+              "meal": "Dinner"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Eggs"
+            }
+          },
+          {
+            "table": "shopping_wants",
+            "values": {
+              "name": "Eggs",
+              "item": "Eggs",
+              "amount": 2,
+              "unit": "box",
+              "meal": "Omelette",
+              "done": false,
+              "removed": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "shopping",
+            "press": "Remove",
+            "row": {
+              "name": "Eggs"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "update",
+                  "values": {
+                    "removed": true
+                  }
+                }
+              ],
+              "shows": [
+                "Nothing to buy. Type what a meal needs above."
+              ],
+              "hides": [
+                "Eggs"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Saying how many of a thing on the shopping list",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Omelette",
+              "day": "2026-06-08",
+              "meal": "Dinner"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Eggs"
+            }
+          },
+          {
+            "table": "shopping_wants",
+            "values": {
+              "name": "Eggs",
+              "item": "Eggs",
+              "amount": 2,
+              "unit": "box",
+              "meal": "Omelette",
+              "done": false,
+              "removed": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "shopping",
+            "press": "(open an item)",
+            "row": {
+              "name": "Eggs"
+            }
+          },
+          {
+            "press": "Save",
+            "values": {
+              "amount": 4
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "update",
+                  "values": {
+                    "amount": 4
+                  }
+                }
+              ],
+              "shows": [
+                "4 boxes"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Swiping a thing off a meal's page takes it off",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meals",
+            "values": {
+              "dish": "Omelette",
+              "day": "2026-06-08",
+              "meal": "Dinner"
+            }
+          },
+          {
+            "table": "shopping_items",
+            "values": {
+              "name": "Eggs"
+            }
+          },
+          {
+            "table": "shopping_wants",
+            "values": {
+              "name": "Eggs",
+              "item": "Eggs",
+              "amount": 2,
+              "unit": "box",
+              "meal": "Omelette",
+              "done": false,
+              "removed": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "dish": "Omelette"
+            },
+            "expect": {
+              "screen": "meal",
+              "shows": [
+                "On the list · 2 boxes"
+              ]
+            }
+          },
+          {
+            "press": "content/7/swipe/do",
+            "row": {
+              "name": "Eggs"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "shopping_wants",
+                  "action": "update",
+                  "values": {
+                    "removed": true
+                  }
+                }
+              ],
+              "shows": [
+                "Nothing on the list for it yet."
               ]
             }
           }

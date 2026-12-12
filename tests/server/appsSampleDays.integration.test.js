@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // A template's sample is written for a day (`sampleDay`); installed later, its dates move by the whole days from that
 // day to the home's today, in the home's time zone, so a sample installed weeks later isn't stale and nothing in it
 // comes due at once. The clock is moved: 20 Dec 2026 12:00 UTC is already 21 Dec in Kiritimati (UTC+14).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a sample's dates and times move by the days from its sampleDay to the home's today", async (context) => {
   const home = await appsHome(context, { slug: "apps-sample-days" });

@@ -91,7 +91,8 @@ async function save() {
     <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
   </v-alert>
   <div v-else class="apps-look">
-    <div class="apps-look__form">
+    <!-- Two named regions, so a screen reader tells the look's own Save from the preview's pretend one. -->
+    <section class="apps-look__form" aria-label="How this home's apps look">
       <div class="text-on-surface-variant mb-3">How this home's apps look, inside Mercbot and on public pages. {{ canManage ? "" : "Only the home's owners and admins can change it." }}</div>
       <div class="mb-text-12 text-on-surface-variant mb-1">Colour</div>
       <div class="d-flex flex-wrap align-center ga-2 mb-2">
@@ -128,10 +129,10 @@ async function save() {
       <div v-if="canManage" class="d-flex justify-end mt-2">
         <MercbotPill tone="dark" :disabled="saving || !changed || problems.length > 0" @click="save">{{ saving ? "Saving…" : "Save" }}</MercbotPill>
       </div>
-    </div>
+    </section>
 
-    <div class="apps-look__preview">
-      <div class="mb-text-12 text-on-surface-variant mb-2">Preview</div>
+    <section class="apps-look__preview" aria-labelledby="apps-look-preview">
+      <div id="apps-look-preview" class="mb-text-12 text-on-surface-variant mb-2">Preview</div>
       <AppTheme :theme="{ ...draft }">
         <v-sheet color="surface-container-low" rounded="lg" class="pa-4">
           <div class="d-flex align-center ga-3 mb-4">
@@ -150,7 +151,7 @@ async function save() {
           </div>
         </v-sheet>
       </AppTheme>
-    </div>
+    </section>
   </div>
 </template>
 

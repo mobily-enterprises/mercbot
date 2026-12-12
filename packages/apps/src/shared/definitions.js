@@ -228,6 +228,9 @@ function convertDefinition(definition, map) {
           }
         }
         if (step.notify) step.notify = formula(step.notify, scope, `${at}.notify`);
+        // A celebration's words and a screen value a step sets are formulas too, so a rename reaches them.
+        if (step.celebrate) step.celebrate = formula(step.celebrate, scope, `${at}.celebrate`);
+        if (isObject(step.set) && step.set.value !== undefined) step.set.value = formula(step.set.value, scope, `${at}.set.value`);
         if (step.askBot?.task) step.askBot.task = formula(step.askBot.task, scope, `${at}.askBot.task`);
         if (step.runScript?.input && typeof step.runScript.input === "object") {
           for (const key of Object.keys(step.runScript.input)) {

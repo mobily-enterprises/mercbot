@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { bareMount } from "./bareMount.js";
+import { nextTick, reactive, ref } from "vue";
+import { describe, expect, it, vi } from "vitest";
+import { bareMount, bareMountChild } from "./bareMount.js";
 
 // A draft the bot wrote for the person to send (the chat's draft card): Send or Discard is sent once however often it's
 // pressed, until the answer comes; one that didn't go through leaves the card ready to try again.
@@ -35,5 +36,46 @@ describe("a draft whose last Send may have gone", () => {
     expect(where({ sedna: true, via: "Sedna" })).toBe("It isn't known whether the last try went: check Sent in Sedna before you press Send again.");
     expect(where({ via: "Gmail", from: "pat@example.com" })).toBe("It isn't known whether the last try went: check Sent in Gmail before you press Send again.");
     expect(where({ via: "", from: "pat@example.com" })).toBe("It isn't known whether the last try went: check Sent in pat@example.com before you press Send again.");
+  });
+});
+
+// A Send that may have gone (bots_draft_send_unsure) leaves the card pending on the server, marked `unsure`; the page
+// marks the card it shows the same way at once, so its note says where to look before Send is pressed again, and what
+// the person typed on it stays.
+const chatRoutes = vi.hoisted(() => ({ settleDraft: vi.fn() }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: chatRoutes }));
+const { useChatActions } = await import("../../src/components/mercbot/useChatActions.js");
+const UNSURE = Object.assign(new Error("Gmail didn't answer in time, so it isn't known whether this was done. Look in Gmail before trying again."), {
+  status: 502, code: "bots_draft_send_unsure"
+});
+
+describe("a draft's Send that may have gone", () => {
+  it("marks the card it was pressed on as unsure, and says the server's words", async () => {
+    const replaced = [];
+    const failures = [];
+    const { settleDraft } = useChatActions({
+      currentChat: ref({ id: "9", people: [], bots: [] }),
+      store: { messagesByChat: ref({}), updateChat: () => {}, appendMessages: () => {}, replaceMessage: (chatId, message) => replaced.push([chatId, message]), removeMessage: () => {} },
+      work: { playMood: () => {}, requestReply: async () => {} },
+      reportFailure: (text) => failures.push(text),
+      notify: () => {},
+      openAddBots: () => {},
+      me: () => "1"
+    });
+    chatRoutes.settleDraft.mockRejectedValueOnce(UNSURE);
+    const failed = [];
+    await settleDraft({ message: DRAFT, answer: { action: "send", text: "See you at seven." }, onFail: () => failed.push("41") });
+    expect([replaced, failures, failed]).toEqual([[["9", { ...DRAFT, body: { ...DRAFT.body, unsure: true } }]], [UNSURE.message], ["41"]]);
+  });
+
+  it("shows the card's note once its message is marked, keeping what was typed on it", async () => {
+    const shown = reactive({ message: DRAFT });
+    const card = bareMountChild(MercbotDraftCard, () => ({ message: shown.message, onSettle: () => {} }));
+    card.state().text = "See you at seven.";
+    const before = card.state().unsure;
+    shown.message = { ...DRAFT, body: { ...DRAFT.body, unsure: true } };
+    await nextTick();
+    expect([before, card.state().unsure, card.state().text]).toEqual([false, true, "See you at seven."]);
+    card.unmount();
   });
 });

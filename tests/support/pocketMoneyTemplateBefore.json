@@ -175,7 +175,6 @@
         ]
       },
       "kid": {
-        "parent": "kids",
         "params": {
           "id": {
             "type": "string"

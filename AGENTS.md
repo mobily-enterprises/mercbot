@@ -114,12 +114,16 @@ answer. Numbers never change; a later decision that changes an earlier one says 
 - **Tests:** JSKIT's test rules apply ([Test files run in parallel](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-files-run-in-parallel),
   [Test databases are prepared once](https://mobily-enterprises.github.io/jskit-ai/guide/framework/typed-features#test-databases-are-prepared-once), the
   [speed pass](https://mobily-enterprises.github.io/jskit-ai/guide/framework/speed-pass)); README's "Check changes" says how Mercbot's suites apply them. While
-  working, run only the files a change touches (`npm test -- <files>`, `npx vitest run <file>`, and a browser
-  spec as the JSKIT block above says for this host: on Vibe64 `vibe64-helper playwright --target test-app test <spec>`); the whole suite (`npm run verify`, the Stack's Verification) runs once, at the end,
-  with the person's OK.
+  working, run only the files a change touches, each through its own section's command as README's "Check changes"
+  lists them (`npm test -- <files>`, `npm run test:client -- <files>`, `npm run test:e2e -- <specs>`); on Vibe64
+  through `vibe64-helper check -- <that command>`, and a browser spec through the managed browser runner,
+  `vibe64-helper playwright --target test-app npm-run test:e2e -- <specs>`. The whole suite (`npm run verify`, the
+  Stack's Verification) runs once, at the end, with the person's OK.
   Each node test file gets its own copy of `TEST_DB_NAME`, restored from JSKIT's snapshot of the migrations and the
-  test users (`jskit test --databases`, `knexfile.js`), and each browser worker its own copy of a template migrated once
-  (`tests/support/testDatabase.mjs`), so no test migrates. Tests never reach a real outside service: AI, mail, sign-in
+  test users (`jskit test --databases`, `knexfile.js`), and each browser worker its own copy of `BROWSER_TEST_DB_NAME`,
+  the first restored from its own snapshot of the same migrations and users and given the fixtures, then copied to the others
+  (`tests/support/browserTestServers.mjs`),
+  so no test migrates. Tests never reach a real outside service: AI, mail, sign-in
   providers, Google Drive and Sedna are the stand-ins in `tests/support/` and `tools/standInModel.mjs`, and a server
   or feature a test starts gets `testServerEnv()` (`tests/support/testEnv.mjs`) with the settings the test sets, never
   the test process's whole environment, where `.env` or a session's Development Env may hold real keys. The node

@@ -50,7 +50,9 @@ beforeEach(() => {
   vi.stubGlobal("window", { location: { protocol: "http:", host: "mercbot.test", href: "http://mercbot.test/" } });
   vi.stubGlobal("WebSocket", class { constructor(url) { this.url = url; } });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("a computer's screen while its ticket is on its way", () => {
   it("opens the screen asked for since, with its own ticket, when the bot changes", async () => {
@@ -125,12 +127,15 @@ describe("a computer's screen the server refused", () => {
   });
 
   it("says it couldn't reach the screen when it failed out of sight, never the server's hidden words", async () => {
+    // Its three tries, 2 s apart on the test's clock (vncScreenWaits.vitest.js times them).
+    vi.useFakeTimers();
     const html = (await rendered(MercbotVncScreen, { chatId: "9", awake: true }, async (setup) => {
       setup.target = { querySelector: () => null };
-      setup.attempts = 2;
-      const connect = setup.connect();
-      vnc.refusals[0](Object.assign(new Error("Internal server error."), { status: 500 }));
-      await connect;
+      setup.connect();
+      for (const at of [0, 1, 2]) {
+        vnc.refusals[at](Object.assign(new Error("Internal server error."), { status: 500 }));
+        await vi.advanceTimersByTimeAsync(2000);
+      }
     })).html;
     expect(html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim()).toBe("Couldn't reach the screen. Try again");
   });

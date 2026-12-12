@@ -199,6 +199,20 @@ test("each template's summary carries its picture, kinds of use and what its scr
   assert.ok(templateSummaries().every((entry) => entry.icon !== "star" || templateNamed(entry.key).glyph === "star"), "no template falls back to the star");
 });
 
+// A calendar, board or timeline drawn by a ready-made records piece (D-177, `"kind": "calendar"`) is one the card names,
+// as a free part's is: the remade templates draw theirs as pieces.
+test("a template's card names the calendar, board and timeline its records pieces draw", () => {
+  assert.deepEqual(summaryOf("family_calendar").abilities, ["calendar"]);
+  assert.deepEqual(summaryOf("shifts").abilities, ["calendar", "timeline"]);
+  assert.deepEqual(summaryOf("content_calendar").abilities, ["board", "calendar"]);
+  assert.deepEqual(summaryOf("work_orders").abilities, ["lines", "timeline"]);
+});
+
+// A card that says its app has a board has one, so Get BotApps never promises a screen the app doesn't have.
+test("a template's card mentions a board only when the app has one", () => {
+  assert.deepEqual(templateSummaries().filter((entry) => /\bboard\b/iu.test(entry.description) && !entry.abilities.includes("board")).map((entry) => entry.key), []);
+});
+
 // A course's unit, lesson and quiz are opened by their own ids, which aren't their course's or unit's, so they sit under
 // the app's first screen (D-211), where the rail and the Builder find them; the shell's Up still follows the trail.
 test("Study's and Learn to program's units, lessons and quizzes sit under the first screen", () => {
@@ -278,26 +292,13 @@ test("Shopping's list is one line to add, a checklist with a box to tick, and wh
   assert.deepEqual([low.type, low.trailing.button], ["list", { label: "Add", do: [{ runScript: { script: "add", input: { text: "=row.item", amount: "=row.amount" } } }], undo: [{ runScript: { script: "take_off", input: { item: "=row.item" } } }] }]);
 });
 
-test("Shopping's checkbox ticks a thing bought and its undo puts it back, in the list and in Got today", () => {
+// What a tick, its Undo and a tap do is appsShopping.integration's, driven on the screens; here, what a person sees of them.
+test("Shopping's checkbox shows a thing ticked once it's bought, in the list and in Got today", () => {
   const list = shoppingTemplate().definition.screens.list;
-  for (const rows of ["=data.wants", "=data.got"]) {
-    const { checkbox } = partOf(list, (part) => part.rows === rows).leading;
-    assert.deepEqual(checkbox, {
-      checked: "=row.done",
-      do: [{ runScript: { script: "bought", input: { id: "=row.id" } } }],
-      undo: [{ runScript: { script: "put_back", input: { id: "=row.id" } } }]
-    }, rows);
-  }
+  for (const rows of ["=data.wants", "=data.got"]) assert.equal(partOf(list, (part) => part.rows === rows).leading.checkbox.checked, "=row.done", rows);
 });
 
-test("a tap on a thing on Shopping's list opens its How many and never buys it", () => {
-  const list = shoppingTemplate().definition.screens.list;
-  const wants = partOf(list, (part) => part.rows === "=data.wants");
-  assert.deepEqual(wants.onOpen, [{ set: { state: "picked", value: "=row.id" } }, { openDialog: "how_many" }]);
-  const dialog = partOf(list, (part) => part.key === "how_many");
-  assert.deepEqual([dialog.content[0].record, dialog.content[0].fields], ["=data.picked", [{ field: "amount", label: "How many" }]]);
-  assert.deepEqual(list.data.picked, { record: "shopping_wants", id: "=state.picked" });
-  // Nowhere in Shopping does an item's open buy it: buying is the checkbox's alone.
+test("nowhere in Shopping does a tap on a thing buy it: buying is the checkbox's alone", () => {
   for (const [key, screen] of Object.entries(shoppingTemplate().definition.screens)) {
     for (const part of partsIn(screen.content).filter((node) => node.type === "list")) assert.ok(!steps(part.onOpen).includes('"bought"'), `${key}: ${part.rows}'s open`);
     for (const part of partsIn(screen.content).filter((node) => node.type === "table")) assert.fail(`${key}: ${part.rows} is a table; a list of things to open, tick or pick is a list`);
@@ -308,44 +309,31 @@ test("Shopping's shop run picks shops with chips, and a shop's way round is tick
   const { definition, scripts } = shoppingTemplate();
   const tools = Object.fromEntries(scripts.filter((script) => script.settings.tool).map((script) => [script.key, [script.kind, script.settings.tool.input, Boolean(script.settings.tool.writes)]]));
   assert.deepEqual(tools, { to_buy: ["source", {}, false], shop_run: ["source", { shops: "list" }, false], shop_route: ["source", { shop: "string" }, false], add: ["action", { text: "string" }, true], kitchen: ["source", {}, false] });
+  // The run's and the way round's rows, a way round's open and its ticks are appsShopping.integration's, driven on the screens.
   const { run, shop } = definition.screens;
-  assert.deepEqual(run.data.run, { script: "shop_run", input: { shops: "=state.chosen" } });
   assert.equal(partOf(run, (part) => part.type === "chips").rows, "=data.shops");
   assert.equal(partOf(run, (part) => part.rows === "=data.run").groupBy, "=row.heading");
-  const ways = partOf(run, (part) => part.rows === "=data.going");
-  assert.deepEqual([run.data.going.where, ways.onOpen], ["=id in state.chosen.split(\",\")", [{ go: { screen: "shop", params: { id: "=row.id" } } }]]);
   const route = partOf(shop, (part) => part.rows === "=data.route");
-  assert.deepEqual([shop.data.route, route.groupBy, shop.title, shop.parent], [{ script: "shop_route", input: { shop: "=params.id" } }, "=row.area", "=data.shop.name", "run"]);
-  assert.deepEqual(route.leading.checkbox.do[0].runScript, { script: "bought", input: { id: "=row.wantId", item: "=row.itemId", amount: "=row.amount", shop: "=params.id" } });
-  assert.deepEqual(
-    [route.leading.checkbox.checked, route.leading.checkbox.undo],
-    ['=row.why == "Got today"', [{ runScript: { script: "put_back", input: { id: "=row.wantId", item: "=row.itemId", shop: "=params.id" } } }]],
-    "what's got here stays on the way round, ticked, and unticking it puts it back"
-  );
+  assert.deepEqual([route.groupBy, shop.title, shop.parent], ["=row.area", "=data.shop.name", "run"]);
+  assert.equal(route.leading.checkbox.checked, '=row.why == "Got today"', "what's got here stays on the way round, ticked");
   const settings = definition.navigation.items.filter((item) => item.settings).map((item) => item.screen);
   assert.deepEqual(settings, ["items", "shops", "units"]);
   for (const key of ["to_buy", "shop_run", "shop_route"]) assert.match(definition.brief, new RegExp(`\\b${key}\\b`, "u"), `the brief names ${key}`);
 });
 
-test("Shopping's Settings: each item and shop opens its own page, each unit its dialog, and each adds from a FAB's dialog", () => {
-  // Each is a records piece (D-177), checked as the parts it stands for.
+test("Shopping's Settings: a shop adds from a FAB's dialog, and each item and shop page shows its record, its edit in a dialog", () => {
+  // Each is a records piece (D-177), checked as the parts it stands for. Each list's open, the items' and units' FABs and
+  // dialogs, and a place's open are appsShopping.integration's, driven on the screens.
   const { screens } = expandApp(shoppingTemplate().definition, [...CATALOG.values()]);
-  const opens = (key) => partOf(screens[key], (part) => part.type === "list").onOpen;
-  assert.deepEqual(opens("items"), [{ go: { screen: "item", params: { id: "=row.id" } } }]);
-  assert.deepEqual(opens("shops"), [{ go: { screen: "shop_page", params: { id: "=row.id" } } }]);
-  assert.deepEqual(opens("units"), [{ set: { state: "shopping_units_open", value: "=row.id" } }, { openDialog: "edit_shopping_units" }]);
-  for (const [key, dialog, table] of [["items", "add_shopping_items", "shopping_items"], ["shops", "add_shopping_shops", "shopping_shops"], ["units", "add_shopping_units", "shopping_units"]]) {
-    assert.deepEqual(partOf(screens[key], (part) => part.type === "fab").do, [{ openDialog: dialog }], key);
-    assert.equal(partOf(screens[key], (part) => part.key === dialog).content[0].table, table, `${key}: the FAB's dialog adds`);
-  }
+  assert.deepEqual(partOf(screens.shops, (part) => part.type === "fab").do, [{ openDialog: "add_shopping_shops" }]);
+  assert.equal(partOf(screens.shops, (part) => part.key === "add_shopping_shops").content[0].table, "shopping_shops", "the FAB's dialog adds a shop");
   // Each page is a record piece (D-177): its record's query, and its name in the bar.
   const running = shoppingRunning().definition.screens;
   for (const [key, record] of [["item", "shopping_items_record"], ["shop_page", "shopping_shops_record"]]) {
     assert.deepEqual([running[key].title, running[key].parent], [`=data.${record}.name`, key === "item" ? "items" : "shops"], `${key}: its name in the bar, and the platform's Up`);
     assert.equal(running[key].content.filter((part) => part.type === "form").length, 0, `${key}: shows its record; its edit is in a dialog`);
   }
-  const places = partOf(screens.item, (part) => part.rows === "=data.places");
-  assert.deepEqual([places.title, places.onOpen], ["=row.shop", [{ set: { state: "place", value: "=row.id" } }, { openDialog: "edit_place" }]]);
+  assert.equal(partOf(screens.item, (part) => part.rows === "=data.places").title, "=row.shop");
   const editPlace = partOf(screens.item, (part) => part.key === "edit_place").content[0];
   assert.deepEqual(editPlace.buttons.map((button) => [button.label, button.confirm ?? null]), [["Save", null], ["Remove", "Remove this from where to buy it?"]]);
 });
@@ -462,18 +450,14 @@ test("Shopping's and Meal planner's scripts read the home's day from today(), ne
   }
 });
 
-test("Meal planner adds to Shopping's list, finding or making the item by name", () => {
+// What its lists do is proven where they run: adding for a meal, ticking and unticking (appsShopping), a swipe and its
+// Undo (appsMealPlannerTemplate), a tap's How many (the template's own tests). Here, what they're built on.
+test("Meal planner's shopping is Shopping's own list, unticked back onto it from either of its lists", () => {
   const meals = templateNamed("meal_planner");
   assert.deepEqual(meals.uses, ["shopping_wants", "shopping_purchases"]);
   assert.deepEqual(meals.tables.find((table) => table.key === "shopping_wants").fields, [{ key: "meal", type: "link", label: "For meal", target: "meals" }]);
-  const onMeal = meals.definition.screens.meal.content.find((part) => part.type === "input");
-  assert.deepEqual(onMeal.onEnter[0].runScript, { script: "add_to_list", input: { text: "=input.value", meal: "=params.id" } });
-  const needs = meals.definition.screens.meal.content.find((part) => part.rows === "=data.needs");
-  assert.deepEqual([needs.type, needs.title, needs.swipe.undo[0].update.set], ["list", "=row.name", { removed: false }], "what's on the list for the meal, each taken off with Undo");
   const toGet = meals.definition.screens.shopping.content.find((part) => part.rows === "=data.toGet");
-  assert.deepEqual([toGet.leading.checkbox.do[0].runScript.script, toGet.onOpen], ["bought", [{ set: { state: "picked", value: "=row.id" } }, { openDialog: "how_many" }]], "its box ticks; a tap only opens");
   const got = meals.definition.screens.shopping.content.find((part) => part.rows === "=data.got");
-  assert.deepEqual(meals.definition.screens.shopping.data.got, { from: "shopping_wants", where: "=done == true && removed != true && bought_on == today()", sort: "name" });
   for (const part of [toGet, got]) {
     assert.deepEqual(part.leading.checkbox.undo, [{ runScript: { script: "put_back", input: { id: "=row.id" } } }], `${part.rows}: unticking puts it back`);
   }
@@ -570,7 +554,7 @@ test("Appointments and Visitor sign-in promise only the notices they send", () =
 });
 
 // A course can stay at Writing for good when the AI fails after its lessons were queued (the review's Q24), so Plan again
-// is pressable while it writes, a lesson still being written perhaps written twice; only while it plans is it off.
+// is pressable while it writes, a lesson still being written perhaps written twice.
 // The quality pass (6 Dec, the person's standing rule): a course whose planning AI work failed after it was queued stayed
 // "Planning" for good with Plan again off. It's on whatever the course's state, and sets the course to Problem, then
 // Planning, so plan_course (which watches the status change to Planning) plans one still planning again.
@@ -659,7 +643,7 @@ test("Canary's buttons say what they do and its empty lists promise only what it
   const canary = templateNamed("canary");
   const labels = valuesOf(canary.definition, "label");
   for (const label of ["Judge waiting mail", "Draw a canary"]) assert.ok(labels.includes(label), label);
-  assert.deepEqual(valuesOf(canary.definition, "empty"), ["Nothing urgent right now: urgent mail shows here within the hour.", "No mail yet: Canary reads your unread Gmail every hour and lists it here."]);
+  assert.deepEqual(valuesOf(canary.definition, "empty"), ["Nothing urgent right now: urgent mail shows here within the hour.", "No mail yet: Canary reads the new mail in your Gmail inbox every hour and lists it here."]);
 });
 
 /** A screen part's actions (a record's bar), each with the values its steps set. */
@@ -678,11 +662,15 @@ const REVIEWED = ["appointments", "assets", "budget", "calendar", "canary", "car
   "plants", "pocket_money", "policies", "projects", "purchase_requests", "reading_list", "recipes", "room_bookings", "school", "shifts", "shopping_list", "staff",
   "stock", "study", "subscriptions", "supplier_orders", "takings", "timesheets", "todos", "training", "trips", "visitor_log", "watchlist", "work_orders", "workouts"];
 
+// Labels that read as the state a button leaves, not what it does.
+const BARE_STATE = new RegExp("^Mark (?!as )|^Cancel it$|^Request it$|^Signed out$|^Not answered$|^Planning it$|^Contacted today$|^Being repaired$|^Gave up$" +
+  "|^(?:Paid|Renewed|Reviewed|Watered|Favourite|Cancelled it|Started again)$", "u");
+
 test("a ready-made app's record buttons say what they do, never the bare state they set, marking as Mark as", () => {
   for (const key of REVIEWED) {
     for (const { label, sets } of actionsIn(templateNamed(key).definition)) {
       assert.ok(!sets.some((value) => value.toLowerCase() === label.toLowerCase()), `${key}: "${label}" is the state it sets`);
-      assert.doesNotMatch(label, /^Mark (?!as )|^Cancel it$|^Request it$|^Signed out$|^Not answered$|^Planning it$|^Contacted today$|^Being repaired$|^Gave up$/u, `${key}: "${label}"`);
+      assert.doesNotMatch(label, BARE_STATE, `${key}: "${label}"`);
     }
   }
 });
@@ -805,10 +793,11 @@ test("each section title of a ready-made app's own screens carries its icon", ()
 // screen's own list stays beside it on a wide window and hidden on a narrow one, where it would only add length.
 test("a ready-made app's pane of what its screen doesn't hold goes below it on a phone, and one repeating its list doesn't", () => {
   const narrowOf = (key, screen) => templateNamed(key).definition.screens[screen].content.find((part) => part.type === "supporting").narrow ?? "hidden";
-  const below = [["contact_form", "inbox"], ["event_signups", "events"], ["gift_ideas", "gifts"], ["gift_ideas", "wishes"], ["hiring", "candidates"],
-    ["incidents", "incidents"], ["projects", "projects"], ["staff", "directory"], ["subscriptions", "subscriptions"], ["todos", "lists"]];
-  const beside = [["appointments", "upcoming"], ["contacts", "people"], ["expenses", "claims"], ["feedback", "inbox"], ["helpdesk", "tickets"],
-    ["memberships", "members"], ["orders", "orders"], ["purchase_requests", "requests"], ["recipes", "recipes"], ["stock", "items"],
+  const below = [["contact_form", "inbox"], ["event_signups", "events"], ["feedback", "inbox"], ["gift_ideas", "gifts"], ["gift_ideas", "wishes"],
+    ["helpdesk", "tickets"], ["hiring", "candidates"], ["incidents", "incidents"], ["projects", "projects"], ["purchase_requests", "requests"],
+    ["reading_list", "shelf"], ["staff", "directory"], ["subscriptions", "bills"], ["subscriptions", "subscriptions"], ["todos", "lists"]];
+  const beside = [["appointments", "upcoming"], ["contacts", "people"], ["expenses", "claims"],
+    ["memberships", "members"], ["orders", "orders"], ["recipes", "recipes"], ["stock", "items"],
     ["supplier_orders", "orders"], ["training", "records"]];
   assert.deepEqual(below.map(([key, screen]) => `${key}.${screen} ${narrowOf(key, screen)}`), below.map(([key, screen]) => `${key}.${screen} below`));
   assert.deepEqual(beside.map(([key, screen]) => `${key}.${screen} ${narrowOf(key, screen)}`), beside.map(([key, screen]) => `${key}.${screen} hidden`));
@@ -878,7 +867,7 @@ test("a ready-made app's second view of the same records is a tab or a pane of t
     canary: ["urgent", ["urgent"], ["Urgent", "All mail"]],
     invoices: ["invoices", ["invoices", "quotes", "summary"], ["To be paid", "All invoices"]],
     job_applications: ["applications", ["applications"], ["By stage", "Next steps"]],
-    policies: ["policies", ["policies"], ["By area", "Reviews due"]],
+    policies: ["policies", ["policies"], ["By area", "Reviews due", "Retired"]],
     purchase_requests: ["requests", ["requests"], ["Requests", "Over 1,000"]],
     timesheets: ["entries", ["entries", "week", "clients"], ["Everyone", "Mine"]],
     visitor_log: ["here", ["here", "sign_in"], ["Here now", "All visits"]],

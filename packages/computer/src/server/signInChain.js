@@ -23,9 +23,8 @@ const SAME_PAGE = new Set(["sameDocument", "historySameDocument", "reload", "rel
  * One computer's chain, over the browser's tabs (Puppeteer pages).
  * @param {object} [options]
  * @param {() => number} [options.clock] Milliseconds, as Date.now (tests move it on).
- * @param {number} [options.lifetimeMs]
  */
-export function createSignInChain({ clock = Date.now, lifetimeMs = SIGN_IN_CHAIN_MS } = {}) {
+export function createSignInChain({ clock = Date.now } = {}) {
   /** The chain that's open: when it started and the address it started from. */
   let open = null;
   /** Each tab followed, by its target: the chain its page is in, and the navigation its page last asked for. */
@@ -33,7 +32,7 @@ export function createSignInChain({ clock = Date.now, lifetimeMs = SIGN_IN_CHAIN
 
   /** The open chain, once it's had its 10 minutes no longer. */
   function current() {
-    if (open && clock() - open.startedAt >= lifetimeMs) open = null;
+    if (open && clock() - open.startedAt >= SIGN_IN_CHAIN_MS) open = null;
     return open;
   }
 

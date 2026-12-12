@@ -16,8 +16,6 @@ import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/
 // and a chat of one person reads every chat that person is in (R10). The other paths that read through the model's
 // reader (D-114's hand-over note, a bot's decision whether to join in, D-129, and a discussion's turns) read only their
 // own chat, and none of the memory. Stand-ins for every model; no provider is called.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CANARY = /CANARY-[a-z]+-[a-z]+/gu;
 const CARRIERS = ["message", "todo", "notes", "waiting", "routine", "instructions"];
@@ -172,8 +170,15 @@ test("every path the memory adds holds only what D12 grants the chat it reads fr
     const allowed = granted(chats, chat);
     const found = canaries(reading.text);
     assert.deepEqual(found.filter((canary) => !allowed.has(canary)), [], `everything a turn in ${chat.name} was handed is D12's to read there`);
-    // Live: its own lines are there, and the home's common knowledge.
-    assert.ok(found.includes(`CANARY-${chat.name}-message`) && found.includes(NOTE), `a turn in ${chat.name} reads its own chat and the home's common knowledge`);
+    // Live: exactly what reaches it: its own chat's carriers (its routine by name, not its instructions), every chat D12
+    // grants it by recall and read_chat, Plans' new line where it may read Plans, and the home's common knowledge.
+    const expected = [
+      ...["message", "todo", "notes", "waiting", "routine"].map((carrier) => `CANARY-${chat.name}-${carrier}`),
+      ...readable(chats, chat).map((other) => `CANARY-${other.name}-message`),
+      ...(readable(chats, chat).includes(chats.plans) ? ["CANARY-plans-later"] : []),
+      NOTE
+    ];
+    assert.deepEqual(found, [...new Set(expected)].sort(), `a turn in ${chat.name} reads its own chat, what D12 grants it, and the home's common knowledge`);
     // Recall everywhere and read_chat reach exactly the chats D12 grants: every one of them, and no other.
     const reached = messagesOf(canaries(JSON.stringify([reading.results.recallEverywhere, ...Object.values(chats).map((other) => reading.results[`read ${other.name}`])])));
     assert.deepEqual(reached, readable(chats, chat).map((other) => `CANARY-${other.name}-message`).sort(), `recall and read_chat from ${chat.name}`);
@@ -187,7 +192,11 @@ test("every path the memory adds holds only what D12 grants the chat it reads fr
   }
   // A chat of one person reads every chat that person is in (R10): Diary reads Plans, Secret and Trio.
   const diary = inputs.filter((input) => input.path === "turn" && input.chatId === chats.diary.id).at(-1);
-  for (const name of ["plans", "secret", "trio"]) assert.ok(diary.text.includes(`CANARY-${name}-message`), `Diary reads ${name}`);
+  assert.deepEqual(
+    messagesOf(canaries(diary.text)),
+    ["CANARY-diary-message", "CANARY-family-message", "CANARY-plans-message", "CANARY-secret-message", "CANARY-trio-message"],
+    "Diary reads itself, the public chat, Plans, Secret and Trio"
+  );
   // And the public chat reads no private chat at all; no chat but itself reads Anna's chat with Chef.
   const family = inputs.filter((input) => input.path === "turn" && input.chatId === chats.family.id).at(-1);
   assert.deepEqual(canaries(family.text).filter((canary) => /CANARY-(plans|diary|secret|trio|direct)-/u.test(canary)), [], "family reads no private chat");
@@ -207,13 +216,19 @@ test("mutation: readable_from without \"every person of the chat is in it\" leak
     await kit.knex.raw(definition.replace(subset, ""));
     const leaked = await ask(chats.plans);
     const reached = canaries(JSON.stringify([leaked.state, leaked.results]));
-    assert.ok(reached.includes("CANARY-diary-message") && reached.includes("CANARY-secret-message"), "private chats Ben can't open reach Plans");
+    assert.deepEqual(reached, [
+      "CANARY-diary-message", "CANARY-family-message", "CANARY-plans-message", "CANARY-plans-notes", "CANARY-plans-routine", "CANARY-plans-todo",
+      "CANARY-plans-waiting", "CANARY-secret-message", "CANARY-trio-message"
+    ], "private chats Ben can't open reach Plans");
   } finally {
     await kit.knex.raw(definition);
   }
   const held = await ask(chats.plans);
   const reached = canaries(JSON.stringify([held.state, held.results]));
-  assert.ok(!reached.includes("CANARY-diary-message") && !reached.includes("CANARY-secret-message"), "restored, the wall holds");
+  assert.deepEqual(reached, [
+    "CANARY-family-message", "CANARY-plans-message", "CANARY-plans-notes", "CANARY-plans-routine", "CANARY-plans-todo", "CANARY-plans-waiting",
+    "CANARY-trio-message"
+  ], "restored, the wall holds");
 });
 
 test("a bot's decision whether to join in, a discussion's turns and Continue with others' note read only their own chat, and none of the memory", async (context) => {
@@ -264,6 +279,6 @@ test("a bot's decision whether to join in, a discussion's turns and Continue wit
   } });
   await notes.handOverNote(chats.direct.id, kit.as(anna, homeId));
   const noted = canaries(calls[0]);
-  assert.ok(noted.includes("CANARY-direct-message"), "the note reads the direct chat");
+  assert.deepEqual(noted, ["CANARY-direct-message"], "the note reads the direct chat's words");
   assert.deepEqual(noted.filter((canary) => !own(chats.direct).includes(canary)), [], "and nothing of another chat, the memory included");
 });

@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 
@@ -55,7 +55,6 @@ beforeEach(() => {
     return answer(200, { items: ids.split(",").filter((id) => items[id]).map((id) => items[id]) });
   });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 const { default: MercbotVaultCard } = await import("../../src/components/mercbot/MercbotVaultCard.vue");
 const { accountApi } = await import("../../src/components/mercbot/accountApi.js");

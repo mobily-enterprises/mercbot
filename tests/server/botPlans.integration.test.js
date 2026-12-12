@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
-import { queriesDuring } from "../support/queryCount.mjs";
+import { queriesDuring, rowsFrom } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { PLANNER } from "../../packages/bots/src/server/botPlans.js";
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
@@ -10,7 +10,7 @@ import { registerRoutes } from "../../packages/bots/src/server/registerRoutes.js
 import { createTemplateDrafts } from "../../packages/bots/src/server/templateDrafts.js";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Add bots' suggestions (D-109) on chats (D-112), against the disposable test database, each test in homes of its own:
 // a plan is one billed call, metered like a reply, told the home's name, whether more than one person is in it, its
@@ -20,8 +20,6 @@ import { seedHome, startSurfaces } from "./surfaceKit.mjs";
 // suggestion's bots together, members of the home on Team that the main bot introduces in the welcome chat, new
 // templates with them, all or none, within its limits; a suggested bot's template is written on the tag it was given and
 // must say that nothing leaves the chat unasked. The model is a fake answering what each test says.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -177,6 +175,18 @@ test("a plan reads the same statements for a home of 4 bots as of 60, and tells 
   context.diagnostic(`statements: ${JSON.stringify(counts)}`);
   assert.match(calls.plans[0].messages[0].content, /^- Bot 3 \| general \| An all-round helper/mu, "a few bots in full");
   assert.match(calls.plans[1].messages[0].content, /^- Bot 60 \| general$/mu, "past 60, by name and tag only");
+});
+
+// Whether the home has several people is asked of the database, which answers at most two memberships, never its
+// every member.
+test("a plan of a home of 3 people reads 2 of its memberships to tell the call it's used by several", async (context) => {
+  const answers = [JSON.stringify({ name: "Team", bots: [{ library: "habit-tracker", why: "Habits." }] })];
+  const { kit, calls } = await setup(context, { plans: answers });
+  const { homeId, carla, as } = await seedHome(knex, context, { name: "Salon" });
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: carla, role_sid: "member", status: "active" });
+  const read = await rowsFrom(knex, "workspace_memberships", () => kit.plans.propose({ describe: "help with my habits" }, as("anna")));
+  assert.equal(read, 2);
+  assert.match(calls.plans[0].messages[0].content, /^The home: Salon, used by several people\.$/mu);
 });
 
 test("Add N bots makes a suggestion's library, home and new bots, with the new templates, introduced in the welcome chat", async (context) => {

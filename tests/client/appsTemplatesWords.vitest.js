@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { elements, rendered, wordsIn } from "./ssrRendered.js";
 
 // Get BotApps (D-35, D-141) names one thing one way: what the home has already is "In this home", a template's and a
 // shared table's alike; and a search that finds nothing offers to clear the filters in those words, as every other
@@ -24,8 +24,8 @@ const asked = vi.hoisted(() => ({ calls: [] }));
 // The install's answer: published at once (D-293) unless a test says otherwise.
 const installs = vi.hoisted(() => ({ answer: null }));
 vi.mock("../../src/components/apps/askInChat.js", () => ({ askInChat: async (router, where) => asked.calls.push(where) }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     templates: async () => ({
       templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", bots: ["inventory"], botNames: ["Restock"] }),
@@ -167,9 +167,33 @@ describe("the pin offer after an install", () => {
   });
 
   it("Pin that fails says so in the tab and still opens the app", async () => {
-    pinning.fail = new Error("The pins couldn't be read.");
+    // The pins' read failed with no words of the server's (a proxy's 502): the tab says it in its own.
+    pinning.fail = Object.assign(new Error("Request failed with status 502."), { status: 502 });
     const said = [];
     await installStock(true, (...note) => said.push(note));
-    expect([said, opened]).toEqual([[["The pins couldn't be read.", "error"]], [["stock", "/apps/stock"]]]);
+    expect([said, opened]).toEqual([[["Stock couldn't be pinned.", "error"]], [["stock", "/apps/stock"]]]);
+  });
+});
+
+// The kind of use is chosen with filter chips (D-141): to a screen reader a group named Kind of use of toggle buttons, the
+// one chosen pressed, as BotApp Center's Show chips are (a name on the chip group alone, with no role, is never read).
+describe("Get BotApps' Kind of use chips", () => {
+  /** [the role of what's named Kind of use, each chip: [its words, its role, pressed]] with the address's `query`. */
+  async function chips(query) {
+    Object.assign(route, { query });
+    const { html } = await rendered(AppsTemplates);
+    const words = wordsIn(html, /aria-pressed="/u);
+    return [elements(html, /aria-label="Kind of use"/u).map((group) => group.role), elements(html, /aria-pressed="/u).map((chip, index) => [words[index], chip.role, chip["aria-pressed"]])];
+  }
+
+  it("are a group named Kind of use of toggle buttons, All pressed at first", async () => {
+    expect(await chips({})).toEqual([["group"], [
+      ["All (4)", "button", "true"], ["Corporate (0)", "button", "false"], ["Small business (0)", "button", "false"], ["Family (4)", "button", "false"], ["Personal (0)", "button", "false"]
+    ]]);
+  });
+
+  it("press the kind the address names, and only it", async () => {
+    expect((await chips({ audience: "family" }))[1].map(([words, , pressed]) => [words, pressed]))
+      .toEqual([["All (4)", "false"], ["Corporate (0)", "false"], ["Small business (0)", "false"], ["Family (4)", "true"], ["Personal (0)", "false"]]);
   });
 });

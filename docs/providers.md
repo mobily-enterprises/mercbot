@@ -105,8 +105,9 @@ is cut where it got to, covering only to its last date found. A bots' read of a 
 (`calendar_events`) cut at a series' or the feed's most, or at its steps, before the span's end says `incomplete`
 (`cutShort`, the budget's `cut`). An event added with no calendar named goes to the account's first calendar,
 as Google's main one would (the account's home holds no events); an account with none refuses it in words. A provider with no live notices answers `watch` with
-`{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. A provider other than
-Google and Outlook is offered in an app's Calendars only once its owners allow it (`ALWAYS_OFFERED`).
+`{ none: true }`: the calendar comes every 15 minutes, and its row says so without a problem. Every provider is offered
+in an app's Calendars as Google and Outlook are, one the app may not use yet named as not allowed, with who allows it
+(D-258 amended 2026-12-06; `ALWAYS_OFFERED` is gone).
 
 **A calendar feed** (ICS, `icsApps.js`, D-260) is read whole each time and read-only: its calendar and its events are
 named by an id made from its link (`feed:<hash>`, `calendarSync.js` `feedIdOf`), never the link, which is the feed's

@@ -29,7 +29,6 @@ const button = (html, name) => [...html.matchAll(/<button[\s\S]*?<\/button>/gu)]
   .find((found) => found.includes(`aria-label="${name}"`) || textOf(found) === name) || "";
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   camera.asked = 0;
   camera.refuse = "NotReadableError";
 });

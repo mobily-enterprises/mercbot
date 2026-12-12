@@ -6,6 +6,7 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createLayerParts } from "../../packages/apps/src/server/layerParts.js";
 import { withLayerWrites } from "../../packages/apps/src/server/layerWrites.js";
@@ -83,7 +84,7 @@ test("the Address books part reads a whole address book into the home's contacts
   const { knex, userId, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     // The apps' rules on saving, wired as the apps runtime wires them (appsRuntime.js): read once for a call's many saves.
     rules: () => scripts
   });
@@ -128,7 +129,7 @@ test("the Address books part reads a whole address book into the home's contacts
   // The layers' schedule standing in for write-through: each lease given, but for the books another sync holds (`held`).
   const held = new Set();
   const schedule = { forHome: () => ({ note: async () => {}, forget: async () => {}, lease: async (id) => (held.has(String(id)) ? null : async () => {}) }) };
-  const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule });
+  const through = withLayerWrites(gate, { registry, connected: () => google, systemContext, schedule: () => schedule, homeZone: createHomeZone({ resources }) });
   let contacts = [];
   let book = null;
   let synced = null;

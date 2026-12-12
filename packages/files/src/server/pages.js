@@ -69,7 +69,14 @@ const takenOut = (forbidden, removed) => [...forbidden.map((tag) => ({ address: 
 
 /** The search entry page_versions' owns entry adds: the versions of any of some pages, by their paths. */
 export const PAGE_VERSION_FILTERS = Object.freeze({
-  pathIn: { type: "array", actualField: "path", filterOperator: "in" }
+  pathIn: { type: "array", actualField: "path", filterOperator: "in" },
+  // A page's next page of versions: those older than the last one shown.
+  beforeId: {
+    type: "id",
+    applyFilter(query, id, { column }) {
+      query.where(column("id"), "<", id);
+    }
+  }
 });
 
 /**
@@ -158,9 +165,15 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     await store.settle(place.homeId);
   }
 
+  /**
+   * Which versions are a page's: a page in a bot's folder has that bot's; one in the home's folder is any bot's, so its
+   * versions are the page's, whichever bot saved them (ix_page_versions_path).
+   */
+  const versionsOf = (botId, pagePath) => (pagePath.startsWith("/files/shared/") ? { path: pagePath } : { botId: String(botId), path: pagePath });
+
   /** The page's newest version, or null. */
   async function newestVersion(botId, pagePath, options) {
-    const [row] = (await pageVersions.query({ filters: { botId: String(botId), path: pagePath }, sort: ["-id"], fields: [...VERSION_FIELDS, "content"], page: { size: 1 } }, passedOn(options))).records;
+    const [row] = (await pageVersions.query({ filters: versionsOf(botId, pagePath), sort: ["-id"], fields: [...VERSION_FIELDS, "content"], page: { size: 1 } }, passedOn(options))).records;
     return row ?? null;
   }
 
@@ -307,23 +320,36 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     throw new FilesError(409, "The page changed while it was being ticked. Try again.", { code: "files_page_changed" });
   }
 
-  /** The page's versions, newest first, at most 50: { versions: [{ id, kind, userId, at, current }] }. */
-  async function versions({ botId, path: pagePath }, options) {
-    const rows = (await pageVersions.query({ filters: { botId: String(botId), path: pagePath }, sort: ["-id"], fields: VERSION_FIELDS, page: { size: VERSIONS_SHOWN } }, passedOn(options))).records;
+  /**
+   * A page of the page's versions, newest first, 50 at a time: { versions: [{ id, kind, userId, at, current }], more }.
+   * `before` (the last one shown) asks for the next page; `more` says older ones follow, as every version is kept.
+   */
+  async function versions({ botId, path: pagePath, before = null }, options) {
+    const older = before === null || before === undefined || before === "" ? null : String(before);
+    if (older !== null && !/^[1-9]\d{0,17}$/u.test(older)) {
+      throw new FilesError(400, "That isn't a version to read before.", { code: "files_page_before_invalid" });
+    }
+    const { records: rows, page } = await pageVersions.query({
+      filters: { ...versionsOf(botId, pagePath), ...(older ? { beforeId: older } : {}) },
+      sort: ["-id"],
+      fields: VERSION_FIELDS,
+      page: { size: VERSIONS_SHOWN }
+    }, passedOn(options));
     return {
       versions: rows.map((row, index) => ({
         id: String(row.id),
         kind: row.kind,
         userId: row.userId == null ? null : String(row.userId),
         at: new Date(row.createdAt).toISOString(),
-        current: index === 0
-      }))
+        current: !older && index === 0
+      })),
+      more: page?.hasMore === true
     };
   }
 
   /** Brings back an earlier version as the newest, keeping the page's key. */
   async function restore({ homeId, botId, path: pagePath, versionId, userId }, options) {
-    const [version] = await pageVersions.queryAll({ filters: { id: String(versionId), botId: String(botId), path: pagePath }, fields: ["content", "pageKey"] }, passedOn(options));
+    const [version] = await pageVersions.queryAll({ filters: { id: String(versionId), ...versionsOf(botId, pagePath) }, fields: ["content", "pageKey"] }, passedOn(options));
     if (!version) throw new FilesError(404, "That version isn't there.", { code: "files_page_version_not_found" });
     const place = pagePlace(homeId, botId);
     const current = await readDocument(place, pagePath).catch(() => null);
@@ -392,17 +418,27 @@ export function createPages({ store, resources, systemContext, env, insecure = f
   }
 
   /**
-   * A page copied somewhere else (Copy to…, fileTransfer.js) is a page of its own: its copy gets a new key, so the
-   * original's link never opens it, and starts with no versions. Anything that isn't a page is left as it is.
-   * @param {{ place: object, path: string }} copy where the copy is
+   * Pages copied somewhere else (Copy to…, fileTransfer.js) are pages of their own: each copy gets a new key, so the
+   * original's link never opens it, and starts with no versions. Anything that isn't a page is left as it is. A folder's
+   * pages are done together: where the home keeps its files is asked, and what changed sent on, as often for 2 pages as
+   * for 40. A copy outside the place's own folders and the home's (a link swapped in meanwhile) is left as it is.
+   * @param {{ place: object, path?: string, paths?: string[] }} copy where the copies are: one `path`, or `paths`
    */
-  async function copied({ place, path: pagePath }) {
-    if (!isPagePath(pagePath)) return;
-    const current = await readDocument(place, pagePath, { writing: true }).catch(() => null);
-    if (!current || !pageKeyOf(current.document)) return;
-    const { document } = current;
-    prepareForSave(document, { title: titleOf(document, pagePath), key: newPageKey() });
-    await writeFile(place, pagePath, writePage(document));
+  async function copied({ place, path: pagePath, paths = [pagePath] }) {
+    const pagePaths = paths.filter((one) => isPagePath(one));
+    if (!pagePaths.length) return;
+    // Refused while the home's files move (D-80), as any write.
+    await store.prepare(place);
+    let wrote = false;
+    for (const { path: at, file } of await store.existingFiles(place, pagePaths)) {
+      if (!file || (file.folder !== "bot" && file.folder !== "shared")) continue;
+      const document = readPage(await fs.readFile(file.real, "utf8"));
+      if (!pageKeyOf(document)) continue;
+      prepareForSave(document, { title: titleOf(document, at), key: newPageKey() });
+      await fs.writeFile(file.real, writePage(document));
+      wrote = true;
+    }
+    if (wrote) await store.settle(place.homeId);
   }
 
   const followers = [];
@@ -457,8 +493,12 @@ export function createPages({ store, resources, systemContext, env, insecure = f
       return PAGE_FILE_TYPES[ext] && ext !== "js" ? { wanted, ext } : null;
     }
 
+    // The files of its folder the page names, looked up together before any is read (store.existingFiles): where the home
+    // keeps its files is asked once a copy, not once a file. One named only inside a style sheet is looked up alone.
+    const known = new Map();
     async function read(wanted) {
-      const file = await store.existingFile(place, path.posix.join(pageDir, wanted)).catch(() => null);
+      const virtualPath = path.posix.join(pageDir, wanted);
+      const file = known.has(virtualPath) ? known.get(virtualPath) : await store.existingFile(place, virtualPath).catch(() => null);
       if (!file) return null;
       count += 1;
       total += file.stat.size;
@@ -489,6 +529,10 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     }
 
     const addresses = new Set(pageAddresses(document).map(({ url }) => url));
+    const named = new Set([...addresses].map((url) => ownFile(url, "")).filter(Boolean).map(({ wanted }) => path.posix.join(pageDir, wanted)));
+    // Where the files can't be looked up together now, each is looked up alone as it's read.
+    const found = named.size ? await store.existingFiles(place, [...named]).catch(() => []) : [];
+    for (const { path: virtualPath, file } of found) known.set(virtualPath, file ?? null);
     const answers = new Map();
     for (const url of addresses) answers.set(url, await settle(url, ""));
     visitLoads(document, (url) => answers.get(url));
@@ -506,12 +550,7 @@ export function createPages({ store, resources, systemContext, env, insecure = f
     const place = pagePlace(homeId, botId);
     const { document } = await readDocument(place, pagePath);
     withoutForbidden(document);
-    const inlined = new Map();
-    // Each of the folder's files is read once for the whole copy, however many addresses name it.
-    const made = new Map();
-    for (const { url } of pageAddresses(document)) {
-      if (!inlined.has(url)) inlined.set(url, await files.asDataAddress(place, pagePath, url, made));
-    }
+    const inlined = await files.asDataAddresses(place, pagePath, pageAddresses(document).map(({ url }) => url));
     visitLoads(document, (url) => inlined.get(url));
     withShell(document, { css: SHELL_CSS, helper: HELPER });
     withStandalonePolicy(document);

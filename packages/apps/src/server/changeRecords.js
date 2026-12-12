@@ -1,10 +1,13 @@
 // readable-check: allow no-transaction-reader - infrastructure: AnyAPI writes a home's runtime tables (no table resource describes them) in the transaction the audit_events handle opened, which it takes as its own Knex transaction, as the data gate's own writes do
+import { IMPORT_LIMITS } from "../shared/sheetColumns.js";
 import { OBSOLETE } from "./anyapi.js";
 import { fromSheet } from "./sheetInput.js";
 import { GateError, cleanRecord } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 
-const ROWS_MAX = 500;
+// A file goes in whole, in one call and one transaction, as an import does (decision of 2026-12-12): a row refused
+// anywhere leaves every record as it was.
+const ROWS_MAX = IMPORT_LIMITS.rows;
 // A change's values against the record's: the same when they read alike (the data gate's update and manyRecords.js's
 // updateMany compare them so too).
 export const same = (old, value) => JSON.stringify(old ?? null) === JSON.stringify(value ?? null);
@@ -28,11 +31,12 @@ export function createChangeRecords({ reads, checks, writes: store }) {
   const { withTransaction, auditEvents, auditRow, dataChanged, followed } = store;
 
   /**
-   * Changes a spreadsheet's records in one transaction (the bots' bulk changes): each row is `{ id, values, obsolete }`,
-   * its values keyed by field id as an import's are, and only the cells it holds change (an empty one leaves its field
-   * as it is); `obsolete` marks the record obsolete instead. Every row gets update()'s or markObsolete()'s own checks; if
-   * any fails (or `dryRun`), the transaction is rolled back and nothing is written, so a dry run checks everything a
-   * write would. Errors name the sheet row (`firstRow` is the first one's number). Each change has its own audit entry.
+   * Changes a spreadsheet's records, a whole file of up to ROWS_MAX, in one transaction (the bots' bulk changes): each
+   * row is `{ id, values, obsolete }`, its values keyed by field id as an import's are, and only the cells it holds
+   * change (an empty one leaves its field as it is); `obsolete` marks the record obsolete instead. Every row gets
+   * update()'s or markObsolete()'s own checks; if any fails (or `dryRun`), the transaction is rolled back and nothing is
+   * written, so a dry run checks everything a write would. Errors name the sheet row (`firstRow` is the first one's
+   * number). Each change has its own audit entry.
    *
    * As an import's, the cost is the rows' and not a single change's times the rows: the records, their links and the
    * table's rules are read once for them all, their rules run against the records as they were, and the changes and
@@ -43,7 +47,10 @@ export function createChangeRecords({ reads, checks, writes: store }) {
     const { table, tables } = await guard.tableAs(ctx, tableIdOrKey, { forWrite: true });
     if (!Array.isArray(rows) || !rows.length) throw new GateError(400, "There are no rows to change.", { code: "apps_import_empty" });
     if (rows.length > ROWS_MAX) {
-      throw new GateError(400, `At most ${ROWS_MAX} rows at a time.`, { code: "apps_import_too_many", params: { max: ROWS_MAX } });
+      throw new GateError(400, `A change of many records takes at most ${ROWS_MAX.toLocaleString("en")} rows: split the file into smaller ones.`, {
+        code: "apps_import_too_many",
+        params: { max: ROWS_MAX }
+      });
     }
     const errors = [];
     const done = { changed: 0, obsolete: 0 };
@@ -60,13 +67,15 @@ export function createChangeRecords({ reads, checks, writes: store }) {
         const members = table.fields.some((field) => field.type === "person") ? await membersByName(inTx) : new Map();
         const befores = await rowsById(api, table, rows.map((row) => String(row.id ?? "")));
         const rules = changing.length ? await beforeSaveEach(inTx, table, "update", cleanRecord) : null;
+        // The table's rules on putting away (D-301), for the rows that put a record away.
+        const putAway = rows.some((row) => row.obsolete) ? await beforeSaveEach(inTx, table, "markObsolete", cleanRecord) : null;
         // Each row's change as it'll be written, with its sheet row: { index, id, action, before, values, changes }.
         const writes = [];
         try {
           for (const [index, row] of rows.entries()) {
             if (errors.length >= 20) break;
             try {
-              const write = await checked(inTx, api, table, tables, row, befores, { titles, known, members, rules });
+              const write = await checked(inTx, api, table, tables, row, befores, { titles, known, members, rules, putAway });
               if (!write) continue; // nothing to change on this line
               writes.push({ index, ...write });
             } catch (error) {
@@ -76,6 +85,7 @@ export function createChangeRecords({ reads, checks, writes: store }) {
           }
         } finally {
           await rules?.flush(); // the rules' runs are recorded together
+          await putAway?.flush();
         }
         // A linked record's layer fields change only through its layer (D-252), a put-away one too: refused for the call.
         await locks.check(inTx, tables, table, writes.map(({ id, action, before, values }) => ({ id, before, values: action === "obsolete" ? null : values })));
@@ -97,7 +107,7 @@ export function createChangeRecords({ reads, checks, writes: store }) {
           { includeObsolete: true }
         );
         const audits = written.map((write) => auditRow(ctx, table.id, write.id, write.action, write.action === "update" ? write.changes : {}));
-        await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most ROWS_MAX rows
+        await auditEvents.createMany(audits, { ...txOptions, returning: "none" }); // at most ROWS_MAX rows, an insert per chunk
         await dataChanged(txOptions, ctx, table);
         await followed(ctx, api, tables, table, written.map(({ before, values }) => [before, { ...before, ...values }]), txOptions);
       });
@@ -112,7 +122,7 @@ export function createChangeRecords({ reads, checks, writes: store }) {
    * One row's change, checked as update() or markObsolete() checks a single one (its values by type and its links, the
    * record there and reached, whose it is kept, the table's rules, the people it names), or null for an empty line.
    */
-  async function checked(ctx, api, table, tables, row, befores, { titles, known, members, rules }) {
+  async function checked(ctx, api, table, tables, row, befores, { titles, known, members, rules, putAway }) {
     const id = String(row.id ?? "");
     let values = { [OBSOLETE]: new Date().toISOString() };
     if (!row.obsolete) {
@@ -130,6 +140,8 @@ export function createChangeRecords({ reads, checks, writes: store }) {
       const ruled = await rules.apply(values, before);
       if (ruled !== values) await checkLinks(api, tables, table, (values = ruled), known, ctx);
       await checkPeople(ctx, table, values, before);
+    } else if (!before[OBSOLETE]) {
+      await putAway.apply({}, before);
     }
     const changes = Object.fromEntries(Object.entries(values)
       .filter(([fieldId, value]) => !same(before[fieldId], value))

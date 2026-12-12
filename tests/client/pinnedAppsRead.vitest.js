@@ -32,7 +32,6 @@ describe("the sidebar's read of the home's apps", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("leaves open an app opened while it ran, which its answer doesn't have", async () => {

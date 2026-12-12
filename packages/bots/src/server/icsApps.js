@@ -257,14 +257,20 @@ export async function getCalendarEvent(key, { eventId, timeZone = "UTC" }) {
   return shownEvent({ id: base, name }, event, timeZone);
 }
 
-/** A repeating event's occurrences between two local times. */
+/**
+ * A repeating event's occurrences between two local times: its own series read alone, so the feed's cap (FEED_MOST)
+ * counts its dates only, never the rest of the feed's events, which would leave a series past them looking empty.
+ */
 export async function eventOccurrences(key, { eventId, from, to, timeZone }) {
   const { text, name } = await feedOf(key);
-  const series = String(eventId).split("#").slice(0, 2).join("#");
   const span = { from: new Date(zoned(from, timeZone)).toISOString(), to: new Date(zoned(to, timeZone)).toISOString() };
   const base = baseOfEvent(key, eventId);
+  const uid = uidOf(base, eventId);
   const budget = ruleBudget();
-  const events = feedEvents(base, text, span, budget, timeZone).filter((event) => event.id === series || event.id.startsWith(`${series}#`));
+  const events = withZones(text, (parts) => {
+    const own = byUidOf(parts).get(uid);
+    return own ? eventsWithin(base, new Map([[uid, own]]), span, budget, timeZone) : [];
+  });
   const cut = budget.cut || cutShort(events, span) ? { incomplete: true } : {};
   return { timeZone, events: events.map((event) => shownEvent({ id: base, name }, event, timeZone)), ...cut };
 }

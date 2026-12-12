@@ -1,0 +1,692 @@
+{
+  "key": "chores",
+  "name": "Chores and points",
+  "icon": "star",
+  "glyph": "cleaningServices",
+  "color": "#0B7A5B",
+  "audiences": [
+    "family"
+  ],
+  "description": "Chores on a board for each child; a grown-up approves what's done, and the points add up.",
+  "bot": "family-chores-rota",
+  "tables": [
+    {
+      "key": "chores",
+      "fields": [
+        {
+          "key": "task",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "who",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "points",
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "max": 100
+        },
+        {
+          "key": "due",
+          "type": "date"
+        },
+        {
+          "key": "status",
+          "type": "choice",
+          "choices": [
+            "To do",
+            "Done",
+            "Approved"
+          ]
+        },
+        {
+          "key": "repeat",
+          "type": "choice",
+          "choices": [
+            "Once",
+            "Every day",
+            "Every week"
+          ]
+        },
+        {
+          "key": "notes",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "chores_grown_up_approves",
+      "kind": "rule",
+      "summary": "Keeps approving a chore, taking an approval back and changing an approved chore's points to the home's grown-ups (its owners and admins).",
+      "settings": {
+        "table": "chores",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A chore's points count once a grown-up approves it: only the home's owners and admins (its grown-ups) approve one, take\n// an approval back, or change an approved chore's points. Its doer ticks it Done; a bot, a job or a child never approves.\nconst GROWN_UPS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && GROWN_UPS.includes(actor.role)) return {};\n  const chore = input.record || {};\n  const was = input.previous;\n  const approved = chore.status === \"Approved\";\n  const wasApproved = Boolean(was && was.status === \"Approved\");\n  if (approved && !wasApproved) return { refuse: \"Only a grown-up (an owner or admin of this home) approves a chore.\" };\n  if (wasApproved && !approved) return { refuse: \"Only a grown-up (an owner or admin of this home) takes an approval back.\" };\n  if (wasApproved && Number(chore.points || 0) !== Number(was.points || 0)) {\n    return { refuse: \"Only a grown-up (an owner or admin of this home) changes an approved chore's points.\" };\n  }\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a child's Done chore isn't theirs to approve",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a bot never approves a chore",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "bot",
+              "id": "7",
+              "name": "Sweep",
+              "role": "bot"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a chore isn't added already approved, but by a grown-up",
+          "input": {
+            "action": "create",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) approves a chore."
+          }
+        },
+        {
+          "name": "a grown-up approves a chore",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "a child doesn't take an approval back",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) takes an approval back."
+          }
+        },
+        {
+          "name": "a child doesn't change an approved chore's points",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 50,
+              "status": "Approved"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Approved"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "refuse": "Only a grown-up (an owner or admin of this home) changes an approved chore's points."
+          }
+        },
+        {
+          "name": "a child ticks their chore Done",
+          "input": {
+            "action": "update",
+            "record": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "Done"
+            },
+            "previous": {
+              "task": "Tidy up",
+              "who": "Maya",
+              "points": 5,
+              "status": "To do"
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Maya",
+              "role": "member"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ],
+  "definition": {
+    "suggestions": {
+      "chores": [
+        "What's left to do today?",
+        "Who has the most points this week?"
+      ]
+    },
+    "home": "chores",
+    "navigation": {
+      "items": [
+        {
+          "screen": "chores",
+          "label": "Chores",
+          "icon": "check"
+        },
+        {
+          "screen": "points",
+          "label": "Points",
+          "icon": "star"
+        }
+      ]
+    },
+    "screens": {
+      "chores": {
+        "content": [
+          {
+            "type": "records",
+            "kind": "list",
+            "from": "chores",
+            "where": "=status == \"\" || status == \"To do\"",
+            "sort": "due",
+            "name": "chore",
+            "title": "=row.task",
+            "supporting": "=row.who + \" · \" + points_words(row.points)",
+            "groupBy": "=due_group(row.due)",
+            "chip": {
+              "value": "=due_words(row.due)",
+              "tone": "=due_tone(row.due)"
+            },
+            "tick": {
+              "checked": "=row.status == \"Done\"",
+              "do": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "Done"
+                    }
+                  }
+                },
+                {
+                  "notify": "=row.task + \": done, waiting for a grown-up's OK\""
+                }
+              ],
+              "undo": [
+                {
+                  "update": {
+                    "record": "=row",
+                    "set": {
+                      "status": "To do"
+                    }
+                  }
+                }
+              ]
+            },
+            "open": "chore",
+            "preset": {
+              "status": "To do",
+              "repeat": "Once"
+            },
+            "fields": [
+              "task",
+              {
+                "field": "who",
+                "label": "Who does it"
+              },
+              "points",
+              "due",
+              {
+                "field": "repeat",
+                "label": "Repeats"
+              },
+              "notes"
+            ],
+            "search": "Find a chore",
+            "empty": "Nothing to do: add a chore with the button."
+          },
+          {
+            "type": "supporting",
+            "label": "Waiting for an OK",
+            "narrow": "below",
+            "content": [
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "chores",
+                "where": "=status == \"Done\"",
+                "sort": "due",
+                "label": "Waiting for an OK",
+                "icon": "star",
+                "name": "chore",
+                "title": "=row.task",
+                "supporting": "=row.who + \" · \" + points_words(row.points)",
+                "tick": {
+                  "checked": "=row.status == \"Approved\"",
+                  "do": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "status": "Approved"
+                        }
+                      }
+                    },
+                    {
+                      "notify": "=row.who + \" gets \" + points_words(row.points)"
+                    }
+                  ],
+                  "undo": [
+                    {
+                      "update": {
+                        "record": "=row",
+                        "set": {
+                          "status": "Done"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "open": "chore",
+                "add": false,
+                "empty": "Nothing to check: ticked chores wait here for a grown-up's OK."
+              }
+            ]
+          }
+        ]
+      },
+      "points": {
+        "data": {
+          "week": {
+            "from": "chores",
+            "where": "=status == \"Approved\" && due >= startOfWeek(today())",
+            "groupBy": "who",
+            "sum": "points"
+          },
+          "ever": {
+            "from": "chores",
+            "where": "=status == \"Approved\"",
+            "groupBy": "who",
+            "sum": "points"
+          }
+        },
+        "content": [
+          {
+            "type": "chart",
+            "kind": "bar",
+            "label": "Points this week",
+            "rows": "=data.week",
+            "measure": "total"
+          },
+          {
+            "type": "totals",
+            "label": "Points this week",
+            "rows": "=data.week"
+          },
+          {
+            "type": "totals",
+            "label": "All-time points",
+            "rows": "=data.ever"
+          }
+        ]
+      },
+      "chore": {
+        "params": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "parent": "chores",
+        "content": [
+          {
+            "type": "record",
+            "from": "chores",
+            "name": "chore",
+            "title": "=row.task",
+            "subtitle": "=row.who",
+            "focus": {
+              "value": "=points_words(row.points)",
+              "label": "=row.status == \"Approved\" ? \"Won\" : \"To win\"",
+              "tone": "=row.status == \"Approved\" ? \"primary\" : \"neutral\""
+            },
+            "chips": [
+              {
+                "value": "=row.status == \"\" ? \"To do\" : row.status",
+                "tone": "=status_tone(row.status)"
+              },
+              {
+                "value": "=row.repeat",
+                "tone": "neutral",
+                "showIf": "=row.repeat != \"\" && row.repeat != \"Once\""
+              }
+            ],
+            "fields": [
+              {
+                "field": "due",
+                "label": "Due",
+                "icon": "calendar"
+              },
+              {
+                "field": "notes",
+                "label": "Notes"
+              }
+            ],
+            "actions": [
+              {
+                "label": "Mark as done",
+                "icon": "done",
+                "showIf": "=row.status == \"\" || row.status == \"To do\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Done"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Done: waiting for a grown-up's OK."
+                  }
+                ]
+              },
+              {
+                "label": "Approve",
+                "icon": "unlock",
+                "showIf": "=row.status == \"Done\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "Approved"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Approved."
+                  }
+                ]
+              },
+              {
+                "label": "Mark as not done",
+                "icon": "back",
+                "showIf": "=row.status == \"Done\" || row.status == \"Approved\"",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "status": "To do"
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Back on the list."
+                  }
+                ]
+              }
+            ],
+            "edit": [
+              "task",
+              {
+                "field": "who",
+                "label": "Who does it"
+              },
+              "points",
+              "due",
+              {
+                "field": "repeat",
+                "label": "Repeats"
+              },
+              "notes",
+              "status"
+            ],
+            "remove": true
+          }
+        ]
+      }
+    },
+    "brief": "You help with Chores and points. Answer who has what to do, what's done and who has the most points from the app's own chores (task, who, points, due, status, repeat), never from memory. A chore is done when its doer ticks it, and its points count once a grown-up approves it.",
+    "formulas": {
+      "due_group": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? \"Overdue\" : daysBetween(today(), d) <= 7 ? \"This week\" : \"Later\""
+      },
+      "due_words": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"No date\" : daysBetween(d, today()) > 0 ? string(daysBetween(d, today())) + (daysBetween(d, today()) == 1 ? \" day late\" : \" days late\") : daysBetween(today(), d) == 0 ? \"Today\" : daysBetween(today(), d) == 1 ? \"Tomorrow\" : \"In \" + string(daysBetween(today(), d)) + \" days\""
+      },
+      "due_tone": {
+        "params": [
+          "d"
+        ],
+        "formula": "=d == \"\" ? \"neutral\" : daysBetween(d, today()) > 0 ? \"danger\" : daysBetween(today(), d) <= 1 ? \"warning\" : daysBetween(today(), d) <= 7 ? \"primary\" : \"neutral\""
+      },
+      "status_tone": {
+        "params": [
+          "status"
+        ],
+        "formula": "=status == \"Done\" ? \"warning\" : status == \"Approved\" ? \"success\" : \"neutral\""
+      },
+      "points_words": {
+        "params": [
+          "points"
+        ],
+        "formula": "=string(int(points)) + (points == 1.0 ? \" point\" : \" points\")"
+      }
+    },
+    "tests": [
+      {
+        "name": "A late chore says so, with who does it and its points",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Feed the cat",
+              "who": "Maya",
+              "points": 3,
+              "due": "2026-06-07",
+              "status": "To do"
+            }
+          },
+          {
+            "table": "chores",
+            "values": {
+              "task": "Tidy your room",
+              "who": "Theo",
+              "points": 3,
+              "due": "2026-06-09",
+              "status": "To do"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Overdue",
+                "1 day late",
+                "Feed the cat",
+                "Maya · 3 points",
+                "This week",
+                "Tomorrow",
+                "Tidy your room"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A ticked chore waits for a grown-up's OK",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "chores",
+            "values": {
+              "task": "Feed the cat",
+              "who": "Maya",
+              "points": 3,
+              "due": "2026-06-08",
+              "status": "To do"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "task": "Feed the cat"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "chores",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "shows": [
+                "Waiting for an OK",
+                "Feed the cat"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "sampleDay": "2026-11-28",
+  "sample": {
+    "chores": [
+      {
+        "task": "Feed the cat",
+        "who": "Maya",
+        "points": 2,
+        "due": "2026-11-28",
+        "status": "To do",
+        "repeat": "Every day"
+      },
+      {
+        "task": "Tidy your room",
+        "who": "Theo",
+        "points": 5,
+        "due": "2026-11-29",
+        "status": "Done",
+        "repeat": "Every week"
+      },
+      {
+        "task": "Help wash the car",
+        "who": "Maya",
+        "points": 10,
+        "due": "2026-11-25",
+        "status": "Approved",
+        "repeat": "Once"
+      }
+    ]
+  }
+}

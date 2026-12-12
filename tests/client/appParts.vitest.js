@@ -44,6 +44,18 @@ vi.mock("vuetify/components/VSnackbar", async () => {
     })
   };
 });
+// An app's chat as its panel holds it: the shell's chat view a stand-in drawing what the chat puts over its box, and
+// the chats' routes stand-ins with nothing in the chat.
+vi.mock("../../src/components/mercbot/MercbotChatPanel.vue", async () => {
+  const { defineComponent, h: render } = await import("vue");
+  return { default: defineComponent({ name: "MercbotChatPanel", setup: (_props, { slots }) => () => render("div", slots.notice?.()) }) };
+});
+vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => ({ default: { render: () => null } }));
+vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
+  sleep: async () => {},
+  chatsApi: { get: async () => ({ chat: null }), messages: async () => ({ messages: [], more: false }), markRead: async () => {}, reply: async () => ({ messages: [] }) }
+}));
+const { default: AppBotChat } = await import("../../src/components/apps/AppBotChat.vue");
 
 const ROWS = [
   { id: "1", name: "Milk", aisle: "Dairy", qty: "2", done: false },
@@ -281,11 +293,14 @@ describe("an app's touch targets", () => {
     expect(rule(styleOf("AppChips.vue"), ".app-chips__row")).toEqual({ display: "flex", "flex-wrap": "wrap", "column-gap": "8px", "row-gap": "16px" });
   });
 
-  it("make the chat's suggested questions 32dp chips (48dp targets) in one row that slides sideways (D-204)", () => {
-    const chat = readFileSync(new URL("../../src/components/apps/AppBotChat.vue", import.meta.url), "utf8");
-    const chip = /<v-chip v-for="question in chips"[^>]*>/u.exec(chat)?.[0];
-    expect(chip).toBeTruthy();
-    expect(chip).not.toContain("size=");
+  it("make the chat's suggested questions 32dp chips (48dp targets) in one row that slides sideways (D-204)", async () => {
+    // The chat open, before the person has written.
+    const app = createSSRApp({ render: () => h(AppBotChat, { slug: "desk", bot: { name: "Chorus" }, suggestions: ["What goes out today?", "Who's in?"], snapshot: () => ({}) }) });
+    app.use(vuetifyFor());
+    app.mixin({ serverPrefetch() { if (this.$.type === AppBotChat) this.$.setupState.chat = { id: "36" }; } });
+    const html = await renderToString(app);
+    const chips = html.match(/<[a-z]+\b[^>]*class="[^"]*\bapp-bot-chat__chip\b[^"]*"[^>]*>/gu) || [];
+    expect(chips.map((chip) => /\bv-chip--size-([a-z-]+)/u.exec(chip)?.[1])).toEqual(["default", "default"]);
     expect(rule(styleOf("AppBotChat.vue"), ".app-bot-chat__chips")).toMatchObject({ "column-gap": "8px", "flex-wrap": "nowrap", "overflow-x": "auto" });
   });
 });

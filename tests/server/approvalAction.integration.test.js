@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { startChatTurns } from "../support/botDoubles.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { within } from "../support/within.mjs";
 
 // An approved web step runs on the chat's computer, which saves a screenshot through its own
 // database connection. Approving must finish, not wait on a lock the approval itself holds.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The test database's first person, and a bot of theirs named `name` (testBot), removed after the test. */
 async function botOfFirstUser(context, name) {

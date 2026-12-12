@@ -8,14 +8,13 @@ import { SCHEMA_CHECK } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { insertRows } from "./characterization/seed.mjs";
-import { testBot, testHome } from "./testHome.js";
+import { testBot, testHome } from "../support/homes.mjs";
 
 // A web server nobody uses (D-15, D-222): its background loops wake on the notice their work's writer sends, and
 // otherwise sleep until the work they know of falls due, at most a minute (packages/notices wakeLoop.js), so an idle
 // server sends its database a few statements a minute, not a claim every few seconds from each loop. The real server
 // boots in this process on this file's own copy of TEST_DB_NAME (npm test, `jskit test --databases`), and every timer
 // its background loops set passes on a clock the test moves (moduleClock), never waited out.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const runtimeEnv = Object.freeze(testServerEnv({
   AUTH_LOCAL_SESSION_SECRET: "idle-server-test-only-session-secret",
   DB_CLIENT: "pg",
@@ -149,7 +148,9 @@ test("a web server left idle", async (context) => {
       for (let looks = 0; looks < 200 && (await knex("app_jobs").where({ id: job.id }).first("status")).status === "queued"; looks += 1) {
         await new Promise((resolve) => setImmediate(resolve));
       }
-      assert.notEqual((await knex("app_jobs").where({ id: job.id }).first("status")).status, "queued");
+      const claimed = await knex("app_jobs").where({ id: job.id }).first("status", "run_id", "attempts");
+      assert.deepEqual([claimed.status, claimed.attempts], ["running", 1], "claimed: running, its first attempt");
+      assert.match(claimed.run_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u, "under a run of its own");
       await settle(statements);
     });
 

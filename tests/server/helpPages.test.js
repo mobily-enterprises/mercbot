@@ -148,3 +148,59 @@ test("a page that ends with links to other pages heads them Related pages", () =
   }
   assert.deepEqual(found, []);
 });
+
+// What the pages promise, held to what Mercbot does (the deep review, 2026-12-11). A claim the app stopped making, kept
+// in a page, sends a reader looking for what isn't there; the release notes alone keep the history.
+const STALE_CLAIMS = [
+  [/\b(?:run|runs|working) on Mercbot's servers?\b/iu, "bots' work runs where Mercbot runs, on a person's own copy their computer (help/WRITING.md)"],
+  [/\bonly once you write there\b|\bwriting (?:in it |there )?joins\b/iu, "opening a Public room joins it (D-125)"],
+  [/\bPins are personal\b|\bEach person pins\b/iu, "the sidebar's pinned apps are the home's, pinned by its owners and admins (D-35, amended 2026-12-07)"],
+  [/\bSaved passwords can't be shown\b/iu, "everyone in the home shows a vault item's values with its eye button (D-263)"],
+  [/\bstarts with two apps\b/iu, "every home starts with Contacts, To-dos and Calendar (D-277)"],
+  [/\bIt gets its own reply once the bot has finished\b/iu, "a message sent while a bot works is heard after the step it's on (help/messaging.md, Change course mid-way)"],
+  // Mail goes through Gmail, Outlook and Email (any provider) alike: a draft's Send, an app's email and its drafts'
+  // files (mailTools.js MAIL, appMessages.js mailboxes, appConnected.js).
+  [/\bGmail or Outlook mailbox(?:es)?\b|\bdraft in Gmail or Outlook\b|\bread mail in Gmail or Outlook\b/u, "a mailbox is Gmail, Outlook or Email (any provider)"],
+  // Work another bot asked for only reads the chat's and the home's files, by its commands and every other tool alike
+  // (fileStore.js `asked`, 403 files_asked_only_reads; D-112, 2026-12-12).
+  [/\bread-only to its commands\b/u, "work another bot asked for only reads the chat's and the home's files, by any tool"],
+  // A bot's Library lists its newest 400 things and every pinned one, and says when older ones are left out
+  // (botLibrary.js MADE_READ, `older`).
+  [/\bEverything a bot made is gathered\b|\beverything (?:that|the) bot made\b/u, "a bot's Library lists its newest things and every pinned one, and says when it leaves older ones out"]
+];
+
+test("no help page keeps a claim the app stopped making", () => {
+  const found = [];
+  for (const [slug, text] of pages) {
+    if (slug === "release-notes") continue;
+    for (const [pattern, what] of STALE_CLAIMS) {
+      const match = pattern.exec(text);
+      if (match) found.push(`${slug}: "${match[0]}", ${what}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test("Tools' action counts are each app's own", () => {
+  const PLUGINS = { Gmail: "gmail", "Google Drive": "google-drive", OneDrive: "onedrive", Outlook: "outlook", GitHub: "github" };
+  const line = pages.get("computer-and-apps").split("\n").find((text) => /^Once an app has a connected account/u.test(text));
+  const said = Object.fromEntries([...line.matchAll(/\b(Gmail|Google Drive|OneDrive|Outlook|GitHub)(?: has)? (\d+)\b/gu)].map(([, name, count]) => [name, Number(count)]));
+  const counted = Object.fromEntries(Object.entries(PLUGINS).map(([name, id]) => [
+    name, JSON.parse(readFileSync(path.join(HELP, "../plugins", id, "plugin.json"), "utf8")).actions.length
+  ]));
+  assert.deepEqual(said, counted);
+});
+
+// The quick start's "Meet your first bot" lists each question the first bot's welcome asks an owner, in its words and in
+// its order (onboarding.js: start, rename, tone-set), and no other.
+test("the quick start quotes exactly the questions the first bot's welcome asks, in their order, and no other", async () => {
+  const { ONBOARDING_STEPS } = await import("../../packages/bots/src/server/onboarding.js");
+  const question = (step, context) => ONBOARDING_STEPS[step](context).messages.find((message) => message.kind === "choice").body.question;
+  const questions = [
+    question("start", { firstName: "Ann" }),
+    question("rename", { chosenName: "Ada", askTone: true }),
+    question("tone-set", { chosenTone: "Neutral", offerBots: true })
+  ];
+  const asked = [...pages.get("quick-start").matchAll(/^\d+\. It asks "([^"]+)"/gmu)].map(([, words]) => words);
+  assert.deepEqual(asked, questions);
+});

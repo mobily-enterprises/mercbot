@@ -12,8 +12,6 @@ import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/sr
 // down when a bot, an app or the calendar layer uses it: signed out, as a refused renewal signs an OAuth account out, so
 // Connect apps asks for its details again instead of showing it connected while every use fails (2026-12-06). A key
 // that was already replaced (its details entered again meanwhile) signs nothing out. On the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PLUGINS = {
   caldav: { id: "caldav", name: "CalDAV", credentials: { kind: "caldav", home: false, fields: [{ id: "server", label: "Server" }, { id: "password", label: "App password" }] } }
@@ -63,7 +61,7 @@ async function setup(context) {
   });
   const as = requestContextOptions({ user: { id: ownerId }, workspace: { id: homeId }, permissions: [] });
   const row = () => knex("plugin_accounts").where({ id: dav.id }).first("status", "tokens");
-  return { connections, as, row, davId: String(dav.id) };
+  return { connections, as, row, davId: String(dav.id), made: () => minted };
 }
 
 test("a typed password the server now turns down signs its account out, so Connect apps asks for it again", async (context) => {
@@ -79,4 +77,18 @@ test("a typed password the server now turns down signs its account out, so Conne
   assert.deepEqual([after.status, after.tokens], ["needs-auth", null]);
   await assert.rejects(connections.accessToken(davId, as), { code: "integrations_credentials_missing" });
   assert.equal(await connections.credentialsRefused(davId, as, accessToken), false, "once");
+});
+
+// The Email, CalDAV, CardDAV and calendar-feed kinds make their key with an ISO date as when it runs out
+// (davCredentials.js, emailCredentials.js, icsCredentials.js): while it hasn't, each use takes it as it is, with no
+// lock on the account and nothing written.
+test("a typed password's key is used again while it's good: a use makes no new one and writes nothing", async (context) => {
+  const { connections, as, row, davId, made } = await setup(context);
+  await connections.saveCredentials(davId, { server: "https://dav.example", password: "x" }, as);
+  const saved = (await row()).tokens;
+  const uses = [];
+  for (let use = 0; use < 3; use += 1) uses.push(await connections.accessToken(davId, as));
+  assert.deepEqual(uses.map(({ accessToken, renewed }) => [accessToken, renewed]), Array(3).fill(["Basic key-1", false]));
+  assert.equal(made(), 1, "the key made when the password was saved");
+  assert.deepEqual((await row()).tokens, saved, "nothing written");
 });

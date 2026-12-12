@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { nextTurn, promiseSteps } from "./settle.js";
 
 // The ready-made Calendars part (D-246): it reads the calendars of the home's Google and Outlook accounts through the
 // calendar layer, groups them by account, says how each linked one's sync stands, links and unlinks with its switch (and
@@ -14,6 +15,17 @@ vi.mock("vue-router", () => ({ useRouter: () => ({ push: (to) => opened.push(["c
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 const { default: AppCalendars } = await import("../../src/components/apps/AppCalendars.vue");
 
+// Now, on a clock the tests hold: "Synced 3 min ago" is read against it, never against the host's own clock, which moves
+// on between the file's load and its checks.
+const NOW = new Date("2026-12-06T09:00:00Z");
+const ago = (minutes) => new Date(NOW.getTime() - minutes * 60000).toISOString();
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const FAMILY = { provider: "Google", account: "pat@example.com", id: "family@group", name: "Family", colour: "#9fe1e7", primary: false, writable: true, linked: null, status: null };
 const WORK = {
   provider: "Outlook",
@@ -24,10 +36,7 @@ const WORK = {
   primary: true,
   writable: true,
   linked: "8",
-  status: { synced: new Date(Date.now() - 3 * 60000).toISOString(), live: true, problem: "", liveProblem: "", eventsIn: 12 }
-};
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+  status: { synced: ago(3), live: true, problem: "", liveProblem: "", eventsIn: 12 }
 };
 
 /** The part on a screen whose runtime answers `available` with `listed`, every ask kept. */
@@ -45,7 +54,7 @@ async function part({ listed, version = "live", answers = {} }) {
     })
   };
   const mounted = bareMountChild(AppCalendars, () => ({ node: { type: "calendars", title: "Your calendars" }, path: "content/1" }), { [APP_SCREEN_KEY]: runtime });
-  await settle();
+  await promiseSteps();
   return { state: mounted.state, asked, runtime, unmount: mounted.unmount };
 }
 
@@ -145,16 +154,23 @@ describe("the Calendars part", () => {
     unmount();
   });
 
-  it("says when its calendars couldn't be read, with Try again, and keeps what it showed when a later read fails", async () => {
+  it("says when its calendars couldn't be read, and its Try again reads them again", async () => {
     let next = null;
     const { state, unmount } = await part({ listed: () => next });
     expect(state().failed).toBe(true);
     next = { calendars: [WORK], problems: [] };
-    await state().read();
-    expect([state().failed, state().accounts.length]).toEqual([false, 1]);
+    await state().retry();
+    expect([state().failed, state().accounts.map((group) => group.account)]).toEqual([false, ["pat@work.example"]]);
+    unmount();
+  });
+
+  it("keeps what it showed when a later read fails", async () => {
+    let next = { calendars: [WORK], problems: [] };
+    const { state, unmount } = await part({ listed: () => next });
+    expect([state().failed, state().accounts.map((group) => group.account)]).toEqual([false, ["pat@work.example"]]);
     next = null;
     await state().read();
-    expect([state().failed, state().accounts.length]).toEqual([false, 1]);
+    expect([state().failed, state().accounts.map((group) => group.account)]).toEqual([false, ["pat@work.example"]]);
     unmount();
   });
 
@@ -162,7 +178,7 @@ describe("the Calendars part", () => {
     const answers = [];
     const { state, unmount } = await part({ listed: () => new Promise((resolve) => answers.push(resolve)) });
     answers[0]({ calendars: [], problems: [] });
-    await settle();
+    await promiseSteps();
     const older = state().read();
     const newer = state().read();
     answers[2]({ calendars: [WORK], problems: [] });
@@ -179,7 +195,7 @@ describe("the Calendars part", () => {
     const { state, asked, unmount } = await part({ listed: () => ({ calendars: [FAMILY], problems: [] }), answers });
     await state().toggle(FAMILY, true);
     expect(state().pending.size).toBe(0);
-    for (let tick = 0; tick < 5; tick += 1) await settle();
+    await nextTurn();
     expect(asked.filter(([, op]) => op === "sync").map(([, , input]) => input.id)).toEqual(["9", "9", "9"]);
     unmount();
   });
@@ -187,11 +203,11 @@ describe("the Calendars part", () => {
   it("reads again when its window regains focus (back from connecting an account), and not once closed", async () => {
     const { asked, unmount } = await part({ listed: () => ({ calendars: [WORK], problems: [] }) });
     window.dispatchEvent(new Event("focus"));
-    await settle();
+    await promiseSteps();
     expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
     unmount();
     window.dispatchEvent(new Event("focus"));
-    await settle();
+    await promiseSteps();
     expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
   });
 
@@ -200,7 +216,7 @@ describe("the Calendars part", () => {
     const answers = { link: () => new Promise((resolve) => { release = () => resolve({ id: "9", done: true }); }) };
     const { state, asked, unmount } = await part({ listed: () => ({ calendars: [FAMILY], problems: [] }), answers });
     const first = state().toggle(FAMILY, true);
-    await settle();
+    await promiseSteps();
     await state().toggle(FAMILY, true);
     await state().newEventsTo(FAMILY);
     expect(asked.filter(([, op]) => op === "link" || op === "newEvents")).toHaveLength(1);

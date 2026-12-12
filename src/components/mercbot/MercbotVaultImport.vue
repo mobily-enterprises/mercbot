@@ -1,6 +1,6 @@
 <script setup>
 import SelectField from "@jskit-ai/http-web/client/components/SelectField";
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { VAULT_FIELDS } from "@local/account/shared/vault";
 import { accountApi, saidByServer } from "./accountApi.js";
@@ -12,6 +12,7 @@ import MercbotPill from "./MercbotPill.vue";
 // Settings → Vault → Import from a CSV file (vaultImport.js): choose a file, say what's in it,
 // check which column fills each field and what will be saved, then import.
 const open = defineModel({ type: Boolean, default: false });
+const titleId = useId();
 useReturnFocus(open);
 const emit = defineEmits(["imported"]);
 // A phone's width (docs/ui-style.md, section 7), followed as the window changes.
@@ -100,13 +101,14 @@ async function run() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy" @after-leave="closed">
-    <div class="mb-ctemp mb-import" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-label="Import from a CSV file">
+  <!-- Vuetify's dialog, named by its title (MercbotDialogFrame.vue's way): one dialog, with none inside it. -->
+  <v-dialog v-model="open" width="auto" :fullscreen="phone" scrim="scrim" :opacity="0.5" :persistent="busy" :aria-labelledby="titleId" @after-leave="closed">
+    <div class="mb-ctemp mb-import" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
           <v-icon icon="$close" size="18" />
         </button>
-        <h2 class="mb-ctemp__title">Import from a CSV file</h2>
+        <h2 :id="titleId" class="mb-ctemp__title">Import from a CSV file</h2>
         <button v-if="!phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
           <v-icon icon="$close" size="14" />
         </button>
@@ -132,8 +134,9 @@ async function run() {
         <template v-if="rows.length">
           <div class="mb-import__kinds">
             <span>The rows are</span>
-            <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" aria-label="What the rows are" @update:model-value="chooseKind">
-              <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small">{{ title }}</v-btn>
+            <!-- One kind is chosen: a screen reader hears which, as the toggle shows it (aria-pressed). -->
+            <v-btn-toggle :model-value="kind" mandatory density="compact" :disabled="busy" role="group" aria-label="What the rows are" @update:model-value="chooseKind">
+              <v-btn v-for="(title, value) in KIND_TITLES" :key="value" :value="value" size="small" :aria-pressed="kind === value">{{ title }}</v-btn>
             </v-btn-toggle>
           </div>
 

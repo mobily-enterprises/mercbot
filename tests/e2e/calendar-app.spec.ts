@@ -1,5 +1,7 @@
 import { HOME, MADE_UP, connectTestDb, expect, homeApi, test, type Page } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
+import { newPeople, newStamp } from "../support/homes.mjs";
+import { setTestPreviewTime } from "../support/testPreviewClock.mjs";
 
 // The Calendar app (D-214): an event of its own is on Today and the agenda, and its page's Change saves a new title
 // (a local event changes here; a linked one would change in Google first, which the template's script tests prove).
@@ -7,42 +9,55 @@ import { homeAdditions } from "../support/homeAdditions.mjs";
 // Runs on the Test Preview target: vibe64-helper playwright --target test-app test tests/e2e/calendar-app.spec.ts
 test.use({ apiGuard: true });
 
-test("an event of the home's own shows on Today and the agenda, and Change saves a new title", async ({ page }) => {
-  test.setTimeout(90_000);
-  const knex = connectTestDb();
-  const additions = await homeAdditions(knex);
-  try {
-    const api = await homeApi(page);
-    // Installed, it is published at once (D-293).
-    const { app, published, publishError } = await api.post("/apps-templates/calendar/install", { again: true });
-    expect(published, publishError).toBe(true);
-    // Now, so the event is on Today whatever the hour the test runs at and whatever the home's time zone (an hour from
-    // now is tomorrow after 23:00).
-    const soon = new Date();
-    const answer = await api.post("/app-data/tables/events/records", {
-      values: { title: "Dentist", starts: soon.toISOString(), ends: new Date(soon.getTime() + 30 * 60 * 1000).toISOString(), status: "Confirmed" }
-    });
-    const event = answer.record ?? answer;
+// Today is the server's (the day screen's script and the agenda's today() read it): the Test Preview's and the page's time
+// held at this moment (testPreviewClock.mjs), so the event is on Today whatever day and hour the test runs at.
+const TODAY = new Date("2026-06-15T09:00:00.000Z");
 
-    await page.goto(`${HOME}/apps/${app.slug}/day`);
-    await expect(page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await page.goto(`${HOME}/apps/${app.slug}/upcoming`);
-    await page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/event/${event.id}(\\?|$)`, "u"));
-    // The event's own Change, in the bar over its page; App details' closed drawer has a Change of its own (the app's
-    // picture), inert while closed.
-    await page.getByRole("banner").getByRole("button", { name: "Change", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: /Title/u }).fill("Dentist at the new clinic");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Changed.")).toBeVisible();
-    await expect(page.getByRole("main").getByText("Dentist at the new clinic").filter({ visible: true }).first()).toBeVisible();
-  } finally {
-    // Off the app first, so its open page isn't left reading an app that's gone.
-    await page.goto("about:blank");
-    await additions.remove(knex);
-    await knex.destroy();
-  }
+let knex: ReturnType<typeof connectTestDb>;
+let additions: Awaited<ReturnType<typeof homeAdditions>>;
+/** The people a test made, removed after it with their memberships. */
+let people: string[] = [];
+test.beforeEach(async () => {
+  knex = connectTestDb();
+  additions = await homeAdditions(knex);
+  people = [];
+});
+// After each test, a timed-out one too: the Test Preview's time is the real one again, for the next spec on it.
+test.afterEach(async ({ page }) => {
+  // Off the app first, so its open page isn't left reading an app that's gone.
+  if (page.url() !== "about:blank") await page.goto("about:blank");
+  await setTestPreviewTime(knex, null);
+  await additions.remove(knex);
+  if (people.length) await knex("users").whereIn("id", people).del();
+  await knex.destroy();
+});
+
+test("an event of the home's own shows on Today and the agenda, and Change saves a new title", async ({ page }) => {
+  await setTestPreviewTime(knex, TODAY);
+  await page.clock.install({ time: TODAY });
+  const api = await homeApi(page);
+  // Installed, it is published at once (D-293).
+  const { app, published, publishError } = await api.post("/apps-templates/calendar/install", { again: true });
+  expect(published, publishError).toBe(true);
+  // At 10:00 that day, in the home's time zone (UTC: the fixtures set none).
+  const answer = await api.post("/app-data/tables/events/records", {
+    values: { title: "Dentist", starts: "2026-06-15T10:00:00.000Z", ends: "2026-06-15T10:30:00.000Z", status: "Confirmed" }
+  });
+  const event = answer.record ?? answer;
+
+  await page.goto(`${HOME}/apps/${app.slug}/day`);
+  await expect(page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await page.goto(`${HOME}/apps/${app.slug}/upcoming`);
+  await page.getByRole("main").getByText("Dentist", { exact: true }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/apps/${app.slug}/event/${event.id}(\\?|$)`, "u"));
+  // The event's own Change, in the bar over its page; App details' closed drawer has a Change of its own (the app's
+  // picture), inert while closed.
+  await page.getByRole("banner").getByRole("button", { name: "Change", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: /Title/u }).fill("Dentist at the new clinic");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Changed.")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Dentist at the new clinic").filter({ visible: true }).first()).toBeVisible();
 });
 
 /** The Calendar app installed from its template and published, as the Apps screen does it: its address. */
@@ -68,9 +83,6 @@ const refusal = (error: string, code: string) =>
 // link the layer refuses is said in its words by the frame, the switch left off; and a first read refused says the part
 // couldn't read, with Try again.
 test("the Calendars part's loading card is the card that arrives, Space links a calendar keeping the focus, and refusals are said in the layer's words", async ({ page }) => {
-  test.setTimeout(90_000);
-  const knex = connectTestDb();
-  const additions = await homeAdditions(knex);
   let release = () => {};
   try {
     const slug = await calendarApp(page);
@@ -100,7 +112,8 @@ test("the Calendars part's loading card is the card that arrives, Space links a 
     await expect(loading).toBeVisible();
     const before = (await loading.boundingBox())!;
     release();
-    const card = part.locator(".app-layer__card").filter({ hasText: ACCOUNT });
+    // The account's card, named by its account and provider: what's checked is its box.
+    const card = part.getByRole("group", { name: `${ACCOUNT}, Google Calendar`, exact: true });
     await expect(card).toBeVisible();
     await expect(loading).toHaveCount(0);
     const after = (await card.boundingBox())!;
@@ -140,10 +153,6 @@ test("the Calendars part's loading card is the card that arrives, Space links a 
     await expect(failed).toHaveCount(0);
   } finally {
     release();
-    // Off the app first, so its open page isn't left reading an app that's gone.
-    await page.goto("about:blank");
-    await additions.remove(knex);
-    await knex.destroy();
   }
 });
 
@@ -151,50 +160,34 @@ test("the Calendars part's loading card is the card that arrives, Space links a 
 // who linked it and why its switch is read-only, and pressing that switch sends nothing. The layer's answer is made up
 // (the Test Preview's one person is the home's owner, who may unlink anything); Kim is a member of the test's own.
 test("a calendar another member linked says who linked it, and its switch doesn't unlink it", async ({ page }) => {
-  test.setTimeout(90_000);
-  const knex = connectTestDb();
-  const additions = await homeAdditions(knex);
-  const stamp = Date.now().toString(36);
-  let kimId = "";
-  try {
-    const slug = await calendarApp(page);
-    const { id: homeId } = await knex("workspaces").where({ slug: "you" }).first("id");
-    const [kim] = await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: `Kim ${stamp}`
-    }).returning("id");
-    kimId = String(kim.id);
-    await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: kimId, role_sid: "member", status: "active" });
-    const asked: string[] = [];
-    await page.route(`**/api${HOME}/apps/${slug}/calendars`, async (route) => {
-      const { op } = route.request().postDataJSON();
-      asked.push(op);
-      if (op !== "available") return route.fallback();
-      const school = calendarOf("school@group", "School", false, "12", syncedNow({ eventsIn: 3, linkedBy: kimId, byYou: false, yours: false }));
-      return route.fulfill({ json: { calendars: [calendarOf(ACCOUNT, "Pat", true), school], problems: [] } });
-    });
-    await page.goto(`${HOME}/apps/${slug}/calendars`);
-    const part = page.getByRole("region", { name: "Your calendars" });
-    const school = part.getByRole("switch", { name: `Unlink School, ${ACCOUNT}` });
-    const why = `Linked by Kim ${stamp}: only they, or an owner or admin, can unlink it or choose it for new events.`;
-    await expect(school).toHaveAttribute("aria-checked", "true");
-    await expect(school).toHaveAttribute("aria-disabled", "true");
-    await expect(school).toHaveAccessibleDescription(why);
-    await expect(part.getByText(why)).toBeVisible();
-    await expect(part.getByRole("button", { name: "Put new events here: School" })).toHaveCount(0);
+  const stamp = newStamp();
+  const slug = await calendarApp(page);
+  const { id: homeId } = await knex("workspaces").where({ slug: "you" }).first("id");
+  const [kimId] = await newPeople({ knex }, [`Kim ${stamp}`], { stamp });
+  people.push(kimId);
+  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: kimId, role_sid: "member", status: "active" });
+  const asked: string[] = [];
+  await page.route(`**/api${HOME}/apps/${slug}/calendars`, async (route) => {
+    const { op } = route.request().postDataJSON();
+    asked.push(op);
+    if (op !== "available") return route.fallback();
+    const school = calendarOf("school@group", "School", false, "12", syncedNow({ eventsIn: 3, linkedBy: kimId, byYou: false, yours: false }));
+    return route.fulfill({ json: { calendars: [calendarOf(ACCOUNT, "Pat", true), school], problems: [] } });
+  });
+  await page.goto(`${HOME}/apps/${slug}/calendars`);
+  const part = page.getByRole("region", { name: "Your calendars" });
+  const school = part.getByRole("switch", { name: `Unlink School, ${ACCOUNT}` });
+  const why = `Linked by Kim ${stamp}: only they, or an owner or admin, can unlink it or choose it for new events.`;
+  await expect(school).toHaveAttribute("aria-checked", "true");
+  await expect(school).toHaveAttribute("aria-disabled", "true");
+  await expect(school).toHaveAccessibleDescription(why);
+  await expect(part.getByText(why)).toBeVisible();
+  await expect(part.getByRole("button", { name: "Put new events here: School" })).toHaveCount(0);
 
-    await school.focus();
-    await page.keyboard.press("Space");
-    await page.keyboard.press("Enter");
-    await expect(school).toBeFocused();
-    await expect(school).toHaveAttribute("aria-checked", "true");
-    expect(asked.filter((op) => op !== "available")).toEqual([]);
-  } finally {
-    await page.goto("about:blank");
-    await additions.remove(knex);
-    if (kimId) {
-      await knex("workspace_memberships").where({ user_id: kimId }).del();
-      await knex("users").where({ id: kimId }).del();
-    }
-    await knex.destroy();
-  }
+  await school.focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await expect(school).toBeFocused();
+  await expect(school).toHaveAttribute("aria-checked", "true");
+  expect(asked.filter((op) => op !== "available")).toEqual([]);
 });

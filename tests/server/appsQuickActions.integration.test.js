@@ -5,8 +5,6 @@ import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 
 // A row's swipe and its Undo, and a quick-add box's Enter (D-165): the server runs exactly those steps, with the swiped
 // row and what was typed.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const definition = {
   home: "list",
@@ -65,13 +63,13 @@ test("Undo runs the swipe's undo steps on the same row", async (context) => {
 
 test("a swipe without its row is refused", async (context) => {
   const { runtime, ctx } = await setUp(context);
-  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/1/swipe/do" }), /Which row\?/u);
+  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/1/swipe/do" }), { code: "apps_form_row_missing", message: "Which row?" });
 });
 
 test("only a swipe's undo runs as Undo", async (context) => {
   const { runtime, ctx, milk } = await setUp(context);
-  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/1/swipe/label", row: milk.id }), /That isn't a button of this screen\./u);
-  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/undo" }), /That isn't a button of this screen\./u);
+  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/1/swipe/label", row: milk.id }), { code: "apps_button_not_found", message: "That isn't a button of this screen." });
+  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/undo" }), { code: "apps_button_not_found", message: "That isn't a button of this screen." });
 });
 
 test("a quick-add box's Enter adds what was typed, trimmed", async (context) => {
@@ -90,7 +88,7 @@ test("a quick-add box's Enter takes at most 500 characters of what was typed", a
 
 test("a quick-add box's Enter with nothing typed is refused", async (context) => {
   const { runtime, ctx } = await setUp(context);
-  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/onEnter", typed: "   " }), /Type something to add first\./u);
+  await assert.rejects(runtime.action(ctx, { slug: "groceries", screen: "list", path: "content/0/onEnter", typed: "   " }), { code: "apps_input_empty", message: "Type something to add first." });
 });
 
 test("a quick-add box's suggestions are its list searched on the server", async (context) => {

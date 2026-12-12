@@ -11,7 +11,10 @@ A standalone copy is D-15's one-server case, not a second product: one computer 
 person or a family at `http://localhost:3001`. Everything bots run stays in gVisor (D-49), and nothing is
 quietly switched off (D-68).
 
-## What stops it today
+## What stopped it on 2026-11-11
+
+As found then; phase 1 and most of phase 2 (below) fixed these, and since D-72's amendment a missing AI key no
+longer stops the start (`packages/account/src/server/keys.js`).
 
 ### The bots' computers
 
@@ -207,8 +210,8 @@ nobody registers), and no files volume.
    optional. Is that fine for the first release? (Recommended: yes. Both kinds run DeepSeek V4.1 Flash, so
    a later `together` type for economy could let one key serve both. Other types, such as a local model,
    come later too, as D-72's type setting allows.)
-6. **No computer prices on a person's own computer.** **Moot:** Mercbot keeps no prices. A computer's days and
-   its commands are counted as use, with no cost, and Settings → Spending shows what the AI providers cost (D-73).
+6. **No computer prices on a person's own computer.** **Moot:** Mercbot keeps no prices. A computer's time awake
+   (D-206) and its commands are counted as use, with no cost, and Settings → Spending shows what the AI providers cost (D-73).
 7. **Inviting without mail:** show an invitation's link to copy when the copy has no mail, until the users
    app? (Recommended: yes.) **Moot since D-81:** a person's own copy has no invitations.
 8. **Pages about who runs the copy:** a standalone copy shows no terms, privacy, cookies or acceptable-use
@@ -237,7 +240,8 @@ Ubuntu's namespace restriction, so `mercbot start` there stops at `local.sh`'s r
    digest) in `/usr/local/lib/mercbot`. Without the trusted `runsc`, `local.sh` refuses a computer that restricts
    namespaces, naming this step. *Built 2026-12-07 (D-289, `install.sh`), without D-51's sandbox user yet and with
    PostgreSQL 16 from PostgreSQL's own archive where the system's is older (Debian 12); unproven on a real machine.*
-3. **Help (change 8):** `help/own-copy.md` around the installer, the key and the `mercbot` command.
+3. **Help (change 8):** `help/own-copy.md` around the installer, the key and the `mercbot` command. *Built
+   2026-12-07 with `install.sh` (`help/own-copy.md`, "The `mercbot` command" and "Installing").*
 4. **The proof (change 9), which needs machines the test hosts don't have:** a disposable Ubuntu 24.04 desktop VM
    with its own kernel (a container shares the host's kernel, AppArmor and FUSE, so it proves nothing about a
    person's computer): 4 vCPUs, 8 GB of memory, 30 GB of disk, sudo inside it, network for apt, npm, Node and the

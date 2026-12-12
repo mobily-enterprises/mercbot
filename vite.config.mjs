@@ -1,5 +1,4 @@
-import { readFileSync, rmSync } from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
@@ -9,8 +8,8 @@ import { createJskitClientBootstrapPlugin } from "@jskit-ai/kernel/client/vite";
 import { testConcurrency } from "@jskit-ai/jskit-catalog/test-budget";
 import { firstLoadChunks } from "./server/lib/firstLoadChunks.js";
 import { precompressBuild } from "./server/lib/precompress.js";
-import { fromVitePage } from "./server/lib/vitePage.js";
-import { workerRelease } from "./server/lib/workerRelease.js";
+import { ownPageThroughVite } from "./server/lib/vitePage.js";
+import { noServiceWorkerInApp, workerRelease } from "./server/lib/workerRelease.js";
 
 // Vitest keeps each transformed module on disk between runs, keyed by the file's own content (fsModuleCache). A
 // component whose linked file (`<style scoped src="./X.css">`) changed is still the same .vue file: served from the
@@ -56,55 +55,14 @@ const clientEntry = (() => {
 // Version details for the About dialog.
 const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
 
-// Mercbot's API takes anything that changes something, and every websocket, only from Mercbot's own page (its Origin,
-// packages/single-user's gate). In development the page is Vite's, at Vite's address, so what Vite hands the API from
-// its own page goes as from the API's own address. Every proxied path is covered, the packages' (Socket.IO) included.
-function ownPageThroughVite(target) {
-  const apiOrigin = new URL(target).origin;
-  const fromApiOrigin = (proxyRequest, request) => {
-    if (fromVitePage(request.headers.origin, request.headers.host)) proxyRequest.setHeader("origin", apiOrigin);
-  };
-  return {
-    name: "mercbot-own-page-through-vite",
-    apply: "serve",
-    enforce: "post",
-    config(config) {
-      for (const entry of Object.values(config.server?.proxy || {})) {
-        const configure = entry.configure;
-        entry.configure = (proxy, options) => {
-          configure?.(proxy, options);
-          proxy.on("proxyReq", fromApiOrigin);
-          proxy.on("proxyReqWs", fromApiOrigin);
-        };
-      }
-    }
-  };
-}
-
 // A reproducible build (SOURCE_DATE_EPOCH, reproducible-builds.org: Nix sets it) is dated by its sources, so building
 // the same sources again gives the same files; any other build by its own time. About shows it.
 const builtAt = new Date(process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now());
 
-/** The Vite plugin that leaves the web's service worker out of a phone app's build (Vite's `mobile` mode). */
-function noServiceWorkerInApp() {
-  let appOutDir = "";
-  return {
-    name: "mercbot-no-service-worker-in-app",
-    apply: "build",
-    configResolved(config) {
-      appOutDir = config.mode === "mobile" ? path.resolve(config.root, config.build.outDir) : "";
-    },
-    closeBundle() {
-      if (!appOutDir) return;
-      for (const file of ["sw.js", "sw.js.br", "sw.js.gz"]) rmSync(path.join(appOutDir, file), { force: true });
-    }
-  };
-}
-
 export default defineConfig({
   // Files served as they are at the site's root (D-133): the app's manifest, icons, service worker and offline page.
   publicDir: "src/public",
-  // The development launcher (bin/develop.js: Preview and the test target) serves the app as a
+  // The development launcher (bin/develop.js, the Preview) serves the app as a
   // bundle instead of ~700 separate modules (Vite 8.1+), so a page through the Preview proxy loads
   // in a few requests rather than hundreds of round trips. Plain `vite` keeps the usual mode.
   experimental: { bundledDev: process.env.VITE_BUNDLED_DEV === "1" },
@@ -158,6 +116,7 @@ export default defineConfig({
           .replace(/\/src\/main\.js/g, clientEntry);
       }
     },
+    // What Vite's own page sends goes to the API as from the API's own address (server/lib/vitePage.js).
     ownPageThroughVite(apiProxyTarget),
     // The service worker names its built files' cache by the release (src/public/sw.js, D-133).
     workerRelease(),
@@ -173,6 +132,15 @@ export default defineConfig({
     setupFiles: ["tests/client/viewerDefaults.js", "tests/client/networkGuard.js", "tests/client/streamTickets.js"],
     // As many test files at once as the machine's test budget allows.
     maxWorkers: testConcurrency(),
+    // Coarse bounds, which only something clearly broken trips (README, "Check changes"): a test has Vitest's own 5 s, and
+    // the whole run 10 minutes, past which it stops naming the files still running; the last whole run measured took
+    // 80.6 s for its 463 files, and a later run of 519 of the 673 files there are now 101.8 s, its slowest test 1.1 s
+    // (test pass, 12 Dec 2026). The run ends with its ten slowest files and tests (tools/clientRunReport.mjs).
+    testTimeout: 5_000,
+    // Every global a test stubs (vi.stubGlobal: a window, fetch, localStorage) is restored before the next test starts,
+    // so no test sees another's; a global a whole file stands in is stubbed again before each (tests/client/fileGlobals.js).
+    unstubGlobals: true,
+    reporters: ["default", ["./tools/clientRunReport.mjs", { boundMs: 10 * 60_000 }]],
     // Node's own localStorage stays off: the tests that need one set their own, and Node's warns in every worker that it
     // has no file to keep it in.
     execArgv: ["--no-experimental-webstorage"],

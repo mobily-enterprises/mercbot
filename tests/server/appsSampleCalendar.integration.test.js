@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
@@ -11,11 +11,11 @@ import { createStarterApps } from "../../packages/apps/src/server/starterApps.js
 // gets it, live, at its next open, once; never a second one beside its own Calendar, and never again once it's removed.
 // Adding it failing never stops the home opening, and it's tried again at the next open. (A new home's, with Planner,
 // on two servers at once: appsSampleCalendarServers.integration.test.js.)
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // When the home got Contacts and To-dos, before Calendar was a starter app.
 const STARTERS_AT = "2026-11-25T09:00:00.000Z";
+// When it's opened now: the clock its starter apps' claims and markers are stamped by.
+const OPENED_AT = "2026-12-12T10:00:00.000Z";
 
 /**
  * A home that got its starter apps before Calendar (its settings say so, and it has none of them now), with the apps'
@@ -25,7 +25,7 @@ async function homeBeforeCalendar(context, { installTemplate = null } = {}) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const records = { ...botsOf(knex), chats: { ...membersOn(knex), putAwayAppChats: async () => {}, bringBackAppChats: async () => {} } };
+  const records = { ...botDirectoryOf(knex), chats: { ...membersOn(knex), putAwayAppChats: async () => {}, bringBackAppChats: async () => {} } };
   const home = await appsHome(cleanup, { slug: "apps-sample-calendar", knex, records });
   await knex("app_settings").insert({ workspace_id: home.workspaceId, starter_apps_at: STARTERS_AT });
   const { handles, apps: capability } = home;
@@ -34,7 +34,8 @@ async function homeBeforeCalendar(context, { installTemplate = null } = {}) {
     appRows: handles.apps,
     installTemplate: installTemplate ?? capability.installTemplate,
     apps: capability.apps,
-    ensureTable: async () => {}
+    ensureTable: async () => {},
+    now: () => new Date(OPENED_AT)
   });
   const actor = { type: "person", id: home.userId, name: "Pat" };
   const names = async () => (await capability.apps.list({}, home.options)).apps.map((app) => app.name).sort();
@@ -58,7 +59,7 @@ test("a home with its own app named Calendar gets no second one, and pays one re
   await home.apps.apps.createApp(actor, { name: " calendar " }, home.options);
   await starter.ensure(home.options);
   assert.deepEqual(await names(), ["calendar"]);
-  assert.notEqual((await settings()).sample_calendar_at, null);
+  assert.equal((await settings()).sample_calendar_at.toISOString(), OPENED_AT, "it's never tried again");
   assert.equal(await queriesDuring(knex, () => starter.ensure(home.options)), 1);
 });
 
@@ -68,7 +69,7 @@ test("a home with an app from the Calendar template under another name gets no s
   await knex("apps").where({ id: app.id }).update({ name: "Our dates" });
   await starter.ensure(home.options);
   assert.deepEqual(await names(), ["Our dates"]);
-  assert.notEqual((await settings()).sample_calendar_at, null, "it's never tried again");
+  assert.equal((await settings()).sample_calendar_at.toISOString(), OPENED_AT, "it's never tried again");
   assert.equal(await queriesDuring(knex, () => starter.ensure(home.options)), 1);
 });
 

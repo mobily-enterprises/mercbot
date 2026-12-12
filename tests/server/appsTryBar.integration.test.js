@@ -4,8 +4,6 @@ import { appsHome } from "../support/appsHome.mjs";
 
 // A record page's top bar in a tryout (D-71) and so in a saved test (D-175): a button its showIf hides isn't in the bar,
 // and takes no icon's place there, as the frame draws it (D-138 amended, AppBarActions.vue).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A chore's page: Done shows on an unfinished chore only; Share and Edit always. */
 const CHORES = Object.freeze({

@@ -4,6 +4,7 @@ import { listInWords } from "@local/account/list-in-words";
 import { eventMessage } from "./eventMessage.js";
 import { UPLOAD_MAX_BYTES } from "./sednaApi.js";
 import * as sedna from "./sednaChanges.js";
+import { hiddenInEmail } from "./signInSecrets.js";
 
 // Sedna's writes (D-94), each an action that goes through approvals.decide() like every other write: a message sent,
 // a draft saved, changed, sent or given an attachment, a tag or job reference put on or taken off a message, a job
@@ -88,12 +89,19 @@ const NOT_THREADED =
   "Sent as a new message with the answered one quoted: Sedna's API has no field for answering a message, so it may " +
   "show outside that conversation's thread in Sedna.";
 
+/** Why an app's script's reply quoting a sign-in code or link was refused, in its own words (as mailTools.js forwards). */
+const SCRIPT_NEVER_QUOTES = "The message it answers holds a sign-in code or link, and an app's script never passes one on, so nothing was done.";
+
 /**
  * A message as the person sends it: from their own user and team, to the recipients given, its text as HTML, and for a
- * reply the answered message (read again, in their teams) quoted below.
+ * reply the answered message (read again, in their teams) quoted below. An app's script (`script`) never reads a sign-in
+ * code or link in any mailbox (sednaTools.js run), so it never sends one on by quoting it either: such a reply is refused.
  */
-async function sednaOutgoing(access, person, { team, to, cc, subject, text, replyTo }) {
+async function sednaOutgoing(access, person, { team, to, cc, subject, text, replyTo }, script = false) {
   const basis = replyTo ? await sedna.replyBasis(access, person, replyTo) : null;
+  if (script && basis && hiddenInEmail({ subject: basis.original, text: basis.quote.text }).signInHidden) {
+    throw new ConnectedAppError(SCRIPT_NEVER_QUOTES, { person: SCRIPT_NEVER_QUOTES });
+  }
   const chosen = sedna.ownTeam(person, team, basis?.teams || []);
   const message = {
     to: sedna.recipients(to),
@@ -109,7 +117,7 @@ async function sednaOutgoing(access, person, { team, to, cc, subject, text, repl
 /** Sends a message (a card's Send, or sedna_mail.send) as the person; the event line says what went where. */
 export async function sendSednaMessage(context, args) {
   const { person, access } = await sednaFor(context);
-  const { team, message, basis } = await sednaOutgoing(access, person, args);
+  const { team, message, basis } = await sednaOutgoing(access, person, args, Boolean(context.script));
   const files = await botFiles(context, args.files);
   const done = await sedna.sendMessage(access, person, team, message, files, commitIn(context));
   const subject = message.subject || "(no subject)";
@@ -138,7 +146,7 @@ export const SEDNA_ACTIONS = {
     question: ({ subject }) => `Shall I save "${subject || "(no subject)"}" in your Sedna Drafts?`,
     async run(context, args) {
       const { person, access } = await sednaFor(context);
-      const { team, message } = await sednaOutgoing(access, person, args);
+      const { team, message } = await sednaOutgoing(access, person, args, Boolean(context.script));
       const files = await botFiles(context, args.files);
       const done = await sedna.createDraft(access, person, team, message, files, commitIn(context));
       const subject = message.subject || "(no subject)";

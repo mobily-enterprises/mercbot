@@ -1,4 +1,5 @@
-import { expect, HOME, openShell, shell, test, type Page } from "./harness";
+import { expect, openShell, shell, test, type Page } from "./harness";
+import { KEPT, bar } from "./appBar";
 
 // The shell at every computer size (D-168 and D-202, amended 2026-12-07; the owner's report of a size that "renders the
 // app essentially unusable": a 627 by 610px window with the rail's faces unnamed in a box a few faces high with its own
@@ -10,11 +11,15 @@ import { expect, HOME, openShell, shell, test, type Page } from "./harness";
 // this device's (localStorage).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/shell-sizes.spec.ts
 test.use({ apiGuard: true });
+// Each test loads the page once and sweeps half the widths at its height; they share nothing, so they spread over the
+// workers rather than run one after another (1.9 minutes of a 6.6-minute run). Test pass, 2026-12-12: a sweep of all 36
+// widths took 10 to 23 s, and up to 29.5 s on a busy machine, near a test's 30 s; half of them, half that.
+test.describe.configure({ mode: "parallel" });
 
-const KEPT = `mercbot.openApps.${HOME.split("/").pop()}`;
 const WIDTHS = Array.from({ length: 36 }, (_, step) => 600 + step * 20);
+/** The widths in two halves, 600 to 940 and 960 to 1300px, each a test's sweep. */
+const HALVES = [WIDTHS.slice(0, 18), WIDTHS.slice(18)];
 const HEIGHTS = [700, 915, 1100];
-const bar = (page: Page) => page.getByRole("navigation", { name: "App switcher" });
 const frame = (page: Page) => page.frameLocator('[data-testid="switcher-frame-contacts"]');
 
 /** The shell with Contacts open and on show (`onShow`), else back on the chats with Contacts kept in the bar. */
@@ -30,8 +35,11 @@ async function withContacts(page: Page, { onShow }: { onShow: boolean }) {
   await expect(frame(page).getByText("Ben Okafor").first()).toBeVisible();
   if (onShow) return;
   await bar(page).getByTestId("switcher-chats").click();
-  await expect(shell.chat(page).getByRole("textbox").first()).toBeVisible();
+  await expect(shell.composer(page)).toBeVisible();
 }
+
+/** The sidebar as the rail: the "Chats" navigation without its sections, faces only (MercbotSidebar.vue). */
+const rail = (page: Page) => shell.sidebar(page).filter({ hasNot: page.getByRole("region", { name: "Rooms", exact: true }) });
 
 /** What the window shows at its size: the bottom bars, the rail's faces and whether anything is wider than its box. */
 async function sizes(page: Page) {
@@ -69,32 +77,34 @@ async function sizes(page: Page) {
 
 for (const height of HEIGHTS) {
   for (const onShow of [true, false]) {
-    test(`${onShow ? "with an app on show" : "with a chat on show"} at ${height}px high, from 600 to 1300px wide: one bottom bar, named faces in the rail, nothing too wide`, async ({ page }) => {
-      test.setTimeout(240_000);
-      await withContacts(page, { onShow });
-      const wrong: Array<{ width: number } & Awaited<ReturnType<typeof sizes>>> = [];
-      for (const width of WIDTHS) {
-        await page.setViewportSize({ width, height });
-        // The sidebar is the rail under 704px (docs/ui-style.md, section 7), with the faces it holds.
-        await expect(page.locator("nav.mb-sidebar--rail")).toHaveCount(width < 704 ? 1 : 0);
-        if (width < 704) await expect(page.locator("nav.mb-sidebar--rail button.mb-bot").first()).toBeVisible();
-        if (onShow) await expect(frame(page).locator("nav.app-nav-rail")).toBeVisible();
-        else await expect(shell.chat(page)).toBeVisible();
-        await expect(bar(page)).toBeVisible();
-        const seen = await sizes(page);
-        const expected = {
-          ...seen,
-          bottomBars: 1,
-          appNavigation: onShow ? "rail" : "",
-          unnamedFaces: [],
-          listSideways: false,
-          listScrollbar: 0,
-          pageWider: false,
-          frameWider: false
-        };
-        if (JSON.stringify(seen) !== JSON.stringify(expected)) wrong.push({ width, ...seen });
-      }
-      expect(wrong).toEqual([]);
-    });
+    for (const widths of HALVES) {
+      test(`${onShow ? "with an app on show" : "with a chat on show"} at ${height}px high, from ${widths[0]} to ${widths.at(-1)}px wide: one bottom bar, named faces in the rail, nothing too wide`, async ({ page }) => {
+        await withContacts(page, { onShow });
+        const wrong: Array<{ width: number } & Awaited<ReturnType<typeof sizes>>> = [];
+        for (const width of widths) {
+          await page.setViewportSize({ width, height });
+          // The sidebar is the rail under 704px (docs/ui-style.md, section 7), with the faces it holds.
+          await expect(rail(page)).toHaveCount(width < 704 ? 1 : 0);
+          // Its faces: a face is a button named for its chat, person or bot (the probe below reads their names).
+          if (width < 704) await expect(rail(page).locator("button.mb-bot").first()).toBeVisible();
+          if (onShow) await expect(frame(page).locator("nav.app-nav-rail")).toBeVisible();
+          else await expect(shell.chat(page)).toBeVisible();
+          await expect(bar(page)).toBeVisible();
+          const seen = await sizes(page);
+          const expected = {
+            ...seen,
+            bottomBars: 1,
+            appNavigation: onShow ? "rail" : "",
+            unnamedFaces: [],
+            listSideways: false,
+            listScrollbar: 0,
+            pageWider: false,
+            frameWider: false
+          };
+          if (JSON.stringify(seen) !== JSON.stringify(expected)) wrong.push({ width, ...seen });
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
   }
 }

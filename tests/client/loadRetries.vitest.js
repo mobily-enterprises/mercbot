@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
 
-// Reads that failed and say so, with Try again, which reads again: Settings → Spending's card, a template's page and a
-// shared bot's page. A template that isn't there (a 404) says so, with nothing to try again. The routes are stand-ins
-// that fail when the test says.
+// Reads that failed and say so, with Try again, which reads again: a template's page and a shared bot's page. A template
+// that isn't there (a 404) says so, with nothing to try again. The routes are stand-ins that fail when the test says.
+// Settings → Spending's This month says so in its own place (usageLoads.vitest.js).
 const server = vi.hoisted(() => ({ fails: [], reads: 0 }));
 const answer = vi.hoisted(() => async (value) => {
   server.reads += 1;
@@ -12,10 +12,6 @@ const answer = vi.hoisted(() => async (value) => {
   if (failure) throw Object.assign(new Error(`Request failed with status ${failure}.`), { status: failure });
   return value;
 });
-vi.mock("../../src/components/mercbot/accountApi.js", async (original) => ({
-  ...(await original()),
-  accountApi: { usage: () => answer({ month: "2026-12", monthNano: 2500000000, scope: "home" }) }
-}));
 const TEMPLATE = { slug: "bill-tracker", name: "Ledger", creator: "Mercbot", description: "Keeps the bills paid.", color: "#1E86FC", shape: "cloud", team: false };
 vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: { template: () => answer(TEMPLATE) } }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { slug: "bill-tracker" } }) }));
@@ -29,7 +25,6 @@ vi.mock("../../src/components/templates/TemplateContents.vue", () => none);
 vi.mock("../../src/components/templates/TemplateTested.vue", () => none);
 vi.mock("../../src/components/mercbot/MercbotAvatar.vue", () => none);
 
-const { default: AccountSettingsUsageSection } = await import("../../src/components/account/settings/AccountSettingsUsageSection.vue");
 const { default: TemplatePage } = await import("../../src/components/templates/TemplatePage.vue");
 const { default: TemplateShare } = await import("../../src/components/templates/TemplateShare.vue");
 
@@ -43,14 +38,6 @@ async function failedOnce(component, status) {
 }
 
 describe("a read that failed, with Try again", () => {
-  it("is the spending card's: it says so, and shows this month's spending after Try again", async () => {
-    const card = await failedOnce(AccountSettingsUsageSection, 503);
-    expect([card.setup.usage, card.setup.failed]).toEqual([null, true]);
-    await card.setup.load();
-    expect([server.reads, card.setup.failed, card.setup.usage]).toEqual([2, false, { month: "2026-12", monthNano: 2500000000, scope: "home" }]);
-    card.unmount();
-  });
-
   it.each([
     ["a template's page", TemplatePage, "This template couldn't be loaded."],
     ["a shared bot's page", TemplateShare, "This bot couldn't be loaded."]

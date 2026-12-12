@@ -31,9 +31,9 @@ test("an app on the old Meal planner takes the new one and keeps every meal and 
 // This week's Add a meal (TF-1): the form starts the day at today and the meal at Dinner, and a meal planned for another
 // day and meal is added on the day and meal the person chose, never moved to tonight's dinner.
 test("a meal added from This week for another day and meal keeps the day and meal typed", async (context) => {
-  const { apps: capability, ctx: ctxOf, options } = await appsHome(context, { slug: "meals-add" });
+  const { apps: capability, ctx: ctxOf, options, userId } = await appsHome(context, { slug: "meals-add" });
   const { apps, runtime } = capability;
-  const ctx = ctxOf({ type: "person", id: "1", name: "Pat" });
+  const ctx = ctxOf({ type: "person", id: userId, name: "Pat" });
   const installed = await capability.installTemplate(ctx, "meal_planner");
   assert.deepEqual(installed.errors, []);
   await apps.publish(ctx.actor, installed.app.slug, {}, options);
@@ -42,4 +42,51 @@ test("a meal added from This week for another day and meal keeps the day and mea
   assert.deepEqual(added.effects.at(-1), { notify: "Added." });
   const [pie] = (await runtime.query(ctx, { slug: installed.app.slug, screen: "calendar", query: "meals_shown" })).records.filter((meal) => meal.dish === "Fish pie");
   assert.deepEqual([pie.day, pie.meal], [friday, "Lunch"]);
+});
+
+/** A new home whose person installed Meal planner and published it, with Eggs on the list (2 boxes) for an omelette. */
+async function eggsOnTheList(context, slug) {
+  const { apps: capability, ctx: ctxOf, options, userId } = await appsHome(context, { slug });
+  const ctx = ctxOf({ type: "person", id: userId, name: "Pat" });
+  const installed = await capability.installTemplate(ctx, "meal_planner");
+  assert.deepEqual(installed.errors, []);
+  await capability.apps.publish(ctx.actor, installed.app.slug, {}, options);
+  const { gate, runtime } = capability;
+  const omelette = await gate.create(ctx, "meals", { dish: "Omelette", day: day(0), meal: "Dinner" });
+  const eggs = await gate.create(ctx, "shopping_items", { name: "Eggs" });
+  const want = await gate.create(ctx, "shopping_wants", { name: "Eggs", item: eggs.id, amount: 2, unit: "box", meal: omelette.id, done: false, removed: false });
+  const at = (screen, params = {}) => ({ slug: installed.app.slug, version: "live", screen, params });
+  return {
+    want,
+    omelette,
+    press: (screen, path, more = {}) => runtime.action(ctx, { ...at(screen, more.params), path, ...more }),
+    toGet: async () => (await runtime.query(ctx, { ...at("shopping"), query: "toGet" })).records.map((row) => [row.name, row.amount]),
+    needs: async () => (await runtime.query(ctx, { ...at("meal", { id: String(omelette.id) }), query: "needs" })).records.map((row) => row.name)
+  };
+}
+
+// add_to_list on a thing already on the list: a typed amount replaces the one it had, and says so.
+test("typing an amount for a thing already on the shopping list changes its amount", async (context) => {
+  const { press, toGet } = await eggsOnTheList(context, "meals-amount");
+  assert.deepEqual((await press("shopping", "content/0/onEnter", { typed: "3 eggs" })).effects, [{ notify: "Eggs is on the list: now 3." }]);
+  assert.deepEqual(await toGet(), [["Eggs", 3]]);
+});
+
+// A swipe takes a thing off; its Undo (the snackbar's, on the record by its id, as the thing has left the list) puts it
+// back, on Shopping and on the meal's page alike.
+test("a thing swiped off the shopping list comes back with Undo", async (context) => {
+  const { want, press, toGet } = await eggsOnTheList(context, "meals-swipe");
+  await press("shopping", "content/1/swipe/do", { row: want.id });
+  assert.deepEqual(await toGet(), []);
+  await press("shopping", "content/1/swipe/undo", { row: want.id });
+  assert.deepEqual(await toGet(), [["Eggs", 2]]);
+});
+
+test("a thing swiped off a meal's page comes back with Undo", async (context) => {
+  const { want, omelette, press, needs } = await eggsOnTheList(context, "meals-meal-swipe");
+  const params = { id: String(omelette.id) };
+  await press("meal", "content/7/swipe/do", { row: want.id, params });
+  assert.deepEqual(await needs(), []);
+  await press("meal", "content/7/swipe/undo", { row: want.id, params });
+  assert.deepEqual(await needs(), ["Eggs"]);
 });

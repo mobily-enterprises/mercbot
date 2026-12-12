@@ -8,8 +8,6 @@ import { statementsDuring } from "../support/queryCount.mjs";
 // app once, and of its version only what it answers, never its scripts and guide (code and prose, larger than its
 // screens: 140 KB of Shopping's 185); the Data tab reads every app's versions' definitions alone; an app's tests read
 // the draft and its functions once for the whole run, not once a step or a query.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // The statements reading `table` first (a rule's read of app_scripts names apps only in a subquery).
 const reads = (statements, table) => statements.filter(({ sql }) => /\bfrom "(\w+)"/u.exec(sql)?.[1] === table);
@@ -90,7 +88,10 @@ test("an app's bot's turn reads its version's guide and definition, never its sc
   const statements = await statementsDuring(home.knex, async () => {
     told = await home.apps.appBots.forTurn(appId, home.options);
   }, /./u);
-  assert.ok(told.guide.length > 0, "its guide, written as it was published");
+  const { live_version_id: liveVersionId } = await home.knex("apps").where({ id: appId }).first("live_version_id");
+  const { guide } = await home.knex("app_versions").where({ id: liveVersionId }).first("guide");
+  assert.ok(guide.length > 0, "Takings' published version has its guide");
+  assert.equal(told.guide, guide, "its guide, written as it was published");
   assert.equal(reads(statements, "app_versions").length, 1, "its version is read once");
   assert.deepEqual(reads(statements, "app_versions").filter(({ sql }) => /"scripts"|"app_versions"\.\*/u.test(sql)), [], "its scripts aren't read");
 });

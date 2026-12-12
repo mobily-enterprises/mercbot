@@ -5,7 +5,7 @@ import { buildDraftTools } from "../../packages/bots/src/server/draftTools.js";
 import { HIDDEN_CODE, HIDDEN_LINK, SECRETS_HIDDEN } from "../../packages/bots/src/server/signInSecrets.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
-import { withGmailBatches } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // D-111/D-112: every mailbox in the home is everyone's bots' to use, but a sign-in code or link stays with the person who
 // connected the mailbox. search_email, read_email, forwards (signInSecrets.test.js) and new mail (mailArrivedTool.test.js)
@@ -30,21 +30,21 @@ const TEXT = `Hi,\n\n${SUBJECT}.\n\nOr sign in here: https://accounts.google.com
 
 /** Gmail's API as a stand-in: every mailbox holds one conversation and one draft, each with the same sign-in email. */
 function fakeGmail(context) {
-  const original = globalThis.fetch;
+  const written = [];
   const headers = [{ name: "From", value: "Google <no-reply@accounts.google.com>" }, { name: "To", value: "x@example.org" }, { name: "Subject", value: SUBJECT }];
   const message = { id: "m1", threadId: "t1", snippet: `${SUBJECT}. Don't share it.`, payload: { mimeType: "text/plain", headers, body: { data: Buffer.from(TEXT).toString("base64url") } } };
-  globalThis.fetch = withGmailBatches(async (url) => {
-    const address = String(url);
-    const body = address.includes("/threads/")
-      ? { id: "t1", messages: [message] }
-      : address.includes("/drafts?")
-        ? { drafts: [{ id: "d1" }] }
-        : address.includes("/drafts/")
-          ? { id: "d1", message }
-          : message;
-    return new Response(JSON.stringify(body), { status: 200 });
-  });
-  context.after(() => { globalThis.fetch = original; });
+  routeFetch(context, {
+    "/threads/": [200, { id: "t1", messages: [message] }],
+    "/drafts?": [200, { drafts: [{ id: "d1" }] }],
+    // A draft written back (an update's PUT): the mail it holds, as Gmail would keep it.
+    "PUT /drafts/": (url, request) => {
+      written.push(Buffer.from(JSON.parse(request.body).message.raw, "base64url").toString("utf8"));
+      return [200, { id: "d1", message }];
+    },
+    "/drafts/": [200, { id: "d1", message }],
+    "gmail.googleapis.com": [200, message]
+  }, { batches: true });
+  return { written };
 }
 
 test("read_email's whole conversation from a mailbox someone else connected hides its sign-in codes and links; the person's own shows them", async (context) => {
@@ -103,3 +103,46 @@ test("show_draft's reply to an email in a mailbox someone else connected hides a
   assert.equal(pats.subject, `Re: ${SUBJECT}`);
   assert.equal(pats.inReplyTo.subject, SUBJECT);
 });
+
+/** Pat's turn as patsTurn's, whose approvals answer `decision`: its tools, and the cards and lines it leaves. */
+function patsTurnDeciding(decision) {
+  const accounts = [
+    { id: "1", pluginId: "gmail", name: "", label: "pat@example.org", status: "connected", userId: "7" },
+    { id: "2", pluginId: "gmail", name: "", label: "kim@example.org", status: "connected", userId: "8" }
+  ];
+  const integrations = {
+    reachableAccounts: async (_call, filters = {}) => accounts.filter((entry) => !filters.pluginIds || filters.pluginIds.includes(entry.pluginId)),
+    connections: { accessToken: async (id) => accessOf(`key-${id}`) }
+  };
+  const seat = { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "public" } };
+  return buildTools(turnDoubles({ approvals: { decide: async () => decision }, computer: {}, seat, integrations, call: { context: { actor: { id: "7" } } } }));
+}
+
+const HIDDEN_SUBJECT = `${HIDDEN_CODE} is your Google verification code`;
+
+test("mail_drafts' card to update, delete or send a draft in a mailbox someone else connected names it with its sign-in code hidden; the person's own shows it", async (context) => {
+  fakeGmail(context);
+  for (const action of ["update", "delete", "send"]) {
+    const kims = patsTurnDeciding("ask");
+    assert.equal((await kims.tools.mailDrafts.execute({ action, id: "d1", text: "See you then", account: "kim@example.org" })).status, "waiting_for_approval", action);
+    const ask = { update: "update the draft", delete: "delete the draft", send: "send the draft" }[action];
+    assert.equal(kims.after[0].body.question, `Shall I ${ask} "${HIDDEN_SUBJECT}" to x@example.org?`, action);
+    assert.doesNotMatch(JSON.stringify(kims.after), /482913/u, action);
+    const pats = patsTurnDeciding("ask");
+    await pats.tools.mailDrafts.execute({ action, id: "d1", text: "See you then", account: "pat@example.org" });
+    assert.equal(pats.after[0].body.question, `Shall I ${ask} "${SUBJECT}" to x@example.org?`, action);
+  }
+});
+
+test("mail_drafts' update of a draft in a mailbox someone else connected says its subject with the code hidden, and writes the draft's own subject back unchanged", async (context) => {
+  const { written } = fakeGmail(context);
+  const kims = patsTurnDeciding("allow");
+  const done = await kims.tools.mailDrafts.execute({ action: "update", id: "d1", text: "See you then", account: "kim@example.org" });
+  assert.deepEqual(done, { status: "done", result: { id: "d1", subject: HIDDEN_SUBJECT } });
+  assert.deepEqual(kims.before.map((line) => line.body), [{ text: `Updated the draft: ${HIDDEN_SUBJECT}`, detail: `Updated the draft "${HIDDEN_SUBJECT}" in Gmail: kim@example.org. Draft id d1.` }]);
+  assert.doesNotMatch(JSON.stringify(kims.before), /482913/u);
+  // The masked subject is only shown: the draft keeps its own.
+  assert.equal(written.length, 1);
+  assert.match(written[0], /^Subject: G-482913 is your Google verification code\r$/mu);
+});
+

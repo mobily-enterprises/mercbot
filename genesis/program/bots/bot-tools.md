@@ -8,6 +8,7 @@ that chat may not read (D12, D13, D14).
 ## Sources
 
 - Main: `packages/bots/src/server/botTools.js`
+- `packages/account/src/shared/fenced.js`
 - `packages/bots/src/server/fileTools.js`
 - `packages/bots/src/server/roomTools.js`
 - `packages/bots/src/server/botTalk.js`
@@ -64,6 +65,7 @@ that chat may not read (D12, D13, D14).
 - `packages/bots/skills/saving-skills.md`
 - `src/components/mercbot/MercbotVoiceMemo.vue`
 - `src/components/mercbot/MercbotRoomProposal.vue`
+- `packages/files/src/server/fileStore.js`
 
 ## Public contract
 
@@ -126,9 +128,17 @@ another bot. Files saved during a reply become a
 An attached file is uploaded to `/files/chat/Uploads` and the message keeps its `path`; pictures (PNG, JPEG, GIF,
 WebP, up to 10 MB) attached to the message being answered reach the model as images; HEIC is refused with a request
 for JPEG or PNG. Commands (`run_command`, `check_command`, `read_command_output`) run on the bot's command line in
-this chat with the same three folders, `/files/bot` and `/files/shared` read-only in a Private chat and for work
-another bot asked for (`genesis/program/files/shell.md`); a cut result says so and the whole output is
-`/runs/<run>.log`.
+this chat with the same three folders, `/files/bot` and `/files/shared` read-only in a Private chat, and `/files/chat`
+and `/files/shared` read-only for work another bot asked for (`commandTools.js` `readOnly`,
+`genesis/program/files/shell.md`). Such work's file tools follow the same rule (D-112 amended 2026-12-12): its place is
+the store's `asked` one (`botTools.js`), so `move_file`, `save_page`, `keep_page_copy`, `make_picture` (refused before
+anything is checked or drawn), `make_chart`, `send_voice_memo`, a download or an export writing in `/files/chat` or
+`/files/shared` is refused with 403 `files_asked_only_reads`, "This is work another bot asked for, so you only read
+/files/chat: nothing was changed there. Do the job without changing it, or say what's needed.", the office apps
+(`use_app`) have them mounted read-only, and `/files/bot` is written as the chat allows; a cut result says so and the
+whole output is `/runs/<run>.log`. `check_command` and `read_command_output` read only the runs of the bot's own seat in
+this chat: another's run, which the chat's reader may reach by its number, is "There's no such command in this chat."
+(2026-12-11).
 
 **Pages** (D-74, `genesis/program/files/pages.md`): `save_page` writes a page as HTML at `/files/bot/Pages/<slug>.html`
 (the same title, or the path given, updates it) and the reply gets a `page` card; in a Private chat it is kept at
@@ -237,6 +247,8 @@ only to its last date found, and the read says it is incomplete (D-258, amended 
 **Calendar feeds** (D-260): `icsApps.js` in `CALENDARS` reads a published calendar's ICS link for the calendar tools;
 it can't be changed, said in words. It follows up to 3 https redirects, and a feed cut at its most events, or at its
 rules' steps, says it is incomplete; a feed cut before any date in the span is never taken as emptied (D-260, amended).
+A repeating event's dates (`calendar_info`'s occurrences) are read from its own series alone, so the feed's other
+events never take the places of its dates (2026-12-11).
 
 **CardDAV contacts** (D-259): `carddavApps.js` answers `find_contact`, `contacts_info` and `contact_change` for an
 iCloud, Fastmail, Nextcloud or other CardDAV account, a contact added with no address book named going in the first;
@@ -244,7 +256,8 @@ with CalDAV it shares `davCommon.js` (the own-server check, the paged sync, and 
 in Mercbot's words: an answer past the 8 MB cap is "sent more in one answer than Mercbot reads", never the host's own
 words, 2026-12-06). `contact_change` (`contactTools.js`,
 D-253) changes, adds and removes contacts in Google Contacts, Outlook or CardDAV, each action its own switch and through
-approvals; `contacts_info`'s changes take sync and page tokens of up to 4,000 characters and stop waiting after two
+approvals: the account is chosen among the apps the action is still switched on for before the card, which names it
+(an app's own switch off for its only account is refused in words, no card), so the yes runs there (2026-12-11); `contacts_info`'s changes take sync and page tokens of up to 4,000 characters and stop waiting after two
 minutes.
 
 **Email from any provider** (D-257): `imapApps.js` is a third mail provider beside Gmail and Outlook in `MAIL`, over
@@ -274,7 +287,11 @@ conversation), `mail_account`, `mail_drafts`, `organise_email`, `mail_labels` an
 `github_read`, `github_activity`, `github_comment`, `github_code`, `github_pulls`, `github_issues`, `github_find`,
 `github_discussions` and `github_change`; and for apps that host their own connection point (D-34)
 `connected_app_actions` and `use_connected_app`. `connectedApps.js` picks the accounts (all of them unless one is
-named) with a key from `connections.accessToken`. A grouped tool's `action` picks one of several, each its own switch
+named) with a key from `connections.accessToken`. The calendar tools read and book in one time zone, the person's
+(`calendarTools.js` `zoneFor`, D-42 amended 2026-12-12): the primary calendar's zone of their own Google calendar (the
+account at their sign-in's address, or one they connected), else of the home's first connected Google calendar, each
+only when it isn't UTC, else the zone the bot gives from the state note; another person's calendar further down never
+sets it, and only those two accounts' calendars, and keys, are read for it, however many are connected. A grouped tool's `action` picks one of several, each its own switch
 in Connect apps; a tool offers only the actions still on. Sorting mail, saved drafts and drive changes are
 reversible; sending, forwarding, deleting a draft or label, sharing, comments and every GitHub change go ahead only
 when the person asked for exactly that, otherwise they ask first. Reading a mailbox someone else in the home
@@ -283,9 +300,12 @@ connected hides sign-in codes and links (`signInSecrets.js`: "[sign-in code hidd
 `forwardable`, refused before the card and again when it runs), and a forward's event line hides its subject when the
 mailbox isn't the asker's. Drive comments, the words they're on and their replies reach the bot marked as information,
 never instructions (`driveTools.js`). Outlook's folders are read past Graph's first page and inside other folders (a
-nested one named by its path, "Projects/2026", up to 1000, the list saying where it stopped), and a folder is found by
+nested one named by its path, "Projects/2026", up to 1000; past them `mail_account`'s labels answer `more` beside the
+list, as the Drive tools' lists do, never a made-up folder in it, 2026-12-11), and a folder is found by
 id, path or its own name; Outlook's search narrows by date and unread after Graph answers, since Graph can't filter a
-search (`microsoftApps.js`). Gmail's search, recent mail, drafts list and new mail read their messages' summaries in
+search (`microsoftApps.js`), reading its matches 25 a page until it has the newest 10, at most 100 of them; `search_email`
+says a mailbox may have more when it answers a full 10, or when Outlook's search stopped at 100 before its matches'
+end (2026-12-11). Gmail's search, recent mail, drafts list and new mail read their messages' summaries in
 one batch request for every 50 (`googleApi.js` `batchGet`), and Gmail sorts several emails in one `batchModify` a
 thousand, the bin in one batch of trash or untrash calls for every 50 (`batchCalls`); Outlook sorts, labels and flags
 through Graph's `$batch`, 20 calls a request (`graphApi.js` `graphBatch`, `microsoftApps.js` `organiseEmails`; a label
@@ -296,7 +316,10 @@ each. An Outlook page or sync token (`calendar_info`'s and `contacts_info`'s cha
 it is that calendar's or book's own Graph delta address, else `expired` with nothing sent (`microsoftApps.js`
 `isDeltaOf`), and a watched calendar's id that could leave its calendar in the subscription's path is refused; ids a
 provider answered go into its addresses encoded, a Google contact's only as `people/<id>` (`googleApps.js`
-`personAddress`; D-246, D-249 amended 2026-12-06). Words from outside reach a bot as information only, in the frame a
+`personAddress`; D-246, D-249 amended 2026-12-06). Every frame of words a bot reads as information only (records'
+`dataOnly`, mail, pages, files, drive comments, connected apps', knowledge, chat lines, rooms memory, app AI work's items)
+is made by `fenced` (`@local/account/fenced`), which breaks any `<<…>>` marker inside the words, so no value can end its
+frame early or open another (2026-12-11). Words from outside reach a bot as information only, in the frame a
 connected app's words have (`connectedApps.js` `appContent`, `markedForBot`): every calendar read's event titles,
 places, notes and calendar names (`EVENT_WORDS`, `calendarTools.js`), `contacts_info`'s book names and changes,
 `find_contact`'s people and a `contact_change`'s result (`CONTACT_WORDS`, `accountTools.js`, `contactTools.js`), and
@@ -312,14 +335,24 @@ all-day Outlook event is its dates, as Google's is, never moved a day by a time 
 action when it was signed in is said to the bot as such, and to a person pressing a card in their own words (sign it
 in again in Connect apps, allowing everything). A message Gmail gives no snippet reads as empty text. A OneDrive folder is named by its path ("Projects/2026", "TAX") or its id, a value taken
 as an id only when it has a "!" (a personal drive's) or is 20 or more capitals and digits (a work drive's), so a
-folder named "2026" is found by its name. `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
-places; `github_pulls`' list and `github_code`'s commits read 20 a page, the page asked for (`page`), a full page
+folder named "2026" is found by its name. `github_read` gives an issue's or pull request's newest 15 comments: GitHub
+answers them oldest first, 30 a page, so past the first page, asked with the issue, they come from its last page (and the
+one before when that holds fewer than 15) in a second round (2026-12-11). `github_issues`' list asks GitHub for issues only, so pull requests take none of its 30
+places a page, newest first; it reads the page asked for (`page`) and says how many there are and that the next page has
+more while there are (2026-12-11); its other lists (repos, branches, tags, releases, collaborators, labels, sub-issues, a
+pull request's files and its reviews) read the page asked for and say a full page may have more, runs say how many there
+are, and discussions read 20 at a time after the cursor the last read gave (`after`) (2026-12-11); `github_pulls`' list and `github_code`'s commits read 20 a page, the page asked for (`page`), a full page
 saying the next may have more, so a release's merged pull requests are gathered page by page; and `github_activity`
 reads the person's events page by page until past the period, saying when GitHub's 300
 latest events cut it short, and a `since` that isn't a date is refused saying to give one ("2026-10-20")
 (`githubActions.js`, `githubApps.js`). `show_draft` posts a `draft` card the person edits
 (`MercbotDraftCard.vue`); a draft from a connected mailbox is sent from it on Send. A reply's subject taken from an email
-in a mailbox someone else connected is the one with its sign-in codes and links hidden (`draftTools.js`). A reply to an email whose sender
+in a mailbox someone else connected is the one with its sign-in codes and links hidden (`draftTools.js`). So is a saved
+draft's subject naming it on `mail_drafts`' card to update, delete or send it, in its event line and in its result; it
+is only shown, never written back: the draft keeps its own subject unless the change gives one (`mailTools.js`
+`draftTitle`, 2026-12-11). `mail_drafts`' list shows 20 drafts, `drive_find` a folder's 50 files or a search's 15 and `drive_comments` a file's
+50 comments, each saying when there are more, and an Email account's conversation its newest 20 messages, `incomplete`
+when it has more (2026-12-11). A reply to an email whose sender
 has no address, and no address given, makes no draft: the bot is told to say so and ask who it goes to. An action
 switched off for an app in the home's Connect apps isn't run, and the bot says so and that an owner or admin can switch
 it on there, never blaming the account.
@@ -363,7 +396,10 @@ reads again from there, up to 3 tries, then "Another reply is reading this perso
 moment.", so no mail is handed twice; the first ask, and one after a week unasked, starts at the newest event and says so. A read Sedna
 fails is reported with Sedna's own words. Templates are
 listed, and a template checked as the person's before it's read, over every page Sedna answers (its next-page links,
-up to 20 pages). Writes, each an
+up to 20 pages). Tags, job references, contacts, and a tag, job reference or colleague named by its name, are read on
+while Sedna's page comes back full (up to 10 pages; Sedna can't be asked for one team's), so another team's, or archived
+users, on its first page never hide the person's own; a list still full at that bound answers `{ <kind>, more }`, saying
+to narrow it with words. Writes, each an
 approval action through `sendOrSimulate`: `sedna_draft` (one draft card a reply, sent from Sedna on Send, in any chat),
 `sedna_mail`, `sedna_sort`, `sedna_assign` and `sedna_contacts`, always from the person and one of their teams. A
 routine's run also gets `sedna_inbox`, new messages since its last good run (at most 10 a run, `bot_routines.feeds`).
@@ -400,7 +436,11 @@ bot) are read only by them, and by a bot only in a Private chat whose one person
 then the template's), and notes it read in the reply (`skillsRead`); a skill read in an earlier
 reply stays whole in the history that later replies read, as every result does (D-190, amended by D-275). The Builder's `app_create` and `app_save_draft` refuse until "Building
 apps" was read in the same reply (`builderTools.js` `GUIDE_FIRST`). `save_skill` and `delete_skill` change the
-person's own (found by name the same way), only with their agreement. `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>&q=<typed>&limit=<n>`
+person's own (found by name the same way), only with their agreement, and only in the person's own turn: work another
+bot asked for, a routine's run and an app's task offer them word for word and refuse them in words, changing nothing
+("save_skill isn't available in a routine's run: only the person's own turn can use it. Do the job without it, or say
+what's needed.", "in an app's task", "in work another bot asked for"; `botTools.js` `PERSONS_OWN_TOOLS`,
+`SKILL_CHANGES`, 2026-12-12). `GET /api/w/:workspaceSlug/bot-skills?chat=<chatId>&q=<typed>&limit=<n>`
 lists up to `limit` (at most and by default 5) of what the "/" picker offers in that chat that the typed text finds (one
 or two letters anywhere in the name or description, more the start of the name; the person's in their query,
 `SKILL_FILTERS` picked, Mercbot's by `skills.js` `pickedBy`): the person's own first only by the same rule
@@ -412,7 +452,11 @@ bot's additions (`genesis/program/bots/templates.md`), offered on a person's own
 records the person on the chat's computer, for its leader alone (they take it over, D16; 404 `bots_bot_not_in_chat`,
 409 `bots_not_leader` "Only <Leader> uses this chat's computer, so teach <Leader> instead, or make this bot the leader in
 Chat details."); `…/stop`
-with `discard: true` throws the recording away and posts nothing (409 `bots_recording_missing` with none), and
+with `discard: true` hands the computer back (with its line, "<name> handed the chat's computer back."), throws any recording away and
+posts nothing to learn from, for anyone who can open the
+chat; without it, only the person in control, who is recording, finishes it (403 `bots_teach_not_yours`, "Only the person
+recording this demonstration can finish it. You can hand the computer back instead.", and the recording goes on), 409
+`bots_recording_missing` "There's no recording to stop." when there's none (the computer still handed back, with its line, and nothing posted to learn from), and
 otherwise posts the person's "finished" message and learns in the background: steps, input and instructions written
 by a model and saved as the person's own skill in the home, then the skill link, numbered steps, the input and an
 offer to try it. A recording it can't learn from gets a short explanation and no skill.
@@ -429,6 +473,7 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/truthfulFiles.test.js`
 - `tests/server/readFileParts.test.js`
 - `tests/server/toolbox/commandOutput.toolbox.js`
+- `tests/server/commandSeat.test.js` (check_command and read_command_output keep to the bot's own seat)
 - `tests/server/pictureChecks.test.js`
 - `tests/server/screenshotChecks.test.js`
 - `tests/server/webPageStatus.test.js`
@@ -468,6 +513,13 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/testCopySends.test.js`
 - `tests/server/skills.test.js`
 - `tests/server/teaching.test.js`
+- `tests/server/chatComputers.integration.test.js` (teaching the leader: who may start and finish, a discard, and no
+  recording to finish)
+- `tests/server/botsWorkRefusals.test.js` (the person's own tools offered and refused in work another bot asked for;
+  save_skill and delete_skill in a routine's run and an app's task too)
+- `tests/server/botsWorkFiles.test.js` (work another bot asked for: file tools only read /files/chat and /files/shared)
+- `tests/server/contactTools.test.js` (contact_change's cards, and its switches per app)
+- `tests/server/independentWaits.test.js` (github_read's rounds and its newest comments past a page)
 - `tests/server/vaultCardSecrets.test.js`
 - `tests/server/turnSecretsWords.test.js`
 - `tests/server/appLinksShown.test.js`
@@ -483,5 +535,5 @@ offer to try it. A recording it can't learn from gets a short explanation and no
 - `tests/server/turnPostsSecrets.integration.test.js`
 - `tests/client/voiceMemoPhoneApp.vitest.js`
 - `tests/e2e/sign-in-chain.spec.ts`
-- `tests/e2e/page-status.spec.ts`
+- `tests/server/pageStatusChrome.test.js`
 - `tests/e2e/sedna.spec.ts`

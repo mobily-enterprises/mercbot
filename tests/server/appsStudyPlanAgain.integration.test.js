@@ -10,8 +10,6 @@ import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDa
 // a run's 200 record calls. It put each progress away with a call of its own, so 12 people's progress in 25 lessons left
 // out (300) passed the run's limit, and the course stayed planning with nothing changed. Now it puts them away by their
 // status, and put_away_lessons and put_away_rest put away their progress over as many runs as it takes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const PEOPLE = 12;
 const LEFT_OUT = 25;
@@ -65,7 +63,7 @@ test("Study: planned again, a course 12 people took is built in one run, and the
     await due();
     runs.push(...(await knex("app_script_runs").where({ script_id: rest.id }).orderBy("id").select("ok", "error")).slice(runs.length));
   }
-  assert.ok(runs.length > 0 && runs.every((entry) => entry.ok), JSON.stringify(runs));
+  assert.deepEqual(runs, Array(4).fill({ ok: true, error: null }), "each of its four runs went through");
   const titleField = tables.find((table) => table.key === "study_lessons").fields.find((field) => field.key === "title").id;
   assert.deepEqual((await gate.read(ctx, "study_lessons")).records.map((lesson) => lesson[titleField]), ["Water"]);
   const kept = await Promise.all(people.map(async (person) => (await gate.read(person, "study_progress")).records.length));

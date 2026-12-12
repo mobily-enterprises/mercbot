@@ -8,7 +8,7 @@
     "family",
     "personal"
   ],
-  "description": "The family's recipes with photos, ingredients, method and ratings, searchable and sorted by course.",
+  "description": "The family's recipes with photos, ingredients, method and ratings, searchable, with favourites and a chart by course.",
   "bot": "weekly-meal-planner",
   "tables": [
     {
@@ -225,6 +225,11 @@
                 "label": "Method"
               },
               {
+                "value": "=row.rating >= 1.0 ? string(int(row.rating)) + \" of 5\" : \"\"",
+                "label": "Rating",
+                "icon": "star"
+              },
+              {
                 "field": "source",
                 "label": "From",
                 "icon": "open"
@@ -376,6 +381,89 @@
                     "favourite": true
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A recipe's page shows its rating",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "recipes",
+            "values": {
+              "name": "Banana bread",
+              "course": "Baking",
+              "rating": 4
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Banana bread"
+            },
+            "expect": {
+              "screen": "recipe",
+              "shows": [
+                "Rating",
+                "4 of 5"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Taking a recipe out of the favourites",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "recipes",
+            "values": {
+              "name": "Pancakes",
+              "course": "Breakfast",
+              "minutes": 20,
+              "favourite": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Pancakes"
+            },
+            "expect": {
+              "screen": "recipe",
+              "shows": [
+                "Favourite",
+                "Remove from favourites"
+              ]
+            }
+          },
+          {
+            "press": "Remove from favourites",
+            "expect": {
+              "saved": [
+                {
+                  "table": "recipes",
+                  "action": "update",
+                  "values": {
+                    "favourite": false
+                  }
+                }
+              ],
+              "notify": "Not a favourite."
+            }
+          },
+          {
+            "screen": "recipes",
+            "expect": {
+              "shows": [
+                "Pancakes",
+                "Mark a recipe a favourite and it shows here."
               ]
             }
           }

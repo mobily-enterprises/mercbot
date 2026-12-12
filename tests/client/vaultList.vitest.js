@@ -85,7 +85,9 @@ describe("the Vault's list", () => {
     expect(list.items.value[0].label).toBe("site-299.example");
     await list.more();
     expect(server.calls.at(-1)).toEqual({ kind: "login", q: "site-2", after: "250" });
-    expect(list.items.value.every((item) => item.label.includes("site-2"))).toBe(true);
+    // The search's next page: the logins 249 down to 200, the ones after 250 whose name has "site-2".
+    expect(list.items.value.slice(50).map((item) => item.label)).toEqual(Array.from({ length: 50 }, (_, index) => `site-${249 - index}.example`));
+    expect(list.hasMore.value, "site-29 down to site-20 and site-2 are still to come").toBe(true);
     // Back to every tab: its first page again.
     list.tab.value = "all";
     await nextTick();

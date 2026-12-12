@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
-import { appsHome, botsOf } from "../../support/appsHome.mjs";
+import test, { after, before, describe } from "node:test";
+import { appsHome, botDirectoryOf } from "../../support/appsHome.mjs";
 import { cleanupStack } from "../../support/cleanupStack.mjs";
 import { startShell } from "../../support/ownedHandles.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../../support/testDatabase.mjs";
@@ -13,8 +13,6 @@ import { toolboxSkip } from "../../support/toolbox.mjs";
 // solutions pass every lesson's checks in Python and in JavaScript and its starting code doesn't; and, as a person uses
 // the app, a lesson's answer is checked (wrong, then right), a model is trained on a short book with their passed code,
 // kept on their record, and answers in their chat. Everything is the real thing but the bots and the meter.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const SKIP = toolboxSkip(["gvisor"]);
 
 const template = JSON.parse(await readFile(new URL("../../../packages/apps/templates/learn_to_program.json", import.meta.url), "utf8"));
@@ -60,35 +58,12 @@ const BOOK = [
   "So the light still turns over the sea at night, and a small grey cat still watches the ships by the window."
 ].join("\n\n");
 
-test("the course in use: a lesson checked wrong then right, a model trained on a book, and a chat with it", { skip: SKIP }, async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
+// One home, the course installed and published once, and its steps in order, each its own test: each goes on from the
+// learner, lessons and model the one before left, as a person's would.
+describe("the course in use", { skip: SKIP }, () => {
+  const cleanup = cleanupStack({ after });
+  let knex, home, options, gate, runtime, scripts, watches, ctx, app, appId, dir, learner, model;
   let mainBot = null;
-  const bots = botsOf(knex);
-  const records = { ...bots, directory: { ...bots.directory, homeBotFaces: async () => [{ id: mainBot, name: "Otto", main: true, archived: false }] } };
-  const home = await appsHome(cleanup, { slug: "apps-llm", knex, records });
-  const { userId, workspaceId, options } = home;
-  const { gate, apps, runtime, scripts, watches } = home.apps;
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
-  mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  const dir = await tempFolder(cleanup, "mb-llm-");
-  const store = fileStoreIn(dir);
-  home.apps.useRecordFiles({
-    write: store.writeRecordFile,
-    remove: store.removeRecordFile,
-    real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
-  });
-  const { programs: computer } = await startShell(knex, cleanup, { store, meter });
-  home.apps.useComputer(computer);
-
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "learn_to_program", {});
-  assert.deepEqual(errors, []);
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  const appId = (await apps.find(app.slug, options)).id;
   const press = (key, input) => scripts.runNamed("action", appId, key, input, { kind: "button" }, null, options);
   const lessons = async () => (await runtime.query(ctx, { slug: app.slug, screen: "llm", query: "lessons" })).records;
   const work = async () => {
@@ -97,69 +72,106 @@ test("the course in use: a lesson checked wrong then right, a model trained on a
       await scripts.runDue({ matchChanges: watches.matchChanges });
     }
   };
-
-  // ---- Python: a lesson, wrong and then right ----
-  assert.deepEqual(await press("llm_start", { language: "Python" }), { notify: "🐍 Python it is! Lesson 1 is waiting." });
-  const opened = await press("llm_open", { lesson: "l10" });
-  assert.equal(opened.go.screen, "l10");
-  const workId = opened.go.params.work;
-  const [learner] = (await gate.read(ctx, "llm_learners", {})).records.map((row) => row.id);
   const fieldsOf = async (table, id) => {
     const tables = await home.apps.registry.loadTables(options);
     const shape = tables.find((entry) => entry.key === table);
     const row = await gate.get(ctx, table, id);
     return Object.fromEntries(shape.fields.filter((field) => !field.obsolete).map((field) => [field.key, row[field.id]]));
   };
-  assert.equal((await fieldsOf("llm_work", workId)).code, STARTERS.l10.Python, "a lesson starts from its starting code");
-  const wrong = "def vocabulary(text):\n    return list(text)\n\ndef encode(text, vocab):\n    return []\n\ndef decode(ids, vocab):\n    return ''";
-  assert.deepEqual(await press("llm_check", { work: workId, code: wrong }), { notify: "0 of 3 checks passed. See below what to fix." });
-  const failed = await fieldsOf("llm_work", workId);
-  assert.deepEqual([failed.passed, failed.tries, failed.code], [false, 1, wrong]);
-  assert.equal(failed.result, [
-    "❌ vocabulary(\"hello\") should be ['e', 'h', 'l', 'o'], but it gave ['h', 'e', 'l', 'l', 'o']",
-    "❌ encode(\"hello\", [\"e\", \"h\", \"l\", \"o\"]) should be [1, 0, 2, 2, 3], but it gave []",
-    "❌ decode([1, 0, 2, 2, 3], [\"e\", \"h\", \"l\", \"o\"]) should be 'hello', but it gave ''",
-    "",
-    "0 of 3 checks passed."
-  ].join("\n"));
-  const right = LANGUAGES.Python.solutions.l10.trim();
-  assert.deepEqual(await press("llm_check", { work: workId, code: right }), { celebrate: "🎉 Every check passed!" });
-  const passed = await fieldsOf("llm_work", workId);
-  assert.deepEqual([passed.passed, passed.tries, passed.passed_code], [true, 2, right]);
-  assert.equal((await lessons()).find((row) => row.key === "l10").state, "Passed");
-
-  // ---- Its model: a book, trained on the computer with the person's own code, kept on their record ----
-  const source = path.join(dir, "lighthouse.txt");
-  await writeFile(source, BOOK);
-  await gate.attachFile(ctx, "llm_learners", learner, "book", { source, name: "lighthouse.txt", type: "text/plain" });
-  await gate.update(ctx, "llm_learners", learner, { status: "Training" });
-  await work();
-  const trained = await fieldsOf("llm_learners", learner);
-  assert.deepEqual([trained.status, trained.model_language, trained.model?.name], ["Ready", "Python", "model.json"]);
-  // Its training is seeded, but numpy's sums may take another order on another processor, so its losses' last digits
-  // and the words it then picks may differ there; the JavaScript one below is the same everywhere.
-  assert.match(trained.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from \d\.\d\d to \d\.\d\d\.\nIt used your own code from 1 lesson and the course's for the rest\.$/u);
-  const model = JSON.parse(await readFile((await gate.recordFile(ctx, "llm_learners", learner, "model")).real, "utf8"));
-  assert.deepEqual([model.vocab.length, model.K, model.D, model.E.length, model.Wo.length], [30, 8, 24, 30, 24]);
-
-  // ---- A chat: the person's words and the model's reply, made of the book's characters ----
-  assert.deepEqual(await press("llm_reply", { learner, text: "The cat sat by the" }), {});
   const chat = async () => (await runtime.query(ctx, { slug: app.slug, screen: "model", query: "messages", params: { id: learner } })).records;
-  const [reply, said] = await chat();
-  assert.deepEqual([said.who, said.text, reply.who], ["You", "The cat sat by the", "Model"]);
-  assert.ok(reply.text.length > 0 && [...reply.text].every((char) => model.vocab.includes(char)), `a reply in the book's characters: ${reply.text}`);
+  before(async () => {
+    knex = await connectTestDatabase();
+    cleanup.after(() => knex.destroy());
+    const bots = botDirectoryOf(knex);
+    const records = { ...bots, directory: { ...bots.directory, homeBotFaces: async () => [{ id: mainBot, name: "Otto", main: true, archived: false }] } };
+    home = await appsHome(cleanup, { slug: "apps-llm", knex, records });
+    const { userId, workspaceId } = home;
+    ({ options } = home);
+    ({ gate, runtime, scripts, watches } = home.apps);
+    await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
+    mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+    dir = await tempFolder(cleanup, "mb-llm-");
+    const store = fileStoreIn(dir);
+    home.apps.useRecordFiles({
+      write: store.writeRecordFile,
+      remove: store.removeRecordFile,
+      real: async (homeId, virtualPath) => (await store.existingFile(store.homePlace(homeId), virtualPath)).real
+    });
+    const { programs: computer } = await startShell(knex, cleanup, { store, meter });
+    home.apps.useComputer(computer);
 
-  // ---- JavaScript: the same model trained and talking in the other language, with the course's code ----
-  await press("llm_start", { language: "JavaScript" });
-  await gate.update(ctx, "llm_learners", learner, { status: "Training" });
-  await work();
-  const again = await fieldsOf("llm_learners", learner);
-  assert.deepEqual([again.status, again.model_language], ["Ready", "JavaScript"]);
-  // Seeded, so the same loss every time; only how long it took is this machine's.
-  assert.match(again.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from 3\.82 to 1\.27\.\nIt used the course's code: pass lessons and it uses yours\.$/u);
-  await press("llm_reply", { learner, text: "The ships saw" });
-  const [answer] = await chat();
-  assert.deepEqual([answer.who, answer.text], ["Model", "sa bad llat of fmofr of th, and san ll gand hew it blllad che knst ower the ll sat lg thingll agll fromow."]);
-  assert.deepEqual(await press("llm_clear_chat", {}), { notify: "Your chat is cleared." });
-  assert.deepEqual(await chat(), []);
+    const actor = { type: "person", id: userId, name: "Pat" };
+    ctx = home.ctx(actor);
+    let errors;
+    ({ app, errors } = await home.apps.installTemplate(ctx, "learn_to_program", {}));
+    assert.deepEqual(errors, []);
+    await earlierTransactionsEnded(knex);
+    await home.apps.apps.publish(actor, app.slug, {}, options);
+    appId = (await home.apps.apps.find(app.slug, options)).id;
+  });
+
+  test("a Python lesson starts from its starting code, is checked wrong, then right, and shows Passed", async () => {
+    assert.deepEqual(await press("llm_start", { language: "Python" }), { notify: "🐍 Python it is! Lesson 1 is waiting." });
+    const opened = await press("llm_open", { lesson: "l10" });
+    assert.equal(opened.go.screen, "l10");
+    const workId = opened.go.params.work;
+    [learner] = (await gate.read(ctx, "llm_learners", {})).records.map((row) => row.id);
+    assert.equal((await fieldsOf("llm_work", workId)).code, STARTERS.l10.Python, "a lesson starts from its starting code");
+    const wrong = "def vocabulary(text):\n    return list(text)\n\ndef encode(text, vocab):\n    return []\n\ndef decode(ids, vocab):\n    return ''";
+    assert.deepEqual(await press("llm_check", { work: workId, code: wrong }), { notify: "0 of 3 checks passed. See below what to fix." });
+    const failed = await fieldsOf("llm_work", workId);
+    assert.deepEqual([failed.passed, failed.tries, failed.code], [false, 1, wrong]);
+    assert.equal(failed.result, [
+      "❌ vocabulary(\"hello\") should be ['e', 'h', 'l', 'o'], but it gave ['h', 'e', 'l', 'l', 'o']",
+      "❌ encode(\"hello\", [\"e\", \"h\", \"l\", \"o\"]) should be [1, 0, 2, 2, 3], but it gave []",
+      "❌ decode([1, 0, 2, 2, 3], [\"e\", \"h\", \"l\", \"o\"]) should be 'hello', but it gave ''",
+      "",
+      "0 of 3 checks passed."
+    ].join("\n"));
+    const right = LANGUAGES.Python.solutions.l10.trim();
+    assert.deepEqual(await press("llm_check", { work: workId, code: right }), { celebrate: "🎉 Every check passed!" });
+    const passed = await fieldsOf("llm_work", workId);
+    assert.deepEqual([passed.passed, passed.tries, passed.passed_code], [true, 2, right]);
+    assert.equal((await lessons()).find((row) => row.key === "l10").state, "Passed");
+  });
+
+  test("a model is trained on the computer on a book with the person's passed code, and kept on their record", async () => {
+    const source = path.join(dir, "lighthouse.txt");
+    await writeFile(source, BOOK);
+    await gate.attachFile(ctx, "llm_learners", learner, "book", { source, name: "lighthouse.txt", type: "text/plain" });
+    await gate.update(ctx, "llm_learners", learner, { status: "Training" });
+    await work();
+    const trained = await fieldsOf("llm_learners", learner);
+    assert.deepEqual([trained.status, trained.model_language, trained.model?.name], ["Ready", "Python", "model.json"]);
+    // Its training is seeded, but numpy's sums may take another order on another processor, so its losses' last digits
+    // and the words it then picks may differ there; the JavaScript one below is the same everywhere.
+    assert.match(trained.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from \d\.\d\d to \d\.\d\d\.\nIt used your own code from 1 lesson and the course's for the rest\.$/u);
+    model = JSON.parse(await readFile((await gate.recordFile(ctx, "llm_learners", learner, "model")).real, "utf8"));
+    assert.deepEqual([model.vocab.length, model.K, model.D, model.E.length, model.Wo.length], [30, 8, 24, 30, 24]);
+  });
+
+  test("the model answers the person in their chat, in the book's characters", async () => {
+    assert.deepEqual(await press("llm_reply", { learner, text: "The cat sat by the" }), {});
+    const [reply, said] = await chat();
+    assert.deepEqual([said.who, said.text, reply.who], ["You", "The cat sat by the", "Model"]);
+    assert.ok(reply.text.length > 0 && [...reply.text].every((char) => model.vocab.includes(char)), `a reply in the book's characters: ${reply.text}`);
+  });
+
+  test("in JavaScript the same model is trained with the course's code, and answers the same every time", async () => {
+    await press("llm_start", { language: "JavaScript" });
+    await gate.update(ctx, "llm_learners", learner, { status: "Training" });
+    await work();
+    const again = await fieldsOf("llm_learners", learner);
+    assert.deepEqual([again.status, again.model_language], ["Ready", "JavaScript"]);
+    // Seeded, so the same loss every time; only how long it took is this machine's.
+    assert.match(again.note, /^Read 554 characters: 30 different ones, 546 examples\.\nTrained for 1,500 steps in \d+ s: the loss went from 3\.82 to 1\.27\.\nIt used the course's code: pass lessons and it uses yours\.$/u);
+    await press("llm_reply", { learner, text: "The ships saw" });
+    const [answer] = await chat();
+    assert.deepEqual([answer.who, answer.text], ["Model", "sa bad llat of fmofr of th, and san ll gand hew it blllad che knst ower the ll sat lg thingll agll fromow."]);
+  });
+
+  test("Clear chat empties the chat", async () => {
+    assert.deepEqual(await press("llm_clear_chat", {}), { notify: "Your chat is cleared." });
+    assert.deepEqual(await chat(), []);
+  });
 });

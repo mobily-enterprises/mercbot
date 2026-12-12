@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { nextTurn } from "./settle.js";
 
 // The ready-made Address books part (D-249): it reads the address books of the home's Google and Outlook accounts
 // through the contacts layer, groups them by account, says how many each holds and how a linked one's reading stands,
@@ -14,6 +15,17 @@ vi.mock("vue-router", () => ({ useRouter: () => ({ push: (to) => opened.push(["c
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/home${path}` }) }));
 const { default: AppAddressBooks } = await import("../../src/components/apps/AppAddressBooks.vue");
 
+// Now, on a clock the tests hold: "Synced 2 min ago" is read against it, never against the host's own clock, which moves
+// on between the file's load and its checks.
+const NOW = new Date("2026-12-06T09:00:00Z");
+const ago = (minutes) => new Date(NOW.getTime() - minutes * 60000).toISOString();
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const ALL = { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 1204, primary: true, linked: null, status: null };
 const WORK = { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/work", name: "Work", count: 12, primary: false, linked: null, status: null };
 const OUTLOOK = {
@@ -24,10 +36,7 @@ const OUTLOOK = {
   count: null,
   primary: true,
   linked: "4",
-  status: { synced: new Date(Date.now() - 2 * 60000).toISOString(), problem: "", contactsIn: 310, reading: false }
-};
-const settle = async () => {
-  for (let tick = 0; tick < 20; tick += 1) await Promise.resolve();
+  status: { synced: ago(2), problem: "", contactsIn: 310, reading: false }
 };
 
 /** The part on a screen whose runtime answers `available` with `listed()` and `sync` with `synced()`, every ask kept. */
@@ -46,7 +55,7 @@ async function part({ listed, synced = () => ({ done: true }), linked = () => ({
     })
   };
   const mounted = bareMountChild(AppAddressBooks, () => ({ node: { type: "address_books", title: "Your address books" }, path: "content/0" }), { [APP_SCREEN_KEY]: runtime });
-  await settle();
+  await nextTurn();
   return { state: mounted.state, asked, runtime, unmount: mounted.unmount };
 }
 
@@ -75,7 +84,7 @@ describe("the Address books part", () => {
     books = [{ ...ALL, linked: "9" }, OUTLOOK];
     await state().toggle(ALL, true);
     // The book reads on after the switch is free again (layerPart.js useLayerReads).
-    for (let tick = 0; tick < 5; tick += 1) await settle();
+    await nextTurn();
     expect(asked.filter(([, op]) => op !== "available")).toEqual([
       ["content/0", "link", { provider: "Google", account: "Google Contacts: pat@example.com", id: "contactGroups/myContacts", name: "My Contacts" }],
       ["content/0", "sync", { id: "9" }],
@@ -109,10 +118,10 @@ describe("the Address books part", () => {
     let release = () => {};
     const { state, asked, unmount } = await part({ listed: () => ({ books: [WORK], problems: [] }), linked: () => new Promise((resolve) => { release = () => resolve({ id: "9", done: true }); }) });
     window.dispatchEvent(new Event("focus"));
-    await settle();
+    await nextTurn();
     expect(asked.filter(([, op]) => op === "available")).toHaveLength(2);
     const first = state().toggle(WORK, true);
-    await settle();
+    await nextTurn();
     await state().toggle(WORK, true);
     await state().newContactsTo(WORK);
     expect(asked.filter(([, op]) => op === "link" || op === "newContacts")).toHaveLength(1);
@@ -138,11 +147,14 @@ describe("the Address books part", () => {
     unmount();
   });
 
-  it("names a provider it can't reach, with the way to connect it, and asks nothing on a draft", async () => {
+  it("names a provider it can't reach, with the way to connect it", async () => {
     const { state, unmount } = await part({ listed: () => ({ books: [], problems: [{ provider: "Outlook", problem: "There's no connected contacts account." }] }) });
     state().connect("Outlook");
     expect(opened.at(-1)).toEqual(["connect", "outlook", "/w/home/"]);
     unmount();
+  });
+
+  it("asks nothing on a draft", async () => {
     const draft = await part({ listed: () => ({ books: [], problems: [] }), version: "draft" });
     expect(draft.asked).toEqual([]);
     draft.unmount();
@@ -153,7 +165,7 @@ describe("the Address books part", () => {
   it("stops reading on a book another sync is reading, after the one ask", async () => {
     const reading = { ...WORK, linked: "7", status: { synced: null, problem: "", contactsIn: 5, reading: true } };
     const { asked, unmount } = await part({ listed: () => ({ books: [reading], problems: [] }), synced: () => ({ changed: 0, done: false, total: 5, busy: true }) });
-    for (let tick = 0; tick < 20; tick += 1) await settle();
+    await nextTurn();
     expect(asked.map(([, op]) => op)).toEqual(["available", "sync", "available"]);
     unmount();
   });
@@ -175,11 +187,11 @@ describe("the Address books part", () => {
     };
     const lists = (asked) => asked.filter(([, op]) => op === "available").length;
     const few = await readOn(2);
-    for (let tick = 0; tick < 20; tick += 1) await settle();
+    await nextTurn();
     const many = await readOn(40, 3);
     expect(many.state().statusOf(many.state().accounts[0].books[0])).toEqual({ text: "Reading contacts… 100 of 2,000", tone: "", busy: true });
     many.release();
-    for (let tick = 0; tick < 80; tick += 1) await settle();
+    await nextTurn();
     expect([few.asked.filter(([, op]) => op === "sync").length, many.asked.filter(([, op]) => op === "sync").length]).toEqual([2, 40]);
     expect([lists(few.asked), lists(many.asked)]).toEqual([2, 2]);
     few.unmount();
@@ -190,13 +202,13 @@ describe("the Address books part", () => {
     const reading = { provider: "Google", account: "pat@example.com", id: "contactGroups/myContacts", name: "My Contacts", count: 9000, primary: true, linked: "4",
       status: { synced: null, problem: "", contactsIn: 0, reading: true, newContacts: false } };
     const endless = await part({ listed: () => ({ books: [reading], problems: [] }), synced: () => ({ done: false }) });
-    for (let tick = 0; tick < 80; tick += 1) await settle();
+    await nextTurn();
     expect(endless.asked.filter(([, op]) => op === "sync").length).toBe(50);
     endless.unmount();
     const closed = await part({ listed: () => ({ books: [reading], problems: [] }), synced: () => ({ done: false }) });
     closed.unmount();
     const before = closed.asked.filter(([, op]) => op === "sync").length;
-    for (let tick = 0; tick < 20; tick += 1) await settle();
+    await nextTurn();
     expect(closed.asked.filter(([, op]) => op === "sync").length).toBe(before);
   });
 });

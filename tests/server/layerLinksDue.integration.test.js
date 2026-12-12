@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
 
 // The layers' schedule (D-254) claims the next link whose turn has come, across every home, once a minute or more: at a
@@ -21,9 +22,9 @@ test("the schedule's next due link is found by its index at thousands of links",
   for (let start = 0; start < rows.length; start += 500) await knex("layer_links").insert(rows.slice(start, start + 500));
   await knex.raw("analyze layer_links");
   // The claim the schedule's loop really sends (layerSchedule.js `runDue`, the resource's `due` filter), as it sent it.
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const connected = () => ({ run: async () => assert.fail("a home with no calendar tables asks no provider") });
-  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
   const claims = [];
   const heard = (query) => {
     if (/skip locked/iu.test(String(query.sql)) && /layer_links/u.test(String(query.sql))) claims.push(query);
@@ -34,7 +35,7 @@ test("the schedule's next due link is found by its index at thousands of links",
   } finally {
     knex.removeListener("query", heard);
   }
-  assert.ok(claims.length, "the loop claimed its links");
+  assert.equal(claims.length, 5, "the loop claims one link at a time, five a turn, with 85 due");
   const [{ sql, bindings = [] }] = claims;
   const plan = (await knex.raw(`explain ${String(sql).replace(/\$\d+/gu, "?")}`, bindings)).rows.map((row) => row["QUERY PLAN"]).join("\n");
   assert.match(plan, /ix_layer_links_due/u, plan);
@@ -52,9 +53,9 @@ test("a link whose home has no calendar or address book tables leaves the schedu
     { workspace_id: home.workspaceId, kind: "address_books", record_id: "62", next_sync_at: knex.raw("now() - interval '1 minute'") },
     { workspace_id: home.workspaceId, kind: "calendars", record_id: "63", next_sync_at: knex.raw("now() + interval '10 minutes'") }
   ]);
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const connected = () => ({ run: async () => assert.fail("a home with no calendar tables asks no provider") });
-  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
   assert.equal(await schedule.runDue(), false);
   assert.deepEqual((await knex("layer_links").where({ workspace_id: home.workspaceId }).select("record_id")).map((row) => row.record_id), ["63"]);
 });
@@ -65,9 +66,9 @@ test("a link's lease is held by one sync at a time, until it lets go or the leas
   const home = await appsHome(cleanup, { slug: "layer-links-lease" });
   const { knex } = home;
   cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const connected = () => ({ run: async () => assert.fail("no provider is asked") });
-  const books = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
+  const books = createLayerSchedule({ resources, gate, registry, connected, systemContext, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
     .forHome(home.workspaceId, "address_books");
   const first = await books.lease("51");
   assert.equal(typeof first, "function", "a link not on the schedule yet is put on, and held");
@@ -90,9 +91,9 @@ test("two syncs claiming one link's lease at once: one holds it, the other finds
   const home = await appsHome(cleanup, { slug: "layer-links-lease-race" });
   const { knex } = home;
   cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const connected = () => ({ run: async () => assert.fail("no provider is asked") });
-  const made = () => createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
+  const made = () => createLayerSchedule({ resources, gate, registry, connected, systemContext, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } })
     .forHome(home.workspaceId, "address_books");
   const claims = await Promise.all([made().lease("81"), made().lease("81"), made().lease("81")]);
   assert.deepEqual(claims.map((claim) => typeof claim).sort(), ["function", "object", "object"], "one lease, two told it's held (null)");
@@ -106,13 +107,13 @@ test("a home is looked at for linked calendars again in an hour while it has an 
   const old = await appsHome(cleanup, { slug: "layer-homes-old" });
   const none = await appsHome(cleanup, { slug: "layer-homes-none" });
   const { knex } = old;
-  const { resources, registry, gate, systemContext } = appsParts(old, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(old, { context });
   await registry.createTable({ type: "person", id: String(old.userId), name: "Pat" }, { key: "cal_calendars", fields: [{ key: "name", type: "text" }] }, old.options);
   await knex("layer_homes").insert([{ workspace_id: old.workspaceId }, { workspace_id: none.workspaceId }]);
   cleanup.after(() => knex("layer_homes").whereIn("workspace_id", [old.workspaceId, none.workspaceId]).del());
   const connected = () => ({ run: async () => assert.fail("a home with no linked calendar asks no provider") });
   const homes = { findById: async () => ({ ownerUserId: old.userId }) };
-  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homes, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homes, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
   await schedule.runDue();
   const looks = await knex("layer_homes").whereIn("workspace_id", [old.workspaceId, none.workspaceId])
     .select("workspace_id", knex.raw("round(extract(epoch from next_look_at - now()) / 60) as minutes"));
@@ -127,9 +128,9 @@ test("a calendar just put on the schedule waits for its first turn, so a link st
   const home = await appsHome(cleanup, { slug: "layer-links-first" });
   const { knex } = home;
   cleanup.after(() => knex("layer_links").where({ workspace_id: home.workspaceId }).del());
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const connected = () => ({ run: async () => assert.fail("nothing is asked of a provider before its turn") });
-  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected, systemContext, homeZone: createHomeZone({ resources }), webhooks: { seal: () => "seal", base: () => "https://copy.test" } });
   await schedule.forHome(home.workspaceId, "calendars").note({ id: "41", linked_by: home.userId });
   assert.equal(await schedule.runDue(), false);
   const [link] = await knex("layer_links").where({ workspace_id: home.workspaceId }).select("record_id", knex.raw("round(extract(epoch from next_sync_at - now()) / 60) as minutes"));

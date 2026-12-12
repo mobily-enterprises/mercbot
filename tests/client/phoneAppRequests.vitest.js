@@ -31,7 +31,6 @@ const logoOf = async () => /<img[^>]*src="([^"]*)"/u.exec((await rendered(Mercbo
 
 afterEach(() => {
   setClientAppConfig({});
-  vi.unstubAllGlobals();
 });
 
 describe("the server's paths inside a phone app", () => {

@@ -6,7 +6,7 @@ import { promiseSteps } from "./settle.js";
 // BotApp Center (D-35) whose list of apps or tables couldn't be read: it says so, with Try again, never an empty home with
 // no apps or tables. The apps routes are stand-ins that fail until the test says. It opens on My data, where the tables
 // (read only when that tab is shown) and their Try again are.
-const calls = vi.hoisted(() => ({ failing: true, lists: 0 }));
+const calls = vi.hoisted(() => ({ failing: true, lists: 0, retiredRefusal: null }));
 vi.mock("vue-router", () => ({ useRoute: () => ({ params: { workspaceSlug: "home" }, query: { tab: "data" } }), useRouter: () => ({ replace: () => {}, push: () => {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 vi.mock("@jskit-ai/shell-web/client/components/ShellUpButton", () => ({ default: { render: () => null } }));
@@ -19,15 +19,18 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
 }
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
 const failure = () => Promise.reject(Object.assign(new Error("Server error"), { status: 500 }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     list: () => {
       calls.lists += 1;
       return calls.failing ? failure() : Promise.resolve({ apps: [{ id: "1", slug: "shop", name: "Shop" }], pins: [], builder: null, canManage: true });
     },
     tables: () => (calls.failing ? failure() : Promise.resolve({ tables: [] })),
-    retiredViews: async () => ({ views: [], apps: [] })
+    retiredViews: async () => {
+      if (calls.retiredRefusal) throw calls.retiredRefusal;
+      return { views: [], apps: [{ app: "old-shop", title: "Old shop", icon: "apps", color: "#1E5BD8", removedAt: "2026-12-01T10:00:00Z" }] };
+    }
   }
 }));
 
@@ -47,6 +50,33 @@ describe("BotApp Center whose apps couldn't be read", () => {
     expect(page.setup.state.problem).toBe("");
     expect(page.setup.state.tablesProblem).toBe("");
     expect(page.setup.state.apps.map((app) => app.slug)).toEqual(["shop"]);
+    page.unmount();
+  });
+});
+
+describe("BotApp Center whose Removed list couldn't be read", () => {
+  it("says so in the server's words, and shows the list once Try again reads it", async () => {
+    calls.failing = false;
+    calls.retiredRefusal = Object.assign(new Error("Only the home's members can see what was removed."), { status: 403 });
+    const page = bareMount(AppsHome);
+    await promiseSteps();
+    const failed = [page.setup.state.retiredProblem, page.setup.state.retired.length];
+    calls.retiredRefusal = null;
+    await page.setup.loadRetired();
+    expect([failed, [page.setup.state.retiredProblem, page.setup.state.retired.map((tile) => tile.title)]]).toEqual([
+      ["Only the home's members can see what was removed.", 0],
+      ["", ["Old shop"]]
+    ]);
+    page.unmount();
+  });
+
+  it("says it couldn't load, never the words of a failure on the server's side", async () => {
+    calls.failing = false;
+    calls.retiredRefusal = Object.assign(new Error("Server error"), { status: 500 });
+    const page = bareMount(AppsHome);
+    await promiseSteps();
+    calls.retiredRefusal = null;
+    expect([page.setup.state.retiredProblem, page.setup.state.retired.length]).toEqual(["Removed apps and views couldn't load.", 0]);
     page.unmount();
   });
 });

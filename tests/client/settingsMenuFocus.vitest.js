@@ -1,5 +1,5 @@
 import { watch } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
 // Settings' menus from the keyboard (Settings → Vault's New item): a row the arrows reached keeps the focus while
@@ -71,7 +71,6 @@ beforeEach(() => {
   rows.clear();
   vi.stubGlobal("document", page);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 /** Settings open on the Vault, for one of the home's owners: its own functions and refs. */
 async function vault() {
@@ -99,8 +98,8 @@ describe("Settings' New item from the keyboard", () => {
 describe("a choice from Settings' New item", () => {
   it("puts the focus on New item before the Vault opens the dialog chosen", async () => {
     const setup = await vault();
-    // The menu as Vuetify's is once open in a browser: New item is its activator (VOverlay's activatorEl).
-    setup.newItemMenu = { activatorEl: element("New item") };
+    // The menu as it is once open in a browser: New item is its opener (MercbotMenu.vue's `opener`).
+    setup.newItemMenu = { opener: () => element("New item") };
     element("Login", { inMenu: true }).focus();
     let focusAsChosen = null;
     const stop = watch(() => setup.vaultCreate, () => { focusAsChosen = page.activeElement?.name; }, { flush: "sync" });

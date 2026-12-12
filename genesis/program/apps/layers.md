@@ -98,7 +98,9 @@ linked calendar and book is the home's: everyone in it sees its events and conta
   own answer, and the list (every provider's) is read again once, when the reading stops (`layerPart.js` `showStep`,
   `readOn`) (the home's page with `?connect=<app>`). A public screen
   can't hold a Calendars or Address books part (the save check, `check.js`): their routes are for the home's people.
-- Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now; a public
+- Scripts: `calendars.*`, `addressBooks.*` and `layers.refresh(kind, id?)`, which brings a sync forward to now and
+  is one of the run's record calls (scripts.md), while `calendars.*` and `addressBooks.*` calls have an allowance of
+  their own (as many as the run's record calls for calendars, 1,000 records for address books, `BOOK_RECORDS`); a public
   app's visitor is refused in words and the schedule is never asked (`scriptLayers.js`).
 - Who unlinks and chooses (D-246, D-249, amended 2026-12-06): a linked calendar or book is unlinked, or chosen for (or
   taken off) the home's new events or contacts, only by the person who linked it or the home's owners and admins, by

@@ -2,18 +2,9 @@ import { spawn } from "node:child_process";
 import { startServer } from "../../server.js";
 import { aiKeysOf, startPreviewAi, withoutCredentials } from "../../tools/previewAi.mjs";
 import { loadEnvFile } from "./envFile.js";
-import { DEFAULT_PORT } from "./runtimeEnv.js";
+import { toPort } from "./runtimeEnv.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
-
-function requiredPort(value) {
-  const normalized = String(value || "").trim();
-  const parsed = Number.parseInt(normalized, 10);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65_535) {
-    throw new Error(`PORT must be a port number from 1 to 65535; it is ${normalized || "empty"}.`);
-  }
-  return parsed;
-}
 
 function waitForChild(child) {
   return new Promise((resolve, reject) => {
@@ -50,12 +41,13 @@ export async function develop({ gate } = {}) {
   }
 
   try {
+    // HOST and PORT as the shell or else .env gives them.
+    loadEnvFile();
     const previewHost = String(process.env.HOST || "").trim() || "0.0.0.0";
-    const previewPort = requiredPort(process.env.PORT || String(DEFAULT_PORT));
+    const previewPort = toPort(process.env.PORT);
     process.once("SIGINT", () => requestShutdown("SIGINT"));
     process.once("SIGTERM", () => requestShutdown("SIGTERM"));
 
-    loadEnvFile();
     const aiKeys = aiKeysOf(process.env);
     withoutCredentials(process.env);
 

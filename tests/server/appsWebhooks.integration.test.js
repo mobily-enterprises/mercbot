@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { appsHome, appsParts } from "../support/appsHome.mjs";
+import test, { after, before } from "node:test";
+import { appsHome, appsParts, startAppsOnce } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { WEBHOOK_LIMITS, createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
 import { createAppRemoval } from "../../packages/apps/src/server/appRemoval.js";
+import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
 import { createWatches } from "../../packages/apps/src/server/watches.js";
 
 // Webhooks for apps (D-213): a script opens an address for another service; each call becomes one record in the table
 // the script named, which the app's watching job takes, never a bot or the AI; repeats, closed or wrong addresses, calls
 // too large and calls past the limits are answered without a record. The limits and the 30 days calls are kept run on
-// the server's clock, which these tests move.
+// the database's clock, as every server's leases and due times do (D-15): each server's own clock, which may be off,
+// counts nothing. Here the server's clock is days behind the database's, and the tests move calls back in time instead.
 
 const ENV = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "webhook test secret" });
 const START = Date.parse("2026-12-02T09:00:00.000Z");
@@ -28,17 +30,29 @@ const BUSY = refused(429, "This webhook takes at most 60 calls a minute and 2,00
 // A rule of the pushes table that refuses a call whose body says "spam".
 const NO_SPAM = 'async function main({ record }) { return String(record.body || "").includes("spam") ? { refuse: "No spam here." } : {} }';
 
+// The apps features and the script pool, started once for the file: each test has a home, its app and its address of its
+// own on them, which go with the test.
+const fileCleanup = cleanupStack({ after });
+let shared = null;
+let pool = null;
+before(async () => {
+  shared = await startAppsOnce();
+  fileCleanup.after(() => shared.stop());
+  pool = createScriptPool();
+  fileCleanup.after(() => pool.close());
+});
+
 async function setup(context, slug, { rule = false } = {}) {
   const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug });
+  const home = await appsHome(cleanup, { slug, shared });
   const { knex, userId, workspaceId, options } = home;
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const parts = appsParts(home, { context, rules: () => scripts });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
+  // The server's own clock, days behind the database's: no call is kept, counted or removed by it.
   const clock = { at: START };
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env: ENV, now: () => new Date(clock.at) });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, homeBots: async () => [], webhooks });
-  cleanup.after(() => scripts.close());
+  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: ENV, homeBots: async () => [], webhooks, pool });
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const pushFields = [{ key: "body", type: "longtext" }, { key: "headers", type: "longtext" }, { key: "received", type: "datetime" }, { key: "seen", type: "yesno" }, { key: "batch", type: "number" }];
   const pushTable = await registry.createTable(owner, { key: "pushes", fields: pushFields }, options);
@@ -70,14 +84,19 @@ async function setup(context, slug, { rule = false } = {}) {
   const valuesOf = (record) => Object.fromEntries(pushFields.map(({ key }) => [key, record[fieldId(key)]]));
   const calls = async () => (await knex("app_webhook_calls").select("dedupe_key", "received_at").orderBy("id"))
     .map((row) => ({ key: row.dedupe_key, at: row.received_at.toISOString() }));
-  // Calls an address took before, as its own calls leave them: `count` of them, the newest `spacing` ms before the
-  // clock and each `spacing` before the next.
-  const seed = (webhookId, count, spacing, newest = clock.at - spacing) =>
+  // Calls an address took before, as its own calls leave them, on the database's clock: `count` of them, the newest `ago`
+  // ms before its now and each `spacing` ms before the next.
+  const seed = (webhookId, count, spacing, ago = spacing) =>
     knex.raw(
       `insert into app_webhook_calls (workspace_id, webhook_id, dedupe_key, received_at)
-       select ?, ?, 'seeded:' || n, to_timestamp((?::bigint - (n - 1) * ?::bigint) / 1000.0) from generate_series(1, ?) as n`,
-      [workspaceId, webhookId, newest, spacing, count]
+       select ?, ?, 'seeded:' || n, now() - make_interval(secs => (?::bigint + (n - 1) * ?::bigint) / 1000.0) from generate_series(1, ?) as n`,
+      [workspaceId, webhookId, ago, spacing, count]
     );
+  /** The call kept as `key` moved `ms` back: as if it had come that much earlier. */
+  const earlier = (key, ms) => knex("app_webhook_calls").where({ dedupe_key: key })
+    .update({ received_at: knex.raw("received_at - make_interval(secs => ? / 1000.0)", [ms]) });
+  /** The database's clock now, as ISO text. */
+  const databaseNow = async () => (await knex.raw("select now() as now")).rows[0].now.toISOString();
   const watches = createWatches({ resources, repository, systemContext, registry, gate, apps, records: { directory: { seats: async () => [] } } });
   // Removing the app and bringing it back, as an owner does (D-149); its chats are another feature's.
   const chats = { putAwayAppChats: async () => {}, bringBackAppChats: async () => {} };
@@ -85,11 +104,11 @@ async function setup(context, slug, { rule = false } = {}) {
   const manager = { actor: owner, canManage: true };
   const remove = () => removal.remove(manager, "hooks", options);
   const bringBack = () => removal.bringBack(manager, "hooks", options);
-  return { knex, scripts, webhooks, press, pushes, valuesOf, calls, seed, clock, watches, appId, pushTable, registry, owner, options, home, resources, systemContext, gate, remove, bringBack };
+  return { knex, scripts, webhooks, press, pushes, valuesOf, calls, seed, earlier, databaseNow, clock, watches, appId, pushTable, registry, owner, options, home, resources, systemContext, gate, remove, bringBack };
 }
 
 test("a call becomes one record of the named table: its body, its headers but a cookie or authorization, and when it came, written as the webhook", async (context) => {
-  const { knex, webhooks, press, pushes, valuesOf, appId, pushTable } = await setup(context, "apps-webhooks-call");
+  const { knex, webhooks, press, pushes, valuesOf, calls, databaseNow, appId, pushTable } = await setup(context, "apps-webhooks-call");
   const address = await press("open");
   assert.match(address, /^https:\/\/copy\.test\/api\/hooks\/\d+\.[\w-]{43}$/u);
   assert.equal(await press("open"), address, "opening it again answers the same address");
@@ -99,15 +118,19 @@ test("a call becomes one record of the named table: its body, its headers but a 
   // A body naming the table's own fields sets none of them: a call is only its body, headers and when it came.
   const headers = { "Content-Type": "application/json", "x-request-id": "r-1", cookie: "session=secret", authorization: "Bearer x", "x-api-token": "t" };
   const call = { token: tokenOf(address), headers, body: { changed: "event-7", seen: true, batch: 9 } };
+  const before = await databaseNow();
   assert.deepEqual(await webhooks.receive(call), { statusCode: 202, answer: { received: true } });
+  const after = await databaseNow();
   const [record] = await pushes();
+  const [kept] = await calls();
   assert.deepEqual(valuesOf(record), {
     body: '{"changed":"event-7","seen":true,"batch":9}',
     headers: '{"content-type":"application/json","x-request-id":"r-1"}',
-    received: "2026-12-02T09:00:00.000Z",
+    received: kept.at,
     seen: null,
     batch: null
   });
+  assert.ok(before <= kept.at && kept.at <= after, `came at ${kept.at}, on the database's clock (${before} to ${after}), not the server's`);
   const audit = await knex("audit_events").where({ table_id: pushTable.id, record_id: String(record.id) }).select("action", "actor", "via");
   assert.deepEqual(audit, [{ action: "create", actor: { type: "system", id: null, name: "Webhook google" }, via: { kind: "webhook", appId, webhook: "google" } }]);
 });
@@ -129,6 +152,18 @@ test("a call its service repeats is answered 200 and recorded once, by its deliv
     "sha256:459eba08d0277da2a2e8aad6c11c0ebd36039f016f5f8b1b975dd2ba9d2fc3e9",
     "goog:ch-1:5"
   ]);
+});
+
+test("the same call arriving at once on two servers is recorded once, the other answered as a repeat", async (context) => {
+  const { webhooks, press, pushes, calls, resources, systemContext, gate, clock } = await setup(context, "apps-webhooks-at-once");
+  const token = tokenOf(await press("open"));
+  const other = createAppWebhooks({ resources, systemContext, gate, env: ENV, now: () => new Date(clock.at) });
+  const call = { token, headers: { "x-request-id": "r-9" }, body: { n: 1 } };
+  const answers = await Promise.all([webhooks.receive(call), other.receive({ ...call })]);
+  assert.deepEqual(answers.map((answer) => answer.statusCode).sort(), [200, 202]);
+  assert.deepEqual(answers.find((answer) => answer.statusCode === 200).answer, { received: true, repeat: true });
+  assert.equal((await pushes()).length, 1);
+  assert.deepEqual((await calls()).map((kept) => kept.key), ["id:r-9"]);
 });
 
 test("the app's watching job takes the calls that came together in one run", async (context) => {
@@ -214,24 +249,35 @@ test("a call the table refuses is kept nowhere, so its service's retry is taken 
   assert.deepEqual((await calls()).map((call) => call.key), ["id:s-1"]);
 });
 
-test("an address takes 60 calls a minute on the server's clock: the 61st is refused and kept nowhere, and the next minute takes calls again", async (context) => {
-  const { webhooks, press, pushes, calls, seed, clock, knex } = await setup(context, "apps-webhooks-minute");
+test("an address takes 60 calls a minute on the database's clock: the 61st is refused and kept nowhere, and a call out of the minute frees its place", async (context) => {
+  const { webhooks, press, pushes, calls, seed, earlier, knex } = await setup(context, "apps-webhooks-minute");
   const token = tokenOf(await press("open"));
   const [{ id: webhookId }] = await knex("app_webhooks").select("id");
-  // 59 calls in the minute before, one a second.
-  await seed(webhookId, WEBHOOK_LIMITS.minute - 1, 1000);
+  // 59 calls in the half minute before, two a second.
+  await seed(webhookId, WEBHOOK_LIMITS.minute - 1, 500);
   const call = (n) => webhooks.receive({ token, headers: { "x-request-id": `flood-${n}` }, body: { n } });
   assert.equal((await call(60)).statusCode, 202);
   await assert.rejects(call(61), BUSY);
   assert.deepEqual([(await pushes()).length, (await calls()).length], [1, 60]);
-  assert.deepEqual((await calls()).at(-1), { key: "id:flood-60", at: "2026-12-02T09:00:00.000Z" }, "kept at the server's time");
-  // A second later than a minute after the oldest, that one is out of the minute.
-  clock.at += 1001;
+  // The oldest, 29.5 s ago, moved 31 s back: it's out of the minute, and the 61st takes its place; the 62nd doesn't.
+  await earlier(`seeded:${WEBHOOK_LIMITS.minute - 1}`, 31_000);
   assert.equal((await call(61)).statusCode, 202);
+  await assert.rejects(call(62), BUSY);
 });
 
-test("an address takes 2,000 calls a day, each read the same few times however many came before, and the next day takes calls again", async (context) => {
-  const { webhooks, press, calls, seed, clock, knex, home } = await setup(context, "apps-webhooks-day");
+test("calls that come at once past the minute's 60, as on several servers, are counted one after another: one is taken, the rest refused", async (context) => {
+  const { webhooks, press, pushes, calls, seed, knex } = await setup(context, "apps-webhooks-together");
+  const token = tokenOf(await press("open"));
+  const [{ id: webhookId }] = await knex("app_webhooks").select("id");
+  await seed(webhookId, WEBHOOK_LIMITS.minute - 1, 1000);
+  // Four calls at once, each on its own connection, as four servers would take them.
+  const answers = await Promise.allSettled([1, 2, 3, 4].map((n) => webhooks.receive({ token, headers: { "x-request-id": `together-${n}` }, body: { n } })));
+  assert.deepEqual(answers.map((answer) => answer.status === "fulfilled" ? answer.value.statusCode : answer.reason.code).sort(), [202, "apps_webhook_busy", "apps_webhook_busy", "apps_webhook_busy"]);
+  assert.deepEqual([(await pushes()).length, (await calls()).length], [1, WEBHOOK_LIMITS.minute]);
+});
+
+test("an address takes 2,000 calls a day on the database's clock, each read the same few times however many came before, and a call out of the day frees its place", async (context) => {
+  const { webhooks, press, calls, seed, earlier, knex, home } = await setup(context, "apps-webhooks-day");
   const token = tokenOf(await press("open"));
   const [{ id: webhookId }] = await knex("app_webhooks").select("id");
   const call = (n) => webhooks.receive({ token, headers: { "x-request-id": `day-${n}` }, body: { n } });
@@ -243,19 +289,20 @@ test("an address takes 2,000 calls a day, each read the same few times however m
   assert.deepEqual([last, statementsOfLast], [202, statementsOfFirst], "the 2,000th call reads as often as the first");
   await assert.rejects(call(2001), BUSY);
   assert.equal((await calls()).length, WEBHOOK_LIMITS.day);
-  // A day after the oldest, it's out of the day.
-  clock.at = START - (WEBHOOK_LIMITS.day - 2) * 30_000 + DAY + 1;
+  // The oldest, 1,998 half minutes ago, moved back past a day: it's out of the day, and the 2,001st takes its place.
+  await earlier(`seeded:${WEBHOOK_LIMITS.day - 2}`, DAY - (WEBHOOK_LIMITS.day - 2) * 30_000 + 60_000);
   assert.equal((await call(2001)).statusCode, 202);
+  await assert.rejects(call(2002), BUSY);
 });
 
-test("calls are kept 30 days on the server's clock: old scripts' runs' prune removes those older", async (context) => {
-  const { scripts, press, calls, seed, clock, knex } = await setup(context, "apps-webhooks-prune");
+test("calls are kept 30 days on the database's clock: old scripts' runs' prune removes those older", async (context) => {
+  const { scripts, press, calls, seed, knex } = await setup(context, "apps-webhooks-prune");
   await press("open");
   const [{ id: webhookId }] = await knex("app_webhooks").select("id");
-  // One call 30 days and a millisecond before, one exactly 30 days before.
-  await seed(webhookId, 2, 1, clock.at - 30 * DAY);
+  // One call a minute short of 30 days ago, one a minute past them.
+  await seed(webhookId, 2, 120_000, 30 * DAY - 60_000);
   await scripts.prune();
-  assert.deepEqual(await calls(), [{ key: "seeded:1", at: "2026-11-02T09:00:00.000Z" }]);
+  assert.deepEqual((await calls()).map((call) => call.key), ["seeded:1"]);
 });
 
 // A record the table's own fields refuse, as a rule's refusal above: the call is kept nowhere either.

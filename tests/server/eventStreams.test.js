@@ -121,7 +121,7 @@ for (const stream of STREAMS) {
     const { answer, client, raw, streams, subscriptions, keepAlives } = await streamOn(t, stream);
     await answer();
     assert.equal(streams.size, 1);
-    assert.equal(keepAlives.size, 1);
+    assert.deepEqual([...keepAlives].map((timer) => timer.ms), [20000], "one keep-alive, every 20 seconds");
     assert.deepEqual(subscriptions.map(({ kind, id, ended }) => [kind, String(id), ended]), stream.hears.map((heard) => [...heard, false]));
 
     const closed = closeOf(raw);

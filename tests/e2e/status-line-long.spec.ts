@@ -1,4 +1,4 @@
-import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, test } from "./harness";
+import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, shell, test } from "./harness";
 
 // The working line keeps to one line however long its step is (docs/ui-style.md, section 2, Overflow: one-line labels
 // truncate with an ellipsis, never wrap): a connected app's tool may say up to 160 characters (connectorTools.js,
@@ -27,9 +27,11 @@ for (const width of [390, 768, 1280]) {
         doing_at: knex.fn.now()
       });
       await openShell(page, `?chat=${chat.id}`, home.path);
-      const text = page.locator(".mb-status__text");
+      // The working line, found as a screen reader finds it (MercbotStatusLine.vue: role status), and its words.
+      const status = shell.chat(page).getByRole("status");
+      const text = status.getByText(LONG, { exact: true });
       const stop = page.getByRole("button", { name: "Stop Chef" });
-      await expect(text).toHaveText(LONG);
+      await expect(status).toHaveText(LONG);
       await expect(stop).toBeVisible();
 
       const words = await text.evaluate((element) => {
@@ -37,12 +39,12 @@ for (const width of [390, 768, 1280]) {
         return { height: element.getBoundingClientRect().height, cut: element.scrollWidth > element.clientWidth, overflow: style.textOverflow, wrap: style.whiteSpace };
       });
       expect(words).toEqual({ height: 22, cut: true, overflow: "ellipsis", wrap: "nowrap" });
-      const line = (await page.locator(".mb-status").boundingBox())!;
+      const line = (await status.boundingBox())!;
       const stopBox = (await stop.boundingBox())!;
-      const chatBox = (await page.locator("main.mb-chat").boundingBox())!;
+      const chatBox = (await shell.chat(page).boundingBox())!;
       expect(stopBox.height).toBe(30);
-      expect(Math.abs((stopBox.y + stopBox.height / 2) - (line.y + line.height / 2)) <= 1, "Stop sits on the line's one row").toBe(true);
-      expect(stopBox.x + stopBox.width <= chatBox.x + chatBox.width, "Stop stays inside the chat").toBe(true);
+      expect(Math.abs((stopBox.y + stopBox.height / 2) - (line.y + line.height / 2)), "Stop sits on the line's one row").toBeLessThanOrEqual(1);
+      expect(stopBox.x + stopBox.width, "Stop stays inside the chat").toBeLessThanOrEqual(chatBox.x + chatBox.width);
     } finally {
       await home.remove();
       await knex.destroy();

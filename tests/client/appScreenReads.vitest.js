@@ -78,7 +78,7 @@ describe("a screen's reads as it opens", () => {
     const runtime = runtimeOf(screen, api, { functions });
     await runtime.loadAll();
     const notice = screen.content.find((node) => node.type === "notice");
-    expect(asked).toContain("failed");
+    expect(asked.toSorted()).toEqual(["channels", "failed"]);
     expect([runtime.evaluate(notice.showIf), runtime.evaluate(notice.text)]).toEqual([true, "130 posts didn't go out: open each to see what went wrong."]);
   });
 });

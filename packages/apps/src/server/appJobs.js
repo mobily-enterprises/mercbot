@@ -184,13 +184,13 @@ export function createAppJobs({ appJobs }) {
   }
 
   /**
-   * Whether a task of the bots in chats given is running, whoever it runs for.
+   * Whether a task of the bots in chats given is running on a server still doing it (workingIn), whoever it runs for.
    * @param {string[]} chatBotIds
    * @param {object} options
    */
   async function anyRunningIn(chatBotIds, options) {
     if (!chatBotIds.length) return false;
-    const { records } = await appJobs.query({ filters: { runningIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, passedOn(options));
+    const { records } = await appJobs.query({ filters: { workingIn: chatBotIds.map(String) }, fields: ["id"], page: { size: 1 } }, passedOn(options));
     return records.length > 0;
   }
 

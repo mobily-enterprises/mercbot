@@ -19,7 +19,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // is the same as the last one through Mercbot's notes and differs from the summary on (the one miss a summary costs);
 // the turn after that begins with that request and its output, byte for byte, as every turn does (turnReplay), with no
 // second summary.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -64,26 +63,23 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
-/** Waits, up to a minute, for `done()` to hold, saying `what` if it never does. */
-async function until(done, what) {
-  for (const by = Date.now() + REPLY_BOUND_MS; !(await done());) {
-    assert.ok(Date.now() < by, what);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-}
-
 /** The person's message `text` in their chat at `chat` and the bot's reply to it: its words and the fast AI's requests with tools. */
 async function turn(person, chat, text) {
   const from = standIn.requests.length;
   const sent = await person.request("POST", `${chat}/messages`, { json: { text, clientId: randomUUID() } });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   const json = { afterMessageId: sent.body.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  let answer = null;
-  await until(async () => {
-    answer = await person.request("POST", `${chat}/reply`, { json });
+  const ask = async () => {
+    const answer = await person.request("POST", `${chat}/reply`, { json });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return !answer.body.pending;
-  }, "the reply came within a minute");
+    return answer;
+  };
+  // The reply, and the work it leaves behind (its chat's summary check), run in the server's background work, which the
+  // test waits for (its drain); a reply that was pending, its bot still busy with an earlier one, is there once it's done.
+  let answer = await ask();
+  await server.bots.drain(REPLY_BOUND_MS);
+  if (answer.body.pending) answer = await ask();
+  assert.equal(answer.body.pending, undefined, "the reply came within a minute");
   const reply = answer.body.messages.filter((message) => message.role === "bot" && message.kind === "text").at(-1);
   return { reply: reply?.body.text, requests: standIn.requests.slice(from).filter((asked) => asked.kind === "premium" && asked.tools?.length) };
 }
@@ -114,18 +110,15 @@ test("a summary changes what the next request sends once, from the summary on, a
   await seedMessages(knex, { homeId, chatId, rows });
 
   const first = await turn(person, chat, "Please draft a short post about our spring opening.");
-  assert.ok(first.requests.length >= 1, "the first reply asks the model");
-  // After it, the chat is queued for a summary; one server writes it.
-  await until(async () => Boolean(await knex("agent_summary_queue").where({ conversation_id: chatId }).first()), "the chat was queued for a summary");
-  await until(async () => {
-    await server.bots.compaction.runOne();
-    return Boolean(await knex("agent_summaries").where({ conversation_id: chatId }).first());
-  }, "the chat's summary was written");
+  // After it, the chat is queued for a summary; one server writes it, in one claim.
+  assert.ok(await knex("agent_summary_queue").where({ conversation_id: chatId }).first(), "the chat was queued for a summary");
+  await server.bots.compaction.runOne();
+  assert.ok(await knex("agent_summaries").where({ conversation_id: chatId }).first(), "the chat's summary was written");
   const summary = await knex("agent_summaries").where({ conversation_id: chatId }).first();
 
   const second = await turn(person, chat, "It's for our neighbours, in a friendly tone.");
   const third = await turn(person, chat, "Make it a little shorter.");
-  assert.ok(second.requests.length >= 1 && third.requests.length >= 1, "both replies ask the model");
+  assert.deepEqual([first, second, third].map((one) => one.requests.length), [1, 1, 1], "each reply asks the fast AI once, with tools");
 
   // The second turn's request is the first's through Mercbot's notes (the shared start and the bot's), and differs from
   // where the summary is: the history it replaced, sent again in full once.
@@ -139,7 +132,7 @@ test("a summary changes what the next request sends once, from the summary on, a
   // The third begins with the second's last request and its output, byte for byte: nothing before the history moved.
   const last = second.requests.at(-1);
   const output = { role: "assistant", content: second.reply, reasoning_content: THINKING };
-  const through = rendered({ ...last, messages: [...last.messages, output] }).slice(0, -"<｜Assistant｜><think>".length);
+  const through = rendered({ ...last, messages: [...last.messages, output] });
   const next = rendered(third.requests[0]);
   const after3 = firstDifference({ ...last, messages: [...last.messages, output] }, third.requests[0]);
   assert.ok(next.startsWith(through), `the third turn begins with the second's last request and its output: they first differ at ${after3.shared} of ${through.length}, in ${after3.left} against ${after3.right}`);

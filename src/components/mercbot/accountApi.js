@@ -3,6 +3,7 @@ import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
 import { httpClient as client } from "./httpClient.js";
 import { homePath } from "./homeApi.js";
 import { runsInNativeApp } from "./nativeApp.js";
+import { serverAddress } from "./serverAddress.js";
 import { config } from "../../../config/public.js";
 
 // Client for the account menu's services (packages/account).
@@ -170,8 +171,11 @@ export const accountApi = {
   // A browser's own device, by its push address, from any page (signing out).
   forgetPushDevice: (endpoint) => client.request("/api/push/devices/forget", { method: "POST", body: { kind: "webpush", token: endpoint } }),
   spending: (range) => client.request(ranged("/spending", range)),
-  /** The address of a report's CSV, which the browser downloads itself. */
-  spendingExportUrl: (range) => ranged("/spending/export", range),
+  /**
+   * The address of a report's CSV, which the browser downloads itself (serverAddress: the path on the web, inside a phone
+   * app its signed link, "" until that comes, as a link there sends no credentials).
+   */
+  spendingExportUrl: (range) => serverAddress(ranged("/spending/export", range)),
   settings: () => client.request("/api/settings"),
   // The home's vault (D-110): its routes are the home's.
   // A page of it (accountService.js vault): { kind, q, after } as the Vault's list asks (vaultList.js); { items, next, counts }.

@@ -5,9 +5,14 @@ import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
+import { VIcon } from "vuetify/components/VIcon";
+import { Hct, argbFromHex } from "@material/material-color-utilities";
 import { DEFAULT_THEME } from "../../packages/apps/src/shared/theme/index.js";
 import AppTheme from "../../src/components/apps/AppTheme.vue";
 import AppList from "../../src/components/apps/AppList.vue";
+import { ICON_PATHS } from "../../src/components/apps/appRuntime.js";
+import { COLOUR_NAMES, namedColour } from "../../src/components/apps/appColours.js";
+import { rendered } from "./ssrRendered.js";
 
 // A list row's status in colour (D-177, amended): a trailing tonal chip, its words from the row and its tone from a
 // formula of the row, with the tone's icon, so a late to-do reads red and a done one green, never by colour alone.
@@ -47,15 +52,23 @@ async function rows() {
 /** A row's chip: from its opening tag to the end of the row's actions. */
 const chipOf = (row) => (row.includes('<span class="v-chip') ? row.slice(row.indexOf('<span class="v-chip'), row.indexOf("</span>", row.lastIndexOf("v-chip__content"))) : "");
 const words = (html) => html.replace(/<!--.*?-->/gsu, "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
+/** The drawings (each svg path) in `html`. */
+const drawings = (html) => [...html.matchAll(/<path d="([^"]+)"/gu)].map((match) => match[1]);
+/** The drawing of one of the parts' icons (the path inside its svg), as it draws anywhere. */
+const glyph = async (name) => drawings((await rendered(VIcon, { icon: ICON_PATHS[name] })).html);
 
 describe("a list row's status chip", () => {
-  it("says the row's words in its tone's colour, with the tone's icon", async () => {
+  it("says the row's words in its tone's colour", async () => {
     const [late, today] = await rows();
     expect(words(chipOf(late))).toBe("Overdue");
     expect(chipOf(late)).toContain("text-error");
-    expect(chipOf(late)).toContain("<svg");
     expect(words(chipOf(today))).toBe("Today");
     expect(chipOf(today)).toContain("text-warning");
+  });
+
+  it("shows its tone's icon: the alert for danger, the clock for warning", async () => {
+    const [late, today] = await rows();
+    expect([drawings(chipOf(late)), drawings(chipOf(today))]).toEqual([await glyph("alert"), await glyph("clock")]);
   });
 
   it("is left out on a row whose words are empty", async () => {
@@ -65,25 +78,38 @@ describe("a list row's status chip", () => {
 });
 
 describe("a named colour", () => {
-  it("is a tonal pair in its own hue, light and dark, readable on itself; an unknown name is none", async () => {
-    const { namedColour, COLOUR_NAMES } = await import("../../src/components/apps/appColours.js");
-    const { Hct, argbFromHex } = await import("@material/material-color-utilities");
-    const hueOf = (hex) => Hct.fromInt(argbFromHex(hex)).hue;
+  // Material 3's tonal pair in the colour's own hue (orange 55, purple 305): the container at tone 90 and its words at 10
+  // in light, 30 and 90 in dark, whatever the name's case.
+  it("is a tonal pair in its own hue, light and dark", () => {
+    expect([false, true].map((dark) => [namedColour("Orange", dark), namedColour("purple", dark)])).toEqual([
+      [{ container: "#ffdcc5", on: "#301400" }, { container: "#ecdcff", on: "#260a4b" }],
+      [{ container: "#703700", on: "#ffdcc5" }, { container: "#533a79", on: "#ecdcff" }]
+    ]);
+  });
+
+  it("is readable on itself, its words far in tone from its container, light and dark", () => {
+    const tone = (hex) => Hct.fromInt(argbFromHex(hex)).tone;
     for (const dark of [false, true]) {
       const orange = namedColour("Orange", dark);
-      expect(Math.abs(hueOf(orange.container) - 55)).toBeLessThan(12);
-      expect(Math.abs(hueOf(namedColour("purple", dark).container) - 305)).toBeLessThan(12);
-      const tone = (hex) => Hct.fromInt(argbFromHex(hex)).tone;
       expect(Math.abs(tone(orange.container) - tone(orange.on))).toBeGreaterThan(55);
     }
-    expect(namedColour("chartreuse", false)).toBe(null);
-    // A record's words name no colour by an object's own names, which a person can type: the row still draws.
-    for (const word of ["constructor", "__proto__", "toString", "hasOwnProperty"]) expect(namedColour(word, false)).toBe(null);
+  });
+
+  it("is a pair for every colour a list may name", () => {
     expect(COLOUR_NAMES).toContain("orange");
+    expect(COLOUR_NAMES.filter((name) => !namedColour(name, false) || !namedColour(name, true))).toEqual([]);
+  });
+
+  it("is none for a name it doesn't know", () => {
+    expect(namedColour("chartreuse", false)).toBe(null);
+  });
+
+  // A record's words name no colour by an object's own names, which a person can type: the row still draws.
+  it("is none for an object's own names", () => {
+    expect(["constructor", "__proto__", "toString", "hasOwnProperty"].map((word) => namedColour(word, false))).toEqual([null, null, null, null]);
   });
 
   it("fills a row's chip and avatar in that colour", async () => {
-    const { namedColour } = await import("../../src/components/apps/appColours.js");
     const node = { type: "list", rows: "=data.todos", title: "=row.name", colour: "=row.colour", leading: { avatar: "=row.name" }, trailing: { chip: { value: "=row.colour", tone: "=row.colour" } }, empty: "None." };
     const html = await listHtml(node, { data: { todos: [{ id: "1", name: "Warehouse", colour: "Orange" }] } });
     const { container, on } = namedColour("Orange", false);

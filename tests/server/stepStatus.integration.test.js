@@ -11,8 +11,6 @@ import { within } from "../support/within.mjs";
 // the reply posted, it's gone everywhere. Against the disposable test database, with a scripted reply that opens a page
 // through the turn's own openWebPage, on a computer double whose page opens when the test says, and stepLine.js's
 // clock moved by the test.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const FESTIVAL = "https://www.facebook.com/groups/festival";
 

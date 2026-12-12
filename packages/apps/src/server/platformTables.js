@@ -181,6 +181,16 @@ const appJobSearch = Object.freeze({
       query.where(column("status"), "running").whereIn(column("chatBotId"), ids.map(String));
     }
   },
+  // Of those, the ones a server is still doing, holding their lease: a task whose server stopped renewing it (stalled)
+  // is nobody's work until another server takes it over, so it never refuses a person's Stop (D-172).
+  workingIn: {
+    type: "array",
+    items: { type: "id" },
+    applyFilter(query, ids, { column }) {
+      query.where(column("status"), "running").whereIn(column("chatBotId"), ids.map(String))
+        .where((held) => held.whereNull(column("leaseUntil")).orWhereRaw("?? >= now()", [column("leaseUntil")]));
+    }
+  },
   // A finished job (done or failed) due and finished before a moment: what the prune deletes (Q14). Its status and due
   // time are read by ix_app_jobs_due (status, run_after).
   finishedBefore: {
@@ -282,12 +292,23 @@ const PLATFORM_OWNS = Object.freeze([
   },
   // An app's webhook addresses (appWebhooks.js): a removed app's answer no more.
   { resource: appWebhookResource, searchSchema: { appLive } },
-  // A webhook's calls (appWebhooks.js): those since a moment, which its limits count, and those past 30 days, removed.
+  // A webhook's calls (appWebhooks.js): those of the last so many seconds, which its limits count, and those older than
+  // so many days, removed, each on the database's clock (D-15), never a server's own.
   {
     resource: appWebhookCallResource,
     searchSchema: {
-      receivedFrom: { type: "dateTime", actualField: "receivedAt", filterOperator: ">=" },
-      receivedBefore: { type: "dateTime", actualField: "receivedAt", filterOperator: "<" }
+      receivedWithinSeconds: {
+        type: "integer",
+        applyFilter(query, seconds, { column }) {
+          query.whereRaw("?? >= now() - make_interval(secs => ?)", [column("receivedAt"), Number(seconds)]);
+        }
+      },
+      receivedDaysAgo: {
+        type: "integer",
+        applyFilter(query, days, { column }) {
+          query.whereRaw("?? < now() - make_interval(days => ?)", [column("receivedAt"), Number(days)]);
+        }
+      }
     }
   },
   // The layers' schedule (layerSchedule.js): the links whose turn has come, by ix_layer_links_due.

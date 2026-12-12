@@ -37,16 +37,20 @@ export const filesUnavailable = () =>
 /**
  * A record's files and pictures in the home's Database files (D-130): the gate stores one when a file or image field is
  * set (attachFile), and removes the file a change replaced or cleared once the change is in. The files themselves are
- * written by the files feature, which plugs in at start (`impl`: write, remove, real); without it, nothing is stored.
+ * written by the files feature, which plugs in at start (`impl`: write, remove, real, and pdf and text where the office
+ * apps are); without it, nothing is stored.
  * @param {object} dependencies
- * @param {() => { write: Function, remove: Function, real: Function } | null} dependencies.impl
+ * @param {() => { write: Function, remove: Function, real: Function, pdf?: Function, text?: Function } | null} dependencies.impl
  * @param {(ctx: object) => string} dependencies.homeOf
  * @param {Function} dependencies.tableFor the gate's table lookup
  * @param {Function} dependencies.tableAs the guard's table as a ctx may reach it (tableGuard.js), refusing a private one
  * @param {Function} dependencies.get the gate's get, which holds a visitor to their rows and readable fields
  * @param {Function} dependencies.update the gate's update, which sets the field
+ * @param {(ctx: object) => { cleared: string[], written: string[] } | null} dependencies.ending what the ctx's
+ *   transaction (`ctx.txOptions`) removes as it ends (the gate's filesEnding): a file set in a caller's transaction that is
+ *   then undone goes too
  */
-export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update }) {
+export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update, ending }) {
   const files = () => {
     const given = impl();
     if (!given) throw filesUnavailable();
@@ -75,8 +79,16 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
 
   /** Files no record holds any more (replaced, cleared, or left by a change that failed): each removed, never refused. */
   async function removeAll(ctx, paths) {
-    for (const path of paths.filter(Boolean)) {
-      await files().remove(homeOf(ctx), path).catch((error) => console.warn(`Removing a record's old file failed; it stays in Database files: ${error?.message}`));
+    const wanted = paths.filter(Boolean);
+    if (!wanted.length) return;
+    // Before the files feature plugs in (a server starting), they stay: a change already in never fails for them.
+    const given = impl();
+    if (!given) {
+      const one = wanted.length === 1;
+      return console.warn(`${one ? "1 record file stays" : `${wanted.length} record files stay`} in Database files, which wasn't ready to remove ${one ? "it" : "them"} yet.`);
+    }
+    for (const path of wanted) {
+      await given.remove(homeOf(ctx), path).catch((error) => console.warn(`Removing a record's old file failed; it stays in Database files: ${error?.message}`));
     }
   }
 
@@ -84,7 +96,8 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
    * A record's file or picture (`upload`: { source, name, type }, a file the caller may read), written to Database files
    * and set in one change; a change that fails leaves no file. A member's or a bot's, and only on real records: a
    * draft's practice data takes no files. A visitor's only with `made` (D-140): the caller vouches the record is the one
-   * their submission just made, and the field must be one their access lets them write when adding.
+   * their submission just made, and the field must be one their access lets them write when adding. Mercbot Online's
+   * public forms are that caller, and hold a submission to 3 files of 10 MB (its visitors package).
    */
   async function attach(ctx, tableIdOrKey, id, fieldName, upload, { made = false } = {}) {
     if (!made) refuse(ctx);
@@ -110,7 +123,9 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
     await tableAs(writer, table.id, { forWrite: true });
     const stored = await store(writer, table, id, field, upload);
     try {
-      return await update(writer, table.id, id, { [field.id]: stored });
+      const record = await update(writer, table.id, id, { [field.id]: stored });
+      ending(writer)?.written.push(stored.path);
+      return record;
     } catch (error) {
       await removeAll(ctx, [stored.path]);
       throw error;
@@ -140,7 +155,7 @@ export function createRecordFiles({ impl, homeOf, tableFor, tableAs, get, update
 
   /**
    * A record's file or picture to serve, by its record, never by a path: read through the gate, so a visitor gets one
-   * only from a record and field the public app lets them read (D-66). Answers { real, name, type, size }.
+   * only from a record and field the public app lets them read (D-66). Answers { real, path, name, type, size }.
    */
   async function fileOf(ctx, tableIdOrKey, id, fieldName) {
     const { table } = await tableFor(tableIdOrKey, ctx.options);

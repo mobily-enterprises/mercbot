@@ -94,7 +94,7 @@ const byScore = (entries) => entries
   .filter((entry) => entry.score !== null)
   .sort((a, b) => a.score - b.score || a.title.localeCompare(b.title));
 
-function chatRow(chat, me) {
+function chatRow(chat, me, tag = "") {
   const title = chatTitle(chat, me);
   const names = memberNames(chat, me).filter((name) => name !== "you");
   return {
@@ -103,7 +103,7 @@ function chatRow(chat, me) {
     chat,
     title,
     secondary: chat.title && names.length ? joinNames(names) : "",
-    tag: chat.archivedAt ? "archived" : chat.hidden ? "hidden" : "",
+    tag: tag || (chat.archivedAt ? "archived" : chat.hidden ? "hidden" : ""),
     unread: chat.unread && !chat.archivedAt
   };
 }
@@ -148,12 +148,14 @@ const whereAndWhen = (message) => `In ${message.chatName || "a chat"} · ${ago(m
 
 /**
  * The palette's rows. Before typing: the person's chats, then commands. While typing: chats, the home's bots and people,
- * the home's own apps (BotApps, D-207), the apps it connects, hidden and archived chats, commands, routines, made files
- * and messages, each by how well its name matches (`score`): starting with what was typed first.
+ * the home's own apps (BotApps, D-207), the apps it connects, hidden and archived chats and the public rooms the person
+ * isn't in, commands, routines, made files and messages, each by how well its name matches (`score`): starting with what
+ * was typed first.
  * @param {{
  *   needle: string,
  *   me: string,
  *   chats: Array<import("../../types.js").Chat>,
+ *   publicRooms?: Array<import("../../types.js").Chat>,
  *   bots: Array<Record<string, any>>,
  *   people: Array<{ id: string, name: string, roleLabel: string }>,
  *   commands: ReturnType<typeof paletteCommands>,
@@ -164,12 +166,12 @@ const whereAndWhen = (message) => `In ${message.chatName || "a chat"} · ${ago(m
  *   messages: Array<Record<string, any>>
  * }} state `needle` is the typed text, trimmed and lower case.
  */
-export function paletteEntries({ needle, me, chats: allChats, bots: allBots, people, commands: allCommands, apps, botApps = [], routines, files, messages }) {
+export function paletteEntries({ needle, me, chats: allChats, publicRooms = [], bots: allBots, people, commands: allCommands, apps, botApps = [], routines, files, messages }) {
   const commands = allCommands.map((command) => ({ key: command.id, kind: "command", ...command }));
   if (!needle) return [...emptyOrder(allChats).map((chat) => chatRow(chat, me)), ...commands];
-  // A chat by its name or who's in it.
-  const matched = byScore(allChats.map((chat) => {
-    const row = chatRow(chat, me);
+  // A chat by its name or who's in it; a public room the person isn't in tagged so (D-125: opening it joins it).
+  const matched = byScore([...allChats.map((chat) => [chat, ""]), ...publicRooms.map((room) => [room, "not in it"])].map(([chat, tag]) => {
+    const row = chatRow(chat, me, tag);
     const inNames = score(row.secondary, needle);
     return { ...row, score: best(score(row.title, needle), inNames === null ? null : 100 + inNames) };
   }));

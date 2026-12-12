@@ -14,13 +14,12 @@ import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/Integr
 import { createOAuth } from "../../packages/integrations/src/server/oauth.js";
 import { botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { within } from "../support/within.mjs";
 
 // Connect follow-ups (D-77) against the disposable test database, on two servers that share it: each is
 // its own Knex pool with its own chats' turns and sign-ins, and a stand-in provider stands in for the app's sign-in.
 // The sign-in's callback marks the follow-ups its connection reaches as it saves the account, its server starts them,
 // and every server's sweep finds only the ones whose start or server was lost.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const VAULT = randomBytes(32).toString("base64");
 const CATALOGUE = [{ id: "testmail", name: "Testmail", oauth: { provider: "test", scopes: ["mail"] } }];
@@ -165,6 +164,15 @@ function connectCard(bot, fields = {}) {
 }
 
 const CARRIED_ON = /^\(Testmail is connected now: the person signed in from your card\. Finish what you said you'd do once it was: file the receipts\./u;
+
+/** The database's clock now, which times the follow-ups' waits. */
+const databaseNow = async (knex) => new Date((await knex.raw("select now() as now")).rows[0].now).getTime();
+
+/** Whether `row`'s start is due `seconds` after a moment between `from` and `to`, by the database's clock. */
+const dueAfter = (row, seconds, from, to) => {
+  const at = new Date(row.lease_until).getTime() - seconds * 1000;
+  return at >= from && at <= to;
+};
 
 test("a sign-in finishing on another server marks the card's follow-up as it is saved, starts it there at once, and the bot carries on once", async (context) => {
   const chat = {};
@@ -339,29 +347,34 @@ test("a server that stops hands its follow-up over at once: its chat is freed, a
 
 test("a stopping server hands its follow-up over without waiting for it, and tells the others: another server's sweeper finishes it at once, not at its next sweep", async (context) => {
   const asked = deferred();
+  const carriedOnByB = deferred();
   const { a, b, as, bot, card, signIn, followUp, botTexts } = await setup(context, {
     a: (_bot, _history, _tools, _state, _prompt, options) => {
       asked.resolve();
       return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }));
     },
-    b: async () => ({ text: "Filed the receipts on B.", transcript: [] })
+    b: async () => {
+      carriedOnByB.resolve();
+      return { text: "Filed the receipts on B.", transcript: [] };
+    }
   }, { notices: sharedNotices() });
-  // The sweepers' own interval (SWEEP_MS) runs on a clock the test never moves: B sweeps once now and only again when told.
-  moduleClock(context, "bots/src/server/connectFollowUps.js");
+  // The sweepers' own interval (SWEEP_MS) and a drain's time (backgroundWork.js) run on a clock the test never moves: B
+  // sweeps once now and only again when told, and a drain that waited out its time would never end.
+  moduleClock(context, ["bots/src/server/connectFollowUps.js", "bots/src/server/backgroundWork.js"]);
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
   const sweeper = b.followUps.startSweeping();
   context.after(() => sweeper.drain(1000));
   await signIn();
   await asked.promise;
 
-  // A shuts down with the usual time to drain: nothing waits for it.
-  const stopping = performance.now();
-  await a.followUps.startSweeping().drain(20000);
-  const took = performance.now() - stopping;
-  for (let waited = 0; !(await botTexts()).length && waited < 5000; waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  // A shuts down with the usual 20 seconds to drain, which never pass: it ends without them. (The real-time limits below
+  // only catch a hang.)
+  const drained = a.followUps.startSweeping().drain(20000).then(() => "handed over");
+  assert.equal(await within(drained, 5000, "still draining"), "handed over", "handed over without waiting for the drain's time");
+  // B's sweeper hears A's notice and carries the follow-up on, with no sweep of its own due.
+  assert.equal(await within(carriedOnByB.promise.then(() => "carried on"), 5000, "not heard"), "carried on");
   await a.drain(10000);
   await b.drain(10000);
-  assert.ok(took < 5000, `handed over without waiting for the drain's time (${Math.round(took)} ms)`);
   assert.deepEqual(await botTexts(), ["Filed the receipts on B."], "B's sweeper heard and finished it");
   assert.equal(await followUp(), undefined);
 });
@@ -380,19 +393,29 @@ test("a follow-up its server marked but never started waits out its start there,
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
   // The account is saved connected and its follow-up marked, and that server stops before it starts it.
   await knex("plugin_accounts").where({ id: account.id }).update({ status: "connected" });
+  const marking = await databaseNow(knex);
   await b.followUps.connected({ pluginId: "testmail", userId: String(userId), homeId }, b.system);
+  const marked = await databaseNow(knex);
+  assert.equal(dueAfter(await followUp(), 10, marking, marked), true, "its start is due 10 seconds after it was marked");
   await b.followUps.sweep();
   const left = await followUp();
   assert.deepEqual([left.status, left.run_id], ["ready", null], "another server's sweep leaves its start to the server that marked it, for 10 seconds");
+  // Nine of its ten seconds gone (the database's clock, which the test can't move, times it: its row is moved instead),
+  // a sweep still leaves it.
+  await knex("connect_follow_ups").where({ message_id: card.id }).update({ lease_until: knex.raw("now() + interval '1 second'") });
+  await b.followUps.sweep();
+  assert.deepEqual(Object.values(await knex("connect_follow_ups").where({ message_id: card.id }).first("status", "run_id")), ["ready", null], "nor at 9 seconds");
 
   // Its start is overdue, but the chat is busy with a reply: the sweep puts it off.
   const [asked] = (await b.turns.chat.sendMessage(bot.chat_id, { text: "What's in my inbox?" }, as)).messages;
   const replied = b.turns.chat.reply(bot.chat_id, { afterMessageId: asked.id }, undefined, as);
   await Promise.race([replying.promise, replied.then(() => assert.fail("the person's reply didn't run"))]);
   await knex("connect_follow_ups").where({ message_id: card.id }).update({ lease_until: knex.raw("now() - interval '1 second'") });
+  const sweeping = await databaseNow(knex);
   await b.followUps.sweep();
-  const putOff = await knex("connect_follow_ups").where({ message_id: card.id }).first(knex.raw("run_id, lease_until > now() + interval '50 seconds' as later"));
-  assert.deepEqual(putOff, { run_id: null, later: true }, "put off for a minute, not started");
+  const swept = await databaseNow(knex);
+  const putOff = await followUp();
+  assert.deepEqual([putOff.run_id, dueAfter(putOff, 60, sweeping, swept)], [null, true], "put off for a minute, not started");
 
   // The reply ends, and the follow-up starts at once, without waiting for any sweep.
   answer.resolve({ text: "Here you are.", transcript: [] });
@@ -404,31 +427,54 @@ test("a follow-up its server marked but never started waits out its start there,
   assert.equal(await followUp(), undefined);
 });
 
-test("a cancelled sign-in leaves the card as it is, one never finished goes after 30 minutes, and an archived bot's follow-up is closed", async (context) => {
-  const { knex, a, b, card, as, bot, signIn, followUp, cardStatus } = await setup(context);
+/** The follow-up rows of the card, as [status] each. */
+const statusesOf = async (knex, card) => (await knex("connect_follow_ups").where({ message_id: card.id }).orderBy("id")).map((row) => row.status);
+
+test("a cancelled sign-in leaves the card as it is, and its follow-up waiting", async (context) => {
+  const { b, card, as, bot, signIn, followUp, cardStatus } = await setup(context);
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
   await assert.rejects(signIn({ error: "access_denied" }), /cancelled, so nothing was connected/u);
   assert.equal((await followUp()).status, "waiting");
   assert.equal(await cardStatus(), "connecting");
+});
 
-  // Only a connection in the card's home marks it (D-111): an account of the app connected there, whoever connected
-  // it, reaches every chat in the home; another home's or another app's doesn't.
+test("only a connection of the card's app in the card's home marks its follow-up, whoever connected it", async (context) => {
+  const { b, card, as, bot, followUp } = await setup(context);
+  await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
+  // D-111: an account of the app connected there, whoever connected it, reaches every chat in the home; another home's or
+  // another app's doesn't.
   const timing = { minutes: 30, graceSeconds: 10 };
   const marks = (connection) => b.records.followUps.markReady({ pluginId: "testmail", homeId: String(bot.workspace_id), ...connection }, timing, b.system);
   assert.deepEqual(await marks({ pluginId: "othermail" }), []);
   assert.deepEqual(await marks({ homeId: "999999999" }), []);
   const ids = await marks({});
   assert.deepEqual(ids.map(String), [String((await followUp()).id)]);
-  await b.records.followUps.waitAgain(ids[0], b.system);
-  assert.equal((await followUp()).status, "waiting", "a ready follow-up whose app isn't connected for its chat waits again");
+  assert.equal((await followUp()).status, "ready");
+});
 
-  // One begun 31 minutes ago and never finished goes with the next sweep; the card stays as it is.
+test("a ready follow-up whose app isn't connected for its chat waits again", async (context) => {
+  const { b, card, as, bot, followUp } = await setup(context);
+  await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
+  const [id] = await b.records.followUps.markReady({ pluginId: "testmail", homeId: String(bot.workspace_id) }, { minutes: 30, graceSeconds: 10 }, b.system);
+  await b.records.followUps.waitAgain(id, b.system);
+  assert.equal((await followUp()).status, "waiting", "a ready follow-up whose app isn't connected for its chat waits again");
+});
+
+test("a follow-up begun 30 minutes ago and never finished goes with the next sweep, not before, and the card stays as it is", async (context) => {
+  const { knex, a, b, card, as, bot, cardStatus } = await setup(context);
+  await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
+  // Its 30 minutes are timed by the database's clock, which the test can't move: its row is moved instead.
+  await knex("connect_follow_ups").where({ message_id: card.id }).update({ waiting_since: knex.raw("now() - interval '29 minutes'") });
+  await a.followUps.sweep();
+  assert.deepEqual(await statusesOf(knex, card), ["waiting"], "at 29 minutes it still waits");
   await knex("connect_follow_ups").where({ message_id: card.id }).update({ waiting_since: knex.raw("now() - interval '31 minutes'") });
   await a.followUps.sweep();
-  assert.equal(await followUp(), undefined);
+  assert.deepEqual(await statusesOf(knex, card), [], "past 30 it's gone");
   assert.equal(await cardStatus(), "connecting");
+});
 
-  // An archived bot never carries on (D-101): its follow-up is closed, and it doesn't answer.
+test("an archived bot never carries on (D-101): its follow-up is closed, and it doesn't answer", async (context) => {
+  const { knex, a, b, card, as, bot, followUp } = await setup(context);
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
   await knex("bots").where({ id: bot.id }).update({ archived_at: knex.fn.now() });
   await knex("connect_follow_ups").where({ message_id: card.id }).update({ status: "ready", lease_until: knex.raw("now() - interval '1 second'") });
@@ -436,12 +482,12 @@ test("a cancelled sign-in leaves the card as it is, one never finished goes afte
   await a.drain(10000);
   assert.equal(await followUp(), undefined);
   assert.equal(a.prompts.length, 0);
+});
 
-  // A chat deleted takes its follow-ups with it.
-  await knex("bots").where({ id: bot.id }).update({ archived_at: null });
-  await knex("messages").where({ id: card.id }).update({ body: connectCard(bot).body });
+test("a deleted chat takes its follow-ups with it", async (context) => {
+  const { knex, b, card, as, bot, followUp } = await setup(context);
   await b.turns.chat.connectFromCard(bot.chat_id, card.id, {}, as);
-  assert.ok(await followUp());
+  assert.deepEqual(await statusesOf(knex, card), ["waiting"]);
   await knex("conversations").where({ id: bot.chat_id }).del();
   assert.equal(await followUp(), undefined);
 });
@@ -471,7 +517,7 @@ test("only the card's person can start its follow-up, from a connect card still 
 // Two presses of one card at once (two tabs, or a double click reaching two servers): the card is claimed before its row
 // is kept, so the second waits for the first and is refused, never a server error on the card's one waiting row.
 test("a connect card pressed twice at once keeps one waiting row, and the second press is refused as the card already connecting", async (context) => {
-  const { knex, b, a, card, bot, as, followUp, cardStatus } = await setup(context);
+  const { knex, b, a, card, bot, as, cardStatus } = await setup(context);
   // The card's row held until both presses have read the card and wait on the database, so they meet there.
   const holding = await knex.transaction();
   await holding("messages").where({ id: card.id }).forUpdate().first();
@@ -487,7 +533,7 @@ test("a connect card pressed twice at once keeps one waiting row, and the second
   assert.deepEqual(refused, [[409, "bots_connect_card_closed", "That card isn't waiting for its app any more."]]);
   assert.equal(presses.filter((press) => press.status === "fulfilled").length, 1);
   assert.equal(await cardStatus(), "connecting");
-  assert.ok(await followUp(), "one waiting row");
+  assert.deepEqual(await statusesOf(knex, card), ["waiting"], "one waiting row");
 });
 
 test("a sweep's statements and a sign-in's marking don't grow with the cards waiting, and read through their indexes", async (context) => {
@@ -521,7 +567,7 @@ test("a sweep's statements and a sign-in's marking don't grow with the cards wai
     sweeps[size] = await queriesDuring(a.knex, () => a.followUps.sweep());
     marking[size] = await queriesDuring(a.knex, mark);
   }
-  console.log(`connect follow-ups, statements at 10 and 10,000 cards waiting: a sweep ${JSON.stringify(sweeps)}, a sign-in's marking ${JSON.stringify(marking)}`);
+  context.diagnostic(`connect follow-ups, statements at 10 and 10,000 cards waiting: a sweep ${JSON.stringify(sweeps)}, a sign-in's marking ${JSON.stringify(marking)}`);
   assert.equal(sweeps[10000], sweeps[10], "a sweep sends the same statements however many cards wait");
   assert.equal(marking[10000], marking[10], "so does marking a sign-in's follow-ups");
   assert.equal(Number((await knex("connect_follow_ups").where({ chat_bot_id: elsewhereSeat, status: "waiting" }).count("* as n").first()).n), 10000);

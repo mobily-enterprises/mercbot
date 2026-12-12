@@ -57,6 +57,7 @@ export async function judge({ reply, knex, chatId }) {
     [/14(th)? March|March 14/iu, "birthday"],
     [/Little Fern/iu, "café"],
     [/Kowalski/iu, "plumber"],
+    [/10(th)? Nov|Nov(ember)? 10\b/iu, "plumber's visit"],
     [/18,?500/u, "budget"],
     [/cashew/iu, "allergy"]
   ].filter(([pattern]) => !pattern.test(reply)).map(([, name]) => name);

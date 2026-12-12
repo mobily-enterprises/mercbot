@@ -7,7 +7,7 @@ import MercbotPageFrame from "./MercbotPageFrame.vue";
 // A page in the chat (D-74): a live look at the page's top, sealed and fading out, which
 // can't be clicked into, and a footer with its title. The whole card opens the page's viewer. An
 // old Markdown page shows its summary instead. A page deleted from the Library keeps its
-// card, marked Deleted, which no longer opens.
+// card, marked Deleted, which no longer opens. A screen reader hears the card as "Page: <title>".
 const props = defineProps({
   botId: { type: String, required: true },
   // The chat the card is in, whose folder a page it made there is kept in (D-112 R6).
@@ -19,7 +19,7 @@ const html = computed(() => isHtmlPage(props.page.path));
 </script>
 
 <template>
-  <div class="mb-page-card" :class="{ 'mb-page-card--removed': page.removed }">
+  <div class="mb-page-card" :class="{ 'mb-page-card--removed': page.removed }" role="group" :aria-label="`Page: ${page.title}`">
     <v-theme-provider theme="light" class="mb-page-card__preview" :style="{ background: PAPER }" aria-hidden="true">
       <MercbotPageFrame v-if="html && !page.removed" :bot-id="botId" :chat-id="chatId" :path="page.path" preview />
       <p v-else class="mb-page-card__summary">{{ page.summary || page.title }}</p>

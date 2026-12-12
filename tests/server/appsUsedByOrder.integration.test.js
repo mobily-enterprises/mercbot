@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // The apps that use a table or a field, as a table's "Used by", an app's "Shares its data with …" and a field's
 // removal card name them, come in name order, as the home's apps list does. An app's id is random, so an order the
 // read leaves to the ids is the same on every read and still no order anyone can follow.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the apps that use a table or a field come in name order, whatever their ids", async (context) => {
   const { knex, apps: capability, userId, workspaceId, options } = await appsHome(context, { slug: "apps-order" });

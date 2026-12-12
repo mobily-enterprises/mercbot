@@ -11,7 +11,7 @@ Open a room, a person or a bot in the sidebar, or start a room with **+** beside
 - Anything you don't send stays as a draft for that chat on this device, so you can switch chats and come back to it.
 - If a message can't be sent, it shows **Not sent** with **Try again**.
 
-You don't need to stay on the page. The bot keeps working on Mercbot's servers, and when it's done, its reply is waiting in the chat and the chat shows as unread in the sidebar. When you come back, a **new** divider marks where the messages you haven't seen begin.
+You don't need to stay on the page. The bot keeps working where Mercbot runs, not in your browser, and when it's done, its reply is waiting in the chat and the chat shows as unread in the sidebar. When you come back, a **new** divider marks where the messages you haven't seen begin.
 
 ### Attach files
 
@@ -89,7 +89,7 @@ When a bot writes something for you to send as yourself, such as an email or a p
 
 - The card shows where it would go: **From** (your connected mailbox), **To**, **Cc**, and **In reply to** for a reply. If no mailbox is connected, **Via** says where the bot would send it from.
 - You can edit the subject, the recipients and the text right on the card.
-- Select **Send** to send exactly what's on the card. With a connected Gmail or Outlook mailbox, it goes straight from that mailbox. Otherwise the bot sends it through its own browser and confirms when it's gone.
+- Select **Send** to send exactly what's on the card. With a connected mailbox (Gmail, Outlook, Email (any provider) or Sedna), it goes straight from there. Otherwise the bot sends it through its own browser and confirms when it's gone.
 - Select **Discard** if you don't want it sent. The card then says **Discarded, not sent**.
 
 Once it's settled, the card folds away with its outcome; select it to see what was sent. Nothing goes out until you press Send, or tell the bot in words to send it.
@@ -170,7 +170,7 @@ Press **Ctrl+F** to search the open chat. Matches are highlighted as you type.
 Press **Ctrl+K** (or **Ctrl+Shift+F**, or the search button at the top of the sidebar) to open the search palette.
 
 - With nothing typed, it lists your chats (unread first, then pinned, then by latest activity), followed by commands such as **New room**, **Add bots**, **Help centre**, **Keyboard shortcuts**, Settings sections, **Connect apps**, **Skills**, your homes (**Home:** *name*, which opens it) and the theme. Settings sections are found by what's in them too, such as "notifications", "passwords" or "budget".
-- As you type, it finds chats by their name or who's in them, bots (by name or tag) and people, your home's apps (BotApps, which open as they do from **BotApp Center**) and the apps it connects, hidden and archived chats, commands, routines, files your bots made, and up to five messages from your chats. A bot opens your chat with it.
+- As you type, it finds chats by their name or who's in them, bots (by name or tag) and people, your home's apps (BotApps, which open as they do from **BotApp Center**) and the apps it connects, hidden and archived chats, the home's Public rooms you aren't in yet (opening one joins it), commands, routines, files your bots made, and up to five messages from your chats. A bot opens your chat with it.
 - A name that starts with what you type comes first, then one with a word that does, then one that has it inside. When nothing matches, it says so and offers to search the help centre for the same words, **Add bots** and **New room**.
 - Use the arrow keys and Enter to open a result. A message opens its chat with that message at the top, ringed so you can spot it.
 
@@ -221,7 +221,7 @@ Escape closes the details beside the chat when nothing else is open.
 
 ### Does the bot keep working if I close Mercbot?
 
-Yes. Replies run on Mercbot's servers. When you come back, the reply is in the chat and the chat shows as unread.
+Yes. Replies run where Mercbot runs, not in your browser, as long as Mercbot itself is running. When you come back, the reply is in the chat and the chat shows as unread.
 
 ### Can I stop a bot in the middle of a reply?
 

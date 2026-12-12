@@ -18,8 +18,8 @@ deleted, only marked obsolete.
 
 ## People and bots
 
-- **The Builder** is a role given to one ordinary bot at a time ("Make this the Builder" in its
-  Details panel). Only the Builder changes structure: tables, fields, apps, screens and scripts.
+- **The Builder** is a role given to one ordinary bot at a time (since D-119, chosen in **Settings →
+  Main bot and Builder**). Only the Builder changes structure: tables, fields, apps, screens and scripts.
   Moving the role leaves everything in place.
 - **Every other bot** reads and writes records in any table. Any bot can set up **watches** for
   itself in plain words, like routines: new records, changes, or conditions such as "status
@@ -40,6 +40,9 @@ deleted, only marked obsolete.
   - **Data:** every table
   - **Activity:** the audit trail
   - **Templates:** the ready-made library
+
+  As built (D-207), BotApp Center's tabs are **My BotApps**, **Get BotApps**, **My data**, **Activity**,
+  **Scripts** and **Look** (`src/components/apps/AppsHome.vue`).
   
   **New app** opens a chat with the Builder.
 - **Inside an app**, the app has its own frame:
@@ -89,10 +92,10 @@ deleted, only marked obsolete.
 
 ## Data
 
-- **Storage:** AnyAPI storage from `json-rest-api`, on Mercbot's PostgreSQL. There is one
-  database per account for now (AnyAPI tenant = account), moving to workspaces later.
-- **Access:** every app can reach every table for now. A **simple** permission model comes later.
-  There will never be per-field security: private data goes in private tables.
+- **Storage:** AnyAPI storage from `json-rest-api`, on Mercbot's PostgreSQL. As designed, one
+  database per account (AnyAPI tenant = account); as built, one per home (`ws:<home>`, below).
+- **Access:** every app can reach every table. There will never be per-field security. *Since D-66
+  (2026-11-07) nothing inside a home is private: every member sees every app and changes every table.*
 - **Never delete:** records, fields and tables are only marked obsolete, and their data is kept.
 - **Full change history:** every change is recorded.
 - **Field types:** text, number, money (stored in cents), date, yes/no, choice, email, phone,
@@ -160,7 +163,7 @@ deleted, only marked obsolete.
   (images as data URLs, fonts from fonts.gstatic.com), with its own animation and font names; any
   part takes `class` names (`.x-<name>`). It goes through Draft → Publish like everything else.
 - **Themes are fixed choices** (the starting point the app's CSS builds on):
-  - account (later workspace): brand colour, light/dark, font, corner style, density, logo
+  - the home: brand colour, light/dark, font, corner style, density, logo
   - app and screen: overrides of those, plus width
   - each part: tone, emphasis and size
   
@@ -185,7 +188,7 @@ For logic that formulas can't express, and that shouldn't go to a bot each time:
   when records change. A failing script shows a friendly message in place, and its Logic entry
   turns red. A run's record changes are all or nothing (D-140), and scripts are saved into the
   app's draft (D-139).
-- The DeepSeek coding loop for writing scripts comes later.
+- The Builder writes scripts with Mercbot's own small coding loop (`script_write`, third stage below).
 
 ## Templates
 
@@ -243,7 +246,9 @@ copy (`tests/server/jsonRestApiFromJskit.test.js`).
   reading the audit trail up to the PostgreSQL transaction horizon; one task per burst; a watch's
   own run never fires it; a runaway watch pauses itself. Tasks (`app_jobs`) run at most once,
   like routines.
-- **Public apps** (extended on 2026-10-29 from "public forms"): public screens can
+- **Public apps** (extended on 2026-10-29 from "public forms"; *since D-66, 2026-11-07, Mercbot keeps the
+  rules, the save check, which app is public and the fence, and a copy built on Mercbot that serves visitors adds
+  their routes, sign-in and spam checks, here and in the third stage below*): public screens can
   list, show, total, chart and edit records within each app's **visitor rules** per table (read
   all / a formula / own; create; update own; replaced on 2026-11-07 by visitor access, D-66). **Each app decides whether visitors sign in**, by
   an emailed code; visitor identities are separate from Mercbot accounts and belong to the home
@@ -292,7 +297,9 @@ Throwaway tests on 2026-10-27 proved the script rules above.
 
 ## Still open
 
-- Shared core tables (people, companies, products) in the first release?
 - Who may publish templates: curated only, or a community later?
-- Filtering, sorting and grouping by calculated fields (D-78 refuses them for now).
-- The simple permission model, and workspaces.
+- Grouping by calculated fields, and filtering or sorting by those that aren't arithmetic over number fields (D-140
+  settled the rest).
+
+Settled since: shared core tables (D-130), homes in place of workspaces (D-36), and nothing private inside a home
+(D-66).

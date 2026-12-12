@@ -4,12 +4,14 @@ import path from "node:path";
 import test from "node:test";
 import { startServer } from "../../server.js";
 import { tempFolder } from "../support/tempFolder.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
 
 // startServer with MERCBOT_LISTEN_SOCKET (D-268) listens on that Unix socket and on no TCP port; unset, it listens on
-// HOST and PORT as before. startServer reads its settings from the environment, as `npm start` does, so each test sets
-// them for its start alone. These boot the real server, which reads its database as it starts, so the file runs on its
-// own copy of TEST_DB_NAME (npm test, `jskit test --databases`). A computers server (D-131), which answers its health
-// and leaves no web server's loops behind as it closes.
+// HOST and PORT as before. startServer reads its settings from the environment, as `npm start` does, so for each start
+// the environment is testServerEnv() with the test's settings and nothing else of this process's. These boot the real
+// server, which reads its database as it starts, so the file runs on its own copy of TEST_DB_NAME (npm test, `jskit
+// test --databases`). A computers server (D-131), which answers its health and leaves no web server's loops behind as
+// it closes.
 assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const settings = {
   AUTH_LOCAL_SESSION_SECRET: "listen-socket-test-only-session-secret",
@@ -21,18 +23,26 @@ const settings = {
   LOG_LEVEL: "warn"
 };
 
-/** Runs `work` with these settings in the environment, and puts it back as it was. */
+/**
+ * Runs `work` with the environment as a test's server gets it, testServerEnv() with these settings, and puts it back as
+ * it was. Every other setting is emptied rather than removed, so the server's load of .env fills none of them (.env
+ * never replaces a variable that is set, even to "").
+ */
 async function withSettings(more, work) {
-  const given = { ...settings, ...more };
-  const saved = Object.fromEntries(Object.keys(given).map((name) => [name, process.env[name]]));
+  const given = testServerEnv({ ...settings, ...more });
+  // What this process had, to put back after the start: never what the server is given.
+  const saved = Object.assign({}, process.env);
+  for (const name of Object.keys(process.env)) {
+    if (!Object.hasOwn(given, name)) process.env[name] = "";
+  }
   Object.assign(process.env, given);
   try {
     return await work();
   } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
+    for (const name of Object.keys(process.env)) {
+      if (!Object.hasOwn(saved, name)) delete process.env[name];
     }
+    Object.assign(process.env, saved);
   }
 }
 

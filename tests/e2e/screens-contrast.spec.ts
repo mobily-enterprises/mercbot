@@ -1,29 +1,61 @@
 import type { Locator } from "@playwright/test";
 import { HOME, botNamed, connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessages, shell, test, type Page } from "./harness";
-import { axeContrastFindings, expectAxeContrast } from "./axe";
-import { expectReadable, inEachSchemeAndWidth, unreadableTextOnceSettled } from "./readable";
+import { axeContrastFindings, type Excuse, expectAxeContrast } from "./axe";
+import { FINISH_ROUNDS, expectReadable, inEachSchemeAndWidth, settledScreen, stillAnimatingFindings, unreadableTextOnceSettled } from "./readable";
 
 // Every text on Mercbot's screens is readable: each screen, light and dark, at a phone's width and a computer's, has
 // every text against what it is drawn on judged twice, by readable.ts (each text node and field value against its
 // ancestors' backgrounds, composed) and by axe's colour contrast rule (axe.ts: what the browser draws at the text, a
-// text axe can't decide counted past a few, so a layer that hid the screen's texts from axe fails it). Soft, so one run
-// lists every screen's findings. The screens are the fixture home's (its chats with Vera, Files, Apps and their data,
-// each Settings section), account settings, help, the templates and the dialogs a person opens from the shell, and a
-// home of the test's own for a room's messages, its details and a member's card. A dialog's texts are read in the
-// dialog: what lies under its scrim is the screen it opened over, read on its own.
+// text axe can't decide failing it unless the screen excuses it, UNDECIDED, so a layer that hid a text from axe fails
+// it). Soft, so one run lists every screen's findings. The screens are the fixture home's (its chats with Vera, Files,
+// Apps and their data, each Settings section), account settings, help, the templates and the dialogs a person opens
+// from the shell, and a home of the test's own for a room's messages, its details and a member's card. A dialog's
+// texts are read in the dialog: what lies under its scrim is the screen it opened over, read on its own.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/screens-contrast.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
+// The tests share nothing (the groups only read; the room's test makes its own home), so they spread over the workers:
+// run one after another, the file took 3.3 minutes of a 6.6-minute run (test pass, 2026-12-12).
+test.describe.configure({ mode: "parallel" });
+
+// The texts each screen has whose contrast axe can't decide, by the screen's name, each with axe's reason and why it's
+// fine (axe.ts, Excuse). Any other undecided text fails the screen, and an excuse none of a screen's reads used fails it
+// too (the text is gone or decided now: take its excuse away). Filled from one run of every screen with none excused
+// (test pass, 2026-12-12): these are all the texts axe left undecided.
+const UNDECIDED: Record<string, readonly Excuse[]> = {
+  // On a computer, the card's last line runs past the bottom of the card's own scrolling area, 900 px tall here, so axe
+  // sees it clipped; what shows of it lies on the card's background, against which readable.ts measures it.
+  "Vera's card": [{
+    text: "Neither serious nor silly, fine with both.",
+    reason: "elmPartiallyObscured",
+    why: "clipped at the bottom of the card's scrolling area; readable.ts measures it on the card"
+  }],
+  // On a phone, the contents' fourth entry runs past the bottom of the page's scrolling area, as the card's line does.
+  "A template": [
+    { text: "Connected apps", reason: "elmPartiallyObscured", why: "clipped at the bottom of the page's scrolling area; readable.ts measures it on the page" },
+    { text: "What it can use", reason: "elmPartiallyObscured", why: "clipped at the bottom of the page's scrolling area; readable.ts measures it on the page" }
+  ],
+  // The room's picture in its details is its people and bots drawn corner to corner (MercbotChatAvatar.vue, a picture
+  // only: aria-hidden, the room's name says who's in it), so Chef's face lies over a corner of Ben's initials.
+  "A room and its details": [{
+    text: "BR",
+    reason: "bgOverlap",
+    why: "Ben Rossi's initials in the room's picture, which Chef's face overlaps by design; readable.ts measures them on their own face"
+  }]
+};
 
 /**
  * Both checks of the screen as it is shown now, or of `scope` in it, in each scheme and at each width (readable.ts,
- * inEachSchemeAndWidth).
+ * inEachSchemeAndWidth), the screen's undecided texts excused (UNDECIDED).
  */
 async function expectEveryTextReadable(page: Page, screen: string, scope?: Locator) {
+  const excused = UNDECIDED[screen] ?? [];
+  const used = new Set<Excuse>();
   await inEachSchemeAndWidth(page, async (where) => {
     await expectReadable(page, `${screen}, ${where}`, scope);
-    await expectAxeContrast(page, `${screen}, ${where}`, scope);
+    for (const excuse of await expectAxeContrast(page, `${screen}, ${where}`, scope, excused)) used.add(excuse);
   });
+  expect.soft(excused.filter((excuse) => !used.has(excuse)), `${screen}: excuses of undecided texts no read used`).toEqual([]);
 }
 
 /** The fixture home's Settings, open at `section` (?settings=, as a link to a section opens it). */
@@ -37,7 +69,8 @@ async function settingsSection(page: Page, title: string) {
   const row = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: title, exact: true });
   await row.click({ timeout: 10_000 });
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("dialog", { name: "Settings" }).locator(".mb-settings__title")).toHaveText(title);
+  // The section's title, its level-2 heading (a group in it may have a heading of the same words).
+  await expect(page.getByRole("dialog", { name: "Settings" }).getByRole("heading", { level: 2, name: title, exact: true })).toBeVisible();
 }
 
 /**
@@ -85,19 +118,63 @@ const onePage = (name: string, address: string, shown: (page: Page) => Locator):
   }]
 });
 
+// Settings' sections in pairs, the last three short ones together, each opened at its first section by its link and the
+// rest picked from the list.
+const SETTINGS_GROUPS = [
+  [["general", "General"], ["notifications", "Notifications"]],
+  [["computer", "Computer"], ["permissions", "Permissions"]],
+  [["files", "Files"], ["templates", "Templates"]],
+  [["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"]],
+  [["recurring-tasks", "Recurring tasks"], ["vault", "Vault"]],
+  [["usage", "Spending"], ["link", "Mercbot account"], ["about", "About"]]
+] as const;
+/** A group of Settings' `sections`: the first opened by its link, each next picked from the list, read in the dialog. */
+const settingsGroup = (name: string, sections: ReadonlyArray<readonly [string, string]>): Group => ({
+  name,
+  screens: sections.map(([section, title], at): Screen => ({
+    name: `Settings: ${section}`,
+    open: (page) => (at === 0 ? openSettings(page, section) : settingsSection(page, title)),
+    scope: dialogNamed("Settings")
+  }))
+});
+const APPS_TABS = [
+  [["", "My BotApps"], ["activity", "Activity"]],
+  [["templates", "Get BotApps"]],
+  [["scripts", "Scripts"], ["look", "Look"]]
+] as const;
+/** A group of BotApp Center's `tabs`: the first opened by its address, each next picked as a person picks it. */
+const appsTabsGroup = (name: string, tabs: ReadonlyArray<readonly [string, string]>): Group => ({
+  name,
+  screens: tabs.map(([tab, title], at): Screen => ({
+    name: `Apps${tab ? ` (${tab})` : ""}`,
+    open: async (page) => {
+      if (at === 0) await page.goto(`${HOME}/apps${tab ? `?tab=${tab}` : ""}`);
+      else await page.getByRole("tab", { name: title, exact: true }).click({ timeout: 10_000 });
+      await expect(page).toHaveURL(tab ? new RegExp(`[?&]tab=${tab}(&|$)`, "u") : new RegExp(`${HOME}/apps$`, "u"));
+      await expect(page.getByRole("main", { name: "BotApp Center" })).toBeVisible();
+    }
+  }))
+});
+/** `screen`, opened on the fixture home's shell, loaded first: a group's first screen that opens over it. */
+const overShell = (screen: Screen): Screen => ({
+  ...screen,
+  open: async (page) => {
+    await openShell(page);
+    await screen.open(page);
+  }
+});
+
 // Groups of screens that only read the fixture home, its account and Mercbot's own pages. A group's first screen loads
 // the page; each next one is reached from it as a person reaches it (a section, a tab, a link, a dialog), so a group
-// loads Mercbot once. Each screen is read in each scheme and at each width all the same.
-const SETTINGS = [
-  ["general", "General"], ["notifications", "Notifications"], ["computer", "Computer"], ["permissions", "Permissions"], ["files", "Files"], ["templates", "Templates"],
-  ["main-bot", "Main bot and Builder"], ["common-knowledge", "Bots' common knowledge"], ["recurring-tasks", "Recurring tasks"],
-  ["vault", "Vault"], ["usage", "Spending"], ["link", "Mercbot account"], ["about", "About"]
-] as const;
-const APPS_TABS = [["", "My BotApps"], ["activity", "Activity"], ["templates", "Get BotApps"], ["scripts", "Scripts"], ["look", "Look"]] as const;
-
+// loads Mercbot once. Each screen is read in each scheme and at each width all the same. A group holds two screens, or
+// three short ones, and a screen with many texts (Get BotApps, a dialog over the shell) one or two: on a busy machine a
+// screen's reads take 4 to 7 s, and twice that in a whole run, so a group stays well inside a test's 30 s (test pass,
+// 2026-12-12: groups of three, the shell's dialogs and BotApp Center's first three tabs, took 18 to 22 s beside eight
+// other specs and 33 to 37 s in a whole run; Settings in four groups of three or four, 12 to 15 s beside them; grouped as
+// now, 2.7 to 15 s beside them).
 const GROUPS: Group[] = [
   {
-    name: "Vera's chat, her card and the shell's dialogs",
+    name: "Vera's chat and her card",
     screens: [
       {
         name: "Vera's chat, with a view's card",
@@ -109,30 +186,33 @@ const GROUPS: Group[] = [
       {
         name: "Vera's card",
         open: async (page) => {
-          await shell.chat(page).getByRole("button", { name: "Vera details" }).click({ timeout: 10_000 });
+          await shell.chatChip(page, "Vera").click({ timeout: 10_000 });
           await expect(shell.details(page, "Vera's card")).toBeVisible();
         }
-      },
-      {
-        name: "Search",
-        open: async (page) => {
-          await page.keyboard.press("Control+k");
-          await expect(page.getByRole("dialog").getByRole("combobox").or(page.getByRole("dialog").getByRole("textbox")).first()).toBeVisible();
-        },
-        scope: (page) => page.getByRole("dialog"),
-        leave: async (page) => {
-          await page.keyboard.press("Escape");
-          await expect(page.getByRole("dialog")).toHaveCount(0);
-        }
-      },
-      shellDialog("Add bots", (page) => shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true }).click({ timeout: 10_000 })),
-      shellDialog("New room", (page) => shell.section(page, "Rooms").getByRole("button", { name: "New room", exact: true }).click({ timeout: 10_000 })),
-      shellDialog("New home", async (page) => {
-        await shell.sidebar(page).getByRole("button", { name: /^Home: .+\. Switch home$/u }).click({ timeout: 10_000 });
-        await page.getByText("Create a home").click({ timeout: 10_000 });
-        await expect(page.getByRole("dialog", { name: "New home" }).getByRole("heading", { name: "New home" })).toBeVisible();
-      })
+      }
     ]
+  },
+  {
+    name: "Search",
+    screens: [overShell(shellDialog("Search", async (page) => {
+      await page.keyboard.press("Control+k");
+      await expect(page.getByRole("dialog", { name: "Search" }).getByRole("combobox", { name: "Search" })).toBeVisible();
+    }))]
+  },
+  {
+    name: "the shell's Add bots and New room",
+    screens: [
+      overShell(shellDialog("Add bots", (page) => shell.section(page, "Bots").getByRole("button", { name: "Add bots", exact: true }).click({ timeout: 10_000 }))),
+      shellDialog("New room", (page) => shell.section(page, "Rooms").getByRole("button", { name: "New room", exact: true }).click({ timeout: 10_000 }))
+    ]
+  },
+  {
+    name: "the shell's New home",
+    screens: [overShell(shellDialog("New home", async (page) => {
+      await shell.sidebar(page).getByRole("button", { name: /^Home: .+\. Switch home$/u }).click({ timeout: 10_000 });
+      await page.getByText("Create a home").click({ timeout: 10_000 });
+      await expect(page.getByRole("dialog", { name: "New home" }).getByRole("heading", { name: "New home" })).toBeVisible();
+    }))]
   },
   {
     name: "Files",
@@ -140,26 +220,17 @@ const GROUPS: Group[] = [
       name: "Files",
       open: async (page) => {
         await page.goto(`${HOME}/files`);
-        await expect(page.locator(".mb-files")).toBeVisible();
-        await expect(page.locator(".mb-files__skeleton")).toHaveCount(0);
+        // The page's places, and none of its rows still loading (Vuetify's skeleton is an alert named by its loading words).
+        await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
+        await expect(page.getByRole("main").getByRole("alert", { name: "Loading..." })).toHaveCount(0);
       }
     }]
   },
-  {
-    name: "BotApp Center's tabs",
-    screens: APPS_TABS.map(([tab, title], at): Screen => ({
-      name: `Apps${tab ? ` (${tab})` : ""}`,
-      open: async (page) => {
-        if (at === 0) await page.goto(`${HOME}/apps`);
-        else await page.getByRole("tab", { name: title, exact: true }).click({ timeout: 10_000 });
-        await expect(page).toHaveURL(tab ? new RegExp(`[?&]tab=${tab}(&|$)`, "u") : new RegExp(`${HOME}/apps$`, "u"));
-        await expect(page.locator(".apps-home__main")).toBeVisible();
-      }
-    }))
-  },
-  onePage("The Contacts app", `${HOME}/apps/contacts`, (page) => page.locator("thead th").first()),
-  onePage("The Orders app", `${HOME}/apps/orders`, (page) => page.locator("thead th").first()),
-  onePage("The Reports app", `${HOME}/apps/reports`, (page) => page.locator(".app-node--totals strong").last()),
+  ...APPS_TABS.map((tabs) => appsTabsGroup(`BotApp Center's ${tabs.map(([, title]) => title).join(" and ")}`, tabs)),
+  onePage("The Contacts app", `${HOME}/apps/contacts`, (page) => page.getByRole("columnheader").first()),
+  onePage("The Orders app", `${HOME}/apps/orders`, (page) => page.getByRole("columnheader").first()),
+  // Its totals' grand total, which shows once they're read.
+  onePage("The Reports app", `${HOME}/apps/reports`, (page) => page.getByText("Total", { exact: true }).last()),
   {
     name: "The Contacts app with its chat open",
     screens: [{
@@ -170,28 +241,26 @@ const GROUPS: Group[] = [
       open: async (page) => {
         await openShell(page);
         await page.goto(`${HOME}/apps/contacts`);
-        await expect(page.locator("thead th").first()).toBeVisible();
-        await page.locator(".app-ask-bot").click();
+        await expect(page.getByRole("columnheader").first()).toBeVisible();
+        await page.getByRole("button", { name: /^Ask Mercbot/u }).click();
         await expect(page.getByRole("region", { name: "Chat with Mercbot" })).toBeVisible();
       },
       scope: (page) => page.locator("body:not(:has(.app-frame__chat.v-navigation-drawer--temporary)), .app-frame__chat.v-navigation-drawer--temporary")
     }]
   },
-  onePage("The Contacts table's data", `${HOME}/apps/data/contacts`, (page) => page.locator(".apps-table")),
+  // The table's page, once its title (the table's name) shows.
+  onePage("The Contacts table's data", `${HOME}/apps/data/contacts`, (page) => page.getByRole("heading", { level: 1 })),
+  // Settings, each section from its list, as a person opens them.
+  ...SETTINGS_GROUPS.map((sections) => settingsGroup(`Settings from ${sections[0][1]} to ${sections.at(-1)![1]}`, sections)),
   {
-    // Settings, each section from its list, then account settings from General's Account details, as a person opens
-    // them, and each of its sections from the page's list.
-    name: "Settings and account settings",
+    // Account settings from Settings' General's Account details, as a person opens it, and each of its sections from the
+    // page's list.
+    name: "account settings",
     screens: [
-      ...SETTINGS.map(([section, title], at): Screen => ({
-        name: `Settings: ${section}`,
-        open: (page) => (at === 0 ? openSettings(page, section) : settingsSection(page, title)),
-        scope: dialogNamed("Settings")
-      })),
       {
         name: "Account settings",
         open: async (page) => {
-          await settingsSection(page, "General");
+          await openSettings(page, "general");
           await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Account details", exact: true }).click({ timeout: 10_000 });
           await expect(page).toHaveURL(/\/account(?:[?#].*)?$/u);
         }
@@ -207,27 +276,26 @@ const GROUPS: Group[] = [
         name: "Help",
         open: async (page) => {
           await page.goto("/help");
-          await expect(page.locator(".mb-help__nav")).toContainText("Getting started");
+          await expect(page.getByRole("navigation", { name: "Help pages" })).toContainText("Getting started");
         }
       },
       {
         name: "A help page",
         open: async (page) => {
-          await page.locator(".mb-help__nav").getByRole("link", { name: "Running your own copy of Mercbot", exact: true }).click({ timeout: 10_000 });
+          await page.getByRole("navigation", { name: "Help pages" }).getByRole("link", { name: "Running your own copy of Mercbot", exact: true }).click({ timeout: 10_000 });
           await expect(page).toHaveURL(/\/help\/own-copy$/u);
-          await expect(page.locator(".mb-help h1")).toHaveText("Running your own copy of Mercbot");
+          await expect(page.getByRole("heading", { level: 1 })).toHaveText("Running your own copy of Mercbot");
         }
       }
     ]
   },
-  onePage("Templates", "/templates", (page) => page.locator(".mb-gallery")),
-  onePage("A template", "/templates/weekly-meal-planner", (page) => page.locator(".mb-tpage__name"))
+  // The gallery, once its templates' rows show.
+  onePage("Templates", "/templates", (page) => page.locator("[data-template-entry]").first()),
+  onePage("A template", "/templates/weekly-meal-planner", (page) => page.getByRole("heading", { level: 1, name: "Pantry" }))
 ];
 
 for (const group of GROUPS) {
   test(`every text on ${group.name} is readable, light and dark, on a phone and a computer`, async ({ page }) => {
-    // A screen takes about 4 s, most of it its four reads: a group is bounded at 10 s a screen, a test's 60 s at least.
-    test.setTimeout(Math.max(60_000, 10_000 * group.screens.length));
     for (const screen of group.screens) {
       await screen.open(page);
       await expectEveryTextReadable(page, screen.name, screen.scope?.(page));
@@ -258,8 +326,10 @@ test("every text of a room, its details and a member's card is readable, light a
 
     await openShell(page, `?chat=${room.id}`, home.path);
     await expect(shell.chat(page).getByText("Sounds good, I'll bring the pears.")).toBeVisible();
+    // Details start closed in a new browser (shellPreferences.js detailsOpen), and its button opens them.
     const details = shell.details(page, "Chat details");
-    if (!(await details.isVisible())) await shell.chat(page).getByRole("button", { name: `${title} details` }).click({ timeout: 10_000 });
+    await expect(details).toBeHidden();
+    await shell.chatChip(page, title).click({ timeout: 10_000 });
     await expect(details).toBeVisible();
     await expectEveryTextReadable(page, "A room and its details");
 
@@ -272,13 +342,37 @@ test("every text of a room, its details and a member's card is readable, light a
   }
 });
 
-// The checks see a screen's text: a text no one can read, put at the top of a help page's article, is named by both.
-test("both checks name an unreadable text on a help page", async ({ page }) => {
+// The checks see a screen's text: a text no one can read, put at the top of a help page's article, is named by both;
+// readable.ts names a field's value and its placeholder too, which are no text nodes.
+test("both checks name an unreadable text on a help page, and readable.ts a field's value and placeholder", async ({ page }) => {
   await page.goto("/help/own-copy");
-  await expect(page.locator(".mb-help__title")).toHaveText("Running your own copy of Mercbot");
-  const article = page.locator(".mb-help__article");
-  await article.evaluate((element) => element.insertAdjacentHTML("afterbegin", `<p style="color: #f2f2f2; margin: 16px">An unreadable text</p>`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Running your own copy of Mercbot");
+  const article = page.getByRole("article");
+  await article.evaluate((element) => element.insertAdjacentHTML("afterbegin", [
+    "<style>#unreadable-placeholder::placeholder { color: #f2f2f2; opacity: 1 }</style>",
+    `<p style="color: #f2f2f2; margin: 16px">An unreadable text</p>`,
+    `<input aria-label="Value" value="An unreadable value" style="color: #f2f2f2; background: #fff">`,
+    `<input id="unreadable-placeholder" aria-label="Placeholder" placeholder="An unreadable placeholder" style="background: #fff">`
+  ].join("")));
   await page.emulateMedia({ colorScheme: "light" });
-  expect((await unreadableTextOnceSettled(page)).join("\n"), "readable.ts names it").toContain("An unreadable text");
+  const named = (await unreadableTextOnceSettled(page)).join("\n");
+  expect(named, "readable.ts names the text").toContain("An unreadable text");
+  expect(named, "readable.ts names the field's value").toContain("An unreadable value");
+  expect(named, "readable.ts names the field's placeholder").toContain("An unreadable placeholder");
   expect((await axeContrastFindings(page)).join("\n"), "axe names it").toContain("An unreadable text");
+});
+
+// A screen that never settles is a finding, not read part way: an animation that starts again each time it's finished.
+test("the read names a screen whose animation starts again however often it's finished", async ({ page }) => {
+  await page.goto("/help/own-copy");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Running your own copy of Mercbot");
+  await page.getByRole("heading", { level: 1 }).evaluate((heading) => {
+    const again = () => {
+      heading.animate([{ opacity: 0.5 }, { opacity: 1 }], 1000).onfinish = again;
+    };
+    again();
+  });
+  expect(stillAnimatingFindings(await settledScreen(page))).toEqual([
+    `still animating after its animations were finished ${FINISH_ROUNDS} times, so its colours would be read part way: an animation on h1.mb-help__title`
+  ]);
 });

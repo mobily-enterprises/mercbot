@@ -12,8 +12,6 @@ setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 // The security pass's tries at a card's answer (D-263, R4): a press that names another chat's card, a card of another
 // kind, one already shown, another home's owner, or a kind of its own, and a secure form pressed by someone it isn't for.
 // Each is refused before anything is added or typed, and the card stays as it was. Against the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CLOSED = Object.freeze({ statusCode: 409, code: "bots_vault_card_closed", message: "That card has already been dealt with." });
 const DATA = Object.freeze({ name: "Office Wi-Fi", value: "Purple-Llama-9" });

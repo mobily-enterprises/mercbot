@@ -51,7 +51,13 @@ describe("a file attached in the message box", () => {
   it("opens in the file viewer from the chat's folder, named by the file", async () => {
     const html = await boxWith([POSTER, NOTES], (panel) => panel.previewAttachment(POSTER));
     const viewer = html.match(/<div[^>]*class="[^"]*mb-viewer\b[^"]*"[^>]*>/u)?.[0];
-    expect([viewer && attributes(viewer).role, viewer && attributes(viewer)["aria-label"]]).toEqual(["dialog", "WoDC7 Freo poster - for sharing.jpg"]);
+    // Its Download names the file in the chat's folder, and the chat.
+    const download = html.match(/<a\b[^>]*aria-label="Download"[^>]*>/u)?.[0];
+    expect([viewer && attributes(viewer).role, viewer && attributes(viewer)["aria-label"], download && attributes(download).href.replaceAll("&amp;", "&")]).toEqual([
+      "dialog",
+      "WoDC7 Freo poster - for sharing.jpg",
+      "/api/w/rossi/files/content?path=%2Ffiles%2Fchat%2FUploads%2FWoDC7%20Freo%20poster%20-%20for%20sharing.jpg&download=1&chat=9"
+    ]);
   });
 
   it("waits to open until it's up: its button says so and is unavailable", async () => {

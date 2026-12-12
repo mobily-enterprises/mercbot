@@ -9,8 +9,10 @@ import http from "node:http";
 // - GET /2019-01-01/company/me; /user (filter[user.search], filter[user.individualEmail], filter[user.id] and
 //   filter[user.team] comma-separated, page[limit] and page[offset], meta.total), /user/:id, /user/:id/team;
 //   /team; /event (event.message.received, two a page, oldest first, from a page[cursor]: none answers 500, as Sedna does); /message/:id and its /team,
-//   /category-tag, /job-reference, /document and /comment; /category-tag and /job-reference (filter[name]) and their
-//   /:id/messageV2 (filter[team]: without it, every team's messages, as Sedna's own); /contact (filter[name]).
+//   /category-tag, /job-reference, /document and /comment; /category-tag and /job-reference (filter[name], page[limit] and
+//   page[offset]) and their /:id/messageV2 (filter[team]: without it, every team's messages, as Sedna's own; in the order
+//   and number asked, sort=received_date with order and page[limit], else as they were made, every one); /contact
+//   (filter[name], page[limit] and page[page], from 1).
 // Writes (D-94): POST /message (a draft, from `fromUser`, its sender), PATCH /message/:id, POST /message/:id/send and
 // /message/send, POST /message/:id/document (base64), POST and DELETE /message/:id/relationships/{category-tag,
 // job-reference}, POST /message/:id/relationships/assignment, POST /job-reference (409 on a name already there), POST
@@ -25,8 +27,8 @@ import http from "node:http";
 // `state.retryAfter`; `state.window` (`{ requests, ms }`) is Sedna's rate limit: past that many API calls in any `ms`, each
 // call is answered 429 with a Retry-After of the seconds until one would be taken again, and counted in `state.refused`.
 // `addUsers(count)` adds that many users of the organisation, none of them the home's people.
-// `state.tokenDelay` makes a key take that long, so two renewals overlap; `state.expiresIn` is a new
-// key's life in seconds; `state.hideTeams` leaves the teams out of a message's own answer; `state.revoked` turns every
+// `holdTokens()` holds key requests until the test releases them, so two renewals overlap; `state.expiresIn` is a new key's life in seconds, counted, as its rate limit's window and the
+// messages' times are, on `now` (the real clock unless a test gives its own); `state.hideTeams` leaves the teams out of a message's own answer; `state.revoked` turns every
 // client id and secret down, as an organisation's admin deleting the credentials does. `state.templatePage` answers the
 // templates that many a page, with Sedna's next-page link (all on one page by default). `state.forbidden` lists API paths
 // (as "/company/me") answered 403, as for credentials without that permission. `requests` records each call.
@@ -35,7 +37,6 @@ const TENANT = "acme";
 const CLIENT_ID = "acme-client";
 const CLIENT_SECRET = "acme-secret";
 const HOUR = 3600;
-const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
 
 const TEAMS = [
   { id: "11", name: "Chartering" },
@@ -121,16 +122,19 @@ const asContact = (contact) => ({
 
 /**
  * Starts the stand-in on 127.0.0.1. `close()` stops it.
+ * @param {{ now?: () => number }} [options] `now`: the stand-in's clock, Date.now unless a test moves its own
  * @returns {Promise<{ url: string, tenant: string, clientId: string, clientSecret: string, state: object, requests: object[],
  *   users: object[], sent: object[], changes: object[], messages: object[], contacts: object[], jobs: object[],
- *   assignments: Map<string, string[]>, addUsers: (count: number) => void, receive: (mail?: object) => string,
+ *   assignments: Map<string, string[]>, addUsers: (count: number) => void,
+ *   holdTokens: () => { waiting: () => number, release: () => void }, receive: (mail?: object) => string,
  *   close: () => Promise<void> }>}
  */
-export async function startFakeSedna() {
+export async function startFakeSedna({ now = Date.now } = {}) {
+  const ago = (minutes) => new Date(now() - minutes * 60000).toISOString();
   const keys = new Map();
   const requests = [];
   const state = {
-    tokens: 0, busy: 0, retryAfter: "1", window: null, refused: 0, tokenDelay: 0, expiresIn: HOUR, hideTeams: false, revoked: false, basicOnly: false,
+    tokens: 0, busy: 0, retryAfter: "1", window: null, refused: 0, expiresIn: HOUR, hideTeams: false, revoked: false, basicOnly: false,
     forbidden: [], failNext: 0, hang: false, templatePage: 0
   };
   const users = USERS.map((user) => ({ ...user }));
@@ -147,6 +151,8 @@ export async function startFakeSedna() {
   const feed = [...all].filter((message) => !message.draft).sort((a, b) => b.minutes - a.minutes)
     .map((message, index) => ({ id: `e${index + 1}`, message: message.id, at: ago(message.minutes) }));
   let base = "";
+  // While key requests are held (`holdTokens`): the ones waiting, and what they wait for.
+  let tokenHold = null;
 
   const asMessage = (message, { teams = true } = {}) => ({
     id: message.id,
@@ -180,7 +186,19 @@ export async function startFakeSedna() {
   const messagesOf = (field, id, query) => {
     const wanted = query.get("filter[team]")?.split(",").filter(Boolean);
     const found = all.filter((message) => message[field].includes(id) && (!wanted || message.teams.some((team) => wanted.includes(team))));
-    return { nextPageCursor: null, response: { data: found.map((message) => asMessage(message)), links: {}, meta: {} } };
+    // received_date sorts by when each came in (fewer minutes ago is newer); a draft hasn't come in.
+    if (query.get("sort") === "received_date") {
+      const newestFirst = query.get("order") === "desc";
+      found.sort((a, b) => (Number(Boolean(a.draft)) - Number(Boolean(b.draft))) || (newestFirst ? a.minutes - b.minutes : b.minutes - a.minutes));
+    }
+    const shown = found.slice(0, Number(query.get("page[limit]")) || found.length);
+    return { nextPageCursor: null, response: { data: shown.map((message) => asMessage(message)), links: {}, meta: {} } };
+  };
+  /** A page of a list: page[limit] a page (100 unless asked), from page[offset], or page[page] counted from 1. */
+  const paged = (entries, query) => {
+    const limit = Number(query.get("page[limit]")) || 100;
+    const start = query.has("page[page]") ? (Number(query.get("page[page]")) - 1) * limit : Number(query.get("page[offset]")) || 0;
+    return entries.slice(start, start + limit);
   };
 
   /** The API's answer to a GET, `[status, body]`. */
@@ -260,9 +278,9 @@ export async function startFakeSedna() {
     }
     if (kind === "category-tag" && sub === "messageV2") return [200, messagesOf("tags", id, query)];
     if (kind === "job-reference" && sub === "messageV2") return [200, messagesOf("jobs", id, query)];
-    if (kind === "category-tag" && !id) return [200, { data: TAGS.filter(nameHas(query.get("filter[name]"))).map(named("category-tag")) }];
-    if (kind === "job-reference" && !id) return [200, { data: jobs.filter(nameHas(query.get("filter[name]"))).map(named("job-reference")) }];
-    if (kind === "contact" && !id) return [200, { data: contacts.filter(nameHas(query.get("filter[name]"))).map(asContact) }];
+    if (kind === "category-tag" && !id) return [200, { data: paged(TAGS.filter(nameHas(query.get("filter[name]"))), query).map(named("category-tag")) }];
+    if (kind === "job-reference" && !id) return [200, { data: paged(jobs.filter(nameHas(query.get("filter[name]"))), query).map(named("job-reference")) }];
+    if (kind === "contact" && !id) return [200, { data: paged(contacts.filter(nameHas(query.get("filter[name]"))), query).map(asContact) }];
     return [404, { errors: [{ status: "404", title: "No such route" }] }];
   }
 
@@ -375,10 +393,12 @@ export async function startFakeSedna() {
       return [401, { error: "invalid_client", error_description: "Bad client credentials" }];
     }
     state.tokens += 1;
-    // jskit-test: fixed-wait - the latency of a token request, which this stand-in for Sedna simulates when a test asks
-    if (state.tokenDelay) await new Promise((resolve) => setTimeout(resolve, state.tokenDelay));
+    if (tokenHold) {
+      tokenHold.waiting += 1;
+      await tokenHold.released;
+    }
     const access = `sedna-${randomBytes(9).toString("hex")}`;
-    keys.set(access, Date.now() + state.expiresIn * 1000);
+    keys.set(access, now() + state.expiresIn * 1000);
     return [200, { access_token: access, accessToken: access, token_type: "Bearer", expires_in: state.expiresIn, expiresIn: state.expiresIn }];
   }
 
@@ -402,7 +422,7 @@ export async function startFakeSedna() {
     if (request.method === "POST" && route === "/oauth/token") return send(...await token(request));
     if (!route.startsWith("/2019-01-01/")) return send(404, { errors: [{ status: "404" }] });
     // A key it handed out, or the client id and secret as a username and password (Basic auth), as Sedna's docs allow.
-    const keyed = keys.get(authorization.replace(/^Bearer /u, "")) > Date.now();
+    const keyed = keys.get(authorization.replace(/^Bearer /u, "")) > now();
     const basic = authorization === `Basic ${Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")}` && !state.revoked;
     if (!keyed && !basic) return send(401, { errors: [{ status: "401", title: "Unauthorized" }] });
     const path = route.slice("/2019-01-01".length);
@@ -412,13 +432,13 @@ export async function startFakeSedna() {
       return send(429, { errors: [{ status: "429" }] }, { "retry-after": state.retryAfter });
     }
     if (state.window) {
-      const now = Date.now();
-      taken = taken.filter((at) => at > now - state.window.ms);
+      const at = now();
+      taken = taken.filter((when) => when > at - state.window.ms);
       if (taken.length >= state.window.requests) {
         state.refused += 1;
-        return send(429, { errors: [{ status: "429", title: "Too Many Requests" }] }, { "retry-after": String(Math.max(1, Math.ceil((taken[0] + state.window.ms - now) / 1000))) });
+        return send(429, { errors: [{ status: "429", title: "Too Many Requests" }] }, { "retry-after": String(Math.max(1, Math.ceil((taken[0] + state.window.ms - at) / 1000))) });
       }
-      taken.push(now);
+      taken.push(at);
     }
     if (request.method === "GET") return send(...answer(path, url.searchParams));
     if (state.hang) return undefined;
@@ -452,11 +472,27 @@ export async function startFakeSedna() {
         users.push({ id, firstName: "Crew", lastName: id, individualEmail: `crew${id}@acme.example`, teams: ["11"] });
       }
     },
+    /**
+     * Holds Sedna's answers to key requests from now until `release()`, so a test sees renewals overlap without timing
+     * them: `waiting()` is how many are held.
+     */
+    holdTokens() {
+      let release;
+      const hold = { waiting: 0, released: new Promise((resolve) => { release = resolve; }) };
+      tokenHold = hold;
+      return {
+        waiting: () => hold.waiting,
+        release() {
+          if (tokenHold === hold) tokenHold = null;
+          release();
+        }
+      };
+    },
     /** Mail coming into a team: a message and its event at the end of the feed. */
     receive({ team = "11", subject = "New mail", fromEmail = "kim@brokers.example", text = "Hello" } = {}) {
       const message = { id: String(nextId++), teams: [team], tags: [], jobs: [], minutes: 0, subject, fromName: "", fromEmail, to: ["chartering@acme.example"], bodyText: text, hasAttachment: false, comments: [], documents: [] };
       all.push(message);
-      feed.push({ id: `e${feed.length + 1}`, message: message.id, at: new Date().toISOString() });
+      feed.push({ id: `e${feed.length + 1}`, message: message.id, at: new Date(now()).toISOString() });
       return message.id;
     },
     async close() {

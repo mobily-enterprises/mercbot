@@ -11,6 +11,7 @@ import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { xvfbArgs } from "../packages/computer/src/server/computerManager.js";
 import { startDesktopSandbox } from "../packages/computer/src/server/desktopSandbox.js";
+import { median } from "./evalMedian.mjs";
 
 const display = process.env.DISPLAY_NUMBER || "93";
 const ROUNDS = Number(process.env.ROUNDS) || 5;
@@ -22,10 +23,6 @@ const freePort = () => new Promise((resolve) => {
     server.close(() => resolve(port));
   });
 });
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-};
 
 async function measure(start) {
   const port = await freePort();

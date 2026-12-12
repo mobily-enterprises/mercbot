@@ -9,6 +9,7 @@ import { createServerWith } from "../../server.js";
 import { PICTURE, browser } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -18,7 +19,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // checkable now (the checker failed), 503 media_check_unavailable; and nothing is kept. The copy's checker is a
 // provider of the capability here. The server reads its database as it starts, so this file runs in the database
 // suite.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const BLOCKED = Object.freeze({ error: "This file can't be used.", code: "media_blocked" });
 const UNAVAILABLE = Object.freeze({ error: "This file can't be checked right now. Try again in a few minutes.", code: "media_check_unavailable" });
@@ -80,9 +80,17 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
   const email = `media-${randomUUID()}@example.test`;
   const signedUp = await request("POST", "/api/register", { json: { email, password: "Media-test-password-2026!" } });
   assert.equal(signedUp.status, 201, JSON.stringify(signedUp.body));
-  const home = await knex("workspaces").join("users", "users.id", "workspaces.owner_user_id")
-    .where({ "users.email": email, "workspaces.is_personal": true })
-    .first("workspaces.id", "workspaces.slug", "users.id as userId");
+  // The person makes their home, as Mercbot's first visit has them make it (D-295: none is made for them).
+  const madeHome = await request("POST", "/api/workspaces", {
+    json: { data: { type: "workspaces", attributes: { name: "Media home" } } },
+    headers: { "content-type": "application/vnd.api+json" }
+  });
+  assert.equal(madeHome.status, 200, JSON.stringify(madeHome.body));
+  const home = {
+    id: madeHome.body.data.id,
+    slug: madeHome.body.data.attributes.slug,
+    userId: (await knex("users").where({ email }).first("id")).id
+  };
   const [bot] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.id, name: "Checked", color: "#1E86FC" }).returning("id");
   const botId = String(bot.id);
   const homeId = String(home.id);
@@ -93,17 +101,23 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
   // The person's private chat with the bot, where the chat's own uploads go.
   const chat = await seedChat(knex, { homeId, kind: "private", people: [userId], bots: [botId] });
 
-  // Gemini, which reads a Vault photo, is a stand-in: a photo that reaches it is one the check allowed.
+  // Gemini, which reads a Vault photo, is a stand-in: a photo that reaches it is one the check allowed. Any other
+  // address is refused, never sent out, and kept, so the file can say nothing else was asked.
   const read = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, options) => {
-    if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return realFetch(url, options);
-    read.push(url);
-    const text = JSON.stringify({ fullName: "Ada Lovelace" });
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }), { status: 200 });
-  };
-  t.after(() => {
-    globalThis.fetch = realFetch;
+  const strays = [];
+  const gemini = "https://generativelanguage.googleapis.com/";
+  routeFetch(t, {
+    [gemini]: (_url, { url }) => {
+      read.push(url);
+      const text = JSON.stringify({ fullName: "Ada Lovelace" });
+      return [200, { candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 } }];
+    }
+  }, {
+    match: (pattern, { url }) => url.startsWith(pattern),
+    otherwise: (_url, { url }) => {
+      strays.push(url);
+      throw new Error(`The test refuses ${url}: only Gemini's stand-in answers here.`);
+    }
   });
   t.mock.method(console, "warn", () => {});
   const failing = new Error("the checker is down");
@@ -140,8 +154,7 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
     const allowed = await request("POST", chatUpload, { upload: ["file", "cat.png", "image/png", PICTURE] });
     assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
     assert.equal(allowed.body.path, "/files/chat/Uploads/cat.png");
-    const [only, ...others] = await kept();
-    assert.ok(only.endsWith(path.join("Uploads", "cat.png")) && !others.length, "kept once allowed");
+    assert.deepEqual(await kept(), [path.join("Uploads", "cat.png")], "kept once allowed");
 
     // A file that isn't a picture or video, whatever its name says, is never sent to the checker.
     const before = asked.length;
@@ -211,4 +224,6 @@ test("uploads, Vault photos and profile pictures are checked before anything is 
     assert.equal((await request("POST", "/api/settings/profile/avatar", { upload: ["avatar", "me.png", "image/png", PICTURE] })).status, 200);
     assert.ok(existsSync(picture));
   });
+
+  assert.deepEqual(strays, [], "nothing but the images AI's stand-in was asked");
 });

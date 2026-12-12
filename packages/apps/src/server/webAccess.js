@@ -19,6 +19,9 @@ const TIMEOUT_MS = 10000;
 const MAX_BYTES = 1024 * 1024;
 const MAX_ORIGINS = 50;
 const HEADER = /^[A-Za-z0-9-]{1,64}$/u;
+// Headers only the server sets: a script's own Host would send the address's secret headers to another site behind the
+// same server or CDN (the call's TLS name follows it), and the others say how the bytes go.
+const SERVER_HEADERS = new Set(["host", "connection", "content-length", "transfer-encoding", "te", "trailer", "upgrade", "keep-alive", "proxy-connection"]);
 
 function originOf(text) {
   if (!URL.canParse(String(text || ""))) return null;
@@ -42,6 +45,17 @@ export function createWebAccess({ resources, env, insecure = false }) {
     return found;
   };
 
+  /** Sealed secret headers as this server reads them, or null when it can't (no vault key, or another one). */
+  const readable = (sealed) => {
+    const found = vaultKey(env);
+    if (!found) return null;
+    try {
+      return unseal(sealed, found);
+    } catch {
+      return null;
+    }
+  };
+
   /** The home's addresses with their sealed headers, in origin order. */
   const rowsOf = (options) => appWebAccess.queryAll({ sort: ["origin"], fields: ["origin", "headers"] }, passedOn(options));
 
@@ -52,15 +66,11 @@ export function createWebAccess({ resources, env, insecure = false }) {
    */
   async function list(options) {
     const rows = await rowsOf(options);
-    const found = vaultKey(env);
     return rows.map((row) => {
       if (!row.headers) return { origin: row.origin, secretHeaders: [] };
-      try {
-        if (!found) throw new Error("no vault key");
-        return { origin: row.origin, secretHeaders: Object.keys(unseal(row.headers, found)) };
-      } catch {
-        return { origin: row.origin, secretHeaders: [], secretHeadersUnavailable: true };
-      }
+      const headers = readable(row.headers);
+      if (!headers) return { origin: row.origin, secretHeaders: [], secretHeadersUnavailable: true };
+      return { origin: row.origin, secretHeaders: Object.keys(headers) };
     });
   }
 
@@ -89,14 +99,25 @@ export function createWebAccess({ resources, env, insecure = false }) {
         });
       }
       if (rows.some((row) => row.origin === origin)) continue;
-      const kept = current.get(origin)?.headers ? unseal(current.get(origin).headers, key()) : {};
+      const stored = current.get(origin)?.headers ?? null;
+      const kept = stored ? readable(stored) : {};
+      const given = Object.entries(entry.headers || {});
+      // Secret headers this server can't read (no vault key, or another than they were sealed with) are listed with none
+      // shown: saved back with none given, they stay as they were, for the key that reads them.
+      if (kept === null && !given.length) {
+        rows.push({ origin, headers: stored, createdBy: actor });
+        continue;
+      }
       const headers = {};
-      for (const [name, value] of Object.entries(entry.headers || {})) {
+      for (const [name, value] of given) {
         if (!HEADER.test(name)) {
           throw new GateError(400, `"${name}" isn't a header name: use letters, digits and hyphens, such as X-Api-Key.`, { code: "apps_web_header_invalid", params: { name } });
         }
+        if (SERVER_HEADERS.has(name.toLowerCase())) {
+          throw new GateError(400, `"${name}" is a header the server sets itself, so it can't be a secret header: remove it.`, { code: "apps_web_header_server", params: { name } });
+        }
         if (value === null || value === undefined) {
-          if (kept[name] !== undefined) headers[name] = kept[name];
+          if (kept?.[name] !== undefined) headers[name] = kept[name];
         } else {
           headers[name] = String(value).slice(0, 4000);
         }
@@ -128,6 +149,8 @@ export function createWebAccess({ resources, env, insecure = false }) {
     if (!insecure && isIP(host) && isPrivateAddress(host)) throw new Error(`${host} is a private network address`);
     const verb = String(method).toUpperCase();
     if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(verb)) throw new Error(`method ${method} isn't allowed`);
+    const own = Object.keys(headers || {}).find((name) => SERVER_HEADERS.has(name.toLowerCase()));
+    if (own) throw new Error(`"${own}" is a header the server sets itself: a script's call goes only to the address it names.`);
     const payload = body === null || body === undefined ? null : typeof body === "string" ? body : JSON.stringify(body);
     const sent = Object.fromEntries(
       Object.entries(headers || {})

@@ -301,20 +301,36 @@ function tableSection(table, tableOf) {
   const fieldOf = (source, idOrKey) => source?.fields.find((field) => field.id === idOrKey || field.key === idOrKey) || null;
   const live = table.fields.filter((field) => !field.obsolete);
   const personal = live.some((field) => field.options?.owner);
-  const kept = personal ? ", each person's own: everyone sees and changes only their own records" : table.access ? ", private: only some people may see it" : "";
+  // Not hidden, so everyone reads it; a table only some people change says so (D-138).
+  const kept = personal
+    ? ", each person's own: everyone sees and changes only their own records"
+    : accessOf(table).change !== "everyone" ? ", everyone sees it, and only some people may change it" : "";
   return [`### ${tableWords(table)}${kept}`, ...live.map((field) => fieldLine(field, tableOf, fieldOf))].join("\n");
 }
 
-/** When a script runs, in words. */
-function scriptWhen(script) {
+/**
+ * When a script runs, in words. A version's scripts keep their table by id (scripts.js): it is named by its key, as the
+ * Builder writes it.
+ */
+function scriptWhen(script, tableOf) {
   const settings = script.settings || {};
+  const tableKey = (name) => tableOf(name)?.key ?? name;
   if (script.kind === "action") return "a button runs it";
   if (script.kind === "source") return "a screen reads what it answers";
   if (script.kind === "function") return `formulas call it${settings.params?.length ? ` with ${settings.params.join(", ")}` : ""}`;
-  if (script.kind === "rule") return `before ${[].concat(settings.on || ["any change"]).join(" and ")} of ${settings.table} records are saved`;
+  if (script.kind === "rule") {
+    // A rule on markObsolete runs as a record is put away (D-301), which saves nothing.
+    const on = [].concat(settings.on || ["any change"]);
+    const saved = on.filter((action) => action !== "markObsolete");
+    const table = tableKey(settings.table);
+    return [
+      ...(saved.length ? [`before ${saved.join(" and ")} of ${table} records are saved`] : []),
+      ...(on.includes("markObsolete") ? [`before a ${table} record is put away`] : [])
+    ].join(", and ");
+  }
   if (settings.watch) {
     const on = [].concat(settings.watch.on || "any").join(" and ");
-    return `when ${settings.watch.table} records change (${on})${settings.watch.condition ? `, if ${said(settings.watch.condition)}` : ""}`;
+    return `when ${tableKey(settings.watch.table)} records change (${on})${settings.watch.condition ? `, if ${said(settings.watch.condition)}` : ""}`;
   }
   return settings.every ? `every ${said(settings.every)}${settings.at ? ` at ${settings.at}` : ""}${settings.timeZone ? ` (${settings.timeZone})` : ""}` : "on a schedule";
 }
@@ -371,7 +387,7 @@ export function appGuide({ name = "", description = "", definition, tables = [],
     ["## Tables", ...tablesUsed(app, ordered, tableOf).map((table) => tableSection(table, tableOf))].join("\n\n"),
     toolsSection(ordered),
     testsSection(app.tests),
-    ordered.length ? ["## Scripts", ...ordered.map((script) => `- ${script.key} (${script.kind}, ${scriptWhen(script)}): ${said(script.summary || "")}`)].join("\n") : ""
+    ordered.length ? ["## Scripts", ...ordered.map((script) => `- ${script.key} (${script.kind}, ${scriptWhen(script, tableOf)}): ${said(script.summary || "")}`)].join("\n") : ""
   ].filter(Boolean).join("\n\n");
   let text = `${head}\n\n${rest(false)}`;
   if (text.length > GUIDE_LIMIT) text = `${head}\n(The screens are shortened: only what acts on them is listed, as the whole guide is long.)\n\n${rest(true)}`;

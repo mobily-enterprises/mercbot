@@ -1,7 +1,8 @@
 import { defineComponent, ref } from "vue";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { keeperOf, useLayerReads } from "../../src/components/apps/layerPart.js";
+import { nextTurn } from "./settle.js";
 
 // What the Calendars and Address books parts share (layerPart.js, D-246, D-249), at its own level: the part's reads of
 // its layer (useLayerReads) and who keeps a linked row (keeperOf). A linked book still being read is read on a page at
@@ -9,14 +10,14 @@ import { keeperOf, useLayerReads } from "../../src/components/apps/layerPart.js"
 // then the list is read once more; asked twice for one book it reads it once. Back from another window it reads again
 // only once it has read. The layer is a stand-in that answers `available` and `sync` and notes each ask.
 const PEOPLE = [{ id: "7", name: "Pat" }, { id: "9", name: "Bo" }];
-const settle = async () => {
-  for (let tick = 0; tick < 40; tick += 1) await Promise.resolve();
-};
+
+// The part reads again when its window regains focus, as a page would: each test has a window of its own.
+beforeEach(() => {
+  vi.stubGlobal("window", new EventTarget());
+});
 
 /** useLayerReads mounted as a part's setup has it, its layer answering `available()` and `sync(input, count)`. */
 function reads({ available, sync = () => ({ done: true }) }) {
-  // The part reads again when its window regains focus, as a page would.
-  globalThis.window ??= new EventTarget();
   const asked = [];
   let syncs = 0;
   const ask = async (op, input) => {
@@ -50,7 +51,7 @@ describe("a linked book being read on", () => {
     });
     await part.read();
     const reading = part.readOn("7");
-    await settle();
+    await nextTurn();
     expect(part.answer.books.map((entry) => [entry.linked, entry.status.contactsIn])).toEqual([["7", 50], ["8", 20]]);
     release();
     await reading;
@@ -73,12 +74,12 @@ describe("a part back from another window", () => {
     const { asked, part, unmount } = reads({ available: () => answer });
     await part.read();
     window.dispatchEvent(new Event("focus"));
-    await settle();
+    await nextTurn();
     const before = asked.length;
     answer = { books: [], problems: [] };
     await part.retry();
     window.dispatchEvent(new Event("focus"));
-    await settle();
+    await nextTurn();
     expect([before, asked.length, part.failed]).toEqual([1, 3, false]);
     unmount();
   });

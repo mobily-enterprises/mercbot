@@ -355,8 +355,10 @@
                 "This week",
                 "Ana",
                 "10 Jun – 12 Jun · 3 working days",
-                "Pending",
-                "To approve"
+                "Pending"
+              ],
+              "hides": [
+                "Nothing waiting for approval."
               ]
             }
           }
@@ -450,8 +452,10 @@
           {
             "expect": {
               "shows": [
-                "Declined",
                 "Ana"
+              ],
+              "hides": [
+                "Nothing declined still to come."
               ]
             }
           },
@@ -483,6 +487,48 @@
             }
           }
         ]
+      },
+      {
+        "name": "Declining leave",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "leave_requests",
+            "values": {
+              "person": "Ana",
+              "from": "2026-06-10",
+              "to": "2026-06-12",
+              "kind": "Holiday",
+              "status": "Pending"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "person": "Ana"
+            },
+            "expect": {
+              "screen": "request"
+            }
+          },
+          {
+            "press": "Decline",
+            "expect": {
+              "saved": [
+                {
+                  "table": "leave_requests",
+                  "action": "update",
+                  "values": {
+                    "status": "Declined"
+                  }
+                }
+              ],
+              "notify": "Declined."
+            }
+          }
+        ]
       }
     ]
   },
@@ -505,5 +551,46 @@
         "note": "Moving house"
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "dates_in_order",
+      "kind": "rule",
+      "summary": "Refuses a request that ends before it starts",
+      "settings": {
+        "table": "leave_requests",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A request's last day is its first or later, so its working days are never fewer than none.\nfunction main(input) {\n  const request = input.record || {};\n  if (request.from && request.to && request.to < request.from) return { refuse: \"A request ends on its first day or after it: check its from and to dates.\" };\n  return {};\n}",
+      "tests": [
+        {
+          "name": "a day off",
+          "input": {
+            "action": "create",
+            "record": {
+              "from": "2026-06-12",
+              "to": "2026-06-12"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "ends before it starts",
+          "input": {
+            "action": "update",
+            "record": {
+              "from": "2026-06-12",
+              "to": "2026-06-10"
+            }
+          },
+          "expect": {
+            "refuse": "A request ends on its first day or after it: check its from and to dates."
+          }
+        }
+      ]
+    }
+  ]
 }

@@ -56,14 +56,15 @@ function withPlace(run) {
 }
 
 // The build's step as build-toolbox.sh takes it, then the build's next line. Resolves when the build's process
-// ends (or at 15 s, when it's stopped), with how long it took; `closedOutput` closes the build's output first.
+// ends (or at 15 s, when it's stopped), with how long it took; `closedOutput` closes the build's output first. Its
+// environment is PATH and what the stand-in reads, never the test process's own.
 function build(place, env = {}, { closedOutput = false } = {}) {
   const script = `set -euo pipefail
 . scripts/toolbox-run.sh
 toolbox_run "$PLACE/runsc" "$PLACE/state" "$PLACE/bundle" "$PLACE/rootfs"
 echo "Toolbox built"`;
   const started = performance.now();
-  const child = spawn("bash", ["-c", script], { cwd: ROOT, env: { ...process.env, PLACE: place, NODE: process.execPath, ...env } });
+  const child = spawn("bash", ["-c", script], { cwd: ROOT, env: { PATH: process.env.PATH, PLACE: place, NODE: process.execPath, ...env } });
   let stdout = "";
   let stderr = "";
   if (closedOutput) child.stdout.destroy();
@@ -78,9 +79,8 @@ echo "Toolbox built"`;
 
 const calls = (place) => readFileSync(path.join(place, "calls"), "utf8").trim().split("\n");
 
-/** Whether process `pid` is gone within 2 s (a stopped one lasts until its parent collects it). */
 /**
- * Whether the process has stopped: it is gone, or a zombie (stopped, its exit not yet collected). An orphan's exit is
+ * Whether process `pid` has stopped within 2 s: it is gone, or a zombie (stopped, its exit not yet collected). An orphan's exit is
  * collected by the host's first process, which on some hosts (a managed command runner) never collects it, so a
  * stopped process can stay a zombie there.
  */

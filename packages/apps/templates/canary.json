@@ -52,36 +52,116 @@
           "type": "image"
         }
       ]
+    },
+    {
+      "key": "canary_mailboxes",
+      "fields": [
+        {
+          "key": "mailbox",
+          "type": "text",
+          "required": true,
+          "unique": true
+        },
+        {
+          "key": "name",
+          "type": "text"
+        },
+        {
+          "key": "position",
+          "type": "longtext"
+        },
+        {
+          "key": "checked",
+          "type": "datetime"
+        }
+      ]
     }
   ],
   "scripts": [
     {
       "key": "check_mail",
       "kind": "job",
-      "summary": "Every hour, keeps each new unread Gmail message of the last day once and has the main bot judge it.",
+      "summary": "Every hour, keeps each new unread message of the home's Gmail inboxes once, read on from where it stopped, and has the main bot judge it.",
       "settings": {
         "every": "hour",
         "at": "00:05"
       },
-      "code": "async function main() {\n  // Unread mail from the last day, from the Gmail accounts this app may use.\n  const found = await connected.run(\"gmail\", \"search_email\", { query: \"is:unread newer_than:1d\" });\n  const emails = (found.mailboxes || []).flatMap((box) => box.emails || []);\n  const fresh = emails.slice(0, 40);\n  // Only the mail it already has of these, found by id: however much it keeps, each email is kept once.\n  const ids = fresh.map((email) => String(email.id || \"\")).filter(Boolean);\n  const kept = ids.length ? await records.list(\"emails\", { where: \"=message_id in params.ids\", params: { ids }, limit: 100 }) : [];\n  const known = new Set(kept.map((row) => String(row.message_id)));\n  const items = [];\n  for (const email of fresh) {\n    const id = String(email.id || \"\");\n    if (!id || known.has(id)) continue;\n    known.add(id);\n    const values = { message_id: id, sender: String(email.from || \"\"), subject: String(email.subject || \"\"), snippet: String(email.snippet || \"\") };\n    if (email.date && !Number.isNaN(Date.parse(email.date))) values.received = new Date(email.date).toISOString();\n    const row = await records.create(\"emails\", values);\n    items.push({ record: { table: \"emails\", id: row.id }, text: \"From: \" + values.sender + \"\\nSubject: \" + values.subject + \"\\n\" + values.snippet });\n  }\n  if (items.length) {\n    await ai.work({ bot: \"default\", task: \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\", items, into: \"verdict\" });\n  }\n  return { kept: items.length };\n}",
+      "code": "// Every hour, the mail that arrived in each of the home's Gmail inboxes since the position kept for it\n// (canary_mailboxes, mail.arrived), page after page, so new mail is never missed however much comes, where a search\n// answered only the newest few. Each unread message is kept once, matched by its id among those kept already, and the\n// main bot judges them in one batch. A run reads at most PAGES pages in all, the inbox checked longest ago first, and\n// takes no more once it has ROOM to judge: the rest is read next run, from where this one stopped. An inbox seen for the\n// first time starts now. A run is all or nothing: one that fails keeps nothing, its positions too, so the next reads the\n// same mail again.\nconst PAGES = 5;\nconst ROOM = 50;\nconst TASK = \"Judge each email for urgency for the person who reads it. Answer exactly URGENT or NOT, then a dash and one short line saying why.\";\n\n/** A page's unread messages this app hasn't kept yet, kept, one read for the page: the items for the bot to judge. */\nasync function keep(messages) {\n  const fresh = messages.filter((message) => message.id && message.unread !== false);\n  if (!fresh.length) return [];\n  const ids = fresh.map((message) => String(message.id));\n  const kept = await records.list(\"emails\", { where: \"=message_id in params.ids\", params: { ids }, limit: 100 });\n  const known = new Set(kept.map((row) => String(row.message_id)));\n  const items = [];\n  for (const message of fresh) {\n    const id = String(message.id);\n    if (known.has(id)) continue;\n    known.add(id);\n    const values = { message_id: id, sender: String(message.from || \"\"), subject: String(message.subject || \"\"), snippet: String(message.snippet || \"\") };\n    if (message.received && !Number.isNaN(Date.parse(message.received))) values.received = new Date(message.received).toISOString();\n    const row = await records.create(\"emails\", values);\n    items.push({ record: { table: \"emails\", id: row.id }, text: \"From: \" + values.sender + \"\\nSubject: \" + values.subject + \"\\n\" + values.snippet });\n  }\n  return items;\n}\n\nasync function main() {\n  const { mailboxes = [], problems = [] } = await mail.mailboxes();\n  const inboxes = mailboxes.filter((box) => box.provider === \"Gmail\" && box.id === \"INBOX\");\n  const problem = problems.find((entry) => entry.provider === \"Gmail\");\n  if (!inboxes.length && problem) throw new Error(\"Gmail: \" + problem.problem);\n  if (!inboxes.length) return { kept: 0 };\n  const keyOf = (box) => \"Gmail:\" + box.account + \":INBOX\";\n  const rows = await records.list(\"canary_mailboxes\", { where: \"=mailbox in params.keys\", params: { keys: inboxes.map(keyOf) }, limit: 100 });\n  const rowOf = (box) => rows.find((row) => row.mailbox === keyOf(box)) || null;\n  const checkedOf = (box) => String((rowOf(box) || {}).checked || \"\");\n  const items = [];\n  let pages = 0;\n  for (const box of inboxes.slice().sort((a, b) => checkedOf(a).localeCompare(checkedOf(b)))) {\n    if (pages >= PAGES || items.length >= ROOM) break;\n    const row = rowOf(box);\n    let position = row ? String(row.position || \"\") : \"\";\n    let more = true;\n    while (more && pages < PAGES && items.length < ROOM) {\n      pages += 1;\n      const read = await mail.arrived(box, position);\n      if (read.expired) console.log(box.account + \": Gmail forgot where this inbox was read up to, so it's read from now on.\");\n      items.push(...(await keep(read.messages || [])));\n      more = Boolean(read.more) && String(read.position || \"\") !== position;\n      position = String(read.position || position);\n    }\n    const values = { position, checked: new Date().toISOString() };\n    if (row) await records.update(\"canary_mailboxes\", row.id, values);\n    else await records.create(\"canary_mailboxes\", { mailbox: keyOf(box), name: String(box.account || box.name || \"Inbox\"), ...values });\n  }\n  if (items.length) await ai.work({ bot: \"default\", task: TASK, items: items.slice(0, 100), into: \"verdict\" });\n  return { kept: items.length };\n}",
       "tests": [
         {
-          "name": "keeps new mail once",
+          "name": "an inbox seen for the first time starts now, keeping nothing",
           "input": {},
-          "connected": {
-            "gmail.search_email": {
+          "mail": {
+            "mailboxes": {
               "mailboxes": [
                 {
-                  "emails": [
-                    {
-                      "id": "m1",
-                      "from": "Ana <ana@example.com>",
-                      "subject": "Server down",
-                      "snippet": "The shop is offline"
-                    }
-                  ]
+                  "provider": "Gmail",
+                  "account": "pat@example.com",
+                  "id": "INBOX",
+                  "name": "INBOX"
                 }
-              ]
+              ],
+              "problems": []
+            },
+            "arrived": {
+              "messages": [],
+              "position": "h100",
+              "more": false
+            }
+          },
+          "expect": {
+            "kept": 0
+          }
+        },
+        {
+          "name": "keeps new unread mail since the inbox's position once, not what was read already",
+          "input": {},
+          "records": {
+            "canary_mailboxes": [
+              {
+                "mailbox": "Gmail:pat@example.com:INBOX",
+                "name": "pat@example.com",
+                "position": "h100"
+              }
+            ]
+          },
+          "mail": {
+            "mailboxes": {
+              "mailboxes": [
+                {
+                  "provider": "Gmail",
+                  "account": "pat@example.com",
+                  "id": "INBOX",
+                  "name": "INBOX"
+                }
+              ],
+              "problems": []
+            },
+            "arrived": {
+              "messages": [
+                {
+                  "id": "m1",
+                  "threadId": "t1",
+                  "from": "Ana <ana@example.com>",
+                  "to": "pat@example.com",
+                  "subject": "Server down",
+                  "received": "2026-06-08T08:00:00.000Z",
+                  "snippet": "The shop is offline",
+                  "unread": true
+                },
+                {
+                  "id": "m2",
+                  "threadId": "t2",
+                  "from": "Ana <ana@example.com>",
+                  "to": "pat@example.com",
+                  "subject": "Lunch?",
+                  "received": "2026-06-08T08:00:00.000Z",
+                  "snippet": "Pizza at one",
+                  "unread": false
+                }
+              ],
+              "position": "h120",
+              "more": false
             }
           },
           "ai": {
@@ -95,6 +175,13 @@
           "name": "mail it already has is never kept again, however much it has",
           "input": {},
           "records": {
+            "canary_mailboxes": [
+              {
+                "mailbox": "Gmail:pat@example.com:INBOX",
+                "name": "pat@example.com",
+                "position": "h100"
+              }
+            ],
             "emails": [
               {
                 "message_id": "old1",
@@ -603,20 +690,33 @@
               }
             ]
           },
-          "connected": {
-            "gmail.search_email": {
+          "mail": {
+            "mailboxes": {
               "mailboxes": [
                 {
-                  "emails": [
-                    {
-                      "id": "m1",
-                      "from": "Ana <ana@example.com>",
-                      "subject": "Server down",
-                      "snippet": "The shop is offline"
-                    }
-                  ]
+                  "provider": "Gmail",
+                  "account": "pat@example.com",
+                  "id": "INBOX",
+                  "name": "INBOX"
                 }
-              ]
+              ],
+              "problems": []
+            },
+            "arrived": {
+              "messages": [
+                {
+                  "id": "m1",
+                  "threadId": "t1",
+                  "from": "Ana <ana@example.com>",
+                  "to": "pat@example.com",
+                  "subject": "Server down",
+                  "received": "2026-06-08T08:00:00.000Z",
+                  "snippet": "The shop is offline",
+                  "unread": true
+                }
+              ],
+              "position": "h120",
+              "more": false
             }
           },
           "ai": {
@@ -625,6 +725,23 @@
           "expect": {
             "kept": 0
           }
+        },
+        {
+          "name": "without Gmail allowed, it says so",
+          "input": {},
+          "mail": {
+            "mailboxes": {
+              "mailboxes": [],
+              "problems": [
+                {
+                  "provider": "Gmail",
+                  "problem": "this app may not use gmail",
+                  "notAllowed": true
+                }
+              ]
+            }
+          },
+          "expectError": "Gmail: this app may not use gmail"
         }
       ]
     },
@@ -1242,7 +1359,7 @@
                   {
                     "type": "notice",
                     "tone": "primary",
-                    "text": "Unread mail from the last day, judged by the home's main bot: only the urgent ones show here."
+                    "text": "New unread mail in your Gmail inbox, judged by the home's main bot: only the urgent ones show here."
                   },
                   {
                     "type": "records",
@@ -1287,7 +1404,7 @@
                       "tone": "danger"
                     },
                     "search": "Find an email",
-                    "empty": "No mail yet: Canary reads your unread Gmail every hour and lists it here."
+                    "empty": "No mail yet: Canary reads the new mail in your Gmail inbox every hour and lists it here."
                   }
                 ]
               }
@@ -1373,7 +1490,7 @@
     },
     "tests": [
       {
-        "name": "Urgent mail is listed in red, and all mail beside it",
+        "name": "Urgent mail is marked Urgent, and all mail is listed with it",
         "today": "2026-06-08",
         "given": [
           {

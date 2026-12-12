@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MockLanguageModelV4 } from "ai/test";
+import { contentOf, generateReply } from "../../packages/bots/src/server/botAgent.js";
+
+// A message as the model reads it (botAgent.js contentOf), and what a reply's turn adds and takes away: the line that
+// starts a turn on the bot's own words, and Mercbot's notes stripped from the words the person reads.
+
+test("a reply to a message reads with the words it replies to first", () => {
+  assert.equal(contentOf({ body: { text: "Yes, that one.", replyTo: { id: "3", text: "Shall I book the 10:00?" } } }),
+    "(Replying to: \"Shall I book the 10:00?\")\nYes, that one.");
+});
+
+test("each quote selected from the chat reads before the words, in order", () => {
+  assert.equal(contentOf({ body: { text: "Both of these?", quotes: ["Buy milk", "Call Kim"] } }),
+    "(Quoting from the chat: \"Buy milk\")\n(Quoting from the chat: \"Call Kim\")\nBoth of these?");
+});
+
+test("a picture loaded for the turn reads as shown below, with where it's kept", () => {
+  const body = { text: "What is it?", attachments: [{ name: "cat.png", size: 10, path: "/files/chat/cat.png", picture: { data: "x", mediaType: "image/png" } }] };
+  assert.equal(contentOf({ body }), "(Attached picture cat.png, kept at /files/chat/cat.png; it's below, so look at it.)\nWhat is it?");
+});
+
+test("a kept picture not loaded for the turn reads as one to look at again with read_file", () => {
+  const body = { text: "And this?", attachments: [{ name: "Dog.JPG", size: 10, path: "/files/chat/Dog.JPG" }] };
+  assert.equal(contentOf({ body }),
+    "(Attached picture Dog.JPG, kept at /files/chat/Dog.JPG. Look at it again with read_file before answering about it.)\nAnd this?");
+});
+
+test("a text file reads inline, with where it's kept when it was kept", () => {
+  const kept = { text: "Summarise", attachments: [{ name: "notes.txt", size: 5, path: "/files/chat/notes.txt", text: "hello" }] };
+  assert.equal(contentOf({ body: kept }), "(Attached file notes.txt, kept at /files/chat/notes.txt:\nhello)\nSummarise");
+  const unkept = { text: "Summarise", attachments: [{ name: "notes.txt", size: 5, text: "hello" }] };
+  assert.equal(contentOf({ body: unkept }), "(Attached file notes.txt:\nhello)\nSummarise");
+});
+
+test("a kept file that isn't text reads by its size and where it's kept, to read with read_file", () => {
+  const body = { text: "", attachments: [{ name: "plan.pdf", size: 2048, path: "/files/shared/plan.pdf" }] };
+  assert.equal(contentOf({ body }), "(Attached file plan.pdf, 2048 bytes, kept at /files/shared/plan.pdf. Read it with read_file before answering about it.)");
+});
+
+test("a file that wasn't kept reads by its size, as one the bot can't open", () => {
+  const body = { text: "Here", attachments: [{ name: "big.zip", size: 900 }] };
+  assert.equal(contentOf({ body }), "(Attached file big.zip, 900 bytes; it wasn't kept, so you can't open it.)\nHere");
+});
+
+test("a skill the person picked with / reads as an instruction to use it, and an unknown one goes", () => {
+  const body = { text: "<@skill:trip-planning> Plan Rome <@skill:gone>", skills: [{ id: "trip-planning", name: "Trip planning" }] };
+  assert.equal(contentOf({ body }), "(Use the skill \"Trip planning\" for this.) Plan Rome ");
+});
+
+test("a message with no text reads as its heading and bullets", () => {
+  assert.equal(contentOf({ body: { heading: "Shopping", bullets: ["Milk", "Eggs"] } }), "Shopping\nMilk\nEggs");
+});
+
+/** A model answering `text` once, keeping the prompt it was sent. */
+function answering(text) {
+  const prompts = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      prompts.push(options.prompt);
+      return {
+        content: [{ type: "text", text }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        warnings: []
+      };
+    }
+  });
+  return { model, prompts };
+}
+
+const BOT = { id: "7", name: "Guide" };
+const asked = { id: "1", kind: "text", role: "user", authorUserId: "1", body: { text: "How's the garden?" } };
+const own = { id: "2", kind: "text", role: "bot", authorBotId: "7", body: { text: "Watering now." } };
+/** The text of a prompt message, whether a string or text parts. */
+const textOf = (message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text).join(""));
+
+test("a turn whose chat ends on the bot's own words starts with Mercbot's line that it's its turn again", async () => {
+  const { model, prompts } = answering("Done.");
+  await generateReply(BOT, [asked, own], {}, "", "", { languageModel: model, reasoning: {} });
+  const last = prompts[0].filter((message) => message.role !== "system").at(-1);
+  assert.deepEqual([last.role, textOf(last)], ["user", "(It's your turn again.)"]);
+});
+
+test("a turn whose chat ends on a person's words has no line that it's its turn again", async () => {
+  const { model, prompts } = answering("Done.");
+  await generateReply(BOT, [own, asked], {}, "", "", { languageModel: model, reasoning: {} });
+  assert.equal(prompts[0].some((message) => message.role === "user" && textOf(message) === "(It's your turn again.)"), false);
+  const last = prompts[0].filter((message) => message.role !== "system").at(-1);
+  assert.deepEqual([last.role, textOf(last)], ["user", "How's the garden?"]);
+});
+
+test("a check from Mercbot speaks last instead of the line that it's the bot's turn again", async () => {
+  const { model, prompts } = answering("Done.");
+  await generateReply(BOT, [asked, own], {}, "", "(Check the page again.)", { languageModel: model, reasoning: {} });
+  assert.equal(prompts[0].some((message) => message.role === "user" && textOf(message) === "(It's your turn again.)"), false);
+  const last = prompts[0].filter((message) => message.role !== "system").at(-1);
+  assert.deepEqual([last.role, textOf(last)], ["user", "(Check the page again.)"]);
+});
+
+test("a reply that copies Mercbot's records of tools that ran loses them, several on a line too", async () => {
+  const copied = "(Mercbot's record of a tool that ran: Starred: an email.)(Mercbot's record of a tool that ran: Marked as read: an email.)\n\nBoth undone.";
+  const { model } = answering(copied);
+  assert.equal((await generateReply(BOT, [asked], {}, "", "", { languageModel: model, reasoning: {} })).text, "Both undone.");
+});
+
+test("a reply's line that is only a bracketed note is dropped, and brackets inside a sentence stay", async () => {
+  const noted = answering("The page is open.\n(I handed you my screen to: sign in.)");
+  assert.equal((await generateReply(BOT, [asked], {}, "", "", { languageModel: noted.model, reasoning: {} })).text, "The page is open.");
+  const inline = answering("Pick one (or both) of these.");
+  assert.equal((await generateReply(BOT, [asked], {}, "", "", { languageModel: inline.model, reasoning: {} })).text, "Pick one (or both) of these.");
+});

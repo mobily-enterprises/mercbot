@@ -14,7 +14,7 @@ const provided = providedOpenBao();
 const program = baoProgram();
 const skip = provided || program
   ? false
-  : "no OpenBao: this test runs where the `bao` program is installed, or given a store of its own (MERCBOT_TEST_OPENBAO_STORE)";
+  : "no OpenBao here: covered by `npm test` on a machine where `npm run tools:test-install` has installed OpenBao's `bao` (a Workspace setup step), or one given a store of its own (MERCBOT_TEST_OPENBAO_STORE)";
 
 /** The keeper on `settings`, its calls counted, on a clock the test moves. */
 async function countedKeeper(settings) {
@@ -77,7 +77,7 @@ test("on a real OpenBao the keeper signs in with AppRole, locks a home's key for
   await assert.rejects(createOpenBaoKeeper({ ...settings, keyName: other }).lock("11", key), { message: "OpenBao answered 403 to encrypt." });
 });
 
-test("after a rotation of a dev-mode OpenBao's key, a home key is locked again under the newest version and still opens", { skip: provided ? "a given store can't be rotated by the test: it has no admin token there" : skip }, async (context) => {
+test("after a rotation of a dev-mode OpenBao's key, a home key is locked again under the newest version and still opens", { skip: provided ? "a given store can't be rotated by the test, which has no admin token there: covered by `npm test` where `npm run tools:test-install` has installed `bao` and no store is given" : skip }, async (context) => {
   const dev = await startDevOpenBao(context, { program, transitMount: MOUNT, keyName: KEY });
   const { keeper, clock } = await countedKeeper({ url: dev.url, roleId: dev.roleId, secretId: dev.secretId, transitMount: MOUNT, keyName: KEY });
   const key = randomBytes(32);

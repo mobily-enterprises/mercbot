@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import test from "node:test";
+import test, { after } from "node:test";
 import { z } from "zod";
+import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { rowsFrom } from "../support/queryCount.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
@@ -20,44 +23,40 @@ import { createSednaCredentials } from "../../packages/integrations/src/server/s
 // (fakeSedna.mjs): credentials checked before they're saved and sealed, the hourly key made again under the account's
 // row lock, who each person is in Sedna (by email, or picked and confirmed by an owner or admin, never someone else),
 // and a bot reading only its person's teams.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
+// One connection and the integrations' handles for the file, stopped after every test's own cleanup has run: each test
+// has its own stand-in Sedna, people, home and account.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const { profiles, memberships, features } = await ownedHandles(knex, fileCleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
+const { resources, systemContext } = features["mercbot.integrations"];
 const MANAGE = ["workspace.settings.update"];
-// What a bot hears of a Sedna message outside its person's teams (sednaApi.js).
+// What a bot hears of a Sedna message outside its person's teams (sednaApi.js), of a person's first ask for recent mail
+// (sednaTools.js), and for a person Sedna knows by no address (sednaActions.js).
 const NOT_IN_TEAMS = "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; don't guess what it says.";
+const FIRST_ASK = "This is the first time this person asks, so watching Sedna's new mail starts now: only mail from about now on shows here, " +
+  "and asking again later gives what came in meanwhile. Say so plainly. For older mail, use by_tag or by_job.";
+const NOT_MATCHED = "The person isn't matched to a Sedna user: no Sedna user has their email address. They pick themselves in Connect apps " +
+  "(Sedna, Who you are in Sedna), and an owner or admin confirms it; until then their bot uses nothing in Sedna. Say so plainly in a line; " +
+  "don't use Sedna another way.";
 
 async function setup(context) {
-  const knex = await connectTestDatabase();
   const sedna = await startFakeSedna();
-  const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
+  const stamp = newStamp();
+  const kit = { knex, cleanup: context };
   // Pat owns the home and Lee is an admin, both Sedna users by email; Sam, Kim and Ari sign in with addresses Sedna
   // doesn't know, Ari as an admin.
-  const emails = { pat: "pat@acme.example", lee: "lee@acme.example", sam: `sam-${stamp}@home.example`, kim: `kim-${stamp}@home.example`, ari: `ari-${stamp}@home.example` };
-  const rows = await knex("users").insert(Object.entries(emails).map(([name, email]) => ({
-    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email, username: `${name}${stamp}`, display_name: name[0].toUpperCase() + name.slice(1)
-  }))).returning("id");
-  const [pat, lee, sam, kim, ari] = rows.map((row) => String(row.id));
-  const [home] = await knex("workspaces").insert({ slug: `sedna-${stamp}`, name: "Shipping", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  await knex("workspace_memberships").insert([
-    { workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" },
-    { workspace_id: homeId, user_id: lee, role_sid: "admin", status: "active" },
-    { workspace_id: homeId, user_id: sam, role_sid: "member", status: "active" },
-    { workspace_id: homeId, user_id: kim, role_sid: "member", status: "active" },
-    { workspace_id: homeId, user_id: ari, role_sid: "admin", status: "active" }
-  ]);
+  const [pat, lee, sam, kim, ari] = await newPeople(kit, [
+    { name: "Pat", email: "pat@acme.example" },
+    { name: "Lee", email: "lee@acme.example" },
+    ...["Sam", "Kim", "Ari"].map((name) => ({ name, email: `${name.toLowerCase()}-${stamp}@home.example` }))
+  ], { stamp });
+  const { homeId } = await newHome(kit, pat, { members: [[lee, "admin"], sam, kim, [ari, "admin"]], name: "Shipping", slug: "sedna", stamp });
   // Fast, so these tests don't wait their turns (requestPace.integration.test.js tests the paces themselves, D-96).
   const [account] = await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "sedna", name: "", pace: "fast" }).returning("*");
-  context.after(async () => {
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex("users").whereIn("id", [pat, lee, sam, kim, ari]).del();
-    await knex.destroy();
-    await sedna.close();
-  });
+  context.after(() => sedna.close());
 
-  const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
-  const { resources, systemContext } = features["mercbot.integrations"];
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
   const catalogue = (await loadCatalogue()).filter((entry) => entry.id === "sedna");
   // As the feature makes them: with each person's place in Sedna's feed (D-225).
@@ -122,6 +121,7 @@ test("credentials are checked with Sedna before they're saved, sealed, and match
   assert.deepEqual([(await row()).status, (await row()).tokens], ["needs-auth", null], "nothing is saved until Sedna takes them");
   assert.equal(sedna.requests.filter((entry) => entry.tenant !== "acme").length, 1, "a tenant typed as another host never leaves acme's label");
 
+  const saveFrom = sedna.requests.length;
   const saved = await connections.saveCredentials(account.id, good, as(pat, true));
   assert.equal(saved.label, "Acme Shipping");
   assert.deepEqual(saved.matched.map((entry) => [entry.id, entry.sednaName]).sort(), [[lee, "Lee Roe"], [pat, "Pat Doe"]].sort());
@@ -131,39 +131,57 @@ test("credentials are checked with Sedna before they're saved, sealed, and match
   assert.doesNotMatch(JSON.stringify(stored.tokens), /acme-secret|acme-client/u, "the credentials are sealed");
   const opened = unseal(stored.tokens, Buffer.from(VAULT, "base64"));
   assert.deepEqual(opened.values, { tenant: "acme", clientId: sedna.clientId, clientSecret: sedna.clientSecret });
-  assert.ok(sedna.requests.some((entry) => entry.route === "/2019-01-01/company/me"));
+  assert.deepEqual(
+    sedna.requests.slice(saveFrom).map((entry) => entry.route),
+    ["/oauth/token", "/2019-01-01/company/me", "/2019-01-01/user"],
+    "saved once Sedna names the company, with the people it matches"
+  );
   // The home's account is the home's: another home's admin can't reach it, and the hub never lends it.
   await assert.rejects(connections.connect(account.id, as(pat, true)), { statusCode: 409, code: "integrations_credentials_only" });
   await assert.rejects(connections.startBridgedSignIn("sedna", { connectionFor: async () => "1", lentTo: "1" }, as(pat)), { statusCode: 409, code: "integrations_credentials_only" });
   await assert.rejects(connections.bridgedToken("sedna", stored.tokens, async () => {}, as(pat)), { code: "integrations_credentials_only" });
 });
 
-test("the hourly key is made again under the account's row lock, once for two calls; credentials Sedna drops sign it out; its bin forgets them", async (context) => {
-  const { knex, sedna, connections, integrations, account, homeId, people: { pat, sam }, as, good } = await setup(context);
+test("the hourly key is made again under the account's row lock, once for two calls at the same moment", async (context) => {
+  const { knex, sedna, connections, account, people: { pat, sam }, as, good } = await setup(context);
   sedna.state.expiresIn = 30; // under a minute: not fresh, so the next call makes a new key
   await connections.saveCredentials(account.id, good, as(pat, true));
   sedna.state.expiresIn = 3600;
-  sedna.state.tokenDelay = 300;
   const before = sedna.state.tokens;
-  const [one, two] = await Promise.all([connections.accessToken(account.id, as(sam)), connections.accessToken(account.id, as(pat))]);
+  // Sedna's answer is held until the other call waits for the account's row lock (or, without the lock, asks Sedna too).
+  const held = sedna.holdTokens();
+  const both = Promise.all([connections.accessToken(account.id, as(sam)), connections.accessToken(account.id, as(pat))]);
+  const lockWaits = async () => Number((await knex.raw("select count(*) as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows[0].waiting);
+  for (const limit = Date.now() + 10000; !(held.waiting() === 2 || (held.waiting() === 1 && (await lockWaits()) === 1));) {
+    if (Date.now() > limit) throw new Error(`The two calls didn't overlap: ${held.waiting()} key requests held`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  held.release();
+  const [one, two] = await both;
   assert.equal(sedna.state.tokens - before, 1, "one key for both calls");
   assert.equal(one.accessToken, two.accessToken);
   assert.deepEqual([one.renewed || two.renewed, one.api], [true, `${sedna.url}/acme/platform/2019-01-01`]);
   const again = await connections.accessToken(account.id, as(sam));
   assert.deepEqual([again.accessToken, again.renewed, sedna.state.tokens - before], [one.accessToken, false, 1], "a fresh key is used as it is");
+});
 
+test("credentials Sedna drops sign the account out, for an owner or admin to enter again", async (context) => {
+  const { knex, sedna, connections, account, people: { pat, sam }, as, good } = await setup(context);
+  await connections.saveCredentials(account.id, good, as(pat, true));
+  const { accessToken: refused } = await connections.accessToken(account.id, as(sam));
   // Sedna refusing the key, and then the credentials themselves: the account is signed out, for an admin to fix.
-  sedna.state.tokenDelay = 0;
   sedna.state.revoked = true;
-  await assert.rejects(connections.accessToken(account.id, as(sam), { refused: one.accessToken }), {
+  await assert.rejects(connections.accessToken(account.id, as(sam), { refused }), {
     statusCode: 409,
     code: "integrations_credentials_missing",
     message: "Sedna isn't connected: an owner or admin of the home enters its API credentials in Connect apps."
   });
   const signedOut = await knex("plugin_accounts").where({ id: account.id }).first();
   assert.deepEqual([signedOut.status, signedOut.tokens], ["needs-auth", null]);
+});
 
-  sedna.state.revoked = false;
+test("Sedna's bin: only the home's owners and admins remove it, and its people's matches go with it", async (context) => {
+  const { knex, connections, integrations, account, homeId, people: { pat, sam }, as, good } = await setup(context);
   await connections.saveCredentials(account.id, good, as(pat, true));
   // Its bin (D-110): only the home's owners and admins remove it, and its people matches go with it.
   await knex("plugin_account_people").insert({
@@ -175,6 +193,52 @@ test("the hourly key is made again under the account's row lock, once for two ca
   assert.equal(await knex("plugin_accounts").where({ id: account.id }).first(), undefined);
   assert.equal(Number((await knex("plugin_account_people").where({ account_id: account.id }).count({ n: "*" }))[0].n), 0);
   await assert.rejects(connections.accessToken(account.id, as(sam)), { statusCode: 404 });
+});
+
+// Sedna matches the home's first fifty people (sednaCredentials.js PEOPLE_CHECKED): saving credentials and the people
+// list read those fifty and how many there are, never every member of the home; someone past them whose pick waits is
+// listed to be confirmed, and the rest are counted.
+test("saving credentials and the people list read the home's first fifty people and their count, for a home of 5 as of 65", async (context) => {
+  const { knex, connections, account, homeId, people: { pat, lee, sam, kim, ari }, as, good } = await setup(context);
+  /** What `work` answers, with the rows its reads of memberships and of users brought back. */
+  const reading = async (work) => {
+    let answer = null;
+    let users = 0;
+    const memberships = await rowsFrom(knex, "workspace_memberships", async () => {
+      users = await rowsFrom(knex, "users", async () => {
+        answer = await work();
+      });
+    });
+    return { answer, memberships, users };
+  };
+  const small = await reading(() => connections.saveCredentials(account.id, good, as(pat, true)));
+  const smallList = await reading(() => connections.appPeople(account.id, as(pat, true)));
+  assert.deepEqual([small.answer.matched.length + small.answer.unmatched.length, small.answer.more, small.memberships, small.users], [5, 0, 5, 5]);
+  assert.deepEqual([smallList.answer.people.map((entry) => entry.id), smallList.answer.more, smallList.memberships, smallList.users], [[pat, lee, sam, kim, ari], 0, 5, 5]);
+
+  const stamp = newStamp();
+  // Removed by the test itself, below.
+  const added = await newPeople({ knex }, Array.from({ length: 60 }, (_, index) => ({ name: `Crowd ${index}`, email: `crowd-${stamp}-${index}@home.example` })), { stamp });
+  await knex("workspace_memberships").insert(added.map((userId) => ({ workspace_id: homeId, user_id: userId, role_sid: "member", status: "active" })));
+  // Gone before the setup's own cleanup removes the home: the home's memberships and picks go with them.
+  try {
+    // The home's last person, past the first fifty, picked Sam's Sedna user and waits for an owner or admin.
+    const last = added.at(-1);
+    await knex("plugin_account_people").insert({ workspace_id: homeId, account_id: account.id, user_id: last, org: "acme", app_user_id: "203", app_user_name: "Sam Poe", status: "asked" });
+
+    const large = await reading(() => connections.saveCredentials(account.id, good, as(pat, true)));
+    // Fifty memberships and their count, and fifty people's profiles.
+    assert.deepEqual([large.answer.matched.length + large.answer.unmatched.length, large.answer.more, large.memberships, large.users], [50, 15, 51, 50]);
+    const largeList = await reading(() => connections.appPeople(account.id, as(pat, true)));
+    const listed = largeList.answer.people;
+    assert.deepEqual(listed.map((entry) => entry.id), [pat, lee, sam, kim, ari, ...added.slice(0, 45), last], "the first fifty, then whoever past them picked");
+    assert.deepEqual(listed.at(-1), { id: last, name: "Crowd 59", email: `crowd-${stamp}-59@home.example`, asked: { id: "203", name: "Sam Poe" } });
+    assert.deepEqual([largeList.answer.more, largeList.memberships, largeList.users], [14, 52, 51], "the other fourteen are counted, not read");
+  } finally {
+    await knex("plugin_account_people").whereIn("user_id", added).del();
+    await knex("workspace_memberships").whereIn("user_id", added).del();
+    await knex("users").whereIn("id", added).del();
+  }
 });
 
 test("who each person is in Sedna: their address, or the user they pick once an owner or admin confirms it; never someone else", async (context) => {
@@ -238,7 +302,7 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   // Pat's first ask starts watching from the newest event (D-225); mail coming in after it is Pat's next recent mail,
   // their teams' only, kept in the home's database between asks.
   const watching = await patBot.sednaMessages.execute({ action: "recent" });
-  assert.match(watching.result.note, /^This is the first time this person asks/u);
+  assert.equal(watching.result.note, FIRST_ASK);
   const urgent = sedna.receive({ team: "11", subject: "Urgent: new instructions" });
   sedna.receive({ team: "12", subject: "Bunkers for Operations" });
   const recent = await patBot.sednaMessages.execute({ action: "recent" });
@@ -250,11 +314,11 @@ test("a bot reads only its person's Sedna teams, through the whole chain", async
   const tagged = await patBot.sednaMessages.execute({ action: "by_tag", tag: "Fixtures" });
   assert.deepEqual(tagged.result.messages.map((entry) => entry.id), ["1001"]);
   assert.equal(sedna.requests.find((entry) => entry.route.endsWith("/messageV2")).query["filter[team]"], "11");
-  assert.match((await patBot.sednaMessages.execute({ action: "read", id: "1001" })).result.text, /Laycan/u);
+  assert.equal((await patBot.sednaMessages.execute({ action: "read", id: "1001" })).result.text, "<<Recap attached. Laycan 3-5 Dec.>>");
 
   // Lee is in Operations only; Kim is no one in Sedna.
   assert.equal((await botOf(lee).sednaMessages.execute({ action: "read", id: "1001" })).error, NOT_IN_TEAMS);
-  assert.match((await botOf(kim).sednaMessages.execute({ action: "recent" })).error, /isn't matched to a Sedna user/u);
+  assert.equal((await botOf(kim).sednaMessages.execute({ action: "recent" })).error, NOT_MATCHED);
 });
 
 // Each person's place in Sedna's feed is their own (D-225, one row a person and account): Lee asking for the first time
@@ -264,28 +328,42 @@ test("each person reads recent mail on from their own place in the feed, never a
   await connections.saveCredentials(account.id, good, as(pat, true));
   const patBot = botOf(pat);
   const leeBot = botOf(lee);
-  assert.match((await patBot.sednaMessages.execute({ action: "recent" })).result.note, /^This is the first time this person asks/u);
+  assert.equal((await patBot.sednaMessages.execute({ action: "recent" })).result.note, FIRST_ASK);
   const forPat = sedna.receive({ team: "11", subject: "Laycan moved" });
-  assert.match((await leeBot.sednaMessages.execute({ action: "recent" })).result.note, /^This is the first time this person asks/u,
-    "Lee's first ask starts Lee's own place");
+  assert.equal((await leeBot.sednaMessages.execute({ action: "recent" })).result.note, FIRST_ASK, "Lee's first ask starts Lee's own place");
   const forLee = sedna.receive({ team: "12", subject: "Bunkers for Operations" });
   const patNext = await patBot.sednaMessages.execute({ action: "recent" });
   const leeNext = await leeBot.sednaMessages.execute({ action: "recent" });
   assert.deepEqual([patNext.result.messages.map((entry) => entry.id), leeNext.result.messages.map((entry) => entry.id)], [[forPat], [forLee]]);
 });
 
-test("credentials Sedna takes only as a username and password (Basic auth) connect the same way, and bots read with them; one without COMPANY_READ is named as missing it", async (context) => {
-  const { sedna, connections, botOf, account, people: { pat }, as, good } = await setup(context);
+test("credentials without COMPANY_READ are named as missing it, by a key and as Basic auth alike", async (context) => {
+  const { sedna, connections, account, people: { pat }, as, good } = await setup(context);
   // Without COMPANY_READ, Sedna takes the credential but won't name the company: Connect names the permission, by a key
   // and as Basic auth alike, rather than calling the credential wrong.
   sedna.state.forbidden = ["/company/me"];
-  const noCompany = { code: "integrations_sedna_permission_missing", message: /give them COMPANY_READ/u };
+  const noCompany = {
+    statusCode: 400,
+    code: "integrations_sedna_permission_missing",
+    message: "These API credentials may not read company in Sedna: give them COMPANY_READ (Connect apps lists every permission bots use)."
+  };
   await assert.rejects(connections.saveCredentials(account.id, good, as(pat, true)), noCompany);
   // Sedna's token endpoint turns this credential down, as for one an organisation uses only as Basic auth elsewhere.
   sedna.state.basicOnly = true;
   const basicFrom = sedna.requests.length;
   await assert.rejects(connections.saveCredentials(account.id, good, as(pat, true)), noCompany);
-  sedna.state.forbidden = [];
+  // Tried as Basic auth on /company/me, and taken there, it checks the company again.
+  assert.deepEqual(
+    sedna.requests.slice(basicFrom).filter((entry) => entry.route.startsWith("/2019-01-01/")).map((entry) => [entry.route, entry.scheme]),
+    [["/2019-01-01/company/me", "Basic"], ["/2019-01-01/company/me", "Basic"]]
+  );
+});
+
+test("credentials Sedna takes only as a username and password (Basic auth) connect the same way, and bots read with them", async (context) => {
+  const { sedna, connections, botOf, account, people: { pat }, as, good } = await setup(context);
+  // Sedna's token endpoint turns this credential down, as for one an organisation uses only as Basic auth elsewhere.
+  sedna.state.basicOnly = true;
+  const basicFrom = sedna.requests.length;
   await assert.rejects(connections.saveCredentials(account.id, { ...good, clientSecret: "wrong" }, as(pat, true)), { code: "integrations_credentials_refused" });
   const saved = await connections.saveCredentials(account.id, good, as(pat, true));
   assert.equal(saved.label, "Acme Shipping");
@@ -294,11 +372,10 @@ test("credentials Sedna takes only as a username and password (Basic auth) conne
   const recent = await bot.sednaMessages.execute({ action: "recent" });
   assert.deepEqual(recent.result.messages.map((entry) => entry.id), ["1003"]);
   const reads = sedna.requests.slice(basicFrom).filter((entry) => entry.route.startsWith("/2019-01-01/"));
-  // Each save tries the credential as Basic auth on /company/me, and one taken there checks the company again: twice for
-  // the one without COMPANY_READ, once for the wrong one, twice for the good one; then the people it matches, Pat's
-  // teams and the bot's read.
+  // Each save tries the credential as Basic auth on /company/me, and one taken there checks the company again: once for
+  // the wrong one, twice for the good one; then the people it matches, Pat's teams and the bot's read.
   assert.deepEqual(reads.map((entry) => entry.route.replace("/2019-01-01", "")), [
-    ...Array(5).fill("/company/me"), "/user", "/user", "/user/201/team", "/event/latest", "/message/1003"
+    ...Array(3).fill("/company/me"), "/user", "/user", "/user/201/team", "/event/latest", "/message/1003"
   ]);
   assert.deepEqual([...new Set(reads.map((entry) => entry.scheme))], ["Basic"], "every call as Basic auth, none with a key");
 });

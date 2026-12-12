@@ -14,8 +14,6 @@ import { memberOptions } from "../support/botRecords.mjs";
 // person's mention reads as "@Name" in everything the memory reads, in what a bot reads to decide whether to join in, in
 // a discussion's question, in what reaches a working bot and in the prompt that names a message that waited for it; and
 // Continue with others' note holds nothing of what the bot remembers. Stand-ins for every model; no provider is called.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // What the digest writer's stand-in answers for every bot, and the state note's line that says a turn remembers.
 const MEMORY = "MEMORY-of-Family: dinner at eight on Saturday";

@@ -617,6 +617,156 @@
             }
           }
         ]
+      },
+      {
+        "name": "An idea 14 days away or sooner says it's not bought yet",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-22",
+              "status": "Idea"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "idea": "Framed photo"
+            },
+            "expect": {
+              "screen": "gift",
+              "shows": [
+                "In 14 days",
+                "It's soon and not bought yet."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An idea 15 days away, or one bought, isn't said to be soon",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-23",
+              "status": "Idea"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Scarf",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-18",
+              "status": "Bought"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "idea": "Framed photo"
+            },
+            "expect": {
+              "screen": "gift",
+              "shows": [
+                "In 15 days"
+              ],
+              "hides": [
+                "It's soon"
+              ]
+            }
+          },
+          {
+            "screen": "gifts",
+            "press": "content/1/onOpen",
+            "row": {
+              "idea": "Scarf"
+            },
+            "expect": {
+              "screen": "gift",
+              "shows": [
+                "In 10 days",
+                "Bought"
+              ],
+              "hides": [
+                "It's soon"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A gift whose day has gone is already past, and one with no day is some day",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Grandma Rose"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Framed photo",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "when": "2026-06-01",
+              "status": "Bought"
+            }
+          },
+          {
+            "table": "gifts",
+            "values": {
+              "idea": "Teapot",
+              "for_whom": "Grandma Rose",
+              "occasion": "Birthday",
+              "status": "Idea"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Already past",
+                "Framed photo",
+                "Some day",
+                "Teapot"
+              ],
+              "hides": [
+                "This month",
+                "Later"
+              ]
+            }
+          }
+        ]
       }
     ]
   },

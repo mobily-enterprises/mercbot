@@ -44,7 +44,6 @@ function server() {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.resetModules();
   world.calls = [];
   world.token = "t1";

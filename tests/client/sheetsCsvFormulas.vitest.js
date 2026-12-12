@@ -38,7 +38,6 @@ async function exported(key) {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 

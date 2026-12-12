@@ -47,8 +47,8 @@ under `/api/w/:workspaceSlug`, for a member of the home; a bot of another home a
 Bots and a bot's card show it
 (`toBot`: its look, `isMain`, `madeBy`, its template's chip, whether it has additions and their first line,
 when it was made (`createdAt`, which keeps a new bot out of the sidebar's "N more") and `archivedAt`), with who made
-it (`madeByName`, "you" for the person), who archived it, whether it builds the home's apps (`isBuilder`) and whether the person may archive and unarchive it (`canArchive`): three reads whatever the
-number of bots. `GET …/bots/:botId` answers one bot the same way (`{ bot }`). Everyone in the home hears a `bot` event
+it (`madeByName`, "you" for the person), who archived it, whether it builds the home's apps (`isBuilder`) and whether the person may archive and unarchive it (`canArchive`), and its tone: four reads (the Builder, the bots, the
+home's tone, the names) whatever the number of bots. `GET …/bots/:botId` answers one bot the same way (`{ bot }`). Everyone in the home hears a `bot` event
 (`{ botId, change }`) when bots change, on any server.
 
 **Changing a bot** (`botSettings.js`): `PATCH …/bots/:botId {name?, additions?, main?}`: its name and its additions are
@@ -79,7 +79,8 @@ resume them. Each answers the bot as the home lists it; everyone in the home hea
 
 **Library** (`botLibrary.js`): `GET …/bots/:botId/library` lists what the bot made (files, charts, pictures, pages and
 views, one entry per path) in every chat the person can open, and nothing from the others: the newest 400, then every
-older pinned one, so a pin never drops out (two reads). `POST …/library/pin {messageId, path, pinned}` pins or unpins
+older pinned one, so a pin never drops out (two reads), with `older: true` when it left older things out (its page of 400
+says whether more are older; 2026-12-11), so the card never shows the newest as all the bot made. `POST …/library/pin {messageId, path, pinned}` pins or unpins
 one, by anyone who can open its chat (404 `bots_library_entry_not_found` otherwise); a card's own pin is merged in by
 the database, so a delete that marked it meanwhile isn't undone. `DELETE …/library/pages/:messageId` deletes a page,
 after the person confirmed, by anyone who can open the chat it was made in: its file goes with its versions and link

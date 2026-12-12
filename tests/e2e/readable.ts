@@ -8,7 +8,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 // doesn't hide it from this audit, as it can hide it from axe, which asks what is drawn at the text (a layer it can't
 // see through, such as an overlay's root over the whole window, leaves axe undecided). A background drawn by a
 // positioned element that is not the text's ancestor, or by an image, is not seen here: axe reads those, and a text it
-// can't decide is a finding there past a few (axe.ts, UNDECIDED_CONTRAST).
+// can't decide is a finding there unless its screen excuses it (axe.ts, Excuse).
 
 export const SCHEMES = Object.freeze(["light", "dark"] as const);
 export const WIDTHS = Object.freeze([390, 1280]);
@@ -79,39 +79,58 @@ export async function injectContrastMaths(page: Page) {
   });
 }
 
-/** How long a screen's animations and transitions are waited for before its texts are read. */
-export const ANIMATIONS_BOUND_MS = 10_000;
+/** How many times a screen's finite animations and transitions are finished before one still running is a finding. */
+export const FINISH_ROUNDS = 20;
 
 /**
- * Waits until no finite animation or transition runs on the page, or waits for its delay: read part way, a text fading
- * in or a dialog still opening has colours it never keeps. An infinite one (the typing dots, a progress bar's slide)
- * never ends and isn't waited for, nor is a bot face's glance (its irises' transform: an animation the face starts, or a
- * transition, one of an idle face's glances that never end, D-44), which changes no colour. It polls from the test, so a
- * page whose clock a test holds (page.clock) still settles. Answers nothing once they have ended, else each still running
- * at ANIMATIONS_BOUND_MS.
+ * Finishes every finite animation and transition running on the page, or waiting out its delay, so its texts are read
+ * in the colours they keep, at once: read part way, a text fading in or a dialog still opening has colours it never
+ * keeps. Nothing is waited out: after finishing, a round waits for the page's next frame, in which the browser sends the
+ * finished animations' events (transitionend, a dialog's next step) before its frame callbacks, so what those start is
+ * finished in turn by the next round. (A page whose clock a test holds, page.clock paused, would hold its frames too: no
+ * caller of this reads one.) An infinite animation (the typing dots, a progress bar's slide) never ends and is left
+ * running, as is a bot face's glance (its irises' transform: an animation the face starts, or a transition, one of an
+ * idle face's glances that never end, D-44), which changes no colour. Answers nothing once none is left, else each still
+ * running after FINISH_ROUNDS rounds, a screen that never settles. With `near`, only the animations of what that element
+ * shows are finished: its own, its ancestors', its descendants' and those of anything drawn at its middle.
  */
-export async function settledScreen(page: Page): Promise<string[]> {
-  const deadline = Date.now() + ANIMATIONS_BOUND_MS;
-  for (;;) {
-    const running = await page.evaluate(() => document.getAnimations().flatMap((animation) => {
+export async function settledScreen(page: Page, near?: Locator): Promise<string[]> {
+  const target = near ?? page.locator(":root");
+  for (let round = 0; ; round += 1) {
+    const running = await target.evaluate(async (element, { finishing, whole }) => {
+      const rect = element.getBoundingClientRect();
+      const drawn = new Set(whole ? [] : document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      const related = (node: Element | null) => whole || (node !== null && (node.contains(element) || element.contains(node) || drawn.has(node)));
+      const found = document.getAnimations().flatMap((animation) => {
       const effect = animation.effect as KeyframeEffect | null;
       if (!effect || effect.getComputedTiming().endTime === Infinity) return [];
       if (animation.playState !== "running" && !animation.pending) return [];
       const node = effect.target;
+      if (!related(node)) return [];
       if (node?.classList.contains("mb-face__pupil") && !(animation instanceof CSSAnimation) && (!(animation instanceof CSSTransition) || animation.transitionProperty === "transform")) return [];
       const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "an animation";
+      // One that can't be finished (paused at a rate of 0) is left running, and is a finding once the rounds are up.
+      if (finishing) {
+        try {
+          animation.finish();
+        } catch {
+          // left running
+        }
+      }
       return [`${what} on ${node ? `${node.tagName.toLowerCase()}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}` : "nothing"}`];
-    }));
+      });
+      if (finishing && found.length) await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+      return found;
+    }, { finishing: round < FINISH_ROUNDS, whole: !near });
     if (running.length === 0) return [];
-    if (Date.now() > deadline) return running.slice(0, 10);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (round >= FINISH_ROUNDS) return running.slice(0, 10);
   }
 }
 
-/** Nothing when the screen's animations ended in time, otherwise a finding naming each still running. */
+/** Nothing when the screen's animations all finished, otherwise a finding naming each still running. */
 export function stillAnimatingFindings(running: readonly string[]): string[] {
   if (running.length === 0) return [];
-  return [`still animating ${ANIMATIONS_BOUND_MS / 1000} s after the read was due, so its colours would be read part way: ${running.join("; ")}`];
+  return [`still animating after its animations were finished ${FINISH_ROUNDS} times, so its colours would be read part way: ${running.join("; ")}`];
 }
 
 // Every text the page draws, measured against the background it is drawn on as WCAG 2 measures it (ContrastMaths,
@@ -217,7 +236,7 @@ export async function expectReadable(page: Page, where: string, scope?: Locator)
  */
 export async function inEachSchemeAndWidth(page: Page, check: (where: string) => Promise<void>, widths: readonly number[] = WIDTHS) {
   await page.mouse.move(-1, -1);
-  await expect(page.locator(".v-tooltip > .v-overlay__content").filter({ visible: true }), "no tooltip is left open").toHaveCount(0);
+  await expect(page.getByRole("tooltip"), "no tooltip is left open").toHaveCount(0);
   for (const colorScheme of SCHEMES) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator(".v-application").first(), `the app shows ${colorScheme}`).toHaveClass(new RegExp(`\\bv-theme--(?:[a-z]+-)*${colorScheme}\\b`, "u"));

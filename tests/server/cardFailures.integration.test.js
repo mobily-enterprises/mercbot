@@ -2,25 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { startIntegrations } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { startBotsService } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // What a person's card shows when the work it approved, or the draft it sent, had no answer from its app or an
 // uncertain one (quality pass, 2026-12-06): the app's trouble in words a bot passes on and a person acts on, never
 // fetch's or the app's own; a change the app may have made all the same never said not to have happened, and a draft
 // card waits marked so, to be looked at before it's sent again.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const { ConnectionError } = await import("../../packages/integrations/src/server/oauth.js");
 const { APPROVAL_OPTIONS } = await import("../../packages/bots/src/server/botActions.js");
 
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
   const bot = await testBot(knex, userId, { name: "Cards" });
   const cleanup = cleanupStack(context);
@@ -47,16 +47,12 @@ async function setup(context) {
     connections: { accessToken },
     skills: async () => []
   });
-  return { knex, bot, as, start, botPosts, approval, connected, integrationsWith };
+  return { knex, bot, as, start, botPosts, approval, connected, integrationsWith, cleanup };
 }
 
 /** Google's answers as a stand-in: `answer(url, options)` for each request, in place of fetch, put back after. */
 function googleAnswers(context, answer) {
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => answer(String(url), options);
-  context.after(() => {
-    globalThis.fetch = original;
-  });
+  routeFetch(context, {}, { otherwise: (_url, { url, options }) => answer(url, options) });
 }
 
 /** The line the card's answer added, as the chat shows it. */
@@ -92,6 +88,55 @@ test("an approved change the app answered with trouble isn't said not to have ha
     detail: "Google had a problem just now, so it isn't known whether this was done. Say so plainly, and look at it in Google " +
       "(read it again) before trying it again: trying again could do it twice."
   });
+});
+
+// Connect apps' per-app switches hold when the person says yes, not only when the bot asked: an action an owner switched
+// off for the card's app since it was made isn't run, and its line says so, for the bot to tell the person.
+test("an approved change switched off for its app in Connect apps since its card was made isn't run, and its line says so", async (context) => {
+  const { knex, bot, as, start, approval, connected, integrationsWith, cleanup } = await setup(context);
+  await connected("google-calendar");
+  await knex("plugin_actions_off").insert({ workspace_id: bot.workspace_id, plugin_id: "google-calendar", action_id: "add_calendar_event" });
+  cleanup.after(() => knex("plugin_actions_off").where({ workspace_id: bot.workspace_id, plugin_id: "google-calendar" }).del());
+  const asked = [];
+  googleAnswers(context, async (url, options) => {
+    asked.push(`${options.method || "GET"} ${new URL(url).pathname}`);
+    return new Response(JSON.stringify({ timeZone: "Australia/Perth" }), { status: 200 });
+  });
+  const catalogue = [{ id: "google-calendar", name: "Google Calendar", actions: [{ id: "add_calendar_event", name: "Add events" }] }];
+  const integrations = await integrationsWith(catalogue, async () => accessOf("key"));
+  const bots = start({ integrations, env: { ...testServerEnv(), APP_ENV: "production" } });
+  const card = await approval({ id: "add_calendar_event", args: { title: "Lunch", start: "2026-12-08T13:00", end: "2026-12-08T14:00", timeZone: "Australia/Perth", attendees: [] } });
+  const answered = await bots.chat.answerChoice(bot.conversation_id, card.id, ["Go ahead"], as());
+  assert.deepEqual(lineOf(answered), {
+    text: "That didn't work",
+    detail: "That didn't work: This action is switched off for Google Calendar in this home's Connect apps, so it wasn't run; " +
+      "don't do it there, nor on its website. Say so plainly in one line, and that an owner or admin of the home can switch it " +
+      "on in Connect apps (the app's Tools). Don't blame the account and don't ask which account."
+  });
+  assert.deepEqual(asked, [], "nothing reached Google");
+});
+
+test("Send on an email draft whose mailbox's sending was switched off since it was written sends nothing, saying so", async (context) => {
+  const { knex, bot, as, start, botPosts, connected, integrationsWith, cleanup } = await setup(context);
+  await connected("gmail");
+  await knex("plugin_actions_off").insert({ workspace_id: bot.workspace_id, plugin_id: "gmail", action_id: "send_draft" });
+  cleanup.after(() => knex("plugin_actions_off").where({ workspace_id: bot.workspace_id, plugin_id: "gmail" }).del());
+  const asked = [];
+  googleAnswers(context, async (url) => {
+    asked.push(new URL(url).host);
+    return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
+  });
+  const catalogue = [{ id: "gmail", name: "Gmail", actions: [{ id: "send_draft", name: "Send drafts" }] }];
+  const integrations = await integrationsWith(catalogue, async () => accessOf("key"));
+  const bots = start({ integrations, env: { ...testServerEnv(), APP_ENV: "production" } });
+  const card = await botPosts("draft", { to: "ana@example.com", via: "Gmail", from: "pat@example.com", subject: "Lunch", text: "1pm?", status: "pending" });
+  await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as()), {
+    statusCode: 403,
+    code: "bots_draft_send_switched_off",
+    message: "Sending drafts is switched off for Gmail in this home's Connect apps, so it wasn't sent. An owner or admin can switch it on there."
+  });
+  assert.deepEqual(asked, [], "nothing reached Gmail");
+  assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "pending", "the card waits to be sent once it's on again");
 });
 
 test("an approved web step whose computer didn't answer in time says it isn't known whether it was done, never fetch's words", async (context) => {

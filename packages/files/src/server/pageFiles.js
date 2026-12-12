@@ -287,11 +287,13 @@ export function createPageFiles({ store, insecure = false }) {
    * A page's own file as data: for a standalone copy, which carries everything inside it. A style
    * sheet's own addresses are inlined as well. `made` holds what one copy has made so far, by file: each file is read
    * once, and a style sheet named inside itself, or inside one it names, is none there (null while it's being made), so
-   * sheets that name each other end.
+   * sheets that name each other end. `known` holds the files already looked up (asDataAddresses), by path; any other
+   * is looked up alone.
    * @param {Map<string, string | null>} [made]
+   * @param {Map<string, object | null>} [known]
    * @returns {Promise<string | null | undefined>}
    */
-  async function asDataAddress(place, pagePath, address, made = new Map()) {
+  async function asDataAddress(place, pagePath, address, made = new Map(), known = new Map()) {
     const { folder } = pageNames(pagePath);
     const pageDir = path.posix.dirname(pagePath);
     const value = String(address || "").trim();
@@ -305,13 +307,14 @@ export function createPageFiles({ store, insecure = false }) {
     if (made.has(virtualPath)) return made.get(virtualPath);
     made.set(virtualPath, null);
     const ext = extensionIn(virtualPath);
-    const file = ext ? await store.existingFile(place, virtualPath).catch(() => null) : null;
+    const lookUp = () => (known.has(virtualPath) ? known.get(virtualPath) : store.existingFile(place, virtualPath).catch(() => null));
+    const file = ext ? await lookUp() : null;
     if (!file) return null;
     let data = await fs.readFile(file.real);
     if (ext === "css") {
       const inner = new Map();
       for (const { url } of cssAddresses(data.toString("utf8"))) {
-        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`, made));
+        if (!inner.has(url)) inner.set(url, await asDataAddress(place, pagePath, `${folder}/${url}`, made, known));
       }
       data = Buffer.from(rewriteCss(data.toString("utf8"), (url, kind) => (kind === "style" ? null : inner.get(url))), "utf8");
     }
@@ -320,9 +323,46 @@ export function createPageFiles({ store, insecure = false }) {
     return answer;
   }
 
+  /**
+   * asDataAddress for every address a page loads, for a standalone copy: the files of its folder the page names are looked
+   * up together (store.existingFiles), so where the home keeps its files is asked once a copy, not once a file; one named
+   * only inside a style sheet is looked up alone. Answers each address's data address (asDataAddress), by address.
+   * @param {object} place
+   * @param {string} pagePath
+   * @param {string[]} addresses
+   * @returns {Promise<Map<string, string | null | undefined>>}
+   */
+  async function asDataAddresses(place, pagePath, addresses) {
+    const { folder } = pageNames(pagePath);
+    const pageDir = path.posix.dirname(pagePath);
+    const named = new Set();
+    for (const address of addresses) {
+      const value = String(address || "").trim();
+      if (!value.startsWith(`${folder}/`)) continue;
+      try {
+        const virtualPath = path.posix.join(pageDir, pathOf(value));
+        if (extensionIn(virtualPath)) named.add(virtualPath);
+      } catch {
+        // An address that doesn't decode is none of the folder's files (asDataAddress).
+      }
+    }
+    const known = new Map();
+    // Where the files can't be looked up together now, each is looked up alone, as asDataAddress does.
+    const found = named.size ? await store.existingFiles(place, [...named]).catch(() => []) : [];
+    for (const { path: virtualPath, file } of found) known.set(virtualPath, file ?? null);
+    // Each of the folder's files is read once for the whole copy, however many addresses name it.
+    const made = new Map();
+    const answers = new Map();
+    for (const address of addresses) {
+      if (!answers.has(address)) answers.set(address, await asDataAddress(place, pagePath, address, made, known));
+    }
+    return answers;
+  }
+
   return Object.freeze({
     bringIn,
-    asDataAddress
+    asDataAddress,
+    asDataAddresses
   });
 }
 

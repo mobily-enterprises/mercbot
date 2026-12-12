@@ -5,8 +5,8 @@ import { rendered } from "./ssrRendered.js";
 // before sending; it says the address stays; and the sidebar hears that the apps changed. The apps routes are stand-ins.
 const api = vi.hoisted(() => ({ sent: [], answer: null }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => `/w/casa${path}` }) }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     renameApp: async (slug, name) => {
       api.sent.push([slug, name]);
@@ -87,5 +87,18 @@ describe("renaming an app", () => {
     api.refusal = null;
     expect(emitted).toEqual([]);
     expect(seen).toEqual({ name: "Pantry", problem: "Another app in this home is called Pantry. Choose another name.", typing: "" });
+  });
+
+  it("says the app couldn't be renamed, never the server's own failure, when the server failed", async () => {
+    api.sent = [];
+    api.refusal = Object.assign(new Error("Internal server error."), { status: 500 });
+    globalThis.window ??= new EventTarget();
+    const { emitted, seen } = await dialog(async (setup, shown) => {
+      setup.name = "Pantry";
+      await setup.rename();
+      shown.problem = setup.problem;
+    });
+    api.refusal = null;
+    expect([emitted, seen.problem]).toEqual([[], "The app couldn't be renamed. Try again."]);
   });
 });

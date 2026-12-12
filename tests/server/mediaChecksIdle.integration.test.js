@@ -19,8 +19,6 @@ import { within } from "../support/within.mjs";
 // reads when the first waiting row may be taken and sleeps until then, at most a minute; a server that queues rows tells
 // every server, whose sweep looks again at once (D-222). Two servers share one notice bus here; the sweeps' timers pass
 // on a clock the test moves (moduleClock), never waited out.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** Notices between the test's servers, as PostgreSQL's reach every server: each publish reaches every subscriber. */
 function noticeBus() {

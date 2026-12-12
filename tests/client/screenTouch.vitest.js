@@ -44,7 +44,6 @@ function setup({ control = true, zoom = 1 } = {}) {
 
 beforeEach(() => vi.stubGlobal("MouseEvent", FakeMouseEvent));
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

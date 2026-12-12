@@ -6,8 +6,10 @@ import * as google from "../../packages/bots/src/server/googleApps.js";
 import { addCalendarEvent, bodyText, calendarEvents, readEmail, searchEmail, sendEmail } from "../../packages/bots/src/server/googleApps.js";
 import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import * as github from "../../packages/bots/src/server/githubApps.js";
-import { accessOf, appKey } from "../support/appKey.mjs";
+import { paceOf, spacing } from "../../packages/integrations/src/server/appRequests.js";
+import { accessOf, appKey, pacerClock } from "../support/appKey.mjs";
 import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // Bots' Google Calendar and Gmail calls (D-31), and Outlook's, OneDrive's and GitHub's, against a stand-in for their APIs,
 // each with the account's key and its own paced fetch (appKey.mjs, D-96).
@@ -17,27 +19,22 @@ import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
  * Gmail batch (gmailBatch.mjs) is kept as itself, then each of its reads as Gmail's address with `batched: true`.
  */
 function fakeApis(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
   const answer = (url) => {
-    const match = Object.entries(routes).find(([pattern]) => String(url).includes(pattern));
+    const match = Object.entries(routes).find(([pattern]) => url.includes(pattern));
     return match ? match[1] : [404, { error: { message: "not found" } }];
   };
-  globalThis.fetch = async (url, options = {}) => {
-    const auth = options.headers?.authorization;
-    if (String(url) === GMAIL_BATCH) {
-      calls.push({ url: String(url), method: options.method || "GET", body: null, auth });
-      return gmailBatch(options, (path) => {
-        const read = `https://gmail.googleapis.com${path}`;
-        calls.push({ url: read, method: "GET", body: null, auth, batched: true });
-        return answer(read);
-      });
-    }
-    calls.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null, auth });
-    const [status, body, headers = {}] = answer(url);
-    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  const calls = routeFetch(context, {
+    [GMAIL_BATCH]: (_url, request) => gmailBatch(request.options, (path) => {
+      const read = `https://gmail.googleapis.com${path}`;
+      calls.push({ url: read, method: "GET", body: null, auth: request.headers.authorization, batched: true });
+      return answer(read);
+    })
+  }, {
+    match: (pattern, { url }) => url === pattern,
+    record: ({ url, method, body, headers }) => ({ url, method, body: url === GMAIL_BATCH || !body ? null : JSON.parse(body), auth: headers.authorization }),
+    otherwise: (_url, { url }) => answer(url),
+    headers: { "content-type": "application/json" }
+  });
   return calls;
 }
 
@@ -82,7 +79,13 @@ test("calendar events come from every visible calendar, in time order, in the ca
   assert.deepEqual([events[0].calendarId, events[0].id, events[0].organiser, events[0].myAnswer], ["family@group", "e2", "sam@example.com", "needsAction"]);
   assert.ok(calls.every((call) => call.auth === "Bearer key-1"));
   assert.ok(!calls.some((call) => call.url.includes("/calendars/hidden/")));
-  assert.match(calls[1].url, /timeMin=2026-10-28T00%3A00%3A00%2B11%3A00/u);
+  // Each calendar's day in its own zone (Sydney's, the main calendar's), its events one by one in time order.
+  const day = "timeMin=2026-10-28T00%3A00%3A00%2B11%3A00&timeMax=2026-10-29T00%3A00%3A00%2B11%3A00&singleEvents=true&orderBy=startTime&maxResults=250&timeZone=Australia%2FSydney";
+  assert.deepEqual(calls.map((call) => call.url), [
+    "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader&maxResults=250",
+    `https://www.googleapis.com/calendar/v3/calendars/primary/events?${day}`,
+    `https://www.googleapis.com/calendar/v3/calendars/family%40group/events?${day}`
+  ]);
 });
 
 // A busy calendar's events come in pages: every page is read, and one with more than a read takes says so, so a bot never
@@ -123,30 +126,48 @@ test("an event is added to the main calendar, and only invitations send updates"
   await addCalendarEvent(appKey("key"), { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney" });
   await addCalendarEvent(appKey("key"), { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "Australia/Sydney", attendees: ["ana@example.com"] });
   const posts = calls.filter((call) => call.method === "POST");
-  assert.match(posts[0].url, /sendUpdates=none/u);
+  assert.deepEqual(posts.map((call) => call.url), [
+    "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none",
+    "https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all"
+  ]);
   assert.equal(posts[0].body.start.dateTime, "2026-11-03T13:00:00+11:00");
   assert.equal(posts[0].body.attendees, undefined);
-  assert.match(posts[1].url, /sendUpdates=all/u);
   assert.deepEqual(posts[1].body.attendees, [{ email: "ana@example.com" }]);
 });
 
-test("a Google event is booked in the calendar's zone, changed, removed and answered", async (context) => {
-  const calls = fakeApis(context, {
-    "/calendarList/primary": [200, { timeZone: "Europe/Rome" }],
-    "/calendars/primary/events?": [200, { summary: "Lunch" }],
-    "/calendars/primary/events/e1": [200, { summary: "Lunch", start: { dateTime: "2026-11-03T13:00:00+01:00", timeZone: "Europe/Rome" }, attendees: [{ email: "me@example.com", self: true }] }]
-  });
+/** Google Calendar's stand-in for a main calendar in Rome's zone and its event e1, which has the person as a guest. */
+const romeCalendar = (context) => fakeApis(context, {
+  "/calendarList/primary": [200, { timeZone: "Europe/Rome" }],
+  "/calendars/primary/events?": [200, { summary: "Lunch" }],
+  "/calendars/primary/events/e1": [200, { summary: "Lunch", start: { dateTime: "2026-11-03T13:00:00+01:00", timeZone: "Europe/Rome" }, attendees: [{ email: "me@example.com", self: true }] }]
+});
+const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+
+test("a Google event is booked in its calendar's own zone", async (context) => {
+  const calls = romeCalendar(context);
   await addCalendarEvent(appKey("key"), { title: "Lunch", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timeZone: "UTC" });
   assert.equal(calls.find((call) => call.method === "POST").body.start.dateTime, "2026-11-03T13:00:00+01:00");
+});
+
+test("a Google event changed keeps its calendar's zone and its guests, adds the new ones, and tells them", async (context) => {
+  const calls = romeCalendar(context);
   await google.changeCalendarEvent(appKey("key"), { eventId: "e1", start: "2026-11-03T14:00", attendees: ["ana@example.com"], timeZone: "UTC" });
   const patch = calls.find((call) => call.method === "PATCH");
   assert.equal(patch.body.start.dateTime, "2026-11-03T14:00:00+01:00");
   assert.deepEqual(patch.body.attendees.map((person) => person.email), ["me@example.com", "ana@example.com"]);
-  assert.match(patch.url, /sendUpdates=all/u);
+  assert.equal(patch.url, `${EVENTS}/e1?sendUpdates=all`);
+});
+
+test("a Google event with no guests is removed without telling anyone", async (context) => {
+  const calls = romeCalendar(context);
   await google.deleteCalendarEvent(appKey("key"), { eventId: "e1", guests: 0 });
-  assert.match(calls.find((call) => call.method === "DELETE").url, /events\/e1\?sendUpdates=none/u);
+  assert.deepEqual(calls.map((call) => [call.method, call.url]), [["DELETE", `${EVENTS}/e1?sendUpdates=none`]]);
+});
+
+test("an invitation answered maybe is answered tentative", async (context) => {
+  const calls = romeCalendar(context);
   await google.answerInvitation(appKey("key"), { eventId: "e1", answer: "maybe" });
-  assert.equal(calls.filter((call) => call.method === "PATCH")[1].body.attendees[0].responseStatus, "tentative");
+  assert.equal(calls.find((call) => call.method === "PATCH").body.attendees[0].responseStatus, "tentative");
 });
 
 test("email search and reading give sender, subject and the plain text", async (context) => {
@@ -227,9 +248,9 @@ test("a Gmail send is a plain-text message to the approved addresses", async (co
   const calls = fakeApis(context, { "/messages/send": [200, { id: "s1" }] });
   await sendEmail(appKey("key"), { to: ["ana@example.com"], subject: "Lunch è", text: "See you at 1." });
   const raw = Buffer.from(calls[0].body.raw, "base64url").toString("utf8");
-  assert.match(raw, /^To: ana@example\.com\r\n/u);
-  assert.match(raw, /Subject: =\?UTF-8\?B\?/u);
-  assert.equal(Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString("utf8"), "See you at 1.");
+  assert.equal(raw, "To: ana@example.com\r\nSubject: =?UTF-8?B?THVuY2ggw6g=?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n" +
+    "Content-Transfer-Encoding: base64\r\n\r\nU2VlIHlvdSBhdCAxLg==");
+  assert.deepEqual([Buffer.from("THVuY2ggw6g=", "base64").toString("utf8"), Buffer.from(raw.split("\r\n\r\n")[1], "base64").toString("utf8")], ["Lunch è", "See you at 1."]);
 });
 
 test("Outlook: Gmail-style search words become filters, and events are added in UTC", async (context) => {
@@ -368,13 +389,16 @@ test("Gmail, Google Calendar, Contacts and Drive, Outlook and OneDrive send ever
     ["Outlook", (key) => microsoft.searchEmail(key, "in:inbox newer_than:7d"), 1],
     ["OneDrive", (key) => microsoft.recentFiles(key, 5), 1]
   ];
+  // The pacer's clock stands still: each request books the account's next turn one spacing later.
+  const NOW = Date.parse("2026-11-19T09:00:00Z");
+  const { everyMs } = spacing({ requests: 6000, seconds: 60 }, paceOf({ pace: null }));
   for (const [app, use, requests] of uses) {
     const before = calls.length;
-    const key = appKey(`key-${app}`, { app });
+    const key = appKey(`key-${app}`, { app, now: () => NOW });
     await use(key);
     assert.equal(calls.length - before, requests, `${app} was asked`);
     assert.equal(key.sent, calls.length - before, `every ${app} request went through the account's paced fetch`);
-    assert.ok(key.turns.rows.get(`key-${app}`)?.nextAt, `${app}'s requests took the account's turns`);
+    assert.equal(key.turns.rows.get(`key-${app}`)?.nextAt, new Date(NOW + requests * everyMs).toISOString(), `${app}'s requests took a turn each`);
   }
 });
 
@@ -392,7 +416,8 @@ test("a busy Google or Microsoft answer stops at once and says when to try again
   await assert.rejects(searchEmail(gmail, "from:air"), { code: "integrations_app_busy" });
   assert.equal(calls.length, 1, "while Gmail asked to wait, nothing more is sent to it");
 
-  const contacts = appKey("c", { app: "Google Contacts" });
+  // Google's rate-limit refusal asks for 5 seconds, waited out once on the pacer's clock.
+  const contacts = appKey("c", { app: "Google Contacts", clock: pacerClock(context) });
   await assert.rejects(google.findContacts(contacts, "Ana"), { code: "integrations_app_busy", message: "Google Contacts is busy: try again in 5 seconds. Nothing was done." });
   assert.equal(calls.filter((call) => call.url.includes("searchContacts")).length, 2, "Google's rate-limit refusal is waited out once, then reported");
 
@@ -539,7 +564,8 @@ test("an Outlook calendar's changes come a page at a time from its delta link, a
       { id: "o1", etag: "W/\"1\"", cancelled: false, title: "Dentist", start: "2030-03-04T15:00:00Z", end: "2030-03-04T15:30:00Z", location: "", description: "" }
     ]
   });
-  assert.match(calls[0].url, /startDateTime=.+&endDateTime=/u, "a window, as Graph's delta asks");
+  assert.equal(calls[0].url, "https://graph.microsoft.com/v1.0/me/calendars/cal-1/calendarView/delta?startDateTime=2026-11-05T09%3A00%3A00.000Z&endDateTime=2028-12-04T09%3A00%3A00.000Z",
+    "a window a month back and two years ahead of the held clock, as Graph's delta asks");
   const last = await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", pageToken: next });
   assert.deepEqual([last.nextPageToken, last.syncToken, last.events.map((event) => [event.id, event.cancelled])], ["", `${month}${delta}`, [["o2", true]]]);
   assert.deepEqual((await microsoft.calendarChanges(appKey("key-1"), { calendarId: "cal-1", syncToken: `${month}${delta}` })).events, []);
@@ -784,30 +810,42 @@ test("an event is added to a chosen calendar at a UTC moment, in Google and in O
 
 // The contacts layer's write-through (D-253): a contact changed in its book keeps what the home doesn't keep there (its
 // other emails and phones), at the version it was just read at; one added goes to its group; one removed is deleted.
-test("a contact changed in Google keeps its other emails; added to a group; removed", async (context) => {
-  const person = {
-    resourceName: "people/c1",
-    etag: "e1",
-    names: [{ displayName: "Ana Ruiz", givenName: "Ana", familyName: "Ruiz" }],
-    emailAddresses: [{ value: "ana@old.example", type: "work" }, { value: "ana@home.example" }],
-    phoneNumbers: [{ value: "+34 600" }],
-    memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/myContacts" } }]
-  };
-  const calls = fakeApis(context, {
-    "people/c1:updateContact": [200, { ...person, etag: "e2", emailAddresses: [{ value: "ana@new.example", type: "work" }, { value: "ana@home.example" }] }],
-    "people/c1:deleteContact": [200, {}],
-    "people:createContact": [200, { resourceName: "people/c9", etag: "n1", names: [{ displayName: "Bo" }], memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/work" } }] }],
-    "people/c1?personFields": [200, person]
-  });
+const ANA = {
+  resourceName: "people/c1",
+  etag: "e1",
+  names: [{ displayName: "Ana Ruiz", givenName: "Ana", familyName: "Ruiz" }],
+  emailAddresses: [{ value: "ana@old.example", type: "work" }, { value: "ana@home.example" }],
+  phoneNumbers: [{ value: "+34 600" }],
+  memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/myContacts" } }]
+};
+
+/** Google Contacts' stand-in for Ana (people/c1) and a new contact, Bo (people/c9): every request kept. */
+const contactsApi = (context) => fakeApis(context, {
+  "people/c1:updateContact": [200, { ...ANA, etag: "e2", emailAddresses: [{ value: "ana@new.example", type: "work" }, { value: "ana@home.example" }] }],
+  "people/c1:deleteContact": [200, {}],
+  "people:createContact": [200, { resourceName: "people/c9", etag: "n1", names: [{ displayName: "Bo" }], memberships: [{ contactGroupMembership: { contactGroupResourceName: "contactGroups/work" } }] }],
+  "people/c1?personFields": [200, ANA]
+});
+
+test("a contact changed in Google keeps its other emails, at the version it was just read at", async (context) => {
+  const calls = contactsApi(context);
   const changed = await google.updateContact(appKey("key"), { contactId: "people/c1", changes: { email: "ana@new.example", role: "CEO" } });
   const patch = calls.find((call) => call.method === "PATCH");
   assert.match(patch.url, /people\/c1:updateContact\?updatePersonFields=emailAddresses,organizations&/u);
   assert.deepEqual([patch.body.etag, patch.body.emailAddresses, patch.body.organizations], ["e1", [{ value: "ana@new.example", type: "work" }, { value: "ana@home.example" }], [{ name: "", title: "CEO" }]]);
   assert.equal(patch.body.phoneNumbers, undefined, "what didn't change isn't sent");
   assert.deepEqual([changed.id, changed.etag, changed.emails], ["people/c1", "e2", ["ana@new.example", "ana@home.example"]]);
+});
+
+test("a contact added in Google goes to its group", async (context) => {
+  const calls = contactsApi(context);
   const made = await google.createContact(appKey("key"), { bookId: "contactGroups/work", changes: { name: "Bo", email: "bo@example.com" } });
   const post = calls.find((call) => call.method === "POST");
   assert.deepEqual([post.body.memberships, post.body.emailAddresses, made.id], [[{ contactGroupMembership: { contactGroupResourceName: "contactGroups/work" } }], [{ value: "bo@example.com" }], "people/c9"]);
+});
+
+test("a contact removed in Google is deleted", async (context) => {
+  const calls = contactsApi(context);
   assert.deepEqual(await google.deleteContact(appKey("key"), { contactId: "people/c1" }), { id: "people/c1", removed: true });
   assert.equal(calls.at(-1).method, "DELETE");
 });

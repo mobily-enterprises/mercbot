@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
 import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
@@ -9,13 +9,15 @@ import { plansDuring, queriesDuring } from "../support/queryCount.mjs";
 // Garden, through its digest, through "since then" for what came after it, and through recall for an exact line; and
 // recall everywhere finds a public chat Chef isn't in. Before B2 a turn in Kitchen knew nothing of Garden. Stand-ins
 // for the model and the digest's writer; no provider is called.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("a bot in one chat answers from another: its digest, since then, recall, and recall everywhere", async (context) => {
+// Chef's turn in Kitchen, asked once for every test of the paths below: what it was handed and what its tools answered.
+const sharedCleanups = [];
+let turn = null;
+
+before(async () => {
   const turns = [];
   let tooling = null;
-  const kit = await startChatTurns(context, {
+  const kit = await startChatTurns({ after: (work) => sharedCleanups.push(work) }, {
     // The digest's writer keeps every line it's handed, so what reached it reaches the turns.
     writeMemory: async (_system, content) => content.split("\n").filter((line) => line.startsWith("[")).join("\n"),
     reply: async (_bot, history, tools, state) => {
@@ -32,14 +34,6 @@ test("a bot in one chat answers from another: its digest, since then, recall, an
   await seedMessage(kit.knex, { homeId, chatId: garden.id, userId: anna, body: { text: "The tomatoes go in on the fourteenth", authorName: "Anna" } });
   await seedMessage(kit.knex, { homeId, chatId: attic.id, userId: ben, body: { text: "The ladder is behind the boiler", authorName: "Ben" } });
 
-  const ask = async (text) => {
-    const options = kit.as(anna, homeId);
-    const sent = await kit.turns.chat.sendMessage(kitchen.id, { text }, options);
-    await kit.turns.chat.reply(kitchen.id, { afterMessageId: sent.messages.at(-1).id }, undefined, options);
-    await kit.drain();
-    return turns.at(-1);
-  };
-
   // Chef's digest is made from Garden and Kitchen.
   await kit.records.roomsMemory.ask([{ botId: chef, minutes: 0 }], {}, { context: kit.systemContext("memory reach").forWorkspace(homeId) });
   assert.equal(await kit.roomsMemory.runner.runOne(), true);
@@ -54,17 +48,39 @@ test("a bot in one chat answers from another: its digest, since then, recall, an
     around: await tools.readChat.execute({ chat: "Garden" })
   });
   // In a chat of two people, a bot answers when it is named.
-  const turn = await ask("Chef, when do the tomatoes go in?");
+  const options = kit.as(anna, homeId);
+  const sent = await kit.turns.chat.sendMessage(kitchen.id, { text: "Chef, when do the tomatoes go in?" }, options);
+  await kit.turns.chat.reply(kitchen.id, { afterMessageId: sent.messages.at(-1).id }, undefined, options);
+  await kit.drain();
+  turn = turns.at(-1);
+});
+after(async () => {
+  while (sharedCleanups.length) await sharedCleanups.pop()();
+});
+
+test("a bot's turn in one chat holds its digest of another, after the chat's own state, not in its history", () => {
   assert.ok(!turn.history.includes("fourteenth"), "Garden isn't in Kitchen's history");
   // The home's common knowledge and the rooms memory are the state note's last part, after the chat's own state
   // (D-113): everything before them stays cached.
   assert.ok(turn.state.indexOf("- The home's common knowledge") > turn.state.indexOf("- Your routines in this chat"), "after the chat's state");
-  assert.match(turn.state.split("\n").at(-1), /Ben bought the stakes yesterday/u, "since then ends it");
   assert.match(turn.state, /<<rooms memory>>[\s\S]*The tomatoes go in on the fourteenth[\s\S]*<<end of rooms memory>>/u, "the digest has Garden's line");
+});
+
+test("a bot's turn holds what another chat said since its digest, at the state note's end", () => {
+  assert.match(turn.state.split("\n").at(-1), /Ben bought the stakes yesterday/u, "since then ends it");
   assert.match(turn.state, /Since then[^\n]*\n\[Garden · Ben · [^\]]+\]: Ben bought the stakes yesterday/u, "since then has Garden's newer line");
+});
+
+test("recall finds an exact line of the bot's own chats, and searches only them unless asked", () => {
   assert.match(turn.results.exact.found, /\[Garden · Anna · [^\]]+ · line \d+\]: The tomatoes go in on the fourteenth/u, "recall finds the exact line");
   assert.match(turn.results.elsewhere.found, /^Nothing matched/u, "recall searches the bot's own chats unless asked");
+});
+
+test("recall everywhere finds a public chat the bot isn't in", () => {
   assert.match(turn.results.everywhere.found, /\[Attic · Ben · [^\]]+\]: The ladder is behind the boiler/u, "everywhere finds a public chat Chef isn't in");
+});
+
+test("read_chat reads another chat by its name", () => {
   assert.match(turn.results.around.found, /The tomatoes go in[\s\S]*Ben bought the stakes/u, "read_chat reads Garden by its name");
 });
 

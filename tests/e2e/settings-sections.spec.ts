@@ -1,4 +1,4 @@
-import { expect, focusRing, pastIntro, settingsFromPalette, test, type Page } from "./harness";
+import { connectTestDb, expect, focusRing, homeWithBen, openShell, pastIntro, settingsFromPalette, test, type Page } from "./harness";
 
 // Settings lists Mercbot's own sections, the same for everyone in a home; the API guard fails the test on any of
 // the page's calls that the server refuses or leaves unanswered.
@@ -62,16 +62,30 @@ test("a home's owner gets Mercbot's own Settings sections, and General has no Si
   await sections.getByRole("button", { name: "Main bot and Builder" }).click();
   await expect(settings.getByRole("heading", { name: "Main bot and Builder" })).toBeVisible();
   const choices = settings.getByRole("region", { name: "Main bot and Builder" });
-  await expect(choices.locator(".mb-set-row__label")).toHaveText(["Main bot", "Builder"]);
-  await expect(choices).toContainText("It can't be archived.");
-  await expect(choices).toContainText("It makes and changes the home's apps.");
+  await expect(choices.getByText(/^(Main bot|Builder)$/u)).toHaveText(["Main bot", "Builder"]);
+  // Each row's choice, which only someone who may change it gets (a plain value otherwise).
+  await expect(choices.getByRole("button", { name: "Main bot", exact: true })).toBeVisible();
+  await expect(choices.getByRole("button", { name: "Builder", exact: true })).toBeVisible();
+  await expect(choices.getByText("It can't be archived.", { exact: true })).toBeVisible();
+  await expect(choices.getByText("It makes and changes the home's apps.", { exact: true })).toBeVisible();
   await expect(choices).not.toContainText("Only the home's owners and admins can change these.");
+});
 
-  // Bots' common knowledge: what it is, then its entries or the line saying there are none yet, never an error.
-  await sections.getByRole("button", { name: "Bots' common knowledge" }).click();
-  await expect(settings.getByRole("heading", { name: "Bots' common knowledge" })).toBeVisible();
-  const knowledge = settings.getByRole("region", { name: "Bots' common knowledge" });
-  await expect(knowledge.locator(".mb-set-group")).toHaveText("Every bot in this home reads it in every chat.");
-  await expect(knowledge.getByRole("list", { name: "Common knowledge" }).or(knowledge.getByText(/^No common knowledge yet\./u))).toBeVisible();
-  await expect(knowledge.getByRole("alert")).toHaveCount(0);
+test("Bots' common knowledge in a home with none says what it is and that there's none yet, never an error", async ({ page }) => {
+  // A home of the test's own, so no other spec's entries can be in it.
+  const knex = connectTestDb();
+  const home = await homeWithBen(page, knex);
+  try {
+    await openShell(page, "?settings=common-knowledge", home.path);
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByRole("heading", { name: "Bots' common knowledge" })).toBeVisible();
+    const knowledge = settings.getByRole("region", { name: "Bots' common knowledge" });
+    await expect(knowledge.getByText("Every bot in this home reads it in every chat.", { exact: true })).toBeVisible();
+    await expect(knowledge.getByText("No common knowledge yet. Ask a bot to tell every bot something, such as a date or an allergy; it asks you first.", { exact: true })).toBeVisible();
+    await expect(knowledge.getByRole("list", { name: "Common knowledge" })).toHaveCount(0);
+    await expect(knowledge.getByRole("alert")).toHaveCount(0);
+  } finally {
+    await home.remove();
+    await knex.destroy();
+  }
 });

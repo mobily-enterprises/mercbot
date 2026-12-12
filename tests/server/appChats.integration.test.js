@@ -15,8 +15,6 @@ import { QUIET_CATALOGUE } from "../support/quietCatalogue.mjs";
 // once; when the home's Builder changes, the new one joins it beside the old one, with a line (O26). It replaces the
 // shared Builder's rooms (builderRooms.integration.js). Through the apps' route as a member's request reaches it, on the
 // bots' real records.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A new home on the bots' real records (the test's own connection, closed when it ends), and `addBot`, which makes a bot

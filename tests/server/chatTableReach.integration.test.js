@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
+import { startApps } from "../support/appsFeatures.mjs";
 import { appsHome } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -11,18 +12,22 @@ import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 // reads, so it uses a private table there only when every one of them may read its records, whoever asked. Its data
 // tools, its table list, its exports and its watches keep to it; a watch whose chat gains someone who may not stops
 // before any record reaches them. On the test database, with the bots' own records of who can open each chat.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// One connection, the bots' records and the apps features started once for the file, stopped after every test's own
+// cleanup has run: each test has its own home, people, bot and tables on them.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const records = await startBotRecords(knex, fileCleanup);
+const started = await startApps({ knex, records });
+fileCleanup.after(() => started.stop());
 
 const NOT_HERE = "Salaries is private, and not everyone who can open this chat may see its records, so you can't use it here: say so, and that it can be used in a chat whose people may all see it.";
 
 /** Pat's home (Pat owns it), Kim and Ann its members; Salaries is readable by Ann alone besides its owners and admins. */
 async function payHome(context) {
   const cleanup = cleanupStack(context);
-  const knex = await connectTestDatabase();
-  cleanup.after(() => knex.destroy());
-  const records = await startBotRecords(knex, cleanup);
-  const home = await appsHome(cleanup, { slug: "chat-table-reach", knex, records });
+  const home = await appsHome(cleanup, { slug: "chat-table-reach", shared: { knex, started } });
   const { userId: pat, workspaceId: homeId, options } = home;
   await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const stamp = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;

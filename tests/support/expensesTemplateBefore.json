@@ -196,7 +196,6 @@
         ]
       },
       "claim": {
-        "parent": "claims",
         "params": {
           "id": {
             "type": "string"

@@ -6,7 +6,7 @@ import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { startIntegrations } from "../support/ownedHandles.mjs";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
-import { botIn, separateHome } from "./testHome.js";
+import { botIn, separateHome } from "../support/homes.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { appCard } from "../../packages/bots/src/server/botActions.js";
@@ -20,8 +20,6 @@ import { accessOf } from "../support/appKey.mjs";
 // accounts of its own apps, a turn names who connected each account, a turn and the "/" picker list skills without
 // their instructions, and a person without a display name is named the same way wherever others see them. The
 // coming-soon apps people want are counted over everyone's wishes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CATALOGUE = Object.freeze([
   { id: "gmail", name: "Gmail", logo: "gmail", color: "#EA4335", icon: "mail", oauth: { provider: "google" } },

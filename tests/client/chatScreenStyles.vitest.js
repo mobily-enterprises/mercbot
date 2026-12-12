@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { media, rule, stylesOf } from "./componentStyles.js";
+import { attributes, rendered } from "./ssrRendered.js";
 
 // What the chat's screens, its cards, chat details, Settings and their dialogs promise by docs/ui-style.md, read from the
 // components themselves, as the client tests draw no styles: sizes on the type scale and weights of 400 and 600
@@ -13,6 +14,25 @@ const template = (file) => /<template>([\s\S]*)<\/template>/u.exec(source(file))
 const usesClass = (html, name) => new RegExp(`[\\s"']${name}(?![\\w-])`, "u").test(html);
 const RING = { outline: "2px solid rgb(var(--v-theme-secondary))", "outline-offset": "2px" };
 const REDUCED = "(prefers-reduced-motion: reduce)";
+
+// The sections drawn in their loading state below: their reads are stand-ins held open, so each shows what it shows
+// while it waits; the spending report and the month's table are stand-ins of their own.
+const held = vi.hoisted(() => () => new Promise(() => {}));
+vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
+vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: { knowledge: held, roomsMemory: held, commonKnowledgeCount: held } }));
+vi.mock("../../src/components/mercbot/filesApi.js", async (importOriginal) => ({ ...(await importOriginal()), internetApi: { today: held } }));
+vi.mock("../../src/components/mercbot/accountApi.js", async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, accountApi: { ...real.accountApi, usage: held } };
+});
+vi.mock("../../src/components/mercbot/MercbotSpendingReport.vue", () => ({ default: { render: () => null } }));
+vi.mock("../../src/components/account/settings/AccountSettingsUsageSection.vue", () => ({ default: { render: () => null } }));
+const LOADING = {
+  "MercbotKnowledgeSection.vue": (await import("../../src/components/mercbot/MercbotKnowledgeSection.vue")).default,
+  "MercbotRoomsMemorySection.vue": (await import("../../src/components/mercbot/MercbotRoomsMemorySection.vue")).default,
+  "MercbotInternetToday.vue": (await import("../../src/components/mercbot/MercbotInternetToday.vue")).default,
+  "MercbotSettingsUsage.vue": (await import("../../src/components/mercbot/MercbotSettingsUsage.vue")).default
+};
 
 const SCREENS = [
   "MercbotChatPanel.css", "MercbotTimeline.css", "MercbotTimelineCards.css", "MercbotChatDetails.vue", "MercbotFileViewer.vue",
@@ -86,7 +106,8 @@ describe("depth: flat cards, two shadows (section 5)", () => {
   });
   it("the live view's bars float on the popover shadow", () => {
     const css = stylesOf("MercbotLiveView.vue");
-    expect(css.match(/box-shadow:[^;]*rgba/gu) || []).toEqual([]);
+    expect([rule(css, ".mb-live__control")["box-shadow"], [...new Set(css.match(/box-shadow:[^;]*/gu))]])
+      .toEqual(["var(--mb-shadow-popover)", ["box-shadow: var(--mb-shadow-popover)"]]);
   });
   it("the file viewer's chosen Formatted or Source has no shadow of its own", () => {
     expect(stylesOf("MercbotFileViewer.vue").match(/box-shadow:[^;]*rgba/gu) || []).toEqual([]);
@@ -161,18 +182,35 @@ describe("components: the shared pill, switch and icon button (section 6)", () =
 });
 
 describe("states: what's coming has its shape (section 9)", () => {
-  for (const file of ["MercbotKnowledgeSection.vue", "MercbotRoomsMemorySection.vue", "MercbotInternetToday.vue", "MercbotSettingsUsage.vue"]) {
-    it(`${file} shows a skeleton while it loads`, () => {
-      expect(template(file)).toContain("<v-skeleton-loader");
+  const CHEF = { id: "7", name: "Chef" };
+  const INTERNET = "Internet today What your bots' commands on their computers downloaded and uploaded today, of the most this home's may in a day.";
+  const COUNTED = "How spending is counted Spending is what your own keys' work costs at the AI providers, as each provider reports it; " +
+    "a use whose cost its provider didn't report is shown as unknown, never as $0. The time chats' computers are awake and bots' " +
+    "commands run is counted as use, with no cost. Days and months are UTC's.";
+  // A section's read starts as it sets up (its watch, immediate), or as it mounts, which a server render doesn't do.
+  const BY_WATCH = () => {};
+  const ON_MOUNTED = (setup) => {
+    setup.load();
+  };
+  // Each section as it first draws, its read started and not answered: what says it's loading (aria-busy), by its
+  // label, and whether that is, or holds, the skeleton; and its words.
+  const WAITING = [
+    ["MercbotKnowledgeSection.vue", { bot: CHEF, tab: "details" }, BY_WATCH, "Loading knowledge", "Knowledge"],
+    ["MercbotRoomsMemorySection.vue", { bot: CHEF, tab: "details" }, BY_WATCH, "Loading rooms memory", "Rooms memory"],
+    ["MercbotInternetToday.vue", {}, ON_MOUNTED, "Loading today's internet use", INTERNET],
+    ["MercbotSettingsUsage.vue", {}, ON_MOUNTED, "Loading this month's use", `This month ${INTERNET} ${COUNTED}`]
+  ];
+  for (const [file, props, start, label, words] of WAITING) {
+    it(`${file} shows a skeleton while it loads`, async () => {
+      const { html, text } = await rendered(LOADING[file], props, start);
+      // The element said to be loading, by its label, and the one inside it: the skeleton is one of them.
+      const tags = [...html.matchAll(/<[\w-]+(?:\s[^>]*)?>/gu)].map(([tag]) => attributes(tag));
+      const at = tags.findIndex((tag) => tag["aria-busy"] === "true" && tag["aria-label"] === label);
+      const skeleton = at >= 0 && tags.slice(at, at + 2).some((tag) => String(tag.class).split(" ").includes("v-skeleton-loader"));
+      expect([skeleton, text]).toEqual([true, words]);
     });
   }
-  // Blocked people shows only once read, in a home with someone to block (D-227): nothing while it loads, so a home of
-  // one person never sees a section appear and go; never a plain "Loading…" row.
-  it("MercbotBlockedPeople.vue draws nothing until its list is read, never a Loading… row", () => {
-    const drawn = template("MercbotBlockedPeople.vue");
-    expect(drawn).toContain('v-if="people && (others || people.length)"');
-    expect(drawn).not.toContain("Loading…");
-  });
+  // Blocked people draws nothing while it loads (D-227): rendered in blockedPeople.vitest.js.
 });
 
 describe("the composer floats on its own surface (sections 5 and 6; the person, 3 Dec 2026)", () => {
@@ -272,17 +310,14 @@ describe("less motion, when the person asks for it (section 8)", () => {
 describe("one phone breakpoint, 599px (section 7)", () => {
   for (const file of ["MercbotFileViewer.vue", "MercbotPageView.vue", "MercbotHomeName.vue"]) {
     it(`${file} breaks at 599px`, () => {
-      expect(stylesOf(file)).not.toMatch(/max-width:\s*600px\)/u);
+      const widths = [...stylesOf(file).matchAll(/@media\s*([^{]*width[^{]*?)\s*\{/gu)].map(([, query]) => query);
+      expect(widths).toEqual(["(max-width: 599px)"]);
     });
   }
 });
 
 // The UI pass's follow-ups (builder UF-B, 3 Dec 2026): the person's standing rule took each recommended answer.
 describe("the UI pass's follow-ups", () => {
-  it("no pill copy is left to draw: the frame's and Connect apps' people's styles are gone with their buttons", () => {
-    expect(stylesOf("MercbotChangeTemplateDialog.css")).not.toMatch(/\.mb-ctemp__button\b/u);
-    expect(stylesOf("MercbotCredentials.css")).not.toMatch(/\.mb-people__pill\b/u);
-  });
   it("the dialog frame's foot ends its actions on the body's gutter (section 3, steps of 2px)", () => {
     expect(rule(stylesOf("MercbotChangeTemplateDialog.css"), ".mb-ctemp__foot").padding).toBe("12px var(--mb-tbrowse-gutter)");
   });

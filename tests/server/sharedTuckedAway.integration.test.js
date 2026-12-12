@@ -12,8 +12,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // one person is in too, narrowed in the query, newest chat first, 20 a page, each page read in the same statements
 // however many such chats there are; a bot of another home and a person not in the home are 404, and naming neither or
 // both is 400.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

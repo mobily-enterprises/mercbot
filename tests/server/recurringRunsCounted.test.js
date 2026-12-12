@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { createMeter, createMeteredFetch, refusalOf, refuseWork } from "../../packages/account/src/server/meter.js";
 import { createBackgroundRuns } from "../../packages/bots/src/server/backgroundRuns.js";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // A recurring task's run counts once its bot works (D-132): when the run's first AI call goes out. A run in a home its
 // copy has paused, or whose work is refused, only says why (D-73) and isn't a run: not in its day's runs, not its last
 // run, and not one of a watch's runs in the hour. Counted once, by the server that started it.
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
 
 const seat = { id: "7", chat_id: "9", user_id: "3", workspace_id: "5" };
 const routine = { id: "11", chatBotId: "8", workspaceId: "5", madeBy: "3", name: "Check", schedule: "Every hour", instructions: "Check", timezone: "UTC" };
@@ -17,10 +14,11 @@ const watchJob = { id: "21", kind: "watch", watchId: "31", botId: "7", chatBotId
 
 /**
  * The background runs with a meter whose recorder refuses calls while `refusing`, and what they wrote of each run;
- * `whyNotRun` is the watches' answer for a watch's task (none: it may run), `said` the lines its chat was given.
+ * `whyNotRun` is the watches' answer for a watch's task (none: it may run), `said` the lines its chat was given. The
+ * provider is a stand-in for the test of `context`, put in place once however many runs it makes.
  */
-function backgroundRuns(respond, { refusing = false, whyNotRun = async () => null } = {}) {
-  globalThis.fetch = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } });
+function backgroundRuns(context, respond, { refusing = false, whyNotRun = async () => null } = {}) {
+  installFetch(context, async () => new Response(JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } }));
   const written = { counted: [], lastRuns: [], watchRuns: [] };
   const said = [];
   const recorder = {
@@ -53,13 +51,13 @@ const workingTurn = async () => {
   return [];
 };
 
-test("a routine's run that only says its home is paused, or whose work is refused, isn't counted; one that works is, once", async () => {
+test("a routine's run that only says its home is paused, or whose work is refused, isn't counted; one that works is, once", async (context) => {
   for (const [respond, refusing] of [[pausedTurn, false], [refusedTurn, true]]) {
-    const { runs, written } = backgroundRuns(respond, { refusing });
+    const { runs, written } = backgroundRuns(context, respond, { refusing });
     await runs.runRoutine({ ...routine, runAttempts: 1 });
     assert.deepEqual(written, { counted: [], lastRuns: [], watchRuns: [] }, "no run, and no last run");
   }
-  const { runs, written } = backgroundRuns(workingTurn);
+  const { runs, written } = backgroundRuns(context, workingTurn);
   await runs.runRoutine({ ...routine, runAttempts: 1 });
   assert.deepEqual(written.counted, [{ kind: "routine", id: "11", workspaceId: "5", userId: "3" }], "one run for its two calls");
   assert.deepEqual(written.lastRuns, [["11", "string"]], "and it's the routine's last run");
@@ -68,13 +66,13 @@ test("a routine's run that only says its home is paused, or whose work is refuse
   assert.equal(written.lastRuns.length, 1);
 });
 
-test("a watch's run counts as a routine's does, and is one of its runs in the hour; other tasks aren't recurring", async () => {
+test("a watch's run counts as a routine's does, and is one of its runs in the hour; other tasks aren't recurring", async (context) => {
   for (const [respond, refusing] of [[pausedTurn, false], [refusedTurn, true]]) {
-    const { runs, written } = backgroundRuns(respond, { refusing });
+    const { runs, written } = backgroundRuns(context, respond, { refusing });
     await runs.runAppTask({ ...watchJob, attempts: 1 });
     assert.deepEqual(written, { counted: [], lastRuns: [], watchRuns: [] });
   }
-  const { runs, written } = backgroundRuns(workingTurn);
+  const { runs, written } = backgroundRuns(context, workingTurn);
   await runs.runAppTask({ ...watchJob, attempts: 1 });
   assert.deepEqual(written.counted, [{ kind: "watch", id: "31", workspaceId: "5", userId: "3" }]);
   assert.deepEqual(written.watchRuns, ["31"], "the watch's run, once, for its limit and its last run");
@@ -84,11 +82,11 @@ test("a watch's run counts as a routine's does, and is one of its runs in the ho
   assert.deepEqual(written.watchRuns, ["31"]);
 });
 
-test("a watch's task finding it paused or removed runs nothing: its one line says why, and it isn't a run (D-134)", async () => {
+test("a watch's task finding it paused or removed runs nothing: its one line says why, and it isn't a run (D-134)", async (context) => {
   const heard = [];
   const paused = "The watch \"New deals\" is paused. Changes made while it's paused aren't handled, even once it's resumed.";
   // A stopped task's turn only posts its line (botReplies' pausedTurn); any other is the bot's work.
-  const { runs, written, said } = backgroundRuns(async (_seat, options) => (heard.push(options), options.stopped ? [] : workingTurn()), {
+  const { runs, written, said } = backgroundRuns(context, async (_seat, options) => (heard.push(options), options.stopped ? [] : workingTurn()), {
     whyNotRun: async (job) => (job.watchId === "31" ? paused : null)
   });
   await runs.runAppTask({ ...watchJob, attempts: 1 });

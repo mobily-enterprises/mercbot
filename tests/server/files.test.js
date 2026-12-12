@@ -19,6 +19,11 @@ const places = fileStoreIn(os.tmpdir());
 /** Chat `chatId` in home `homeId`, with bot `botId` at work there: Public unless `chatKind` says "private". */
 const at = (homeId, chatId, botId, chatKind = "public") => places.placeFor({ homeId, chatId, chatKind, botId });
 
+// The refusals a person or bot reads, as the store gives them.
+const FILE_GONE = { statusCode: 404, code: "files_file_gone", message: "That file isn't there any more." };
+const FOLDER_GONE = { statusCode: 404, code: "files_file_gone", message: "That folder isn't there any more." };
+const OUTSIDE = { statusCode: 400, code: "files_path_outside", message: "That's not one of the bot's files." };
+
 /** A store with every home's files in a folder of the test's own, removed when the test ends. */
 async function tempStore(context) {
   const dir = await tempFolder(context, "mercbot-files-test-");
@@ -113,7 +118,7 @@ test("a link made inside a folder can't lead a download elsewhere", async (conte
   const { chat } = await store.prepare(at(3, 12, 7));
   await fs.writeFile(path.join(dir, "secret.txt"), "secret");
   await fs.symlink(path.join(dir, "secret.txt"), path.join(chat, "link.txt"));
-  await assert.rejects(store.existingFile(at(3, 12, 7), "/files/chat/link.txt"), /isn't there/);
+  await assert.rejects(store.existingFile(at(3, 12, 7), "/files/chat/link.txt"), FILE_GONE);
   await fs.writeFile(path.join(chat, "ok.txt"), "fine");
   assert.equal((await store.existingFile(at(3, 12, 7), "/files/chat/ok.txt")).stat.size, 4);
 });
@@ -126,10 +131,11 @@ test("a coding run's folder is a real folder of the bot's, never a link or a pat
   await fs.symlink(path.join(dir, "elsewhere"), path.join(chat, "linked"));
   assert.deepEqual(await store.existingFolder(at(3, 12, 7), "/files/chat/site/"), { real: await fs.realpath(path.join(chat, "site")), virtualPath: "/files/chat/site" });
   assert.deepEqual(await store.existingFolder(at(3, 12, 7), "/files/chat"), { real: await fs.realpath(chat), virtualPath: "/files/chat" });
-  await assert.rejects(store.existingFolder(at(3, 12, 7), "/files/chat/linked"), /isn't there/);
-  await assert.rejects(store.existingFolder(at(3, 12, 7), "/files/chat/missing"), /isn't there/);
+  // A folder in one of the bot's folders that isn't there, or is a link, is refused in a folder's own words.
+  await assert.rejects(store.existingFolder(at(3, 12, 7), "/files/chat/linked"), FOLDER_GONE);
+  await assert.rejects(store.existingFolder(at(3, 12, 7), "/files/chat/missing"), FOLDER_GONE);
   for (const outside of ["/files/chat/../../../..", "/files", "/etc", "/files/chat/../13"]) {
-    await assert.rejects(store.existingFolder(at(3, 12, 7), outside), /not one of the bot's files/, outside);
+    await assert.rejects(store.existingFolder(at(3, 12, 7), outside), OUTSIDE, outside);
   }
 });
 
@@ -139,14 +145,14 @@ test("a chat's files are its own; shared files reach the whole home only", async
   await fs.writeFile(path.join(chat, "sales.xlsx"), "x");
   // Another chat in the home, with the same bot, doesn't see it.
   assert.deepEqual((await store.list(at(3, 13, 7))).chat, []);
-  await assert.rejects(store.existingFile(at(3, 13, 7), "/files/chat/sales.xlsx"), /isn't there/);
+  await assert.rejects(store.existingFile(at(3, 13, 7), "/files/chat/sales.xlsx"), FILE_GONE);
   assert.deepEqual((await store.list(at(3, 13, 8))).shared, []);
   await store.move(at(3, 12, 7), "/files/chat/sales.xlsx", "/files/shared/sales.xlsx");
   // Shared: every chat and bot in the home, and nobody in another home.
   assert.deepEqual((await store.list(at(3, 13, 8))).shared.map((file) => file.path), ["/files/shared/sales.xlsx"]);
   assert.deepEqual((await store.list(at(3, 12, 7))).chat, []);
   assert.deepEqual((await store.list(at(4, 12, 9))).shared, []);
-  await assert.rejects(store.move(at(3, 13, 8), "/files/chat/nothing.xlsx", "/files/shared/n.xlsx"), /isn't there/);
+  await assert.rejects(store.move(at(3, 13, 8), "/files/chat/nothing.xlsx", "/files/shared/n.xlsx"), FILE_GONE);
 });
 
 test("three folders: the chat's, the bot's for everyone in the home, and the home's", async (context) => {
@@ -174,15 +180,23 @@ test("three folders: the chat's, the bot's for everyone in the home, and the hom
   assert.deepEqual((await store.listFolder(homePlace, "/files/shared/Team")).entries.map((entry) => [entry.path, Boolean(entry.folder)]), [["/files/shared/Team/notes.txt", false]]);
   // Folders: made, renamed (not into themselves), deleted only when empty; roots stay.
   await store.makeFolder(homePlace, "/files/shared/Archive");
-  await assert.rejects(store.move(homePlace, "/files/shared/Team", "/files/shared/Team/Inner"), /inside itself/);
-  await assert.rejects(store.remove(homePlace, "/files/shared/Team"), /isn't empty/);
+  await assert.rejects(store.move(homePlace, "/files/shared/Team", "/files/shared/Team/Inner"), {
+    statusCode: 400,
+    code: "files_folder_into_itself",
+    message: "A folder can't go inside itself."
+  });
+  await assert.rejects(store.remove(homePlace, "/files/shared/Team"), {
+    statusCode: 409,
+    code: "files_folder_not_empty",
+    message: "That folder isn't empty. Move or delete what's in it first."
+  });
   await store.move(homePlace, "/files/shared/Team/notes.txt", "/files/shared/Archive/notes.txt");
   await store.remove(homePlace, "/files/shared/Team");
   await store.move(homePlace, "/files/shared/Archive", "/files/shared/Old");
   assert.deepEqual((await store.list(homePlace)).shared.map((file) => file.path), ["/files/shared/Old/notes.txt"]);
-  await assert.rejects(store.remove(homePlace, "/files/shared"), /not one of the bot's files/);
+  await assert.rejects(store.remove(homePlace, "/files/shared"), OUTSIDE);
   await store.remove(homePlace, "/files/shared/Old/notes.txt");
-  await assert.rejects(store.existingFile(homePlace, "/files/shared/Old/notes.txt"), /isn't there/);
+  await assert.rejects(store.existingFile(homePlace, "/files/shared/Old/notes.txt"), FILE_GONE);
 });
 
 // What a bot makes in a chat stays in it (D13): a private chat's place reads the bot's and the home's folders and writes
@@ -208,8 +222,8 @@ test("a private chat's bot only reads /files/bot and /files/shared; widened, or 
 
   // Every way of writing in the wider two is refused, 403 files_wider_needs_card naming the folder.
   const refused = (work, folder) => assert.rejects(work, (error) => {
-    assert.deepEqual([error.statusCode, error.code], [403, "files_wider_needs_card"]);
-    assert.ok(error.message.includes(`only read ${folder}: what they make stays in /files/chat`), error.message);
+    assert.deepEqual([error.statusCode, error.code, error.params], [403, "files_wider_needs_card", { folder }]);
+    assert.equal(error.message, `This is a private chat, so its bots only read ${folder}: what they make stays in /files/chat. Putting it where more people can open it is for a person to do.`);
     return true;
   });
   for (const folder of ["/files/bot", "/files/shared"]) {
@@ -248,6 +262,50 @@ test("a private chat's bot only reads /files/bot and /files/shared; widened, or 
   assert.deepEqual((await store.list(narrow)).bot.map((file) => file.path).sort(), ["/files/bot/Invoices/draft.txt", "/files/bot/kb.txt"]);
 });
 
+// Work another bot asked for (D-46) only reads the chat's folder and the home's, as its commands do (D-47, D-112 amended
+// 2026-12-12): its place (asked) refuses every way of writing there, 403 files_asked_only_reads naming the folder, and
+// writes in the bot's own folder as the chat allows. The mark is the store's own: it narrows the place it's given.
+test("work another bot asked for only reads /files/chat and /files/shared, and writes /files/bot as its chat allows", async (context) => {
+  const { store } = await tempStore(context);
+  const open = at(3, 14, 7, "public");
+  const { chat, bot, shared } = await store.prepare(open);
+  await fs.writeFile(path.join(chat, "draft.txt"), "the chat's");
+  await fs.mkdir(path.join(shared, "Team"));
+  await fs.writeFile(path.join(shared, "Team", "menu.txt"), "the home's");
+  const asked = store.asked(open);
+
+  // It reads both.
+  assert.equal(await fs.readFile((await store.existingFile(asked, "/files/chat/draft.txt")).real, "utf8"), "the chat's");
+  assert.deepEqual((await store.listFolder(asked, "/files/shared/Team")).entries.map((entry) => entry.path), ["/files/shared/Team/menu.txt"]);
+
+  const refused = (work, folder) => assert.rejects(work, (error) => {
+    assert.deepEqual([error.statusCode, error.code, error.params], [403, "files_asked_only_reads", { folder }]);
+    assert.equal(error.message, `This is work another bot asked for, so you only read ${folder}: nothing was changed there. Do the job without changing it, or say what's needed.`);
+    return true;
+  });
+  for (const folder of ["/files/chat", "/files/shared"]) {
+    await refused(store.resolve(asked, `${folder}/new.txt`), folder);
+    await refused(store.makeFolder(asked, `${folder}/New`), folder);
+    await refused(store.existingFolder(asked, folder), folder);
+  }
+  await refused(store.move(asked, "/files/chat/draft.txt", "/files/chat/renamed.txt"), "/files/chat");
+  await refused(store.remove(asked, "/files/shared/Team/menu.txt"), "/files/shared");
+  await refused(store.existingFile(asked, "/files/chat/draft.txt", { writing: true }), "/files/chat");
+  assert.deepEqual([await fs.readdir(chat), await fs.readdir(path.join(shared, "Team"))], [["draft.txt"], ["menu.txt"]]);
+
+  // The bot's own folder it writes in a Public chat; in a Private one it only reads it, as ever (files_wider_needs_card).
+  await store.makeFolder(asked, "/files/bot/Invoices");
+  assert.deepEqual(await fs.readdir(bot), ["Invoices"]);
+  await assert.rejects(store.makeFolder(store.asked(at(3, 12, 7, "private")), "/files/bot/Drafts"), {
+    statusCode: 403,
+    code: "files_wider_needs_card",
+    message: "This is a private chat, so its bots only read /files/bot: what they make stays in /files/chat. Putting it where more people can open it is for a person to do."
+  });
+  // The place it was given is as it was.
+  await store.move(open, "/files/chat/draft.txt", "/files/chat/renamed.txt");
+  assert.deepEqual(await fs.readdir(chat), ["renamed.txt"]);
+});
+
 // A deleted chat's files go with it: its folder, wherever the home keeps its files, and each of its bots' command
 // outputs (by their chat_bots ids); another chat's folder, the bots' and the home's stay.
 test("a deleted chat's folder and its bots' command outputs are removed, and nothing else", async (context) => {
@@ -262,7 +320,7 @@ test("a deleted chat's folder and its bots' command outputs are removed, and not
   for (const folder of [kept.chat, gone.bot, gone.shared]) assert.ok(existsSync(path.join(folder, "file.txt")), folder);
   await store.removeChatFolder("3", "12");
   for (const [homeId, chatId] of [[3, "12/.."], ["../3", 12], [3, null], [null, 12], [3, "x"]]) {
-    await assert.rejects(store.removeChatFolder(homeId, chatId), /needs its home and chat/u, `${homeId} ${chatId}`);
+    await assert.rejects(store.removeChatFolder(homeId, chatId), { name: "Error", message: "A chat's folder needs its home and chat." }, `${homeId} ${chatId}`);
   }
   assert.ok(existsSync(path.join(kept.chat, "file.txt")));
 
@@ -271,13 +329,17 @@ test("a deleted chat's folder and its bots' command outputs are removed, and not
   await store.removeRunsFolder(41);
   assert.deepEqual((await store.runOutputs()).map(({ chatBotId, name }) => [chatBotId, name]), [["42", "18.log"]]);
   await store.removeRunsFolder("41");
-  for (const bad of ["..", "42/..", null, "x"]) await assert.rejects(store.removeRunsFolder(bad), /needs its chat_bots id/u, String(bad));
+  for (const bad of ["..", "42/..", null, "x"]) {
+    await assert.rejects(store.removeRunsFolder(bad), { name: "Error", message: "Removing a bot's command outputs in a chat needs its chat_bots id." }, String(bad));
+  }
   assert.deepEqual((await store.runOutputs()).map(({ chatBotId, name }) => [chatBotId, name]), [["42", "18.log"]]);
   // A computer's folder likewise: only its chat's id names one (a chat's computer, D-197).
   await fs.writeFile(path.join(await store.computerFolder(41), "profile.txt"), "x");
   await fs.writeFile(path.join(await store.computerFolder(42), "profile.txt"), "x");
   await store.removeComputerFolder(41);
-  for (const bad of ["..", "42/..", null, "x"]) await assert.rejects(store.removeComputerFolder(bad), /needs its chat's id/u, String(bad));
+  for (const bad of ["..", "42/..", null, "x"]) {
+    await assert.rejects(store.removeComputerFolder(bad), { name: "Error", message: `A computer's folder needs its chat's id: got ${bad}.` }, String(bad));
+  }
   assert.deepEqual(await store.computerIds(), ["42"]);
 
   // A home that keeps its files in its own storage (D-26): the chat's folder goes from there, and the removal is
@@ -325,9 +387,9 @@ test("the file browser reads one folder at a time, so a folder's old files show 
 
   // A folder that has gone is empty; a file, a link and anything outside the place's folders are not listed.
   assert.deepEqual((await store.listFolder(place, "/files/shared/Gone")).entries, []);
-  await assert.rejects(store.listFolder(place, "/files/shared/new-000.txt"), /not a folder/);
-  await assert.rejects(store.listFolder(place, "/files/shared/../../4/shared"), /not one of the bot's files/);
-  await assert.rejects(store.listFolder(store.homePlace(3), "/files/bot"), /not one of the bot's files/);
+  await assert.rejects(store.listFolder(place, "/files/shared/new-000.txt"), { statusCode: 400, code: "files_not_folder", message: "That's a file, not a folder." });
+  await assert.rejects(store.listFolder(place, "/files/shared/../../4/shared"), OUTSIDE);
+  await assert.rejects(store.listFolder(store.homePlace(3), "/files/bot"), OUTSIDE);
   await fs.symlink(dir, path.join(shared, "Elsewhere"));
   assert.deepEqual((await store.listFolder(place, "/files/shared/Elsewhere")).entries, []);
   assert.ok(!(await store.listFolder(place, "/files/shared")).entries.some((entry) => entry.path === "/files/shared/Elsewhere"));
@@ -390,6 +452,24 @@ test("a listing stops walking a folder at 5,000 entries and names it as partial"
   assert.deepEqual(listed.partial, ["shared"]);
 });
 
+// Copy to… and Move to… list a folder's sub-folders from the file browser's listing (MercbotPlacePicker.vue), and have
+// no Find: a sub-folder cut off with the files past the first 5,000 could never be chosen nor gone into.
+test("a folder of more than 5,000 files still lists every one of its sub-folders", async (context) => {
+  const { store } = await tempStore(context);
+  const place = at(3, 12, 7);
+  const { shared } = await store.prepare(place);
+  const big = path.join(shared, "Scans");
+  await fs.mkdir(path.join(big, "zzz-Invoices"), { recursive: true });
+  for (let index = 0; index < 5001; index += 1) await fs.writeFile(path.join(big, `f${index}.txt`), "");
+  // The disk hands the folder over in name order, so the sub-folder comes after every file.
+  const readdir = fs.readdir;
+  const nameOf = (entry) => (typeof entry === "string" ? entry : entry.name);
+  context.mock.method(fs, "readdir", async (...args) => (await readdir(...args)).sort((left, right) => nameOf(left).localeCompare(nameOf(right))));
+  const listed = await store.listFolder(place, "/files/shared/Scans");
+  assert.deepEqual(listed.entries[0], { path: "/files/shared/Scans/zzz-Invoices", folder: true });
+  assert.deepEqual([listed.entries.length, listed.left, listed.partial], [301, 4700, true], "the newest 300 of the first 5,000 files, and more said");
+});
+
 test("a listing looks at a folder's files several at a time, never more than 32 at once per folder", async (context) => {
   const { store } = await tempStore(context);
   const place = at(3, 12, 7);
@@ -423,7 +503,7 @@ test("a configured folder without its marker is unavailable, so nothing lands on
   const dir = await tempFolder(context, "mercbot-files-test-");
   const store = createFileStore({ root: dir, ownStorage: async () => null, settle: async () => {}, explain: async () => {} });
   assert.equal(await store.available(), false);
-  await assert.rejects(store.prepare(at(3, 12, 7)), /aren't available/);
+  await assert.rejects(store.prepare(at(3, 12, 7)), { statusCode: 503, code: "files_unavailable", message: "Files aren't available on this server right now." });
   await fs.writeFile(path.join(dir, ".mercbot-files"), "");
   assert.equal(await store.available(), true);
 });

@@ -1,6 +1,5 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync } from "./calendarSync.js";
 import { homeIdOf } from "./callOptions.js";
-import { NO_ZONE } from "./homeZone.js";
 import { keeperChooses, keeperStatus, keeperUnlinks } from "./layerLocks.js";
 
 // The calendar layer for apps' scripts (D-246): `calendars.available()`, `link({ provider, account, id, name, colour })`,
@@ -26,10 +25,10 @@ const CATCH_UP_MOST = 3;
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js, which seals a calendar's token
  * @param {{ forHome: Function, address: Function }} dependencies.schedule the layers' schedule (layerSchedule.js, D-254):
  *   told of each calendar linked or unlinked, and the address its notices go to
- * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
- *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
+ * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in
  */
-export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZone = NO_ZONE }) {
+export function createScriptCalendars({ connectedApps, webhooks, schedule, homeZone }) {
   /**
    * One run's `calendars` host functions.
    * @param {object} run

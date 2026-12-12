@@ -2,13 +2,14 @@ import { reactive, ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // A record screen whose record couldn't be read (D-138: its table is private; or the read failed) says so above its
 // parts, as an app's form does, rather than showing its fields "Not set" with no word why; a read that failed offers
 // Try again, which reads it again. A record an edit form shows is the form's to say. The address is the test's; each
 // read of the record answers as the test says (`answers`, in turn).
 const calls = vi.hoisted(() => ({ queries: [], answers: [], route: null, screen: null }));
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   history: { state: null },
   location: { search: "", origin: "http://mercbot.test" },
   navigator: { maxTouchPoints: 0, userAgent: "" },
@@ -17,7 +18,7 @@ vi.stubGlobal("window", {
   addEventListener: () => {},
   removeEventListener: () => {}
 });
-vi.stubGlobal("CSS", { supports: () => false, escape: (text) => text });
+stubGlobalForFile("CSS", { supports: () => false, escape: (text) => text });
 vi.mock("vue-router", () => ({
   useRoute: () => calls.route,
   useRouter: () => ({ replace: () => {}, push: () => {}, afterEach: () => () => {}, options: { history: { listen: () => () => {} } } }),

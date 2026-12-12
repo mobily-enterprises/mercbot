@@ -38,6 +38,9 @@ export const STORAGE_TYPES = {
 export const OBSOLETE = "obsolete_at";
 // The newest records of each table a practice copy starts with (D-71).
 const PRACTICE_RECORDS = 1000;
+// The most homes' instances one server keeps: past it, the one used longest ago goes (and stops hearing its notices), built
+// again on its next read.
+const MAX_INSTANCES = 500;
 const quiet = { error: (...args) => console.error(...args), warn() {}, info() {}, debug() {}, trace() {}, log() {} };
 
 const tenantOf = (workspaceId) => `ws:${workspaceId}`;
@@ -86,9 +89,8 @@ function resourceSchema(fields) {
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {(workspaceId: string) => Promise<object[]>} dependencies.loadTables a home's tables with their fields,
  *   obsolete ones included (tables.js), read in the home's system context
- * @param {number} [dependencies.maxInstances]
  */
-export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) {
+export function createAnyapi({ knex, notices, loadTables }) {
   const registry = new AnyapiRegistry({ knex, cacheSize: 5000 });
   const instances = new Map();
   // This server's own name on a registry notice for a change it already made to its instance (a new table or field):
@@ -168,7 +170,7 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
       entry = { ready, shape };
       instances.set(key, entry);
       ready.catch(() => instances.get(key) === entry && instances.delete(key));
-      if (instances.size > maxInstances) drop(instances.keys().next().value);
+      if (instances.size > MAX_INSTANCES) drop(instances.keys().next().value);
     }
     return (await entry.ready).api;
   }
@@ -184,9 +186,10 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
   async function instanceFor(workspaceId, tables = null) {
     const api = await instance(workspaceId);
     if (!tables || tables.every((table) => api.resources[table.id])) return api;
-    // Only the instance found lacking goes: another caller may have built the next one already.
-    const current = instances.get(keyOf(workspaceId));
-    if (current && (await current.ready.catch(() => null))?.api === api) drop(keyOf(workspaceId));
+    // Only the instance found lacking goes: another caller may have built the next one already, while this one waited.
+    const key = keyOf(workspaceId);
+    const current = instances.get(key);
+    if (current && (await current.ready.catch(() => null))?.api === api && instances.get(key) === current) drop(key);
     return instance(workspaceId);
   }
 
@@ -365,6 +368,33 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
   }
 
   /**
+   * The value of field `fieldId` most live records of `table` in `api` share, as `{ value, count }`, or null when no two
+   * do: whether the field can be made unique (registry.js changeChecks). Compared as a unique value is checked
+   * (recordChecks.js): without case when `lower` (text, email, web address), an empty value never, and each person's own
+   * on a personal table (`owner`, its owner field's id). One statement.
+   * @param {object} api
+   * @param {{ id: string, label: string }} table
+   * @param {string} fieldId
+   * @param {{ lower?: boolean, owner?: string | null }} [how]
+   */
+  async function sharedValue(api, table, fieldId, { lower = false, owner = null } = {}) {
+    const adapter = api.knex.helpers.getStorageAdapter(table.id);
+    if (!adapter?.isCanonical()) throw new Error(`${table.label}'s records can't be read here.`);
+    const slot = columnsOf(adapter, table);
+    const held = slot(fieldId);
+    const compared = lower ? knex.raw("lower(??)", [held]) : knex.ref(held);
+    const groups = adapter.buildBaseQuery({})
+      .select(knex.raw("min(??) as value, count(*)::int as count", [held]))
+      .whereNull(slot(OBSOLETE))
+      .whereNotNull(held)
+      .whereRaw("??::text <> ''", [held])
+      .groupBy(compared);
+    if (owner) groups.groupBy(slot(owner));
+    const [top] = await (api.trx ?? knex).from(groups.as("g")).select("value", "count").where("count", ">", 1).orderBy("count", "desc").limit(1);
+    return top ? { value: top.value, count: Number(top.count) } : null;
+  }
+
+  /**
    * Locks one record of `table` in `api` (a home's instance or its practice copy's, bound to a transaction: the gate's
    * apiFor with the ctx's `txOptions`) until that transaction ends: a read-then-write such as a button's
    * `=row.quantity - 1` reads the record after it, so two presses at once each count. A record that isn't there locks
@@ -386,6 +416,7 @@ export function createAnyapi({ knex, notices, loadTables, maxInstances = 500 }) 
     everyGroups,
     lockRecord,
     liveCounts,
+    sharedValue,
     instanceFor,
     practiceFor,
     newestRecords,

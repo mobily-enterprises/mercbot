@@ -8,6 +8,7 @@ import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
 import { __testables as webAccessTestables, createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 import { nextSlot } from "../../packages/apps/src/server/scriptSchedule.js";
 import { isPrivateAddress } from "../../packages/account/src/server/publicAddress.js";
+import { seal, vaultKey } from "../../packages/account/src/server/vaultCrypto.js";
 import { createScriptChecks } from "../../packages/apps/src/server/scriptChecks.js";
 import { jobSchedule } from "../../packages/apps/src/shared/schedules.js";
 import { moduleClock } from "../support/moduleClock.mjs";
@@ -65,7 +66,7 @@ test("scripts run sealed off, and runaway ones are stopped", async (context) => 
   const stuck = run("async function main() { await records.list('slow') }", { wallMs: 1000, call: slow.call }).catch((error) => error);
   await slow.called;
   await clock.advance(1000);
-  assert.equal((await stuck).message, "it ran longer than 1 seconds");
+  assert.equal((await stuck).message, "it ran longer than 1 second");
   assert.equal((await run("function main() { return 'fine' }")).value, "fine");
 });
 
@@ -102,6 +103,47 @@ test("a host call's answer whose then getter keeps running is stopped at the scr
     async function main() { await records.list(); return 1 }`;
   const run = runScript(quickjs, { code, input: null, cpuMs: 100, host: { records: { list: true } }, call: async () => ({ rows: [] }) });
   await assert.rejects(run, { message: "it ran too long" });
+});
+
+// A run frees every value it made in QuickJS however it ends, so its runtime is freed: one still alive makes QuickJS
+// refuse (it aborts, printing "Assertion failed: list_empty(&rt->gc_obj_list) … JS_FreeRuntime") and the worker that ran
+// it is retired.
+/** `quickjs`, with whether each runtime a run made was freed, in order. */
+function watchedFrees(quickjs) {
+  const freed = [];
+  const watched = {
+    newRuntime: (...args) => {
+      const runtime = quickjs.newRuntime(...args);
+      const dispose = runtime.dispose.bind(runtime);
+      runtime.dispose = () => {
+        try {
+          dispose();
+          freed.push(true);
+        } catch (error) {
+          freed.push(false);
+          throw error;
+        }
+      };
+      return runtime;
+    }
+  };
+  return { watched, freed };
+}
+
+test("a run whose input can't be handed in still frees its runtime", async () => {
+  const { watched, freed } = watchedFrees(await newQuickJSWASMModuleFromVariant(variant));
+  const run = (code, input) => runScript(watched, { code, input, cpuMs: 100, call: async () => null });
+  await assert.rejects(run("function main(input) { return input }", 10n), { message: "Do not know how to serialize a BigInt" });
+  await assert.rejects(run(`JSON.parse = function () { ${BUSY}; return 1 }; function main() { return 2 }`, 1), { message: "it ran too long" });
+  assert.deepEqual(freed, [true, true]);
+});
+
+test("a run whose answer can't be read out still frees its runtime", async () => {
+  const { watched, freed } = watchedFrees(await newQuickJSWASMModuleFromVariant(variant));
+  const run = (code) => runScript(watched, { code, input: null, cpuMs: 100, call: async () => null });
+  await assert.rejects(run("async function main() { const answer = {}; answer.self = answer; return answer }"), { message: "TypeError: circular reference" });
+  await assert.rejects(run(`async function main() { return { toJSON() { ${BUSY}; return 1 } } }`), { message: "it ran too long" });
+  assert.deepEqual(freed, [true, true]);
 });
 
 test("a script's call to a listed IPv6 address of the private network is refused before connecting", async () => {
@@ -167,6 +209,29 @@ test("a script's call to an address that keeps answering a byte at a time ends a
   await clock.advance(1);
   assert.equal(await now(), "the address didn't finish answering within 10 seconds");
   assert.equal(clock.timeouts(), 0);
+});
+
+// A script names the address; the server alone says which host it is for. A Host header of the script's own would
+// send the address's secret headers to another site behind the same server or CDN (its TLS name follows the header).
+test("a script's call can't name its own Host, so an address's secret headers reach only that address", async (context) => {
+  const heard = [];
+  const server = http.createServer((request, response) => {
+    heard.push({ host: request.headers.host, key: request.headers["x-api-key"] ?? null });
+    response.end("ok");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  context.after(() => server.close());
+  const env = { MERCBOT_VAULT_KEY: Buffer.alloc(32, 3).toString("base64") };
+  const web = webAccessOn([{ headers: seal({ "X-Api-Key": "s3cret" }, vaultKey(env)) }], { env, insecure: true });
+  const address = `http://127.0.0.1:${server.address().port}/hello`;
+  for (const name of ["Host", "host", "Connection", "Transfer-Encoding", "Content-Length"]) {
+    await assert.rejects(web.fetch(address, { headers: { [name]: "other.example" } }, {}), {
+      message: `"${name}" is a header the server sets itself: a script's call goes only to the address it names.`
+    }, name);
+  }
+  assert.deepEqual(heard, [], "nothing was sent");
+  assert.equal((await web.fetch(address, { headers: { "X-Trace": "1" } }, {})).text, "ok");
+  assert.deepEqual(heard, [{ host: `127.0.0.1:${server.address().port}`, key: "s3cret" }], "the address's own host, with its secret header");
 });
 
 test("private, loopback and cloud metadata addresses are private; public ones aren't", () => {
@@ -272,7 +337,7 @@ test("a script's wall clock stops while the computer runs its program", async (c
   context.after(() => pool.close());
   const run = (group, call) => pool.run({
     code: `async function main() { const answer = await ${group}.run(); return answer.exitCode; }`,
-    input: null, cpuMs: 300, memory: 16 * 1024 * 1024, wallMs: 300, untimed: ["computer"],
+    input: null, cpuMs: 300, memory: 16 * 1024 * 1024, wallMs: 300,
     host: { [group]: { run: true } }, call
   });
   // The program takes twice the script's wall time; the script runs on once it answers.
@@ -294,5 +359,47 @@ test("a script's wall clock stops while the computer runs its program", async (c
   const waited = run("web", web.call).catch((error) => error);
   await web.called;
   await clock.advance(300);
-  assert.match((await waited).message, /longer than 0 seconds/u);
+  assert.equal((await waited).message, "it ran longer than its limit of less than a second");
+});
+
+/** The home's web list with `rows` stored, keeping what a save writes (`saved`), on `env`. */
+function webListOn(rows, env) {
+  const saved = [];
+  const appWebAccess = {
+    queryAll: async () => rows,
+    withTransaction: async (_options, work) => work({}),
+    deleteWhere: async () => {},
+    createMany: async (made) => saved.push(...made)
+  };
+  return { saved, web: createWebAccess({ resources: { appWebAccess, auditEvents: { create: async () => {} } }, env }) };
+}
+
+// The Scripts tab lists an address whose secret headers this server can't read (no vault key, or another than they were
+// sealed with) with none shown, and saves it back so (AppsScripts.vue): the rest of the list still saves, and those
+// headers stay as they were for the key that reads them, never a server error.
+test("the web list saves beside an address whose secret headers this server can't read, keeping them sealed", async () => {
+  const sealed = seal({ "X-Api-Key": "s3cret" }, Buffer.alloc(32, 9));
+  const rows = [{ origin: "https://a.example", headers: sealed }];
+  for (const env of [{}, { MERCBOT_VAULT_KEY: Buffer.alloc(32, 7).toString("base64") }]) {
+    const { saved, web } = webListOn(rows, env);
+    await web.set("7", [{ origin: "https://a.example", headers: {} }, { origin: "https://b.example" }], {});
+    assert.deepEqual(saved, [
+      { origin: "https://a.example", headers: sealed, createdBy: "7" },
+      { origin: "https://b.example", headers: null, createdBy: "7" }
+    ], env.MERCBOT_VAULT_KEY ? "another key" : "no key");
+  }
+});
+
+// A secret header is added to every call to its address (fetch), so one the server sets itself would do what a script's
+// own Host can't: refused when saved, naming it.
+test("the web list refuses a secret header the server sets itself, such as Host", async () => {
+  const { saved, web } = webListOn([], { MERCBOT_VAULT_KEY: Buffer.alloc(32, 3).toString("base64") });
+  for (const name of ["Host", "content-length"]) {
+    await assert.rejects(web.set("7", [{ origin: "https://a.example", headers: { [name]: "other.example" } }], {}), {
+      statusCode: 400,
+      code: "apps_web_header_server",
+      message: `"${name}" is a header the server sets itself, so it can't be a secret header: remove it.`
+    }, name);
+  }
+  assert.deepEqual(saved, []);
 });

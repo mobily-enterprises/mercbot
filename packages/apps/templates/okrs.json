@@ -103,7 +103,7 @@
           "key": "progress",
           "type": "number",
           "label": "Progress (%)",
-          "formula": "=target == start_value ? 0.0 : (current - start_value) / (target - start_value) * 100.0"
+          "formula": "=target == start_value || !(current >= 0.0 || current < 0.0) ? 0.0 : (current - start_value) / (target - start_value) * 100.0"
         }
       ]
     }
@@ -188,8 +188,8 @@
             "supporting": "=kr_line(row.current, row.target, row.unit)",
             "groupBy": "=row.objective",
             "chip": {
-              "value": "=pct(row.progress)",
-              "tone": "=pct_tone(row.progress)"
+              "value": "=row.current >= 0.0 || row.current < 0.0 ? pct(row.progress) : \"0%\"",
+              "tone": "=row.current >= 0.0 || row.current < 0.0 ? pct_tone(row.progress) : pct_tone(0.0)"
             },
             "add": false,
             "fields": [
@@ -316,8 +316,8 @@
             "title": "=row.title",
             "supporting": "=kr_line(row.current, row.target, row.unit)",
             "chip": {
-              "value": "=pct(row.progress)",
-              "tone": "=pct_tone(row.progress)"
+              "value": "=row.current >= 0.0 || row.current < 0.0 ? pct(row.progress) : \"0%\"",
+              "tone": "=row.current >= 0.0 || row.current < 0.0 ? pct_tone(row.progress) : pct_tone(0.0)"
             },
             "preset": {
               "objective": "=params.id",
@@ -475,6 +475,305 @@
               "hides": [
                 "Q3 0",
                 "-0"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A key result with no current value yet is at 0%",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Happier customers",
+              "quarter": "Q3",
+              "status": "On track"
+            }
+          },
+          {
+            "table": "key_results",
+            "values": {
+              "objective": "Happier customers",
+              "title": "Satisfaction score",
+              "start_value": 50,
+              "target": 100
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Happier customers"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "Satisfaction score",
+                "0%"
+              ],
+              "hides": [
+                "-100%"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A key result counting down shows how far it has come",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "On track"
+            }
+          },
+          {
+            "table": "key_results",
+            "values": {
+              "objective": "Grow sales",
+              "title": "Median first reply time",
+              "start_value": 24,
+              "target": 4,
+              "current": 9,
+              "unit": "hours"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "Median first reply time",
+                "9 of 4 hours",
+                "75%"
+              ],
+              "hides": [
+                "-75%"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A key result past its target shows over 100%",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "On track"
+            }
+          },
+          {
+            "table": "key_results",
+            "values": {
+              "objective": "Grow sales",
+              "title": "New customers",
+              "start_value": 0,
+              "target": 40,
+              "current": 44
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective",
+              "shows": [
+                "New customers",
+                "44 of 40",
+                "110%"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a goal at risk as on track",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "At risk"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective"
+            }
+          },
+          {
+            "press": "Mark as on track",
+            "expect": {
+              "saved": [
+                {
+                  "table": "objectives",
+                  "action": "update",
+                  "values": {
+                    "status": "On track"
+                  }
+                }
+              ],
+              "notify": "Marked as on track."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a goal as at risk",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "On track"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective"
+            }
+          },
+          {
+            "press": "Mark as at risk",
+            "expect": {
+              "saved": [
+                {
+                  "table": "objectives",
+                  "action": "update",
+                  "values": {
+                    "status": "At risk"
+                  }
+                }
+              ],
+              "notify": "Marked as at risk."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a goal as done",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "On track"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective"
+            }
+          },
+          {
+            "press": "Mark as done",
+            "expect": {
+              "saved": [
+                {
+                  "table": "objectives",
+                  "action": "update",
+                  "values": {
+                    "status": "Done"
+                  }
+                }
+              ],
+              "notify": "Done!"
+            }
+          }
+        ]
+      },
+      {
+        "name": "A key result added on a goal's page is that goal's, starting at 0",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "objectives",
+            "values": {
+              "title": "Grow sales",
+              "quarter": "Q2",
+              "year": 2026,
+              "status": "On track"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Grow sales"
+            },
+            "expect": {
+              "screen": "objective"
+            }
+          },
+          {
+            "press": "Add a key result"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Demos booked",
+              "target": 10
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "key_results",
+                  "action": "create",
+                  "values": {
+                    "title": "Demos booked",
+                    "objective": "Grow sales",
+                    "start_value": 0
+                  }
+                }
               ]
             }
           }

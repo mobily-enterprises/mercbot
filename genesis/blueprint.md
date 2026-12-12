@@ -13,7 +13,7 @@ Reload link and an explanation if application initialization fails.
 A copy has one person and no sign-in, registration or sign-out. It listens only
 on the computer's own loopback address and opens with its secret key
 (`mercbot open`), as Jupyter does; anything that comes without the key is
-refused. Account settings cover profile, preferences (theme and accent), avatar
+refused. Settings cover profile, preferences (theme and accent), avatar
 and notification choices.
 
 ## First run
@@ -48,9 +48,10 @@ people, and a card is answered only by the person whose message started the work
 Everything happens in chats, which hold any of the home's people and bots: rooms, Public
 or Private, that start with their maker and that people and bots are invited into, and
 each person's private chats with one bot or one other person, which nothing else reads.
-Every new room is Public, opened by everyone in the home now and later, and writing in
-it joins it; whoever starts a room can choose Private instead, which only its members
-open, and a chat never changes kind. One rule decides what a bot may use: in a chat, only what everyone who
+Every room made with New room is Public, opened by everyone in the home now and later, and opening
+it joins it (D-125); whoever starts a room can choose Private instead, which only its members
+open, and a chat never changes kind. A room a bot proposes on a card (D-122) is Private unless it proposes
+Public, and the card says which before the person says yes. One rule decides what a bot may use: in a chat, only what everyone who
 can open that chat can also open, whether or not they have looked. What a bot makes in
 a chat (files, pages, notes, routines, watches) belongs to that chat; putting it where
 more people can open it takes a person's yes. Each chat has one computer, run by

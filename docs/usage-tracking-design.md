@@ -274,8 +274,9 @@ Every question was answered as recommended.
   answers the meter's calls and the spending routes, names the columns it adds to the daily totals so they're
   archived too, and may refuse work before it starts (`refuseWork`, a 402 whose message says why).
 - **A computer's time awake** (D-206; a day at a time, in `computer_days`, until 2 Dec 2026) is opened ten minutes at
-  a time as it wakes, renewed while it's awake (frozen too), and its seconds are recorded once, when it sleeps or its
-  server stops (`packages/computer/src/server/computerTime.js`); a computer that can't start lets its block go and
+  a time as it wakes, renewed while it's awake (frozen too), and its seconds are recorded as each block renews and the
+  rest when it sleeps or its server stops, each part on the UTC day it fell (D-206 amended 2026-12-02,
+  `packages/computer/src/server/computerTime.js`); a computer that can't start lets its block go and
   counts nothing. **Computation** is a command's running time,
   counted in seconds when it ends (`packages/files/src/server/shell.js`). Both are use, with no cost of their own.
 - **Screens:** Settings → Spending (this month, then a report of any day, week, month or range of days by day, kind,
@@ -331,6 +332,9 @@ mid-call isn't recorded. No hourly totals: daily and monthly totals, by home fir
 days are UTC's. No `unattributed` rows: a call outside any person's work goes out unrecorded, with a warning. No
 dated price rows: a call's cost is what its provider reports, or unknown (D-272).
 
-**Still to come:** the Routines screen and per-routine costs (labels and `routine_runs`), drilling down from a bot to
-a reply and its calls (within the 14 days its calls are kept), the daily reconciliation against the providers' own
-figures, removing a deleted person's link from their usage, and file storage per home (docs/next.md).
+**Built since, another way:** per-routine costs and one list of them, Settings → Recurring tasks (D-132): each
+routine's and watch's cost over the last 30 days, from `usage_tasks_daily` (the meter's `track({ task })`), with no
+`routine_runs` table; the list holds apps' jobs too.
+
+**Still to come:** drilling down from a bot to a reply and its calls (within the 14 days its calls are kept), the
+daily reconciliation against the providers' own figures, removing a deleted person's link from their usage, and file storage per home (docs/next.md).

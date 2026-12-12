@@ -11,15 +11,13 @@ import { compileWhere, planToIds } from "../../packages/apps/src/shared/where.js
 // the home now and reads back with their name ("Former member" once they leave); a one-to-one link (unique) leaves at
 // most one live record per target, a restore included; tags are filtered with `"x" in tags`; a date and time is kept
 // as one instant; a person column imports by name. Labelling people costs the same few queries whatever the page.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context) {
   const home = await appsHome(context, { slug: "apps-shared" });
   const { knex, userId, workspaceId, options } = home;
-  // The registry never refreshes its cached tables here (trustMs: Infinity), so the counts below hold only the work's own
+  // The registry never refreshes its cached tables here (its clock held), so the counts below hold only the work's own
   // queries, however busy the machine.
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const [other, leaver] = (await knex("users").whereNot({ id: userId }).orderBy("id").limit(2).select("id", "display_name", "username"));
   assert.ok(leaver, "the test database needs three users");
   await knex("workspace_memberships").insert([userId, other.id, leaver.id].map((id) => ({ workspace_id: workspaceId, user_id: id, role_sid: "member", status: "active" })));
@@ -190,18 +188,22 @@ test("filters on shared fields' empty values and tags", async (context) => {
 });
 
 test("a table refuses a tags, file or picture field past the ones its storage holds, saying so, and stays as it was", async (context) => {
-  const { registry, gate, ctx, options, person } = await setup(context);
+  const { registry, gate, ctx, options, person, idOf } = await setup(context);
   // Each table has 10 places for tags, files and pictures, removed fields' included (AnyAPI's json slots).
   const lists = Array.from({ length: 10 }, (_, at) => ({ key: `list_${at}`, type: at % 2 ? "tags" : "file" }));
   await registry.createTable(person, { key: "albums", fields: [{ key: "title", type: "text" }, ...lists] }, options);
-  const full = { statusCode: 409, code: "apps_table_slots_full" };
-  await assert.rejects(registry.addField(person, "albums", { key: "cover", type: "image" }, options), full);
-  await assert.rejects(registry.createTable(person, { key: "scrapbook", fields: [...lists, { key: "extra", type: "tags" }] }, options), full);
+  const full = (table) => ({ statusCode: 409, code: "apps_table_slots_full", message: `Table "${table}" has no room for another tags, file or picture field: a table holds 10 of them at most, removed ones included.` });
+  await assert.rejects(registry.addField(person, "albums", { key: "cover", type: "image" }, options), full("albums"));
+  await assert.rejects(registry.createTable(person, { key: "scrapbook", fields: [...lists, { key: "extra", type: "tags" }] }, options), full("scrapbook"));
   const tables = await registry.loadTables(options);
   assert.equal(tables.find((table) => table.key === "albums").fields.length, 11, "nothing added");
   assert.ok(!tables.some((table) => table.key === "scrapbook"));
+  // A number field still adds: it takes a place of its own kind.
   await registry.addField(person, "albums", { key: "year", type: "number" }, options);
-  assert.equal((await gate.create(ctx, "albums", { title: "Summer", list_1: ["beach"], year: 2026 })).obsolete, false);
+  const summer = await gate.create(ctx, "albums", { title: "Summer", list_1: ["beach"], year: 2026 });
+  const albums = (await registry.loadTables(options)).find((table) => table.key === "albums");
+  const saved = await gate.get(ctx, "albums", summer.id);
+  assert.deepEqual(["title", "list_1", "year"].map((key) => saved[idOf(albums, key)]), ["Summer", ["beach"], 2026]);
 });
 
 test("an app and the Data tab's tables come with who is using them and the home's people, by name", async (context) => {

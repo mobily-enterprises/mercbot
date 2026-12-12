@@ -79,17 +79,38 @@ export async function searchIssues(key, query) {
   };
 }
 
+// An issue's comments come oldest first, a page of COMMENTS_PAGE at a time; github_read shows the newest COMMENTS_SHOWN.
+const COMMENTS_PAGE = 30;
+const COMMENTS_SHOWN = 15;
+
+/**
+ * An issue's newest COMMENTS_SHOWN comments, oldest of them first: GitHub answers its comments oldest first, so past
+ * the first page (`first`, asked with the issue) the newest are on its last page, with the one before it when the last
+ * holds fewer than that, both asked together.
+ * @param {object} key
+ * @param {string} commentsAt the comments' address, with its page size
+ * @param {number} count how many comments the issue says it has
+ * @param {object[]} first the first page
+ */
+async function latestComments(key, commentsAt, count, first) {
+  if (count <= first.length) return first.slice(-COMMENTS_SHOWN);
+  const last = Math.ceil(count / COMMENTS_PAGE);
+  const pages = [...new Set([count % COMMENTS_PAGE && count % COMMENTS_PAGE < COMMENTS_SHOWN ? last - 1 : last, last])];
+  const read = await Promise.all(pages.map((page) => (page === 1 ? first : call(key, `${commentsAt}&page=${page}`))));
+  return read.flat().slice(-COMMENTS_SHOWN);
+}
+
 /**
  * One issue or pull request: its text, the latest comments, and for a pull request its reviews,
  * whether it can merge, and how its checks (tests) went.
  */
 export async function readIssue(key, repo, number) {
   const base = repoPath(repo);
-  // The issue and its comments, then a pull request's own reads and reviews, are asked together: none needs another.
-  const [issue, comments] = await Promise.all([
-    call(key, `${base}/issues/${Number(number)}`),
-    call(key, `${base}/issues/${Number(number)}/comments?per_page=30`)
-  ]);
+  const commentsAt = `${base}/issues/${Number(number)}/comments?per_page=${COMMENTS_PAGE}`;
+  // The issue and its comments' first page, then a pull request's own reads and reviews, are asked together: none needs
+  // another.
+  const [issue, first] = await Promise.all([call(key, `${base}/issues/${Number(number)}`), call(key, commentsAt)]);
+  const comments = await latestComments(key, commentsAt, Number(issue.comments) || 0, first);
   const result = {
     kind: issue.pull_request ? "pull request" : "issue",
     title: issue.title,
@@ -97,7 +118,6 @@ export async function readIssue(key, repo, number) {
     author: issue.user?.login,
     text: String(issue.body || "").slice(0, 20000),
     comments: comments
-      .slice(-15)
       .map((comment) => ({ author: comment.user?.login, date: comment.created_at, text: String(comment.body || "").slice(0, 4000) })),
     link: issue.html_url
   };

@@ -49,13 +49,14 @@ export function withGmailBatches(standIn) {
     return gmailBatch(options, async (path, method) => {
       const answer = await standIn(`https://gmail.googleapis.com${path}`, { method, headers: { authorization: options.headers?.authorization } });
       const text = await answer.text();
-      let body = {};
+      if (!text) return [answer.status, {}];
+      // Gmail answers each call with JSON: a stand-in that answers otherwise is wrong, and says so here rather than
+      // reaching the product as an empty answer.
       try {
-        body = text ? JSON.parse(text) : {};
+        return [answer.status, JSON.parse(text)];
       } catch {
-        body = {};
+        throw new Error(`The stand-in answered ${method} ${path} with ${answer.status} and something that isn't JSON: ${text.slice(0, 200)}`);
       }
-      return [answer.status, body];
     });
   };
   fetch.batches = 0;

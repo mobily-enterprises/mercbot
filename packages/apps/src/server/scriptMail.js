@@ -76,7 +76,7 @@ export function createScriptMail({ connectedApps }) {
           const { mailboxes: accounts = [] } = answered(await run(app, "mail_account.labels", {}));
           for (const { account, labels = [] } of accounts) {
             for (const label of labels) {
-              if (label.incomplete || (label.system && !GMAIL_PLACES.has(label.id))) continue;
+              if (label.system && !GMAIL_PLACES.has(label.id)) continue;
               found.push({ provider, account: String(account), id: String(label.id), name: String(label.name || label.id) });
             }
           }

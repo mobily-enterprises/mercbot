@@ -1,4 +1,4 @@
-import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
+import { UNLINKED, UNSEEN, accountKeyOf, appliedOr, chunked, everyRow, linkedWhere, linkingOf, listUnlisted, refusalWords, takenUp, whileLinking, why } from "./calendarSync.js";
 import { NOT_ALLOWED } from "./scriptConnected.js";
 import { cleanValueOf } from "./validate.js";
 
@@ -91,15 +91,29 @@ function contactValues(contact, organisations, book) {
  * @param {() => Date} [dependencies.now]
  */
 export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date() }) {
+  const inChunks = chunked(rec);
+  /**
+   * The rows of `table` whose `field` is one of `values`, every one: a read answers at most PAGE rows, so a page of
+   * contacts longer than that (a provider may send more than asked) is read PAGE values at a time.
+   */
+  async function rowsIn(table, field, values, where = "", params = {}) {
+    const found = [];
+    for (let start = 0; start < values.length; start += PAGE) {
+      const chunk = values.slice(start, start + PAGE);
+      found.push(...await rec("list", table, { where: `=${where}${field} in params.values`, params: { ...params, values: chunk }, limit: PAGE }));
+    }
+    return found;
+  }
+
   /** The home's organisations by name for a page's contacts, the ones it lacks made. */
   async function organisationsFor(contacts) {
     const names = [...new Set(contacts.map((contact) => contact.organisation).filter(Boolean))];
     if (!names.length) return new Map();
-    const found = await rec("list", "organisations", { where: "=name in params.names", params: { names }, limit: 100 });
+    const found = await rowsIn("organisations", "name", names);
     const byName = new Map(found.map((organisation) => [organisation.name, organisation.id]));
     const missing = names.filter((name) => !byName.has(name));
     if (missing.length) {
-      const made = await rec("createMany", "organisations", missing.map((name) => ({ name })));
+      const made = await inChunks("createMany", "organisations", missing.map((name) => ({ name })));
       made.forEach((organisation, index) => byName.set(missing[index], organisation.id));
     }
     return byName;
@@ -125,9 +139,7 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
    */
   async function applyPage(book, contacts) {
     const ids = contacts.map((contact) => String(contact.id));
-    const found = ids.length
-      ? await rec("list", "contact_sources", { where: "=address_book == params.book && external_id in params.ids", params: { book: book.id, ids }, limit: 100 })
-      : [];
+    const found = await rowsIn("contact_sources", "external_id", ids, "address_book == params.book && ", { book: book.id });
     const sources = new Map(found.map((source) => [source.external_id, source]));
     const fresh = contacts.filter((contact) => sources.get(String(contact.id))?.version !== contact.etag);
     const gone = fresh.filter((contact) => contact.removed && sources.has(String(contact.id)))
@@ -149,11 +161,11 @@ export function createContactsSync({ rec, ask, schedule, budget = { pages: 4, pa
       }
     }
 
-    const made = toMake.length ? await rec("createMany", "contacts", toMake.map((entry) => entry.values)) : [];
-    if (contactChanges.length) await rec("updateMany", "contacts", contactChanges);
-    if (sourceChanges.length) await rec("updateMany", "contact_sources", sourceChanges);
+    const made = await inChunks("createMany", "contacts", toMake.map((entry) => entry.values));
+    await inChunks("updateMany", "contacts", contactChanges);
+    await inChunks("updateMany", "contact_sources", sourceChanges);
     if (made.length) {
-      await rec("createMany", "contact_sources", toMake.map(({ contact }, index) => ({
+      await inChunks("createMany", "contact_sources", toMake.map(({ contact }, index) => ({
         contact: made[index].id,
         address_book: book.id,
         external_id: String(contact.id),

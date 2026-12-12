@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // An old Markdown page (D-74) is a bot's writing, which a stranger's page or email can steer: it shows as a document,
@@ -6,8 +6,6 @@ import { bareMount } from "./bareMount.js";
 vi.mock("@jskit-ai/shell-web/client/error", () => ({ useShellWebErrorRuntime: () => ({ report() {} }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", () => ({ previewUrl: () => "/preview", checkPageItem: async () => ({}) }));
 const { default: MercbotMarkdownPage } = await import("../../src/components/mercbot/MercbotMarkdownPage.vue");
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** The page's HTML once its text, as the server answers it, has loaded. */
 async function shown(text) {

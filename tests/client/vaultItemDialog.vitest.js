@@ -1,6 +1,6 @@
 import { h } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { rendered } from "./ssrRendered.js";
+import { rendered, textOf } from "./ssrRendered.js";
 
 // A Vault item's dialog (MercbotVaultItemDialog.vue, D-263): once something is typed, a Save it can't take yet says why,
 // in the rules the server checks (shared/vault.js), never a disabled Save alone; and what was typed, a password among
@@ -24,36 +24,38 @@ const { default: MercbotVaultItemDialog } = await import("../../src/components/m
 afterEach(() => {
   frame.afterLeave = null;
   frame.afterEnter = null;
-  vi.unstubAllGlobals();
 });
+
+/** What the dialog says under its fields about why Save can't be taken: what's missing, or the save's failure. */
+const said = (html) => [...html.matchAll(/<p class="mb-item__(?:missing|error)"[^>]*>([\s\S]*?)<\/p>/gu)].map(([, words]) => textOf(words));
 
 describe("a Vault item's dialog, Save it can't take yet", () => {
   it("says nothing before anything is typed", async () => {
-    const { text } = await rendered(MercbotVaultItemDialog, { modelValue: "card" });
-    expect(text).not.toContain("That card number isn't valid.");
+    const { html } = await rendered(MercbotVaultItemDialog, { modelValue: "card" });
+    expect(said(html)).toEqual([]);
   });
 
   it("says why once something is typed, in the rules the server checks", async () => {
     const card = await rendered(MercbotVaultItemDialog, { modelValue: "card" }, (setup) => {
       setup.form.number = "4242 4242 4242 4241";
     });
-    expect(card.text).toContain("That card number isn't valid.");
+    expect(said(card.html)).toEqual(["That card number isn't valid."]);
     const expiry = await rendered(MercbotVaultItemDialog, { modelValue: "card" }, (setup) => {
       setup.form.number = "4242 4242 4242 4242";
       setup.form.expiry = "2028-01";
     });
-    expect(expiry.text).toContain("Give the expiry as MM/YY.");
+    expect(said(expiry.html)).toEqual(["Give the expiry as MM/YY."]);
     const login = await rendered(MercbotVaultItemDialog, { modelValue: "login" }, (setup) => {
       setup.form.website = "bank.example";
     });
-    expect(login.text).toContain("A login needs a website and a password.");
+    expect(said(login.html)).toEqual(["A login needs a website and a password."]);
   });
 
   it("says nothing once what's typed can be saved", async () => {
-    const { text } = await rendered(MercbotVaultItemDialog, { modelValue: "login" }, (setup) => {
+    const { html } = await rendered(MercbotVaultItemDialog, { modelValue: "login" }, (setup) => {
       Object.assign(setup.form, { website: "bank.example", password: "Bank-secret-1" });
     });
-    expect(text).not.toContain("A login needs");
+    expect(said(html)).toEqual([]);
   });
 });
 

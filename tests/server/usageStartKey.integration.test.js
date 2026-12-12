@@ -4,6 +4,7 @@ import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createMeter, createMeteredFetch, sendingFixedStart, sendingSharedStart } from "../../packages/account/src/server/meter.js";
 import { createUsageRecorder } from "../../packages/account/src/server/usage.js";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
@@ -20,17 +21,16 @@ const keyOf = (name, text) => `mercbot-${name}-${createHash("sha256").update(`${
 /** A home of its own with a person and a bot, and a meter recording into the test database through Mercbot's recorder. */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const [person] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `key-${stamp}`, email: `key-${stamp}@example.com`, username: `key${stamp}`, display_name: "Kai"
-  }).returning("id");
-  const [home] = await knex("workspaces").insert({ slug: `keys-${stamp}`, name: `Keys ${stamp}`, owner_user_id: person.id, is_personal: false }).returning("id");
-  const [bot] = await knex("bots").insert({ made_by: person.id, workspace_id: home.id, name: "Scout", color: "#1E86FC" }).returning("*");
+  // The file's own copy of the database: its people and home stay until the copy goes.
+  const stamp = newStamp();
+  const [personId] = await newPeople({ knex }, ["Kai"], { stamp });
+  const { homeId } = await newHome({ knex }, personId, { ownerMember: false, name: `Keys ${stamp}`, slug: "keys", stamp });
+  const [bot] = await knex("bots").insert({ made_by: personId, workspace_id: homeId, name: "Scout", color: "#1E86FC" }).returning("*");
   const { features } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   context.after(() => knex.destroy());
   const directory = {
-    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: String(person.id), workspaceId: String(home.id), name: bot.name } : null)
+    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: personId, workspaceId: homeId, name: bot.name } : null)
   };
   const meter = createMeter({ recorder: createUsageRecorder({ resources, systemContext, directory }) });
   // The provider's stand-in: every call answers with its figures, and each body it was sent is kept.
@@ -45,8 +45,8 @@ async function setup(context) {
     method: "POST",
     body: JSON.stringify({ model: MODEL, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: "Hello" }] })
   });
-  const rows = () => knex("usage_events").where({ workspace_id: home.id }).orderBy("id").select("purpose", "shared_start", "start_key");
-  return { knex, meter, call, rows, sent, who: { userId: String(person.id), botId: String(bot.id), workspaceId: String(home.id) } };
+  const rows = () => knex("usage_events").where({ workspace_id: homeId }).orderBy("id").select("purpose", "shared_start", "start_key");
+  return { knex, meter, call, rows, sent, who: { userId: personId, botId: String(bot.id), workspaceId: homeId } };
 }
 
 test("each call's row keeps the key it was routed by: the shared start's, a fixed start's, or none", async (context) => {

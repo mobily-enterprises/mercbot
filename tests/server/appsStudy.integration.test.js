@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, before, describe, mock } from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { homeWithBot, recordFilesIn } from "../support/studyHomes.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
 import { connectTestDatabase, earlierTransactionsEnded } from "../support/testDatabase.mjs";
 import { PICTURE } from "../support/browser.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { __testables } from "../../packages/apps/src/server/templates.js";
@@ -26,8 +27,6 @@ import { dataOnly } from "../../packages/apps/src/shared/index.js";
 // card or its page. Stand-ins: the model, the meter, the picture service (globalThis.fetch) and its checks; everything
 // else is the real thing. Then what each person sees of their courses and progress; how its jobs take books and courses
 // is appsStudyJobs'.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const filler = (topic) => Array.from({ length: 75 }, (_, index) => `${topic} fact ${index + 1} is worth knowing.`).join(" ");
 const BOOK = [
@@ -62,6 +61,9 @@ const lessonFor = (title) => [
   `Q: Second question on ${title}?`, "A: Wrong", "B: Right one", "C: Wrong", "D: Wrong", "ANSWER: B", "WHY: That's how it works."
 ].join("\n");
 
+/** Where a picture is drawn: Gemini's image model (packages/account/src/server/providers/gemini.js). */
+const DRAW_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent";
+
 /** The model: a book's part gets its heading and summary, a course its plan, a lesson its text and quiz. */
 function studyModel(prompts) {
   return new MockLanguageModelV4({
@@ -84,65 +86,21 @@ function studyModel(prompts) {
   });
 }
 
-test("Study, as a person uses it once it's published with AI allowed", async (context) => {
-  const knex = await connectTestDatabase();
-  const cleanup = cleanupStack(context);
-  cleanup.after(() => knex.destroy());
-  const bots = botsOf(knex);
+// One home, its app installed once, then published with AI allowed, and its steps in order, each its own test: each
+// step goes on from the shelf, course and lessons the one before left, as a person's would.
+describe("Study, as a person uses it once it's published with AI allowed", () => {
+  const cleanup = cleanupStack({ after });
+  let knex, home, userId, options, gate, apps, runtime, scripts, watches, jobs, registry, app, ctx, dir;
   let mainBot = null;
   // The bot Study comes with (D-144), as the bots make it the first time: Learner, on its library template.
   let learner = null;
-  const appBot = async (slug) => {
-    learner ??= String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Learner", color: "#8F59F9", library_template: slug }).returning("id"))[0].id);
-    return { id: learner, name: "Learner" };
-  };
-  const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }, ...(learner ? [{ id: learner, name: "Learner", main: false, archived: false }] : [])];
-  const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces } };
   // What the app's scripts tell a person in their chat with its bot (D-147): the bots' side, kept to be read.
   const told = [];
-  const telling = { members: async () => [home.userId], tellPerson: async (_call, message) => told.push(message) };
-  const home = await appsHome(cleanup, { slug: "apps-study", knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot, ...telling } } } });
-  const { userId, workspaceId, options } = home;
-  const { gate, apps, runtime, scripts, watches, jobs, registry } = home.apps;
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "member", status: "active" });
-  mainBot = String((await knex("bots").insert({ workspace_id: workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
-  const dir = await recordFilesIn(home, cleanup, "mb-study-");
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] });
-  cleanup.after(() => {
-    globalThis.fetch = original;
-  });
-
-  // ---- Installed, published, and AI allowed for it by an owner ----
-  const actor = { type: "person", id: userId, name: "Pat" };
-  const ctx = home.ctx(actor);
-  const { app, errors } = await home.apps.installTemplate(ctx, "study", {});
-  assert.deepEqual(errors, []);
-  await context.test("the app comes with its Learner bot, and one brought up to its template gets the same Learner again", async () => {
-    assert.equal(String((await knex("apps").where({ id: app.id }).first()).bot_id), learner, "the app comes with its Learner bot");
-    // An app made before templates brought bots gets its bot when it's brought up to its template, the home's own Learner.
-    await knex("apps").where({ id: app.id }).update({ bot_id: null });
-    assert.deepEqual((await home.apps.updateFromTemplate(ctx, app.slug)).errors, []);
-    assert.equal(String((await knex("apps").where({ id: app.id }).first()).bot_id), learner, "brought up to its template, it has its bot again");
-    assert.equal((await knex("bots").where({ workspace_id: home.workspaceId, name: "Learner" })).length, 1, "the same Learner, never a second");
-  });
-  // A watching job's cursor starts at the horizon when it's published: after every change made before it.
-  await earlierTransactionsEnded(knex);
-  await apps.publish(actor, app.slug, {}, options);
-  await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["ai"]) });
-
-  // The bots' runner for the work the scripts queue, and the watches loop that runs the jobs.
+  // The picture service's requests, and the model's prompts.
+  const drawRequests = [];
   const prompts = [];
-  const systemContext = () => home.systemContext;
-  const runner = createAppAiWork({
-    model: studyModel(prompts),
-    meter: { track: async (_who, run) => run() },
-    records: { bots: { get: async (id) => ({ id, name: "Otto" }) } },
-    apps: { gate, jobs },
-    files: { media: { checkText: async () => ({ verdict: "allow" }), check: async () => ({ verdict: "allow" }) } },
-    env: { ...testServerEnv(), AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" },
-    systemContext
-  });
+  let actor = null;
+  let runner = null;
   // The watching jobs read changes up to the database's change horizon, which a transaction still open in it (a job's,
   // the server's) holds back: each round first waits for those to end, so it sees every change made before it, and the work is done when a round finds no job (testDatabase.mjs earlierTransactionsEnded).
   // A job a round runs can set off the next (a plan written makes lessons, which are then written): its own writes may
@@ -156,7 +114,7 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
       const job = await jobs.withTransaction({ context: home.systemContext }, (txOptions) => jobs.claimNext(txOptions, 60));
       if (!job) return;
       await runner.run(job);
-      await jobs.finish(job, "done", { context: home.systemContext.forWorkspace(workspaceId) });
+      await jobs.finish(job, "done", { context: home.systemContext.forWorkspace(home.workspaceId) });
     }
   };
   const press = async (screen, at, { params = {}, values = {}, row } = {}) =>
@@ -165,200 +123,274 @@ test("Study, as a person uses it once it's published with AI allowed", async (co
   const rows = async (screen, name, params) => (await query(screen, name, params)).records;
   const record = async (screen, name, params) => (await query(screen, name, params)).record;
 
-  let book = null;
-  let course = null;
-  let units = null;
-  let seedLessons = null;
-  let water = null;
-  let mineOf = null;
-  await context.test("a book's text is read in parts, each with its heading and summary, and only then offered for a course", async () => {
-    // ---- A book: added on the shelf, its text file attached, read in parts with a heading and summary each ----
-    await press("books", "content/3/content/0/buttons/0/do", { values: { title: "Plants for Beginners", author: "Mira Green" } });
-    [book] = await rows("books", "books_shown");
-    const source = path.join(dir, "plants.txt");
-    await writeFile(source, BOOK);
-    await gate.attachFile(ctx, "books", book.id, "file", { source, name: "plants.txt", type: "text/plain" });
-    const bookChoices = async () =>
-      (await runtime.linkChoices(ctx, { slug: app.slug, version: "live", screen: "learn", path: "content/6/content/0", field: "book" })).items.map((item) => item.title);
-    assert.deepEqual(await bookChoices(), [], "a book not read yet isn't offered for a course");
-    await work();
-    assert.deepEqual(await bookChoices(), ["Plants for Beginners"], "once its contents are written, it is");
-    const parts = await rows("book", "parts", { id: book.id });
-    assert.deepEqual(parts.map((part) => [part.position, part.heading, part.summary]), [
-      [1, "Seeds wake up", "Part 1 explains it simply."],
-      [2, "Good soil", "Part 2 explains it simply."],
-      [3, "Leaves make food", "Part 3 explains it simply."]
-    ]);
-    assert.deepEqual(parts.map((part) => part.text), BOOK.split("\n\n"), "a part is a chapter, cut where a paragraph ends");
-    const shelf = await record("book", "book", { id: book.id });
-    assert.deepEqual([shelf.contents_status, shelf.parts, shelf.parts_read], ["Reading", 3, 3]);
-  });
-
-  await context.test("a course asked for on Learn is planned from the book, made into units and lessons, each written with its quiz", async () => {
-    // ---- A course: asked for on Learn, planned from the book, made into units and lessons, each written ----
-    const asked = await press("learn", "content/6/content/0/buttons/0/do", { values: { goal: "How plants grow", book: book.id, level: "Just starting" } });
-    assert.deepEqual(asked, [{ closeDialog: "new_course" }, { celebrate: "Planning your course: it's ready in a minute or two!" }]);
-    [course] = await rows("learn", "study_courses_shown");
-    // When writing started is the moment its round did, on the clock the runs read: between now (to the second) and its end.
-    const workFrom = Math.floor(Date.now() / 1000) * 1000;
-    await work();
-    const workTo = Date.now();
-    const planPrompt = prompts.find((entry) => entry.system.includes("Plan a complete, fun course"));
-    assert.match(planPrompt.item, /What I want to learn: How plants grow\\nHow much I know already: Just starting\\nThe book \\"Plants for Beginners\\" by Mira Green, part by part:\\n1\. Seeds wake up - Part 1 explains it simply\./u);
-    const planned = await record("course", "course", { id: course.id });
-    assert.deepEqual([planned.title, planned.status, planned.units, planned.lessons, planned.written], ["🌱 Plants 101", "Ready", 2, 3, 3]);
-    const ready = "Your course \"🌱 Plants 101\" is ready: every lesson is written. Open it whenever you like! 🎉";
-    assert.deepEqual(told, [{ appId: app.id, title: "Study", botId: learner, userId: home.userId, text: ready }], "its learner hears it once, in their chat with Learner");
-    const started = Date.parse(planned.writing_started);
-    assert.deepEqual([planned.to_write, started >= workFrom && started <= workTo], [3, true], `the round's lessons to write, and when it started: ${planned.writing_started}`);
-    assert.equal(planned.cover?.type, "image/png", "its cover is drawn");
-    units = await rows("course", "units", { id: course.id });
-    assert.deepEqual(units.map((unit) => [unit.position, unit.title, unit.about]), [[1, "🌰 Seeds", "How seeds start"], [2, "🍃 Leaves", "What leaves do"]]);
-    seedLessons = await rows("unit", "lessons", { id: units[0].id });
-    assert.deepEqual(seedLessons.map((lesson) => [lesson.position, lesson.title, lesson.status, lesson.questions]), [[101, "💧 Water", "New", 2], [102, "☀️ Light", "New", 2]]);
-    water = seedLessons[0];
-    assert.equal(water.text, "All about 💧 Water.\n\nPlants are amazing.");
-    const waterPrompt = prompts.find((entry) => entry.item.includes("This lesson: 💧 Water"));
-    assert.match(waterPrompt.item, /From the book, part 1:\\nChapter 1\. Seeds wake up\./u, "a lesson is written from the book's parts it uses");
-  });
-
-  await context.test("a lesson's pictures are drawn when the person asks, each about one idea with its caption, in order after its text", async () => {
-    // ---- A lesson's pictures (D-247): drawn when the person asks, each into a picture of the lesson's with its caption ----
-    const pictures = async () => (await rows("lesson", "study_pictures_shown", { id: water.id })).map((row) => [row.position, row.caption, row.picture?.type ?? null]);
-    assert.deepEqual(await pictures(), [], "no pictures until they're asked for");
-    // They're put in while changing the lesson, never offered beside reading it (the person, 29 Nov, D-163): the lesson's
-    // own buttons end with Change this lesson, whose dialog offers its Pictures.
-    assert.deepEqual(await press("lesson", "content/5/content/0/do", { params: { id: water.id } }), [{ openDialog: "change_lesson" }]);
-    assert.deepEqual(await press("lesson", "content/9/content/2/content/0/do", { params: { id: water.id } }), [{ closeDialog: "change_lesson" }, { openDialog: "lesson_picture" }]);
-    const drawn = await press("lesson", "content/10/content/1/buttons/0/do", { params: { id: water.id }, values: { caption: "A seed drinking rain" } });
-    assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing \"A seed drinking rain\": it shows in the lesson in a moment." }]);
-    await work();
-    assert.deepEqual(await pictures(), [[1, "A seed drinking rain", "image/png"]]);
-    const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
-    assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A seed drinking rain. The lesson: 💧 Water - Why seeds need water");
-  });
-
-  await context.test("Learner draws a lesson's next picture with Study's tool, about what it's asked to show, straight into the lesson", async () => {
-    // Learner draws them through Study's own tool (D-245, D-247), straight into the lesson: never a picture in its chat.
-    const learnerTools = buildAppTools({ apps: home.apps, directory: { findBot: async () => ({ name: "Learner" }) }, call: options, botId: String(learner), chatBotId: null, userId, isBuilder: false, appSlug: app.slug, after: [], attempted: [], via: null });
-    const asked = await learnerTools.appCall.execute({ tool: "draw_picture", input: { lesson: water.id, shows: "A bean on a wet paper towel in a jar, its root poking out", caption: "A bean wakes up on a wet towel" } }, {});
-    assert.equal(asked.error, undefined, asked.error);
-    await work();
-    const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
-    assert.deepEqual(shown.map((row) => [row.position, row.caption, row.picture?.type ?? null]), [[1, "A seed drinking rain", "image/png"], [2, "A bean wakes up on a wet towel", "image/png"]]);
-    assert.equal(asked.result, dataOnly({ picture: shown[1].id, position: 2, notify: "Drawing \"A bean wakes up on a wet towel\": it shows in the lesson in a moment." }), "it tells Learner the picture it made");
-    const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
-    assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A bean on a wet paper towel in a jar, its root poking out. The lesson: 💧 Water - Why seeds need water", "drawn from what it shows, its caption only the words under it");
-  });
-
-  await context.test("a picture of the person's own is added after the lesson's others, with its caption", async () => {
-    const added = await press("lesson", "content/10/content/1/buttons/1/do", { params: { id: water.id }, values: { caption: "My bean sprout" } });
-    assert.deepEqual(added, [{ closeDialog: "lesson_picture" }, { notify: "Added: it shows after the lesson's text." }]);
-    const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
-    assert.deepEqual(shown.map((row) => [row.position, row.caption]), [[1, "A seed drinking rain"], [2, "A bean wakes up on a wet towel"], [3, "My bean sprout"]]);
-  });
-
-  await context.test("a quiz's right answer celebrates, a wrong one doesn't, and finishing the lesson celebrates its score", async () => {
-    // ---- The quiz: a right answer celebrates, a wrong one doesn't, finishing the lesson celebrates its score ----
-    assert.deepEqual(await press("course", "content/8/content/0/do", { params: { id: course.id } }), [{ go: { screen: "lesson", params: { id: water.id } } }], "Continue opens the first lesson");
-    const [start] = await press("lesson", "content/8/content/0/do", { params: { id: water.id } });
-    const quiz = start.go.params;
-    assert.deepEqual([start.go.screen, quiz.lesson, (await record("quiz", "q", quiz)).question], ["quiz", water.id, "First question on 💧 Water?"]);
-    const choice = (letter, question) => ({ letter, text: question[`choice_${letter.toLowerCase()}`] });
-    const firstQuestion = await record("quiz", "q", quiz);
-    assert.deepEqual((await rows("quiz", "choices", quiz)).map((row) => row.letter), ["A", "B", "C", "D"]);
-    assert.deepEqual(await press("quiz", "content/3/onOpen", { params: quiz, row: choice("A", firstQuestion) }), [{ celebrate: "Right!" }]);
-    const [onwards] = await press("quiz", "content/6/do", { params: quiz });
-    const second = onwards.go.params;
-    assert.equal((await record("quiz", "q", second)).question, "Second question on 💧 Water?");
-    assert.deepEqual(await press("quiz", "content/3/onOpen", { params: second, row: choice("A", await record("quiz", "q", second)) }), [], "a wrong answer");
-    assert.equal((await rows("quiz", "mine", second))[0].answered, 2, "every question answered");
-    const finished = await press("quiz", "content/7/do", { params: second });
-    assert.deepEqual(finished, [{ celebrate: "Lesson done! 1 of 2 right ⭐" }, { go: { screen: "lesson", params: { id: water.id } } }]);
-    // The person's own progress: the course's totals of it, as the course screen reads them.
-    mineOf = async (id) => {
-      const [done] = (await query("course", "done", { id })).totals;
-      const [stars] = (await query("course", "stars", { id })).totals;
-      return [done?.count ?? 0, stars?.total ?? 0];
+  // ---- Installed ----
+  before(async () => {
+    knex = await connectTestDatabase();
+    cleanup.after(() => knex.destroy());
+    const bots = botDirectoryOf(knex);
+    const appBot = async (slug) => {
+      learner ??= String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: home.userId, name: "Learner", color: "#8F59F9", library_template: slug }).returning("id"))[0].id);
+      return { id: learner, name: "Learner" };
     };
-    assert.deepEqual(await mineOf(course.id), [1, 1]);
-    // The Builder trying the course screen (app_try) reads its progress bars as a percentage, a hidden one marked so.
-    assert.deepEqual((await apps.saveDraft(actor, app.slug, (await apps.get(app.slug, {}, options)).definition, "Try it", options)).errors, []);
-    const tried = await home.apps.trial.tryScreen(ctx, { slug: app.slug, screen: "course", params: { id: course.id } });
-    assert.deepEqual(tried.shown.parts.filter((part) => "progress" in part), [
-      { progress: "Writing lessons: 3 of 3", percent: 100, hidden: true },
-      { progress: "Your progress", percent: 33 }
-    ]);
-    // A lesson's pictures are cards right after its text, each its picture over its caption, shown once it has some
-    // (D-247); its head keeps the one picture beside its title a lesson had before.
-    const page = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.lesson.content;
-    assert.deepEqual([page[0].image, page[6].value, page[7].type, page[7].image, page[7].title, page[7].showIf], [
-      "=data.lesson.picture", "=data.lesson.text", "cards", "=row.picture", "=row.caption", "=data.lesson.status != \"Writing\" && data.lesson.pictures > 0.0"
-    ]);
-    const counted = async (id) => (await record("lesson", "lesson", { id })).pictures;
-    assert.deepEqual([await counted(water.id), await counted(seedLessons[1].id)], [3, null], "a lesson without pictures counts none");
-  });
-
-  await context.test("planned again, a lesson that keeps its title keeps its progress, a new one is written and one left out is put away", async () => {
-    // ---- Planned again: Water keeps its progress, Soil is new, Light is put away ----
-    await press("course", "content/11/tabs/1/content/1/buttons/0/do", {
-      params: { id: course.id },
-      values: { goal: "How plants grow", level: "Just starting", changes: "Teach soil instead of light" }
+    const faces = async () => [{ id: mainBot, name: "Otto", main: true, archived: false }, ...(learner ? [{ id: learner, name: "Learner", main: false, archived: false }] : [])];
+    const records = { ...bots, directory: { ...bots.directory, homeBotFaces: faces } };
+    const telling = { members: async () => [home.userId], tellPerson: async (_call, message) => told.push(message) };
+    home = await appsHome(cleanup, { slug: "apps-study", knex, records, extras: { inputs: { "mercbot.app-connected": { ...NO_CONNECTED_APPS, appBot, ...telling } } } });
+    ({ userId, options } = home);
+    ({ gate, apps, runtime, scripts, watches, jobs, registry } = home.apps);
+    await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "member", status: "active" });
+    mainBot = String((await knex("bots").insert({ workspace_id: home.workspaceId, made_by: userId, name: "Otto", color: "#1E86FC" }).returning("id"))[0].id);
+    dir = await recordFilesIn(home, cleanup, "mb-study-");
+    // The picture service: Gemini's image model answers a picture, its requests kept; any other address is refused.
+    cleanup.after(() => mock.restoreAll());
+    routeFetch({ mock }, {
+      [DRAW_URL]: (_url, { headers, body }) => {
+        drawRequests.push({ key: headers["x-goog-api-key"], prompt: JSON.parse(body).contents[0].parts.at(-1).text });
+        return Response.json({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PICTURE.toString("base64") } }] } }] });
+      }
+    }, {
+      match: (pattern, { url }) => url === pattern,
+      otherwise: (_url, { url }) => {
+        throw new Error(`appsStudy has no stand-in for ${url}`);
+      }
     });
-    await work();
-    const replanPrompt = prompts.findLast((entry) => entry.system.includes("Plan a complete, fun course"));
-    assert.match(replanPrompt.item, /What to change this time: Teach soil instead of light\\nThe course so far \(keep the exact titles of the lessons that stay\):\\nUNIT: 🌰 Seeds \| How seeds start\\nLESSON: 💧 Water \| Why seeds need water \| 1/u);
-    const changed = await rows("unit", "lessons", { id: units[0].id });
-    assert.deepEqual(changed.map((lesson) => [lesson.id === water.id, lesson.title, lesson.status]), [[true, "💧 Water", "New"], [false, "🪱 Soil", "New"]]);
-    const [kept] = await rows("lesson", "mine", { id: water.id });
-    assert.deepEqual([kept.done, kept.stars], [true, 1], "the kept lesson keeps the person's progress");
-    const after = await record("course", "course", { id: course.id });
-    assert.deepEqual([after.status, after.lessons, after.changes, ...(await mineOf(course.id))], ["Ready", 3, null, 1, 1]);
+    actor = { type: "person", id: userId, name: "Pat" };
+    ctx = home.ctx(actor);
+    let errors;
+    ({ app, errors } = await home.apps.installTemplate(ctx, "study", {}));
+    assert.deepEqual(errors, []);
   });
 
-  await context.test("a lesson written again starts fresh as New, with a new quiz", async () => {
-    // ---- A lesson rewritten starts fresh as New, with a new quiz; the others keep theirs ----
-    await press("lesson", "content/9/content/1/buttons/0/do", { params: { id: water.id }, values: { title: "💧 Water", goal: "Why seeds drink", request: "Shorter, please" } });
-    await work();
-    const rewritten = await record("lesson", "lesson", { id: water.id });
-    assert.deepEqual([rewritten.status, rewritten.goal, rewritten.questions, rewritten.request], ["New", "Why seeds drink", 2, null]);
-    assert.deepEqual(await rows("lesson", "mine", { id: water.id }), [], "the person's progress in it is put away");
-    assert.match(prompts.at(-1).item, /Change this time: Shorter, please/u);
-    assert.deepEqual(await mineOf(course.id), [0, 0]);
-  });
-  await context.test("a course is archived from its page and brought back from Archived courses or its page", async () => {
-    // ---- A course archived from its page (its card only opens it, D-167): off Learn, kept in Archived courses, back with
-    // Unarchive there or on its page ----
-    const pressRow = async (screen, at, row) => (await runtime.action(ctx, { slug: app.slug, screen, path: at, row, params: {}, values: {} })).effects;
-    assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
-    assert.deepEqual(await rows("learn", "study_courses_shown"), []);
-    assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
-    assert.deepEqual(await pressRow("archived", "content/0/trailing/button/do", course.id), [{ notify: "Back in your courses." }]);
-    assert.deepEqual((await rows("learn", "study_courses_shown")).map((row) => row.id), [course.id]);
-    assert.deepEqual(await rows("archived", "courses"), []);
-    assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
-    assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
-    assert.deepEqual(await press("course", "content/8/content/2/do", { params: { id: course.id } }), [{ notify: "Back in your courses." }]);
-    assert.deepEqual(await rows("archived", "courses"), []);
+  // Time limit: 20 s, its own: bringing the app up to its template, its behaviour, is its work, and with it Study's
+  // scripts' own tests run as the new version is saved; measured 6.0 s with 10 files at a time (tl-diag-node.log),
+  // 9.2 s with 12 (tl-node.log) and 4.1 s with 9 (tl-node-rerun.log), 12 Dec 2026.
+  test("the app comes with its Learner bot, and one brought up to its template gets the same Learner again", { timeout: 20_000 }, async () => {
+    assert.equal(String((await knex("apps").where({ id: app.id }).first()).bot_id), learner, "the app comes with its Learner bot");
+    // An app made before templates brought bots gets its bot when it's brought up to its template, the home's own Learner.
+    await knex("apps").where({ id: app.id }).update({ bot_id: null });
+    assert.deepEqual((await home.apps.updateFromTemplate(ctx, app.slug)).errors, []);
+    assert.equal(String((await knex("apps").where({ id: app.id }).first()).bot_id), learner, "brought up to its template, it has its bot again");
+    assert.equal((await knex("bots").where({ workspace_id: home.workspaceId, name: "Learner" })).length, 1, "the same Learner, never a second");
   });
 
-  await context.test("a book put away leaves the shelf at once, and its contents go with it", async () => {
-    // ---- The book is put away from its page: it leaves the shelf at once, and its contents go with it ----
-    await press("book", "content/12/content/1/do", { params: { id: book.id } });
-    assert.deepEqual(await rows("books", "books_shown"), [], "off the shelf at once");
-    await work();
-    assert.deepEqual(await rows("book", "parts", { id: book.id }), [], "its contents go with it");
-    assert.equal((await gate.read(ctx, "books")).records.length, 0, "the book is put away, not deleted");
-  });
-  await context.test("every bit of its AI work is its own bot's, and none of it failed", async () => {
-    const failed = await knex("app_jobs").where({ app_id: app.id, status: "failed" });
-    assert.deepEqual(failed.map((job) => job.error), []);
-    const workers = await knex("app_jobs").where({ app_id: app.id }).distinct("bot_id");
-    assert.deepEqual(workers.map((job) => String(job.bot_id)), [learner], "every bit of its AI work is its own bot's, never the main bot's");
-  });
-  await context.test("its tables are the template's", async () => {
-    const tables = (await registry.loadTables(options)).map((table) => table.key).sort();
-    assert.deepEqual(tables, ["book_parts", "books", "study_answers", "study_courses", "study_lessons", "study_pictures", "study_progress", "study_questions", "study_units"]);
+  // ---- Then published, and AI allowed for it by an owner ----
+  describe("published, with AI allowed", () => {
+    before(async () => {
+      // A watching job's cursor starts at the horizon when it's published: after every change made before it.
+      await earlierTransactionsEnded(knex);
+      await apps.publish(actor, app.slug, {}, options);
+      await knex("apps").where({ id: app.id }).update({ connected_access: JSON.stringify(["ai"]) });
+      // The bots' runner for the work the scripts queue, and the watches loop that runs the jobs.
+      runner = createAppAiWork({
+        model: studyModel(prompts),
+        meter: { track: async (_who, run) => run() },
+        records: { bots: { get: async (id) => ({ id, name: "Otto" }) } },
+        apps: { gate, jobs },
+        files: { media: { checkText: async () => ({ verdict: "allow" }), check: async () => ({ verdict: "allow" }) } },
+        env: { ...testServerEnv(), AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "test-key" },
+        systemContext: () => home.systemContext
+      });
+    });
+
+    let book = null;
+    let course = null;
+    let units = null;
+    let seedLessons = null;
+    let water = null;
+    let mineOf = null;
+    test("a book's text is read in parts, each with its heading and summary, and only then offered for a course", async () => {
+      // ---- A book: added on the shelf, its text file attached, read in parts with a heading and summary each ----
+      await press("books", "content/3/content/0/buttons/0/do", { values: { title: "Plants for Beginners", author: "Mira Green" } });
+      [book] = await rows("books", "books_shown");
+      const source = path.join(dir, "plants.txt");
+      await writeFile(source, BOOK);
+      await gate.attachFile(ctx, "books", book.id, "file", { source, name: "plants.txt", type: "text/plain" });
+      const bookChoices = async () =>
+        (await runtime.linkChoices(ctx, { slug: app.slug, version: "live", screen: "learn", path: "content/6/content/0", field: "book" })).items.map((item) => item.title);
+      assert.deepEqual(await bookChoices(), [], "a book not read yet isn't offered for a course");
+      await work();
+      assert.deepEqual(await bookChoices(), ["Plants for Beginners"], "once its contents are written, it is");
+      const parts = await rows("book", "parts", { id: book.id });
+      assert.deepEqual(parts.map((part) => [part.position, part.heading, part.summary]), [
+        [1, "Seeds wake up", "Part 1 explains it simply."],
+        [2, "Good soil", "Part 2 explains it simply."],
+        [3, "Leaves make food", "Part 3 explains it simply."]
+      ]);
+      assert.deepEqual(parts.map((part) => part.text), BOOK.split("\n\n"), "a part is a chapter, cut where a paragraph ends");
+      const shelf = await record("book", "book", { id: book.id });
+      assert.deepEqual([shelf.contents_status, shelf.parts, shelf.parts_read], ["Reading", 3, 3]);
+    });
+
+    test("a course asked for on Learn is planned from the book, made into units and lessons, each written with its quiz", async (step) => {
+      // ---- A course: asked for on Learn, planned from the book, made into units and lessons, each written ----
+      const asked = await press("learn", "content/6/content/0/buttons/0/do", { values: { goal: "How plants grow", book: book.id, level: "Just starting" } });
+      assert.deepEqual(asked, [{ closeDialog: "new_course" }, { celebrate: "Planning your course: it's ready in a minute or two!" }]);
+      [course] = await rows("learn", "study_courses_shown");
+      // When writing started is the moment its round did: the server's, which the runs' scripts read, standing still here.
+      const workAt = Date.now();
+      step.mock.timers.enable({ apis: ["Date"], now: workAt });
+      try {
+        await work();
+      } finally {
+        step.mock.timers.reset();
+      }
+      const planPrompt = prompts.find((entry) => entry.system.includes("Plan a complete, fun course"));
+      assert.match(planPrompt.item, /What I want to learn: How plants grow\\nHow much I know already: Just starting\\nThe book \\"Plants for Beginners\\" by Mira Green, part by part:\\n1\. Seeds wake up - Part 1 explains it simply\./u);
+      const planned = await record("course", "course", { id: course.id });
+      assert.deepEqual([planned.title, planned.status, planned.units, planned.lessons, planned.written], ["🌱 Plants 101", "Ready", 2, 3, 3]);
+      const ready = "Your course \"🌱 Plants 101\" is ready: every lesson is written. Open it whenever you like! 🎉";
+      assert.deepEqual(told, [{ appId: app.id, title: "Study", botId: learner, userId: home.userId, text: ready }], "its learner hears it once, in their chat with Learner");
+      assert.deepEqual([planned.to_write, planned.writing_started], [3, new Date(workAt).toISOString()], "the round's lessons to write, and when it started");
+      assert.equal(planned.cover?.type, "image/png", "its cover is drawn");
+      units = await rows("course", "units", { id: course.id });
+      assert.deepEqual(units.map((unit) => [unit.position, unit.title, unit.about]), [[1, "🌰 Seeds", "How seeds start"], [2, "🍃 Leaves", "What leaves do"]]);
+      seedLessons = await rows("unit", "lessons", { id: units[0].id });
+      assert.deepEqual(seedLessons.map((lesson) => [lesson.position, lesson.title, lesson.status, lesson.questions]), [[101, "💧 Water", "New", 2], [102, "☀️ Light", "New", 2]]);
+      water = seedLessons[0];
+      assert.equal(water.text, "All about 💧 Water.\n\nPlants are amazing.");
+      const waterPrompt = prompts.find((entry) => entry.item.includes("This lesson: 💧 Water"));
+      assert.match(waterPrompt.item, /From the book, part 1:\\nChapter 1\. Seeds wake up\./u, "a lesson is written from the book's parts it uses");
+    });
+
+    test("a lesson's pictures are drawn when the person asks, each about one idea with its caption, in order after its text", async () => {
+      // ---- A lesson's pictures (D-247): drawn when the person asks, each into a picture of the lesson's with its caption ----
+      const pictures = async () => (await rows("lesson", "study_pictures_shown", { id: water.id })).map((row) => [row.position, row.caption, row.picture?.type ?? null]);
+      assert.deepEqual(await pictures(), [], "no pictures until they're asked for");
+      // They're put in while changing the lesson, never offered beside reading it (the person, 29 Nov, D-163): the lesson's
+      // own buttons end with Change this lesson, whose dialog offers its Pictures.
+      assert.deepEqual(await press("lesson", "content/5/content/0/do", { params: { id: water.id } }), [{ openDialog: "change_lesson" }]);
+      assert.deepEqual(await press("lesson", "content/9/content/2/content/0/do", { params: { id: water.id } }), [{ closeDialog: "change_lesson" }, { openDialog: "lesson_picture" }]);
+      const drawn = await press("lesson", "content/10/content/1/buttons/0/do", { params: { id: water.id }, values: { caption: "A seed drinking rain" } });
+      assert.deepEqual(drawn, [{ closeDialog: "lesson_picture" }, { notify: "Drawing \"A seed drinking rain\": it shows in the lesson in a moment." }]);
+      await work();
+      assert.deepEqual(await pictures(), [[1, "A seed drinking rain", "image/png"]]);
+      const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
+      assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A seed drinking rain. The lesson: 💧 Water - Why seeds need water");
+      assert.deepEqual(drawRequests.at(-1), { key: "test-key", prompt: drawing.prompt }, "the picture service is asked for it with the home's key");
+    });
+
+    test("Learner draws a lesson's next picture with Study's tool, about what it's asked to show, straight into the lesson", async () => {
+      // Learner draws them through Study's own tool (D-245, D-247), straight into the lesson: never a picture in its chat.
+      const learnerTools = buildAppTools({ apps: home.apps, directory: { findBot: async () => ({ name: "Learner" }) }, call: options, botId: String(learner), chatBotId: null, userId, isBuilder: false, appSlug: app.slug, after: [], attempted: [], via: null });
+      const asked = await learnerTools.appCall.execute({ tool: "draw_picture", input: { lesson: water.id, shows: "A bean on a wet paper towel in a jar, its root poking out", caption: "A bean wakes up on a wet towel" } }, {});
+      assert.equal(asked.error, undefined, asked.error);
+      await work();
+      const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
+      assert.deepEqual(shown.map((row) => [row.position, row.caption, row.picture?.type ?? null]), [[1, "A seed drinking rain", "image/png"], [2, "A bean wakes up on a wet towel", "image/png"]]);
+      assert.equal(asked.result, dataOnly({ picture: shown[1].id, position: 2, notify: "Drawing \"A bean wakes up on a wet towel\": it shows in the lesson in a moment." }), "it tells Learner the picture it made");
+      const drawing = await knex("app_jobs").where({ app_id: app.id, kind: "ai_picture" }).orderBy("id", "desc").first();
+      assert.equal(drawing.prompt, "A clear, friendly flat illustration that teaches one idea of a lesson, bold simple shapes and bright colours, no words or letters, wide, with what it shows in the middle. It shows: A bean on a wet paper towel in a jar, its root poking out. The lesson: 💧 Water - Why seeds need water", "drawn from what it shows, its caption only the words under it");
+    });
+
+    test("a picture of the person's own is added after the lesson's others, with its caption", async () => {
+      const added = await press("lesson", "content/10/content/1/buttons/1/do", { params: { id: water.id }, values: { caption: "My bean sprout" } });
+      assert.deepEqual(added, [{ closeDialog: "lesson_picture" }, { notify: "Added: it shows after the lesson's text." }]);
+      const shown = await rows("lesson", "study_pictures_shown", { id: water.id });
+      assert.deepEqual(shown.map((row) => [row.position, row.caption]), [[1, "A seed drinking rain"], [2, "A bean wakes up on a wet towel"], [3, "My bean sprout"]]);
+    });
+
+    test("a quiz's right answer celebrates, a wrong one doesn't, and finishing the lesson celebrates its score", async () => {
+      // ---- The quiz: a right answer celebrates, a wrong one doesn't, finishing the lesson celebrates its score ----
+      assert.deepEqual(await press("course", "content/8/content/0/do", { params: { id: course.id } }), [{ go: { screen: "lesson", params: { id: water.id } } }], "Continue opens the first lesson");
+      const [start] = await press("lesson", "content/8/content/0/do", { params: { id: water.id } });
+      const quiz = start.go.params;
+      assert.deepEqual([start.go.screen, quiz.lesson, (await record("quiz", "q", quiz)).question], ["quiz", water.id, "First question on 💧 Water?"]);
+      const choice = (letter, question) => ({ letter, text: question[`choice_${letter.toLowerCase()}`] });
+      const firstQuestion = await record("quiz", "q", quiz);
+      assert.deepEqual((await rows("quiz", "choices", quiz)).map((row) => row.letter), ["A", "B", "C", "D"]);
+      assert.deepEqual(await press("quiz", "content/3/onOpen", { params: quiz, row: choice("A", firstQuestion) }), [{ celebrate: "Right!" }]);
+      const [onwards] = await press("quiz", "content/6/do", { params: quiz });
+      const second = onwards.go.params;
+      assert.equal((await record("quiz", "q", second)).question, "Second question on 💧 Water?");
+      assert.deepEqual(await press("quiz", "content/3/onOpen", { params: second, row: choice("A", await record("quiz", "q", second)) }), [], "a wrong answer");
+      assert.equal((await rows("quiz", "mine", second))[0].answered, 2, "every question answered");
+      const finished = await press("quiz", "content/7/do", { params: second });
+      assert.deepEqual(finished, [{ celebrate: "Lesson done! 1 of 2 right ⭐" }, { go: { screen: "lesson", params: { id: water.id } } }]);
+      // The person's own progress: the course's totals of it, as the course screen reads them.
+      mineOf = async (id) => {
+        const [done] = (await query("course", "done", { id })).totals;
+        const [stars] = (await query("course", "stars", { id })).totals;
+        return [done?.count ?? 0, stars?.total ?? 0];
+      };
+      assert.deepEqual(await mineOf(course.id), [1, 1]);
+      // The Builder trying the course screen (app_try) reads its progress bars as a percentage, a hidden one marked so.
+      assert.deepEqual((await apps.saveDraft(actor, app.slug, (await apps.get(app.slug, {}, options)).definition, "Try it", options)).errors, []);
+      const tried = await home.apps.trial.tryScreen(ctx, { slug: app.slug, screen: "course", params: { id: course.id } });
+      assert.deepEqual(tried.shown.parts.filter((part) => "progress" in part), [
+        { progress: "Writing lessons: 3 of 3", percent: 100, hidden: true },
+        { progress: "Your progress", percent: 33 }
+      ]);
+      // A lesson's pictures are cards right after its text, each its picture over its caption, shown once it has some
+      // (D-247); its head keeps the one picture beside its title a lesson had before.
+      const page = (await apps.get(app.slug, { version: "live", running: true }, options)).definition.screens.lesson.content;
+      assert.deepEqual([page[0].image, page[6].value, page[7].type, page[7].image, page[7].title, page[7].showIf], [
+        "=data.lesson.picture", "=data.lesson.text", "cards", "=row.picture", "=row.caption", "=data.lesson.status != \"Writing\" && data.lesson.pictures > 0.0"
+      ]);
+      const counted = async (id) => (await record("lesson", "lesson", { id })).pictures;
+      assert.deepEqual([await counted(water.id), await counted(seedLessons[1].id)], [3, 0], "a lesson without pictures counts none (0, as every sum and count roll-up with nothing linked)");
+    });
+
+    test("planned again, a lesson that keeps its title keeps its progress, a new one is written and one left out is put away", async () => {
+      // ---- Planned again: Water keeps its progress, Soil is new, Light is put away ----
+      await press("course", "content/11/tabs/1/content/1/buttons/0/do", {
+        params: { id: course.id },
+        values: { goal: "How plants grow", level: "Just starting", changes: "Teach soil instead of light" }
+      });
+      await work();
+      const replanPrompt = prompts.findLast((entry) => entry.system.includes("Plan a complete, fun course"));
+      assert.match(replanPrompt.item, /What to change this time: Teach soil instead of light\\nThe course so far \(keep the exact titles of the lessons that stay\):\\nUNIT: 🌰 Seeds \| How seeds start\\nLESSON: 💧 Water \| Why seeds need water \| 1/u);
+      const changed = await rows("unit", "lessons", { id: units[0].id });
+      assert.deepEqual(changed.map((lesson) => [lesson.id === water.id, lesson.title, lesson.status]), [[true, "💧 Water", "New"], [false, "🪱 Soil", "New"]]);
+      const [kept] = await rows("lesson", "mine", { id: water.id });
+      assert.deepEqual([kept.done, kept.stars], [true, 1], "the kept lesson keeps the person's progress");
+      const after = await record("course", "course", { id: course.id });
+      assert.deepEqual([after.status, after.lessons, after.changes, ...(await mineOf(course.id))], ["Ready", 3, null, 1, 1]);
+    });
+
+    test("a lesson written again starts fresh as New, with a new quiz", async () => {
+      // ---- A lesson rewritten starts fresh as New, with a new quiz; the others keep theirs ----
+      await press("lesson", "content/9/content/1/buttons/0/do", { params: { id: water.id }, values: { title: "💧 Water", goal: "Why seeds drink", request: "Shorter, please" } });
+      await work();
+      const rewritten = await record("lesson", "lesson", { id: water.id });
+      assert.deepEqual([rewritten.status, rewritten.goal, rewritten.questions, rewritten.request], ["New", "Why seeds drink", 2, null]);
+      assert.deepEqual(await rows("lesson", "mine", { id: water.id }), [], "the person's progress in it is put away");
+      assert.match(prompts.at(-1).item, /Change this time: Shorter, please/u);
+      assert.deepEqual(await mineOf(course.id), [0, 0]);
+    });
+    test("a course is archived from its page and brought back from Archived courses or its page", async () => {
+      // ---- A course archived from its page (its card only opens it, D-167): off Learn, kept in Archived courses, back with
+      // Unarchive there or on its page ----
+      const pressRow = async (screen, at, row) => (await runtime.action(ctx, { slug: app.slug, screen, path: at, row, params: {}, values: {} })).effects;
+      assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
+      assert.deepEqual(await rows("learn", "study_courses_shown"), []);
+      assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
+      assert.deepEqual(await pressRow("archived", "content/0/trailing/button/do", course.id), [{ notify: "Back in your courses." }]);
+      assert.deepEqual((await rows("learn", "study_courses_shown")).map((row) => row.id), [course.id]);
+      assert.deepEqual(await rows("archived", "courses"), []);
+      assert.deepEqual(await press("course", "content/8/content/1/do", { params: { id: course.id } }), [{ notify: "Archived: it waits in Archived courses." }, { go: { screen: "learn", params: {} } }]);
+      assert.deepEqual((await rows("archived", "courses")).map((row) => row.id), [course.id]);
+      assert.deepEqual(await press("course", "content/8/content/2/do", { params: { id: course.id } }), [{ notify: "Back in your courses." }]);
+      assert.deepEqual(await rows("archived", "courses"), []);
+    });
+
+    test("a book put away leaves the shelf at once, and its contents go with it", async () => {
+      // ---- The book is put away from its page: it leaves the shelf at once, and its contents go with it ----
+      await press("book", "content/12/content/1/do", { params: { id: book.id } });
+      assert.deepEqual(await rows("books", "books_shown"), [], "off the shelf at once");
+      await work();
+      assert.deepEqual(await rows("book", "parts", { id: book.id }), [], "its contents go with it");
+      assert.equal((await gate.read(ctx, "books")).records.length, 0, "the book is put away, not deleted");
+    });
+    test("every bit of its AI work is its own bot's, and none of it failed", async () => {
+      const failed = await knex("app_jobs").where({ app_id: app.id, status: "failed" });
+      assert.deepEqual(failed.map((job) => job.error), []);
+      const workers = await knex("app_jobs").where({ app_id: app.id }).distinct("bot_id");
+      assert.deepEqual(workers.map((job) => String(job.bot_id)), [learner], "every bit of its AI work is its own bot's, never the main bot's");
+    });
+    test("its tables are the template's", async () => {
+      const tables = (await registry.loadTables(options)).map((table) => table.key).sort();
+      assert.deepEqual(tables, ["book_parts", "books", "study_answers", "study_courses", "study_lessons", "study_pictures", "study_progress", "study_questions", "study_units"]);
+    });
   });
 });
 
@@ -551,6 +583,46 @@ test("Study: a lesson added to a unit moved first comes after the unit's last le
   await runtime.action(ctx, { slug: app.slug, screen: "unit", path: `content/${dialog}/content/0/buttons/0/do`, params, values: { title: "Roots", goal: "What roots do" } });
   const lessons = (await runtime.query(ctx, { slug: app.slug, screen: "unit", query: "lessons", params })).records;
   assert.deepEqual(lessons.map((lesson) => [lesson.title, lesson.position]), [["Making food", 201], ["Sunlight", 202], ["Roots", 203]]);
+});
+
+// A unit added comes after the course's last unit (the review, 11 Dec): its place was the count of the units plus one,
+// so with one put away it took the last unit's place, the two units in no set order and Move up or down between them
+// doing nothing.
+test("Study: a unit added after another was put away comes after the course's last unit", async () => {
+  const { home, ctx, app } = study;
+  const { gate, runtime } = home.apps;
+  const plants = await gate.create(ctx, "study_courses", { goal: "Plants", title: "Plants 102", status: "Ready" });
+  const units = [];
+  for (const [title, position] of [["Seeds", 1], ["Soil", 2], ["Leaves", 3]]) units.push(await gate.create(ctx, "study_units", { course: plants.id, title, position }));
+  await gate.markObsolete(ctx, "study_units", units[1].id);
+  const template = __testables.TEMPLATES.find((entry) => entry.key === "study");
+  const course = expandApp(template.definition, templateTables(template)).screens.course;
+  const dialog = course.content.findIndex((part) => part.type === "dialog" && part.key === "add_unit");
+  const params = { id: plants.id };
+  await runtime.action(ctx, { slug: app.slug, screen: "course", path: `content/${dialog}/content/0/buttons/0/do`, params, values: { title: "Roots", about: "What roots do" } });
+  const shown = (await runtime.query(ctx, { slug: app.slug, screen: "course", query: "units", params })).records;
+  assert.deepEqual(shown.map((unit) => [unit.title, unit.position]), [["Seeds", 1], ["Leaves", 3], ["Roots", 4]]);
+});
+
+// A person has one progress in a lesson and one answer to a question (D-145, D-218's "what must happen once has a key"):
+// two taps at once, both finding none yet (answer and finish read before they write), make one, as Learn to program's do.
+test("Study keeps one progress in a lesson and one answer to a question for each person, however fast they tap", async () => {
+  const { home, ctx } = study;
+  const { gate } = home.apps;
+  const course = await gate.create(ctx, "study_courses", { goal: "Rivers", title: "Rivers 101", status: "Ready" });
+  const unit = await gate.create(ctx, "study_units", { course: course.id, title: "Springs", position: 1 });
+  const lesson = await gate.create(ctx, "study_lessons", { course: course.id, unit: unit.id, title: "Where rivers start", position: 101, status: "New" });
+  const question = await gate.create(ctx, "study_questions", { lesson: lesson.id, position: 1, question: "Where does a river start?", choice_a: "A spring", answer: "A" });
+  const twice = (table, values) => Promise.allSettled([1, 2].map(() => gate.create(ctx, table, values)));
+  const outcome = (settled) => settled.map((each) => (each.status === "fulfilled" ? "made" : `${each.reason.code}: ${each.reason.message}`)).sort();
+
+  const progress = await twice("study_progress", { course: course.id, lesson: lesson.id, done: false });
+  assert.deepEqual(outcome(progress), ["apps_link_unique_taken: Lesson: that record already has one, and it can have only one.", "made"]);
+  const made = progress.find((each) => each.status === "fulfilled");
+  assert.deepEqual(outcome(await twice("study_answers", { progress: made.value.id, question: question.id, picked: "A", correct: true })), [
+    "apps_link_unique_taken: Question: that record already has one, and it can have only one.",
+    "made"
+  ]);
 });
 
 // A lesson's picture that can't be drawn (D-247: AI isn't switched on for the app) says why, and takes the picture it

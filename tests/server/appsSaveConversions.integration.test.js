@@ -9,8 +9,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // the save stores, not again after it (about 8 ms on Learn to program). Counted as the formulas the conversion's own
 // parser reads (definitions.js: rewriteFormula, and fieldsIn and callsIn for the check): a save reads as many as its
 // check does, which converts the definition once, where it read one conversion's more (339 on Learn) after it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a draft save turns its definition's names into ids once", async (context) => {
   const home = await appsHome(context, { slug: "save-conversions" });

@@ -1096,14 +1096,9 @@
   }
 }
 
-/* The drop zone's line for a screen reader: in the page, never seen. */
+/* The drop zone's live region holds nothing of its own to show: unplaced, so the zone covers the chat, not it. */
 .mb-chat__drop-live {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  position: static;
 }
 
 /* A file card opens the file to look at (D-114): the card's face is one button, its cross another beside it. */

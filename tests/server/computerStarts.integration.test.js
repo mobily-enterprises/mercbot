@@ -4,14 +4,12 @@ import { createComputerRecords } from "../../packages/computer/src/server/comput
 import { createComputerStarts } from "../../packages/computer/src/server/computerStarts.js";
 import { startChatRecords } from "../support/botRecords.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 
 // A chat's computer's starts (D-280), against the disposable test database: each start's record (its phases with their
 // moments, cold or warm, how long it took and how it ended), what a start is expected to take from the recent ones of
 // its kind, the one start a computer has under way across servers, and a person's Retry taken once. The clock is the
 // test's own, moved as the start's steps would take their time.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -41,6 +39,10 @@ async function liveServer(context, id) {
   await knex("mercbot_servers").insert({ id, url: `http://${id}.test` });
   context.after(() => knex("mercbot_servers").where({ id }).del());
 }
+
+/** The computer's starts as [id, server, cold, outcome] each: what a start just begun has recorded. */
+const begunOf = async (computerId) => (await knex("computer_starts").where({ conversation_id: computerId }).orderBy("id")
+  .select("id", "server_id", "cold", "outcome")).map((row) => [String(row.id), row.server_id, row.cold, row.outcome]);
 
 const rowsOf = (computerId) => knex("computer_starts").where({ conversation_id: computerId }).orderBy("id")
   .select("server_id", "cold", "phase", "phases", "started_at", "ended_at", "outcome", "duration_ms", "error", "retry_claimed_at");
@@ -138,7 +140,8 @@ async function measured(computerId, homeId, durations, { cold, outcome = "starte
 
 test("a cold start is expected to take the median of the last 20 cold starts that started, rounded up to the minute", async (context) => {
   const { starts } = await startsFor(context);
-  // Every start any test of this file's database measured goes first: the expectation is across all of them.
+  // Every start any test of this file's database measured goes first: the expectation is across all of them. Emptying
+  // the table is safe here: the file's database is its own copy (jskit test --databases), and its tests run in turn.
   await knex("computer_starts").del();
   const { computerId, homeId } = await computerOf(context);
   // The oldest cold start, 10 seconds, is the 21st newest: left out. The last 20 are ten of 40 seconds and ten of 130,
@@ -153,6 +156,7 @@ test("a cold start is expected to take the median of the last 20 cold starts tha
 
 test("with fewer than 5 measured cold starts there's no number, and the stated 2 minutes is the bound", async (context) => {
   const { starts } = await startsFor(context);
+  // As above: the file's own database copy, its tests in turn.
   await knex("computer_starts").del();
   const { computerId, homeId } = await computerOf(context);
   await measured(computerId, homeId, [200, 200, 200, 200], { cold: true });
@@ -164,7 +168,7 @@ test("a second start of a computer while one is under way on a live server is re
   const { computerId } = await computerOf(context);
   await liveServer(context, "starts-live");
   const first = await starts.begin(computerId, { serverId: "starts-live", cold: true });
-  assert.ok(first);
+  assert.deepEqual(await begunOf(computerId), [[first.id, "starts-live", true, null]], "the first is recorded, under way");
   assert.equal(await starts.begin(computerId, { serverId: "starts-other", cold: false }), null);
   assert.deepEqual((await rowsOf(computerId)).map((row) => [row.server_id, row.outcome]), [["starts-live", null]]);
 });
@@ -185,8 +189,9 @@ test("two servers starting a computer at once claim one start between them", asy
 test("a start whose server is gone is ended, abandoned, and the next start begins", async (context) => {
   const { starts } = await startsFor(context);
   const { computerId } = await computerOf(context);
-  await starts.begin(computerId, { serverId: "starts-gone", cold: true });
-  assert.ok(await starts.begin(computerId, { serverId: "starts-here", cold: false }));
+  const gone = await starts.begin(computerId, { serverId: "starts-gone", cold: true });
+  const next = await starts.begin(computerId, { serverId: "starts-here", cold: false });
+  assert.deepEqual(await begunOf(computerId), [[gone.id, "starts-gone", true, "abandoned"], [next.id, "starts-here", false, null]]);
   assert.deepEqual((await rowsOf(computerId)).map((row) => [row.server_id, row.outcome]), [["starts-gone", "abandoned"], ["starts-here", null]]);
 });
 
@@ -198,7 +203,9 @@ test("a person's Retry of a start under way is taken once however many ask at on
   const claims = await Promise.all([1, 2, 3].map(() => starts.claimRetry(computerId, run.id)));
   assert.deepEqual(claims.toSorted(), [false, false, true]);
   assert.equal((await starts.shown(computerId)).retrying, true);
-  assert.ok(await starts.begin(computerId, { serverId: "starts-retry", cold: false }), "a start a Retry took no longer holds the computer");
+  const again = await starts.begin(computerId, { serverId: "starts-retry", cold: false });
+  assert.deepEqual(await begunOf(computerId), [[run.id, "starts-retry", true, "retried"], [again.id, "starts-retry", false, null]],
+    "a start a Retry took no longer holds the computer");
   await run.end(new Error("A Retry started the computer again."), "retried");
   assert.deepEqual((await rowsOf(computerId)).map((row) => row.outcome), ["retried", null]);
 });

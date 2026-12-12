@@ -294,6 +294,12 @@ export function createBrowserState({ records, env, folderOf, settle }) {
     // Without the key nothing was saved: the profile on this machine is as it was left, with what it kept.
     if (!available) return { cookies: [], url: "", ...(await keptIn(profileDir)) };
     const row = await records.savedBrowser(computerId);
+    // This machine's copy of a profile it saved or brought back (its marker) whose saved browser was forgotten since, by
+    // a Reset where the computer ran then: it goes too, so what the Reset took away never comes back here.
+    if (!row?.profileFile && (await lstat(path.join(profileDir, MARKER)).catch(() => null))) {
+      await rm(profileDir, { recursive: true, force: true });
+      await mkdir(profileDir, { recursive: true });
+    }
     if (!row) return { cookies: [], url: "", ...keptOf(null) };
     // Saved a moment ago on another server, perhaps: looked for afresh.
     const folder = await folderOf(computerId, { fresh: true });

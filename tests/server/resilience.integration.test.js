@@ -3,23 +3,22 @@ import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after, before } from "node:test";
 import { APICallError } from "ai";
 import { ownedHandles, startIntegrations } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 import { startBotsService, turnDoubles } from "../support/botDoubles.mjs";
 import { claimedWork, memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { setTestSettings, testFeatureEnv, testServerEnv } from "../support/testEnv.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 
 // Disposable machines (D-19), against the disposable test database: a bot's browser state comes
 // back on another machine, and repeated sends and replies don't double up. Each test's bot is in its direct chat with
 // the person (testBot, D-112): `bot.conversation_id` is that chat, `bot.chat_bot_id` the bot's seat in it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 // The Vault key of the features this file makes (testFeatureEnv): a login saved to the Vault, a bot's saved browser.
 setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 
@@ -28,6 +27,9 @@ const SORRY = "Sorry, something went wrong on my side and I couldn't finish that
 /** The refusals of a card already answered (botCards.js). */
 const FORM_CLOSED = Object.freeze({ statusCode: 409, code: "bots_form_closed", message: "That form has already been dealt with." });
 const DRAFT_CLOSED = Object.freeze({ statusCode: 409, code: "bots_draft_closed", message: "That draft has already been dealt with." });
+/** What adding an event without a calendar that's clearly the person's own answers the bot (calendarTools.js). */
+const NOT_OWN_CALENDAR =
+  "None of the connected calendars is clearly the person's own, so don't guess. List the calendars you can reach, each with whose it is judging by its address, say you'll add it once you know which, and ask with ask_with_options: one card whose options are only those calendars, each with whose it is, plus connecting another one; no times or time zones in it.";
 
 /** The person's request as one of the home's owners and admins, who change its Vault (D-263). */
 const managing = (userId, homeId) => memberOptions({ userId, homeId, role: "owner", permissions: ["workspace.settings.update"] });
@@ -38,19 +40,30 @@ const { createComputerRecords } = await import("../../packages/computer/src/serv
 const { PICTURES_NOT_SET_UP } = await import("../../packages/bots/src/server/pictureMaker.js");
 const { buildTools } = await import("../../packages/bots/src/server/botTools.js");
 const { saveLogin } = await import("../../packages/bots/src/server/vaultLogins.js");
+const { ONLY_WHAT_WAS_ASKED } = await import("../../packages/bots/src/server/replyChecks.js");
 
-async function setup(context) {
+// The file's connection, the database's first person and the bots service's records, users.profiles, workspaces and
+// system context (as BotsFeature is given them), started once: each test makes its own home, bot and rows on them.
+const fileCleanup = cleanupStack({ after });
+let shared;
+before(async () => {
   const knex = await connectTestDatabase();
-  const userId = (await knex("users").first())?.id;
+  fileCleanup.after(() => knex.destroy());
+  const userId = (await knex("users").orderBy("id").first())?.id;
   assert.ok(userId, "the test database needs a user row");
+  shared = { knex, userId, parts: await startBotParts(knex, fileCleanup) };
+});
+
+/**
+ * A test's own home with its bot, on the file's connection and started parts; `ownParts` starts the parts for the test
+ * alone, for one that proves what a feature takes as it starts.
+ */
+async function setup(context, { ownParts = false } = {}) {
+  const { knex, userId } = shared;
   const bot = await testBot(knex, userId, { name: "Disposable" });
   const cleanup = cleanupStack(context);
-  cleanup.after(async () => {
-    await knex("bots").where({ id: bot.id }).del();
-    await knex.destroy();
-  });
-  // The bots service's records, users.profiles, workspaces and system context, as BotsFeature is given them.
-  const parts = await startBotParts(knex, cleanup);
+  cleanup.after(() => knex("bots").where({ id: bot.id }).del());
+  const parts = ownParts ? await startBotParts(knex, cleanup) : shared.parts;
   /** The person's request in the bot's home, as the bots routes make its options. */
   const as = (person) => memberOptions({ userId: person, homeId: bot.workspace_id });
   /** The bots service on these parts, every action allowed and every reply "ok" unless `options` says otherwise. */
@@ -86,12 +99,14 @@ async function connectAppsReads(knex, context, catalogue) {
   return { reachableAccounts, app, appName, appNamed, hasConnected };
 }
 
-test("a bot's browser profile and newer cookies come back on another machine", async (context) => {
+/**
+ * A bot's saved browser (D-50), as the computers keep it: sealed files on a shared volume of the test's own (its chat's
+ * folder, `folder`), recorded in the bot's home; and a machine whose Chrome profile has a cookie, a cache and its lock.
+ */
+async function savedBrowsers(context) {
   const { knex, bot, cleanup } = await setup(context);
-  // The saved browser is sealed files on the shared volume, never in the database (D-50).
   const volume = await tempFolder(context, "mercbot-volume-");
   const store = fileStoreIn(volume);
-  // The saved browsers' records as the computers keep them, in the bot's home.
   const { resources, systemContext } = (await ownedHandles(knex, cleanup, { "mercbot.computer": COMPUTER_OWNS })).features["mercbot.computer"];
   const records = createComputerRecords({
     resources,
@@ -99,50 +114,76 @@ test("a bot's browser profile and newer cookies come back on another machine", a
     homeOf: async () => String(bot.workspace_id)
   });
   const state = createBrowserState({ records, env: testFeatureEnv, folderOf: (id) => store.computerFolder(id), settle: (id) => store.settleComputer(id) });
-  const machineA = await tempFolder(context, "mercbot-a-");
-  const machineB = await tempFolder(context, "mercbot-b-");
-  const folder = path.join(volume, "rooms", String(bot.conversation_id));
-  await mkdir(path.join(machineA, "Default", "Cache"), { recursive: true });
-  await writeFile(path.join(machineA, "Default", "Cookies"), "signed-in");
-  await writeFile(path.join(machineA, "Default", "Cache", "big"), "x".repeat(10000));
-  await writeFile(path.join(machineA, "SingletonLock"), "machine-a");
+  const machine = await tempFolder(context, "mercbot-a-");
+  await mkdir(path.join(machine, "Default", "Cache"), { recursive: true });
+  await writeFile(path.join(machine, "Default", "Cookies"), "signed-in");
+  await writeFile(path.join(machine, "Default", "Cache", "big"), "x".repeat(10000));
+  await writeFile(path.join(machine, "SingletonLock"), "machine-a");
+  const chatId = String(bot.conversation_id);
+  const row = () => knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first();
+  return { knex, bot, state, chatId, machine, row, folder: path.join(volume, "rooms", chatId) };
+}
 
-  await state.save(String(bot.conversation_id), machineA, "https://example.com/inbox");
-  let row = await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first();
-  assert.equal("profile" in row, false, "no profile bytes in the database");
-  assert.ok(!(await readFile(path.join(folder, row.profile_file))).toString("latin1").includes("signed-in"), "the saved profile is sealed");
-  // Saving again replaces the file, and only then removes the old one.
-  const first = row.profile_file;
-  await state.save(String(bot.conversation_id), machineA, "https://example.com/inbox");
-  row = await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first();
-  assert.notEqual(row.profile_file, first);
-  assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith("profile-")), [row.profile_file]);
-
-  // The snapshot is a second newer than the profile: the clock it reads is moved on, not waited for.
+/** A snapshot of the browser's cookies a second newer than its saved profile: the clock it reads is moved on, not waited for. */
+async function snapshotNewer(context, state, chatId, machine) {
   context.mock.timers.enable({ apis: ["Date"], now: Date.now() + 1000 });
   try {
-    await state.snapshot(String(bot.conversation_id), {
+    await state.snapshot(chatId, {
       cookies: [{ name: "session", value: "abc", domain: "example.com", path: "/" }],
-      profileDir: machineA,
+      profileDir: machine,
       url: "https://example.com/inbox"
     });
   } finally {
     context.mock.timers.reset();
   }
-  const restored = await state.restore(String(bot.conversation_id), machineB);
-  assert.equal(await readFile(path.join(machineB, "Default", "Cookies"), "utf8"), "signed-in");
-  await assert.rejects(stat(path.join(machineB, "Default", "Cache", "big")), "caches aren't kept");
-  await assert.rejects(stat(path.join(machineB, "SingletonLock")), "the other machine's lock isn't kept");
+}
+
+// The saved browser is sealed files on the shared volume, never in the database (D-50).
+test("a bot's saved browser profile is sealed on the shared volume, with none of it in the database", async (context) => {
+  const { state, chatId, machine, row, folder } = await savedBrowsers(context);
+  await state.save(chatId, machine, "https://example.com/inbox");
+  const saved = await row();
+  assert.equal("profile" in saved, false, "no profile bytes in the database");
+  assert.equal((await readFile(path.join(folder, saved.profile_file))).toString("latin1").includes("signed-in"), false, "the saved profile is sealed");
+});
+
+test("saving a bot's browser again replaces its profile file, and only then removes the old one", async (context) => {
+  const { state, chatId, machine, row, folder } = await savedBrowsers(context);
+  await state.save(chatId, machine, "https://example.com/inbox");
+  const first = (await row()).profile_file;
+  await state.save(chatId, machine, "https://example.com/inbox");
+  const second = (await row()).profile_file;
+  assert.notEqual(second, first);
+  assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith("profile-")), [second]);
+});
+
+test("a bot's browser profile and newer cookies come back on another machine, without its caches or lock", async (context) => {
+  const { state, chatId, machine } = await savedBrowsers(context);
+  await state.save(chatId, machine, "https://example.com/inbox");
+  await snapshotNewer(context, state, chatId, machine);
+  const other = await tempFolder(context, "mercbot-b-");
+  const restored = await state.restore(chatId, other);
+  assert.equal(await readFile(path.join(other, "Default", "Cookies"), "utf8"), "signed-in");
+  await assert.rejects(stat(path.join(other, "Default", "Cache", "big")), { code: "ENOENT" }, "caches aren't kept");
+  await assert.rejects(stat(path.join(other, "SingletonLock")), { code: "ENOENT" }, "the other machine's lock isn't kept");
   assert.deepEqual(restored.cookies.map((cookie) => cookie.name), ["session"]);
   assert.equal(restored.url, "https://example.com/inbox");
+});
 
-  // A file that isn't the one recorded is ignored rather than restored.
+test("a saved browser's file that isn't the one recorded is ignored rather than restored", async (context) => {
+  const { state, chatId, machine, folder } = await savedBrowsers(context);
+  await state.save(chatId, machine, "https://example.com/inbox");
+  await snapshotNewer(context, state, chatId, machine);
+  assert.deepEqual((await state.restore(chatId, await tempFolder(context, "mercbot-b-"))).cookies.map((cookie) => cookie.name), ["session"]);
   await writeFile(path.join(folder, "cookies.sealed"), "tampered");
-  const machineC = await tempFolder(context, "mercbot-c-");
-  assert.deepEqual((await state.restore(String(bot.conversation_id), machineC)).cookies, []);
+  assert.deepEqual((await state.restore(chatId, await tempFolder(context, "mercbot-c-"))).cookies, []);
+});
 
-  await state.forget(String(bot.conversation_id));
-  assert.equal(await knex("chat_browser_state").where({ conversation_id: bot.conversation_id }).first(), undefined);
+test("forgetting a bot's saved browser removes its record and its files", async (context) => {
+  const { state, chatId, machine, row, folder } = await savedBrowsers(context);
+  await state.save(chatId, machine, "https://example.com/inbox");
+  await state.forget(chatId);
+  assert.equal(await row(), undefined);
   assert.deepEqual(await readdir(folder), []);
 });
 
@@ -320,7 +361,7 @@ test("a message that arrives while a reply is running gets its own reply afterwa
   assert.deepEqual(texts, ["Answer to First", "Answer to Second"]);
   assert.deepEqual(seen, ["First", "Second"]);
   const later = await bots.chat.reply(bot.conversation_id, { afterMessageId: second.messages[0].id }, undefined, as(userId));
-  assert.ok(later.messages.some((message) => message.body.text === "Answer to Second"));
+  assert.deepEqual(later.messages.map((message) => [message.role, message.kind, message.body.text]), [["bot", "text", "Answer to First"], ["bot", "text", "Answer to Second"]]);
 });
 
 test("a secure form fills the bot's page, can save to the vault, and closing it means no", async (context) => {
@@ -461,7 +502,12 @@ test("the Library lists what the bot made, newest version once, and keeps pins; 
   const pinned = await bots.pinItem(bot.id, { messageId: file.messageId, path: file.path, pinned: true }, as(userId));
   assert.equal(pinned.items.find((item) => item.path === file.path).pinned, true);
   const found = await bots.search(tag, as(userId));
-  assert.ok(found.files.some((entry) => entry.path === file.path && entry.botName === bot.name));
+  assert.deepEqual(found.files.map((entry) => [entry.kind, entry.name, entry.path, entry.pinned, entry.botName]), [
+    ["page", `${tag} guide`, `/files/chat/Pages/${tag}.md`, false, bot.name],
+    ["chart", `${tag} chart`, `/files/chat/Charts/${tag}.png`, false, bot.name],
+    ["file", `${tag}-sales.xlsx`, file.path, true, bot.name]
+  ]);
+  assert.deepEqual([found.routines, found.messages], [[], []]);
 });
 
 test("a message that arrived while a reply was running is named to the bot when the page asks for its reply", async (context) => {
@@ -670,7 +716,10 @@ test("a reply that asks to approve a web step holds its computer awake", async (
   });
   const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Post it", clientId: "pending-ap" }, as(userId));
   const result = await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-  assert.ok(result.messages.some((message) => message.kind === "choice" && message.body.action?.id === "use_web_page"));
+  assert.deepEqual(result.messages.map((message) => [message.kind, message.body.action?.id ?? null, message.body.text ?? message.body.question]), [
+    ["text", null, "It's ready: say yes on the card and I'll post it."],
+    ["choice", "use_web_page", "Shall I go ahead and click Post?"]
+  ]);
   assert.deepEqual(holds, [[String(bot.conversation_id), true]], "the chat's computer is held (D-197)");
 });
 
@@ -721,11 +770,12 @@ test("a calendar event with guests waits for approval, then goes on the connecte
   const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "", status: "connected", label: "pat@example.com" }).returning("*");
   const posted = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    if (options.method === "POST") posted.push({ url: String(url), auth: options.headers?.authorization, body: JSON.parse(options.body || "{}") });
-    return new Response(JSON.stringify({ summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+11:00" } }), { status: 200 });
-  };
+  routeFetch(context, {
+    "https://www.googleapis.com/calendar/v3/": (_url, { method, url, headers, body }) => {
+      if (method === "POST") posted.push({ url, auth: headers.authorization, body: JSON.parse(body || "{}") });
+      return [200, { summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+11:00" } }];
+    }
+  });
   try {
     const integrations = {
       ...await connectAppsReads(knex, cleanup, [{ id: "google-calendar", name: "Google Calendar" }]),
@@ -744,10 +794,10 @@ test("a calendar event with guests waits for approval, then goes on the connecte
     });
     const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Lunch with Ana next Tuesday at 1, invite her" }, as(userId));
     await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-    assert.match(state, /connected accounts, which you use for the person you're working for: Google Calendar: pat@example\.com \(connected by them\)\.\n/u);
+    assert.ok(state.split("\n").includes("- The home's connected accounts, which you use for the person you're working for: Google Calendar: pat@example.com (connected by them)."));
     assert.equal(posted.length, 0, "nothing is added before approval");
     const card = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "choice" }).first();
-    assert.match(card.body.question, /invite ana@example\.com/u);
+    assert.equal(card.body.question, "Shall I add \"Lunch with Ana\" (2026-11-03 13:00) to your calendar and invite ana@example.com?");
     await bots.chat.answerChoice(bot.conversation_id, card.id, ["Go ahead"], as(userId));
     assert.equal(posted.length, 1);
     assert.equal(posted[0].auth, `Bearer key-${userId}-${account.id}`);
@@ -755,7 +805,6 @@ test("a calendar event with guests waits for approval, then goes on the connecte
     const event = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "event" }).orderBy("id", "desc").first();
     assert.equal(event.body.text, "Added to your calendar: Lunch with Ana");
   } finally {
-    globalThis.fetch = original;
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
 });
@@ -765,15 +814,10 @@ test("a calendar event with guests waits for approval, then goes on the connecte
 test("Send on an email draft sends it from the connected mailbox, once", async (context) => {
   const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
-  const sends = [];
   let fail = true;
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    sends.push({ url: String(url), raw: JSON.parse(options.body || "{}").raw });
-    return fail
-      ? new Response(JSON.stringify({ error: { message: "Backend Error" } }), { status: 500 })
-      : new Response(JSON.stringify({ id: "m1" }), { status: 200 });
-  };
+  const sends = routeFetch(context, { "https://gmail.googleapis.com/": () => (fail ? [500, { error: { message: "Backend Error" } }] : [200, { id: "m1" }]) }, {
+    record: ({ url, body }) => ({ url, raw: JSON.parse(body || "{}").raw })
+  });
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
     const bots = start({ integrations, env: live() });
@@ -796,7 +840,6 @@ test("Send on an email draft sends it from the connected mailbox, once", async (
     await assert.rejects(bots.chat.settleDraft(bot.conversation_id, card.id, { action: "send" }, as(userId)), DRAFT_CLOSED);
     assert.equal(sends.length, 2, "one failed try and one send");
   } finally {
-    globalThis.fetch = original;
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
 });
@@ -821,12 +864,7 @@ test("Send on an email draft whose mailbox isn't connected any more says so in t
 test("a test copy's Send on an email draft is logged and marked sent, and nothing reaches the mailbox", async (context) => {
   const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    calls.push(String(url));
-    return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
-  };
+  const calls = routeFetch(context, { "https://gmail.googleapis.com/": [200, { id: "m1" }] }, { record: ({ url }) => url });
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") } };
     const bots = start({ integrations, env: { ...testServerEnv(), APP_ENV: "test" } });
@@ -841,7 +879,6 @@ test("a test copy's Send on an email draft is logged and marked sent, and nothin
       'Test: the email "Lunch" from Gmail: pat@example.com to ana@example.com was logged, not sent.'
     ]]);
   } finally {
-    globalThis.fetch = original;
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
 });
@@ -851,19 +888,16 @@ test("a test copy's Send on an email draft is logged and marked sent, and nothin
 test("a reply draft answers from the receiving mailbox to the reply-to address, in its thread", async (context) => {
   const { knex, as, userId, bot, cleanup, start } = await setup(context);
   const [account] = await knex("plugin_accounts").insert({ user_id: userId, workspace_id: bot.workspace_id, plugin_id: "gmail", name: "", status: "connected", label: "pat@example.com" }).returning("*");
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), body: JSON.parse(options.body || "{}") });
-    if (String(url).includes("/messages/send")) return new Response(JSON.stringify({ id: "s1" }), { status: 200 });
-    return new Response(JSON.stringify({
+  const calls = routeFetch(context, {
+    "/messages/send": [200, { id: "s1" }],
+    "https://gmail.googleapis.com/": [200, {
       threadId: "t9",
       payload: { headers: [
         { name: "From", value: "Ms Reed <reed@school.example>" }, { name: "Reply-To", value: "office@school.example" },
         { name: "Subject", value: "Sports day" }, { name: "Message-ID", value: "<abc@school.example>" }
       ], mimeType: "text/plain", body: { data: Buffer.from("See you there").toString("base64url") } }
-    }), { status: 200 });
-  };
+    }]
+  }, { record: ({ url, body }) => ({ url, body: JSON.parse(body || "{}") }) });
   try {
     const integrations = { reachableAccounts: await connectedAccounts(knex, cleanup), connections: { accessToken: async () => accessOf("key") }, skills: async () => [] };
     const results = [];
@@ -877,7 +911,7 @@ test("a reply draft answers from the receiving mailbox to the reply-to address, 
     });
     const first = await bots.chat.sendMessage(bot.conversation_id, { text: "Draft a reply to the school saying thanks, we'll be there" }, as(userId));
     await bots.chat.reply(bot.conversation_id, { afterMessageId: first.messages[0].id }, undefined, as(userId));
-    assert.match(results[0].doubt, /came from reed@school\.example but asks for replies to go to office@school\.example/u);
+    assert.equal(results[0].doubt, "The email came from reed@school.example but asks for replies to go to office@school.example; the draft goes to office@school.example. Say so, and say why.");
     const card = await knex("messages").where({ conversation_id: bot.conversation_id, kind: "draft" }).first();
     assert.deepEqual([card.body.from, card.body.to, card.body.subject, card.body.cc], ["pat@example.com", "office@school.example", "Re: Sports day", "kim@example.com"]);
     assert.equal(card.body.inReplyTo.from, "Ms Reed <reed@school.example>");
@@ -890,7 +924,6 @@ test("a reply draft answers from the receiving mailbox to the reply-to address, 
     assert.match(raw, /^To: office@school\.example\r\nCc: kim@example\.com\r\nIn-Reply-To: <abc@school\.example>\r\n/u);
     assert.equal((await knex("messages").where({ id: card.id }).first()).body.status, "sent");
   } finally {
-    globalThis.fetch = original;
     await knex("plugin_accounts").where({ id: account.id }).del();
   }
 });
@@ -969,99 +1002,121 @@ const setImagesKind = () => setTestSettings({ AI_IMAGES_PROVIDER: "gemini", AI_I
 test("a feature a test makes takes no key from the test process", async (context) => {
   const saved = { AI_IMAGES_PROVIDER: process.env.AI_IMAGES_PROVIDER, AI_IMAGES_API_KEY: process.env.AI_IMAGES_API_KEY };
   Object.assign(process.env, { AI_IMAGES_PROVIDER: "gemini", AI_IMAGES_API_KEY: "parent-key" });
-  const original = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (url) => {
-    asked.push(String(url));
-    return new Response("{}", { status: 500 });
-  };
+  const asked = routeFetch(context, {}, { record: ({ url }) => url, otherwise: [500, {}] });
   context.after(() => {
-    globalThis.fetch = original;
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
   });
-  const { parts, seat } = await setup(context);
+  // Its own parts, started while the test process holds the key, which is what it proves they don't take.
+  const { parts, seat } = await setup(context, { ownParts: true });
   await assert.rejects(parts.account.readVaultPhoto({ data: Buffer.from("photo"), type: "image/png" }), { statusCode: 503, code: "account_vault_photo_unavailable" });
   const made = await buildTools(turnDoubles({ computer: null, seat, post: async () => {} })).tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
   assert.equal(made.error, PICTURES_NOT_SET_UP);
   assert.deepEqual(asked, []);
 });
 
-// Making pictures: two variants become one row under the reply, an edit sends the
-// earlier picture along, each is kept in the Pictures folder, and the Library lists them.
-test("pictures are made, edited from an earlier one, shown in a row and listed in the Library", async (context) => {
-  const { knex, as, userId, bot, seat, start } = await setup(context);
-  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-pictures-"));
-  const requests = [];
-  const original = globalThis.fetch;
+// Making pictures: two variants become one row under the reply, an edit sends the earlier picture along, each is kept
+// in the Pictures folder, and the Library lists them. The images provider is a stand-in that draws "png-<n>" for its
+// nth request, and refuses (IMAGE_SAFETY) anything of Taylor Swift.
+async function pictureMaking(context) {
+  const made = await setup(context);
+  const dir = await tempFolder(context, "mb-pictures-");
   const restoreImages = setImagesKind();
-  globalThis.fetch = async (url, options = {}) => {
-    const body = JSON.parse(options.body);
-    requests.push({ url: String(url), body });
-    if (body.contents[0].parts.at(-1).text.includes("Taylor Swift")) {
-      return new Response(JSON.stringify({ candidates: [{ finishReason: "IMAGE_SAFETY" }] }), { status: 200 });
-    }
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from(`png-${requests.length}`).toString("base64") } }] } }] }), { status: 200 });
-  };
-  try {
-    const files = {
-      store: {
-        resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
-        existingFile: async (_place, virtualPath) => { const real = path.join(dir, virtualPath); return { real, stat: await stat(real) }; },
-        settle: async () => {},
-        list: async () => ({ mine: [], shared: [] })
-      },
-      apps: { session: () => ({ close() {} }) }
-    };
-    const posted = [];
-    const fresh = () => buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, files, seat, post: async (messages) => posted.push(...messages) }));
-    let run = fresh();
-    const two = await run.tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A birthday cake with balloons, watercolour", title: "Birthday cake", caption: "A cake with balloons", variants: 2 });
-    assert.deepEqual(posted.map((message) => message.body), [{ text: "I'll draw it now.", lead: true }]);
-    // One call per reply: a second one in the same reply makes nothing.
-    assert.equal((await run.tools.makePicture.execute({ acknowledgement: "Again", prompt: "Another cake please", title: "Cake", caption: "A cake" })).status, "already made");
-    await run.finish();
-    const firstReply = run.after.filter((message) => message.kind === "pictures");
-    run = fresh();
-    assert.equal(two.paths.length, 2);
-    assert.deepEqual(requests[0].body.generationConfig.imageConfig, { aspectRatio: "3:4", imageSize: "1K" });
-    const edited = await run.tools.makePicture.execute({ acknowledgement: "On it.", prompt: "Make the cake purple; keep the balloons", title: "Purple cake", caption: "The same cake in purple", from: [two.paths[1]] });
-    assert.equal(requests[2].body.contents[0].parts[0].inlineData.data, Buffer.from("png-2").toString("base64"));
-    assert.equal(await readFile(path.join(dir, edited.paths[0]), "utf8"), "png-3");
-    await run.finish();
-    const shown = [...firstReply, ...run.after.filter((message) => message.kind === "pictures")];
-    assert.deepEqual(shown.map((message) => message.body.images.length), [2, 1]);
-    const refused = await fresh().tools.makePicture.execute({ acknowledgement: "One moment.", prompt: "A portrait of Taylor Swift", title: "Portrait", caption: "A portrait" });
-    assert.equal(refused.error, "The picture couldn't be made (IMAGE_SAFETY). Try describing it differently.");
-    const bots = start();
-    await knex("messages").insert(shown.map((message) => ({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot", ...message })));
-    const library = await bots.library(bot.id, as(userId));
-    assert.deepEqual(library.items.filter((item) => item.kind === "picture").map((item) => item.name), ["Purple cake", "Birthday cake", "Birthday cake (2)"]);
-
-    // Images is optional (D-72): without its key the tool is still there, and says plainly that pictures aren't set
-    // up, before posting anything or asking any provider.
-    testFeatureEnv.AI_IMAGES_API_KEY = "";
-    posted.length = 0;
-    const asked = requests.length;
-    const off = await fresh().tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
-    assert.equal(off.error, PICTURES_NOT_SET_UP);
-    assert.deepEqual(posted, []);
-    assert.equal(requests.length, asked);
-  } finally {
-    globalThis.fetch = original;
+  context.after(() => {
     restoreImages();
-    await rm(dir, { recursive: true, force: true });
-  }
+  });
+  const requests = routeFetch(context, {
+    "https://generativelanguage.googleapis.com/": (_url, { body }) => (JSON.parse(body).contents[0].parts.at(-1).text.includes("Taylor Swift")
+      ? [200, { candidates: [{ finishReason: "IMAGE_SAFETY" }] }]
+      : [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from(`png-${requests.length}`).toString("base64") } }] } }] }])
+  }, { record: ({ url, body }) => ({ url, body: JSON.parse(body) }) });
+  const files = {
+    store: {
+      resolve: async (_place, virtualPath) => path.join(dir, virtualPath),
+      existingFile: async (_place, virtualPath) => { const real = path.join(dir, virtualPath); return { real, stat: await stat(real) }; },
+      settle: async () => {},
+      list: async () => ({ mine: [], shared: [] })
+    },
+    apps: { session: () => ({ close() {} }) }
+  };
+  const posted = [];
+  /** A reply's tools: each reply makes its pictures with tools of its own. */
+  const fresh = () => buildTools(turnDoubles({ approvals: { decide: async () => "allow" }, computer: null, files, seat: made.seat, post: async (messages) => posted.push(...messages) }));
+  /** A reply that makes the two variants of the birthday cake: what it answered, and the row under it. */
+  const birthdayCakes = async () => {
+    const run = fresh();
+    const two = await run.tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A birthday cake with balloons, watercolour", title: "Birthday cake", caption: "A cake with balloons", variants: 2 });
+    await run.finish();
+    return { two, rows: run.after.filter((message) => message.kind === "pictures") };
+  };
+  return { ...made, dir, requests, posted, fresh, birthdayCakes };
+}
+
+test("two variants of a picture are made in the asked size, after the reply's status line, and shown in one row under it", async (context) => {
+  const { requests, posted, birthdayCakes } = await pictureMaking(context);
+  const { two, rows } = await birthdayCakes();
+  assert.deepEqual(posted.map((message) => message.body), [{ text: "I'll draw it now.", lead: true }]);
+  assert.equal(two.paths.length, 2);
+  assert.deepEqual(requests[0].body.generationConfig.imageConfig, { aspectRatio: "3:4", imageSize: "1K" });
+  assert.deepEqual(rows.map((message) => message.body.images.length), [2]);
+});
+
+test("a reply makes pictures once: a second make_picture in it makes nothing", async (context) => {
+  const { requests, fresh } = await pictureMaking(context);
+  const run = fresh();
+  await run.tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A birthday cake", title: "Birthday cake", caption: "A cake" });
+  const asked = requests.length;
+  assert.equal((await run.tools.makePicture.execute({ acknowledgement: "Again", prompt: "Another cake please", title: "Cake", caption: "A cake" })).status, "already made");
+  assert.equal(requests.length, asked, "no provider is asked again");
+});
+
+test("a picture edited from an earlier one sends that picture along, and is kept in its folder", async (context) => {
+  const { dir, requests, fresh, birthdayCakes } = await pictureMaking(context);
+  const { two } = await birthdayCakes();
+  const run = fresh();
+  const edited = await run.tools.makePicture.execute({ acknowledgement: "On it.", prompt: "Make the cake purple; keep the balloons", title: "Purple cake", caption: "The same cake in purple", from: [two.paths[1]] });
+  assert.equal(requests[2].body.contents[0].parts[0].inlineData.data, Buffer.from("png-2").toString("base64"));
+  assert.equal(await readFile(path.join(dir, edited.paths[0]), "utf8"), "png-3");
+  await run.finish();
+  assert.deepEqual(run.after.filter((message) => message.kind === "pictures").map((message) => message.body.images.length), [1]);
+});
+
+test("a picture the provider refuses for its safety says so, and to describe it differently", async (context) => {
+  const { fresh } = await pictureMaking(context);
+  const refused = await fresh().tools.makePicture.execute({ acknowledgement: "One moment.", prompt: "A portrait of Taylor Swift", title: "Portrait", caption: "A portrait" });
+  assert.equal(refused.error, "The picture couldn't be made (IMAGE_SAFETY). Try describing it differently.");
+});
+
+test("the Library lists a bot's pictures by their titles, newest first, a second of one title numbered", async (context) => {
+  const { knex, as, userId, bot, start, fresh, birthdayCakes } = await pictureMaking(context);
+  const { two, rows } = await birthdayCakes();
+  const run = fresh();
+  await run.tools.makePicture.execute({ acknowledgement: "On it.", prompt: "Make the cake purple; keep the balloons", title: "Purple cake", caption: "The same cake in purple", from: [two.paths[1]] });
+  await run.finish();
+  const shown = [...rows, ...run.after.filter((message) => message.kind === "pictures")];
+  await knex("messages").insert(shown.map((message) => ({ workspace_id: bot.workspace_id, conversation_id: bot.conversation_id, author_bot_id: bot.id, role: "bot", ...message })));
+  const library = await start().library(bot.id, as(userId));
+  assert.deepEqual(library.items.filter((item) => item.kind === "picture").map((item) => item.name), ["Purple cake", "Birthday cake", "Birthday cake (2)"]);
+});
+
+// Images is optional (D-72): without its key the tool is still there, and says plainly that pictures aren't set up,
+// before posting anything or asking any provider.
+test("without the images key, make_picture says pictures aren't set up, posts nothing and asks no provider", async (context) => {
+  const { requests, posted, fresh } = await pictureMaking(context);
+  testFeatureEnv.AI_IMAGES_API_KEY = "";
+  const off = await fresh().tools.makePicture.execute({ acknowledgement: "I'll draw it now.", prompt: "A cake", title: "Cake", caption: "A cake" });
+  assert.equal(off.error, PICTURES_NOT_SET_UP);
+  assert.deepEqual(posted, []);
+  assert.deepEqual(requests, []);
 });
 
 // A reply that says a picture is there without making one is sent back once.
 test("a reply that claims a picture without making one is sent back to make it", async (context) => {
   const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
+  routeFetch(context, { "https://generativelanguage.googleapis.com/": [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }] });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-claims-"));
   try {
     const files = filesIn(dir);
@@ -1078,11 +1133,11 @@ test("a reply that claims a picture without making one is sent back to make it",
     const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Make it more cartoony" }, as(userId));
     await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
     assert.equal(prompts.length, 2);
-    assert.match(prompts[1], /you didn't call make_picture/u);
+    assert.equal(prompts[1], "(Check from Mercbot: your reply talks about a picture, but you didn't call make_picture in this reply, so no picture " +
+      `is shown. If the person wants a picture, call make_picture now; otherwise answer again without saying a picture is shown.)\n\n${ONLY_WHAT_WAS_ASKED}`);
     const kinds = (await knex("messages").where({ conversation_id: bot.conversation_id }).where("id", ">", sent.messages[0].id).orderBy("id")).map((row) => `${row.kind}:${row.body.text || ""}`);
     assert.deepEqual(kinds, ["text:Drawing it now.", "text:Here's the cartoony cake.", "pictures:"]);
   } finally {
-    globalThis.fetch = original;
     restoreImages();
     await rm(dir, { recursive: true, force: true });
   }
@@ -1143,8 +1198,7 @@ test("a copy that can't make pictures doesn't send a reply back for the picture 
 test("a picture made in the reply isn't questioned, and a refusal draws its alternative", async (context) => {
   const { knex, as, userId, bot, start } = await setup(context);
   const restoreImages = setImagesKind();
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
+  routeFetch(context, { "https://generativelanguage.googleapis.com/": [200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }] });
   const dir = await mkdtemp(path.join(os.tmpdir(), "mb-refusal-"));
   try {
     const files = filesIn(dir);
@@ -1167,119 +1221,158 @@ test("a picture made in the reply isn't questioned, and a refusal draws its alte
     const second = await bots.chat.sendMessage(bot.conversation_id, { text: "Make a picture of Taylor Swift singing by the cake" }, as(userId));
     await bots.chat.reply(bot.conversation_id, { afterMessageId: second.messages[0].id }, undefined, as(userId));
     assert.equal(prompts.length, 3);
-    assert.match(prompts[2], /call make_picture now with an original alternative/u);
+    assert.equal(prompts[2], "(Check from Mercbot: you said you don't make that picture, but you didn't call make_picture with an alternative. " +
+      "Keep your one line saying no, and call make_picture now with an original alternative, without asking: for a person, only objects " +
+      `and symbols that suggest them, with no person or figure at all, not even a silhouette.)\n\n${ONLY_WHAT_WAS_ASKED}`);
     assert.equal((await knex("messages").where({ conversation_id: bot.conversation_id, kind: "pictures" })).length, 2);
   } finally {
-    globalThis.fetch = original;
     restoreImages();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-// "Added" is only said once the event was really added: a claim without the tool is sent
-// back, and one event goes in one calendar even with two connected.
-test("a calendar claim without the tool is sent back, and an event goes in one calendar", async (context) => {
-  const { knex, as, userId, bot, cleanup, start, botPosts } = await setup(context);
+// "Added" is only said once the event was really added: a claim without the tool is sent back, and one event goes in
+// one calendar even with two connected. Two Google calendars are connected, Pat's own and the family's (Kim's), on a
+// stand-in of Google that adds whatever it is asked to; the bot's first pass says `claim` without running a tool, and
+// the pass the check sends back adds lunch three ways (no calendar named, Pat's, the family's) or, for a removal, looks
+// Tuesday up twice and deletes lunch twice. With `claim` "rerun", the first pass deletes lunch and hands its screen
+// over in words only.
+const CALENDAR_CHECK = "(Check from Mercbot: your reply says you changed the calendar, but you didn't call add_calendar_event, " +
+  "change_calendar_event, delete_calendar_event or answer_invitation in this reply, so nothing changed. Do it now with the right " +
+  "tool, or answer again without saying it's done.)";
+async function calendarClaims(context, claim = "I've added it to both calendars: Lunch with Ana, Tue 3 Nov at 13:00.") {
+  const made = await setup(context);
+  const { knex, as, userId, bot, cleanup, start } = made;
   const accounts = await knex("plugin_accounts").insert([
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "", status: "connected", label: "pat@example.com" },
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "family", status: "connected", label: "kim@example.com" }
   ]).returning("*");
   const posted = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    if (options.method === "POST") posted.push(String(url));
-    return new Response(JSON.stringify({ summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+01:00" }, timeZone: "Europe/Rome" }), { status: 200 });
-  };
-  try {
-    const integrations = {
-      ...await connectAppsReads(knex, cleanup, [{ id: "google-calendar", name: "Google Calendar" }]),
-      connections: { accessToken: async (accountId) => accessOf(`key-${accountId}`) },
-      skills: async () => []
-    };
-    const prompts = [];
-    const results = [];
-    let lastSeen = null;
-    let claim = "I've added it to both calendars: Lunch with Ana, Tue 3 Nov at 13:00.";
-    const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async () => {} };
-    const bots = start({
-      integrations, computer,
-      reply: async (_bot, history, tools, _state, prompt) => {
-        prompts.push(prompt);
-        lastSeen = history.at(-1);
-        const off = { account: "pat@example.com", eventId: "e1", timezone: "UTC", acknowledgement: "Taking lunch off your calendar." };
-        if (claim === "rerun") {
-          if (!prompt) await tools.deleteCalendarEvent.execute(off);
-          return { text: prompt ? "Lunch is off your calendar." : "Lunch is off your calendar; the screen is yours now.", transcript: [] };
-        }
-        if (!prompt) return { text: claim, transcript: [] };
-        const lunch = { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timezone: "UTC" };
-        if (claim.startsWith("Removed")) {
-          const window = { from: "2026-11-03T00:00", to: "2026-11-04T00:00", timezone: "UTC" };
-          await tools.calendarEvents.execute({ ...window, acknowledgement: "Checking Tuesday first." });
-          await tools.calendarEvents.execute({ ...window, acknowledgement: "Checking your calendars for Tuesday." });
-          results.push(await tools.deleteCalendarEvent.execute(off), await tools.deleteCalendarEvent.execute(off));
-          return { text: "Lunch is off your calendar.", transcript: [] };
-        }
-        results.push(await tools.addCalendarEvent.execute(lunch));
-        results.push(await tools.addCalendarEvent.execute({ ...lunch, account: "pat@example.com" }));
-        results.push(await tools.addCalendarEvent.execute({ ...lunch, account: "family" }));
-        return { text: "Added to pat@example.com.", transcript: [] };
-      }
-    });
-    const sent = await bots.chat.sendMessage(bot.conversation_id, { text: "Put lunch with Ana next Tuesday at 1 in my calendar" }, as(userId));
-    await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
-    assert.match(prompts[1], /you didn't call add_calendar_event/u);
-    assert.match(results[0].error, /clearly the person's own, so don't guess/u);
-    assert.equal(results[1].status, "done");
-    assert.equal(results[1].lengthGuessed, undefined);
-    assert.match(results[2].error, /already added this event in this reply, to Google Calendar: pat@example\.com/u);
-    assert.equal(posted.length, 1);
-
-    // A described calendar that no account matches gets a question first, and nothing is added.
-    // Each step first lets the last reply finish its background work: that work answers a message
-    // that arrived meanwhile, so it could take up the step's own message.
-    await bots.drain(10000);
-    const work = await bots.chat.sendMessage(bot.conversation_id, { text: "Put a team call on my work calendar for Wednesday at 9" }, as(userId));
-    results.length = 0;
-    await bots.chat.reply(bot.conversation_id, { afterMessageId: work.messages[0].id }, undefined, as(userId));
-    assert.match(results[0].error, /don't guess/u, "no account given: still asks");
-    assert.match(results[1].error, /Nothing was added\. The person asked for their "work" calendar.*ask_with_options/u, "a named account that isn't the work one isn't used");
-    assert.equal(posted.length, 1, "nothing more was added");
-    assert.match(results[1].error, /only these calendars.*No times or time zones/u, "one card, calendars only");
-
-    // Their pick on that card is the answer: the calendar they picked is used at once.
-    await bots.drain(10000);
-    const card = await botPosts("choice", { purpose: "question", question: "Which calendar?", options: ["Google Calendar: pat@example.com", "Connect another"], multi: false, chosen: null });
-    await bots.chat.answerChoice(bot.conversation_id, card.id, ["Google Calendar: pat@example.com"], as(userId));
-    results.length = 0;
-    await bots.chat.reply(bot.conversation_id, { afterMessageId: Number(card.id), afterCard: true }, undefined, as(userId));
-    assert.equal(results[1].status, "done", "the picked calendar is used");
-    assert.equal(posted.length, 2);
-
-    // A removal written in the words of Mercbot's own event line, with no tool run, is sent back too.
-    await bots.drain(10000);
-    claim = "Removed \"Lunch with Ana\" from Google Calendar: pat@example.com.Taken off — Tuesday is clear again.";
-    prompts.length = 0;
-    const off = await bots.chat.sendMessage(bot.conversation_id, { text: "Take the lunch off again please" }, as(userId));
-    await bots.chat.reply(bot.conversation_id, { afterMessageId: off.messages[0].id }, undefined, as(userId));
-    assert.match(prompts[1], /you didn't call add_calendar_event/u);
-    const leads = await knex("messages").where({ conversation_id: bot.conversation_id }).where("id", ">", off.messages[0].id).whereRaw("body->>'lead' = 'true'");
-    assert.deepEqual(leads.map((message) => message.body.text), ["Checking Tuesday first.", "Taking lunch off your calendar."], "a status line is said once per reply, and a lookup's once");
-
-    // A pass sent back by a check carries on from what the first pass already did, so it neither
-    // redoes nor denies it.
-    await bots.drain(10000);
-    claim = "rerun";
-    prompts.length = 0;
-    const rerun = await bots.chat.sendMessage(bot.conversation_id, { text: "Take the lunch off again please" }, as(userId));
-    await bots.chat.reply(bot.conversation_id, { afterMessageId: rerun.messages[0].id }, undefined, as(userId));
-    assert.equal(prompts.length, 2);
-    assert.match(prompts[1], /you didn't call ask_for_help/u);
-    assert.match(lastSeen.body.text, /the screen is yours now/u, "the second pass reads the first one's reply");
-  } finally {
-    globalThis.fetch = original;
+  routeFetch(context, {
+    "https://www.googleapis.com/calendar/v3/": (_url, { method, url }) => {
+      if (method === "POST") posted.push(url);
+      return [200, { summary: "Lunch with Ana", start: { dateTime: "2026-11-03T13:00:00+01:00" }, timeZone: "Europe/Rome" }];
+    }
+  });
+  cleanup.after(async () => {
     await knex("plugin_accounts").whereIn("id", accounts.map((account) => account.id)).del();
-  }
+  });
+  const integrations = {
+    ...await connectAppsReads(knex, cleanup, [{ id: "google-calendar", name: "Google Calendar" }]),
+    connections: { accessToken: async (accountId) => accessOf(`key-${accountId}`) },
+    skills: async () => []
+  };
+  const prompts = [];
+  const results = [];
+  const seen = [];
+  const computer = { status: async () => ({ state: "awake" }), screenshot: async () => null, hold: async () => {} };
+  const bots = start({
+    integrations, computer,
+    reply: async (_bot, history, tools, _state, prompt) => {
+      prompts.push(prompt);
+      seen.push(history.at(-1));
+      const off = { account: "pat@example.com", eventId: "e1", timezone: "UTC", acknowledgement: "Taking lunch off your calendar." };
+      if (claim === "rerun") {
+        if (!prompt) await tools.deleteCalendarEvent.execute(off);
+        return { text: prompt ? "Lunch is off your calendar." : "Lunch is off your calendar; the screen is yours now.", transcript: [] };
+      }
+      if (!prompt) return { text: claim, transcript: [] };
+      const lunch = { title: "Lunch with Ana", start: "2026-11-03T13:00", end: "2026-11-03T14:00", timezone: "UTC" };
+      if (claim.startsWith("Removed")) {
+        const window = { from: "2026-11-03T00:00", to: "2026-11-04T00:00", timezone: "UTC" };
+        await tools.calendarEvents.execute({ ...window, acknowledgement: "Checking Tuesday first." });
+        await tools.calendarEvents.execute({ ...window, acknowledgement: "Checking your calendars for Tuesday." });
+        results.push(await tools.deleteCalendarEvent.execute(off), await tools.deleteCalendarEvent.execute(off));
+        return { text: "Lunch is off your calendar.", transcript: [] };
+      }
+      results.push(await tools.addCalendarEvent.execute(lunch));
+      results.push(await tools.addCalendarEvent.execute({ ...lunch, account: "pat@example.com" }));
+      results.push(await tools.addCalendarEvent.execute({ ...lunch, account: "family" }));
+      return { text: "Added to pat@example.com.", transcript: [] };
+    }
+  });
+  /** The person says `text` and the bot replies, its background work done: the person's message. */
+  const ask = async (text) => {
+    const sent = await bots.chat.sendMessage(bot.conversation_id, { text }, as(userId));
+    await bots.chat.reply(bot.conversation_id, { afterMessageId: sent.messages[0].id }, undefined, as(userId));
+    await bots.drain(10000);
+    return sent.messages[0];
+  };
+  return { ...made, bots, prompts, results, seen, posted, ask };
+}
+
+test("a reply that says it changed the calendar without the tool is sent back to do it", async (context) => {
+  const { prompts, ask } = await calendarClaims(context);
+  await ask("Put lunch with Ana next Tuesday at 1 in my calendar");
+  assert.deepEqual(prompts, ["", `${CALENDAR_CHECK}\n\n${ONLY_WHAT_WAS_ASKED}`]);
+});
+
+test("an event added without a calendar, when none connected is clearly the person's own, asks which first", async (context) => {
+  const { results, ask } = await calendarClaims(context);
+  await ask("Put lunch with Ana next Tuesday at 1 in my calendar");
+  assert.deepEqual(results[0], { error: NOT_OWN_CALENDAR });
+});
+
+test("an event goes in one calendar: a second add in the same reply, to another calendar, is refused", async (context) => {
+  const { results, posted, ask } = await calendarClaims(context);
+  await ask("Put lunch with Ana next Tuesday at 1 in my calendar");
+  assert.equal(results[1].status, "done");
+  assert.equal(results[1].lengthGuessed, undefined, "its end was given");
+  assert.deepEqual(results[2], { error: "You already added this event in this reply, to Google Calendar: pat@example.com. One event goes in one calendar." });
+  assert.equal(posted.length, 1);
+});
+
+/** The person asks for their "work" calendar, which no connected calendar clearly is. */
+const WORK_CALENDAR = "Put a team call on my work calendar for Wednesday at 9";
+
+test("an event for a calendar the person named that no connected one matches gets a question, and nothing is added", async (context) => {
+  const { results, posted, ask } = await calendarClaims(context);
+  await ask(WORK_CALENDAR);
+  assert.deepEqual(results[0], { error: NOT_OWN_CALENDAR }, "no account given: still asks");
+  assert.deepEqual(results[1], {
+    error:
+      'Nothing was added. The person asked for their "work" calendar, and none of the connected calendars is clearly that: ' +
+      "Google Calendar: pat@example.com; Google Calendar: family · kim@example.com. Don't guess: ask which with ask_with_options, one card whose " +
+      "options are only these calendars, each with whose it is, plus connecting another one. No times or time zones in the card: the " +
+      "time stays as they said it. Add nothing until they pick; their pick is the answer, so then add it straight away."
+  }, "a named account that isn't the work one isn't used: one card, calendars only");
+  assert.equal(posted.length, 0, "nothing was added");
+});
+
+test("the calendar the person picks on the which-calendar card is used at once", async (context) => {
+  const { as, userId, bot, bots, botPosts, results, posted, ask } = await calendarClaims(context);
+  await ask(WORK_CALENDAR);
+  const card = await botPosts("choice", { purpose: "question", question: "Which calendar?", options: ["Google Calendar: pat@example.com", "Connect another"], multi: false, chosen: null });
+  await bots.chat.answerChoice(bot.conversation_id, card.id, ["Google Calendar: pat@example.com"], as(userId));
+  results.length = 0;
+  await bots.chat.reply(bot.conversation_id, { afterMessageId: Number(card.id), afterCard: true }, undefined, as(userId));
+  assert.equal(results[1].status, "done", "the picked calendar is used");
+  assert.equal(posted.length, 1);
+});
+
+const REMOVED_CLAIM = "Removed \"Lunch with Ana\" from Google Calendar: pat@example.com.Taken off — Tuesday is clear again.";
+
+test("a removal said in the words of Mercbot's own event line, with no tool run, is sent back too", async (context) => {
+  const { prompts, ask } = await calendarClaims(context, REMOVED_CLAIM);
+  await ask("Take the lunch off again please");
+  assert.deepEqual(prompts, ["", `${CALENDAR_CHECK}\n\n${ONLY_WHAT_WAS_ASKED}`]);
+});
+
+test("a reply says a status line once, and a lookup's once, however often its tools give one", async (context) => {
+  const { knex, bot, ask } = await calendarClaims(context, REMOVED_CLAIM);
+  const asked = await ask("Take the lunch off again please");
+  const leads = await knex("messages").where({ conversation_id: bot.conversation_id }).where("id", ">", asked.id).whereRaw("body->>'lead' = 'true'").orderBy("id");
+  assert.deepEqual(leads.map((message) => message.body.text), ["Checking Tuesday first.", "Taking lunch off your calendar."]);
+});
+
+// A pass sent back by a check carries on from what the first pass already did, so it neither redoes nor denies it.
+test("a pass a check sends back reads the first pass's reply, and carries on from it", async (context) => {
+  const { prompts, seen, ask } = await calendarClaims(context, "rerun");
+  await ask("Take the lunch off again please");
+  assert.deepEqual(prompts, ["", "(Check from Mercbot: you told the person you're handing the screen over, but you didn't call ask_for_help, so " +
+    "there's no card and they can't reach your screen. Call ask_for_help now, opening the right page first if needed, or tell them plainly " +
+    `what you will do instead.)\n\n${ONLY_WHAT_WAS_ASKED}`]);
+  assert.equal(seen[1].body.text, "Lunch is off your calendar; the screen is yours now.", "the second pass reads the first one's reply");
 });
 
 // "My calendar" is the account whose address is the person's own: one hour by default,
@@ -1291,17 +1384,14 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "family", status: "connected", label: "kim@example.com" },
     { user_id: userId, workspace_id: bot.workspace_id, plugin_id: "google-calendar", name: "", status: "connected", label: email }
   ]).returning("*");
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), method: options.method || "GET", auth: options.headers?.authorization, body: JSON.parse(options.body || "{}") });
-    if (String(url).includes("/calendarList/primary")) return new Response(JSON.stringify({ timeZone: "Australia/Perth" }), { status: 200 });
-    return new Response(JSON.stringify({
+  const calls = routeFetch(context, {
+    "/calendarList/primary": [200, { timeZone: "Australia/Perth" }],
+    "https://www.googleapis.com/calendar/v3/": (_url, { method }) => [200, {
       id: "e1", summary: "Lunch with Ana", htmlLink: "https://calendar.google.com/e1",
       start: { dateTime: "2026-11-03T13:00:00+08:00", timeZone: "Australia/Perth" }, end: { dateTime: "2026-11-03T14:00:00+08:00" },
-      attendees: options.method === "PATCH" ? [{ email: "ana@example.com", responseStatus: "needsAction" }] : undefined
-    }), { status: 200 });
-  };
+      attendees: method === "PATCH" ? [{ email: "ana@example.com", responseStatus: "needsAction" }] : undefined
+    }]
+  }, { record: ({ url, method, headers, body }) => ({ url, method, auth: headers.authorization, body: JSON.parse(body || "{}") }) });
   try {
     const integrations = {
       ...await connectAppsReads(knex, cleanup, [{ id: "google-calendar", name: "Google Calendar", logo: "googlecalendar", color: "#4285F4", icon: "calendar" }]),
@@ -1338,7 +1428,6 @@ test("my calendar is the person's own account, and an explicit invite goes ahead
     assert.equal(added.body.app.logo, "googlecalendar");
     assert.equal(rows.filter((row) => row.kind === "choice").length, 0);
   } finally {
-    globalThis.fetch = original;
     await knex("plugin_accounts").whereIn("id", accounts.map((account) => account.id)).del();
   }
 });

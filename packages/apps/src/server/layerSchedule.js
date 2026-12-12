@@ -4,7 +4,6 @@ import { publishGate } from "@local/account/publish-check";
 import { WebhookError } from "./appWebhooks.js";
 import { CALENDAR_PROVIDERS, createCalendarSync, everyRow, linkedWhere } from "./calendarSync.js";
 import { CONTACT_PROVIDERS, createContactsSync } from "./contactsSync.js";
-import { NO_ZONE } from "./homeZone.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 
 // The layers' schedule (D-254): the platform, not an app, keeps each home's linked calendars and address books current.
@@ -28,6 +27,8 @@ const LEASE_SECONDS = 5 * 60;
 const LOOK_HOME_SECONDS = 60 * 60;
 /** The old Calendar's own calendars table: a home with it may still take the update that moves them (calendar-layer). */
 const OLD_CALENDARS = "cal_calendars";
+/** The most links one statement of a home's look puts on the schedule (adopt). */
+const ADOPT_MOST = 500;
 /** The links one look of the loop brings up to date: the rest wait for the next look, a minute later at most. */
 const LOOK_MOST = 5;
 /** What one turn reads of a calendar or book: as a job's. */
@@ -51,13 +52,13 @@ const TOKEN = /^(\d+)\.([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{20,})$/u;
  *   (never as whom it reads a provider)
  * @param {{ seal: (text: string) => string, base: () => string }} dependencies.webhooks appWebhooks.js: the copy's seal
  *   and its public address
- * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
- *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
+ * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in
  * @param {import("@local/account/publish-check").PublishCheck | null} [dependencies.publishCheck] a copy's check of what
  *   a home publishes beyond itself (D-267), asked before a notice is taken; none takes every one
  */
 export function createLayerSchedule({
-  resources, gate, registry, connected, systemContext, webhooks, homes, homeZone = NO_ZONE, publishCheck = null
+  resources, gate, registry, connected, systemContext, webhooks, homes, homeZone, publishCheck = null
 }) {
   const { layerLinks, layerHomes } = resources;
   const mayPublish = publishGate(publishCheck);
@@ -70,7 +71,7 @@ export function createLayerSchedule({
    * hasn't ended, so its calendar or book isn't there yet for another server's loop, which would take it off the
    * schedule.
    */
-  async function note(workspaceId, kind, recordId, linkedBy, { firstTurn = EVERY_SECONDS } = {}) {
+  async function note(workspaceId, kind, recordId, linkedBy) {
     const options = inHome(workspaceId, "a layer keeps a linked calendar or address book on the schedule");
     await retryLostInsertRace(options, () => layerLinks.withTransaction(options, async (txOptions) => {
       const [row] = await layerLinks.lockWhere({ kind, recordId: String(recordId) }, txOptions);
@@ -80,7 +81,7 @@ export function createLayerSchedule({
         return;
       }
       await layerLinks.create({ kind, recordId: String(recordId), linkedByUserId }, { ...txOptions, returning: "none" });
-      await layerLinks.patchWhere({ kind, recordId: String(recordId) }, { nextSyncAt: nextTurn(firstTurn) }, { ...txOptions, returning: "none" });
+      await layerLinks.patchWhere({ kind, recordId: String(recordId) }, { nextSyncAt: nextTurn(EVERY_SECONDS) }, { ...txOptions, returning: "none" });
     }));
   }
 
@@ -90,7 +91,8 @@ export function createLayerSchedule({
    * the schedule, as the only linked row the layer didn't make. Each is put on as whoever linked it, else as no one's
    * (the old Calendar kept no one), its first turn now: the copy is in, with no link still reading it; a turn of no
    * one's asks no provider and says, as its problem, to link it again. Its rows are read as the home's owner. Two reads
-   * a kind (its linked rows, its links on the schedule), whatever the home holds.
+   * a kind (its linked rows, its links on the schedule) and one write of the links it adds (a statement each ADOPT_MOST),
+   * whatever the home holds; a link another call put on meanwhile is kept as it is.
    * Answers whether the home may still take that update (it has the old Calendar's calendars), so it's looked at again.
    */
   async function adopt(workspaceId) {
@@ -107,9 +109,15 @@ export function createLayerSchedule({
       const kept = new Set((await layerLinks.queryAll({ filters: { kind } }, options)).map((row) => String(row.recordId)));
       // As whoever linked it; a copy names no one (the old app's rows were any member's to edit, so its account and id
       // are no one's word), and goes on as no one's: its turn asks for it to be linked again, using no account (the
-      // person's rule, 6 Dec 2026).
-      for (const record of linked.filter((entry) => !kept.has(String(entry.id)))) {
-        await note(workspaceId, kind, record.id, record.linked_by || "", { firstTurn: 0 });
+      // person's rule, 6 Dec 2026). Its first turn is now (next_sync_at's default).
+      const added = linked.filter((entry) => !kept.has(String(entry.id)))
+        .map((record) => ({ kind, recordId: String(record.id), linkedByUserId: record.linked_by ? String(record.linked_by) : null }));
+      for (let start = 0; start < added.length; start += ADOPT_MOST) {
+        await layerLinks.createMany(added.slice(start, start + ADOPT_MOST), {
+          ...options,
+          onConflict: { keys: ["workspaceId", "kind", "recordId"], action: "ignore" },
+          returning: "none"
+        });
       }
     }
     return live(OLD_CALENDARS);

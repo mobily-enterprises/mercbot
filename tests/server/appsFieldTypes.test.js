@@ -101,8 +101,8 @@ test("a filter asks only what its field's slot can answer: a number's or a yes/n
   assert.deepEqual([sql("=done != true"), sql("=done == false")], [no, no]);
   assert.deepEqual(sql("=done == true"), { sql: 'select * from "records" where ("records"."boolean_1" = $1)', bindings: [true] });
   // `"x" in title` would cast a text to JSON in the database; a text field holds no tags, so it's no database query.
-  assert.throws(() => compileWhere(variables, '="urgent" in title'), /can't be turned into a database query/u);
-  assert.match(sql('="urgent" in tags').sql, /jsonb_exists/u);
+  assert.throws(() => compileWhere(variables, '="urgent" in title'), { message: '""urgent" in title" can\'t be turned into a database query' });
+  assert.deepEqual(sql('="urgent" in tags'), { sql: 'select * from "records" where (jsonb_exists("records"."json_1"::jsonb, $1))', bindings: ["urgent"] });
 });
 
 test("!= finds an empty field as formulas read it: \"\" or 0 differs from any other value, and not from itself", () => {
@@ -235,7 +235,7 @@ test("only a \"\" written in the formula finds empty fields: an empty value it r
     assert.doesNotMatch(query.sql, /is null/u, `${where}: ${query.sql}`);
     assert.deepEqual(query.bindings, [""], where);
   }
-  assert.match(sql("=owner == ''").sql, /is null/u, "a \"\" in single quotes is written in the formula too");
+  assert.deepEqual(sql("=owner == ''"), { sql: 'select * from "records" where (("records"."string_3" is null or "records"."string_3" = $1))', bindings: [""] }, "a \"\" in single quotes is written in the formula too");
 });
 
 test("a member's screens read who they are as me; a public screen reads its visitor instead", () => {
@@ -329,7 +329,7 @@ test("== 0.0 finds an empty number as formulas read it, and a comparison with nu
   assert.deepEqual(sql("=hours == 3.0"), { sql: 'select * from "records" where ("records"."number_2" = $1)', bindings: [3] });
 
   for (const where of ["=hours == null", "=status != null", "=null == hours"]) {
-    assert.throws(() => compileWhere(variables, where), /never null: compare with "", 0\.0 or false/u, where);
+    assert.throws(() => compileWhere(variables, where), { message: `"${where.slice(1)}": a field is never null: compare with "", 0.0 or false, as an empty one reads` }, where);
   }
   const tables = [{ id: "t1", key: "items", label: "Items", fields: [{ id: "f1", key: "name", type: "text", label: "Name" }, { id: "f2", key: "hours", type: "number", label: "Hours" }] }];
   const screen = (where) => ({ home: "main", screens: { main: { data: { all: { from: "items", where } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Name", value: "=row.name" }], empty: "No items yet: add one." }] } } });

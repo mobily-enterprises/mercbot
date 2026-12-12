@@ -7,10 +7,13 @@ instead of the live ones, so Save works in a preview without touching the live a
 
 - Main: `packages/apps/src/server/practice.js`
 - `packages/apps/src/server/trial.js`
+- `packages/apps/src/server/phoneView.js`
 - `packages/apps/src/server/appTests.js`
 - `packages/apps/src/shared/appTests.js`
 - `packages/apps/src/shared/presses.js`
 - `migrations/20261113120000_baseline.cjs`
+- `packages/apps/src/server/runtime.js`
+- `packages/apps/src/shared/choices.js`
 
 ## Public contract
 
@@ -39,14 +42,24 @@ instead of the live ones, so Save works in a preview without touching the live a
   draft screen's queries on the copy and describes what it shows (text, fields, the first rows of a
   table with their buttons, forms, totals, hidden parts and formula errors), optionally pressing a
   button, by its path or label, with a row and form values first: what was saved, record by record,
-  a refusal's message, effects and what was only reported. It follows a `go` to the screen it ends on.
+  a refusal's message, effects and what was only reported. A button is pressed as the screen shows it (`asShown`,
+  runtime.js, 2026-12-11): one its `disabled` turns off is refused, 409 `apps_button_disabled`, its form's `valid` and
+  `changed` worked out as the browser's form works them out (required fields, a new record's presets, types and limits),
+  so an app's test never proves a press nobody can make. A text given for a file or picture field the form shows is a
+  file of that name chosen (`pickedFiles`), as the browser's form holds one until the record exists: the form's formulas
+  see it by its name and it fills the field, the record is made without it, and "attach <name> as its <field>" is listed
+  with what was only reported; it is never saved as a file, which only an upload stores. It follows a `go` to the screen it ends on. Asked for
+  `phone`, it adds what a 390 px phone shows of the screen, top to bottom (`phoneView.js`, D-283: chips past
+  `MOST_CHOICES` drawn as a select, and how strong the backdrop is, measured as the save check measures it).
 
 - An app's saved tests (D-175, `appTests.js`) run on a practice copy of their own: `practices.forTest(tables, options)` makes
   an id `x_<start in base 36>_<random>` with no `app_practices` row, every table of the home marked copied (so it starts empty and
   never takes live records), handed to the runtime as `ctx.testCopy` (`screenFor` takes its `practice()` for each call);
   `empty` clears it between two tests and `drop` when the run ends (`anyapi.clearPractice`, in the caller's transaction when it
   has one: a template update's). The sweep leaves a test copy younger than ten minutes alone (`testCopyInUse`). A test is
-  `trial.tryScreen` steps (a row named by values, `rowOf`) with `given` records made first through the gate, `expect` checked
+  `trial.tryScreen` steps (a row named by values, `rowOf`; a form's link picked by the title of a `given` record, as
+  `given` links one, a title none has failing the step in words, 2026-12-11) with `given` records made first through the
+  gate, `expect` checked
   after each step, 2 s a test and 15 s a run on a clock the runner takes. `tryScreen` shows the screen with what the press set.
   A refusal (a 4xx) while making its `given` records or pressing fails the test in its words; a failure of the server's
   own (the database gone) is no failing test: it stays a server error.
@@ -64,3 +77,4 @@ instead of the live ones, so Save works in a preview without touching the live a
 - `tests/server/appsTemplateTests2.integration.test.js`
 - `tests/server/appsTemplateTests3.integration.test.js`
 - `tests/server/appsTemplateTests4.integration.test.js`
+- `tests/server/appsPhoneView.test.js`

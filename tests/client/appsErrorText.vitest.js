@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-// What an Apps screen says when a request failed (errorText, appsApi.js): the server's own words when it refused with
-// some; the screen's own sentence when all there is is the transport's wording (a lost connection, a request past its
-// deadline, a bare status) or a hidden server failure, never "Network request failed." or "Request failed with status
-// 502.". A failure of the page's own making keeps its own words when they're a plain Error written for the person.
+// What an Apps screen says when a request failed (errorText, appsApi.js), by the rule every screen shares (accountApi.js
+// saidByServer): the server's own words when it refused with some; the screen's own sentence when all there is is the
+// transport's wording (a lost connection, a request past its deadline, a bare status), a hidden server failure, a
+// failure on the server's side Mercbot didn't name with a code of its own (a proxy's or a crashed service's words), or
+// an error no server answered, never "Network request failed." or "Request failed with status 502.".
 vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, requestInHome: async () => ({}) }));
 const { errorText } = await import("../../src/components/apps/appsApi.js");
+const { saidByServer } = await import("../../src/components/mercbot/accountApi.js");
 const { buildHttpError, buildNetworkError } = await import("@jskit-ai/http-runtime/client");
 
 const FALLBACK = "The tables couldn't load. Try again.";
@@ -36,8 +38,30 @@ describe("what an Apps screen says when a request failed", () => {
     expect(errorText(new TypeError("Cannot read properties of undefined (reading 'id')"), FALLBACK)).toBe(FALLBACK);
   });
 
-  it("keeps the words of a failure the page wrote for the person", () => {
-    expect(errorText(new Error("That file didn't upload: the connection was lost. Check it and try again."), FALLBACK))
-      .toBe("That file didn't upload: the connection was lost. Check it and try again.");
+  it("says the server's own words for a failure on its side Mercbot named with a code", () => {
+    expect(errorText(answered(503, { error: "No computer can start right now. Try again in a minute.", code: "computer_unavailable" }), FALLBACK))
+      .toBe("No computer can start right now. Try again in a minute.");
+  });
+
+  it("says its own sentence for a failure on the server's side Mercbot didn't name, never its internals", () => {
+    expect(errorText(answered(502, { error: "upstream connect error or disconnect/reset before headers" }), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("says its own sentence for an error no server answered", () => {
+    expect(errorText(new Error("That file didn't upload: the connection was lost. Check it and try again."), FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("says what every other screen says for the same failure", () => {
+    const failures = [
+      answered(409, { error: "That name is taken. Choose another.", code: "apps_name_taken" }),
+      answered(503, { error: "No computer can start right now. Try again in a minute.", code: "computer_unavailable" }),
+      answered(502, { error: "upstream connect error or disconnect/reset before headers" }),
+      answered(500, { error: "Internal server error." }),
+      answered(502, {}),
+      buildNetworkError(new TypeError("Failed to fetch")),
+      new Error("Couldn't copy."),
+      undefined
+    ];
+    expect(failures.map((failure) => errorText(failure, FALLBACK))).toEqual(failures.map((failure) => saidByServer(failure, FALLBACK)));
   });
 });

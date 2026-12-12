@@ -17,7 +17,11 @@ vi.mock("vuetify", () => ({ useDisplay: () => ({ xs: { value: false } }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", async (original) => ({
   ...(await original()),
   filesApi: {
-    places: async () => ({ places: [{ kind: "home" }, { kind: "bot", botId: "7", name: "Chef" }] }),
+    // Older chats than the newest it lists come only when the address names one (`chat`), as the server answers.
+    places: async (...asked) => ({
+      places: [{ kind: "home" }, { kind: "bot", botId: "7", name: "Chef" }, ...(asked[1] === "40" ? [{ kind: "chat", chatId: "40", title: "Garden" }] : [])],
+      more: true
+    }),
     list: async (botId, folder) => {
       page.listed.push([botId, folder]);
       return { path: folder, entries: [] };
@@ -38,6 +42,16 @@ describe("the Files page's address", () => {
     await vi.waitFor(() => expect(browser.setup.at?.folder).toBe("/files/bot/Recipes"));
     expect(browser.setup.place.key).toBe("bot:7");
     expect(page.listed.at(-1)).toEqual(["7", "/files/bot/Recipes"]);
+    browser.unmount();
+  });
+
+  it("opens an older chat it names, past the newest the places list, rather than Home files", async () => {
+    page.route = reactive({ query: { place: "chat:40", folder: "/files/chat/Seeds" } });
+    const browser = bareMount(FileBrowser, { addressed: true });
+    await vi.waitFor(() => expect(browser.setup.at?.folder).toBe("/files/chat/Seeds"));
+    expect([browser.setup.place.key, browser.setup.place.label]).toEqual(["chat:40", "Garden"]);
+    expect(page.listed.at(-1)).toEqual([null, "/files/chat/Seeds"]);
+    expect(page.route.query).toEqual({ place: "chat:40", folder: "/files/chat/Seeds" });
     browser.unmount();
   });
 

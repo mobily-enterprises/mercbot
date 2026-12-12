@@ -3,8 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import MercbotAvatar from "@/components/mercbot/MercbotAvatar.vue";
 import MercbotChatPanel from "@/components/mercbot/MercbotChatPanel.vue";
+import MercbotMenu from "@/components/mercbot/MercbotMenu.vue";
 import { chatsApi } from "@/components/mercbot/chatsApi.js";
 import { botsApi } from "@/components/mercbot/botsApi.js";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { botFace } from "@/components/mercbot/chatView.js";
 import { pageMatchesMedia } from "@/browser.js";
 import { appsApi, errorText } from "./appsApi.js";
@@ -103,6 +105,9 @@ const guests = computed(() => guestsOf(chat.value, props.bot.id));
 const homeBots = ref(null);
 const choices = computed(() => guestChoices(chat.value, homeBots.value));
 const memberProblem = ref("");
+// A message the server wouldn't take says why over the chat, as the shell's chats do (useChatActions.js send); the
+// message stays, Not sent, with Try again.
+const sendProblem = ref("");
 const changing = ref("");
 async function loadChoices() {
   memberProblem.value = "";
@@ -245,10 +250,11 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
     if (gone()) return;
     merge(result.messages || []);
     markRead();
-  } catch {
+  } catch (error) {
     if (gone()) return;
-    // Its Retry asks for the reply to the card again, when it was one (D-204).
-    merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: "Couldn't get a reply." }, ...(afterCard ? { afterCard } : {}) }]);
+    // Its Retry asks for the reply to the card again, when it was one (D-204). A reply the server refused says why (AI
+    // not set up, the bot archived), as the shell's chats do (useChatWork.js).
+    merge([{ id: `error-${Date.now()}`, kind: "error", role: "system", body: { text: saidByServer(error, "Couldn't get a reply.") }, ...(afterCard ? { afterCard } : {}) }]);
   } finally {
     const index = replying.value.indexOf(asked.id);
     replying.value = replying.value.filter((id, at) => at !== index);
@@ -259,11 +265,13 @@ async function reply(afterMessageId, { afterCard = false } = {}) {
 async function send(payload, retryOf = null) {
   const pending = retryOf || { id: `pending-${Date.now()}`, kind: "text", role: "user", authorUserId: props.me, authorBotId: null, body: { text: payload.text } };
   merge([{ ...pending, pending: true, failed: false }]);
+  sendProblem.value = "";
   let result;
   try {
     result = await chatsApi.send(chat.value.id, { ...payload, snapshot: props.snapshot(), clientId: pending.id });
-  } catch {
+  } catch (error) {
     merge([{ ...pending, payload, pending: false, failed: true }]);
+    sendProblem.value = saidByServer(error, "Your message didn't send.");
     return;
   }
   drop(pending.id);
@@ -325,6 +333,7 @@ watch(() => props.slug, () => {
   wakeNewsWaits();
   messages.value = [];
   olderProblem.value = "";
+  sendProblem.value = "";
   cursor = null;
   start();
 });
@@ -352,20 +361,23 @@ watch(() => props.slug, () => {
             @click="takeOut(guest)"
           />
         </span>
-        <v-menu v-if="guests.length < GUEST_LIMIT" content-class="mb-popover" @update:model-value="(open) => open && loadChoices()">
-          <template #activator="{ props: menu }">
-            <v-btn v-bind="menu" v-pending="changing === 'add'" icon="$add" variant="text" size="small" aria-label="Bring another bot into this chat" />
+        <MercbotMenu v-if="guests.length < GUEST_LIMIT" @update:model-value="(open) => open && loadChoices()">
+          <template #activator="{ props: opener }">
+            <v-btn v-bind="opener" v-pending="changing === 'add'" icon="$add" variant="text" size="small" aria-label="Bring another bot into this chat" />
           </template>
-          <v-list density="compact" aria-label="Bots to bring into this chat">
-            <v-list-item v-if="!homeBots" title="Loading the home's bots…" disabled />
-            <v-list-item v-else-if="!choices.length" title="No other bots to bring in" disabled />
-            <template v-else>
-              <v-list-item v-for="choice in choices" :key="choice.id" :title="choice.name" @click="bringIn(choice)">
-                <template #prepend><MercbotAvatar :bot="choice" :size="22" class="mr-3" /></template>
-              </v-list-item>
-            </template>
-          </v-list>
-        </v-menu>
+          <!-- A row that can't be chosen keeps Vuetify's disabled look, and the arrows still reach it (docs/ui-style.md, "Menus"). -->
+          <template #default="{ menu }">
+            <v-list v-bind="menu" density="compact">
+              <v-list-item v-if="!homeBots" role="menuitem" aria-disabled="true" :tabindex="-1" class="v-list-item--disabled" title="Loading the home's bots…" />
+              <v-list-item v-else-if="!choices.length" role="menuitem" aria-disabled="true" :tabindex="-1" class="v-list-item--disabled" title="No other bots to bring in" />
+              <template v-else>
+                <v-list-item v-for="choice in choices" :key="choice.id" role="menuitem" :title="choice.name" @click="bringIn(choice)">
+                  <template #prepend><MercbotAvatar :bot="choice" :size="22" class="mr-3" /></template>
+                </v-list-item>
+              </template>
+            </v-list>
+          </template>
+        </MercbotMenu>
       </div>
       <v-btn icon="$close" variant="text" size="small" :aria-label="`Close the chat with ${bot.name}`" @click="emit('close')" />
     </header>
@@ -376,6 +388,9 @@ watch(() => props.slug, () => {
     </v-alert>
     <v-alert v-if="memberProblem" type="error" variant="tonal" density="compact" class="ma-3" closable @click:close="memberProblem = ''">
       {{ memberProblem }}
+    </v-alert>
+    <v-alert v-if="sendProblem && chat" type="error" variant="tonal" density="compact" class="ma-3" closable @click:close="sendProblem = ''">
+      {{ sendProblem }}
     </v-alert>
     <v-alert v-if="problem" type="error" variant="tonal" density="compact" class="ma-3">
       {{ problem }}

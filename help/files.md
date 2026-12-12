@@ -14,7 +14,7 @@ On a computer you can also drag files from your computer onto a chat: the chat s
 
 On a phone or tablet, select **+** then **Take a photo** to take one with your camera without leaving Mercbot: point the camera, select **Take photo**, and the photo is attached like any file (**Switch camera** turns to the other camera). If the camera can't start, Mercbot says why, with **Try again**. Use it rather than your phone's own camera app from **Attach files**: while that app is open your phone may close Mercbot, and the photo then doesn't arrive; so may a photo that was attached but not yet sent when Mercbot started again. If that happens, Mercbot says so when it opens again, with **Take a photo**.
 
-To attach a file that's already in Mercbot, in another room, a bot's files or Home files, select **+** then **Add from files…**, choose a place, then the file or files, and select **Add**. Each is copied into this chat's **Uploads** folder (the original stays where it was) and attached to your message.
+To attach a file that's already in Mercbot, in another room, a bot's files or Home files, select **+** then **Add from files…**, choose a place, then the file or files, and select **Add**. In a folder with more than 300 files, type part of a file's name in **Find in** *folder* to find an older one. Each is copied into this chat's **Uploads** folder (the original stays where it was) and attached to your message.
 
 Each file you attach is kept in the chat's **Uploads** folder, whoever else is in the chat: other people, bots, or people only. Everyone who can open the chat can open it there, and nobody else. The bots in the chat are told where it is and can open it now, or later in the chat when you ask about it again. If a file with the same name is already there, the new one gets a number added.
 
@@ -73,7 +73,7 @@ There's one file browser, wherever you open it:
 
 On the left the browser lists every place you can open: **This room** (or **This chat**) when you opened it from one, **Home files**, **Database files**, each bot's files under **Bots**, and your rooms and chats under **Rooms and chats**. Select a place to see its files. On a phone, or in the narrow details panel, the places are a list at the top instead.
 
-On the home's Files page the place and folder you're in are in the page's address, so reloading it, going back to it or sharing its link opens the same folder.
+On the home's Files page the place and folder you're in are in the page's address, so reloading it, going back to it or sharing its link opens the same folder, in an older room or chat too.
 
 Each folder shows its newest 300 files and says how many older ones it leaves out. A folder with more than 5,000 files shows the newest 300 of the first 5,000 it finds, and says so.
 
@@ -194,7 +194,7 @@ A page arrives as a card under the bot's message, with a look at its top. Select
 
 ### Change a page
 
-Ask the bot: "add the café's opening hours to the page". It changes the same page instead of making a new one, and the card shows the new version. Every version is kept: select **…** then **Versions** to see them and **Restore** an earlier one. A restored version comes back as it was then, with its ticks.
+Ask the bot: "add the café's opening hours to the page". It changes the same page instead of making a new one, and the card shows the new version. Every version is kept: select **…** then **Versions** to see them, newest first (**Older versions** shows more), and **Restore** an earlier one. A restored version comes back as it was then, with its ticks.
 
 ### Share a page
 
@@ -235,7 +235,7 @@ If a file can't be previewed, the viewer offers to download it instead.
 
 ## The Library
 
-Everything a bot made is gathered in its **Library**. Open its card and choose the **Library** tab. It lists only what was made in chats you can open.
+What a bot made is gathered in its **Library**. Open its card and choose the **Library** tab. It lists only what was made in chats you can open: the bot's newest 400 things and every one you pinned. When it leaves older ones out, it says so under the list; they're still in the files of the chats they were made in.
 
 - Files, charts, pictures and pages are listed newest first, grouped by day: **Today**, **Yesterday**, then dates. Each shows how long ago it was made, such as **5m**, **3h** or **2d**.
 - Each day shows five items; select **Show more** for the rest.

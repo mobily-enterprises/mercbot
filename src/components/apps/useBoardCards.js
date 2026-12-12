@@ -1,4 +1,4 @@
-import { computed, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { homeDay } from "@local/apps/shared";
 import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 
@@ -7,6 +7,32 @@ import { FIELD_REFERENCE, showValue } from "./appRuntime.js";
 // so a refused move goes back where it was, with the reason in the screen's snackbar. Each shows its query's first page
 // (100 records unless the query's limit says), and one with more says so, as a list does: "The first 100 of 250." A
 // calendar's or timeline's page is of the days it shows (showDays), when only such parts read its query.
+
+// A calendar's or timeline's day is read again each minute while it's open, as the app's other clocks are (a chat's
+// details), so today moves on as midnight passes in the home's time zone.
+const TODAY_EVERY_MS = 60 * 1000;
+const todayNow = () => homeDay(new Date().toISOString());
+
+/**
+ * Today (YYYY-MM-DD) in the home's time zone, moving on at midnight while the part is open; `moved(from, to)` hears each
+ * change of day, so a view still on the day it opened on can move with it.
+ * @param {(from: string, to: string) => void} moved
+ */
+export function useToday(moved) {
+  const today = ref(todayNow());
+  let clock = null;
+  onMounted(() => {
+    clock = setInterval(() => {
+      const now = todayNow();
+      if (now === today.value) return;
+      const before = today.value;
+      today.value = now;
+      moved(before, now);
+    }, TODAY_EVERY_MS);
+  });
+  onBeforeUnmount(() => clearInterval(clock));
+  return { today };
+}
 
 /**
  * @param {{ node: Record<string, any>, path: string }} props the part's

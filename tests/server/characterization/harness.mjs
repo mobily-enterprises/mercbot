@@ -6,7 +6,6 @@
 // bot's tools make them), the accounts a bot's turn may use (only a bot's tools ask for them) and AnyAPI's
 // rows for a home's tables. When the port changes how these are constructed (handles and table resources in place of
 // Knex), only this file changes; the tests that call it stay as they are.
-import { setTimeout as pause } from "node:timers/promises";
 import { createTestResourceRuntime } from "@jskit-ai/resource-runtime/test";
 import { __testables as anyapiTestables, createAnyapi } from "../../../packages/apps/src/server/anyapi.js";
 import { createRegistry } from "../../../packages/apps/src/server/registry.js";
@@ -23,63 +22,98 @@ import { REQUEST_SEARCH, ROUTINE_SEARCH, createWorkRepository } from "../../../p
 import { startRoutineRunner } from "../../../packages/bots/src/server/routineRunner.js";
 import { ACCOUNT_FILTERS, createAccounts } from "../../../packages/integrations/src/server/accounts.js";
 import { pluginAccountResource } from "../../../packages/integrations/src/server/tableResources.js";
+import { withinOrFail } from "../../support/within.mjs";
 
 const QUIET = Object.freeze({ publish: async () => {}, publishEach: async () => {}, subscribe: () => () => {} });
 const HOUR_MS = 60 * 60 * 1000;
 // A sweep that takes longer than this is waiting on something: a claim that waits on another transaction's lock.
 const BOUND_MS = 15000;
 
-async function within(promise, message) {
-  let timer = null;
-  try {
-    return await Promise.race([promise, new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(message())), BOUND_MS)))]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** `promise`, or a failure saying `message()` once BOUND_MS pass without it. */
+const within = (promise, message) => withinOrFail(promise, message, BOUND_MS);
+
+/**
+ * Two sweeps' claims in step, one side each (`side()`), so that two sweeps at once interleave whatever the machine's
+ * speed: a side's nth claim starts only once the other side has started its nth, or has found nothing due. Both sides'
+ * first claims are under way together, and neither side claims a second row before the other has claimed its first.
+ */
+export function inStep() {
+  const sides = [];
+  let waiting = [];
+  const moved = () => {
+    const woken = waiting;
+    waiting = [];
+    for (const wake of woken) wake();
+  };
+  return Object.freeze({
+    side() {
+      const own = { started: 0, done: false };
+      sides.push(own);
+      const ready = () => own.done || sides.every((side) => side === own || side.done || side.started >= own.started);
+      return Object.freeze({
+        /** Before each claim: counts it, and waits for the other side to have started as many. */
+        async claiming() {
+          own.started += 1;
+          moved();
+          while (!ready()) await new Promise((wake) => waiting.push(wake));
+        },
+        /** The side found nothing due, or stopped: the other side waits for it no more. */
+        done() {
+          own.done = true;
+          moved();
+        }
+      });
+    }
+  });
 }
 
 /**
  * Runs one loop's claims until a claim finds nothing due, and answers the ids it claimed, in claim order. The loop is
  * the app's own; `start(watch)` starts it with its claim wrapped by `watch`, which counts the claims, records what each
- * answers (its record, or null) and waits `pauseMs` first, so two sweeps at once interleave. The loop runs as a server
- * runs it, its first tick and the ticks its own finished work starts claiming everything due; a tick of its own timer
- * meanwhile (the Apps runner's comes every 5 s) only looks again, and the claims stay the same.
+ * answers (its record, or null) and, given a side of `inStep()`, keeps each claim in step with the other sweep's, so two
+ * sweeps at once interleave. The loop runs as a server runs it, its first tick and the ticks its own finished work
+ * starts claiming everything due; a tick of its own timer meanwhile (the Apps runner's comes every 5 s) only looks
+ * again, and the claims stay the same.
  */
-async function sweep(pauseMs, start) {
+async function sweep(step, start) {
   const claimed = [];
   let open = 0;
   let lastError = null;
   let foundNothing = () => {};
   const nothingLeft = new Promise((resolve) => (foundNothing = resolve));
+  // The sweep's last open claim ending, once the loop has drained.
+  let closed = null;
   const watch = (claim) => async (...args) => {
     open += 1;
     try {
-      if (pauseMs) await pause(pauseMs);
+      await step?.claiming();
       const record = await claim(...args);
       if (record) claimed.push(String(record.id));
-      else foundNothing();
+      else {
+        step?.done();
+        foundNothing();
+      }
       return record;
     } catch (error) {
       lastError = error;
+      step?.done();
       throw error;
     } finally {
       open -= 1;
+      if (open === 0) closed?.();
     }
   };
   const loop = start(watch);
   try {
     await within(nothingLeft, () => `No claim came back empty within ${BOUND_MS / 1000} s: a claim waited on a lock, or failed (${lastError?.message || "no error"}).`);
   } catch (error) {
+    step?.done();
     await loop.drain();
     throw error;
   }
   await loop.drain();
   // A run that finished may have started one more claim (it finds nothing); the sweep ends after it.
-  const deadline = Date.now() + BOUND_MS;
-  while (open > 0) {
-    if (Date.now() > deadline) throw new Error("A claim was still open after the loop drained.");
-    await pause(5);
-  }
+  if (open > 0) await within(new Promise((resolve) => (closed = resolve)), () => "A claim was still open after the loop drained.");
   return claimed;
 }
 
@@ -125,11 +159,11 @@ async function appJobs(runtime, rules) {
 /**
  * The routine runner's claims (packages/bots/src/server/routineRunner.js): due routines' ids in claim order.
  * @param {import("knex").Knex} knex
- * @param {{ pauseMs?: number }} [options]
+ * @param {{ step?: ReturnType<ReturnType<typeof inStep>["side"]> }} [options] a side of `inStep()`, beside another sweep
  */
-export async function sweepRoutines(knex, { pauseMs = 0 } = {}) {
+export async function sweepRoutines(knex, { step = null } = {}) {
   const { work, systemContext } = await botsWork(knex);
-  return sweep(pauseMs, (watch) =>
+  return sweep(step, (watch) =>
     startRoutineRunner({ work: { ...work, claimRoutine: watch(work.claimRoutine) }, systemContext, run: async () => {} }));
 }
 
@@ -137,12 +171,12 @@ export async function sweepRoutines(knex, { pauseMs = 0 } = {}) {
  * The Apps job runner's claims (packages/bots/src/server/appJobRunner.js): queued jobs' ids in claim order; each claimed
  * job runs (doing nothing) and is marked done before the sweep ends.
  * @param {import("knex").Knex} knex
- * @param {{ pauseMs?: number }} [options]
+ * @param {{ step?: ReturnType<ReturnType<typeof inStep>["side"]> }} [options] a side of `inStep()`, beside another sweep
  */
-export async function sweepAppJobs(knex, { pauseMs = 0 } = {}) {
+export async function sweepAppJobs(knex, { step = null } = {}) {
   const { runtime, rules, systemContext } = await botsWork(knex);
   const jobs = await appJobs(runtime, rules);
-  return sweep(pauseMs, (watch) =>
+  return sweep(step, (watch) =>
     startAppJobRunner({ jobs: { ...jobs, claimNext: watch(jobs.claimNext) }, systemContext, notices: QUIET, run: async () => {} }));
 }
 
@@ -164,19 +198,30 @@ export async function stalledClaims(knex) {
 }
 
 /**
- * The bot requests' claims (packages/bots/src/server/botRequests.js runDue): each due step is claimed, then run; the
- * asking bot's turn (the step of a request whose answer came back) is answered by a turn that does nothing but record
- * the request and wait `pauseMs`. Answers the requests' ids in claim order.
+ * The bot requests' claims (packages/bots/src/server/botRequests.js runDue): each due step is claimed, in step with
+ * another sweep's claims given a side of `inStep()`, then run; the asking bot's turn (the step of a request whose answer
+ * came back) is answered by a turn that does nothing but record the request. Answers the requests' ids in claim order.
  * @param {import("knex").Knex} knex
- * @param {{ pauseMs?: number }} [options]
+ * @param {{ step?: ReturnType<ReturnType<typeof inStep>["side"]> }} [options]
  */
-export async function sweepBotRequests(knex, { pauseMs = 0 } = {}) {
+export async function sweepBotRequests(knex, { step = null } = {}) {
   const claimed = [];
   const { work, systemContext } = await botsWork(knex);
+  const claimRequest = async (...args) => {
+    try {
+      await step?.claiming();
+      const request = await work.claimRequest(...args);
+      if (!request) step?.done();
+      return request;
+    } catch (error) {
+      step?.done();
+      throw error;
+    }
+  };
   const requests = createBotRequests({
     // Every bot and seat is found and nobody has a name: the steps' lookups are not what these tests pin.
     records: {
-      work,
+      work: { ...work, claimRequest },
       directory: { findBot: async (botId) => ({ id: String(botId), name: "A bot", color: "", shape: "", kind: "bot" }) },
       chats: {
         chatBot: async (chatBotId) => ({ id: String(chatBotId), bot_id: "0" }),
@@ -195,7 +240,6 @@ export async function sweepBotRequests(knex, { pauseMs = 0 } = {}) {
     meter: { track: (_who, work) => work() },
     respond: async (_seat, { requestTurn }) => {
       claimed.push(String((requestTurn.asking || requestTurn.working).id));
-      if (pauseMs) await pause(pauseMs);
       return [];
     },
     claimReply: async () => true,
@@ -204,7 +248,11 @@ export async function sweepBotRequests(knex, { pauseMs = 0 } = {}) {
       work.catch(() => {});
     }
   });
-  await within(requests.runDue(), () => `The bot requests' claims did not finish within ${BOUND_MS / 1000} s: a claim waited on a lock.`);
+  try {
+    await within(requests.runDue(), () => `The bot requests' claims did not finish within ${BOUND_MS / 1000} s: a claim waited on a lock.`);
+  } finally {
+    step?.done();
+  }
   return claimed;
 }
 

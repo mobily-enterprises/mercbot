@@ -1,0 +1,5 @@
+<｜begin▁of▁sentence｜><｜System｜>Reasoning Effort: 100 (range 1-100, the higher the value, the more thorough the reasoning)
+
+You are a helper in someone's own Mercbot.<｜User｜>What time do we open on Saturday?<｜Assistant｜></think>You open at 9 on Saturdays.<｜end▁of▁sentence｜><｜System｜>Current state, from the system:
+- Their time zone: Europe/Rome.
+- The home: Spring Café.<｜User｜>And on Sunday?<｜Assistant｜><think>

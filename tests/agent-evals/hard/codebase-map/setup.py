@@ -1,7 +1,7 @@
 # Adds the project's ordinary business modules (each a routes, service and repository file) to the
 # workspace (argv[1]), and src/modules.js, which mounts them. They make the project a realistic
 # size; nothing the questions ask about lives in them.
-import os, sys
+import json, os, sys
 ws = sys.argv[1]
 MODULES = {
     "products": ("product", "products", ["name", "sku", "unit_price"]),
@@ -35,7 +35,7 @@ module.exports = router;
     write(f"src/{module}/service.js", f'''const repository = require("./repository");
 const {{ HttpError }} = require("../http/errors");
 
-const REQUIRED = {fields[:1]!r};
+const REQUIRED = {json.dumps(fields[:1])};
 
 async function list(user) {{
   return repository.listByCompany(user.company_id);
@@ -54,7 +54,7 @@ async function change(user, id, input) {{
 }}
 
 module.exports = {{ list, add, change }};
-'''.replace("{fields[:1]!r}", str(fields[:1]).replace("'", '"')))
+''')
     write(f"src/{module}/repository.js", f'''const {{ query }} = require("../db/pool");
 
 async function listByCompany(companyId) {{

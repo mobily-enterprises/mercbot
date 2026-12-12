@@ -1,13 +1,12 @@
 import { ref } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { promiseSteps } from "./settle.js";
 
 // The chat following its newest message glides there, unless the person asked for less motion
 // (prefers-reduced-motion: reduce, docs/ui-style.md section 8): then it goes there at once. The browser's answer is a
 // stand-in.
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: () => {}, onBeforeUnmount: () => {} }));
 const { useChatScroll } = await import("../../src/components/mercbot/useChatScroll.js");
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** How the chat went to its newest message, with the browser saying whether less motion was asked for. */
 function scrolledWith(reduce) {
@@ -34,10 +33,6 @@ describe("the chat going to its newest message", () => {
 // following: the walk's phone saw the welcome's next messages arrive below the fold, behind the "new messages" arrow.
 describe("the chat following its newest message on a slow glide", () => {
   const text = (id) => ({ id, kind: "text", role: "bot", authorBotId: "b1", body: { text: id } });
-  const flush = async () => {
-    const { nextTick } = await import("vue");
-    for (let turn = 0; turn < 4; turn += 1) await nextTick();
-  };
 
   it("keeps following when the glide is still moving down after its time, and stops when the reader scrolls up", async () => {
     vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
@@ -53,14 +48,14 @@ describe("the chat following its newest message on a slow glide", () => {
     element.scrollTop = 1800;
     scroll.updateScrollState();
     list.value = [...list.value, text("2")];
-    await flush();
+    await promiseSteps();
     expect([scroll.unseen.value, asked.length]).toEqual([0, 2]);
     // The reader scrolls up, after that glide: what arrives now waits behind the arrow.
     now.mockReturnValue(4000);
     element.scrollTop = 900;
     scroll.updateScrollState();
     list.value = [...list.value, text("3")];
-    await flush();
+    await promiseSteps();
     expect([scroll.unseen.value, asked.length]).toEqual([1, 2]);
     now.mockRestore();
   });

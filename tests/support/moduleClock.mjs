@@ -2,12 +2,19 @@
 // wait for a check to come back, a reconnect) pass in one step, at their real length, never waited out in real time
 // and never shortened by an option the product takes only for its tests.
 const HELPER = import.meta.filename;
+// The longest delay Node's timers keep (2^31 - 1 ms, about 24.8 days); a longer one runs after 1 ms.
+const TIMEOUT_MAX = 2 ** 31 - 1;
+// How long passTimeout waits, in real time, for the module to set the timeout it passes: a bound that only catches a
+// module that never sets it (a sandbox or a browser starting first takes seconds). In a node test JSKIT's 10 s a test
+// ends such a wait first; this bound ends the Test Preview's (testPreviewClock.mjs), which no test's limit times.
+const HANG_MS = 60_000;
 
 /**
  * Holds every setTimeout and setInterval that `file` (the end of its path, as a stack names it) calls itself until
  * `advance(ms)` passes their time, and answers its own performance.now() with the moved clock; every other timer and
- * reading (the database driver's, the test's own) runs as usual. A held timer answers unref, ref and hasRef as Node's
- * do, and clearing it takes it away. The mocks end with the test.
+ * reading (the database driver's, the test's own) runs as usual. A held timer takes its delay as Node's do (below 1 ms
+ * or past TIMEOUT_MAX, 1 ms), answers unref, ref and hasRef as Node's do, and clearing it takes it away. The mocks end
+ * with the test.
  *
  * With `within`, the timers a library sets while the module calls it are the module's too (a browser library's limit on
  * a wait the module asks for, set as the module calls it); with `dates`, the module's own Date.now() reads the moved
@@ -44,7 +51,10 @@ export function moduleClock(context, file, { within = false, dates = false } = {
   const ours = within ? () => frames(60).some(inModule) : own;
 
   function hold(work, ms, args, repeats) {
-    const delay = Math.max(1, Number(ms) || 0);
+    // Node's own rule for a delay: one below 1 ms, or past the longest it can time, is 1 ms, the latter with its warning.
+    const asked = Number(ms);
+    if (asked > TIMEOUT_MAX) process.emitWarning(`${asked} does not fit into a 32-bit signed integer.\nTimeout duration was set to 1.`, "TimeoutOverflowWarning");
+    const delay = asked >= 1 && asked <= TIMEOUT_MAX ? asked : 1;
     let referenced = true;
     const timer = {
       at: now + delay,
@@ -94,9 +104,14 @@ export function moduleClock(context, file, { within = false, dates = false } = {
     /**
      * Waits, a turn of the event loop at a time, until the module has set a timeout (a wait it begins next), then moves
      * the clock `ms` on. Answers the timeouts that were waiting then and wait still: none when `ms` was their length.
+     * Fails, naming the module's files, when the module sets none in HANG_MS of real time.
      */
     async passTimeout(ms) {
-      while (!timeouts().length) await new Promise((resolve) => setImmediate(resolve));
+      const giveUpAt = real.now() + HANG_MS;
+      while (!timeouts().length) {
+        if (real.now() > giveUpAt) throw new Error(`passTimeout(${ms}) waited ${HANG_MS / 1000} s for a timeout from ${files.join(", ")}, and it set none.`);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
       const waiting = timeouts();
       await advance(ms);
       return waiting.filter((timer) => pending.has(timer));

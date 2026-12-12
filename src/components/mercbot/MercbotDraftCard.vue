@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
 
 // A message the bot wrote for the person to send as themselves: an
@@ -24,6 +25,9 @@ const isMail = Boolean(body.from || body.subject !== undefined || body.inReplyTo
 const sedna = body.sedna || null;
 const kind = sedna ? "Sedna" : isMail ? "Mail" : "Message";
 // A Send that may or may not have gone (`unsure`): where to look before pressing Send again, the draft's own app or address.
+// The page marks the card it shows as soon as that Send's answer comes (useChatActions.js settleDraft), so the note shows
+// on the card as it is, what was typed on it kept.
+const unsure = computed(() => pending && Boolean(props.message.body.unsure));
 const unsureNote = `It isn't known whether the last try went: check Sent in ${sedna ? "Sedna" : body.via || body.from || "the mailbox"} before you press Send again.`;
 const attached = (sedna?.files || []).map((path) => String(path).split("/").pop()).join(", ");
 const sentText = {
@@ -58,7 +62,7 @@ function discard() {
     <p v-if="waitingFor && body.status === 'pending'" class="mb-draft__waiting">Waiting for {{ waitingFor }} to send or discard it</p>
     <template v-if="pending || body.status === 'discarded'">
       <p class="mb-draft__head"><v-icon icon="$mail" size="16" />{{ kind }}<span v-if="body.status === 'discarded'" class="mb-draft__gone">· Discarded, not sent</span></p>
-      <p v-if="pending && body.unsure" class="mb-draft__waiting">{{ unsureNote }}</p>
+      <p v-if="unsure" class="mb-draft__waiting">{{ unsureNote }}</p>
       <v-text-field v-if="pending && body.subject !== undefined" v-model="subject" class="mb-draft__subject-field" label="Subject" variant="outlined" density="comfortable" hide-details="auto" />
       <p v-else-if="body.subject" class="mb-draft__subject mb-draft__subject--read">{{ body.subject }}</p>
       <dl class="mb-draft__rows">
@@ -79,15 +83,20 @@ function discard() {
       <v-textarea v-if="pending" v-model="text" class="mb-draft__text" rows="7" auto-grow aria-label="Message" variant="outlined" density="comfortable" hide-details="auto" />
       <p v-else class="mb-draft__sent">{{ body.text }}</p>
       <div v-if="pending" class="mb-draft__actions">
-        <v-menu content-class="mb-popover" location="top start">
-          <template #activator="{ props: menu }">
-            <button type="button" class="mb-draft__approval" v-bind="menu">Needs approval<v-icon icon="$expand" size="14" /></button>
+        <MercbotMenu location="top start">
+          <template #activator="{ props: opener }">
+            <button type="button" class="mb-draft__approval" v-bind="opener">Needs approval<v-icon icon="$expand" size="14" /></button>
           </template>
-          <v-list density="compact" class="mb-draft__menu">
-            <v-list-item title="Needs approval" disabled><template #append><v-icon icon="$check" size="16" /></template></v-list-item>
-            <v-list-item title="Manage rules" @click="emit('manage-rules')" />
-          </v-list>
-        </v-menu>
+          <template #default="{ menu }">
+            <v-list v-bind="menu" density="compact" class="mb-draft__menu">
+              <!-- The setting, on here: a checked checkbox that can't be changed from the card. -->
+              <v-list-item role="menuitemcheckbox" aria-checked="true" aria-disabled="true" :tabindex="-1" title="Needs approval" disabled>
+                <template #append><v-icon icon="$check" size="16" /></template>
+              </v-list-item>
+              <v-list-item role="menuitem" title="Manage rules" @click="emit('manage-rules')" />
+            </v-list>
+          </template>
+        </MercbotMenu>
         <span class="mb-draft__spacer" />
         <button type="button" class="mb-draft__discard" :aria-disabled="sending" @click="discard">Discard</button>
         <MercbotPill tone="dark" :disabled="!text.trim()" :aria-disabled="sending" :aria-label="sending ? 'Sending' : undefined" @click="send">

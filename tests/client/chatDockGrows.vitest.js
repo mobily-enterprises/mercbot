@@ -1,5 +1,5 @@
 import { nextTick, ref, watch } from "vue";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 // The message box grows as the person writes several lines (the owner, 10 Dec): the chat, following its newest message,
 // goes to the bottom once the room under the last message has grown with it, so the working line stays above the box
@@ -7,7 +7,6 @@ import { afterEach, expect, it, vi } from "vitest";
 // follows the box's height on Vue's next render, as the panel's padding does.
 vi.mock("vue", async (importOriginal) => ({ ...(await importOriginal()), onMounted: (run) => run(), onBeforeUnmount: () => {} }));
 const { useChatScroll } = await import("../../src/components/mercbot/useChatScroll.js");
-afterEach(() => vi.unstubAllGlobals());
 
 it("goes to the bottom after the room for a taller message box is there", async () => {
   let resized = null;

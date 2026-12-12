@@ -63,6 +63,11 @@ describe("a chat's computer", () => {
   const computers = (props, options) => drawn(MercbotChatComputers, { me: "2", homeName: "Rossi family", ...props }, options);
   const nameIn = (html) => [...html.matchAll(/mb-chat-computer__name">([^<]*)</gu)].map(([, name]) => name);
   const leaderIn = (html) => /mb-chat-computer__leader">([^<]*)</u.exec(html)?.[1];
+  /** Its status line's words: its state, or that it's loading, and whether that says it's busy. */
+  const stateIn = (html) => {
+    const [opening = "", inside = ""] = /(<(?:p|div) class="mb-chat-computer__(?:state|loading)"[^>]*>)([\s\S]*?)<\/(?:p|div)>/u.exec(html)?.slice(1) ?? [];
+    return [textOf(inside), /aria-busy="true"/u.test(opening)];
+  };
 
   it("is one, the chat's, run by its leader, and reads that computer's status", async () => {
     const html = await computers({ chat: KITCHEN });
@@ -83,7 +88,7 @@ describe("a chat's computer", () => {
 
   it("says Loading… until its status comes, with Watch and Take over held", async () => {
     const html = await computers({ chat: KITCHEN });
-    expect(textOf(html)).toContain("Loading…");
+    expect(stateIn(html)).toEqual(["Loading…", true]);
     expect(html).not.toContain("Signed in on it");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: true });
     expect(button(html, "Watch")).toEqual({ text: "Watch", disabled: false });
@@ -92,7 +97,7 @@ describe("a chat's computer", () => {
   it("shows its status once it comes, with Take over ready while nobody has control", async () => {
     computer.answers.set("9", status({ signIns: [{ label: "Google", kind: "site" }] }));
     const html = await computers({ chat: KITCHEN }, { afterReads: true });
-    expect(html).toContain("Awake");
+    expect(stateIn(html)).toEqual(["Awake", false]);
     expect(html).not.toContain("Loading…");
     expect(button(html, "Take over")).toEqual({ text: "Take over", disabled: false });
     expect(textOf(html)).toContain("Signed in on it Google");

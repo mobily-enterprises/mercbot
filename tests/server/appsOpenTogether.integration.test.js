@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // Opening an app (GET /apps/:slug, the speed pass): besides the app itself, its theme, tables, functions, copies' updates,
 // the home's people and time zone, and its bot and chat are read together, as none needs another's answer: several of
 // their statements are on their way at once (one at a time before), and they are the same 7 statements.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("opening an app sends its reads together, the same 7 statements", async (context) => {
   const home = await appsHome(context, { slug: "open-together" });

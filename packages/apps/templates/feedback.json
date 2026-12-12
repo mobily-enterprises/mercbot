@@ -135,7 +135,8 @@
           },
           {
             "type": "supporting",
-            "label": "Wants a reply",
+            "label": "Wants a reply and followed up",
+            "narrow": "below",
             "content": [
               {
                 "type": "records",
@@ -157,6 +158,27 @@
                 "label": "Wants a reply",
                 "icon": "mail",
                 "empty": "Nobody's waiting for a reply."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "feedback",
+                "where": "=status == \"Followed up\"",
+                "sort": "-received",
+                "name": "feedback",
+                "title": "=row.comments",
+                "overline": "=[row.about, row.name].filter(s, s != \"\").join(\" · \")",
+                "image": "=string(int(row.rating))",
+                "colour": "=rating_colour(row.rating)",
+                "chip": {
+                  "value": "=stars(row.rating)",
+                  "tone": "=rating_tone(row.rating)"
+                },
+                "open": "item",
+                "add": false,
+                "label": "Followed up",
+                "icon": "check",
+                "empty": "Nothing followed up yet: feedback you mark as followed up waits here."
               }
             ]
           }
@@ -334,7 +356,7 @@
               {
                 "notify": {
                   "to": "owners",
-                  "text": "=\"New feedback about \" + record.about + \": \" + record.comments"
+                  "text": "=\"New feedback\" + (record.about != \"\" ? \" about \" + record.about : \"\") + \": \" + record.comments"
                 }
               }
             ]
@@ -418,6 +440,142 @@
                 "Delivery · Ola",
                 "2 of 5",
                 "Wants a reply"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Feedback followed up waits under Followed up",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "feedback",
+            "values": {
+              "rating": 5,
+              "about": "Service",
+              "comments": "Lovely staff.",
+              "status": "Followed up",
+              "received": "2026-06-02"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Followed up",
+                "Lovely staff.",
+                "5 of 5",
+                "Nothing new to read: share the public page, and what customers send shows here."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "New feedback is marked read",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "feedback",
+            "values": {
+              "rating": 2,
+              "about": "Delivery",
+              "comments": "It came late.",
+              "name": "Ola",
+              "status": "New",
+              "received": "2026-06-07"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "comments": "It came late."
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "New",
+                "Mark as read"
+              ]
+            }
+          },
+          {
+            "press": "Mark as read",
+            "expect": {
+              "saved": [
+                {
+                  "table": "feedback",
+                  "action": "update",
+                  "values": {
+                    "status": "Read"
+                  }
+                }
+              ],
+              "notify": "Marked read.",
+              "hides": [
+                "Mark as read"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Feedback marked as followed up leaves the inbox",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "feedback",
+            "values": {
+              "rating": 2,
+              "about": "Delivery",
+              "comments": "It came late.",
+              "name": "Ola",
+              "status": "Read",
+              "received": "2026-06-07"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "comments": "It came late."
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "Mark as followed up"
+              ],
+              "hides": [
+                "Mark as read"
+              ]
+            }
+          },
+          {
+            "press": "Mark as followed up",
+            "expect": {
+              "saved": [
+                {
+                  "table": "feedback",
+                  "action": "update",
+                  "values": {
+                    "status": "Followed up"
+                  }
+                }
+              ],
+              "notify": "Followed up."
+            }
+          },
+          {
+            "screen": "inbox",
+            "expect": {
+              "shows": [
+                "Nothing new to read: share the public page, and what customers send shows here.",
+                "It came late."
               ]
             }
           }

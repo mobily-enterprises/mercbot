@@ -7,7 +7,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // found by an index leading with workspace_id (20270110150100_home_indexes.cjs), never by reading every home's. Shown on
 // two of the biggest, a chat's people and the apps' jobs, as PostgreSQL's cascade asks for them, for a quiet home beside
 // a busy one, on rows of the test's own in a transaction that's rolled back.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const knex = await connectTestDatabase();
 

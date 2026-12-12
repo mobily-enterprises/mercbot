@@ -370,12 +370,12 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
   });
 
   /**
-   * What the bots made (the Library), newest first, up to `limit`: one page. In one chat, or with `conversationId` null
-   * in every chat the caller may read (a bot's card on Team, D-112); with `botId`, one bot's.
+   * What the bots made (the Library), newest first: one page of `limit` (`rows`), `more` if older ones are left. In one
+   * chat, or with `conversationId` null in every chat the caller may read (a bot's card, D-112); with `botId`, one bot's.
    */
-  async function madeIn(conversationId, limit, options, { botId = null } = {}) {
-    const { records } = await messages.query({ filters: madeFilters(conversationId, botId), sort: ["-id"], page: { size: limit } }, passedOn(options));
-    return rowsOf(records, options);
+  async function madePage(conversationId, limit, options, { botId = null } = {}) {
+    const { records, page } = await messages.query({ filters: madeFilters(conversationId, botId), sort: ["-id"], page: { size: limit } }, passedOn(options));
+    return { rows: rowsOf(records, options), more: page.hasMore };
   }
 
   /**
@@ -643,7 +643,7 @@ export function createMessageRepository({ resources, systemContext, pushQueue })
     messagesAround,
     routineRuns,
     recentText,
-    madeIn,
+    madePage,
     pinnedBefore,
     findBefore,
     searchText,

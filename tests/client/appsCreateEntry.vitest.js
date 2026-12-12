@@ -1,9 +1,7 @@
-import { createSSRApp, h, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { RouterLinkAnchor } from "./routerLinkAnchor.js";
+import { rendered } from "./ssrRendered.js";
 
 // A returning person in BotApp Center (D-235, amending D-158): the Create an app tile has gone once its dialog was read,
 // and a compact Create an app in My BotApps opens the Builder's chat, with the start of a request ready to finish.
@@ -23,25 +21,15 @@ vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, re
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   ...(await original()),
   appsApi: {
-    list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: new Date().toISOString() }], pins: [], builder: { id: "3", name: "Mercbot" }, canManage: true }),
+    list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: "2026-12-01T10:00:00.000Z" }], pins: [], builder: { id: "3", name: "Mercbot" }, canManage: true }),
     tables: async () => ({ tables: [] }),
     retiredViews: async () => ({ views: [], apps: [] })
   }
 }));
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
 
-async function page(steps) {
-  const app = createSSRApp({ render: () => h(AppsHome) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.config.warnHandler = () => {};
-  app.component("RouterLink", { props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h("a", { href: props.to }, slots.default?.()) });
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === AppsHome) await steps(this.$.setupState);
-    }
-  });
-  return renderToString(app);
-}
+/** BotApp Center, its setup run through `steps` before it draws: its HTML. */
+const page = async (steps) => (await rendered(AppsHome, {}, steps, { components: { RouterLink: RouterLinkAnchor }, quiet: true })).html;
 
 describe("BotApp Center for a returning person", () => {
   it("offers a compact Create an app, which opens the Builder's chat with a request to finish", async () => {

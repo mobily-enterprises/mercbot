@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import test, { after } from "node:test";
+import test, { after, before, describe } from "node:test";
 import { createMediaGuard } from "../../packages/account/src/server/mediaCheck.js";
 import { createFileStore } from "../../packages/files/src/server/fileStore.js";
 import { createFilesVolume } from "../../packages/files/src/server/filesVolume.js";
@@ -25,8 +25,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // work itself. So do a computer's folder pulled from the bucket and the computers' folders named there (each list
 // request follows the folder's own files, not its screenshots), and the files a command saved queued for a check, which
 // read where the home keeps its files once, however many there are.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -247,9 +245,9 @@ test("the hourly sweep of week-old command outputs lists the bucket's runs in as
   const many = await sweep();
   assert.equal(s3.objects.has(moreKeys[30]), false);
   assert.equal([...s3.objects.keys()].filter((key) => key.startsWith("runs/") && key.endsWith(".log")).length, 59, "every newer output stays");
-  // One list of runs/ (a page holds 1,000) and one of work/, and one removal for the one old output: removals follow
-  // the outputs removed, not those kept.
-  assert.deepEqual(few, { lists: 2, others: ["DELETE"] });
+  // One list of runs/ (a page holds 1,000) and one of work/, and one removal (DeleteObjects) for the one old output:
+  // removals follow the outputs removed, not those kept.
+  assert.deepEqual(few, { lists: 2, others: ["POST"] });
   assert.deepEqual(many, few);
 });
 
@@ -365,38 +363,58 @@ test("opening one of a place's files reads where the home keeps its files once",
   assert.equal(reads, 1);
 });
 
-test("the file browser shows a folder from the bucket in as many requests whether a folder in it holds 3 files or 1,100", async (context) => {
-  const s3 = await startS3Bucket(context);
+// One server writes the home's files to the bucket, 3 in /files/shared/Archive and then 1,097 more, in the suite's hooks;
+// another, showing them, pulls them from the bucket, a new one for each showing.
+describe("the file browser, showing a folder from the bucket", () => {
+  const cleanup = cleanupStack({ after });
   const homeId = "41";
-  // One server writes the home's files; another, showing them, pulls them from the bucket.
-  const writer = await bucketStore(context, s3, "mercbot-listing-counts-");
-  const place = writer.homePlace(homeId);
+  let s3, writer, few;
+  /** `count` files in Archive from `from` on, written where the writer keeps them and then put in the bucket. */
   const write = async (count, from) => {
+    const place = writer.homePlace(homeId);
     await writer.makeFolder(place, "/files/shared/Archive");
-    for (let at = from; at < from + count; at += 1) await fs.writeFile(await writer.resolve(place, `/files/shared/Archive/${at}.txt`), `${at}`);
+    const archive = await writer.resolve(place, "/files/shared/Archive");
+    for (let at = from; at < from + count; at += 1) await fs.writeFile(path.join(archive, `${at}.txt`), `${at}`);
     await writer.settle(homeId);
   };
-  await writer.prepare(place);
-  await fs.writeFile(await writer.resolve(place, "/files/shared/notes.txt"), "notes");
-  await write(3, 0);
   /** What showing `folder` on a server that hasn't shown it yet sends the bucket, by kind. */
   const shown = async (folder) => {
-    const reader = await bucketStore(context, s3, "mercbot-listing-counts-");
+    const reader = await bucketStore(cleanup, s3, "mercbot-listing-counts-");
     const before = s3.requests.length;
     const listing = await reader.listFolder(reader.homePlace(homeId), folder);
     const sent = s3.requests.slice(before);
-    return { listing, lists: sent.filter((one) => one.path.includes("list-type=2")).length, reads: sent.filter((one) => one.method === "GET" && !one.path.includes("list-type=2")).length };
+    return { reader, listing, lists: sent.filter((one) => one.path.includes("list-type=2")).length, reads: sent.filter((one) => one.method === "GET" && !one.path.includes("list-type=2")).length };
   };
 
-  const few = await shown("/files/shared");
-  await write(1097, 3);
-  const many = await shown("/files/shared");
-  assert.deepEqual(many.listing.entries, [{ path: "/files/shared/Archive", folder: true }, { ...many.listing.entries[1], path: "/files/shared/notes.txt" }]);
-  assert.deepEqual({ lists: many.lists, reads: many.reads }, { lists: few.lists, reads: few.reads }, `3 files in Archive took ${JSON.stringify(few)}, 1,100 took ${JSON.stringify({ lists: many.lists, reads: many.reads })}`);
-  // The folder itself, shown, has its newest 300 and counts the rest.
-  const archive = await shown("/files/shared/Archive");
-  assert.equal(archive.listing.entries.length, 300);
-  assert.equal(archive.listing.left, 800);
+  before(async () => {
+    s3 = await startS3Bucket(cleanup);
+    writer = await bucketStore(cleanup, s3, "mercbot-listing-counts-");
+    const place = writer.homePlace(homeId);
+    await writer.prepare(place);
+    await fs.writeFile(await writer.resolve(place, "/files/shared/notes.txt"), "notes");
+    await write(3, 0);
+    few = await shown("/files/shared");
+  });
+  before(async () => {
+    await write(1097, 3);
+  });
+
+  test("shows a folder in as many requests whether a folder in it holds 3 files or 1,100", async () => {
+    const many = await shown("/files/shared");
+    // notes.txt as the reader's copy of it is: its 5 bytes, changed when the reader's file says.
+    const notes = await fs.stat(await many.reader.resolve(many.reader.homePlace(homeId), "/files/shared/notes.txt"));
+    assert.deepEqual(many.listing.entries, [
+      { path: "/files/shared/Archive", folder: true },
+      { path: "/files/shared/notes.txt", size: 5, modified: notes.mtime.toISOString() }
+    ]);
+    assert.deepEqual({ lists: many.lists, reads: many.reads }, { lists: few.lists, reads: few.reads }, `3 files in Archive took ${JSON.stringify({ lists: few.lists, reads: few.reads })}, 1,100 took ${JSON.stringify({ lists: many.lists, reads: many.reads })}`);
+  });
+
+  test("shows a folder of 1,100 files with its newest 300, counting the rest", async () => {
+    const archive = await shown("/files/shared/Archive");
+    assert.equal(archive.listing.entries.length, 300);
+    assert.equal(archive.listing.left, 800);
+  });
 });
 
 test("deleting a bot reads only its own page versions, however many other bots' there are", async (context) => {
@@ -405,8 +423,8 @@ test("deleting a bot reads only its own page versions, however many other bots' 
   const versions = (botId, count) => knex.batchInsert("page_versions", Array.from({ length: count }, (_, at) => ({
     workspace_id: homeId, bot_id: botId, path: `/files/bot/Pages/p${at % 20}.html`, page_key: "k", kind: "save", content: "<p>page</p>"
   })), 500);
-  // What deleting the bot has PostgreSQL do to its page versions (ON DELETE CASCADE): find them by bot_id, which
-  // ix_page_versions_page (workspace_id, bot_id, path, id) serves by a skip scan, one probe per home (PostgreSQL 18).
+  // What deleting the bot has PostgreSQL do to its page versions (ON DELETE CASCADE): find them by bot_id, through
+  // ix_page_versions_bot (20270124120000_delete_lookup_indexes.cjs), its own three versions and nothing else.
   const cascade = async () => {
     await knex.raw("analyze page_versions");
     return planOf(knex, { sql: "delete from page_versions where bot_id = $1", bindings: [bot] });
@@ -416,6 +434,7 @@ test("deleting a bot reads only its own page versions, however many other bots' 
   const few = await cascade();
   await versions(other, 1200);
   const many = await cascade();
-  assert.deepEqual([...many.indexes], ["ix_page_versions_page"]);
-  assert.equal(many.rowsRead, few.rowsRead, `beside 40 other versions it read ${few.rowsRead} rows, beside 1,240 ${many.rowsRead}`);
+  assert.deepEqual([[...few.indexes], [...many.indexes]], [["ix_page_versions_bot"], ["ix_page_versions_bot"]]);
+  assert.equal(few.rowsRead, 3, `beside 40 other versions it read ${few.rowsRead} rows`);
+  assert.equal(many.rowsRead, 3, `beside 1,240 other versions it read ${many.rowsRead} rows`);
 });

@@ -20,12 +20,15 @@ test("a reply ends the bot's job: its working folder is emptied", async () => {
   assert.deepEqual(cleared, ["23"], "no open goal");
 });
 
-test("a goal still going keeps it for its next round, paused for a card's answer too; a turn with no seat has none", async () => {
+test("a goal still going keeps it for its next round, paused for a card's answer too", async () => {
   for (const status of ["active", "paused"]) {
     const going = partsWith({ status });
     await jobEnded(going.parts, seat);
     assert.deepEqual(going.cleared, [], status);
   }
+});
+
+test("a turn with no seat has no working folder to empty", async () => {
   const seatless = partsWith(null);
   await jobEnded(seatless.parts, { ...seat, chat_bot_id: null });
   assert.deepEqual(seatless.cleared, []);

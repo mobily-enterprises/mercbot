@@ -1,7 +1,7 @@
 import { connectTestDatabase } from "./testDatabase.mjs";
 import { __testables as anyapiTestables } from "../../packages/apps/src/server/anyapi.js";
 import { startApps } from "./appsFeatures.mjs";
-import { botsOf } from "./appsHome.mjs";
+import { botDirectoryOf } from "./appsHome.mjs";
 import { testPreviewHome, testPreviewOwner } from "./testPreviewExtensions.mjs";
 import { seedChat, seedMessage } from "./chatFixtures.mjs";
 import { testServerEnv } from "./testEnv.mjs";
@@ -11,9 +11,9 @@ const { tenantOf } = anyapiTestables;
 // Test Preview fixtures, made once a browser run by its prepare module (browserTestServers.mjs) on the first worker's
 // copy of the browser test database, which every other worker's is made again from. 1) The person
 // (testPreviewExtensions.mjs testPreviewOwner): Mercbot's one person, you@mercbot.localhost, made by a temporary API
-// server's start and opened with its key, with their first home, made as on Mercbot's first screen (D-295). 2) That home gets fresh Apps data: a Contacts table with
-// three people, a bot called Otto, and a published Contacts app pinned in the sidebar (a list with an "Ask Otto"
-// button, an edit screen, a chart of people by stage, and a public contact form with a thank-you
+// server's start and opened with its key, with their first home, made as on Mercbot's first screen (D-295), and named
+// Robin Ashby here. 2) That home gets fresh Apps data: a Contacts table with three people, a bot called Otto, and a
+// published Contacts app pinned in the sidebar (a list with an "Ask Otto" button, an edit screen, a chart of people by stage, and a public contact form with a thank-you
 // screen, not yet made public), plus an unpublished draft that adds a Notes column. A second app,
 // Stays, is already public and asks visitors to sign in: each visitor sees and edits only their
 // own bookings (vera@example.test has one; someone else has another). A copy built on Mercbot may
@@ -29,6 +29,9 @@ if (!process.env.TEST_DB_NAME || process.env.DB_NAME !== process.env.TEST_DB_NAM
 // The person whose home the fixtures fill (testPreviewOwner: Mercbot's one person, or whom a copy built on Mercbot
 // names), made with their first home.
 const owner = await testPreviewOwner();
+// Their name, the same on every machine (Mercbot's first start names its person after the computer's user), so the
+// specs check the words that name them exactly: the welcome's and a template's greeting call them Robin.
+const PERSON_NAME = "Robin Ashby";
 
 const knex = await connectTestDatabase();
 let started = null;
@@ -36,6 +39,11 @@ try {
   const user = await knex("users").where({ email: owner }).first();
   const home = user && (await knex("workspaces").where({ owner_user_id: user.id }).orderBy("id").first());
   if (!home) throw new Error(`The fixtures' person, ${owner}, has no home.`);
+  // Named in their local account, which each sign-in copies to their profile (JSKIT's local auth), and in the profile.
+  const renamed = await knex("auth_local_users").where({ email: owner }).update({ display_name: PERSON_NAME });
+  if (renamed !== 1) throw new Error(`The fixtures' person, ${owner}, has ${renamed} local accounts to name, not 1.`);
+  await knex("users").where({ id: user.id }).update({ display_name: PERSON_NAME });
+  user.display_name = PERSON_NAME;
   const workspaceId = home.id;
   // Everyone here has seen the apps tour (D-278), so it never covers a spec's screens; the specs about it
   // (apps-tour.spec.ts, chats-first-run.spec.ts) make it due for their own run and put this back.
@@ -60,7 +68,7 @@ try {
   // The apps features as the server starts them, on the test database, in a test copy with nothing of this process's
   // environment but its database connection (testServerEnv). The person's calls are their request's, in their home, and
   // the home's bots are the ones made below.
-  started = await startApps({ knex, env: testServerEnv({ APP_ENV: "test" }), records: botsOf(knex) });
+  started = await startApps({ knex, env: testServerEnv({ APP_ENV: "test" }), records: botDirectoryOf(knex) });
   const { registry, gate, apps, scripts, views } = started.apps;
   const options = started.memberOptions(user.id, { id: workspaceId, slug: home.slug });
   const person = { type: "person", id: String(user.id), name: user.display_name || user.username };

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before, describe, mock } from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { asOwner } from "../support/templateTests.mjs";
 
 // The templates' own scripts cost what their work costs, never a record read per row they look at: each is counted at a
 // few records and at as many as a home really keeps, and its statements on the record store are the same.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const RECORDS = /any_records/u;
 
@@ -24,31 +24,47 @@ async function installed(context, key) {
   return { home, ctx, app, appId, id };
 }
 
-test("the Habit tracker's Today reads the same record statements for 2 habits as for 80 with 8 days done each", async (context) => {
-  const { home, ctx, app, id } = await installed(context, "habits");
-  const { gate, runtime } = home.apps;
+// The habits and their days done, written in the suite's hooks (each import takes at most 500 rows, every tick saved
+// through the tracker's own rule), so the test's own time is Today's reads and their count.
+describe("the Habit tracker's Today", () => {
+  const cleanup = cleanupStack({ after });
+  let home, ctx, app, id, few;
   const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-  const habits = (from, to) => gate.importRecords(ctx, "habits", Array.from({ length: to - from }, (_, index) => ({
+  const habits = (from, to) => home.apps.gate.importRecords(ctx, "habits", Array.from({ length: to - from }, (_, index) => ({
     [id("habits", "name")]: `Habit ${String(from + index).padStart(3, "0")}`, [id("habits", "active")]: "yes", [id("habits", "per_week")]: "5"
   })));
   // Each habit's days done, the last `days` days, today among them.
-  const checks = (from, to, days) => gate.importRecords(ctx, "habit_checks", Array.from({ length: (to - from) * days }, (_, index) => ({
+  const checks = (from, to, days) => home.apps.gate.importRecords(ctx, "habit_checks", Array.from({ length: (to - from) * days }, (_, index) => ({
     [id("habit_checks", "habit")]: `Habit ${String(from + Math.floor(index / days)).padStart(3, "0")}`, [id("habit_checks", "day")]: daysAgo(index % days)
   })));
-  const today = () => runtime.query(ctx, { slug: app.slug, screen: "today", query: "habits_shown" });
+  const today = () => home.apps.runtime.query(ctx, { slug: app.slug, screen: "today", query: "habits_shown" });
 
-  await habits(0, 2);
-  await checks(0, 2, 2);
-  await today();
-  const few = await queriesDuring(home.knex, today, { matching: RECORDS });
-  await habits(2, 80);
-  // An import takes at most 500 rows.
-  await checks(2, 41, 8);
-  await checks(41, 80, 8);
-  const rows = (await today()).records;
-  assert.equal(rows.length, 80);
-  assert.deepEqual([rows[79].name, rows[79].done_today], ["Habit 079", true]);
-  assert.equal(await queriesDuring(home.knex, today, { matching: RECORDS }), few);
+  // Today stands still while the suite runs: the days done and Today's done today are the same day.
+  before(async () => {
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00.000Z`) });
+    cleanup.after(() => mock.timers.reset());
+    ({ home, ctx, app, id } = await installed(cleanup, "habits"));
+    // 2 habits with 2 days done each, and what Today's read of them costs.
+    await habits(0, 2);
+    await checks(0, 2, 2);
+    await today();
+    few = await queriesDuring(home.knex, today, { matching: RECORDS });
+  });
+  // 78 more, with 8 days done each.
+  before(async () => {
+    await habits(2, 80);
+    await checks(2, 41, 8);
+  });
+  before(async () => {
+    await checks(41, 80, 8);
+  });
+
+  test("reads the same record statements for 2 habits as for 80 with 8 days done each", async () => {
+    const rows = (await today()).records;
+    assert.equal(rows.length, 80);
+    assert.deepEqual([rows[79].name, rows[79].done_today], ["Habit 079", true]);
+    assert.equal(await queriesDuring(home.knex, today, { matching: RECORDS }), few);
+  });
 });
 
 test("an accepted quote's invoice reads the same record statements with 3 invoices as with 150, and takes the next number", async (context) => {

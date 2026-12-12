@@ -33,7 +33,6 @@ const tried = (address) => httpClient.request(address).then(() => "sent", (error
 afterEach(() => {
   setClientAppConfig({});
   configureAppCredentials({ active: false, authorization: async () => "", refresh: async () => false, save: async () => {}, signOut: async () => {} });
-  vi.unstubAllGlobals();
 });
 
 describe("a request inside a phone app", () => {

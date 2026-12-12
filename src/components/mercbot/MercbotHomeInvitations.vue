@@ -6,7 +6,8 @@ import { homeInitial, homeTileStyle, roleLabel } from "./homesApi.js";
 // its role and Reject and Accept, named for its home. While an answer is on its way its button says so and neither of
 // that home's buttons takes another press, keeping focus; a refusal shows the server's words under its home, and its
 // buttons are back. `answering` is the answer on its way ({ token, decision }) or null, `refusals` the server's words by
-// token, `idPrefix` makes each button's id, which the switcher moves focus to.
+// token, `idPrefix` makes each button's id, which the switcher moves focus to. In the switcher's menu they are a group
+// named Invitations of menu items, each described by its home and the role it was invited as.
 const props = defineProps({
   invitations: { type: Array, required: true },
   answering: { type: Object, default: null },
@@ -21,11 +22,11 @@ const words = (invitation, decision, label, doing) => (busy(invitation) && props
 </script>
 
 <template>
-  <ul class="mb-invites" aria-label="Invitations">
-    <li v-for="invitation in invitations" :key="invitation.id" class="mb-invite">
+  <ul class="mb-invites" role="group" aria-label="Invitations">
+    <li v-for="invitation in invitations" :key="invitation.id" class="mb-invite" role="none">
       <div class="mb-invite__home">
         <span class="mb-invite__tile" :style="homeTileStyle(invitation)">{{ homeInitial(invitation) }}</span>
-        <span class="mb-invite__text">
+        <span :id="`${idPrefix}-invitation-${invitation.id}-home`" class="mb-invite__text">
           <span class="mb-invite__name">{{ invitation.name }}</span>
           <span class="mb-invite__role">Invited you as {{ roleLabel(invitation.role) }}</span>
         </span>
@@ -39,7 +40,9 @@ const words = (invitation, decision, label, doing) => (busy(invitation) && props
           v-pending="busy(invitation)"
           :aria-disabled="busy(invitation) ? 'true' : undefined"
           variant="text"
+          role="menuitem"
           :aria-label="`Reject the invitation to ${invitation.name}`"
+          :aria-describedby="`${idPrefix}-invitation-${invitation.id}-home`"
           @click="emit('answer', invitation, 'refuse')"
         >
           {{ words(invitation, "refuse", "Reject", "Rejecting…") }}
@@ -50,7 +53,9 @@ const words = (invitation, decision, label, doing) => (busy(invitation) && props
           :aria-disabled="busy(invitation) ? 'true' : undefined"
           variant="text"
           color="primary"
+          role="menuitem"
           :aria-label="`Accept the invitation to ${invitation.name}`"
+          :aria-describedby="`${idPrefix}-invitation-${invitation.id}-home`"
           @click="emit('answer', invitation, 'accept')"
         >
           {{ words(invitation, "accept", "Accept", "Accepting…") }}

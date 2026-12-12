@@ -18,8 +18,8 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
   vi.doMock(`../../src/components/apps/${part}.vue`, () => ({ default: { render: () => null } }));
 }
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     list: () => {
       calls.asked.push("apps");

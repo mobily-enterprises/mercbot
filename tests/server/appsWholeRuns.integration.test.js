@@ -7,8 +7,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 
 // A script's changes are all or nothing (D-140): a button's run that fails leaves none of its records and none of the AI
 // work it queued, a run reads what it wrote, and a job has a bigger budget than a button (200 record calls, not 50).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const save = (key, code, kind = "action", settings = {}, outcome = { expect: {} }) => ({
   key, kind, summary: key.replaceAll("_", " "), settings, code,
@@ -21,7 +19,7 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
   const { knex, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   const [made] = await knex("bots").insert({ made_by: home.userId, workspace_id: home.workspaceId, name: "Otto", color: "#7E57C2" }).returning("id");
@@ -149,5 +147,16 @@ test("a script's run is all or nothing, on its own writes, within its kind's bud
     await saved("change_50", change(50));
     await assert.rejects(press("change_50"), { message: "Something went wrong in “change 50”: at most 50 record calls per run" });
     assert.equal(await changed(), 49, "and changes none of them");
+  });
+
+  await context.test("a button's route.order and layers.refresh each count as one of the run's 50 record calls", async () => {
+    const calls = (call, count) => `async function main() { for (let n = 0; n < ${count}; n += 1) await ${call}; return {}; }`;
+    await saved("route_50", calls("route.order([])", 50));
+    assert.deepEqual(await press("route_50"), {});
+    await saved("route_51", calls("route.order([])", 51));
+    await assert.rejects(press("route_51"), { message: "Something went wrong in “route 51”: at most 50 record calls per run" });
+    const nudges = { layers: { refresh: { refreshing: true } }, expect: {} };
+    await saved("refresh_51", calls("layers.refresh(\"calendars\")", 51), "action", {}, nudges);
+    await assert.rejects(press("refresh_51"), { message: "Something went wrong in “refresh 51”: at most 50 record calls per run" });
   });
 });

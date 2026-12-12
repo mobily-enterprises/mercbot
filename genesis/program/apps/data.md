@@ -7,6 +7,7 @@ home, with every change audited and nothing ever deleted (D-35).
 
 - Main: `packages/apps/src/server/dataGate.js`
 - `packages/apps/src/server/changeRecords.js`
+- `packages/apps/src/shared/fieldTypes.js`
 - `packages/apps/src/server/manyRecords.js`
 - `packages/apps/src/shared/sheetColumns.js`
 - `packages/apps/src/server/registry.js`
@@ -19,6 +20,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/recordChecks.js`
 - `packages/apps/src/server/dataUpgrades.js`
 - `packages/apps/src/server/recordFiles.js`
+- `packages/apps/src/server/fileEndings.js`
 - `packages/apps/src/server/relatedRecords.js`
 - `packages/apps/src/server/sheetInput.js`
 - `packages/apps/src/server/auditReads.js`
@@ -52,6 +54,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `migrations/20261113120000_baseline.cjs`
 - `migrations/20261125120000_app_settings_starter_apps.cjs`
 - `migrations/20270119120000_app_settings_sample_calendar.cjs`
+- `migrations/20270125120000_app_settings_starter_claims.cjs`
 - `src/components/apps/AppsTable.vue`
 - `src/components/apps/RecordDialog.vue`
 - `src/components/apps/RecordFileField.vue`
@@ -66,6 +69,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `packages/apps/src/server/homeZone.js`
 - `packages/apps/src/server/periodTotals.js`
 - `packages/apps/src/server/calculatedTotals.js`
+- `packages/apps/src/server/totalsRead.js`
 - `packages/apps/src/shared/fieldChecks.js`
 - `packages/apps/src/server/patterns.js`
 - `packages/apps/src/shared/tableAccess.js`
@@ -126,7 +130,9 @@ home, with every change audited and nothing ever deleted (D-35).
   `apps_value_file_from_upload`). The files feature plugs its writer in at start
   (`useRecordFiles`), which copies the file to `/files/db/tables/<table>/<record>/<field>/<name>`
   in the home's storage before the change; a change that fails removes it, and one that replaces
-  or clears it removes the old one after it's in. A picture is PNG, JPEG, GIF or WebP by its
+  or clears it removes the old one after it's in: inside a script run's or a button's grouped steps, once their whole
+  transaction commits, and a file written in one that is undone goes with it (`fileEndings.js`). A draft's practice
+  copy holds the live records' paths, so clearing a file there removes nothing. A picture is PNG, JPEG, GIF or WebP by its
   bytes. A draft's practice data and a visitor add none. Uploads come through
   `POST app-data/tables/:key/records/:id/files/:field` (the files' size limit and picture and
   video check), sent by `uploadFile.js` through XMLHttpRequest (how much has gone up, and `signal` for Cancel; inside a
@@ -140,7 +146,8 @@ home, with every change audited and nothing ever deleted (D-35).
   a copy's public routes. Files lists `/files/db` read-only in every place (files.md).
 - **Related records** (`gate.related`, `relatedRecords.js`): the records linking to one, grouped by
   table and link field, the first 10 of each with its count. That's one read per link field
-  pointing at the table, whatever the counts.
+  pointing at the table, whatever the counts. A visitor gets only the tables their app lets them list, by a link field
+  they may read: any other is left out, as a private table is, rather than refusing the answer.
 - **The catalog** (`tableCatalog.js`, `packages/apps/catalog/*.json`, D-130): twenty-four shared tables (the layers'
   `calendars`, `calendar_events`, `address_books` and `contact_sources` are layers.md's; Shopping's six `shopping_*` are
   told in templates.md; `calendar_notices`, which Calendar lists, holds what Google and Outlook sent),
@@ -154,11 +161,13 @@ home, with every change audited and nothing ever deleted (D-35).
 - **Starter apps** (`starterApps.js`): the home's list of apps (`GET /apps`, which its sidebar
   reads as it opens) first installs Contacts and To-dos, empty and published, and makes the shared List items table
   (`STARTER_TABLES`, D-141), once per home
-  (`app_settings.starter_apps_at`, claimed under a row lock; cleared and retried at the next open
-  after a failure). A home with an app of that name keeps its own. Calendar, the sample app (D-277), comes the same
-  way, with Planner, the bot its template brings (D-144), as its bot: to a new home with the others, to a home that had
-  them before at its next open (`app_settings.sample_calendar_at`, claimed in the same transaction, cleared and retried
-  on its own). A home with an app named Calendar or one from its template, live or removed (a removed app keeps its
+  (`app_settings.starter_apps_at`, set once they're added; a server takes the home's turn first under a row lock,
+  `starter_apps_claimed_at`, cleared and retried at the next open after a failure, and a claim ten minutes old, a
+  server that stopped part way (D-19), is taken again at the next open, 2026-12-11). A home with an app of that name
+  keeps its own. Calendar, the sample app (D-277), comes the same way, with Planner, the bot its template brings
+  (D-144), as its bot: to a new home with the others, to a home that had them before at its next open
+  (`app_settings.sample_calendar_at` and `sample_calendar_claimed_at`, claimed in the same transaction, cleared and
+  retried on its own). A home with an app named Calendar or one from its template, live or removed (a removed app keeps its
   row, D-149), gets none; the note keeps one removed from coming back. One read when they're all there.
 - Every write goes through the data gate (`create`, `update`, `markObsolete`, `restore`): values
   are checked by type, links must point to existing records, removed fields are refused, and an
@@ -167,13 +176,19 @@ home, with every change audited and nothing ever deleted (D-35).
   grouped steps, an import's or bulk change's rows) reads, checks its links and runs its rules in it, so they see what
   earlier steps wrote (D-200, `dataGate.js` `joined`). On a record a calendar or contacts layer keeps, the layers' lock
   (`layerLocks.js`, D-252, layers.md) checks the values written after the table's rules have run, in a single update as
-  in many and in a bulk change, so a rule can't fill in a kept field. There is no delete. A draft's preview writes to its practice
+  in many and in a bulk change, so a rule can't fill in a kept field. A put-away record brought back (`restore`) is
+  checked as one made now is: the table's rules on creating run on it whole with nothing before it (`broughtBack`), so it
+  comes back only where it could be made today (not into an expense claim approved since, not over a room booked since),
+  refused `apps_rule_refused` as a save is (2026-12-11). There is no delete. A draft's preview writes to its practice
   copy instead, unaudited (practice.md).
 - Many at once (`createMany`, `updateMany`, `markObsoleteMany`, `manyRecords.js`, D-223; a script's
   `records.createMany` and the like): up to 100 records of one table (`MANY_MAX`, else 400 `apps_many_too_many`), each
   with the checks a single write gives it, all or none, in the caller's transaction when it has one; their links and the
   table's rules read once, one insert or update, their audit entries written together, one notice. Not a visitor's.
-- Import (`importRecords`) adds a spreadsheet's rows, up to 500 per call, in one transaction:
+- Import (`importRecords`) adds a spreadsheet's rows, a whole file of up to 10,000 (`IMPORT_LIMITS.rows`, `sheetColumns.js`;
+  else 400 `apps_import_too_many` "An import takes at most 10,000 rows: split the file into smaller ones.", params
+  `{ max }`) per call, in one transaction (2026-12-12: a file once went in 500-row calls, and a row refused as a later
+  one was written kept the ones before it):
   every row is checked, and one failing row (or a dry run) writes nothing; errors name the file's
   rows. Every row gets create()'s checks (`checkNew`: who may write, types, the rules, read once
   through `beforeSaveEach`, and links, against the records already read for titles) before
@@ -181,18 +196,23 @@ home, with every change audited and nothing ever deleted (D-35).
   holds: those whose title, trimmed and lowercased, is a cell's text (a plan field marked `trim`),
   then those whose id is a text no title matched, a query per `PAGE_MAX` texts (another page only while the first's
   total says more match); then the records go in and their audit entries are written together, so a
-  dry run writes nothing and each row costs only AnyAPI's insert. Cells are converted first: money
+  dry run writes nothing and each row costs only AnyAPI's insert (a chunk of 500 rows is one insert of records, its id
+  update and one insert of their audit entries). Cells are converted first: money
   in units ("$1,250.50" → 125050 cents), yes/no words, dates with a time cut to the day, a link by
   the linked record's title (or id). Each record is audited `via { kind: "import", file }`. The
-  Data tab checks every page with a dry run before writing any; export writes live records with
+  Data tab sends the whole file in one request (the route's body limit `IMPORT_LIMITS.bytes`, 20 MB; a file with more
+  rows or bytes is refused in the dialog's words before it's sent, `sheets.js` `importRows`), and lists at most 20 rows
+  with problems, the server's most: "Nothing was imported", and a list of 20 says it's the first and the file may have
+  more (`importProblemsLead`); export writes live records with
   labels as headings, money in units and links as titles, so a file exported can be imported back. The cells and
   columns (`toCell`, `matchColumns`, `rowsFromSheet`) are `@local/apps/shared`'s `sheetColumns.js`, which the bots'
   bulk actions share (D-183).
-- Bulk change (`changeRecords`, `changeRecords.js`, D-183) changes a spreadsheet's records, up to 500 per call, in one
-  transaction: each row `{ id, values, obsolete }`, its cells converted as an import's (link titles and members read
-  once for all rows), update() or markObsolete() each with its own checks and audit entry, and the whole transaction
-  rolled back when any row fails or for a dry run, so a check runs every real check and writes nothing. An empty cell
-  changes nothing.
+- Bulk change (`changeRecords`, `changeRecords.js`, D-183) changes a spreadsheet's records, a whole file of up to
+  10,000 per call as an import (else 400 `apps_import_too_many` "A change of many records takes at most 10,000 rows:
+  split the file into smaller ones.", 2026-12-12), in one transaction: each row `{ id, values, obsolete }`, its cells
+  converted as an import's (link titles and members read once for all rows), update() or markObsolete() each with its
+  own checks and audit entry, and the whole transaction rolled back when any row fails or for a dry run, so a check
+  runs every real check and writes nothing. An empty cell changes nothing.
 - Upgrades (D-169, `gate.upgrade(ctx, steps, { dryRun, writable })`, `dataUpgrades.js`): a template's (or the Builder's)
   fills and copies on the home's live records, as the ctx's person, never a visitor's or a practice copy's. The steps
   are checked against the home's tables first (`stepProblems`: tables and fields that exist, values that fit, never a
@@ -218,7 +238,13 @@ home, with every change audited and nothing ever deleted (D-35).
   owner field, labelled Whose, in the same transaction (audited `madePersonal`), and the home's cached tables are
   dropped once it commits (`registry.changed`, by the run or by `updateFromTemplate`).
 - Reads hide obsolete records unless asked; filters are CEL formulas compiled to SQL on AnyAPI's
-  slots through a row policy; totals use `aggregate()` under the same policy. A page holds up to
+  slots through a row policy; totals use `aggregate()` under the same policy, at most 100 groups (`TOTALS_GROUPS`), the largest first (a
+  `grandTotal` is the figure across all of them); `totalsListed` (`totalsRead.js`) answers them as `{ totals, capped }`, reading one
+  group past the 100 (a period's or a calculated sum's, all of them) so `capped` says more were left out, which a
+  screen's totals part says (D-164, amended 2026-12-12); `totals` is the list alone (a script's `records.totals` saved
+  saying neither `all` nor `page`). With `page` and `pages`, `totalsListed` answers those pages of 100 (a grouped
+  statement each, ties by the group; a calculated sum's sorted alike, `largestFirst`), `capped` when more follow: a
+  script's `records.totals` `all` and `page` (`scripts.md`). A page holds up to
   `PAGE_MAX` (200, `@local/apps/shared`) records, and each home's AnyAPI is given the same cap
   (`queryMaxLimit`; json-rest-api's own is 100), so a shorter page is the last one.
   Linked records are read in one query per link field (the row policy's `ids`), so a page costs
@@ -282,14 +308,17 @@ home, with every change audited and nothing ever deleted (D-35).
   (with record counts and the apps using each: every listed table's live records, a personal table's the caller's own,
   in one statement however many tables, `gate.counts` over `anyapi.liveCounts`; `app=<id>` keeps and counts only the tables that app
   uses, for its details, and `brief=true` answers the tables alone, for pickers and filters), `app-data/tables/:key/records` (search, sort,
-  pages, show obsolete; create; `PATCH :id`; `:id/obsolete`; `:id/restore`; `:id/history`), `app-data/tables/:key/import`
+  pages, show obsolete; create; `PATCH :id`; `:id/obsolete`; `:id/restore`; `:id/history`, whose `before` and Activity's
+  are an entry's id, anything else refused 400 `apps_page_before_invalid`, `validate.js` `pageBefore`, 2026-12-11), `app-data/tables/:key/import`
   (`{rows, dryRun, firstRow, file}`, rows keyed by field id),
   `app-data/tables/:key/records/:id/related`, `app-activity` (filters table, app, person or bot, dates; paged by id; From and To are whole days in the home's time
   zone, To running to its next midnight there (`homeZone.js` `dayStart`), and one that isn't a day such as 2026-12-01
   is refused 400 `apps_activity_day_invalid` saying so; a change to a person field names the person, "Former member"
   once gone, with one read of names whatever the page). The person-or-bot filter
   reads `ix_audit_events_actor` (home, actor id, id desc): its list jumps from one actor id to the
-  next (a recursive loose index scan), each with their latest entry's type and name, and one
+  next (a loose index scan, one statement a step, as a scoped builder can't say the recursive CTE; the first 1,000
+  actors, `ACTORS_MAX`, with `actorsMore: true` when there are others, and the filter says "Who lists the first 1,000
+  people and bots who changed something.", 2026-12-11), each with their latest entry's type and name, and one
   actor's page reads only their entries, so neither grows with the home's history.
 
 - **Roll-ups (D-140):** a number or money field with `rollup { from, link, measure: sum|count|min|max, field?,
@@ -302,9 +331,11 @@ home, with every change audited and nothing ever deleted (D-35).
 - **Field checks (D-140, `shared/fieldChecks.js`):** `min`/`max` (number, money in cents, date), `pattern` with
   `patternMessage` (text, phone; `patternProblem` refuses back-references, nested repeats, look-around and over 200
   characters) and
-  `unique` (text without case, email, phone, url, number), kept on every save, change and import (400
+  `unique` (text, email and url without case, phone, number), kept on every save, change and import (400
   `apps_value_out_of_range`, 409 `apps_value_unique_taken` under the same locks as a unique link). `registry.changeChecks`
-  changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value). The
+  changes them (`apps_field_check_invalid`, `apps_field_unique_shared` while two live records share a value, compared
+  as a save compares it: without case, each person's own on a personal table, `anyapi.sharedValue`, 2026-12-11;
+  `apps_field_checks_worked_out` for a calculated field or a roll-up). The
   server runs people's patterns, and `.matches()` in formulas, on RE2's linear-time engine (re2js, a JavaScript port with no native build; `patterns.js`, loaded by
   `validate.js`; `.matches()` through `patches/@marcbachmann+cel-js+8.0.0.patch`'s `useRegExpEngine`), so no pattern
   holds it up whatever the value: JavaScript's own took 34 s for `\d*\d*\d*\d*x` on 800 characters. A pattern must
@@ -331,7 +362,8 @@ home, with every change audited and nothing ever deleted (D-35).
   and screen query, so `today()` in a filter follows it, and every date function reads a date and time field as the day
   it falls on there, `formatDate`'s `HH:mm` its time of day there (`formulas.js`, `tests/server/appsDates.test.js`).
   A number that isn't whole is shown with at most 10 significant digits (`showValue`), so arithmetic's noise never shows. Totals group a date field by day, week, month or year
-  (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods).
+  (`periodTotals.js`: groups read by day, 200 days a read, at most 4,000, folded into the newest 100 periods; records
+  on exactly 4,000 different days are all totalled, one more different day refused `apps_period_too_long`).
 - **Filters (D-140):** a comparison of two of a record's fields, or of arithmetic over number fields and calculated
   number or money fields made of it, compiles to a `compareExpr` plan built from fixed SQL pieces (`sqlPlan.js`); such a
   calculated field also sorts in the database (`calculatedOrder`).
@@ -351,6 +383,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/appsUpgrades.integration.test.js`
 
 - `tests/server/appsRegistry.integration.test.js`
+- `tests/server/appsForeignIds.integration.test.js`
 - `tests/server/appsDataGate.integration.test.js`
 - `tests/server/appsImport.integration.test.js`
 - `tests/server/appsWhere.test.js`
@@ -363,6 +396,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/tableCatalog.test.js`
 - `tests/server/appsCatalog.integration.test.js`
 - `tests/server/appsStarter.integration.test.js`
+- `tests/server/appsPeriodTotals.test.js`
 - `tests/client/fieldValues.vitest.js`
 - `tests/client/tableLinks.vitest.js`
 - `tests/server/appsRollups.integration.test.js`
@@ -372,6 +406,7 @@ home, with every change audited and nothing ever deleted (D-35).
 - `tests/server/appsDates.integration.test.js`
 - `tests/server/appsFieldFilters.integration.test.js`
 - `tests/server/appsEvery.integration.test.js`
+- `tests/server/appsTotalsCapped.integration.test.js` (100 groups say nothing, 150 say `capped`, counted, summed by a calculated field and by day; the same queries at 5 groups and 150)
 - `tests/server/appsRegistryHoldHome.integration.test.js`
 - `tests/server/appsManyRecords.integration.test.js`
 - `tests/server/appsLayerLockRules.integration.test.js`

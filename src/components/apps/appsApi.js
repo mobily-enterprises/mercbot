@@ -1,4 +1,4 @@
-import { isGenericHttpErrorMessage } from "@jskit-ai/http-runtime/client";
+import { saidByServer } from "@/components/mercbot/accountApi.js";
 import { httpClient as client } from "@/components/mercbot/httpClient.js";
 import { homePath, requestInHome } from "@/components/mercbot/homeApi.js";
 import { uploadFile } from "./uploadFile.js";
@@ -14,21 +14,14 @@ const queryString = (params) => {
   return entries.length ? `?${new URLSearchParams(entries)}` : "";
 };
 /**
- * The message to show for a failed request: the server's own words when it refused with some, else `fallback`. The
- * transport's wording ("Network request failed.", "Request failed with status 502.", a deadline's "signal timed out"),
- * a hidden server failure and a fault in the page (a TypeError) keep the fallback; a plain Error the page wrote for the
- * person (an upload's lost connection) keeps its words.
+ * The message to show for a failed request: the server's own words when it refused with some, else `fallback`, by the
+ * rule every screen shares (accountApi.js saidByServer). The transport's wording ("Network request failed.", "Request
+ * failed with status 502.", a deadline's "signal timed out"), a hidden server failure, a failure on the server's side
+ * without Mercbot's own code (a proxy's or a crashed service's words) and an error no server answered keep the fallback.
  * @param {unknown} error
  * @param {string} fallback
  */
-export function errorText(error, fallback) {
-  if (!error || isGenericHttpErrorMessage(error)) return fallback;
-  const status = Number(error.status);
-  const message = String(error.data?.error || error.message || "").trim();
-  if (!message || message === "Internal server error.") return fallback;
-  if (status >= 400) return message;
-  return !("status" in error) && Object.getPrototypeOf(error) === Error.prototype ? message : fallback;
-}
+export const errorText = (error, fallback) => saidByServer(error, fallback);
 
 // A table's records, and one record (`id`), in the Data tab's routes.
 const records = (table, id = null) => `/app-data/tables/${encodeURIComponent(table)}/records${id === null ? "" : `/${encodeURIComponent(id)}`}`;

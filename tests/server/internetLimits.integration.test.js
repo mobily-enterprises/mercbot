@@ -8,6 +8,7 @@ import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
 import { startGateway } from "../../packages/files/src/server/gateway.js";
 import { createInternetUsage, internetLimits } from "../../packages/files/src/server/internetUsage.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -16,7 +17,9 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // new connections a minute and its home's internet a day, taken from the day a share at a time before a gateway lets
 // bytes through, and counted by each command's gateway and written a batch at a time. Every gateway here is a real one on this machine, as a command's is; the "public" hosts are stand-ins on this
 // machine (the gateway's `standIns`), so nothing reaches the internet. Two gateways on one database are two commands,
-// on one server or two.
+// on one server or two. A gateway takes the day 64 MB at a time and writes what it counted every 10 s or once 64 MB
+// wait, as on every server: where a test needs that many bytes it counts them on the gateway's meter, as a gateway
+// does for each chunk, rather than sending them, and the 10 s pass on the module's own clock (moduleClock).
 
 const MB = 1024 ** 2;
 const KB = 1024;
@@ -52,14 +55,13 @@ async function setup(context) {
     await knex("workspaces").whereIn("id", [home, other]).del();
     await knex.destroy();
   });
-  /** The home's internet records, with these limits, clock and writes: what a server's files feature makes. */
-  const usage = ({ limits = {}, now = () => new Date(AT), writes, internetDays = resources.internetDays } = {}) => createInternetUsage({
+  /** The home's internet records, with these limits and clock: what a server's files feature makes. */
+  const usage = ({ limits = {}, now = () => new Date(AT), internetDays = resources.internetDays } = {}) => createInternetUsage({
     internetDays,
     internetMinutes: resources.internetMinutes,
     systemContext,
     limits: { ...internetLimits({}), ...limits },
-    now,
-    ...(writes ? { writes } : {})
+    now
   });
   const dayRow = async (homeId) => knex("internet_days").where({ workspace_id: homeId, day: DAY }).first();
   const inHome = (homeId) => ({ context: systemContext("the internet limits tests' own reads").forWorkspace(homeId) });
@@ -126,6 +128,25 @@ const fetchThrough = (socketPath) => new Promise((resolve) => {
   socket.write("CONNECT files.example.test:443 HTTP/1.1\r\n\r\n");
 });
 
+// A chunk as a gateway counts it, one socket read.
+const CHUNK = 64 * KB;
+
+/**
+ * A command's download of `bytes` on its gateway's meter, a connection and then a chunk at a time, each counted before
+ * it passes as the gateway counts what it receives: how much passed, and why the home's day ended it (null when it
+ * didn't).
+ */
+async function download(meter, bytes) {
+  assert.equal(await meter.connection(), null);
+  let passed = 0;
+  while (passed < bytes) {
+    const verdict = await meter.add(CHUNK, 0);
+    if (verdict) return { passed: passed + verdict.passes, ended: verdict.ended };
+    passed += CHUNK;
+  }
+  return { passed, ended: null };
+}
+
 /** The clock stopped at AT, so a test's connections all fall in that minute; `tick` moves it on. */
 function stoppedClock() {
   let at = AT;
@@ -178,13 +199,12 @@ test("connections a command took but didn't use go back to its bot's minute when
 test("two commands of a home share its day: past it, their connections end and new ones are refused until midnight UTC", async (context) => {
   const { cleanup, home, other, bot, second, away, usage, dayRow } = await setup(context);
   const port = await sender(cleanup, 700 * KB);
-  // A day of 1 MB, each gateway writing once 64 KB wait, as two servers would, and taking the day 64 MB at a time, as
-  // gateways do: the share is cut to what the day has left.
+  // A day of 1 MB, each gateway with internet records of its own, as on two servers, taking the day 64 MB at a time: the
+  // share is cut to what the day has left.
   const limits = { homeDay: MB };
-  const writes = { flushBytes: 64 * KB };
-  const one = await commandGateway(cleanup, port, usage({ limits, writes }).forGateway({ workspaceId: home, botId: bot }));
-  const two = await commandGateway(cleanup, port, usage({ limits, writes }).forGateway({ workspaceId: home, botId: second }));
-  const elsewhere = await commandGateway(cleanup, port, usage({ limits, writes }).forGateway({ workspaceId: other, botId: away }));
+  const one = await commandGateway(cleanup, port, usage({ limits }).forGateway({ workspaceId: home, botId: bot }));
+  const two = await commandGateway(cleanup, port, usage({ limits }).forGateway({ workspaceId: home, botId: second }));
+  const elsewhere = await commandGateway(cleanup, port, usage({ limits }).forGateway({ workspaceId: other, botId: away }));
   const read = await fetchThrough(one.socketPath);
   assert.equal(read.bytes, 700 * KB, "the first command's whole download, within the day");
   await one.close();
@@ -202,7 +222,7 @@ test("two commands of a home share its day: past it, their connections end and n
   const day = await dayRow(home);
   assert.deepEqual([Number(day.bytes_in), Number(day.bytes_out)], [MB, 0], "the home used its day, and not a byte more");
   // A new command of the home is refused before it connects; the other home's day is its own.
-  const later = await commandGateway(cleanup, port, usage({ limits, writes }).forGateway({ workspaceId: home, botId: bot }));
+  const later = await commandGateway(cleanup, port, usage({ limits }).forGateway({ workspaceId: home, botId: bot }));
   const after = await fetchThrough(later.socketPath);
   assert.equal(after.status, 403);
   assert.ok(after.text.endsWith("\r\n\r\nMercbot's gateway refused a connection: this home's commands have used 1 MB of internet today, the most a home's commands may use in a day. It starts again at midnight UTC, in 14 h."), after.text);
@@ -210,7 +230,7 @@ test("two commands of a home share its day: past it, their connections end and n
 });
 
 test("two commands at once use exactly the home's day between them, however late their counts are written", async (context) => {
-  const { cleanup, home, bot, second, usage, dayRow, internetDays } = await setup(context);
+  const { home, bot, second, usage, dayRow, internetDays } = await setup(context);
   // A busy machine's database at its slowest: what the gateways received and sent isn't written until both downloads
   // have ended, so neither learns from those writes what the other used.
   let release = () => {};
@@ -225,30 +245,32 @@ test("two commands at once use exactly the home's day between them, however late
     patchWhere: late(internetDays.patchWhere, ([, patch]) => patch),
     createMany: late(internetDays.createMany, ([rows]) => rows[0])
   };
-  const port = await sender(cleanup, 2 * MB);
-  const limits = { homeDay: 3 * MB };
-  const writes = { flushBytes: 64 * KB, shareBytes: 64 * KB };
-  const one = await commandGateway(cleanup, port, usage({ limits, writes, internetDays: lateDays }).forGateway({ workspaceId: home, botId: bot }));
-  const two = await commandGateway(cleanup, port, usage({ limits, writes, internetDays: lateDays }).forGateway({ workspaceId: home, botId: second }));
-  // Neither alone passes 3 MB; together they would.
-  const [a, b] = await Promise.all([fetchThrough(one.socketPath), fetchThrough(two.socketPath)]);
+  // The module's own writes every 10 s don't come: its clock stays where it is.
+  moduleClock(context, "internetUsage.js");
+  // A day of two shares and a half; each command downloads two shares' worth. Neither alone passes the day; together
+  // they would.
+  const limits = { homeDay: 160 * MB };
+  const one = usage({ limits, internetDays: lateDays }).forGateway({ workspaceId: home, botId: bot });
+  const two = usage({ limits, internetDays: lateDays }).forGateway({ workspaceId: home, botId: second });
+  const downloads = await Promise.all([download(one, 128 * MB), download(two, 128 * MB)]);
   release();
   await Promise.all([one.close(), two.close()]);
-  assert.equal(a.bytes + b.bytes, 3 * MB, `the home's day, and not a byte more, between them (${a.bytes} + ${b.bytes} bytes)`);
+  // Each took a share, then the first to need another got the half share the day had left and the other none.
+  const ended = "Mercbot's gateway ended this command's internet connections: this home's commands have used 160 MB of internet today, the most a home's commands may use in a day. It starts again at midnight UTC, in 14 h.";
+  assert.deepEqual(downloads.sort((a, b) => a.passed - b.passed), [{ passed: 64 * MB, ended }, { passed: 96 * MB, ended }]);
   const day = await dayRow(home);
-  assert.deepEqual([Number(day.bytes_in), Number(day.bytes_out)], [3 * MB, 0], "and the day counts what they received");
-  // A command that got less than its 2 MB was ended by the home's day, and says so.
-  const ended = "Mercbot's gateway ended this command's internet connections: this home's commands have used 3 MB of internet today, the most a home's commands may use in a day. It starts again at midnight UTC, in 14 h.";
-  for (const [read, gateway] of [[a, one], [b, two]]) assert.deepEqual(gateway.gateway.notes(), read.bytes < 2 * MB ? [ended] : []);
+  assert.deepEqual([Number(day.bytes_in), Number(day.bytes_out), Number(day.bytes_taken)], [160 * MB, 0, 160 * MB],
+    "the day counts what they received, and what was taken past it went back");
 });
 
 test("a gateway writes its home's day twice however many connections it opens: its share as it starts and its count as it ends", async (context) => {
   const { cleanup, knex, home, other, bot, away, usage, dayRow } = await setup(context);
   const port = await sender(cleanup, 1 * KB);
-  // Its writes while bytes move (every 10 s, or each 64 MB) are left out: these commands end well before either, so
-  // what they write is what they write as they end.
+  // Its writes while bytes move (every 10 s, or each 64 MB) are left out: these commands move far less than 64 MB and
+  // the module's clock doesn't move, so what they write is what they write as they end.
+  moduleClock(context, "internetUsage.js");
   const clock = stoppedClock();
-  const records = usage({ limits: { perMinute: 1000 }, now: clock.now, writes: { flushMs: 10 * 60 * 1000 } });
+  const records = usage({ limits: { perMinute: 1000 }, now: clock.now });
   // Every statement on the table but a plain read (a SELECT ... FOR UPDATE before an UPDATE is one).
   const DAY_WRITES = /^(?!\s*select\b)[^]*\binternet_days\b/iu;
   const MINUTE_WRITES = /^(?!\s*select\b)[^]*\binternet_minutes\b/iu;
@@ -279,9 +301,67 @@ test("a gateway writes its home's day twice however many connections it opens: i
   // connection.
   assert.equal(one.minuteWrites, 1);
   assert.equal(forty.minuteWrites, 7, "forty connections took the bot's minute in 1, 2, 4, 8, 16 and 16, and gave back the rest once");
-  console.log(`internet writes: a day's first command ${firsts.map((first) => first.dayWrites).join(" and ")} day write(s); ` +
+  context.diagnostic(`internet writes: a day's first command ${firsts.map((first) => first.dayWrites).join(" and ")} day write(s); ` +
     `one connection ${one.dayWrites} day writes and ${one.minuteWrites} minute write; ` +
     `forty connections ${forty.dayWrites} day writes and ${forty.minuteWrites} minute writes`);
+});
+
+/**
+ * The home's day as a server's files feature has it, with every write of what a gateway counted (received, sent,
+ * connections) kept as it starts in `counted`, a promise of its end: the moment a write is asked for, and when it has
+ * landed.
+ */
+function countedDays(internetDays) {
+  const counted = [];
+  const kept = (write, fieldsOf) => (...args) => {
+    const written = write(...args);
+    const fields = fieldsOf(args);
+    if ("bytesIn" in fields || "connections" in fields) counted.push(written);
+    return written;
+  };
+  return {
+    counted,
+    internetDays: {
+      ...internetDays,
+      patchWhere: kept(internetDays.patchWhere, ([, patch]) => patch),
+      createMany: kept(internetDays.createMany, ([rows]) => rows[0])
+    }
+  };
+}
+
+test("what a gateway lets through is written 10 s after it began, not before", async (context) => {
+  const { home, bot, usage, dayRow, internetDays } = await setup(context);
+  const clock = moduleClock(context, "internetUsage.js");
+  const { counted, internetDays: days } = countedDays(internetDays);
+  const meter = usage({ internetDays: days }).forGateway({ workspaceId: home, botId: bot });
+  assert.equal(await meter.connection(), null);
+  assert.equal(meter.add(MB, 0), null, "within the share it took");
+  await clock.advance(10_000 - 1);
+  assert.equal(counted.length, 0, "nothing written before the 10 s");
+  await clock.advance(1);
+  assert.equal(counted.length, 1, "written as the 10 s end");
+  await Promise.all(counted);
+  const day = await dayRow(home);
+  assert.deepEqual([Number(day.bytes_in), Number(day.bytes_out), Number(day.connections)], [MB, 0, 1]);
+  await meter.close();
+});
+
+test("64 MB waiting is written at once, without waiting for the 10 s", async (context) => {
+  const { home, bot, usage, dayRow, internetDays } = await setup(context);
+  const clock = moduleClock(context, "internetUsage.js");
+  const { counted, internetDays: days } = countedDays(internetDays);
+  const meter = usage({ internetDays: days }).forGateway({ workspaceId: home, botId: bot });
+  assert.equal(await meter.connection(), null);
+  assert.equal(meter.add(64 * MB - 1, 0), null);
+  assert.equal(counted.length, 0, "a byte short of 64 MB waits");
+  assert.equal(meter.add(1, 0), null);
+  assert.equal(counted.length, 1, "64 MB is written as it gathers");
+  assert.equal(clock.now(), 0, "and the module's clock never moved");
+  await Promise.all(counted);
+  const day = await dayRow(home);
+  assert.deepEqual([Number(day.bytes_in), Number(day.bytes_out), Number(day.connections), Number(day.bytes_taken)],
+    [64 * MB, 0, 1, 64 * MB], "what it counted, and the one share of 64 MB it took");
+  await meter.close();
 });
 
 test("Settings → Spending reads the home's day, and days older than two weeks go", async (context) => {

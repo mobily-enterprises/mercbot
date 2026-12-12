@@ -6,8 +6,8 @@ import { bootServer, serverQueriesDuring, signUp } from "./http.mjs";
 import { forget, seedHome } from "./seed.mjs";
 
 // A spreadsheet import through its route (D-35): every row is checked and one bad row means nothing is written, the
-// errors name the sheet's rows, a dry run writes nothing, link columns resolve by title, at most 500 rows go at once and
-// each imported record gets its own audit entry. The tables come from harness.mjs (only the Builder's tools make them).
+// errors name the sheet's rows, a dry run writes nothing, link columns resolve by title, a file of up to 10,000 rows goes
+// in one request and each imported record gets its own audit entry. The tables come from harness.mjs (only the Builder's tools make them).
 
 // Before the port (da/port-baseline at e442972, 08 Nov) an import sent 70 statements for 10 rows and 1,020 for 200; it
 // now sends a fixed number whatever its rows. The server trusts a home's cached tables for 5 s
@@ -81,9 +81,10 @@ test("one bad row means nothing is written, and the errors name the sheet's rows
   const answer = await importRows([row("Good", "1"), row("", "5"), row("Bad amount", "x")], { firstRow: 2, file: "bad.csv" });
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
   assert.equal(answer.body.imported, 0);
-  assert.deepEqual(answer.body.errors.map((error) => error.row), [3, 4], "the sheet's rows 3 and 4");
-  assert.match(answer.body.errors[0].message, /Title is required/u);
-  assert.match(answer.body.errors[1].message, /Amount: must be an amount like 12\.50/u);
+  assert.deepEqual(answer.body.errors, [
+    { row: 3, message: "Title is required." },
+    { row: 4, message: "Amount: must be an amount like 12.50." }
+  ], "the sheet's rows 3 and 4, each in the words a person reads");
   assert.equal(await total(), had, "nothing was written");
   assert.equal((await audited("bad.csv")).length, 0);
 });
@@ -101,23 +102,35 @@ test("a link column resolves by its target's title, and takes a record's id too"
   }
 });
 
-test("500 rows import at once, each with its own audit entry; 501 are refused", async () => {
+test("1,200 rows import in one request, each with its own audit entry", async () => {
   const had = await total();
-  const rows = Array.from({ length: 500 }, (_, index) => row(`Deal ${index + 1}`, "12.50"));
-  const answer = await importRows(rows, { file: "five-hundred.csv" });
+  const rows = Array.from({ length: 1200 }, (_, index) => row(`Deal ${index + 1}`, "12.50"));
+  const answer = await importRows(rows, { file: "twelve-hundred.csv" });
   assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  assert.deepEqual(answer.body, { imported: 500, errors: [] });
-  assert.equal(await total(), had + 500);
-  const audit = await audited("five-hundred.csv");
-  assert.equal(audit.length, 500, "one audit entry per record");
-  assert.ok(audit.every((entry) => entry.via?.kind === "import" && entry.via?.file === "five-hundred.csv"), "each one via the import");
-  assert.equal(new Set(audit.map((entry) => String(entry.record_id))).size, 500, "each for its own record");
+  assert.deepEqual(answer.body, { imported: 1200, errors: [] });
+  assert.equal(await total(), had + 1200);
+  const audit = await audited("twelve-hundred.csv");
+  assert.equal(audit.length, 1200, "one audit entry per record");
+  assert.ok(audit.every((entry) => entry.via?.kind === "import" && entry.via?.file === "twelve-hundred.csv"), "each one via the import");
+  assert.equal(new Set(audit.map((entry) => String(entry.record_id))).size, 1200, "each for its own record");
+});
 
-  const tooMany = await importRows([...rows, row("Deal 501", "1")], { file: "too-many.csv" });
+test("a file of 10,000 rows is taken in one request, past the server's usual 1 MB a body; 10,001 are refused", async () => {
+  const had = await total();
+  // Titles of 120 characters: about 2 MB of rows.
+  const rows = Array.from({ length: 10000 }, (_, index) => row(`Deal ${String(index + 1).padStart(5, "0")} ${"x".repeat(110)}`, "1"));
+  const checked = await importRows(rows, { dryRun: true, file: "ten-thousand.csv" });
+  assert.equal(checked.status, 200, JSON.stringify(checked.body));
+  assert.deepEqual(checked.body, { imported: 0, errors: [] });
+
+  const tooMany = await importRows([...rows, row("Deal 10001", "1")], { file: "too-many.csv" });
   assert.equal(tooMany.status, 400, JSON.stringify(tooMany.body));
-  assert.equal(tooMany.body.code, "apps_import_too_many");
-  assert.deepEqual(tooMany.body.params, { max: 500 });
-  assert.equal(await total(), had + 500, "nothing of the 501 was written");
+  assert.deepEqual([tooMany.body.code, tooMany.body.params, tooMany.body.error], [
+    "apps_import_too_many",
+    { max: 10000 },
+    "An import takes at most 10,000 rows: split the file into smaller ones."
+  ]);
+  assert.equal(await total(), had, "nothing of either was written");
 });
 
 test("an import through its route sends the same statements for 10 rows as for 200", async (context) => {

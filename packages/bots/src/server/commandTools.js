@@ -185,7 +185,11 @@ export function buildCommandTools({
       execute: (input, options) => runCommand(input, options)
     })
   );
+  /** A command of this seat's in this chat, as read_command_output reads them: never another's the chat's reader reaches. */
   async function checkCommand({ run }) {
+    const own = await files.commandOutput(run, chatBotId, call).catch(failed);
+    if (own?.error) return own;
+    if (!own) return { error: "There's no such command in this chat." };
     return withWholeOutput(await files.shell.check(run, call).catch(failed), run);
   }
   tools.checkCommand = createTool(

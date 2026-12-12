@@ -18,7 +18,6 @@ vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await 
   })
 }));
 afterEach(() => {
-  vi.unstubAllGlobals();
   followOpenChat(() => null);
 });
 const piece = (extra) => ({ state: "ready", mode: "searched", chars: 520000, partsDone: 0, partsTotal: 0, problem: null, ...extra });

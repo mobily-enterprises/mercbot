@@ -24,7 +24,8 @@ const runtimeEnv = Object.freeze({
   HOST: "127.0.0.1",
   NODE_ENV: "test",
   APP_ENV: "test",
-  PORT: "3001",
+  // Never listened on (inject): a port the system would pick, never a fixed one.
+  PORT: "0",
   SERVER_SURFACE: "all"
 });
 const PASSWORD = "Characterization-test-password-2026!";

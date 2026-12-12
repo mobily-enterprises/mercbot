@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // A chat opens on its newest page, and scrolling near the top reads the page before (D-112). A read of one chat's older
 // messages still going when the person moves to another chat doesn't hold the other chat back: scrolling up there reads
@@ -16,7 +17,7 @@ vi.mock("../../src/components/mercbot/useSelectionPill.js", async () => {
   const { ref } = await import("vue");
   return { useSelectionPill: () => ({ selectionPill: ref(null), addSelection: () => {} }) };
 });
-vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+stubGlobalForFile("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const { default: MercbotChatPanel } = await import("../../src/components/mercbot/MercbotChatPanel.vue");
 

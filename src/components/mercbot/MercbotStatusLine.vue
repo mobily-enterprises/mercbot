@@ -9,7 +9,8 @@ import { useThinkingWords, useTurns } from "./thinkingMotion.js";
 // thinks it over, before its run names a step, the words roll through other thinking words (D-228); what is read out
 // stays "Thinking it over", and the words take the room of the longest, so Stop never moves. Several bots working take
 // turns (the owner, 10 Dec): each in turn steps forward from the huddle, its name and its own step (`steps`, by face id)
-// shown; what is read out names them all, once.
+// shown; what is read out names them all, once. The line is a status named Working, which tells it from the chat's other
+// statuses (who's typing, new messages) for a screen reader.
 const props = defineProps({
   status: { type: String, required: true },
   faces: { type: Array, required: true },
@@ -21,7 +22,9 @@ const props = defineProps({
 const emit = defineEmits(["stop"]);
 const turn = useTurns(() => props.faces.length);
 const onStage = computed(() => (props.faces.length > 1 ? props.faces[turn.value] : null));
-const line = computed(() => (onStage.value ? props.steps[onStage.value.id] || props.status : props.status));
+// The bot on stage says its own step; `status` is the newest any of them named, so one that hasn't named its own yet
+// thinks it over rather than wear another's.
+const line = computed(() => (onStage.value ? props.steps[onStage.value.id] || "Thinking it over" : props.status));
 const { rolling, index, words, word } = useThinkingWords(() => line.value);
 const together = computed(() => {
   const names = props.faces.map((bot) => bot.name).filter(Boolean);
@@ -37,7 +40,7 @@ const stopLabel = computed(() => {
 
 <template>
   <div class="mb-status">
-    <span v-if="onStage" class="mb-status__line" role="status">
+    <span v-if="onStage" class="mb-status__line" role="status" aria-label="Working">
       <span class="d-sr-only">{{ together }}</span>
       <span class="mb-status__group" aria-hidden="true">
         <span v-for="worker in faces" :key="worker.id" class="mb-status__member" :class="{ 'mb-status__member--on': worker === onStage }">
@@ -59,7 +62,7 @@ const stopLabel = computed(() => {
         </span>
       </span>
     </span>
-    <span v-else class="mb-status__line" role="status">
+    <span v-else class="mb-status__line" role="status" aria-label="Working">
       <MercbotAvatar v-if="faces.length" :bot="faces[0]" :size="25" :state="mood" />
       <span class="mb-status__text" :class="{ 'd-sr-only': rolling }">{{ status }}<span class="mb-status__glint" :data-words="status" aria-hidden="true" /></span>
       <span v-if="rolling" class="mb-status__roll" aria-hidden="true">

@@ -85,9 +85,10 @@ test("a reply that arrives while scrolled up shows in a new messages pill, which
     await seed(made, Array.from({ length: 60 }, (_, index): [string, string, object] => ["text", index % 2 ? "bot" : "user", { text: `Line ${index + 1}` }]));
     await openChat(page, made.name);
     await expect(chat(page).getByText("Line 60", { exact: true })).toBeVisible();
+    // The chat's scrolling part, by its class: it has no role (a scroll position is the page's, not a person's to find).
     const scroller = chat(page).locator(".mb-chat__scroller");
-    const pill = chat(page).locator(".mb-new-pill");
-    const pillCount = pill.locator(".mb-new-pill__jump");
+    const pill = chat(page).getByRole("status").filter({ has: page.getByRole("button", { name: "Dismiss new messages" }) });
+    const pillCount = pill.getByRole("button", { name: /^\d+ new messages?$/u });
     const toLatest = chat(page).getByRole("button", { name: "Scroll to the latest message" });
     // A question and its answer, from elsewhere (the API): the page hears of them from the server.
     const askElsewhere = async (text: string) => {
@@ -134,37 +135,42 @@ test("right-clicking a message offers Reply and Copy, a bot's adds reactions, an
   await page.clock.install();
   await withBot(page, "Menus", async (made) => {
     const path = await upload(page, made, "cake.png", "image/png", await pictureBytes(page));
-    const [question, answer, pictures] = await seed(made, [
+    await seed(made, [
       ["text", "user", { text: "What's for dinner?" }],
       ["text", "bot", { heading: "Dinner", bullets: ["Soup", "Bread"] }],
       ["pictures", "bot", { images: [{ path, title: "Cake", caption: "A cake" }] }]
     ]);
     await openChat(page, made.name);
-    const message = (id: string) => chat(page).locator(`[data-message-id="${id}"]`);
-    const reactions = page.locator(".v-overlay--active .mb-menu__reactions").getByRole("button");
-    await expect(message(answer)).toBeVisible();
+    // Each message by its words, and the picture by its button.
+    const answered = chat(page).getByText("Dinner", { exact: true });
+    const asked = chat(page).getByText("What's for dinner?", { exact: true });
+    const reactions = page.getByRole("group", { name: "Reactions" }).getByRole("button");
+    await expect(answered).toBeVisible();
 
-    await message(answer).locator(".mb-bubble").click({ button: "right" });
+    await answered.click({ button: "right" });
     await expect(reactions).toHaveCount(6);
     await expect(menuItems(page)).toHaveText(["Reply", "Copy"]);
     await menuItems(page).filter({ hasText: /^Copy$/u }).click();
     await expect.poll(() => clipboardText(page)).toBe("Dinner\nSoup\nBread");
     await expect(page.getByText("Message copied")).toBeVisible();
 
-    await message(answer).locator(".mb-bubble").click({ button: "right" });
+    await answered.click({ button: "right" });
     await page.getByRole("button", { name: "React with 🙏" }).click();
-    await expect(message(answer).locator(".mb-reaction")).toHaveText("🙏");
-    await message(answer).locator(".mb-bubble").click({ button: "right" });
+    await expect(page.getByRole("group", { name: "Reactions" })).toHaveCount(0);
+    await expect(chat(page).getByText("🙏", { exact: true }), "the reaction under the answer").toHaveCount(1);
+    await answered.click({ button: "right" });
     await expect(page.getByRole("button", { name: "React with 🙏" }), "the chosen reaction shows as chosen").toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
 
-    await message(question).locator(".mb-bubble").click({ button: "right" });
+    await asked.click({ button: "right" });
     await expect(menuItems(page)).toHaveText(["Reply", "Copy"]);
     await expect(reactions, "the person's own message has no reactions row").toHaveCount(0);
     await menuItems(page).filter({ hasText: "Reply" }).click();
-    await expect(chat(page).locator(".mb-composer__reply")).toHaveText("What's for dinner?");
+    // Replying: the message box quotes it, with Stop replying.
+    await expect(chat(page).getByRole("button", { name: "Stop replying" })).toBeVisible();
+    await expect(asked, "the question, and the reply's quote of it").toHaveCount(2);
 
-    const picture = message(pictures).locator("img");
+    const picture = chat(page).getByRole("button", { name: "Open picture: Cake" });
     await expect(picture).toBeVisible();
     await picture.click({ button: "right" });
     await expect(menuItems(page)).toHaveText(["Copy image", "Save image"]);
@@ -187,7 +193,9 @@ test("right-clicking a message offers Reply and Copy, a bot's adds reactions, an
   });
 });
 
-// Where a message and its parts are on the page, by message id ("stamp-<id>" for the time above a message).
+// Where a message and its parts are on the page, by message id ("stamp-<id>" for the time above a message). The parts are
+// read by their classes: the layout is of the message's own parts (its bubble, actions, picture, file name), which have
+// no role of their own.
 async function layout(page: Page, ids: string[]) {
   return page.evaluate((wanted) => {
     const box = (element: Element | Range | null) => {
@@ -226,7 +234,7 @@ async function layout(page: Page, ids: string[]) {
 // A person's own messages keep their actions (hidden until hovered) beside the bubble at every width, as a bot's do,
 // down to a 320 px phone. They wrapped onto a line of their own under a wide message on a phone, an empty band of about
 // 38 px below it.
-test("a person's messages have nothing under them on a phone, and short ones, long words, pictures, files, times and Not sent. lay out as before", async ({ page }) => {
+test("a person's own messages lay out inside the chat at 320, 390 and 1280 px, their actions beside the bubble and nothing under it", async ({ page }) => {
   await withBot(page, "Layout", async (made) => {
     const path = await upload(page, made, "cake.png", "image/png", await pictureBytes(page));
     const bigPath = await upload(page, made, "garden.png", "image/png", await pictureBytes(page, 480, 360));
@@ -274,16 +282,21 @@ test("a person's messages have nothing under them on a phone, and short ones, lo
       expect(Math.abs(stamp.left + stamp.right - timeline!.left - timeline!.right) / 2, "the time after a gap is centred").toBeLessThanOrEqual(1);
       expect(stamp.bottom).toBeLessThanOrEqual(parts[wideId].item!.top);
     }
+  });
+});
 
-    // "Not sent." takes a line of its own under the bubble, at its right, with nothing under it.
+test("a message not sent says Not sent. on a line of its own under its bubble, at its right, with nothing under it", async ({ page }) => {
+  await withBot(page, "Unsent", async (made) => {
+    const wide = "A message wide enough to fill a phone's screen and more. ".repeat(3).trim();
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${HOME}?chat=${made.chat.id}`);
     await page.route(`**/api${HOME}/chats/${made.chat.id}/messages`, (route) => (route.request().method() === "POST"
       ? route.fulfill({ status: 400, contentType: "application/json", headers: { [MADE_UP]: "1" }, body: JSON.stringify({ error: "Pinned failure" }) })
       : route.fallback()));
     const composer = chat(page).getByRole("textbox", { name: `Message ${made.name}` });
     await composer.fill(wide);
     await composer.press("Enter");
-    const failed = chat(page).locator(".mb-timeline__item").filter({ has: page.locator(".mb-message__failed") });
+    const failed = chat(page).locator("[data-message-id]").filter({ has: page.getByRole("button", { name: "Try again" }) });
     await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
     const failedId = String(await failed.getAttribute("data-message-id"));
     const { parts: { [failedId]: unsent } } = await layout(page, [failedId]);
@@ -305,17 +318,18 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
       ["page", "bot", { title: "Weekly plan", path: pagePath, summary: "Meals for the week" }, new Date(Date.now() - 5 * 24 * hour)]
     ]);
     await openChat(page, made.name);
-    await chat(page).getByRole("button", { name: `${made.name} details` }).click();
-    const details = shell.details(page, `${made.name}'s card`);
+    await shell.chatChip(page, made.name).click();
+    const details = shell.botCard(page, made.name);
     await details.getByRole("tab", { name: "Library" }).click();
-    const row = (title: string) => details.locator(".mb-library__row").filter({ hasText: title });
-    await expect(row("Weekly plan").locator(".mb-library__age")).toHaveText("5d");
-    await expect(row("Cake").locator(".mb-library__age")).toHaveText("3h");
+    // A row of the Library: its Open button, which shows its name and age, with its "More for <name>" beside it.
+    const row = (title: string) => details.getByRole("button", { name: `Open ${title}`, exact: true });
+    await expect(row("Weekly plan").getByText("5d", { exact: true })).toBeVisible();
+    await expect(row("Cake").getByText("3h", { exact: true })).toBeVisible();
 
     // Hovering a row shows its card: what it is, its bot, when, and for a page who can open it: one in the chat's
     // folder is for everyone who can open that chat (R6), here the direct chat named for its bot.
     await row("Weekly plan").hover();
-    const hoverCard = page.locator(".mb-hover-card").filter({ hasText: "Weekly plan" });
+    const hoverCard = page.getByRole("tooltip").filter({ hasText: "Weekly plan" });
     await expect(hoverCard).toBeVisible();
     for (const text of ["Page", "Weekly plan", made.name, `Everyone who can open “${made.name}”`]) await expect(hoverCard).toContainText(text);
     await page.mouse.move(0, 0);
@@ -324,8 +338,9 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     // A picture's menu only pins; a page's opens, shares, pins and deletes. "…" works from the keyboard: Enter
     // opens its menu, the arrows reach its rows, and Escape closes it with focus back on "…". An arrow typed
     // straight after Enter, before the menu shows and can take focus, still reaches its first row.
-    const cakeMore = row("Cake").getByRole("button", { name: "More for Cake" });
-    const firstRow = page.locator(".v-overlay--active .mb-menu .v-list-item").first();
+    const cakeMore = details.getByRole("button", { name: "More for Cake" });
+    // The menu's first row.
+    const firstRow = menuItems(page).first();
     await expect(cakeMore).toHaveAttribute("aria-haspopup", "menu");
     await cakeMore.focus();
     await page.keyboard.press("Enter");
@@ -344,7 +359,7 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     await expect(firstRow).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(cakeMore).toBeFocused();
-    await row("Weekly plan").getByRole("button", { name: "More for Weekly plan" }).click();
+    await details.getByRole("button", { name: "More for Weekly plan" }).click();
     await expect(menuItems(page)).toHaveText(["Open", "Share…", "Pin", "Delete"]);
 
     await menuItems(page).filter({ hasText: "Share…" }).click();
@@ -356,7 +371,8 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     await expect(page.getByText("Page copied")).toBeVisible();
     const download = page.waitForEvent("download");
     await share.getByRole("link", { name: "Download" }).click();
-    expect((await download).suggestedFilename()).toMatch(/\.md$/u);
+    // The file's own name, which the server's answer gives it (Content-Disposition), over the link's "Weekly plan.md".
+    expect((await download).suggestedFilename()).toBe("weekly-plan.md");
     await share.getByRole("button", { name: "Close" }).click();
     await expect(share).toBeHidden();
 
@@ -368,10 +384,10 @@ test("the Library shows ages and hover cards, and a page opens, shares and is de
     await viewer.getByRole("button", { name: "Close page" }).click();
     await expect(viewer).toBeHidden();
 
-    await row("Weekly plan").getByRole("button", { name: "More for Weekly plan" }).click();
+    await details.getByRole("button", { name: "More for Weekly plan" }).click();
     await menuItems(page).filter({ hasText: "Delete" }).click();
-    const confirm = shell.question(page);
-    await expect(confirm).toContainText("Delete “Weekly plan”?");
+    const confirm = shell.question(page, "Delete “Weekly plan”?");
+    await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Delete" }).click();
     await expect(row("Weekly plan")).toHaveCount(0);
     await expect(row("Cake")).toBeVisible();

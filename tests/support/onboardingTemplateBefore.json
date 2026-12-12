@@ -196,7 +196,6 @@
         ]
       },
       "starter": {
-        "parent": "starters",
         "params": {
           "id": {
             "type": "string"

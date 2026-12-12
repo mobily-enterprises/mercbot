@@ -1,19 +1,27 @@
 import assert from "node:assert/strict";
 import { rm, stat, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { wholeInstructions } from "../../packages/bots/src/server/botAgent.js";
 import { KNOWLEDGE_LIMITS, createBotKnowledge, splitIntoParts } from "../../packages/bots/src/server/botKnowledge.js";
 import { TEXT_FILE_LIMIT } from "../../packages/bots/src/server/fileTools.js";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
-import { testBot, testHome } from "./testHome.js";
+import { newHome, newPeople, newStamp, testBot, testHome } from "../support/homes.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // What a bot knows (D-107), on the test database: who may change it, what a turn keeps in mind and searches, a book
 // read and split in the background at a cost that follows its text, and what a piece that can't be read says.
+
+// One connection and one start of the bots' parts for the file, stopped after every test's own cleanup has run: each
+// test has its own people, homes, bot and folder of files.
+const fileCleanup = cleanupStack({ after });
+const knex = await connectTestDatabase();
+fileCleanup.after(() => knex.destroy());
+const parts = await startBotParts(knex, fileCleanup);
 
 const HOURS = "Opening hours: 9am to 5pm, Monday to Saturday.\nClosed on public holidays.";
 const KETTLE = "The warranty on the Model Z kettle lasts seven years from the day it was bought.";
@@ -61,28 +69,24 @@ function filesIn(dir) {
 }
 
 async function setup(context) {
-  const knex = await connectTestDatabase();
-  const pat = (await knex("users").first()).id;
-  const stamp = Date.now();
-  const person = (name) => ({ auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name });
-  const [kim, ada, sam] = await knex("users").insert([person("kim"), person("ada"), person("sam")]).returning("id");
+  const pat = (await knex("users").orderBy("id").first()).id;
+  const stamp = newStamp();
+  // Made without their own cleanup: the test's rows go in the order below.
+  const [kim, ada, sam] = await newPeople({ knex }, ["kim", "ada", "sam"], { stamp });
   const homeId = await testHome(knex, pat);
   await knex("workspace_memberships").insert([
-    { workspace_id: homeId, user_id: kim.id, role_sid: "member", status: "active" },
-    { workspace_id: homeId, user_id: ada.id, role_sid: "admin", status: "active" }
+    { workspace_id: homeId, user_id: kim, role_sid: "member", status: "active" },
+    { workspace_id: homeId, user_id: ada, role_sid: "admin", status: "active" }
   ]);
-  const [elsewhere] = await knex("workspaces").insert({ slug: `sam-${stamp}`, name: "Sam's home", owner_user_id: sam.id, is_personal: true }).returning("id");
-  await knex("workspace_memberships").insert({ workspace_id: elsewhere.id, user_id: sam.id, role_sid: "owner", status: "active" });
+  const { homeId: elsewhere } = await newHome({ knex }, sam, { name: "Sam's home", slug: "sam", personal: true, stamp });
   const bot = await testBot(knex, pat, { name: `Shopkeeper ${stamp}`, library_template: "general" });
   const dir = await tempFolder(context, "mercbot-knowledge-");
   context.after(async () => {
     await knex("bots").where({ id: bot.id }).del();
-    await knex("workspace_memberships").whereIn("user_id", [kim.id, ada.id, sam.id]).del();
-    await knex("workspaces").where({ id: elsewhere.id }).del();
-    await knex("users").whereIn("id", [kim.id, ada.id, sam.id]).del();
-    await knex.destroy();
+    await knex("workspace_memberships").whereIn("user_id", [kim, ada, sam]).del();
+    await knex("workspaces").where({ id: elsewhere }).del();
+    await knex("users").whereIn("id", [kim, ada, sam]).del();
   });
-  const parts = await startBotParts(knex, context);
   const knowledge = createBotKnowledge({
     records: parts.records,
     files: filesIn(dir),
@@ -94,7 +98,7 @@ async function setup(context) {
     memberOptions({ userId, homeId: home, role: manages ? "admin" : "member", permissions: manages ? ["workspace.settings.update"] : [] });
   const stored = () => knex("bot_knowledge").where({ bot_id: bot.id }).orderBy("id");
   const partsOf = (id) => knex("bot_knowledge_parts").where({ knowledge_id: id }).orderBy("position");
-  return { knex, knowledge, as, stored, partsOf, dir, pat, kim: kim.id, ada: ada.id, sam: sam.id, elsewhere: elsewhere.id, bot };
+  return { knex, knowledge, as, stored, partsOf, dir, pat, kim, ada, sam, elsewhere, bot };
 }
 
 // Another home's bot, as a bots route answers it.
@@ -321,4 +325,28 @@ test("Knowledge: a text file too big to read says so, not that its kind can't be
   await knowledge.indexer.runDue();
   const [huge] = await stored();
   assert.deepEqual([huge.state, huge.problem], ["failed", "This file is too big to read (over 32 MB). Split it into smaller files, or paste its text in parts."]);
+});
+
+test("Knowledge: a bot knows up to 200 pieces: the 201st is refused, and nothing is written", async (context) => {
+  const { knex, knowledge, as, stored, pat, bot } = await setup(context);
+  await knex("bot_knowledge").insert(Array.from({ length: KNOWLEDGE_LIMITS.pieces }, (_, index) => ({
+    workspace_id: bot.workspace_id, bot_id: bot.id, title: `Note ${index + 1}`, kind: "text", text: "A note.", chars: 7, state: "ready"
+  })));
+  await assert.rejects(knowledge.add(bot.id, { text: "One more note." }, as(pat)), (error) => {
+    assert.deepEqual([error.statusCode, error.code, error.message], [400, "bots_knowledge_too_many", "A bot can know up to 200 pieces of text and files. Remove one it no longer needs first."]);
+    return true;
+  });
+  assert.equal((await stored()).length, KNOWLEDGE_LIMITS.pieces);
+});
+
+test("Knowledge: a piece named by something that isn't an id is one that isn't there: 404 for reading, changing, removing and trying again", async (context) => {
+  const { knowledge, as, stored, pat, bot } = await setup(context);
+  await knowledge.add(bot.id, { title: "Hours", text: HOURS }, as(pat));
+  for (const id of ["hours", "1; drop table bot_knowledge", "1.5"]) {
+    await assert.rejects(knowledge.read(bot.id, id, as(pat)), refused(404, "bots_knowledge_not_found"), `read ${id}`);
+    await assert.rejects(knowledge.change(bot.id, id, { title: "Mine" }, as(pat)), refused(404, "bots_knowledge_not_found"), `change ${id}`);
+    await assert.rejects(knowledge.remove(bot.id, id, as(pat)), refused(404, "bots_knowledge_not_found"), `remove ${id}`);
+    await assert.rejects(knowledge.retry(bot.id, id, as(pat)), refused(404, "bots_knowledge_not_found"), `retry ${id}`);
+  }
+  assert.deepEqual((await stored()).map((row) => row.title), ["Hours"], "nothing changed");
 });

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import { useRecordPart } from "./appRecordParts.js";
+import { readProblem } from "./appRuntime.js";
 
 // A select (D-283, Material 3's exposed dropdown menu): one line opening a menu of a query's rows, for choosing among more
 // than chips hold, so the screen's main task stays in a phone's first screen. It is always the platform's outlined field
@@ -12,7 +13,10 @@ const props = defineProps({
   path: { type: String, required: true }
 });
 
-const { runtime, rows, loading, rowScope } = useRecordPart(props);
+const { runtime, queryName, rows, loading, rowScope } = useRecordPart(props);
+// Rows that couldn't be read say why under the field (D-220: the server's words when it refused), never an "All" with
+// nothing to choose; with its rows in, it keeps no message line.
+const problem = computed(() => (rows.value.length ? null : readProblem(runtime, queryName.value)));
 const stateName = computed(() => String(props.node.bind || "").split(".")[1] || "");
 // A choice keeps its `value` (its row's id unless it says; a totals query's group by its key).
 const valueOf = (record) => {
@@ -48,7 +52,8 @@ const label = computed(() => String(runtime.evaluate(props.node.label) ?? ""));
     variant="outlined"
     density="comfortable"
     menu-icon="$dropdown"
-    hide-details
+    :hide-details="!problem"
+    :error-messages="problem?.text || []"
     clearable
     class="app-select"
   >

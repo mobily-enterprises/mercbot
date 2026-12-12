@@ -14,8 +14,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // connection, start together on a new bucket, each makes a key and offers it, and both end with the one the database
 // kept, which is the bucket's record; on a store that takes conditional writes and on one that refuses them 501
 // NotImplemented, as some stores do. No request carries a condition.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const place = { homeId: 3, botId: 7, userId: 1 };
 

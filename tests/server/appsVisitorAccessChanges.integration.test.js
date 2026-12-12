@@ -9,8 +9,6 @@ import { isListed, listedStored } from "../../packages/apps/src/shared/visitorAc
 // (what their public screens use, reaching exactly what they reached), and a public screen's data script asking a
 // person to check the list. Then restoring, narrowing, and publishing wider access on a public app. The apps features
 // run as the server starts them (tests/support/appsFeatures.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("apps on the earlier visitor rules are listed, then narrowed, restored and widened", async (context) => {
   const { knex, userId, workspaceId, options: member, apps: { registry, apps } } = await appsHome(context, { slug: "apps-upgrade" });

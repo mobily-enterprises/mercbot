@@ -3,7 +3,7 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { plansDuring, queriesAndAnswer, statementsDuring } from "../support/queryCount.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
-import { testBot, testHome } from "./testHome.js";
+import { testBot, testHome } from "../support/homes.mjs";
 import { serviceDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotParts } from "../support/botRecords.mjs";
 import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs";
@@ -17,8 +17,6 @@ import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs
 // the same moment (a started server's own) may hold it back and a catch-up then also resends some
 // older messages; the page merges by id, so these checks ask that what's new is there, never that
 // nothing else is.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context) {
   const knex = await connectTestDatabase();
@@ -159,7 +157,7 @@ test("opening a chat costs the same at 10 messages as at 300, and reads only its
   assert.equal(many.statements, few.statements, `opening at 300 messages took ${many.statements} reads, at 11 ${few.statements}`);
   // A page is 100 messages and one more says whether older ones are left; the chat's own row is read once
   // for its visibility check, at any size.
-  assert.ok(many.rowsRead <= 102, `opening at 300 messages read ${many.rowsRead} rows; a page is 100, one more says whether older ones are left, and the chat's own row is checked once: ${JSON.stringify(many.plan)}`);
+  assert.equal(many.rowsRead, 102, `opening at 300 messages read ${many.rowsRead} rows; a page is 100, one more says whether older ones are left, and the chat's own row is checked once: ${JSON.stringify(many.plan)}`);
 });
 
 test("a message changed after the cursor comes back with the catch-up", async (context) => {

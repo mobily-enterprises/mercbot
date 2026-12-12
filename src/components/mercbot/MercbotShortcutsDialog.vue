@@ -12,8 +12,8 @@ const phone = usePhone();
 </script>
 
 <template>
-  <v-dialog v-model="open" width="auto" :fullscreen="phone">
-    <div class="mb-ctemp mb-shortcuts-sheet" :class="{ 'mb-ctemp--phone': phone }" role="dialog" aria-labelledby="mb-shortcuts-title">
+  <v-dialog v-model="open" width="auto" :fullscreen="phone" aria-labelledby="mb-shortcuts-title">
+    <div class="mb-ctemp mb-shortcuts-sheet" :class="{ 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">
           <v-icon icon="$close" size="18" />

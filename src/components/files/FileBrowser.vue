@@ -102,7 +102,9 @@ function addressedStart() {
 
 async function openStart() {
   if (props.addressed && typeof route?.query?.place === "string") {
-    await loadPlaces();
+    // A chat older than the newest the places list is read with them, so its address opens it, not Home files.
+    const chat = /^chat:(\d+)$/u.exec(route.query.place);
+    await loadPlaces(chat ? chat[1] : "");
     const named = addressedStart();
     if (named) return go(named.item, named.folder);
     return openPlace("home");
@@ -192,11 +194,12 @@ const filterEmpty = computed(() => {
 const failureText = computed(() => saidByServer(failure.value, "The files couldn't load."));
 // Whether new files can go in the place open: never Database files (D-130) or an archived chat.
 const takesFiles = computed(() => Boolean(place.value) && !place.value.locked && !place.value.archived);
+// In the viewer's own locale (none named), as every date Mercbot shows.
 const when = (iso) => {
   const date = new Date(iso);
   return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
-    : date.toLocaleDateString([], { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 };
 
 // A change, then the folder read again; one that failed is said in the shared snackbar, unless `said` says it where it
@@ -452,7 +455,7 @@ function endDrag() {
           <nav class="mb-files__crumbs" :aria-label="`${pickerLabel(place)} folders`">
             <template v-for="(crumb, index) in crumbs" :key="crumb.path">
               <v-icon v-if="index" icon="$chevronRight" size="14" class="mb-files__crumb-sep" />
-              <button type="button" class="mb-files__crumb" :class="{ 'mb-files__crumb--here': crumb.path === at.folder }" @click="go(place, crumb.path)">{{ crumb.label }}</button>
+              <button type="button" class="mb-files__crumb" :class="{ 'mb-files__crumb--here': crumb.path === at.folder }" :aria-current="crumb.path === at.folder ? 'location' : undefined" @click="go(place, crumb.path)">{{ crumb.label }}</button>
             </template>
           </nav>
           <v-btn v-if="!place.locked" prepend-icon="$createNewFolder" size="small" variant="text" class="mb-files__tool" :disabled="place.archived" :loading="busy" :aria-label="`New folder in ${pickerLabel(place)}`" @click="startDialog('folder')">New folder</v-btn>

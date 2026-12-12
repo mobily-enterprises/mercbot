@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before, describe, mock } from "node:test";
 import { moduleClock } from "../support/moduleClock.mjs";
 import { bootServer } from "./characterization/http.mjs";
 
@@ -13,27 +13,40 @@ import { bootServer } from "./characterization/http.mjs";
 
 const PAGE_FRAMES = 600;
 
-test("the framed page's address refuses a client's 601st request in a minute with 429, and answers again once the minute is over", async (context) => {
-  const clock = moduleClock(context, "@jskit-ai/database-runtime/src/server/rateLimits.js", { dates: true });
-  const app = await bootServer();
-  context.after(() => app.close());
+// The limiter's clock is held and the server booted in the suite's hook; its tests, in order, are one client's minute.
+describe("the framed page's address", () => {
+  let clock, app;
   const frame = () => app.inject({ method: "GET", url: "/api/pages/not-a-token/plan.html", remoteAddress: "203.0.113.7" });
+  before(async () => {
+    clock = moduleClock({ mock }, "@jskit-ai/database-runtime/src/server/rateLimits.js", { dates: true });
+    app = await bootServer();
+  });
+  after(async () => {
+    await app?.close();
+    mock.restoreAll();
+  });
 
-  for (let attempt = 1; attempt <= PAGE_FRAMES; attempt += 1) {
-    const answer = await frame();
-    assert.deepEqual([answer.statusCode, answer.body], [404, "This page isn't here."], `request ${attempt} of the minute`);
-  }
-  const refused = await frame();
-  assert.equal(refused.statusCode, 429);
-  assert.equal(refused.headers["retry-after"], "60");
-  assert.deepEqual(refused.json(), { error: "Too many requests. Try again in 60 seconds.", code: "kernel.http.rateLimited", params: { count: 60 } });
-  // Another address has a minute of its own.
-  const elsewhere = await app.inject({ method: "GET", url: "/api/pages/not-a-token/plan.html", remoteAddress: "198.51.100.4" });
-  assert.equal(elsewhere.statusCode, 404);
+  test("refuses a client's 601st request in a minute with 429", async () => {
+    for (let attempt = 1; attempt <= PAGE_FRAMES; attempt += 1) {
+      const answer = await frame();
+      assert.deepEqual([answer.statusCode, answer.body], [404, "This page isn't here."], `request ${attempt} of the minute`);
+    }
+    const refused = await frame();
+    assert.equal(refused.statusCode, 429);
+    assert.equal(refused.headers["retry-after"], "60");
+    assert.deepEqual(refused.json(), { error: "Too many requests. Try again in 60 seconds.", code: "kernel.http.rateLimited", params: { count: 60 } });
+  });
 
-  await clock.advance(59_000);
-  assert.equal((await frame()).headers["retry-after"], "1", "a second of the minute left");
-  await clock.advance(1000);
-  const again = await frame();
-  assert.deepEqual([again.statusCode, again.body], [404, "This page isn't here."]);
+  test("gives another address a minute of its own", async () => {
+    const elsewhere = await app.inject({ method: "GET", url: "/api/pages/not-a-token/plan.html", remoteAddress: "198.51.100.4" });
+    assert.equal(elsewhere.statusCode, 404);
+  });
+
+  test("answers the refused client again once the minute is over", async () => {
+    await clock.advance(59_000);
+    assert.equal((await frame()).headers["retry-after"], "1", "a second of the minute left");
+    await clock.advance(1000);
+    const again = await frame();
+    assert.deepEqual([again.statusCode, again.body], [404, "This page isn't here."]);
+  });
 });

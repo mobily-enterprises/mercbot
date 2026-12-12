@@ -7,7 +7,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // chat or a bot deleted) makes the database look for the chats it led. At a realistic number of chats that look-up uses
 // an index, never a scan of every chat; and the routines waiting with no bot are found by their chat the same way. On
 // rows of the test's own, in a transaction that's rolled back.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

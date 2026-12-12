@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
@@ -14,7 +14,7 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({ pluginsApi: stand
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({ botsApi: standIn() }));
 vi.mock("../../src/components/mercbot/homesApi.js", async (original) => ({
   ...(await original()),
-  useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [] })
+  useHomes: () => ({ create: (...args) => api.createHome(...args), manages: computed(() => true), load: async () => [], addressTaken: async () => false })
 }));
 vi.mock("vuetify", () => ({ useDisplay: () => ({ width: { value: 1280 } }) }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: async () => {} }), useRoute: () => ({ query: {} }) }));
@@ -101,7 +101,9 @@ describe("a failed save says the server's refusal, else the place's own words", 
       call: "createHome",
       mount: () => bareMount(MercbotNewHomeDialog, { open: true }),
       act: async (setup) => {
+        // The address follows the name as it's typed (D-295): free, so the home is asked for.
         setup.name = "Beach house";
+        await nextTick();
         await setup.createHome();
       },
       shown: (setup) => setup.problem
@@ -131,6 +133,19 @@ describe("a failed save says the server's refusal, else the place's own words", 
     }
     expect(said).toEqual(["Additions can be at most 4,000 characters.", "That didn't save. Try again."]);
   });
+
+  it("never says a bot's additions the server kept didn't save, when only their read back failed", async () => {
+    api.update = async () => ({ bot: { id: "7", name: "Chef" } });
+    api.instructions = async () => { throw HIDDEN; };
+    const saved = [];
+    const failures = [];
+    const instructions = useBotInstructions({
+      bot: () => ({ id: "7" }), tab: ref("chat"), activity: () => null, onSaved: (bot) => saved.push(bot.id), onFailure: (error) => failures.push(error)
+    });
+    instructions.editingAdditions.value = true;
+    await instructions.saveAdditions();
+    expect([instructions.additionsProblem.value, instructions.editingAdditions.value, saved, failures]).toEqual(["", false, ["7"], [HIDDEN]]);
+  });
 });
 
 describe("a page's Copy text that failed", () => {
@@ -142,7 +157,6 @@ describe("a page's Copy text that failed", () => {
     const share = bareMount(MercbotPageShare, { botId: "7", path: "/files/bots/7/plan.md", title: "plan.md", onFailure: (error) => failures.push(error) });
     await share.setup.copyText();
     share.unmount();
-    vi.unstubAllGlobals();
     expect(failures.map((error) => [error.status, error.message])).toEqual([[403, "You can't open that page."]]);
   });
 });

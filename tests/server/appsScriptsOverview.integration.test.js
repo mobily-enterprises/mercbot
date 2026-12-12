@@ -11,8 +11,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // script of the home's apps, in its apps' name order, each with its app's look and its last run. It sends as many
 // statements for 10 scripts as for 200, reads nothing of a removed app (D-149), whose scripts and runs stay kept, and
 // reads no script's code or tests, which only the Logic tab shows.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const SCRIPTS_AN_APP = 5;
 const RUNS_A_SCRIPT = 3;
@@ -23,7 +21,7 @@ test("the Scripts tab, at 10 scripts and at 200", async (context) => {
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "scripts-overview" });
   const { knex, userId } = home;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
   const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const actor = { type: "person", id: userId, name: "Pat" };
@@ -86,7 +84,7 @@ test("the Scripts tab answers a job's next run and its last run as ISO times", a
   const cleanup = cleanupStack(context);
   const home = await appsHome(cleanup, { slug: "scripts-overview-times" });
   const { knex, workspaceId } = home;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context });
   const scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }) });
   cleanup.after(() => scripts.close());
   const stamp = Math.random().toString(36).slice(2, 8);

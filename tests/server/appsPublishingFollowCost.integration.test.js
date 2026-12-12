@@ -10,7 +10,6 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 // save's statements (its read, its rule, its write, its audit entry and its notice, one after another: 26 a post, 122
 // statements for 3 posts and 1606 for 60, when each was saved on its own). Counted on the template installed on the
 // test database, a kind with 3 posts not yet out and one with 60.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 test("posts_follow_kind saves a kind's 60 posts not yet out adding only each post's rule reads to what 3 cost", async (context) => {
   const home = await appsHome(context, { slug: "publishing-follow-cost" });

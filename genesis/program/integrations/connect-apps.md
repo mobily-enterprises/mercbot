@@ -27,6 +27,7 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/departures.js`
 - `packages/integrations/package.json`
 - `plugins/README.md`
+- `plugins/coming-soon.json`
 - `migrations/20261113120000_baseline.cjs`
 - `src/components/mercbot/MercbotAppsModal.vue`
 - `src/components/mercbot/MercbotAppsModal.css`
@@ -49,9 +50,12 @@ the home's accounts, and keeps the private skills their bots have made.
 - `packages/integrations/src/server/emailCredentials.js`
 - `packages/integrations/src/server/davCredentials.js`
 - `packages/integrations/src/server/icsCredentials.js`
+- `packages/integrations/src/server/mcpKeyCredentials.js`
+- `packages/integrations/src/server/feedPositions.js`
 - `packages/account/src/server/mailServers.js`
 - `src/components/mercbot/MercbotSetupGuideDialog.vue`
 - `packages/integrations/src/server/appPeople.js`
+- `packages/integrations/src/server/homePeopleRepository.js`
 - `packages/integrations/src/server/tableResources.js`
 - `migrations/20261119150000_plugin_account_people.cjs`
 - `migrations/20261120020000_sign_in_binding.cjs`
@@ -80,10 +84,18 @@ the home's accounts, and keeps the private skills their bots have made.
 - `migrations/20270106120000_credential_tests.cjs`
 - `migrations/20270109130000_credential_tries_person.cjs`
 - `migrations/20270110140000_plugin_accounts_address_index.cjs`
+- `migrations/20261224120000_plugin_account_feeds.cjs`
 
 ## Public contract
 
-The catalogue is read at startup from `plugins/<id>/plugin.json`.
+The catalogue is read at startup (`catalogue.js` `loadCatalogue`) from `plugins/<id>/plugin.json`, one folder per app
+built, and `plugins/coming-soon.json`, the rest of the owner's list (`docs/apps.md`, D-33) in its order: each line an
+app's `id`, `name`, one or two `categories` (the groups Connect apps shows), `description`, tile `color`, `icon` (one of
+`appsCatalogue.js`'s `TILE_GLYPHS`, the glyph `MercbotPluginLogo.vue` draws), `logo` (a Simple Icons mark, or null), the list's `tier` (read by nothing else)
+and `rank`. Such a line is an app that's coming (`soon`, availability "Coming
+soon", "Not connected yet: the connection is being prepared"), and so is a folder whose app has no sign-in yet (`soon`,
+availability "Coming soon"); a folder of the same id takes its line's place
+(`tests/server/comingSoonList.test.js`; each tile's glyph, mark colour and rank: `tests/server/catalogueTiles.test.js`).
 
 **Connect apps belongs to the current home** (D-111). Its routes are under `/api/w/:workspaceSlug`
 (written `…` below), and JSKIT supplies the person's rights in that home.
@@ -165,9 +177,9 @@ Microsoft, GitHub or the app>**, or a line's own Sign in again (hidden while the
 **The modal** is a dialog named by its page's heading (Connect apps, Your apps and skills, or the app or skill open).
 While its list loads it shows placeholder rows in their shape; a list that didn't load says so in place (the server's
 refusal, else "Your apps and skills didn't load.") with Try again, never an empty list or a count. Each app's badge
-(D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name: on the app's page
-always, on a catalogue row only Tested and Works well (`rowBadge`, UX pass). An app that's coming offers "Ask for it",
-then "Asked for". Add, Finish, Save
+(D-33) reads its word, Beta, Tested or Works well, with what it means on hover and as its name: on a built app's page
+always, on a catalogue row only Tested and Works well (`rowBadge`, UX pass). An app that's coming has no badge (Beta
+means built), and offers "Ask for it", then "Asked for". Add, Finish, Save
 (credentials) and a Request pace choice are each sent once, pending with their words until the answer. Wherever a
 request fails, the modal, the connect page and the parts below show the server's refusal (`accountApi.js`
 `saidByServer`), else their own sentence, never the transport's.
@@ -209,8 +221,9 @@ Drive accounts the person added, for a host that refuses such a removal first).
 such as Preview or a home server):
 - `GET …/plugins` says `pasteSignIn: true`.
 - An account that needs signing in shows a box for the address the sign-in tab ended on.
-- `POST …/connections/finish` (`{ address }`) finishes it, only for that address and for the
-  person's own sign-in.
+- `POST …/connections/finish` (`{ address }`) finishes it, only for that address and for a sign-in of an account the
+  person may change. Any other copy refuses it after checking the address, 409 `integrations_sign_in_paste_unavailable`
+  (D-97, amended 2026-12-11): its sign-ins finish only in the browser they started in.
 
 **Files in the home's Google Drive or OneDrive accounts**:
 - `list_drive_files` shows the newest five (more only when the person names a number).
@@ -404,7 +417,11 @@ each account that turns connected through `connections.whenConnected(listener)`:
 (`finishSignIn`) and a hub's sign-in found by `syncPending` save the account and tell each listener
 `{ pluginId, userId, homeId }` inside one transaction
 (`accounts.savedConnected`), so a listener that fails rolls the sign-in back with it, and each listener's answer
-runs once that has committed (the bots' connect follow-ups, D-77).
+runs once that has committed (the bots' connect follow-ups, D-77). Each person's place in an app's events feed (D-225,
+Sedna's recent mail) is `connections.feedPosition(accountId, options)` and `keepFeedPosition(accountId, position,
+options, { after })` (`feedPositions.js`, `plugin_account_feeds`, one row a person and account in the home): with
+`after`, the place read from, it's kept only while the place is still that one, so of two readers on two servers one
+keeps it and the other is told it lost (`false`).
 
 Connected accounts and the bridge (D-31): a plugin's `oauth` block names its
 provider (`google`, `microsoft`, `github` in `oauth.js`) and scopes. With the
@@ -417,8 +434,8 @@ script). A sign-in belongs to the browser that started it (D-97, `signInBinding.
 the state>`, HttpOnly, SameSite=Lax, path the callback's, Secure at an https address, 15 minutes, and
 `oauth_states.binding` keeps only its sha256. The callback finishes a sign-in only when its request brings that cookie
 back, and clears it; from any other browser it answers 400 `integrations_sign_in_other_browser` before anything is
-taken or saved, so the sign-in stays for its own browser. A pasted address (`connections/finish`) is tied to the
-signed-in person who owns the account instead. Without one, a copy linked to a hub (`MERCBOT_HUB_URL`, another Mercbot that connects accounts for it;
+taken or saved, so the sign-in stays for its own browser. A pasted address (`connections/finish`, on a copy reached only on its own machine) is tied to the
+signed-in person who may change the account instead. Without one, a copy linked to a hub (`MERCBOT_HUB_URL`, another Mercbot that connects accounts for it;
 no default, and without it Settings says none is set up and linking refuses) borrows the hub's app: the hub keeps the
 long-lived permission and the copy fetches hourly keys, calling the provider itself. Linking is Settings → Mercbot
 account (`POST /api/bridge/link`, `POST /api/bridge/link/check`; its status and unlinking are asked from the current
@@ -514,7 +531,8 @@ before: `lacksAccess` is true for it, so it shows **Sign in again**, and signing
 Unlinking (D-31) signs out every account that borrowed the hub's sign-in, in every home. The person who
 linked the copy may unlink it; so may the owners and admins (`workspace.settings.update`) of a home that
 person is an active member of (`workspaces.memberships`), asking from that home, or of any home once the
-linker's account is gone (`linked_by` null). Anyone else gets 403 `integrations_unlink_forbidden` (`unlinking.js`);
+linker's account is gone (`linked_by` null). Anyone else gets 403 `integrations_unlink_forbidden` (`unlinking.js`). A link still waiting for
+approval is withdrawn only by whoever may start one (`canLink`; 403 `integrations_link_forbidden` otherwise, 2026-12-11);
 the status says `canUnlink`, and Settings asks before unlinking. Settings' "This copy of Mercbot" section shows a placeholder while the link is read, and "This copy's link couldn't be read." with Try again if it wasn't. An unlink from a home is recorded in that
 home's Activity trail through `mercbot.apps`' `activity.record` (via `settings`, `changes.unlinkedCopy`).
 
@@ -536,7 +554,10 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   organisation's users a hundred a request when they fill no more pages than there are people, else one person at a
   time, each in the account's Request pace). It then seals `{ values, access, expiresAt }` in `plugin_accounts.tokens`, marks the account connected
   (`accounts.connectedHere`, which tells `whenConnected` listeners), and answers `{ credentials: { app, label, matched,
-  unmatched, more }, plugins, skills }`.
+  unmatched, more }, plugins, skills }` (`more`: how many people past the first 50 weren't looked up, Sedna's a number,
+  every other kind's false), which Connect apps says once saved: "<App> is connected as <label>. N people found by email
+  address.", then how many weren't found and how many more weren't checked yet (`appsCatalogue.js`
+  `credentialsSavedWords`, 2026-12-11).
 - **Personal credentials kinds** (`home: false`): Email (any provider, `emailCredentials.js`, D-257: address, app
   password, servers filled in for the common providers (`EMAIL_PRESETS`, whose domains the setup guide lists too),
   Microsoft's addresses refused to Outlook, both servers signed in before saving, a server on a private address never
@@ -550,8 +571,9 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   `domains`, or its `paths` on the server), field by field. `credentials.test` gives a Test: `POST
   …/plugin-accounts/:accountId/credentials/test {fields…}` runs the kind's `test` on what is typed, step by step, nothing
   saved, at most 5 an account in 10 minutes for every server alike: each test is a `credential_tests` row, counted
-  under the account's row lock, the account's rows older than 10 minutes removed as the next is made (429
-  `integrations_credentials_tests_limit`; 409 `integrations_credentials_untestable` for a kind without one, and 403
+  under the account's row lock, the account's rows older than 10 minutes removed once the next is taken or refused, in
+  a statement of its own outside the try's transaction, so two tries at once never deadlock (429
+  `integrations_credentials_account_tests_limit`; 409 `integrations_credentials_untestable` for a kind without one, and 403
   `integrations_home_app_forbidden` for a home's own credentials tested by anyone but its owners and admins, before
   anything is counted). A person's tries of a typed password, Tests and saves of the kinds marked `signsIn` (Email,
   CalDAV, CardDAV) together, are at most 10 in 10 minutes across all their accounts and homes (`credentials.js`
@@ -562,7 +584,9 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   the Add step and Availability; fields marked `advanced` (an Email account's name and servers) wait behind More
   options. An app with `servers: "mail"` reaches mail servers, not web requests: it has no Request pace.
 - `connections.accessToken` makes a key from the credentials when the saved one is about to run out or was refused,
-  under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); it answers `api`, the
+  under the account's row lock (`tokenRenewal.js`, the kind's `mint` in place of a refresh); until then each use takes
+  the saved key with no lock and nothing written, whether the kind says when it runs out in milliseconds (Sedna) or as
+  an ISO date (Email, CalDAV, CardDAV, a calendar feed; `oauth.js` `fresh`, 2026-12-11); it answers `api`, the
   address the key is for, built from the credentials alone (Sedna: `https://<tenant>.sednanetwork.com/platform/2019-01-01`).
   The app turning the credentials down signs the account out with 409 `integrations_credentials_missing`. A sign-in,
   here or through the hub, is refused with 409 `integrations_credentials_only`; removing the account deletes the credentials.
@@ -583,7 +607,12 @@ remove it with its bin, which forgets its people matches too; **Change credentia
   `asked`, unless the person is an owner or admin, whose pick is `confirmed` at once.
 - While who the person is loads, the account shows a line in its shape; a read that failed says why with Try again.
 - `GET …/people` (owners and admins, else 403 `integrations_app_people_forbidden`, "Only the home's owners and admins
-  can say who its people are at this app."): the home's people with who each is; `POST …/people/:userId/confirm` confirms a
+  can say who its people are at this app."): `{ app, people, more }`, the home's first people the app checks (Sedna's
+  first 50, by id) with who each is, then anyone past them who picked (confirmed, or waiting to be), and `more`, how many
+  others aren't checked yet, which the page counts ("N more people aren't checked yet: each is found by email address
+  when they open this page."); only those people are read, never every member of the home (`homeDirectory`
+  `firstPeople`/`peopleAmong`, `homePeopleRepository.js`, 2026-12-11), as saving credentials reads only the first 50
+  and the count; `POST …/people/:userId/confirm` confirms a
   waiting pick, checked again (404 `integrations_app_person_not_asked`, "There's nothing to confirm for that person
   any more: their pick was already confirmed or withdrawn."); `DELETE …/people/:userId` forgets a pick, one's
   own (`me`) or, for owners and admins, anyone's. No two people are confirmed as one user of one organisation (a unique
@@ -591,6 +620,7 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 
 ## Proved by
 
+- `tests/server/catalogueTiles.test.js`
 - `tests/server/githubApp.test.js`
 - `tests/server/integrationsQueryCounts.integration.test.js`
 - `tests/server/githubAccess.integration.test.js`
@@ -610,6 +640,8 @@ remove it with its bin, which forgets its people matches too; **Change credentia
 - `tests/server/accountsBelongToHomes.integration.test.js`
 - `tests/server/departedAccounts.integration.test.js`
 - `tests/server/connectAppsReads.integration.test.js`
+- `tests/server/comingSoonList.test.js`
+- `tests/client/appsLoading.vitest.js`
 - `tests/server/vibe64Links.test.js`
 - `tests/server/vibe64Connector.integration.test.js`
 - `tests/server/typedCredentials.integration.test.js`

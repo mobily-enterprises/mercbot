@@ -1,40 +1,74 @@
-import { describe, expect, it, vi } from "vitest";
-import { promiseSteps } from "./settle.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// A spreadsheet import (D-35) is checked page by page (500 rows each) before anything is written: the checks go 3 at a
-// time, so a file of 2,500 rows waits for 2 rounds of checks, not 5 one after another (Speed pass, A-4), and their errors
-// keep the file's order; the writes still go one after another. The import route is a stand-in that answers when the
-// test says, finding an error on the rows it's told to.
-const world = vi.hoisted(() => ({ waiting: [], inFlight: 0, most: 0, written: 0 }));
+// A spreadsheet import (D-35) goes in whole (decision of 2026-12-12): the file's rows in one request, which the server
+// checks and writes in one transaction, so a row refused as it's written, however far into the file, leaves nothing of
+// it. A file the server wouldn't take (more than 10,000 rows, or more than 20 MB to send) is refused in words before it
+// is sent. The import route is a stand-in that refuses the row it's told to as it's written and otherwise adds every
+// row, counting them.
+const world = vi.hoisted(() => ({ sent: [], written: 0, refuse: null }));
 vi.mock("../../src/components/apps/appsApi.js", () => ({
   appsApi: {
-    importRecords: (key, page) => new Promise((resolve) => {
-      world.inFlight += 1;
-      world.most = Math.max(world.most, world.inFlight);
-      const answer = () => {
-        world.inFlight -= 1;
-        if (!page.dryRun) world.written += 1;
-        resolve({ imported: page.rows.length, errors: page.dryRun && page.firstRow % 1000 === 2 ? [`Row ${page.firstRow}: no name`] : [] });
-      };
-      world.waiting.push(answer);
-    })
+    importRecords: async (key, body) => {
+      world.sent.push({ key, ...body, rows: body.rows.length });
+      // Refused as it's written (a value someone took meanwhile), never by a check before.
+      const at = body.dryRun ? -1 : body.rows.findIndex((row) => row.f1 === world.refuse);
+      if (at >= 0) return { imported: 0, errors: [{ row: body.firstRow + at, message: "Name: another record already has that, and each record's must be different." }] };
+      if (!body.dryRun) world.written += body.rows.length;
+      return { imported: body.dryRun ? 0 : body.rows.length, errors: [] };
+    }
   }
 }));
-const { importRows } = await import("../../src/components/apps/sheets.js");
+const { importProblemsLead, importRows } = await import("../../src/components/apps/sheets.js");
 
 const columns = [{ id: "f1", key: "name", label: "Name", type: "text", options: {} }];
+const people = (count) => Array.from({ length: count }, (_, at) => [`Person ${at + 1}`]);
 
-describe("a spreadsheet import's checks", () => {
-  it("go 3 pages at a time, 2 rounds for 5 pages, with the errors in the file's order and nothing written", async () => {
-    const rows = Array.from({ length: 2500 }, (_, at) => [`Person ${at + 1}`]);
-    const done = importRows("people", { name: "people.csv" }, rows, columns);
-    let rounds = 0;
-    while (world.waiting.length) {
-      rounds += 1;
-      const answers = world.waiting.splice(0);
-      answers.reverse().forEach((answer) => answer());
-      await promiseSteps();
-    }
-    expect([await done, rounds, world.most, world.written]).toEqual([{ imported: 0, errors: ["Row 2: no name", "Row 1002: no name", "Row 2002: no name"] }, 2, 3, 0]);
+describe("a spreadsheet import", () => {
+  beforeEach(() => Object.assign(world, { sent: [], written: 0, refuse: null }));
+
+  it("sends a file of 2,500 rows in one request, written there, with nothing checked before it", async () => {
+    expect(await importRows("people", { name: "people.csv" }, people(2500), columns)).toEqual({ imported: 2500, errors: [] });
+    expect([world.sent, world.written]).toEqual([[{ key: "people", rows: 2500, firstRow: 2, file: "people.csv" }], 2500]);
+  });
+
+  it("adds nothing when a row past the first 2,000 is refused as it's written", async () => {
+    world.refuse = "Person 2300";
+    expect(await importRows("people", { name: "people.csv" }, people(2500), columns)).toEqual({
+      imported: 0,
+      errors: [{ row: 2301, message: "Name: another record already has that, and each record's must be different." }]
+    });
+    expect([world.sent.length, world.written]).toEqual([1, 0]);
+  });
+
+  it("refuses a file of more than 10,000 rows in words, sending nothing", async () => {
+    expect(await importRows("people", { name: "people.csv" }, people(10001), columns)).toEqual({
+      imported: 0,
+      errors: [],
+      refused: "This file has 10,001 rows, and an import takes at most 10,000: split it into smaller files."
+    });
+    expect(world.sent).toEqual([]);
+  });
+
+  it("refuses a file of more than 20 MB to send in words, sending nothing", async () => {
+    expect(await importRows("people", { name: "people.csv" }, [["x".repeat(20 * 1024 * 1024)]], columns)).toEqual({
+      imported: 0,
+      errors: [],
+      refused: "This file is more than 20 MB to send: split it into smaller files."
+    });
+    expect(world.sent).toEqual([]);
+  });
+});
+
+// The server names at most 20 rows with problems and stops looking there (dataGate.js importRecords), and the Data tab
+// lists at most 20: a list cut there says it's the first 20, so fixing them isn't taken for fixing the file.
+describe("an import's rows with problems", () => {
+  const problems = (count) => Array.from({ length: count }, (_, at) => ({ row: at + 2, message: "Name is required" }));
+
+  it("ask to fix them when fewer than 20 are listed", () => {
+    expect(importProblemsLead(problems(19))).toBe("Nothing was imported. Fix these rows and try again:");
+  });
+
+  it("say they are the first 20 and the file may have more when 20 are listed", () => {
+    expect(importProblemsLead(problems(20))).toBe("Nothing was imported. These are the first 20 rows with problems; the file may have more. Fix them and try again:");
   });
 });

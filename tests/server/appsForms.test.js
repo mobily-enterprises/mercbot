@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RE2JS } from "re2js";
 import { checkApp } from "../../packages/apps/src/shared/check.js";
 import { toIds, toNames } from "../../packages/apps/src/shared/definitions.js";
 import { limitProblem, patternProblem } from "../../packages/apps/src/shared/fieldChecks.js";
@@ -36,7 +37,10 @@ test("a pattern can't be one that could take very long", () => {
   assert.equal(patternProblem("a".repeat(201)), "a pattern is 1 to 200 characters.");
 });
 
-test("the data gate checks a field's pattern on a linear-time engine: a stacked repeat answers 800 characters at once, and ordinary patterns match as before", () => {
+// JavaScript's own engine backtracks for about 34 seconds on the stacked repeat below; RE2 (server/patterns.js) runs in
+// time linear in the value, so what the test proves is that the gate's check runs there, not how long it took.
+test("the data gate checks a field's pattern on RE2's linear-time engine, and patterns match there as before", (context) => {
+  const compile = context.mock.method(RE2JS, "compile");
   const table = {
     id: "t_things",
     key: "things",
@@ -46,11 +50,8 @@ test("the data gate checks a field's pattern on a linear-time engine: a stacked 
       field("f_p", "postcode", "text", { pattern: "[0-9]{4}", patternMessage: "a 4-digit postcode" })
     ]
   };
-  const started = performance.now();
   assert.throws(() => cleanRecord(table, { code: "1".repeat(800) }), { message: "code: isn't in the form this field takes." });
-  const took = performance.now() - started;
-  // JavaScript's own engine backtracks for about 34 seconds on this value.
-  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
+  assert.deepEqual(compile.mock.calls.map((call) => call.arguments[0]), ["^(?:\\d*\\d*\\d*\\d*x)$"], "the stacked repeat, whole, on RE2");
   assert.deepEqual(cleanRecord(table, { code: `${"1".repeat(800)}x`, postcode: "6000" }), { f_c: `${"1".repeat(800)}x`, f_p: "6000" });
   assert.throws(() => cleanRecord(table, { postcode: "600" }), { message: "postcode: should be a 4-digit postcode." });
   assert.throws(() => cleanRecord(table, { postcode: "6000x" }), { message: "postcode: should be a 4-digit postcode." });

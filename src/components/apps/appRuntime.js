@@ -1,7 +1,7 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from "vue";
-import { FIELD_REFERENCE, ME, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
+import { EVERY_GROUPS, FIELD_REFERENCE, ME, TOTALS_GROUPS, celSchema, evaluateFormula, formatMoney, formulaRecord, fromScript, homeDay, isFormula, pickedAnswer, plainValue, refersToRemovedField, showValue as showSharedValue } from "@local/apps/shared";
 import { appGlyph } from "./appGlyph.js";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 import { openingDays } from "./partDays.js";
 import { heardOnThisPage } from "./useLiveData.js";
 
@@ -91,6 +91,13 @@ export function shownField(runtime, setting) {
   return value === undefined || value === null || value === "" ? "" : showValue(field, value);
 }
 
+/**
+ * What a part of a grouped query says when its answer was `capped` (D-164, amended 2026-12-12): how often's soonest
+ * groups, a period's newest, else the largest are shown, never silently only some.
+ */
+export const cappedText = (query) =>
+  query?.every ? `There are more. Only the ${EVERY_GROUPS} soonest are shown.` : `There are more. Only the ${TOTALS_GROUPS} ${query?.by ? "newest" : "largest"} are shown.`;
+
 // A totals group's name: a link group's title, else the key shown by the field's type.
 export const groupLabel = (field, item) => item.label ?? (item.key === null || item.key === undefined || item.key === "" ? "(none)" : field?.type === "link" ? `#${item.key}` : showValue(field, item.key));
 
@@ -115,14 +122,14 @@ export function chartData({ kind = "bar", rows = [], field = null, measureField 
  * removed none (a draft's practice copy names none: its records aren't the live ones).
  * @returns {{ label: string, run: () => Promise<void> } | null}
  */
-export function removalUndo(result, { tableNamed, restore = (table, id) => appsApi.restoreRecord(table, id), heard = heardOnThisPage }) {
+export function removalUndo(result, { tableNamed }) {
   const removed = result?.removed || [];
   if (!removed.length) return null;
   return {
     label: "Undo",
     run: async () => {
-      for (const { table, id } of removed) await restore(table, id);
-      heard([...new Set(removed.map(({ table }) => tableNamed(table)?.id).filter(Boolean))]);
+      for (const { table, id } of removed) await appsApi.restoreRecord(table, id);
+      heardOnThisPage([...new Set(removed.map(({ table }) => tableNamed(table)?.id).filter(Boolean))]);
     }
   };
 }
@@ -209,14 +216,25 @@ export function recordTrouble(screen, attention) {
 }
 
 /**
- * What an empty list part says (D-167): why it can't show (listProblem), else that nothing matches the screen's search
+ * Why a part fed by query `name` shows nothing (D-220): the server's own words when it refused the read (a 4xx with a
+ * message, such as totals over too many records), else listProblem's; null when it read fine.
+ * @param {any} runtime the screen's
+ * @param {string} name the part's query
+ */
+export function readProblem(runtime, name) {
+  const said = runtime.refusals?.[name];
+  return said ? { icon: "$warning", text: said } : listProblem(runtime.attention?.[name]);
+}
+
+/**
+ * What an empty list part says (D-167): why it can't show (readProblem), else that nothing matches the screen's search
  * or filters with Clear filters (`clear`), else the part's own `empty` words.
  * @param {any} runtime the screen's
  * @param {string} name the part's query
  * @param {string | undefined} empty the part's own words
  */
 export function emptyOf(runtime, name, empty) {
-  const problem = listProblem(runtime.attention?.[name]);
+  const problem = readProblem(runtime, name);
   if (problem) return problem;
   if (runtime.filtering(name).length) return { icon: "$searchOff", text: "Nothing matches these filters.", clear: true };
   return { icon: "$inbox", text: empty || "Nothing here yet." };
@@ -304,6 +322,8 @@ export function createScreenRuntime({
   for (const [name, def] of Object.entries(screen.state || {})) state[name] = keptValue(def, leftWith?.[name]) ?? startOf(def);
   const data = reactive({});
   const attention = reactive({});
+  // A read the server refused, in its own words (D-220, readProblem): "" for any other answer or failure.
+  const refusals = reactive({});
   const loading = reactive(new Set(Object.keys(screen.data || {})));
   const grandTotals = reactive({});
   const busy = ref(false);
@@ -375,8 +395,9 @@ export function createScreenRuntime({
   const stop = () => reading.abort();
 
   // A list's page, sort and search, as the person set them; `total` is how many records the list has in all, and
-  // `capped` whether a how-often query had more groups than its answer holds (D-164). `more` is how many pages after
-  // `page` a list part shows too, added by its Show more (`showMore`), and `extending` whether one is on its way.
+  // `capped` whether a grouped query (how often, totals) had more groups than its answer holds (D-164, cappedText). `more`
+  // is how many pages after `page` a list part shows too, added by its Show more (`showMore`), and `extending` whether
+  // one is on its way.
   const lists = reactive({});
   const listOf = (name) => (lists[name] ||= { page: 1, more: 0, extending: false, sort: "", search: "", total: null, capped: false });
   // The days each calendar and timeline shows (D-140), by query and by the fields it places records by: a query only
@@ -444,13 +465,14 @@ export function createScreenRuntime({
       }
       const [result, ...later] = answers;
       attention[name] = Boolean(result.needsAttention);
+      refusals[name] = "";
       data[name] = "record" in result ? result.record : result.totals || (later.length ? joined([result, ...later].map((each) => each.records || [])) : result.records || []);
       list.total = Number.isInteger(result.total) ? result.total : null;
       list.capped = result.capped === true;
       grandTotals[name] = result.grandTotal || null;
       for (const pick of picks) {
         const picked = pickedAnswer(data[name], screen.data[pick].pick);
-        attention[pick] = attention[name];
+        [attention[pick], refusals[pick]] = [attention[name], ""];
         data[pick] = "record" in picked ? picked.record : picked.records;
       }
     } catch (error) {
@@ -458,8 +480,10 @@ export function createScreenRuntime({
         // A private table's records (D-138) aren't the person's to see: the list says so, rather than "needs attention";
         // a read that failed (the server, the connection) says it couldn't load.
         attention[name] = error?.status === 403 ? "private" : "failed";
+        // A refusal (a 4xx but a private table's) is said in the server's words; a failure on its side never is.
+        refusals[name] = attention[name] === "failed" && error?.status >= 400 && error.status < 500 ? errorText(error, "") : "";
         data[name] = screen.data[name]?.record ? null : [];
-        for (const pick of picks) [attention[pick], data[pick]] = [attention[name], []];
+        for (const pick of picks) [attention[pick], refusals[pick], data[pick]] = [attention[name], refusals[name], []];
       }
     } finally {
       if (latest[name] === turn) [name, ...picks].forEach((each) => loading.delete(each));
@@ -660,7 +684,7 @@ export function createScreenRuntime({
   // Cards move where the screen's routes can move them, never in a view (it only shows).
   const moves = Boolean(api.move) && !readOnly;
   return {
-    slug, state, data, grandTotals, attention, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
+    slug, state, data, grandTotals, attention, refusals, loading, busy, dialogs, forms, tables, people, screen, screenKey, screens, tableNamed, queryTable, referenced, evaluate,
     rowScope, load, loadAll, reloadChanged, run, move, moves, linkChoices, calendars, addressBooks, lists, browse, showMore, showDays, followState, stop, signal: reading.signal, version,
     filtering, clearFilters,
     attachesFiles, filesOnNew, attachNew, showsPictures

@@ -9,6 +9,7 @@ import * as microsoft from "../../packages/bots/src/server/microsoftApps.js";
 import { ranOut } from "../../packages/integrations/src/server/tokenRenewal.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { installFetch, routeFetch } from "../support/routeFetch.mjs";
 import gmailPlugin from "../../plugins/gmail/plugin.json" with { type: "json" };
 import googleCalendarPlugin from "../../plugins/google-calendar/plugin.json" with { type: "json" };
 
@@ -30,23 +31,11 @@ const notFound = () => new TypeError("fetch failed", { cause: Object.assign(new 
 const timedOut = () => new DOMException("The operation was aborted due to timeout", "TimeoutError");
 const dropped = () => new TypeError("fetch failed", { cause: Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" }) });
 
-/** Google's and Graph's stand-in: each request answered by the first route whose part its address holds. */
-function fakeApps(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, init = {}) => {
-    const method = init.method || "GET";
-    calls.push(`${method} ${url}`);
-    const match = Object.entries(routes).find(([part]) => `${method} ${url}`.includes(part));
-    const answer = match ? match[1] : [404, { error: { message: "not found" } }];
-    if (typeof answer === "function") return answer();
-    return new Response(JSON.stringify(answer[1]), { status: answer[0] });
-  };
-  context.after(() => {
-    globalThis.fetch = original;
-  });
-  return calls;
-}
+/**
+ * Google's and Graph's stand-in: each request answered by the first "METHOD part" or "part" route it matches, kept as
+ * "METHOD address".
+ */
+const fakeApps = (context, routes) => routeFetch(context, routes, { record: ({ method, url }) => `${method} ${url}` });
 
 const MAIL = { to: ["ana@example.com"], subject: "Lunch", text: "1pm?" };
 
@@ -399,13 +388,9 @@ test("a Graph batch move that partly fails says how many were done and their new
 
 test("a Gmail bin batch that partly fails says how many were done, never only the refusal", async (context) => {
   const { GMAIL_BATCH, gmailBatch } = await import("../support/gmailBatch.mjs");
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => (String(url) === GMAIL_BATCH
+  installFetch(context, async (url, options = {}) => (String(url) === GMAIL_BATCH
     ? gmailBatch(options, (path) => (path.includes("/m2/") ? [404, { error: { message: "Requested entity was not found." } }] : [200, { id: path.split("/")[6] }]))
-    : new Response("{}", { status: 404 }));
-  context.after(() => {
-    globalThis.fetch = original;
-  });
+    : new Response("{}", { status: 404 })));
   await assert.rejects(google.organiseEmails(appKey("k"), ["m1", "m2", "m3"], { action: "bin" }), {
     message: "2 of 3 were done (their ids now: m1, m3); the rest weren't: That was not found in Google: it may have been deleted " +
       "or moved, or its id is wrong. Look it up again before trying again."

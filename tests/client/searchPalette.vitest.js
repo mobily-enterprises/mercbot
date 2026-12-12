@@ -19,6 +19,16 @@ const archived = vi.hoisted(() => ({ asked: [], chats: [] }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   chatsApi: { archived: async ({ q }) => (archived.asked.push(q), { chats: archived.chats, next: null }) }
 }));
+// The home's own apps (GET …/apps): Calendar, or a refusal while `failing`.
+const apps = vi.hoisted(() => ({ failing: false }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({
+  appsApi: {
+    list: async () => {
+      if (apps.failing) throw Object.assign(new Error("Bad gateway"), { status: 502 });
+      return { apps: [{ id: "5", slug: "calendar", name: "Calendar", kind: "app" }] };
+    }
+  }
+}));
 const { default: MercbotSearchPalette } = await import("../../src/components/mercbot/MercbotSearchPalette.vue");
 
 afterEach(() => {
@@ -26,6 +36,7 @@ afterEach(() => {
   search.asked = [];
   archived.asked = [];
   archived.chats = [];
+  apps.failing = false;
 });
 
 async function typed(text) {
@@ -83,6 +94,43 @@ describe("the search palette's archived chats", () => {
     const palette = await typed("bdg");
     expect(archived.asked).toEqual(["bdg"]);
     expect(palette.setup.entries.map((entry) => [entry.key, entry.tag])).toEqual([["chat-31", "archived"]]);
+    palette.unmount();
+  });
+});
+
+// The home's public rooms the person isn't in (the sidebar's faded rows, D-125: opening one from search joins it) are
+// found by name as the person's own chats are, tagged, and aren't listed before anything is typed.
+describe("the search palette's public rooms the person isn't in", () => {
+  const allotment = { id: "40", kind: "public", title: "Allotment", people: [{ userId: "7", name: "Ben Rossi" }], bots: [], place: null, visiting: true };
+
+  it("finds one by its name, tagged as one the person isn't in", async () => {
+    search.answer = { routines: [], messages: [], files: [] };
+    vi.useFakeTimers();
+    const palette = bareMount(MercbotSearchPalette, { chats: [], publicRooms: [allotment], me: "1", modelValue: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(palette.setup.entries.filter((entry) => entry.kind === "chat")).toEqual([]);
+    palette.setup.query = "allot";
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(palette.setup.entries.map((entry) => [entry.key, entry.title, entry.tag])).toEqual([["chat-40", "Allotment", "not in it"]]);
+    palette.unmount();
+  });
+});
+
+// The apps it finds (the home's own and those it connects) are read as it opens: a read that failed is said, never that
+// nothing matches an app's name, and is read again with the next search.
+describe("the search palette's apps", () => {
+  it("says the apps couldn't be searched, instead of Nothing matches, when their read failed, and finds them once it answers", async () => {
+    search.answer = { routines: [], messages: [], files: [] };
+    apps.failing = true;
+    const palette = await typed("calendar");
+    expect(palette.setup.entries).toEqual([]);
+    expect([palette.setup.nothingFound, palette.setup.searchProblem]).toEqual([false, "Apps couldn't be searched just now. Try again."]);
+    apps.failing = false;
+    palette.setup.query = "calend";
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(150);
+    expect([palette.setup.entries.map((entry) => entry.key), palette.setup.searchProblem]).toEqual([["botapp-5"], ""]);
     palette.unmount();
   });
 });

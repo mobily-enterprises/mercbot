@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // routine of a bot that doesn't lead its chat moves to the leader (the first bot there that isn't archived); a queued
 // screenshot check names its computer's chat; and the per-bot tables go. The migration has run on the test database, so
 // this puts the tables back as they were before it, seeds them, runs it, and rolls all of it back.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const require = createRequire(import.meta.url);
 const migration = require("../../migrations/20261215120000_chat_computers.cjs");

@@ -1,6 +1,7 @@
-import { effectScope, nextTick, reactive } from "vue";
+import { effectScope, reactive } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
+import { promiseSteps } from "./settle.js";
 
 // Take a photo (D-230, the person's report of 2026-12-03: on Android, Camera went to the phone's camera app, and after
 // the photo was accepted Mercbot came back on its loading screen without it). The photo is taken inside the page, so the
@@ -31,9 +32,6 @@ function stubCamera({ media = true } = {}) {
     })
   });
 }
-const settle = async () => {
-  for (let turn = 0; turn < 5; turn += 1) await nextTick();
-};
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -41,7 +39,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
   vi.resetModules();
 });
 
@@ -103,12 +100,12 @@ describe("taking a photo inside the page (D-230)", () => {
       onPhoto: (photo) => props.photos.push(photo.name)
     }));
     const dialog = mounted.state();
-    await settle();
+    await promiseSteps();
     expect(camera.asked).toHaveLength(1);
     dialog.video = { videoWidth: 1280, videoHeight: 960 };
-    await settle();
+    await promiseSteps();
     await dialog.takePhoto();
-    await settle();
+    await promiseSteps();
     expect(props.photos).toEqual(["Photo 2026-12-03 at 16.57.42.jpg"]);
     expect([props.modelValue, camera.stopped]).toEqual([false, 1]);
     mounted.unmount();

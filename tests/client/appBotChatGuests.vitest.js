@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { nextTurn } from "./settle.js";
 import { guestChoices, guestsOf, headLine } from "../../src/components/apps/appBotChat.js";
 
 // Other bots in an app's chat (the owner, 9 Dec): shown beside the app's bot in the panel's header, each taken out by its
@@ -43,24 +44,31 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 const { default: AppBotChat } = await import("../../src/components/apps/AppBotChat.vue");
 const PANTRY = { botId: "7", name: "Pantry" };
 const MERCBOT = { botId: "1", name: "Mercbot" };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function opened(bots) {
   Object.assign(calls, { removed: [], added: [], gets: 0, refuse: null, chat: { id: "30", bots } });
   const panel = bareMount(AppBotChat, { slug: "shopping-list", bot: { id: "7", name: "Pantry" }, snapshot: () => null });
-  await settle();
+  await nextTurn();
   return panel;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe("other bots in an app's chat", () => {
-  it("are the chat's bots besides the app's own; the + offers the home's active bots not in it, by name; the line names them", () => {
-    const chat = { bots: [PANTRY, MERCBOT] };
-    expect(guestsOf(chat, "7")).toEqual([MERCBOT]);
+  it("are the chat's bots besides the app's own", () => {
+    expect(guestsOf({ bots: [PANTRY, MERCBOT] }, "7")).toEqual([MERCBOT]);
     expect(guestsOf({ bots: [PANTRY] }, "7")).toEqual([]);
+  });
+
+  it("can be any of the home's active bots not in the chat, offered by name on the +", () => {
     const home = [{ id: "7", name: "Pantry" }, { id: "1", name: "Mercbot" }, { id: "3", name: "Ledger" }, { id: "2", name: "Atlas" }, { id: "4", name: "Old", archivedAt: "x" }];
-    expect(guestChoices(chat, home).map((bot) => bot.name)).toEqual(["Atlas", "Ledger"]);
+    expect(guestChoices({ bots: [PANTRY, MERCBOT] }, home).map((bot) => bot.name)).toEqual(["Atlas", "Ledger"]);
+  });
+
+  it("are named in the chat's head line", () => {
     expect(headLine([])).toBe("Sees what's on your screen as you write. Only you see this chat.");
     expect(headLine([MERCBOT])).toBe("Sees what's on your screen as you write. Mercbot is in this chat too.");
     expect(headLine([MERCBOT, { name: "Ledger" }])).toBe("Sees what's on your screen as you write. Mercbot and Ledger are in this chat too.");
@@ -86,6 +94,22 @@ describe("other bots in an app's chat", () => {
     await vi.advanceTimersByTimeAsync(100);
     await leaving;
     expect(panel.setup.guests).toEqual([]);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    panel.unmount();
+  });
+
+  it("going out with motion reduced, go as soon as the chat lets them, greyed meanwhile, with no flips to wait for", async () => {
+    const panel = await opened([PANTRY, MERCBOT]);
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
+    const leaving = panel.setup.takeOut(MERCBOT);
+    const greyed = panel.setup.changing;
+    await vi.advanceTimersByTimeAsync(0);
+    const gone = [panel.setup.guests, panel.setup.changing];
+    await vi.advanceTimersByTimeAsync(900);
+    await leaving;
+    expect([greyed, ...gone]).toEqual(["1", [], ""]);
     vi.unstubAllGlobals();
     vi.useRealTimers();
     panel.unmount();

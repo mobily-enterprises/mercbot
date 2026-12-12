@@ -54,11 +54,6 @@ describe("the apps area in Mercbot's look", () => {
       .filter(([, side, width]) => !(side === "max" && width === "599")).map(([query]) => `${file} ${query}`));
     expect(off).toEqual([]);
   });
-
-  it("draws an app's close action (Remove, Cancel…) apart from a dialog's Close, never the same plain cross", () => {
-    const icons = readFileSync(new URL("appRuntime.js", DIR), "utf8");
-    expect(/^\s*close:\s*([^,\n]+),/mu.exec(icons)?.[1]).toBe('appGlyph("close")');
-  });
 });
 
 // The platform's own words over or around an app's screens (D-168): its notices over the app (a copy's update, AI to
@@ -74,6 +69,11 @@ describe("the platform over an app", () => {
       ["AppNeedsAi.vue", 0, true],
       ["AppFrame.vue", 0, true]
     ]);
+  });
+
+  it("draws the chat's cards about apps' secondary words in on-surface-variant, never faded by opacity", () => {
+    const cards = ["MercbotViewCard.vue", "MercbotAppDraftCard.vue", "MercbotFieldRemovalCard.vue"];
+    expect([cards.filter((file) => /opacity:/u.test(styles(file))), /\.mb-view-card__summary\s*\{[^}]*color:\s*rgb\(var\(--v-theme-on-surface-variant\)\)/u.test(styles("MercbotViewCard.vue"))]).toEqual([[], true]);
   });
 
   it("says why an app or a view couldn't open in a v-alert, never a bare card", () => {

@@ -4,6 +4,7 @@ import { HISTORY_LIMITS } from "../../packages/bots/src/server/botHistory.js";
 import { claimedWork } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { summaryModel } from "../support/summaryModel.mjs";
 
 // The glass wall's canary, prompt half (D-112, D12, D13; the plan's test 9, R12). The records half
 // (glassWall.integration.test.js) proves what the model's reader reaches; this half runs the turns' model paths that read a
@@ -12,8 +13,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // each place a chat keeps something, and each model input may hold only what D12 grants the chat it reads from, while
 // the reading chat's own strings are there (so the capture is live). A request's asked bot reads the brief alone
 // (botRequestsBrief.integration.test.js). Against the disposable test database, stand-ins for the model and the summariser.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CANARY = /CANARY-[a-z]+-[a-z]+/gu;
 const CARRIERS = ["message", "todo", "notes", "waiting", "routine", "instructions"];
@@ -73,10 +72,10 @@ test("every model input a chat's turns make holds only what D12 grants that chat
   // The chat being summarised: only the test's own compact() below summarises, as no chat outgrows a reply here.
   let summarising = null;
   const kit = await startChatTurns(context, {
-    summarize: async ({ previous, text }) => {
+    model: summaryModel(({ previous, text }) => {
       inputs.push({ path: "summary", chatId: summarising, text: JSON.stringify({ previous, text }) });
       return "A summary.";
-    },
+    }),
     reply: async (bot, history, _tools, state, prompt, options) => {
       inputs.push({ path: prompt ? "routine" : "reply", chatId: String(bot.chat_id), text: JSON.stringify({ history, state, prompt, summary: options.summary }) });
       return { text: "Noted.", transcript: [] };
@@ -121,7 +120,19 @@ test("every model input a chat's turns make holds only what D12 grants that chat
     const own = Object.keys(chats).find((name) => chats[name].id === input.chatId);
     assert.ok(found.includes(`CANARY-${own}-${ownCarrier[input.path]}`), `${input.path} in ${own} reads its own chat`);
   }
-  // Each turn's note holds its own seat's carriers: the capture sees what a leak would carry.
-  const reply = inputs.find((input) => input.path === "reply" && input.chatId === chats.plans.id);
-  for (const carrier of ["todo", "notes", "waiting", "routine"]) assert.ok(reply.text.includes(`CANARY-plans-${carrier}`), carrier);
+  // Each turn's note holds its own seat's carriers (the capture sees what a leak would carry), and each path exactly what
+  // its chat hands it: a reply its chat's messages, and in a private chat those of the chats whose people include all of
+  // its own (in Diary, Anna's alone, every bot answers: the second, Shopper, has no seat notes of its own there); a
+  // routine its own instructions and its seat's notes; the summary its chat's messages alone.
+  const seat = (name) => ["notes", "routine", "todo", "waiting"].map((carrier) => `CANARY-${name}-${carrier}`);
+  const messages = (...names) => names.map((name) => `CANARY-${name}-message`);
+  assert.deepEqual(inputs.map((input, at) => [...paths[at].split(" "), [...new Set(input.text.match(CANARY) ?? [])].sort()]), [
+    ["reply", "family", [...messages("family"), ...seat("family")].sort()],
+    ["reply", "plans", [...messages("family", "plans", "trio"), ...seat("plans")].sort()],
+    ["reply", "diary", [...messages("diary", "family", "plans", "secret", "trio"), ...seat("diary")].sort()],
+    ["reply", "diary", [...messages("diary", "family", "plans", "secret", "trio"), "CANARY-diary-todo"].sort()],
+    ["routine", "plans", ["CANARY-plans-instructions", ...seat("plans")].sort()],
+    ["routine", "family", ["CANARY-family-instructions", ...seat("family")].sort()],
+    ["summary", "plans", messages("plans")]
+  ]);
 });

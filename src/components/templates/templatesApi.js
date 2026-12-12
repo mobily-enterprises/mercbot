@@ -13,8 +13,8 @@ export const templatesApi = {
   template: (slug) => client.request(`/api/templates/${encodeURIComponent(slug)}`)
 };
 
-/** A day (YYYY-MM-DD) in the person's own way of writing dates, the same day wherever they are. */
-export const dayText = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** A day (YYYY-MM-DD) in the person's own way of writing dates, the same day wherever they are: a date, read in UTC. */
+export const dayText = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // A template's badge (D-43, D-79): the day its end-to-end check last passed for the template as it is now, or an
 // honest "Not tested yet". The server decides which; `tested` is that day or null.

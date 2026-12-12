@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { startFakeKeyMcp } from "../support/fakeKeyMcp.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { publicFetch } from "../../packages/account/src/server/publicAddress.js";
 import { unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
@@ -20,8 +23,6 @@ import { createIntegrationsService } from "../../packages/integrations/src/serve
 // call, the person whose turn it is by their sign-in address. Each key is tried with the app as the kind it was added as
 // before it's kept, sealed; nobody's call uses another person's own key; a person the app has no user for is told to
 // connect their own; and a key the app turns down later signs the account out.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 const ENV = Object.freeze({ APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT });
 const KIND = Object.freeze({ id: "keyKind", label: "Whose key", choices: [{ value: "user", label: "My own key" }, { value: "home", label: "The home's key" }] });
@@ -34,22 +35,10 @@ const KIND = Object.freeze({ id: "keyKind", label: "Whose key", choices: [{ valu
 async function setup(context, { mcp = { actAs: "email" } } = {}) {
   const knex = await connectTestDatabase();
   const fake = await startFakeKeyMcp(context);
-  const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
-  const people = await knex("users").insert(["Pat", "Sam", "Lee"].map((name) => ({
-    auth_provider: "test",
-    auth_provider_user_sid: `k${name}-${stamp}`,
-    email: `k${name.toLowerCase()}-${stamp}@example.com`,
-    username: `k${name.toLowerCase()}${stamp}`,
-    display_name: name
-  }))).returning("id");
-  const [patId, samId, leeId] = people.map((person) => String(person.id));
-  const [home] = await knex("workspaces").insert({ slug: `keys-${stamp}`, name: "Keys", owner_user_id: patId, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  await knex("workspace_memberships").insert([
-    { workspace_id: homeId, user_id: patId, role_sid: "owner", status: "active" },
-    { workspace_id: homeId, user_id: samId, role_sid: "member", status: "active" },
-    { workspace_id: homeId, user_id: leeId, role_sid: "member", status: "active" }
-  ]);
+  const stamp = newStamp();
+  // Made without their own cleanup: the test's rows go in the order below.
+  const [patId, samId, leeId] = await newPeople({ knex }, ["Pat", "Sam", "Lee"], { stamp });
+  const { homeId } = await newHome({ knex }, patId, { members: [samId, leeId], name: "Keys", slug: "keys", stamp });
   const pluginId = `projects-${stamp}`;
   const catalogue = [{
     id: pluginId,
@@ -68,7 +57,10 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
     await knex.destroy();
   });
   const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.account": ACCOUNT_OWNS });
-  const accountService = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null });
+  const accountService = createAccountService({
+    ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env: ENV, copyRunners: null,
+    vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(ENV), env: ENV })
+  });
   const { resources, systemContext } = features["mercbot.integrations"];
   const emails = new Map([[patId, "pat@example.com"], [samId, "sam@example.com"], [leeId, "lee@example.com"]]);
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
@@ -84,7 +76,8 @@ async function setup(context, { mcp = { actAs: "email" } } = {}) {
     recordActivity: async () => {},
     bridgedSignIns: null,
     credentialKinds: {},
-    homePeople: async () => [],
+    firstPeople: async () => ({ people: [], total: 0 }),
+    peopleAmong: async () => [],
     emailOf: async (userId) => emails.get(String(userId)) || "",
     memberWithEmail: async () => null
   });

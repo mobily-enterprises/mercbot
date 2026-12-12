@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAppMessages } from "../../packages/bots/src/server/appMessages.js";
 import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // What apps send without a button press (D-137), as the bots make it: a notice is the home's main bot's message in each
 // person's own chat with it, as that person; an email goes from the chosen mailbox, logged instead in a test copy. Stand-ins
@@ -23,12 +24,18 @@ function parts({ connected = true } = {}) {
     reachableAccounts: async () => [{ id: "9", pluginId: "gmail", label: "office@acme.example", status: connected ? "connected" : "broken" }],
     connections: { accessToken: async (id) => accessOf(`key-${id}`) }
   };
-  return { posted, records, integrations };
+  // A person's open pages, which hear of a new message in their chat.
+  const told = [];
+  const notices = {
+    publishMany: async (topic, news) => told.push(...news.map(({ keys, event }) => ({ topic, keys, event }))),
+    publishEach: async (topic, keys, event) => told.push({ topic, keys, event })
+  };
+  return { posted, records, integrations, notices, told };
 }
 
 test("a notice is the main bot's message in each person's own chat with it, in their home", async () => {
-  const { posted, records, integrations } = parts();
-  const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
+  const { posted, records, integrations, notices } = parts();
+  const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system, notices });
   assert.equal(await messages.notifyMembers(call, { userIds: ["7", "8"], text: "From Leave: Kim asked for Friday off" }), 2);
   assert.deepEqual(posted.map((entry) => [entry.chatId, entry.home, entry.role, entry.authorBotId, entry.body.text]), [
     ["chat-3-7", "5", "bot", "3", "From Leave: Kim asked for Friday off"],
@@ -36,16 +43,27 @@ test("a notice is the main bot's message in each person's own chat with it, in t
   ]);
 });
 
+// D-137: a notice is unread for its person and their open pages hear of it at once, as any bot's message in their chat.
+test("a notice reaches each person's open pages as news of their own chat with the main bot", async () => {
+  const { records, integrations, notices, told } = parts();
+  const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system, notices });
+  await messages.notifyMembers(call, { userIds: ["7", "8"], text: "From Leave: Kim asked for Friday off" });
+  assert.deepEqual(told, [
+    { topic: "bots", keys: ["7"], event: { type: "messages", chatId: "chat-3-7" } },
+    { topic: "bots", keys: ["8"], event: { type: "messages", chatId: "chat-3-8" } }
+  ]);
+});
+
 test("a notice is refused while the home has no main bot to send it through, and nothing is posted", async () => {
-  const { posted, records, integrations } = parts();
+  const { posted, records, integrations, notices, told } = parts();
   // The home's main bot was archived: its other bot isn't the main one.
   records.directory.homeBotFaces = async () => [{ id: "3", name: "Otto", main: true, archived: true }, { id: "4", name: "Ida", main: false }];
-  const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system });
+  const messages = createAppMessages({ records, integrations, env: { APP_ENV: "test" }, systemContext: system, notices });
   await assert.rejects(messages.notifyMembers(call, { userIds: ["7"], text: "From Leave: hello" }), {
     code: "apps_notify_no_bot",
     message: "This home has no main bot to send the notice through."
   });
-  assert.deepEqual(posted, []);
+  assert.deepEqual([posted, told], [[], []]);
 });
 
 test("an app may send from the home's connected Gmail, Outlook and Email mailboxes, each by its address", async () => {
@@ -73,14 +91,9 @@ test("an app may send from the home's connected Gmail, Outlook and Email mailbox
 
 /** Gmail's stand-in: each send's address, key and message as it went. */
 function fakeGmail(context) {
-  const sent = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    sent.push({ url: String(url), key: new Headers(options.headers).get("authorization"), raw: Buffer.from(JSON.parse(options.body).raw, "base64url").toString() });
-    return new Response(JSON.stringify({ id: "m1" }), { status: 200 });
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return sent;
+  return routeFetch(context, { "POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send": [200, { id: "m1" }] }, {
+    record: ({ url, headers, body }) => ({ url, key: new Headers(headers).get("authorization"), raw: Buffer.from(JSON.parse(body).raw, "base64url").toString() })
+  });
 }
 const mail = { account: "9", to: ["sam@example.com"], subject: "Your booking", text: "See you Friday." };
 

@@ -8,8 +8,6 @@ import { statementsDuring } from "../support/queryCount.mjs";
 // and history read the chat's people, its bots, the home's bots and chats, and the chat's earlier messages, each in a
 // fixed number of statements, so a reply in a busy room costs what one in a quiet room does. The model is the turns'
 // reply stand-in, so the statements are the turn's own.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The statements `work` sends, by the table each reads or writes first, and in all. */
 async function byTable(knex, work) {

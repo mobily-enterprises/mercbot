@@ -17,8 +17,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // Scripts (D-35, owner 2026-10-29: "make it powerful"): saved only with passing tests; buttons,
 // screen data, rules on saving, formula functions, jobs on a timetable or a watch, and outside web
 // calls to allowed addresses. Everything they write goes through the data gate, audited as them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("an app's scripts", async (context) => {
   const cleanup = cleanupStack(context);
@@ -45,7 +43,7 @@ test("an app's scripts", async (context) => {
   let scripts = null;
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   // The live copy's web calls (APP_ENV=production, D-69, D-87); a test copy's are checked further down.
@@ -150,7 +148,7 @@ test("an app's scripts", async (context) => {
   assert.deepEqual((await save({
     key: "stats", kind: "source", summary: "Deals per stage",
     code: `async function main() {
-      const groups = await records.totals("deals", { groupBy: "stage" });
+      const groups = await records.totals("deals", { groupBy: "stage", all: true });
       return groups.map((group) => ({ label: group.key, value: group.count }));
     }`,
     tests: [{ name: "groups", input: null, records: { deals: [{ title: "A", stage: "Open" }, { title: "B", stage: "Open" }] }, expect: [{ label: "Open", value: 2 }] }]
@@ -319,6 +317,17 @@ test("an app's scripts", async (context) => {
     }
   });
 
+  // D-15: every server's loop asks for due jobs; a job's slot is claimed once (SKIP LOCKED), whichever asks first.
+  await context.test("two servers asking at once for a job whose slot has come run it once", async () => {
+    const other = createScripts({ roleOf, resources, repository, systemContext, notices: home.notices, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), web });
+    cleanup.after(() => other.close());
+    const nightly = await knex("app_scripts").where({ workspace_id: workspaceId, key: "nightly", draft: false }).first();
+    const before = (await knex("app_script_runs").where({ script_id: nightly.id })).length;
+    await knex("app_scripts").where({ id: nightly.id }).update({ next_run_at: knex.raw("now() - interval '1 minute'") });
+    await Promise.all([scripts.runDue({ matchChanges: watches.matchChanges }), other.runDue({ matchChanges: watches.matchChanges })]);
+    assert.equal((await knex("app_script_runs").where({ script_id: nightly.id })).length - before, 1, "one run of the slot, by one server");
+  });
+
   await context.test("a watching job runs once for the change its condition matches", async () => {
     // The watch's cursor starts at the database's change horizon, which a transaction still open
     // in it holds back: once every change so far is past it, the
@@ -335,9 +344,10 @@ test("an app's scripts", async (context) => {
     await gate.update(ctx, "deals", made.id, { stage: "Won" });
     await earlierTransactionsEnded(knex);
     for (let round = 0; round < 3; round += 1) await scripts.runDue({ matchChanges: watches.matchChanges });
-    const notes = (await gate.read(ctx, "notes")).records.map((record) => Object.values(record).find((value) => typeof value === "string" && /:/u.test(value)));
-    assert.ok(notes.includes("Won: Globex"), `the watch ran once for the won change: ${notes}`);
-    assert.equal(notes.filter((text) => text === "Won: Globex").length, 1);
+    const text = (await registry.loadTables(options)).find((table) => table.key === "notes").fields.find((field) => field.key === "text").id;
+    const notes = (await gate.read(ctx, "notes")).records.map((record) => record[text]);
+    // Beside close_deal's and the nightly job's notes made before it.
+    assert.deepEqual(notes.sort(), ["Nightly: 3", "Nightly: 3", "Won Acme", "Won: Globex"], "the watch ran once for the won change");
   });
 
   await context.test("a watching job hears of every change past a page of them, the first 100 in full", async () => {

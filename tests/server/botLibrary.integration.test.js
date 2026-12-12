@@ -5,20 +5,19 @@ import { memberOptions } from "../support/botRecords.mjs";
 import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 import { plansDuring, queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // A bot's Library and the search palette on chats (D-112, R11): what a bot made in every chat the person can open and
 // nothing from the others, however old a pin; a page deleted by anyone who can open its chat, its cards marked wherever
 // its file shows; and search across the chats the person can open that aren't archived, each result naming its chat.
 // The file store is a recording double (surfaceKit.mjs): which place a page is removed from is checked here, the
 // store's own handling of that place with the files.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 const FILLERS = 400;
+const PAGE_NOT_FOUND = Object.freeze({ statusCode: 404, code: "bots_library_page_not_found", message: "That page isn't in the Library." });
 
 /** Anna and Ben's home: Chef in a public Kitchen of both, in Anna's private Surprise, and in Ben's direct chat. */
 async function kitchen(context, options) {
@@ -58,7 +57,17 @@ test("a bot's Library is what it made in the chats the person can open, one entr
   const forBen = (await kit.library.library(chef, as("ben"))).items;
   assert.deepEqual(forBen.map((item) => item.messageId), [chart, guide, report], "never Anna's private chat's");
   assert.deepEqual([forBen[0].botId, forBen[0].chatId, forAnna[1].chatId], [chef, bens.id, secret.id], "each names its chat, which it opens");
-  await assert.rejects(kit.library.library("999999999", as("anna")), { statusCode: 404 });
+  await assert.rejects(kit.library.library("999999999", as("anna")), { statusCode: 404, code: "bots_bot_not_found", message: "Bot not found." });
+});
+
+test("the Library says older things are left out only once there are more than its newest 400", async (context) => {
+  const { kit, as, chef, kitchenChat, made, fillers } = await kitchen(context);
+  await made(kitchenChat, fillers("edge"));
+  const all = await kit.library.library(chef, as("ben"));
+  assert.deepEqual([all.items.length, all.older], [FILLERS, false], "exactly 400: every one listed, nothing left out");
+  await made(kitchenChat, [["page", { path: "/files/chat/Pages/one-more.md", title: "One more", summary: "" }]]);
+  const capped = await kit.library.library(chef, as("ben"));
+  assert.deepEqual([capped.items.length, capped.items[0].name, capped.older], [FILLERS, "One more", true], "401: the newest 400, and the oldest left out");
 });
 
 test("Pinned keeps a pin older than the Library's newest 400 things, and only the pinned part of it", async (context) => {
@@ -70,11 +79,12 @@ test("Pinned keeps a pin older than the Library's newest 400 things, and only th
     ["chart", { path: "/files/chat/Charts/loose.png", title: "Unpinned chart", caption: "" }],
     ...fillers("pin")
   ]);
-  const { items } = await kit.library.library(chef, as("ben"));
+  const { items, older } = await kit.library.library(chef, as("ben"));
   assert.deepEqual(items.filter((item) => item.pinned).map((item) => [item.name, item.messageId]), [
     ["Pinned picture", pictures], ["kept.xlsx", files], ["Pinned guide", guide]
   ]);
   assert.equal(items.length, FILLERS + 3, "the newest 400, then only the older pins");
+  assert.equal(older, true, "it says older things are left out, so the card never shows the newest 400 as all of them");
 
   // Anyone who can open its chat unpins one; the answer is the Library again.
   const after = await kit.library.pinItem(chef, { messageId: guide, path: "/files/chat/Pages/pinned.md", pinned: false }, as("ben"));
@@ -89,7 +99,7 @@ test("pinning refuses what's in a chat the person can't open, another bot's, and
   const [others] = await made(kitchenChat, [["page", { path: "/files/chat/Pages/o.md", title: "O", summary: "" }]], await bot("Other"));
   const words = await seedMessage(knex, { homeId, chatId: kitchenChat.id, botId: chef, body: { text: "Hi" } });
   for (const messageId of [party, others, words, "1; drop"]) {
-    await assert.rejects(kit.library.pinItem(chef, { messageId, path: "/files/chat/Pages/party.md", pinned: true }, as("ben")), { statusCode: 404, code: "bots_library_entry_not_found" });
+    await assert.rejects(kit.library.pinItem(chef, { messageId, path: "/files/chat/Pages/party.md", pinned: true }, as("ben")), { statusCode: 404, code: "bots_library_entry_not_found", message: "That isn't in the Library." });
   }
   assert.equal((await kit.library.pinItem(chef, { messageId: party, path: "/files/chat/Pages/party.md", pinned: true }, as("anna"))).items[0].pinned, true);
 });
@@ -104,7 +114,7 @@ test("deleting a page removes its file from its chat's place, widened, and it is
     ["page", { path: "/files/chat/Pages/kept.md", title: "Gone kept", summary: "" }]
   ]);
   const [party] = await made(secret, [["page", { path: "/files/chat/Pages/party.md", title: "Party", summary: "" }]]);
-  await assert.rejects(kit.library.deletePage(chef, party, as("ben")), { statusCode: 404, code: "bots_library_page_not_found" }, "a private chat he can't open");
+  await assert.rejects(kit.library.deletePage(chef, party, as("ben")), PAGE_NOT_FOUND, "a private chat he can't open");
 
   const answer = await kit.library.deletePage(chef, newest, as("ben"));
   assert.deepEqual(answer.items.filter((item) => item.chatId === kitchenChat.id).map((item) => item.messageId), [kept, picture], "gone from the Library, pinned or not");
@@ -116,9 +126,9 @@ test("deleting a page removes its file from its chat's place, widened, and it is
   ], "its chat's place, reaching the bot's and the home's folders, and its versions and link go too");
   assert.deepEqual((await kit.library.search("Gone", as("ben"))).files.map((file) => file.name), ["Gone kept", "Gone cake"], "search finds it no more");
 
-  await assert.rejects(kit.library.deletePage(chef, newest, as("ben")), { statusCode: 404, code: "bots_library_page_not_found" }, "deleted once");
-  await assert.rejects(kit.library.deletePage(chef, picture, as("ben")), { statusCode: 404 }, "only pages are deleted here");
-  await assert.rejects(kit.library.deletePage(chef, "1; drop", as("ben")), { statusCode: 404 });
+  await assert.rejects(kit.library.deletePage(chef, newest, as("ben")), PAGE_NOT_FOUND, "deleted once");
+  await assert.rejects(kit.library.deletePage(chef, picture, as("ben")), PAGE_NOT_FOUND, "only pages are deleted here");
+  await assert.rejects(kit.library.deletePage(chef, "1; drop", as("ben")), PAGE_NOT_FOUND);
 });
 
 test("a page in the bot's folder is marked in every chat the bot made it in; the shared folder's across the home only", async (context) => {

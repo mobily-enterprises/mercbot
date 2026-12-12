@@ -5,7 +5,7 @@ import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 // With several bots working in one chat, the status line shows each bot's own step: the page keeps the step each
 // working bot is on, by chat and bot, from its working events and from a chat read, and forgets it once the bot stops.
 
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ chatsApi: {}, sleep: async () => {} }));
+vi.mock("../../src/components/mercbot/chatsApi.js", async (importOriginal) => ({ ...(await importOriginal()), chatsApi: {} }));
 
 function workIn() {
   const store = { updateChat: vi.fn(), messagesByChat: ref({ 4: [] }) };

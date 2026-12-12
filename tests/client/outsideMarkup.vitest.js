@@ -1,11 +1,7 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { NO_APP_CREDENTIALS, configureAppCredentials } from "@jskit-ai/http-runtime/client";
 import { setClientAppConfig } from "@jskit-ai/kernel/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { rendered } from "./ssrRendered.js";
 
 // What comes from outside and is drawn or fetched by a chat's screens stays what it is (security pass): a link a
 // provider, an app or a bot's page names opens only a web address, never script in Mercbot's page; an old Markdown page
@@ -23,19 +19,13 @@ const { default: MercbotTimeline } = await import("../../src/components/mercbot/
 const { default: MercbotMarkdownPage } = await import("../../src/components/mercbot/MercbotMarkdownPage.vue");
 
 /** `component`'s HTML once `drive` has run on its own state, without Vue's scoped-style marks. */
-async function render(component, props, drive = () => {}) {
-  const app = createSSRApp({ render: () => h(component, props) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({ async serverPrefetch() { if (this.$.type === component) await drive(this.$.setupState); } });
-  return (await renderToString(app)).replace(/ data-v-[0-9a-f]+(="")?/gu, "");
-}
+const render = async (component, props, drive) => (await rendered(component, props, drive)).html;
 /** Each link's opening tag in `html`. */
 const links = (html) => [...html.matchAll(/<a\s[^>]*>/gu)].map(([tag]) => tag);
 
 afterEach(() => {
   configureAppCredentials(NO_APP_CREDENTIALS);
   setClientAppConfig({});
-  vi.unstubAllGlobals();
 });
 
 describe("a link from outside in a chat", () => {

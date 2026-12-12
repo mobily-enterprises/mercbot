@@ -25,21 +25,27 @@ async function openVault(page: Page) {
   await expect(page.getByRole("heading", { name: "Vault", level: 2 })).toBeVisible();
 }
 
+/** New item's menu, named by New item. */
+const newItemMenu = (page: Page) => page.getByRole("menu", { name: "New item" });
+/** New item's choice named `item`, a menu item. */
+const newItemChoice = (page: Page, item: string) => newItemMenu(page).getByRole("menuitem", { name: item, exact: true });
+
 async function newItem(page: Page, item: string) {
   await page.getByRole("button", { name: "New item" }).click();
-  await page.locator(".v-overlay--active .v-list-item").filter({ hasText: item }).click();
+  await newItemChoice(page, item).click();
 }
+
+/** Settings → Vault's rows, each an item with its Delete (its loading rows are hidden from the page's roles). */
+const vaultRows = (page: Page) => page.getByRole("dialog", { name: "Settings" }).getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Delete / }) });
 
 /** Deletes the Vault items whose label contains `text`, as the test leaves the data it found. */
 async function deleteItems(page: Page, text: string) {
-  const { csrfToken } = await (await page.request.get("/api/session")).json();
+  const api = await homeApi(page);
   // The Vault answers 50 at a time (D-218): its search finds them, a page at a time, until none is left.
   for (;;) {
-    const { items } = await (await page.request.get(`${VAULT}?q=${encodeURIComponent(text)}`)).json();
+    const { items } = await api.get(`/vault?q=${encodeURIComponent(text)}`);
     if (!items.length) return;
-    for (const item of items) {
-      expect((await page.request.delete(`${VAULT}/${item.id}`, { headers: { "csrf-token": csrfToken } })).ok()).toBe(true);
-    }
+    for (const item of items) await api.del(`/vault/${item.id}`);
   }
 }
 
@@ -54,30 +60,37 @@ test("a password manager's CSV file is previewed with its secrets hidden, then i
     ].join("\n");
     await openVault(page);
     await newItem(page, "Import from a CSV file");
-    const dialog = page.locator('.v-overlay--active .mb-import[aria-label="Import from a CSV file"]');
+    const dialog = page.getByRole("dialog", { name: "Import from a CSV file" });
     await dialog.locator("input[type=file]").setInputFiles({ name: "Passwords.csv", mimeType: "text/csv", buffer: Buffer.from(file) });
 
-    await expect(dialog.getByRole("button", { name: "Logins" })).toHaveClass(/v-btn--active/u);
+    // A file of logins is read as logins: the chosen kind is pressed, and the others not.
+    const kinds = dialog.getByRole("group", { name: "What the rows are" });
+    await expect(kinds.getByRole("button", { name: "Logins" })).toHaveAttribute("aria-pressed", "true");
+    await expect(kinds.getByRole("button", { name: "Cards" })).toHaveAttribute("aria-pressed", "false");
     await expect(dialog.getByText("2 items will be added; 1 row can't be.")).toBeVisible();
-    const preview = dialog.locator("table");
-    await expect(preview.locator("thead th")).toHaveText(["Row", "Website", "Username or email", "Password", "Notes"]);
-    await expect(preview.locator("tbody tr").first().locator("td")).toHaveText(["2", `first-${stamp}.example`, "me@example.com", "••••••", ""]);
+    const preview = dialog.getByRole("table");
+    await expect(preview.getByRole("columnheader")).toHaveText(["Row", "Website", "Username or email", "Password", "Notes"]);
+    // The first item's row, after the headers' own.
+    await expect(preview.getByRole("row").nth(1).getByRole("cell")).toHaveText(["2", `first-${stamp}.example`, "me@example.com", "••••••", ""]);
     await expect(dialog).not.toContainText("Second-secret-2");
-    await expect(dialog.getByText("Row 4: A login needs a website and a password.")).toBeVisible();
+    await expect(dialog.getByText("Row 4: A login needs a website and a password.", { exact: true })).toBeVisible();
     await keepShot(page, info.outputPath("vault-import.png"));
     // A column can be left out: the preview drops it.
     const notes = dialog.getByRole("combobox", { name: "Notes" });
     await expect(notes).toHaveValue("note");
-    await dialog.locator(".mb-import__column", { has: page.getByRole("combobox", { name: "Notes" }) }).locator(".v-field").click();
+    // Its list opened from the keyboard, as a person on the field opens it.
+    await notes.press("Enter");
     await page.getByRole("option", { name: "Not used" }).click();
-    await expect(preview.locator("thead th")).toHaveText(["Row", "Website", "Username or email", "Password"]);
+    await expect(preview.getByRole("columnheader")).toHaveText(["Row", "Website", "Username or email", "Password"]);
 
     const imported = page.waitForResponse((response) => response.url().endsWith(`${VAULT}/import`));
     await dialog.getByRole("button", { name: "Import 2 items" }).click();
     expect((await imported).status()).toBe(200);
     await expect(dialog).toBeHidden();
     await page.getByRole("textbox", { name: "Search the vault" }).fill(stamp);
-    await expect(page.locator(".mb-set-row__label")).toHaveText([`second-${stamp}.example`, `first-${stamp}.example`]);
+    await expect(vaultRows(page)).toHaveCount(2);
+    await expect(vaultRows(page).nth(0).getByText(`second-${stamp}.example`, { exact: true })).toBeVisible();
+    await expect(vaultRows(page).nth(1).getByText(`first-${stamp}.example`, { exact: true })).toBeVisible();
   } finally {
     // What it added goes, whatever failed here.
     await deleteItems(page, stamp);
@@ -97,14 +110,15 @@ test("an import that stops part way adds only the rest when it's run again", asy
     });
     await openVault(page);
     await newItem(page, "Import from a CSV file");
-    const dialog = page.locator('.v-overlay--active .mb-import[aria-label="Import from a CSV file"]');
+    const dialog = page.getByRole("dialog", { name: "Import from a CSV file" });
     await dialog.locator("input[type=file]").setInputFiles({ name: "contacts.csv", mimeType: "text/csv", buffer: Buffer.from(file) });
     await dialog.getByRole("button", { name: "Import 150 items" }).click();
     await expect(dialog.getByRole("alert")).toHaveText("Added 100 items before the import stopped. Mercbot is busy. Select Import to add the others.");
-    await expect(dialog.getByText("50 items will be added.")).toBeVisible();
+    await expect(dialog.getByText("50 items will be added.", { exact: true })).toBeVisible();
     // The dialog scrolls rather than squeeze its preview or its message, which would hide their ends.
     const squeezed = () => dialog.locator(".mb-import__preview, [role=alert]").evaluateAll((parts) => parts.filter((part) => part.scrollHeight > part.clientHeight + 1).length);
-    await expect(dialog.locator(".mb-import__preview tbody tr")).toHaveCount(5);
+    // The preview's first five items, after its headers' row.
+    await expect(dialog.getByRole("table").getByRole("row")).toHaveCount(6);
     await expect.poll(squeezed).toBe(0);
 
     await dialog.getByRole("button", { name: "Import 50 items" }).click();
@@ -115,12 +129,12 @@ test("an import that stops part way adds only the rest when it's run again", asy
     await page.getByRole("textbox", { name: "Search the vault" }).fill(stamp);
     await searched;
     // All 150 are there, 50 a page (D-218).
-    await expect(page.locator(".mb-set-row__label")).toHaveCount(50);
-    await expect(page.locator(".mb-set-row__label").first()).toContainText(stamp);
+    await expect(vaultRows(page)).toHaveCount(50);
+    await expect(vaultRows(page).first()).toContainText(stamp);
     await page.getByRole("button", { name: "Show more" }).click();
-    await expect(page.locator(".mb-set-row__label")).toHaveCount(100);
+    await expect(vaultRows(page)).toHaveCount(100);
     await page.getByRole("button", { name: "Show more" }).click();
-    await expect(page.locator(".mb-set-row__label")).toHaveCount(150);
+    await expect(vaultRows(page)).toHaveCount(150);
     await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
   } finally {
     // What it added goes, whatever failed here.
@@ -135,21 +149,20 @@ test("contact details read from a photo or the camera fill the form, to be check
     await page.route("**/vault/read-photo", async (route: Route) => {
       const request = route.request();
       photos.push(`${request.headers()["content-type"]?.split(";")[0]} ${(request.postDataBuffer() || Buffer.alloc(0)).includes("image/jpeg") ? "jpeg" : "other"}`);
-      const fields = { fullName: `Ada Lovelace ${stamp}`, email: "ada@example.com", city: "London", country: "Uruguay" };
+      const fields = { fullName: `Ada Lovelace ${stamp}`, email: "ada@example.com" };
       return route.fulfill({ status: 200, contentType: "application/json", headers: { [MADE_UP]: "1" }, body: JSON.stringify({ fields }) });
     });
     await openVault(page);
     await newItem(page, "Contact info");
-    const form = page.locator("form.mb-item");
-    await expect(form.getByText("The pictures AI reads it; Mercbot doesn't keep the photo.")).toBeVisible();
+    const form = page.getByRole("dialog", { name: "New contact info" });
+    await expect(form.getByText("A photo of a business card, a letter or another document. The pictures AI reads it; Mercbot doesn't keep the photo.", { exact: true })).toBeVisible();
 
     const chooser = page.waitForEvent("filechooser");
     await form.getByRole("button", { name: "Upload a photo" }).click();
     await (await chooser).setFiles({ name: "card.png", mimeType: "image/png", buffer: PICTURE });
-    await expect(form.getByText("Filled in from the photo. Check each detail before saving.")).toBeVisible();
+    await expect(form.getByText("Filled in from the photo. Check each detail before saving.", { exact: true })).toBeVisible();
+    // Every field a read fills, City and Country among them, is the form's own: tests/client/vaultPhotoFills.vitest.js.
     await expect(form.getByLabel("Full name")).toHaveValue(`Ada Lovelace ${stamp}`);
-    await expect(form.getByLabel("City")).toHaveValue("London");
-    await expect(form.getByRole("combobox", { name: "Country" })).toHaveValue("Uruguay");
     expect(photos).toEqual(["multipart/form-data jpeg"]);
 
     // The camera: on while its view shows, and off again once the photo is taken.
@@ -167,7 +180,7 @@ test("contact details read from a photo or the camera fill the form, to be check
     await form.getByRole("button", { name: "Save" }).click();
     expect((await saved).status()).toBe(200);
     await expect(form).toBeHidden();
-    await expect(page.locator(".mb-set-row__label", { hasText: stamp })).toHaveText(`Ada Lovelace ${stamp}`);
+    await expect(vaultRows(page).getByText(`Ada Lovelace ${stamp}`, { exact: true })).toBeVisible();
   } finally {
     // What it added goes, whatever failed here.
     await deleteItems(page, stamp);
@@ -190,14 +203,15 @@ test("the camera is on only while its view shows, however Scan with camera is pr
   const states = () => page.evaluate(() => (window as unknown as { cameraTracks: MediaStreamTrack[] }).cameraTracks.map((track) => track.readyState));
   await openVault(page);
   await newItem(page, "Contact info");
-  const form = page.locator("form.mb-item");
+  const form = page.getByRole("dialog", { name: "New contact info" });
   const view = form.getByLabel("Camera view");
 
   // A double press starts one camera, and Cancel turns it off.
   await form.getByRole("button", { name: "Scan with camera" }).dblclick();
   await expect.poll(() => view.evaluate((video: HTMLVideoElement) => video.videoWidth)).toBeGreaterThan(0);
   await expect.poll(states).toEqual(["live"]);
-  await form.locator(".mb-photo").getByRole("button", { name: "Cancel" }).click();
+  // The camera's own Cancel (the form has one of its own).
+  await form.getByRole("group", { name: "Camera" }).getByRole("button", { name: "Cancel" }).click();
   await expect(view).toBeHidden();
   await expect.poll(states).toEqual(["ended"]);
 
@@ -214,20 +228,19 @@ test("the camera is on only while its view shows, however Scan with camera is pr
 test("a card is never read from a photo, and its form says so instead of offering photo buttons", async ({ page }) => {
   await openVault(page);
   await newItem(page, "Card");
-  const form = page.locator("form.mb-item");
+  const form = page.getByRole("dialog", { name: "New card" });
   await expect(form.getByRole("button", { name: "Scan with camera" })).toHaveCount(0);
   await expect(form.getByRole("button", { name: "Upload a photo" })).toHaveCount(0);
-  await expect(form.locator(".mb-item__note").first()).toHaveText("Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.");
+  await expect(form.getByText("Type the card's details: cards aren't read from photos, so a card's number never goes to an AI.", { exact: true })).toBeVisible();
 });
 
 /** The Vault's row for the item labelled `label`, in Settings → Vault. */
-const vaultRow = (page: Page, label: string) => page.locator(".mb-vault__row:not(.mb-vault__placeholder)").filter({ hasText: label });
+const vaultRow = (page: Page, label: string) => vaultRows(page).filter({ has: page.getByText(label, { exact: true }) });
 
 // Show (D-263): the server opens the sealed password; Copy puts it on the clipboard; a minute on, the values hide by
 // themselves (vaultReveal.js SHOWN_FOR, on the page's clock, held here and moved on past it), and a keyboard's focus on
 // a Copy that goes with them moves to the item's Show, never to the page.
-test("Show reveals a saved password from the keyboard, Copy puts it on the clipboard, and a minute later it hides with the focus on Show", async ({ page, context, browserName }) => {
-  test.skip(browserName !== "chromium", "Only Chromium lets a test grant a page the clipboard.");
+test("Show reveals a saved password from the keyboard, Copy puts it on the clipboard, and a minute later it hides with the focus on Show", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const stamp = `e2e${Date.now()}`;
   const site = `show-${stamp}.example`;
@@ -241,8 +254,9 @@ test("Show reveals a saved password from the keyboard, Copy puts it on the clipb
     await show.focus();
     await page.keyboard.press("Enter");
     expect((await revealed).status()).toBe(200);
-    await expect(row.locator(".mb-shown__name")).toHaveText(["Password"]);
-    await expect(row.locator(".mb-shown__value")).toHaveText(["Shown-secret-1"]);
+    // What's shown, as a list of names and values: each value beside its Copy.
+    await expect(row.getByRole("term")).toHaveText(["Password"]);
+    await expect(row.getByRole("definition").filter({ hasNot: page.getByRole("button") })).toHaveText(["Shown-secret-1"]);
     const hide = row.getByRole("button", { name: `Hide ${site}` });
     await expect(hide).toBeFocused();
     // Hide, then Change and Delete, then the shown password's Copy.
@@ -256,7 +270,7 @@ test("Show reveals a saved password from the keyboard, Copy puts it on the clipb
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Shown-secret-1");
 
     await page.clock.runFor(60_000);
-    await expect(row.locator(".mb-shown")).toHaveCount(0);
+    await expect(row.getByRole("term")).toHaveCount(0);
     await expect(page.getByText("Shown-secret-1")).toHaveCount(0);
     await expect(show).toBeFocused();
   } finally {
@@ -299,7 +313,7 @@ test("Settings → Vault's loading rows are where its rows arrive, each a row's 
     expect(shapes).toHaveLength(3);
     release();
     await expect(loading).toHaveCount(0);
-    const rows = page.locator(".mb-vault__row:not(.mb-vault__placeholder)");
+    const rows = vaultRows(page);
     await expect(rows.nth(2)).toBeVisible();
     expect(await rows.evaluateAll(boxes), "each row where its loading row was, as tall").toEqual(shapes);
   } finally {
@@ -350,7 +364,7 @@ test("a login is added from the keyboard alone, and the focus comes back to New 
     const newItemButton = page.getByRole("button", { name: "New item" });
     await newItemButton.focus();
     await page.keyboard.press("ArrowDown");
-    const login = page.locator(".v-overlay--active .v-list-item").filter({ hasText: /^Login$/u });
+    const login = newItemChoice(page, "Login");
     await expect(login).toBeFocused();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog", { name: "New login" });
@@ -402,7 +416,7 @@ test("a Vault card asking for a login is added once from its Add, however fast S
     });
     await openShell(page, `?chat=${bot.chatId}`);
     const asking = shell.chat(page).getByRole("region", { name: "Vault: Shop login" });
-    await expect(asking.locator(".mb-vault-card__detail")).toHaveText(`Login to add to the vault · ${site}`);
+    await expect(asking.getByText(`Login to add to the vault · ${site}`, { exact: true })).toBeVisible();
     await asking.getByRole("button", { name: "Add", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New login" });
     await expect(dialog.getByRole("textbox", { name: "Website" })).toHaveValue(site);
@@ -412,7 +426,7 @@ test("a Vault card asking for a login is added once from its Add, however fast S
     await expect(dialog).toBeHidden();
 
     const shown = shell.chat(page).getByRole("region", { name: `Vault: ${site}` });
-    await expect(shown.locator(".mb-vault-card__detail")).toHaveText(`${site} · pat`);
+    await expect(shown.getByText(`${site} · pat`, { exact: true })).toBeVisible();
     await expect(shown.getByRole("button", { name: "Show", exact: true })).toBeVisible();
     await expect(shown.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
     expect(adds).toHaveLength(1);
@@ -439,8 +453,8 @@ test("a Vault card's Add dialog stays an Add while another tab adds the item, an
     botId = bot.id;
     const api = await homeApi(page);
     await openShell(page, `?chat=${bot.chatId}`);
-    // The card by its frame, not its name: its name changes to the item's once the other tab has added it.
-    const card = shell.chat(page).locator(".mb-vault-card");
+    // The chat's one Vault card, by what its name starts with: the rest changes to the item's once the other tab has added it.
+    const card = shell.chat(page).getByRole("region", { name: /^Vault: / });
     await card.getByRole("button", { name: "Add", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "New login" });
     const username = dialog.getByRole("textbox", { name: "Username or email (optional)" });

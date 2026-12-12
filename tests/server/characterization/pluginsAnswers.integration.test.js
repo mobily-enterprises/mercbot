@@ -47,7 +47,7 @@ function merged(catalogue, homeApps) {
   }));
 }
 
-test("the composer's and palette's apps are the home's installed ones alone, each as the whole list has it", async () => {
+test("the composer's and palette's apps are the home's installed ones alone, each as the whole list has it", async (context) => {
   const whole = await pat.get(`${home.url}/plugins`);
   const installed = await pat.get(`${home.url}/plugins?installed=1`);
   assert.equal(installed.status, 200, JSON.stringify(installed.body));
@@ -55,11 +55,12 @@ test("the composer's and palette's apps are the home's installed ones alone, eac
   for (const plugin of installed.body.plugins) assert.deepEqual(plugin, whole.body.plugins.find((entry) => entry.id === plugin.id), plugin.id);
   assert.equal(installed.body.skills, undefined, "no skills: neither shows them");
   assert.deepEqual([installed.body.pasteSignIn, installed.body.managesHome], [whole.body.pasteSignIn, whole.body.managesHome]);
-  assert.ok(whole.body.plugins.length > 400, "the whole list is the catalogue's hundreds of apps");
-  console.log(`MEASURE GET /plugins ${bytes(whole.body)} bytes, ?installed=1 ${bytes(installed.body)} bytes`);
+  const catalogue = JSON.parse((await app.inject({ method: "GET", url: "/api/plugins/catalogue" })).body).plugins;
+  assert.deepEqual(whole.body.plugins.map((plugin) => plugin.id), catalogue.map((entry) => entry.id), "the whole list is every app of the catalogue, in its order");
+  context.diagnostic(`GET /plugins ${bytes(whole.body)} bytes, ?installed=1 ${bytes(installed.body)} bytes`);
 });
 
-test("the catalogue, served alone and kept until the next release, with the home's state says what the whole list says", async () => {
+test("the catalogue, served alone and kept until the next release, with the home's state says what the whole list says", async (context) => {
   const whole = await pat.get(`${home.url}/plugins`);
   const state = await pat.get(`${home.url}/plugins?state=1`);
   assert.equal(state.status, 200, JSON.stringify(state.body));
@@ -76,10 +77,10 @@ test("the catalogue, served alone and kept until the next release, with the home
   assert.equal(versioned.headers["cache-control"], "public, max-age=31536000, immutable");
 
   assert.deepEqual(merged(JSON.parse(first.body).plugins, state.body.plugins), whole.body.plugins);
-  console.log(`MEASURE GET /plugins ${bytes(whole.body)} bytes, ?state=1 ${bytes(state.body)} bytes, catalogue ${first.body.length} bytes once a release, then 304 with ${again.body.length}`);
+  context.diagnostic(`GET /plugins ${bytes(whole.body)} bytes, ?state=1 ${bytes(state.body)} bytes, catalogue ${first.body.length} bytes once a release, then 304 with ${again.body.length}`);
 });
 
-test("a change asked with state=1 answers the home's state, which with the catalogue says what the whole list then says", async () => {
+test("a change asked with state=1 answers the home's state, which with the catalogue says what the whole list then says", async (context) => {
   const served = await app.inject({ method: "GET", url: "/api/plugins/catalogue" });
   const catalogue = JSON.parse(served.body).plugins;
   const added = await pat.post(`${home.url}/plugins/notion/install?state=1`);
@@ -92,7 +93,7 @@ test("a change asked with state=1 answers the home's state, which with the catal
   const switched = await pat.put(`${home.url}/plugins/gmail/actions/read_email?state=1`, { enabled: false });
   assert.equal(switched.status, 200, JSON.stringify(switched.body));
   assert.deepEqual(merged(catalogue, switched.body.plugins), (await pat.get(`${home.url}/plugins`)).body.plugins);
-  console.log(`MEASURE POST install ${bytes(whole.body)} bytes as the whole list, ${bytes(added.body)} bytes with state=1`);
+  context.diagnostic(`POST install ${bytes(whole.body)} bytes as the whole list, ${bytes(added.body)} bytes with state=1`);
 
   const removed = await pat.delete(`${home.url}/plugins/notion`);
   assert.equal(removed.status, 200, JSON.stringify(removed.body));

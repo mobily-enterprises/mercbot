@@ -285,11 +285,11 @@ function trustedProxies(runtimeEnv) {
 
 /**
  * The Fastify server with Mercbot's JSKIT runtime installed, for the environment given, and the `providers` of
- * `settings.providers` beside the installed packages' (a test's probe of the runtime it built). It is one person's own
- * copy, behind the single-user gate, unless `settings.gate` is false (seam S1: a copy built on Mercbot that serves many
- * people). It is a server in `settings.role` (D-131), `web` unless given, which it sets as MERCBOT_SERVER_ROLE for the
- * features: a computers server answers only its health and the work other servers pass to its computers, serves no
- * pages, and its features claim none of the work web servers share.
+ * `settings.providers` beside the installed packages' (a test's probe of the runtime it built, or its stand-in for a
+ * capability: D-54). It is one person's own copy, behind the single-user gate, unless `settings.gate` is false (seam S1:
+ * a copy built on Mercbot that serves many people). It is a server in `settings.role` (D-131), `web` unless given,
+ * which it sets as MERCBOT_SERVER_ROLE for the features: a computers server answers only its health and the work other
+ * servers pass to its computers, serves no pages, and its features claim none of the work web servers share.
  * @param {{ runtimeEnv: RuntimeEnv, providers: object[], gate?: boolean, role?: string }} settings
  */
 async function createServerWith({ runtimeEnv: givenEnv, providers, gate = true, role = "web" }) {
@@ -411,31 +411,42 @@ async function startServer({ host, port, gate, role } = {}) {
 const DRAIN_MS = 25000;
 
 /**
+ * What drains `app` when a signal asks the server to stop (serve): it closes the app and exits 0 once that is done, or
+ * 1 when closing fails, saying why; past DRAIN_MS it gives up, saying so, and exits 1. A second signal while it drains
+ * changes nothing.
+ * @param {import("fastify").FastifyInstance} app
+ * @returns {(signal: string) => Promise<void>}
+ */
+function drainer(app) {
+  let closing = false;
+  return async (signal) => {
+    if (closing) return;
+    closing = true;
+    app.log.info({ signal }, "Draining before shutdown.");
+    setTimeout(() => {
+      console.error("Shutdown took too long; exiting.");
+      process.exit(1);
+    }, DRAIN_MS).unref();
+    try {
+      await app.close();
+      process.exit(0);
+    } catch (error) {
+      console.error("Shutdown failed:", error);
+      process.exit(1);
+    }
+  };
+}
+
+/**
  * Mercbot's server as `npm start` runs it (bin/server.js): started as startServer starts it, with `options.gate` and
- * `options.role`, and drained on SIGTERM or SIGINT. A failed start, one without a role among them, is reported and sets
- * the exit code.
+ * `options.role`, and drained on SIGTERM or SIGINT (drainer). A failed start, one without a role among them, is
+ * reported and sets the exit code.
  * @param {{ gate?: boolean, role?: string }} [options]
  */
 async function serve({ gate, role } = {}) {
   try {
     const app = await startServer({ gate, role });
-    let closing = false;
-    const drain = async (signal) => {
-      if (closing) return;
-      closing = true;
-      app.log.info({ signal }, "Draining before shutdown.");
-      setTimeout(() => {
-        console.error("Shutdown took too long; exiting.");
-        process.exit(1);
-      }, DRAIN_MS).unref();
-      try {
-        await app.close();
-        process.exit(0);
-      } catch (error) {
-        console.error("Shutdown failed:", error);
-        process.exit(1);
-      }
-    };
+    const drain = drainer(app);
     process.once("SIGTERM", () => drain("SIGTERM"));
     process.once("SIGINT", () => drain("SIGINT"));
   } catch (error) {
@@ -458,4 +469,4 @@ function reportStartFailure(error) {
   if (error instanceof Error && error.cause) console.error("Its cause:", error.cause);
 }
 
-export { createServer, createServerWith, frameworkErrors, serve, serveBuild, startServer, trustedProxies };
+export { createServer, createServerWith, drainer, frameworkErrors, serve, serveBuild, startServer, trustedProxies };

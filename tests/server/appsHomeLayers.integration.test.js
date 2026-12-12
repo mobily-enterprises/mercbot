@@ -3,6 +3,7 @@ import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { createHomeZone } from "../../packages/apps/src/server/homeZone.js";
 import { createAppWebhooks } from "../../packages/apps/src/server/appWebhooks.js";
 import { createHomeLayers } from "../../packages/apps/src/server/homeLayers.js";
 import { createLayerSchedule } from "../../packages/apps/src/server/layerSchedule.js";
@@ -44,12 +45,14 @@ test("the home's calendars as bots reach them: linked from a chat, named to the 
   const provider = google();
   const home = await appsHome(cleanup, { slug: "apps-home-layers", extras: { inputs: { "mercbot.app-connected": provider } } });
   const { knex, userId, options } = home;
-  const { resources, registry, gate, systemContext } = appsParts(home, { trustMs: Infinity });
+  const { resources, registry, gate, systemContext } = appsParts(home, { context });
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: "home layers test secret" });
   const webhooks = createAppWebhooks({ resources, systemContext, gate, env });
-  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, webhooks });
+  // The home's time zone, as the server keeps it for every layer.
+  const homeZone = createHomeZone({ resources });
+  const schedule = createLayerSchedule({ resources, gate, registry, connected: () => provider, systemContext, homeZone, webhooks });
   const catalog = createTableCatalog({ registry, gate });
-  const layers = createHomeLayers({ gate, registry, catalog, connected: () => provider, systemContext, schedule, webhooks });
+  const layers = createHomeLayers({ gate, registry, catalog, connected: () => provider, systemContext, schedule, webhooks, homeZone });
   await knex("workspace_memberships").insert({ workspace_id: home.workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const ctx = home.ctx({ type: "bot", id: "7", name: "Planner" });
   const keys = async () => (await registry.loadTables(options)).filter((table) => !table.obsolete).map((table) => table.key).sort();

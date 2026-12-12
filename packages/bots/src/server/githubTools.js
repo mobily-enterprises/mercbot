@@ -11,7 +11,7 @@ import { inputOnce } from "./toolInputs.js";
 // ("github_change.pr_merge"). Every change shows to other people on GitHub, so it goes through
 // approvals and asks first unless the person asked for exactly that.
 
-const github = ({ integrations, reach, call }) => connectedKey({ integrations, reach, call }, "github", "GitHub");
+const github = ({ integrations, reach, call, skip }) => connectedKey({ integrations, reach, call, skip }, "github", "GitHub");
 // The other changes (branches, labels' own settings, an unsent review deleted) run in a test copy too.
 const sendsNothing = () => null;
 
@@ -54,15 +54,15 @@ export const GITHUB_CHANGES = Object.keys(GITHUB_ACTIONS);
 
 const DESCRIPTIONS = {
   github_code:
-    "Read the person's GitHub repositories (reads only): repos lists theirs; repo, branches, commits (of a branch, a path, since a date; 20 a page, page for the next), commit (one, by sha or branch: ref), compare (base...head), file (its text, at a branch), tree (a folder), tags, releases, collaborators, runs (automation runs and results), run_logs (a run's jobs and the log of the failed one).",
+    "Read the person's GitHub repositories (reads only): repos lists theirs; repo, branches, commits (of a branch, a path, since a date; 20 a page, page for the next), commit (one, by sha or branch: ref), compare (base...head), file (its text, at a branch), tree (a folder), tags, releases, collaborators, runs (automation runs and results), run_logs (a run's jobs and the log of the failed one). Every list says when there are more: page for the next.",
   github_pulls:
-    "Pull requests (reads only): list them in a repository (state open, closed or all; 20 a page, page for the next); diff gives one's changed files with their changes; reviews gives its reviews and line comments. For one pull request's text, checks and whether it can merge, use github_read.",
+    "Pull requests (reads only): list them in a repository (state open, closed or all; 20 a page, page for the next); diff gives one's changed files with their changes; reviews gives its reviews and line comments, each saying when there are more (page for the next). For one pull request's text, checks and whether it can merge, use github_read.",
   github_issues:
-    "Issues (reads only): list them in a repository (state, labels); sub_issues of one; labels lists a repository's labels. To find issues across GitHub use github_search; for one issue's text use github_read.",
+    "Issues (reads only): list them in a repository (state, labels; 30 a page, newest first); sub_issues of one; labels lists a repository's labels. Each says when there are more: page for the next. To find issues across GitHub use github_search; for one issue's text use github_read.",
   github_find:
     "Search all of GitHub with GitHub's search words in words: code, repos, commits, users or orgs. For issues and pull requests use github_search.",
   github_discussions:
-    "A repository's discussions: list, read one with its comments (each comment has an id), and, only when the person asked for exactly that with the words, comment (a reply with commentId), edit or delete one of the person's comments, or mark a comment as the answer (undo unmarks).",
+    "A repository's discussions: list (20 a read, the most recently updated first; after, the cursor it gave, for the next), read one with its comments (each comment has an id), and, only when the person asked for exactly that with the words, comment (a reply with commentId), edit or delete one of the person's comments, or mark a comment as the answer (undo unmarks).",
   github_change:
     "Change things on GitHub as the person; others see it, so only when they asked for exactly this, with its details: " +
     "issue_create, issue_update (title, body, state open/closed, assignees), issue_labels (labels; remove takes them off), sub_issue_add (subIssue under number), pr_create (head into base, draft), pr_update (title, body, state, base), pr_draft (to draft; undo marks it ready), pr_update_branch, pr_merge (method merge, squash or rebase), review_create (event approve, request_changes or comment, with body and line comments; no event starts an unsent review), review_submit and review_delete (an unsent review by reviewId), branch_create (name, from a branch), label_create, label_update and label_delete (name, newName, color, description), release_create (tag, title, body, draft, prerelease, from), run_rerun (runId, failedOnly)."
@@ -91,7 +91,8 @@ const sharedInput = {
   state: z.enum(["open", "closed", "all"]).optional(),
   labels: z.array(z.string().min(1).max(100)).max(20).optional(),
   words: z.string().max(300).optional().describe("GitHub's search words"),
-  page: z.number().int().positive().max(50).optional().describe("Which page of commits or pull requests: 1, the newest, unless given")
+  page: z.number().int().positive().max(50).optional().describe("Which page of a list read a page at a time: 1, the first, unless given"),
+  after: z.string().max(200).optional().describe("discussions' list: the cursor its last answer gave, for the next ones")
 };
 const changeInput = {
   title: z.string().max(300).optional(),

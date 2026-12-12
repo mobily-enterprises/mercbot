@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import http from "node:http";
-import https from "node:https";
 
 // A stand-in for an app that hosts its own connection point (D-34), for the general connector's tests: a remote MCP
 // server over Streamable HTTP with its own sign-in, the way Notion, Calendly and Todoist describe theirs.
@@ -11,8 +10,7 @@ import https from "node:https";
 //   /auth/revoke withdraws a sign-in;
 // - /mcp starts a session (initialize, then notifications/initialized), lists its tools in two pages and runs them,
 //   answering a tool call as server-sent events; DELETE ends the session.
-// `settings` changes what it says about itself (`tokenDelay` answers key requests that many milliseconds late); the
-// returned controls make keys run out or the grant withdrawn.
+// `settings` changes what it says about itself; the returned controls make keys run out or the grant withdrawn.
 
 const TOOLS = [
   { name: "whoami", title: "Who am I", description: "Who is signed in. Gives their name and email.", annotations: { readOnlyHint: true } },
@@ -51,13 +49,11 @@ const TOOLS = [
 const challenge = (verifier) => createHash("sha256").update(verifier).digest("base64url");
 
 /**
- * Starts the stand-in on a port the system picks (or `port`); it stops when the test ends. With `tls` (a key and
- * certificate) it answers over https, as a running copy's sign-in requires outside tests.
+ * Starts the stand-in on a port the system picks; it stops when the test ends.
  * @param {{ after: (work: () => unknown) => void }} context the test's context
- * @param {{ port?: number, tls?: { key: string, cert: string } }} [options]
  */
-export async function startFakeMcp(context, { port = 0, tls = null } = {}) {
-  const settings = { registration: true, pkce: true, resource: null, refuseRegistration: false, tokenDelay: 0 };
+export async function startFakeMcp(context) {
+  const settings = { registration: true, pkce: true, resource: null, refuseRegistration: false };
   const clients = new Map();
   const codes = new Map();
   // Every key handed out: access keys by value, refresh keys by value, each with its grant.
@@ -156,7 +152,7 @@ export async function startFakeMcp(context, { port = 0, tls = null } = {}) {
     return rpc(response, message, session);
   }
 
-  const handler = (request, response) => {
+  const server = http.createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => { body += chunk; });
     request.on("end", () => {
@@ -203,7 +199,7 @@ export async function startFakeMcp(context, { port = 0, tls = null } = {}) {
         back.searchParams.set("state", asked.get("state"));
         return response.writeHead(302, { location: back.href }).end();
       }
-      if (url.pathname === "/auth/token" && request.method === "POST") return setTimeout(() => token(response, form), settings.tokenDelay);
+      if (url.pathname === "/auth/token" && request.method === "POST") return token(response, form);
       if (url.pathname === "/auth/revoke" && request.method === "POST") {
         const grant = refresh.get(form.get("token")) || access.get(form.get("token"));
         if (grant) grant.live = false;
@@ -212,11 +208,10 @@ export async function startFakeMcp(context, { port = 0, tls = null } = {}) {
       }
       return json(response, 404, { error: "not_found" });
     });
-  };
-  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
-  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   context.after(() => new Promise((resolve) => server.close(resolve)));
-  base = `${tls ? "https" : "http"}://127.0.0.1:${server.address().port}`;
+  base = `http://127.0.0.1:${server.address().port}`;
 
   return {
     base,

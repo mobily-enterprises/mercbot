@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { plansDuring, queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
@@ -31,7 +33,9 @@ async function setup(context) {
   };
   const { features } = await ownedHandles(knex, cleanup, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
-  const account = createAccountService({ resources, env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") }, copyRunners: null });
+  const env = { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") };
+  const vaultKeys = createVaultKeys({ resources, keeper: null, localKeeper: createLocalKeeper(env), env, systemContext });
+  const account = createAccountService({ resources, env, copyRunners: null, vaultKeys });
   const inHome = (homeId) => ({ context: systemContext("the Vault's list, for its test").forWorkspace(homeId, { actorId: String(owner.id) }) });
   return { knex, ownerId: String(owner.id), home, account, inHome };
 }

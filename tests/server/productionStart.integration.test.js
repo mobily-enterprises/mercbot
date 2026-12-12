@@ -62,13 +62,13 @@ test("a production server refuses to start without JSKIT_STORAGE_DRIVER, as its 
 test("a production server refuses to start with the development sign-in turned on", async () => {
   await assert.rejects(
     createServer({ runtimeEnv: { ...production, AUTH_DEV_BYPASS_ENABLED: "true", AUTH_DEV_BYPASS_SECRET: "x".repeat(64) }, gate: false }),
-    /AUTH_DEV_BYPASS_ENABLED/u
+    { message: "AUTH_DEV_BYPASS_ENABLED is for development only: remove it from staging and production." }
   );
 });
 
 /** The hash of the page's one inline script, its theme before the splash paints, as a content policy names it. */
 async function startupScriptHash() {
-  const page = await readFile(path.resolve("index.html"), "utf8");
+  const page = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/gu)];
   assert.equal(scripts.length, 1, "index.html has one inline script");
   return `'sha256-${createHash("sha256").update(scripts[0][1]).digest("base64")}'`;
@@ -116,20 +116,33 @@ test("an internal failure in production answers \"Internal server error.\" and n
   assert.doesNotMatch(answer.body, /ECONNREFUSED|10\.0\.0\.7|\/srv\/|secret\.js|stack/u);
 });
 
+// A browser takes its session and its CSRF token first (GET /api/session), as the sign-in page does, so each try under
+// the limit reaches the password check and is refused as a wrong password. Each try names an email address of its own,
+// so JSKIT's pause of one email address after five failures never answers first: the limit counts tries from a place.
+const WRONG_PASSWORD = Object.freeze([401, { error: "Invalid email or password.", code: "auth.login.invalidCredentials", params: {} }]);
+
 test("sign-in tries from one address past ten a minute are refused 429, and another address is not held up", async (context) => {
   const app = await createServer({ runtimeEnv: production, gate: false });
   context.after(() => app.close());
+  // The limit's minute on a clock that stands still, so the eleventh is told the whole of it.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const session = await app.inject({ method: "GET", url: "/api/session" });
+  const headers = {
+    cookie: session.cookies.map(({ name, value }) => `${name}=${value}`).join("; "),
+    "csrf-token": session.json().csrfToken
+  };
+  let tries = 0;
   const signIn = (remoteAddress) => app.inject({
     method: "POST",
     url: "/api/login",
     remoteAddress,
-    payload: { email: "nobody@example.com", password: "not-the-password" }
+    headers,
+    payload: { email: `nobody-${(tries += 1)}@example.com`, password: "not-the-password" }
   });
+  const underLimit = (answer) => [answer.statusCode, answer.json()];
   for (let attempt = 1; attempt <= 10; attempt += 1) {
-    assert.notEqual((await signIn("203.0.113.5")).statusCode, 429, `attempt ${attempt}`);
+    assert.deepEqual(underLimit(await signIn("203.0.113.5")), WRONG_PASSWORD, `attempt ${attempt}`);
   }
-  const refused = await signIn("203.0.113.5");
-  assert.equal(refused.statusCode, 429);
-  assert.equal(refused.json().code, "kernel.http.rateLimited");
-  assert.notEqual((await signIn("203.0.113.6")).statusCode, 429);
+  assert.deepEqual(underLimit(await signIn("203.0.113.5")), [429, { error: "Too many requests. Try again in 60 seconds.", code: "kernel.http.rateLimited", params: { count: 60 } }], "the eleventh");
+  assert.deepEqual(underLimit(await signIn("203.0.113.6")), WRONG_PASSWORD, "another address");
 });

@@ -24,8 +24,17 @@ export function createScriptPeople({ roleOf }) {
     return { type: "person", id: String(actor.id), name: actor.name || "", role: role ?? null };
   }
 
+  // Each run's person, by its ctx: read once a run, so a script asking people.me() for each record it looks at reads the
+  // home once.
+  const asked = new WeakMap();
+
   /** The person a run is for (`people.me()`): the member using the app, or the job's person; null for a visitor's. */
-  async function personOfRun(ctx, row) {
+  function personOfRun(ctx, row) {
+    if (!asked.has(ctx)) asked.set(ctx, findPerson(ctx, row));
+    return asked.get(ctx);
+  }
+
+  async function findPerson(ctx, row) {
     if (ctx.visitor) return null;
     const id = row.kind === "job" ? row.runsAsUserId : resolveAuditActorId(ctx.options?.context);
     if (!id) return null;

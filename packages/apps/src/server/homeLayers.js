@@ -1,7 +1,6 @@
 import { CALENDAR_PROVIDERS, LINKED, createCalendarSync, linkedWhere } from "./calendarSync.js";
 import { dataOnly } from "../shared/index.js";
 import { homeIdOf } from "./callOptions.js";
-import { NO_ZONE } from "./homeZone.js";
 import { LINKED_BOOKS } from "./contactsSync.js";
 import { layerAsk, layerRecords } from "./layerAccess.js";
 
@@ -35,10 +34,10 @@ const said = (text) => {
  * @param {Function} dependencies.systemContext
  * @param {{ forHome: Function, address: Function }} dependencies.schedule the layers' schedule (layerSchedule.js)
  * @param {{ seal: (text: string) => string }} dependencies.webhooks appWebhooks.js, which seals a calendar's token
- * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone (homeZone.js),
- *   which a CalDAV calendar's or a feed's floating times are read in; without one, on the server's clock (NO_ZONE)
+ * @param {{ zoneOf: (options: object) => Promise<string> }} dependencies.homeZone the home's time zone (homeZone.js),
+ *   which a CalDAV calendar's or a feed's floating times are read in
  */
-export function createHomeLayers({ gate, registry, catalog, connected, systemContext, schedule, webhooks, homeZone = NO_ZONE }) {
+export function createHomeLayers({ gate, registry, catalog, connected, systemContext, schedule, webhooks, homeZone }) {
   const system = (options) => ({ options, actor: { type: "system", id: null, name: "Layers" }, via: { kind: "layer" } });
 
   /**

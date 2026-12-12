@@ -2,6 +2,7 @@
 // readable-check: allow no-transaction-reader - infrastructure: those UPDATEs run in the transaction of the update they belong to, which AnyAPI takes as its own Knex transaction
 import { CATALOG, catalogTablesUsed } from "./tableCatalog.js";
 import { OBSOLETE, STORAGE_TYPES } from "./anyapi.js";
+import { rollupStarts } from "./rollups.js";
 import { applyPlan } from "./sqlPlan.js";
 import { GateError, cleanRecord, cleanValueOf, isRefusal } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
@@ -11,14 +12,19 @@ import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 
 // Moving an app's data along with a new version of it (D-169): the owner, "not full on migrations etc -- this is simple
 // stuff. But it needs to be simple and bullet proof." A template's `upgrades` are a short list, in order, each
-// `{ id, note, steps }`, of two kinds of step on the home's records:
+// `{ id, note, steps }`, of these kinds of step on the home's records and fields:
 // - fill: `{ fill: { table, field, value | from, by?, where? } }` sets `field` on the table's live records where it's empty,
 //   to a constant or to another field of the same record, in one statement; with `by`, a link is set to the live record
 //   of its table whose `by` field holds the words the record's `from` field holds (case and spaces around them aside;
 //   the earliest made where several do), and a record whose words match none keeps its link empty (Hiring's text roles
 //   linked to their job openings). With `from` a list of 2 or 3 of the record's fields, a unique text field is set to their
 //   values joined by ":" (a key: Habits' habit and day), on the records no other live record of the same person shares the
-//   key with or holds it already; those that do keep it empty, and none is removed.
+//   key with or holds it already; those that do keep it empty, and none is removed. With `unlinkedBy: { table, link }`,
+//   a fill leaves out the records a live record of that table links to by its `link` (a link to the filled table): Event
+//   sign-ups opens sign-ups only on the events no linked calendar keeps (calendar_events.event). A home without that
+//   table has nothing linking, so none is left out. With `daysBefore`, a number field of the record, a date field is set
+//   to the `from` date that many whole days before it (an empty number: none; at most DAYS_MOST either way), as a rule
+//   keeps it on each save: Contracts and renewals' notice date, its end less its notice (2026-12-12).
 // - copy: `{ copy: { from, where?, to, values, markSource? } }` makes one record in `to` for each live `from` record
 //   `where` keeps (at most COPY_MAX a step), its values by `to` field: a `from` field's name, "id" (the source record,
 //   for a link to it) or a constant (`{ "value": … }`, or any number or yes/no); a link is carried over by id, and a
@@ -29,12 +35,17 @@ import { OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
 //   bot or script made it for (that create's via), one that names no person the person's running the upgrade, and the
 //   table's Whose field, made empty by the update's tables first, becomes its owner field. Refused while a stored total
 //   adds the table up onto one everyone shares.
+// - optional: `{ optional: { table, field } }` makes a field of the template's own that its new version no longer requires
+//   optional (D-169 amended, 2026-12-12: an update may relax a check, never add one): no record changes, the field's other
+//   checks stay, and one already optional stays as it is. Customer orders' Unit price, which its rule fills when empty.
 // Every step goes through the data gate's fences (the home, private tables the person may not change, each person's own
 // tables) and is checked against the tables before anything runs; a run is one transaction, all or nothing.
 
 export const UPGRADES_MAX = 20;
 export const STEPS_MAX = 5;
 const COPY_MAX = 10000;
+// The most days a `daysBefore` fill moves a date, either way: a number past it counts as it, so no date leaves the calendar.
+export const DAYS_MOST = 36500;
 const ID = /^[a-z0-9][a-z0-9_.-]{0,63}$/u;
 const NOTE_MAX = 300;
 // What a step's formula may read: the record's own fields, never a screen's or a person's.
@@ -145,6 +156,22 @@ function whereProblem(table, where) {
   }
 }
 
+/**
+ * A fill's `unlinkedBy`'s problem, or null: another table (`table`) and its link field (`link`) to the filled one. A home
+ * that lacks the table (`fromMissing: "skip"`, the home's own check) has nothing linking, so that's no problem.
+ */
+function unlinkedProblem(target, unlinkedBy, table, fromMissing) {
+  const { table: key, link: linkKey, ...extra } = unlinkedBy && typeof unlinkedBy === "object" ? unlinkedBy : {};
+  if (typeof key !== "string" || typeof linkKey !== "string" || Object.keys(extra).length) {
+    return `unlinkedBy names a table and its link to ${tableWords(target)}: { "table", "link" }.`;
+  }
+  const linking = table(key);
+  if (!linking) return fromMissing === "skip" ? null : `there's no table "${key}" whose links leave records out.`;
+  const link = linking.fields.get(linkKey);
+  if (!link || link.type !== "link" || link.target !== target.key) return `${tableWords(linking)} has no link "${linkKey}" to ${tableWords(target)} to leave records out by.`;
+  return null;
+}
+
 /** A `where` formula over a table's fields by key as the record store's where, its fields by `ids` (key → field id). */
 function whereOf(table, source, ids = null) {
   const schema = celSchema({ fields: [...table.fields.values()].map((field) => ({ key: field.key, type: field.type })) });
@@ -173,8 +200,8 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
     const where = `${at}step ${index + 1}`;
     const fail = (problem) => problems.push(`${where}: ${problem}`);
     const kinds = step && typeof step === "object" ? Object.keys(step) : [];
-    if (kinds.length !== 1 || !["fill", "copy", "own"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
-      fail('a step is { "fill": { … } }, { "copy": { … } } or { "own": { … } }.');
+    if (kinds.length !== 1 || !["fill", "copy", "own", "optional"].includes(kinds[0]) || !step[kinds[0]] || typeof step[kinds[0]] !== "object") {
+      fail('a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } } or { "optional": { … } }.');
       return;
     }
     const table = (key) => tables.get(String(key ?? ""));
@@ -194,8 +221,21 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       }
       return;
     }
+    if (kinds[0] === "optional") {
+      const { table: key, field: fieldKey, ...extra } = step.optional;
+      if (Object.keys(extra).length) return fail(`an optional step has no "${Object.keys(extra)[0]}".`);
+      const target = table(key);
+      if (!target) return fail(`there's no table "${key}".`);
+      const why = writable(target);
+      if (why) return fail(why);
+      if (CATALOG.has(target.key)) return fail(`${tableWords(target)} is a table the home's apps share: its checks are the home's, never one app's update to relax.`);
+      const field = target.fields.get(String(fieldKey ?? ""));
+      if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
+      if (field.computed || field.owner) fail(`${field.label} is worked out by the app, so it has no checks to relax.`);
+      return;
+    }
     if (kinds[0] === "fill") {
-      const { table: key, field: fieldKey, value, from, by, where: filter, ...extra } = step.fill;
+      const { table: key, field: fieldKey, value, from, by, where: filter, unlinkedBy, daysBefore, ...extra } = step.fill;
       if (Object.keys(extra).length) return fail(`a fill has no "${Object.keys(extra)[0]}".`);
       const target = table(key);
       if (!target) return fail(`there's no table "${key}".`);
@@ -203,7 +243,26 @@ export function stepProblems(steps, tables, { at = "", writable = () => null, fr
       const field = target.fields.get(String(fieldKey ?? ""));
       if (!field) return fail(`${tableWords(target)} has no field "${fieldKey}".`);
       if (field.computed || field.owner) return fail(`${field.label} is worked out by the app, so an upgrade can't set it.`);
+      if (unlinkedBy !== undefined) {
+        const linkProblem = unlinkedProblem(target, unlinkedBy, table, fromMissing);
+        if (linkProblem) return fail(linkProblem);
+      }
+      if (daysBefore !== undefined) {
+        if (field.type !== "date") return fail(`${field.label} is a ${field.type} field: a fill so many days before another date fills a date.`);
+        if (by !== undefined) return fail("a fill so many days before another date finds no link by words.");
+        if (typeof from !== "string" || value !== undefined) return fail("a fill so many days before another date takes that date from another field of the record (from).");
+        const source = target.fields.get(from);
+        if (!source || source.computed) return fail(`${tableWords(target)} has no stored field "${from}" to fill from.`);
+        if (source.key === field.key) return fail("a fill takes from another field.");
+        if (source.type !== "date") return fail(`${source.label} (${source.type}) isn't a date to count days back from.`);
+        const days = target.fields.get(String(daysBefore));
+        if (!days || days.computed || days.type !== "number") return fail(`${tableWords(target)} has no stored number field "${daysBefore}" to count the days by.`);
+        const problem = whereProblem(target, filter);
+        if (problem) fail(problem);
+        return;
+      }
       if (Array.isArray(from)) {
+        if (unlinkedBy !== undefined) return fail("a fill that joins fields into a key leaves no records out by links.");
         if (value !== undefined || by !== undefined) return fail("a fill sets either a value or from (another field), one of them.");
         if (from.length < 2 || from.length > 3 || new Set(from).size !== from.length) return fail("a fill joins 2 or 3 fields of the record (from), each once.");
         for (const key of from) {
@@ -342,7 +401,13 @@ export function upgradesProblems(template) {
     if (!note || note.length > NOTE_MAX) problems.push(`${named}: its note says what it does, for people, in at most ${NOTE_MAX} characters.`);
     const extra = Object.keys(upgrade || {}).filter((key) => !["id", "note", "steps"].includes(key));
     if (extra.length) problems.push(`${named}: an upgrade has no "${extra[0]}".`);
-    return [...problems, ...stepProblems(upgrade?.steps, tables, { at: `${named}, `, writable })];
+    const steps = stepProblems(upgrade?.steps, tables, { at: `${named}, `, writable });
+    // An optional step only relaxes: the field it makes optional is one the template's new version no longer requires.
+    const still = steps.length || !Array.isArray(upgrade?.steps) ? [] : upgrade.steps.flatMap((step, place) => {
+      const field = step.optional ? tables.get(step.optional.table).fields.get(step.optional.field) : null;
+      return field?.required ? [`${named}, step ${place + 1}: ${field.label} is still required in this template: an optional step makes optional only a field it no longer requires.`] : [];
+    });
+    return [...problems, ...steps, ...still];
   });
 }
 
@@ -359,23 +424,25 @@ export function renamedUpgrades(upgrades, rename) {
     steps: upgrade.steps.map((step) => {
       if (step.fill) return { fill: { ...step.fill, table: rename(step.fill.table) } };
       if (step.own) return { own: { ...step.own, table: rename(step.own.table) } };
+      if (step.optional) return { optional: { ...step.optional, table: rename(step.optional.table) } };
       return { copy: { ...step.copy, from: rename(step.copy.from), to: rename(step.copy.to) } };
     })
   }));
 }
 
+/** A label as its owner's: "Lab groups'", "Budget's". */
+const whoseWords = (label) => (/s$/u.test(label) ? `${label}'` : `${label}'s`);
+
 /**
  * A step in words, for the person and the Builder: "fill Shopping items' Unit", "copy List items to Shopping items",
- * "make Journal entries each person's own".
+ * "make Journal entries each person's own", "make Order lines' unit_price optional".
  */
 export function stepWords(step, tables = new Map()) {
   const words = (key) => (tables.get(key) ? tableWords(tables.get(key)) : key);
   if (step.own) return `make ${words(step.own.table)} each person's own`;
+  if (step.optional) return `make ${whoseWords(words(step.optional.table))} ${step.optional.field} optional`;
   return step.fill ? `fill ${words(step.fill.table)}'s ${step.fill.field}` : `copy ${words(step.copy.from)} to ${words(step.copy.to)}`;
 }
-
-/** A label as its owner's: "Lab groups'", "Budget's". */
-const whoseWords = (label) => (/s$/u.test(label) ? `${label}'` : `${label}'s`);
 
 /** A new record's audit changes: each value set, from nothing. */
 const fromNothing = (values) =>
@@ -410,8 +477,10 @@ class DryRun extends Error {
  *   committed: (options)
  * @param {Function} gate.owning.makerOf who made a record, `{ query }`: a subquery of its maker's id (the person who made
  *   it, or whom a bot or script made it for), for the record the column `id` names: (ctx, table, id)
+ * @param {Function} [gate.makeOptional] a field made optional in the run's transaction, answering whether it was required:
+ *   (ctx, table, field, txOptions) (dataUpgrades.js optional)
  */
-export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning }) {
+export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning, makeOptional }) {
   const { makeOwner, tablesChanged, makerOf } = owning;
   /** The live table of the call's home by key, held to the person's fences (403 for a private one they can't change). */
   async function tableOf(ctx, tables, key, forWrite) {
@@ -467,7 +536,8 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
 
   /**
    * One fill, in one statement: the field set where it's empty (and its source isn't), on live records `where` keeps; with
-   * `by`, a link set to the linked record its source's words name, where one does; with `from` a list, the key (keyed).
+   * `by`, a link set to the linked record its source's words name, where one does; with `daysBefore`, the source date that
+   * many days before; with `from` a list, the key (keyed).
    */
   async function fill(ctx, tables, shapes, step) {
     if (Array.isArray(step.from)) return keyed(ctx, tables, shapes, step);
@@ -476,17 +546,34 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     const api = await apiFor(ctx, tables, table);
     const db = ctx.txOptions.trx;
     const adapter = api.knex.helpers.getStorageAdapter(table.id);
-    const alias = step.by === undefined ? "" : "r.";
+    // The records a live record of `unlinkedBy`'s table links to are left out; a home without the table has none.
+    const linking = step.unlinkedBy ? await tableOf(ctx, tables, step.unlinkedBy.table, false) : null;
+    const aliased = step.by !== undefined || Boolean(linking);
+    const alias = aliased ? "r." : "";
     const slot = (fieldId) => `${alias}${fieldId === "id" ? adapter.getIdColumn() : adapter.translateColumn(fieldId)}`;
     const source = step.from === undefined ? null : fieldOf(table, step.from);
     const value = source ? null : cleanValueOf(field, step.value);
     const match = step.by === undefined ? null : (await matchOf(ctx, tables, field, step.by, adapter.translateColumn(source.id))).query;
+    // A date that many whole days before the source's, kept as its YYYY-MM-DD text, as a rule's addDays keeps it.
+    const days = step.daysBefore === undefined ? null : fieldOf(table, step.daysBefore);
+    const shifted = days
+      ? db.raw("to_char(substr(??, 1, 10)::date - greatest(least(trunc(coalesce(??::float8, 0)), ?), ?)::int, 'YYYY-MM-DD')", [slot(source.id), slot(days.id), DAYS_MOST, -DAYS_MOST])
+      : null;
     const set = match
       ? { [adapter.translateColumn(field.id)]: db.raw("(?)", [match]) }
-      : source ? { [slot(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
-    const query = adapter.buildBaseQuery({ transaction: db, ...(match ? { tableAlias: "r" } : {}) }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
+      : shifted ? { [adapter.translateColumn(field.id)]: shifted }
+        : source ? { [adapter.translateColumn(field.id)]: db.ref(slot(source.id)) } : adapter.toStorageRow({ [field.id]: value });
+    const query = adapter.buildBaseQuery({ transaction: db, ...(aliased ? { tableAlias: "r" } : {}) }).whereNull(slot(OBSOLETE)).whereNull(slot(field.id));
     if (source) query.whereNotNull(slot(source.id));
     if (match) query.whereExists(match);
+    if (linking) {
+      const link = fieldOf(linking, step.unlinkedBy.link);
+      const linkingAdapter = (await apiFor(ctx, tables, linking)).knex.helpers.getStorageAdapter(linking.id);
+      query.whereNotExists(linkingAdapter.buildBaseQuery({ transaction: db, tableAlias: "u" })
+        .select(db.raw("1"))
+        .whereNull(`u.${linkingAdapter.translateColumn(OBSOLETE)}`)
+        .whereRaw("??::text = ??::text", [`u.${linkingAdapter.translateColumn(link.id)}`, slot("id")]));
+    }
     const where = step.where ? whereOf(shapeOf(shapes, table), step.where, idsOf(table)) : null;
     if (where) query.where((builder) => applyPlan(builder, where.plan, where, slot, db));
     // A constant is audited as the field cleaned it; a value from another field as the update returned it.
@@ -568,8 +655,11 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     })), { creating: true }));
     const taken = await uniqueTakenIn(ctx, targetApi, target, checked, ctx.txOptions);
     if (taken.length) throw taken[0].error;
+    // Each copy's sum and count roll-ups start at 0, as a record made any other way (rollups.js rollupStarts).
+    const starts = rollupStarts(target);
+    const data = checked.map((values) => ({ ...values, ...starts }));
     const created = checked.length
-      ? (await targetApi.resources[target.id].postMany({ data: checked, returning: "minimal", transaction: trx }, { includeObsolete: true })).data
+      ? (await targetApi.resources[target.id].postMany({ data, returning: "minimal", transaction: trx }, { includeObsolete: true })).data
       : [];
     const made = new Map(rows.map((row, index) => [String(row.id), String(created[index].id)]));
     carried.set(`${source.id}>${target.id}`, made);
@@ -643,6 +733,17 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
   }
 
   /**
+   * One optional step (D-169 amended): the field no longer required, its records as they are, its other checks kept; held to
+   * the person's fences as a change of the table. One already optional stays so (`relaxed: 0`).
+   */
+  async function optional(ctx, tables, step) {
+    const table = await tableOf(ctx, tables, step.table, true);
+    const field = fieldOf(table, step.field);
+    const relaxed = await makeOptional(ctx, table, field, ctx.txOptions);
+    return { optional: `${table.label}: ${field.label}`, relaxed: relaxed ? 1 : 0 };
+  }
+
+  /**
    * Runs `steps` on the home's records as the ctx's person, in order, in the ctx's transaction (`ctx.txOptions`) or one
    * of its own: all of them, or, at the first that fails, none (a GateError naming the step and why, with what the steps
    * before it did, `params.done`). They're checked against the home's tables first, and `writable` (a table → why it
@@ -671,6 +772,7 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
       for (const [index, step] of steps.entries()) {
         try {
           if (step.own) done.push(await own(inside, tables, step.own, owned));
+          else if (step.optional) done.push(await optional(inside, tables, step.optional));
           else if (step.fill) done.push(await fill(inside, tables, shapes, step.fill));
           else done.push(await copy(inside, tables, shapes, step.copy, carried));
         } catch (error) {
@@ -689,8 +791,9 @@ export function createDataUpgrades({ loadTables, guard, apiFor, withTransaction,
     try {
       if (ctx.txOptions && !dryRun) return await work(ctx.txOptions);
       const ran = await withTransaction(ctx, work);
-      // A table made personal reads so only once its run committed (in a caller's transaction, the caller drops them).
-      if (steps.some((step) => step.own)) await tablesChanged(ctx.options);
+      // A table made personal, or a field optional, reads so only once its run committed (in a caller's transaction, the
+      // caller drops them).
+      if (steps.some((step) => step.own || step.optional)) await tablesChanged(ctx.options);
       return ran;
     } catch (error) {
       if (error instanceof DryRun) return { dryRun: true, steps: error.done };
@@ -721,8 +824,10 @@ export function gateUpgrades(gate) {
     tablesChanged: (options) => registry.changed(options),
     makerOf: (ctx, table, id) => repository.recordMaker(table.id, id, ctx.options)
   };
-  const upgrades = createDataUpgrades({ loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning });
-  return function upgrade(ctx, steps, how) {
+  const makeOptional = (ctx, table, field, txOptions) => registry.makeOptional(ctx.actor, table.id, field.id, txOptions);
+  const parts = { loadTables, guard, apiFor, withTransaction, audited, followed, uniqueTakenIn, owning, makeOptional };
+  const upgrades = createDataUpgrades(parts);
+  return async function upgrade(ctx, steps, how) {
     refuse(ctx);
     if (ctx.practice) throw new GateError(409, "An upgrade moves the home's own records, never a draft's practice copy.", { code: "apps_upgrade_practice" });
     return upgrades.run(ctx, steps, how);

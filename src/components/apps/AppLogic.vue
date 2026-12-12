@@ -72,9 +72,10 @@ async function loadSending() {
   sendingProblem.value = "";
   try {
     sending.value = await appsApi.sending(props.slug);
-  } catch {
+  } catch (error) {
     sending.value = null;
-    sendingProblem.value = "What it sends by itself couldn't load.";
+    // A refusal says why in the server's words (D-220).
+    sendingProblem.value = errorText(error, "What it sends by itself couldn't load.");
   }
 }
 async function setSending(change) {
@@ -145,10 +146,12 @@ onMounted(() => {
           </div>
         </v-expansion-panel-title>
         <v-expansion-panel-text>
-          <v-btn-toggle v-model="view" density="compact" mandatory class="mb-3">
-            <v-btn value="code" size="small">Code</v-btn>
-            <v-btn value="tests" size="small">Tests ({{ script.tests.length }})</v-btn>
-            <v-btn value="runs" size="small">Runs ({{ script.runs.length }})</v-btn>
+          <!-- To a screen reader a group named Show of toggle buttons, the view chosen pressed. -->
+          <v-btn-toggle v-model="view" density="compact" mandatory class="mb-3" role="group" aria-label="Show">
+            <v-btn value="code" size="small" :aria-pressed="view === 'code'">Code</v-btn>
+            <v-btn value="tests" size="small" :aria-pressed="view === 'tests'">Tests ({{ script.tests.length }})</v-btn>
+            <!-- Its latest runs (scripts.js lists 20 of the 200 kept), never a count that reads as all it ever had. -->
+            <v-btn value="runs" size="small" :aria-pressed="view === 'runs'">Latest runs ({{ script.runs.length }})</v-btn>
           </v-btn-toggle>
           <pre v-if="view === 'code'" class="app-logic__code">{{ script.code }}</pre>
           <v-list v-else-if="view === 'tests'" density="compact" class="pa-0">

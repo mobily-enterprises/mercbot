@@ -4,6 +4,7 @@ import { useOpenApp } from "../apps/useOpenApps.js";
 import extensions from "./extensions.js";
 import MercbotSettingsGeneral from "./MercbotSettingsGeneral.vue";
 import MercbotIconButton from "./MercbotIconButton.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 import { helpFor, listedSections } from "./settingsSections.js";
@@ -86,10 +87,11 @@ const vaultCreate = ref("");
 const newItemMenu = ref(null);
 // A choice from New item, by click, Enter or Space. Vuetify gives the focus back only to a menu's activator outside every
 // overlay, and New item is inside Settings', so the focus goes back to it here, before the dialog the choice opens notes
-// where the focus was (useReturnFocus.js) and gives it back there as it closes. New item is found as the menu's
-// activator: the activator's props carry Vuetify's own ref, which a ref of ours on the button would lose to.
+// where the focus was (useReturnFocus.js) and gives it back there as it closes. New item is found as the menu's opener
+// (MercbotMenu.vue's `opener`): the activator's props carry Vuetify's own ref, which a ref of ours on the button would
+// lose to.
 function newVaultItem(kind) {
-  newItemMenu.value?.activatorEl?.focus({ preventScroll: true });
+  newItemMenu.value?.opener()?.focus({ preventScroll: true });
   vaultCreate.value = kind;
 }
 // Vuetify's dialog moves the focus onto its frame as it finishes coming in, unless the focus is inside it already. A
@@ -114,8 +116,8 @@ const helpLink = computed(() => {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="900" scrim="scrim" :opacity="0.5" :fullscreen="phone" @after-enter="keepMenuFocus">
-    <div class="mb-settings" :class="{ 'mb-settings--phone': phone }" role="dialog" aria-label="Settings">
+  <v-dialog v-model="open" width="900" scrim="scrim" :opacity="0.5" :fullscreen="phone" aria-label="Settings" @after-enter="keepMenuFocus">
+    <div class="mb-settings" :class="{ 'mb-settings--phone': phone }">
       <!-- A phone's All settings: Material 3's full-screen dialog bar, Close first, over the list. -->
       <div v-if="phone && !current" class="mb-settings__bar">
         <MercbotIconButton icon="$close" label="Close settings" tone="bare" :icon-size="18" @click="open = false" />
@@ -142,19 +144,21 @@ const helpLink = computed(() => {
           <a :href="helpLink" target="_blank" rel="noopener" class="mb-settings__help" :aria-label="`Help with ${current ? current.title : 'Settings'}`">
             <v-icon icon="$help" size="16" /><span class="mb-settings__help-words">Help</span>
           </a>
-          <v-menu v-if="section === 'vault' && current && !current.component && manages" ref="newItemMenu" location="bottom end" :offset="4" content-class="mb-popover">
+          <MercbotMenu v-if="section === 'vault' && current && !current.component && manages" ref="newItemMenu" location="bottom end" :offset="4">
             <template #activator="{ props: newProps }">
               <MercbotPill v-bind="newProps" tone="dark">New item <v-icon icon="$expand" size="14" /></MercbotPill>
             </template>
-            <v-list density="compact" class="py-1" width="200">
-              <v-list-item min-height="32" class="px-3" @click="newVaultItem('login')"><span class="mb-settings__menu">Login</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="newVaultItem('card')"><span class="mb-settings__menu">Card</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="newVaultItem('secret')"><span class="mb-settings__menu">Secret</span></v-list-item>
-              <v-list-item min-height="32" class="px-3" @click="newVaultItem('contact')"><span class="mb-settings__menu">Contact info</span></v-list-item>
-              <v-divider class="my-1" />
-              <v-list-item min-height="32" class="px-3" @click="newVaultItem('import')"><span class="mb-settings__menu">Import from a CSV file</span></v-list-item>
-            </v-list>
-          </v-menu>
+            <template #default="{ menu }">
+              <v-list v-bind="menu" density="compact" class="py-1" width="200">
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="newVaultItem('login')"><span class="mb-settings__menu">Login</span></v-list-item>
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="newVaultItem('card')"><span class="mb-settings__menu">Card</span></v-list-item>
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="newVaultItem('secret')"><span class="mb-settings__menu">Secret</span></v-list-item>
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="newVaultItem('contact')"><span class="mb-settings__menu">Contact info</span></v-list-item>
+                <v-divider class="my-1" />
+                <v-list-item role="menuitem" min-height="32" class="px-3" @click="newVaultItem('import')"><span class="mb-settings__menu">Import from a CSV file</span></v-list-item>
+              </v-list>
+            </template>
+          </MercbotMenu>
         </div>
         <span class="mb-settings__close"><MercbotIconButton icon="$close" label="Close settings" tone="bare" size="small" :icon-size="18" @click="open = false" /></span>
         <div class="mb-settings__content">

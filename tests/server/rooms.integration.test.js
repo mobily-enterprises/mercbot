@@ -12,8 +12,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // its people, never into a direct chat; a public room's news reaches everyone in the home; the public rooms a person
 // isn't in come a page at a time; a person's chat with another person is private, made once, and takes nobody else;
 // and the reads don't grow with the rooms or their messages.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const MANAGE = ["workspace.settings.update"];
 
@@ -86,10 +84,9 @@ test("a room needs a name and starts with its maker and their start line, which 
   assert.deepEqual(calls, { model: 0, replies: 0 });
 });
 
-test("writing in a public room joins it; a private room stays its people's; leaving keeps a public room and empties a private one", async (context) => {
-  const { kit, news, homeId, pat, kim, lee, as } = await setup(context);
+test("writing in a public room joins it: the writer is seated once, named on the message, and everyone in it hears", async (context) => {
+  const { kit, news, pat, lee, as } = await setup(context);
   const { chat: garden } = await kit.chats.create({ title: "Garden" }, as(pat));
-  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
 
   // Lee writes in Garden without joining: seated by the message itself, named on it, and everyone in it hears.
   news.length = 0;
@@ -97,19 +94,38 @@ test("writing in a public room joins it; a private room stays its people's; leav
   assert.equal(sent.messages.at(-1).authorUserId, lee);
   assert.equal(sent.messages.at(-1).body.authorName, "Lee");
   assert.deepEqual(peopleOf(sent.chat), [pat, lee].sort((a, b) => a - b));
-  assert.ok(sent.chat.place, "Lee has a place in it now");
-  assert.ok(news.some((event) => event.type === "chat" && event.change === "members" && event.people.includes(lee)));
+  assert.deepEqual(
+    sent.chat.place,
+    { readUpTo: null, unread: false, mentioned: false, pinPosition: null, sectionId: null, hidden: false, muted: false },
+    "Lee has a place in it now"
+  );
+  const inGarden = [pat, lee].sort((a, b) => a - b);
+  assert.deepEqual(news, [
+    { type: "chat", chatId: garden.id, change: "members", people: inGarden },
+    { type: "messages", chatId: garden.id, people: inGarden }
+  ], "everyone in it, Lee too, hears he joined and what he said");
   await kit.turns.chat.sendMessage(garden.id, { text: "And beans." }, as(lee));
   assert.equal(Number((await kit.knex("chat_people").where({ conversation_id: garden.id, user_id: lee }).count("id as n").first()).n), 1, "seated once");
+});
 
-  // A private room Lee isn't in: as if it weren't there.
+test("a private room stays its people's: someone else writing there is answered as if it weren't there", async (context) => {
+  const { kit, pat, kim, lee, as } = await setup(context);
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
   await assert.rejects(kit.turns.chat.sendMessage(plans.id, { text: "Hi" }, as(lee)), { statusCode: 404 });
+  assert.deepEqual(peopleOf((await kit.chats.get(plans.id, as(pat))).chat), [pat, kim].sort((a, b) => a - b), "and isn't seated in it");
+});
+
+test("leaving keeps a public room for everyone in the home, and the last to leave a private one deletes it", async (context) => {
+  const { kit, homeId, pat, kim, lee, as } = await setup(context);
+  const { chat: garden } = await kit.chats.create({ title: "Garden", people: [lee] }, as(pat));
+  const { chat: plans } = await kit.chats.create({ kind: "private", title: "Plans", people: [kim] }, as(pat));
 
   // Everyone leaves Garden: it stays, for everyone in the home to open and list. The last of Plans deletes it.
   await kit.chats.leave(garden.id, as(lee));
   await kit.chats.leave(garden.id, as(pat));
-  assert.ok((await kit.chats.get(garden.id, as(kim))).chat, "an empty public room stays");
-  assert.ok((await kit.chats.publicRooms({}, as(pat))).chats.some((chat) => chat.id === garden.id), "and is listed for its maker too");
+  const kept = await kit.chats.get(garden.id, as(kim));
+  assert.deepEqual([kept.chat.id, kept.chat.people, kept.chat.place], [garden.id, [], null], "an empty public room stays");
+  assert.deepEqual((await kit.chats.publicRooms({}, as(pat))).chats.map((chat) => chat.id), [garden.id], "and is listed for its maker too");
   assert.equal((await kit.chats.rename(garden.id, "Garden 2", as(pat))).chat.title, "Garden 2", "its maker still manages it");
   await kit.chats.leave(plans.id, as(kim));
   assert.deepEqual(await kit.chats.leave(plans.id, as(pat)), { deleted: true });
@@ -146,7 +162,10 @@ test("inviting people and bots writes one line in the room, by whoever invited t
   news.length = 0;
   await kit.chats.addMembers(plans.id, { people: [kim] }, as(pat));
   assert.deepEqual((await lines()).slice(1), [{ role: "user", author: pat, event: "members_added", text: "Pat added Kim." }]);
-  assert.ok(news.some((event) => event.type === "messages" && event.chatId === plans.id), "its people's open pages read the line");
+  assert.deepEqual(news, [
+    { type: "chat", chatId: plans.id, change: "members", people: [pat, kim].sort((a, b) => a - b) },
+    { type: "messages", chatId: plans.id, people: [pat, kim].sort((a, b) => a - b) }
+  ], "its people's open pages hear who joined and read the line");
 
   // Someone already in it isn't named again; people first, then bots, the last after "and".
   await kit.chats.addMembers(plans.id, { people: [kim, lee], bots: [ada, bo] }, as(kim));
@@ -175,7 +194,7 @@ test("the public rooms a person isn't in come newest first, a page at a time, wi
   const { kit, pat, kim, lee, ada, as } = await setup(context);
   const made = [];
   for (const title of ["One", "Two", "Three"]) made.push((await kit.chats.create({ title }, as(pat))).chat.id);
-  const { chat: joined } = await kit.chats.create({ title: "Joined" }, as(lee));
+  await kit.chats.create({ title: "Joined" }, as(lee));
   await kit.chats.create({ kind: "private", title: "Secret" }, as(pat));
   const { chat: shelved } = await kit.chats.create({ title: "Shelved" }, as(pat));
   await kit.chats.archive(shelved.id, as(pat));
@@ -186,7 +205,6 @@ test("the public rooms a person isn't in come newest first, a page at a time, wi
   assert.deepEqual(page.chats.map((chat) => chat.id), [...made].reverse(), "Lee's own room, the private, archived and direct chats aren't in it");
   assert.equal(page.next, null);
   assert.ok(page.chats.every((chat) => chat.place === null && chat.directPerson === null && chat.directBotId === null));
-  assert.ok(!(await kit.chats.publicRooms({}, as(lee))).chats.some((chat) => chat.id === joined.id));
 });
 
 test("a person's chat with another person is private, made once for the pair in each home, and takes nobody else", async (context) => {
@@ -211,7 +229,8 @@ test("a person's chat with another person is private, made once for the pair in 
   assert.deepEqual(chat.directPerson, { userId: kim, name: "Kim" });
   assert.deepEqual(fromKim.chat.directPerson, { userId: pat, name: "Pat" });
   assert.equal(chat.directBotId, null);
-  assert.ok(news.some((event) => event.chatId === chat.id && event.people.includes(kim) && event.people.includes(pat)), "both hear of it");
+  const pair = { type: "chat", chatId: chat.id, change: "members", people: [pat, kim].sort((a, b) => a - b) };
+  assert.deepEqual(news, [pair, pair, pair], "both hear of each opening");
   assert.equal(Number((await kit.knex("conversations").where({ workspace_id: homeId }).whereNotNull("direct_person_id").count("id as n").first()).n), 1);
   // Made by one of them, both are in it at once: Pat opens a chat with Lee, who hasn't opened it.
   assert.deepEqual(peopleOf((await kit.chats.personDirect(lee, as(pat))).chat), [pat, lee].sort((a, b) => a - b));
@@ -242,10 +261,9 @@ test("a person's chat with another person is private, made once for the pair in 
   assert.deepEqual(await kit.chats.leave(chat.id, as(pat)), { deleted: true });
 });
 
-test("the public rooms' page, a bot's invitation and a first message cost the same at small and realistic sizes", async (context) => {
-  const { kit, homeId, pat, lee, ada, as } = await setup(context);
+test("the public rooms' page costs the same at small and realistic sizes, of rooms and of the person's own chats", async (context) => {
+  const { kit, homeId, pat, lee, as } = await setup(context);
   const count = (work) => queriesDuring(kit.knex, work);
-
   // The public rooms Lee isn't in: 3, then 300 (three pages of 100).
   const rooms = async (n) => {
     const rows = Array.from({ length: n }, (_, index) => ({ workspace_id: homeId, kind: "public", title: `Room ${index}`, made_by: pat }));
@@ -296,32 +314,43 @@ test("the public rooms' page, a bot's invitation and a first message cost the sa
   assert.deepEqual(long, short, `a page for someone in 3,000 chats: ${JSON.stringify(long)}, against ${JSON.stringify(short)} in 3`);
   assert.equal(opened.chats.length, 100);
   assert.ok(!opened.chats.some((chat) => joined.includes(chat.id)), "a room the person is in isn't offered");
+});
 
+/** A room of Pat's in the home with `n` messages of Pat's, made 500 at a time. */
+async function roomWith({ kit, homeId, pat }, n) {
+  const { id } = await seedChat(kit.knex, { homeId, title: `With ${n}`, people: [pat], madeBy: pat });
+  for (let start = 0; start < n; start += 500) {
+    await seedMessages(kit.knex, { homeId, chatId: id, rows: Array.from({ length: Math.min(500, n - start) }, (_, index) => ({ userId: pat, body: { text: `m${start + index}` } })) });
+  }
+  return id;
+}
+
+test("a bot's invitation costs the same into a room of 5 messages as of 30, and of 31 as of 3,000", async (context) => {
+  const home = await setup(context);
+  const { kit, pat, ada, as } = home;
   // A bot invited into a room of 5 messages and of 30 (it reads them all), and of 31 and of 3,000 (it reads the last 30,
   // with its joined line).
-  const roomWith = async (n) => {
-    const { id } = await seedChat(kit.knex, { homeId, title: `With ${n}`, people: [pat], madeBy: pat });
-    for (let start = 0; start < n; start += 500) {
-      await seedMessages(kit.knex, { homeId, chatId: id, rows: Array.from({ length: Math.min(500, n - start) }, (_, index) => ({ userId: pat, body: { text: `m${start + index}` } })) });
-    }
-    return id;
-  };
-  const [small, whole, past, large] = [await roomWith(5), await roomWith(30), await roomWith(31), await roomWith(3000)];
-  const invite = (chatId) => count(() => kit.chats.addBot(chatId, ada, as(pat)));
+  const [small, whole, past, large] = [await roomWith(home, 5), await roomWith(home, 30), await roomWith(home, 31), await roomWith(home, 3000)];
+  const invite = (chatId) => queriesDuring(kit.knex, () => kit.chats.addBot(chatId, ada, as(pat)));
   // A process's first seat reads the table's unique keys once (the insert that skips a bot already there).
-  await invite(await roomWith(2));
+  await invite(await roomWith(home, 2));
   const [intoSmall, intoWhole, intoPast, intoLarge] = [await invite(small), await invite(whole), await invite(past), await invite(large)];
   assert.equal(intoWhole, intoSmall, `inviting into 30 messages: ${intoWhole}, against ${intoSmall} into 5`);
   assert.equal(intoLarge, intoPast, `inviting into 3,000 messages: ${intoLarge}, against ${intoPast} into 31`);
+});
 
-  // A first message by someone not in the room, in a room of 5 messages and of 3,000.
-  // Each counted with the background work it starts (the bots' memory hears of a public room's words), after a first
-  // one that warms the process.
-  const first = (chatId) => count(async () => {
+test("a first message by someone not in a room costs the same in a room of 5 messages as of 3,000", async (context) => {
+  const home = await setup(context);
+  const { kit, lee, ada, pat, as } = home;
+  const [small, warm, large] = [await roomWith(home, 5), await roomWith(home, 30), await roomWith(home, 3000)];
+  for (const chatId of [small, warm, large]) await kit.chats.addBot(chatId, ada, as(pat));
+  // Each counted with the background work it starts (Ada's memory hears of a public room's words), after a first one
+  // that warms the process.
+  const first = (chatId) => queriesDuring(kit.knex, async () => {
     await kit.turns.chat.sendMessage(chatId, { text: "hello" }, as(lee));
     await kit.drain();
   });
-  await first(whole);
+  await first(warm);
   const firstSmall = await first(small);
   const firstLarge = await first(large);
   assert.equal(firstLarge, firstSmall, `a first message in 3,000: ${firstLarge}, against ${firstSmall} in 5`);

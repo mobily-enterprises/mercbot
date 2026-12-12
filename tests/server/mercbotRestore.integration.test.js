@@ -46,18 +46,33 @@ async function figures(knex) {
   return { tables, users };
 }
 
+const AFTER_THE_BACKUP = "after-the-backup@example.com";
+
 async function addPerson(knex) {
   await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: "after-the-backup", email: "after-the-backup@example.com",
+    auth_provider: "test", auth_provider_user_sid: "after-the-backup", email: AFTER_THE_BACKUP,
     username: "afterthebackup", display_name: "After the backup"
   });
+}
+
+/**
+ * The file's own database connection, closed once the test ends, after taking away what the test adds after its backup
+ * (a restore that worked already has), so neither test depends on the other having run, or run first.
+ */
+async function connected(context) {
+  const knex = await connectTestDatabase();
+  context.after(async () => {
+    await knex("users").where({ email: AFTER_THE_BACKUP }).del();
+    await knex.schema.dropTableIfExists("made_after_the_backup");
+    await knex.destroy();
+  });
+  return knex;
 }
 
 const TEST_USERS = ["test-user-1@example.com", "test-user-2@example.com", "test-user-3@example.com"];
 
 test("a restore replaces the whole database with the backup's", async (context) => {
-  const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
+  const knex = await connected(context);
   const atBackup = await figures(knex);
   assert.deepEqual(atBackup.users, TEST_USERS);
   const dump = backup(context);
@@ -70,8 +85,7 @@ test("a restore replaces the whole database with the backup's", async (context) 
 });
 
 test("a backup that can't be read whole leaves the database as it was", async (context) => {
-  const knex = await connectTestDatabase();
-  context.after(() => knex.destroy());
+  const knex = await connected(context);
   const dump = backup(context);
   // Cut short, as a copy that ran out of disk or an interrupted download leaves it: its tables are named in full at the
   // start, and its rows stop halfway.
@@ -79,10 +93,16 @@ test("a backup that can't be read whole leaves the database as it was", async (c
   writeFileSync(dump, whole.subarray(0, Math.floor(whole.length / 2)));
   await addPerson(knex);
   const before = await figures(knex);
-  assert.deepEqual(before.users, [...TEST_USERS, "after-the-backup@example.com"]);
+  assert.deepEqual(before.users, [...TEST_USERS, AFTER_THE_BACKUP]);
 
   const refused = mercbotFunction("mercbot_restore_database", dump);
   assert.deepEqual(await figures(knex), before);
-  assert.notEqual(refused.status, 0);
-  assert.ok(refused.stderr.includes(`ERROR:  ${ABOUT_THE_BACKUP}`), refused.stderr);
+  // pg_restore says, in its own words, where the backup ends; then psql stops at Mercbot's error (ON_ERROR_STOP), which
+  // it ends with 3.
+  const [restoreSaid, ...psqlSaid] = refused.stderr.split("\n");
+  assert.match(restoreSaid, /^pg_restore: error: /u, refused.stderr);
+  assert.deepEqual({ status: refused.status, said: psqlSaid }, {
+    status: 3,
+    said: [`psql:<stdin>:4: ERROR:  ${ABOUT_THE_BACKUP}`, "CONTEXT:  PL/pgSQL function inline_code_block line 1 at RAISE", ""]
+  }, refused.stderr);
 });

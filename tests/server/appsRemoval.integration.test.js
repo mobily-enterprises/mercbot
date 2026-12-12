@@ -4,8 +4,6 @@ import { appsHome } from "../support/appsHome.mjs";
 
 // Removing a field (D-35): impact first, then one save that keeps the data, gives every app a new
 // version without the field, audits it once, and makes storage refuse writes to it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("removing a field asks, then removes it everywhere in one save", async (context) => {
   const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = await appsHome(context, { slug: "apps-rm" });

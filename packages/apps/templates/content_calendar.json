@@ -469,7 +469,7 @@
           "update"
         ]
       },
-      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a person's new one with no status is Queued\n// (a person adding one approves it), and a bot's (or a job's) new one is a Draft, whatever it asks: only a person approves.\n// Nor does a bot take a draft out of Draft (queued, typed in or posted): a person does, by hand or with Approve all,\n// whose script only a person's button runs. A post can't be queued too long for its channel, without a picture where\n// the channel needs one, or with one where it takes words only. A post that goes out is dated (its day for the charts),\n// dated again when its time is corrected, and one taken back from Posted loses its dates.\nconst HEADLINE_WORDS = 8;\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const actor = input.actor || {};\n  const byPerson = actor.type === \"person\";\n  const status = byPerson ? post.status || \"Queued\" : input.action === \"create\" ? \"Draft\" : post.status || \"Draft\";\n  const wasDraft = Boolean(input.previous) && (input.previous.status || \"Draft\") === \"Draft\";\n  if (!byPerson && actor.type !== \"script\" && wasDraft && status !== \"Draft\") {\n    return { refuse: `Only a person approves a post: “${post.title || set.title}” stays a draft until someone approves it.` };\n  }\n  if (status !== post.status) set.status = status;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
+      "code": "// A post as it's saved. Its brand, kind, family and character limit come from its channel, so lists, filters and bots\n// read them on the post; a post without a headline takes its first words; a person's new one with no status is Queued\n// (a person adding one approves it), and a bot's (or a job's) new one is a Draft, whatever it asks: only a person approves.\n// Nor does a bot take a draft out of Draft (queued, typed in or posted): a person does, by hand or with Approve all,\n// whose script only a person's button runs. An approved post (Queued, Typed in, or Failed or Posted, which can be queued\n// again) whose words, picture, link or channel a bot changes goes back to Draft, for a person to approve again: what goes\n// out is what a person saw. A post can't be queued too long for its channel, without a picture where the channel needs one,\n// or with one where it takes words only. A post that goes out is dated (its day for the charts), dated again when its\n// time is corrected, and one taken back from Posted loses its dates. What went wrong is a failed post's alone: out,\n// typed in or queued again, it no longer keeps one.\nconst HEADLINE_WORDS = 8;\n// What a person approves: the words, picture and link that go out, and where.\nconst APPROVED = [\"title\", \"subtitle\", \"text\", \"alt_text\", \"hashtags\", \"picture\", \"link\", \"channel\"];\n// The statuses of a post a person approved.\nconst APPROVED_STATUSES = [\"Queued\", \"Typed in\", \"Failed\", \"Posted\"];\nfunction shown(value) {\n  const empty = value === null || value === undefined || value === \"\" || (Array.isArray(value) && !value.length);\n  return empty ? \"\" : JSON.stringify(value);\n}\n\nasync function main(input) {\n  const post = input.record || {};\n  const text = String(post.text || \"\").trim();\n  const title = String(post.title || \"\").trim();\n  if (!title && !text) return { refuse: \"Give the post a headline or some words.\" };\n  const set = {};\n  if (!title) {\n    const words = text.split(/\\s+/);\n    set.title = words.slice(0, HEADLINE_WORDS).join(\" \") + (words.length > HEADLINE_WORDS ? \"…\" : \"\");\n  }\n  const actor = input.actor || {};\n  const byPerson = actor.type === \"person\";\n  let status = byPerson ? post.status || \"Queued\" : input.action === \"create\" ? \"Draft\" : post.status || \"Draft\";\n  const before = input.previous;\n  const changed = (key) => shown(post[key]) !== shown(before[key]);\n  const rewritten = Boolean(before) && APPROVED_STATUSES.includes(before.status) && APPROVED.some(changed);\n  if (!byPerson && actor.type !== \"script\" && rewritten) status = \"Draft\";\n  const wasDraft = Boolean(input.previous) && (input.previous.status || \"Draft\") === \"Draft\";\n  if (!byPerson && actor.type !== \"script\" && wasDraft && status !== \"Draft\") {\n    return { refuse: `Only a person approves a post: “${post.title || set.title}” stays a draft until someone approves it.` };\n  }\n  if (status !== post.status) set.status = status;\n  if (status !== \"Failed\" && post.problem) set.problem = null;\n  const channel = post.channel ? await records.get(\"publishing_channels\", String(post.channel)) : null;\n  const kind = channel && channel.kind ? await records.get(\"publishing_kinds\", String(channel.kind)) : null;\n  set.brand = channel && channel.brand ? String(channel.brand) : null;\n  set.kind = kind ? String(kind.name || \"\") : \"\";\n  set.family = kind ? String(kind.family || \"\") : \"\";\n  const limit = kind && Number(kind.max_characters) > 0 ? Number(kind.max_characters) : null;\n  set.limit = limit;\n  if (status === \"Queued\" || status === \"Typed in\") {\n    const length = [...String(post.text || \"\")].length;\n    if (limit && length > limit) {\n      return { refuse: `Too long for ${kind.name}: ${length} characters, and it takes ${limit}. Shorten it, or keep it as a draft.` };\n    }\n    if (kind && kind.pictures === \"Required\" && !post.picture) return { refuse: `${kind.name} needs a picture: add one before it's queued.` };\n    if (kind && kind.pictures === \"None\" && post.picture) return { refuse: `${kind.name} takes words only: take the picture off before it's queued.` };\n  }\n  if (status === \"Posted\") {\n    // A time corrected after it went out moves its day with it.\n    const retimed = Boolean(post.posted_at && input.previous && input.previous.status === \"Posted\" && input.previous.posted_at !== post.posted_at);\n    if (!post.posted_at) set.posted_at = new Date().toISOString();\n    if (!post.posted_on || retimed) set.posted_on = post.posted_at ? homeDay(post.posted_at) : today();\n  } else if (input.previous && input.previous.status === \"Posted\") {\n    set.posted_at = null;\n    set.posted_on = null;\n  }\n  return { set };\n}",
       "tests": [
         {
           "name": "a queued post takes its brand, kind and limit from its channel",
@@ -1796,7 +1796,12 @@
               "posted_on": "2026-06-08"
             },
             "previous": {
-              "status": "Posted"
+              "title": "Out",
+              "text": "Out now.",
+              "channel": "1",
+              "status": "Posted",
+              "posted_at": "2026-06-08T09:00:00.000Z",
+              "posted_on": "2026-06-08"
             }
           },
           "records": {
@@ -1873,6 +1878,9 @@
               "posted_on": "2026-06-08"
             },
             "previous": {
+              "title": "Out",
+              "text": "Out now.",
+              "channel": "1",
               "status": "Posted",
               "posted_at": "2026-06-08T09:00:00.000Z",
               "posted_on": "2026-06-08"
@@ -2171,7 +2179,7 @@
           }
         }
       },
-      "code": "// Each channel's week against its posts a week, this week (from Monday) or next: what's out, what's queued and what's\n// still a draft, how many it's short, and the days with nothing on them yet. The Insights screen's This week and Next\n// week, and a tool for the app's bot planning the gaps.\nconst DAYS = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"];\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main(input) {\n  const next = String((input && input.week) || \"this\").toLowerCase() === \"next\";\n  const day = today();\n  const monday = addDays(day, -((new Date(day + \"T00:00:00Z\").getUTCDay() + 6) % 7));\n  const from = next ? addDays(monday, 7) : monday;\n  const to = addDays(from, 7);\n  const channels = await everyRecord(\"publishing_channels\", { sort: \"name\", titles: true });\n  if (!channels.length) return [];\n  const kinds = await byId(\"publishing_kinds\", [...new Set(channels.map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  const params = { from, to };\n  // Counted in the store, so a busy week is counted whole.\n  const count = async (where) => {\n    const groups = await records.totals(P, { groupBy: \"channel\", where, params });\n    return new Map(groups.map((group) => [String(group.key), Number(group.count) || 0]));\n  };\n  const out = await count('=status == \"Posted\" && posted_on >= params.from && posted_on < params.to');\n  const queued = await count('=(status == \"Queued\" || status == \"Typed in\") && ideal_at >= params.from && ideal_at < params.to');\n  const drafts = await count('=status == \"Draft\" && ideal_at >= params.from && ideal_at < params.to');\n  // How many a channel is short of its week, and the days already taken on each channel short of it: what went out that\n  // day, and what's planned for it, every one of their posts in the week read, 100 channels a read. Only those channels'\n  // free days are worked out.\n  const shortOf = (channel) => Math.max(0, (Number(channel.per_week) || 0) - (out.get(String(channel.id)) || 0) - (queued.get(String(channel.id)) || 0));\n  const short = channels.filter((channel) => !channel.paused && shortOf(channel) > 0).map((channel) => String(channel.id));\n  const taken = new Map();\n  for (let start = 0; start < short.length; start += 100) {\n    const posts = await everyRecord(P, { where: '=channel in params.ids && status != \"Failed\" && ((posted_on >= params.from && posted_on < params.to) || (ideal_at >= params.from && ideal_at < params.to))', params: { ...params, ids: short.slice(start, start + 100) } });\n    for (const post of posts) {\n      const key = String(post.channel);\n      if (!taken.has(key)) taken.set(key, new Set());\n      taken.get(key).add(post.posted_on || homeDay(post.ideal_at));\n    }\n  }\n  const open = [];\n  for (let index = 0; index < 7; index += 1) {\n    const date = addDays(from, index);\n    if (date >= day) open.push({ date, name: DAYS[index] });\n  }\n  const rows = channels.map((channel) => {\n    const id = String(channel.id);\n    const kind = kinds.get(String(channel.kind)) || {};\n    const perWeek = Number(channel.per_week) || 0;\n    const done = out.get(id) || 0;\n    const planned = queued.get(id) || 0;\n    const waiting = drafts.get(id) || 0;\n    const short = shortOf(channel);\n    const days = taken.get(id) || new Set();\n    const freeDays = short > 0 ? open.filter((entry) => !days.has(entry.date)).map((entry) => entry.name) : [];\n    const words = [];\n    if (next) words.push(perWeek ? `${planned} of ${perWeek} queued` : `${planned} queued`);\n    else {\n      words.push(perWeek ? `${done} of ${perWeek} out` : `${done} out`);\n      if (planned) words.push(`${planned} queued`);\n    }\n    if (waiting) words.push(waiting === 1 ? \"1 draft\" : `${waiting} drafts`);\n    let state = \"\";\n    let tone = \"neutral\";\n    if (channel.paused) state = \"Paused\";\n    else if (perWeek && !next && done >= perWeek) [state, tone] = [\"Done\", \"success\"];\n    else if (perWeek && short === 0) [state, tone] = [\"On track\", \"success\"];\n    else if (perWeek) [state, tone] = [`${short} short`, \"warning\"];\n    return {\n      id,\n      name: channel.name,\n      brand: channel.brand ? String(channel.brand) : null,\n      brand_name: (channel.titles && channel.titles.brand) || \"\",\n      kind: kind.name || \"\",\n      family: kind.family || \"\",\n      paused: Boolean(channel.paused),\n      per_week: perWeek,\n      out: done,\n      queued: planned,\n      drafts: waiting,\n      short: channel.paused ? 0 : short,\n      free_days: channel.paused ? [] : freeDays,\n      words: words.join(\" · \"),\n      state,\n      tone\n    };\n  });\n  return rows.sort((a, b) => a.brand_name.localeCompare(b.brand_name) || a.name.localeCompare(b.name));\n}",
+      "code": "// Each channel's week against its posts a week, this week (from Monday) or next: what's out, what's queued and what's\n// still a draft, how many it's short, and the days with nothing on them yet. The Insights screen's This week and Next\n// week, and a tool for the app's bot planning the gaps.\nconst DAYS = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"];\nconst P = \"publishing_posts\";\n\nfunction addDays(day, n) {\n  const date = new Date(day + \"T00:00:00Z\");\n  date.setUTCDate(date.getUTCDate() + n);\n  return date.toISOString().slice(0, 10);\n}\n\n// The moment the home's day begins: a time is compared with a day at midnight UTC, so a week's times are read from the\n// home's own Monday midnight, the day homeDay gives them. Every time zone is a whole number of quarter hours from UTC,\n// at most 14 hours ahead and 12 behind.\nfunction startOf(day) {\n  const midnight = Date.parse(day + \"T00:00:00Z\");\n  for (let minutes = -14 * 60; minutes <= 12 * 60; minutes += 15) {\n    const at = new Date(midnight + minutes * 60000).toISOString();\n    if (homeDay(at) >= day) return at;\n  }\n  return day + \"T00:00:00.000Z\";\n}\n\n// Every record a read matches, a page (at most 100) at a time: the list is never cut short.\nasync function everyRecord(table, options) {\n  const found = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(table, { ...options, limit: 100, page });\n    found.push(...rows);\n    if (rows.length < 100) return found;\n  }\n}\n\n// The records with these ids, by id, 100 ids a read.\nasync function byId(table, ids) {\n  const found = new Map();\n  for (let start = 0; start < ids.length; start += 100) {\n    const rows = await records.list(table, { where: \"=id in params.ids\", params: { ids: ids.slice(start, start + 100) }, limit: 100 });\n    for (const row of rows) found.set(String(row.id), row);\n  }\n  return found;\n}\n\nasync function main(input) {\n  const next = String((input && input.week) || \"this\").toLowerCase() === \"next\";\n  const day = today();\n  const monday = addDays(day, -((new Date(day + \"T00:00:00Z\").getUTCDay() + 6) % 7));\n  const from = next ? addDays(monday, 7) : monday;\n  const to = addDays(from, 7);\n  const channels = await everyRecord(\"publishing_channels\", { sort: \"name\", titles: true });\n  if (!channels.length) return [];\n  const kinds = await byId(\"publishing_kinds\", [...new Set(channels.map((channel) => String(channel.kind || \"\")).filter(Boolean))]);\n  const params = { from, to, starts: startOf(from), ends: startOf(to) };\n  // Counted in the store, so a busy week is counted whole.\n  const count = async (where) => {\n    const groups = await records.totals(P, { groupBy: \"channel\", all: true, where, params });\n    return new Map(groups.map((group) => [String(group.key), Number(group.count) || 0]));\n  };\n  const out = await count('=status == \"Posted\" && posted_on >= params.from && posted_on < params.to');\n  const queued = await count('=(status == \"Queued\" || status == \"Typed in\") && ideal_at >= params.starts && ideal_at < params.ends');\n  const drafts = await count('=status == \"Draft\" && ideal_at >= params.starts && ideal_at < params.ends');\n  // How many a channel is short of its week, and the days already taken on each channel short of it: what went out that\n  // day, and what's planned for it, every one of their posts in the week read, 100 channels a read. Only those channels'\n  // free days are worked out.\n  const shortOf = (channel) => Math.max(0, (Number(channel.per_week) || 0) - (out.get(String(channel.id)) || 0) - (queued.get(String(channel.id)) || 0));\n  const short = channels.filter((channel) => !channel.paused && shortOf(channel) > 0).map((channel) => String(channel.id));\n  const taken = new Map();\n  for (let start = 0; start < short.length; start += 100) {\n    const posts = await everyRecord(P, { where: '=channel in params.ids && status != \"Failed\" && ((posted_on >= params.from && posted_on < params.to) || (ideal_at >= params.starts && ideal_at < params.ends))', params: { ...params, ids: short.slice(start, start + 100) } });\n    for (const post of posts) {\n      const key = String(post.channel);\n      if (!taken.has(key)) taken.set(key, new Set());\n      taken.get(key).add(post.posted_on || homeDay(post.ideal_at));\n    }\n  }\n  const open = [];\n  for (let index = 0; index < 7; index += 1) {\n    const date = addDays(from, index);\n    if (date >= day) open.push({ date, name: DAYS[index] });\n  }\n  const rows = channels.map((channel) => {\n    const id = String(channel.id);\n    const kind = kinds.get(String(channel.kind)) || {};\n    const perWeek = Number(channel.per_week) || 0;\n    const done = out.get(id) || 0;\n    const planned = queued.get(id) || 0;\n    const waiting = drafts.get(id) || 0;\n    const short = shortOf(channel);\n    const days = taken.get(id) || new Set();\n    const freeDays = short > 0 ? open.filter((entry) => !days.has(entry.date)).map((entry) => entry.name) : [];\n    const words = [];\n    if (next) words.push(perWeek ? `${planned} of ${perWeek} queued` : `${planned} queued`);\n    else {\n      words.push(perWeek ? `${done} of ${perWeek} out` : `${done} out`);\n      if (planned) words.push(`${planned} queued`);\n    }\n    if (waiting) words.push(waiting === 1 ? \"1 draft\" : `${waiting} drafts`);\n    let state = \"\";\n    let tone = \"neutral\";\n    if (channel.paused) state = \"Paused\";\n    else if (perWeek && !next && done >= perWeek) [state, tone] = [\"Done\", \"success\"];\n    else if (perWeek && short === 0) [state, tone] = [\"On track\", \"success\"];\n    else if (perWeek) [state, tone] = [`${short} short`, \"warning\"];\n    return {\n      id,\n      name: channel.name,\n      brand: channel.brand ? String(channel.brand) : null,\n      brand_name: (channel.titles && channel.titles.brand) || \"\",\n      kind: kind.name || \"\",\n      family: kind.family || \"\",\n      paused: Boolean(channel.paused),\n      per_week: perWeek,\n      out: done,\n      queued: planned,\n      drafts: waiting,\n      short: channel.paused ? 0 : short,\n      free_days: channel.paused ? [] : freeDays,\n      words: words.join(\" · \"),\n      state,\n      tone\n    };\n  });\n  return rows.sort((a, b) => a.brand_name.localeCompare(b.brand_name) || a.name.localeCompare(b.name));\n}",
       "tests": [
         {
           "name": "this week: what's out, queued and to approve on each channel, and the days still free",
@@ -2676,6 +2684,341 @@
           "input": {},
           "records": {},
           "expect": []
+        },
+        {
+          "name": "a channel whose posts out and queued make its week is on track",
+          "today": "2026-06-10",
+          "input": {},
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 2
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ],
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              },
+              {
+                "id": "11",
+                "name": "Fieldnotes Studio"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "channel": "1",
+                "status": "Posted",
+                "posted_on": "2026-06-08",
+                "ideal_at": "2026-06-08T09:00:00.000Z",
+                "title": "Monday beans"
+              },
+              {
+                "id": "101",
+                "channel": "1",
+                "status": "Queued",
+                "ideal_at": "2026-06-11T09:00:00.000Z",
+                "title": "Thursday"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Lantern on X",
+              "brand": "10",
+              "brand_name": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "paused": false,
+              "per_week": 2,
+              "out": 1,
+              "queued": 1,
+              "drafts": 0,
+              "short": 0,
+              "free_days": [],
+              "words": "1 of 2 out · 1 queued",
+              "state": "On track",
+              "tone": "success"
+            }
+          ]
+        },
+        {
+          "name": "a post typed in counts as queued, and takes its day",
+          "today": "2026-06-10",
+          "input": {},
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 2
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ],
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              },
+              {
+                "id": "11",
+                "name": "Fieldnotes Studio"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "channel": "1",
+                "status": "Typed in",
+                "ideal_at": "2026-06-11T09:00:00.000Z",
+                "title": "Thursday"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Lantern on X",
+              "brand": "10",
+              "brand_name": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "paused": false,
+              "per_week": 2,
+              "out": 0,
+              "queued": 1,
+              "drafts": 0,
+              "short": 1,
+              "free_days": [
+                "Wed",
+                "Fri",
+                "Sat",
+                "Sun"
+              ],
+              "words": "0 of 2 out · 1 queued",
+              "state": "1 short",
+              "tone": "warning"
+            }
+          ]
+        },
+        {
+          "name": "a post that didn't go out leaves its day free",
+          "today": "2026-06-10",
+          "input": {},
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20",
+                "per_week": 1
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ],
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              },
+              {
+                "id": "11",
+                "name": "Fieldnotes Studio"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "channel": "1",
+                "status": "Failed",
+                "ideal_at": "2026-06-11T09:00:00.000Z",
+                "title": "Thursday",
+                "problem": "X asked to sign in again."
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Lantern on X",
+              "brand": "10",
+              "brand_name": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "paused": false,
+              "per_week": 1,
+              "out": 0,
+              "queued": 0,
+              "drafts": 0,
+              "short": 1,
+              "free_days": [
+                "Wed",
+                "Thu",
+                "Fri",
+                "Sat",
+                "Sun"
+              ],
+              "words": "0 of 1 out",
+              "state": "1 short",
+              "tone": "warning"
+            }
+          ]
+        },
+        {
+          "name": "a channel with no posts a week says what's out and queued, with no state",
+          "today": "2026-06-10",
+          "input": {},
+          "records": {
+            "publishing_channels": [
+              {
+                "id": "1",
+                "name": "Lantern on X",
+                "brand": "10",
+                "kind": "20"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ],
+            "publishing_brands": [
+              {
+                "id": "10",
+                "name": "Lantern Coffee"
+              },
+              {
+                "id": "11",
+                "name": "Fieldnotes Studio"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "channel": "1",
+                "status": "Posted",
+                "posted_on": "2026-06-08",
+                "ideal_at": "2026-06-08T09:00:00.000Z",
+                "title": "Monday beans"
+              },
+              {
+                "id": "101",
+                "channel": "1",
+                "status": "Queued",
+                "ideal_at": "2026-06-11T09:00:00.000Z",
+                "title": "Thursday"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Lantern on X",
+              "brand": "10",
+              "brand_name": "Lantern Coffee",
+              "kind": "X post",
+              "family": "Social",
+              "paused": false,
+              "per_week": 0,
+              "out": 1,
+              "queued": 1,
+              "drafts": 0,
+              "short": 0,
+              "free_days": [],
+              "words": "1 out · 1 queued",
+              "state": "",
+              "tone": "neutral"
+            }
+          ]
         }
       ]
     },
@@ -2797,6 +3140,15 @@
                 "hashtags": [
                   "Leeds"
                 ]
+              },
+              {
+                "id": "104",
+                "channel": "1",
+                "brand": "10",
+                "kind": "X post",
+                "status": "Queued",
+                "title": "Any time",
+                "text": "Whenever suits."
               }
             ]
           },
@@ -2835,6 +3187,29 @@
               "brand": "Lantern Coffee",
               "kind": "X post",
               "text": "It's back.",
+              "subtitle": "",
+              "picture": null,
+              "alt_text": "",
+              "link": "",
+              "hashtags": [],
+              "notes": "",
+              "handle": "@lanterncoffee",
+              "address": "",
+              "who_posts": "A bot, by API",
+              "how": "X's API",
+              "channel_notes": "",
+              "links": "",
+              "best_times": ""
+            },
+            {
+              "id": "104",
+              "title": "Any time",
+              "status": "Queued",
+              "ideal_at": null,
+              "channel": "Lantern on X",
+              "brand": "Lantern Coffee",
+              "kind": "X post",
+              "text": "Whenever suits.",
               "subtitle": "",
               "picture": null,
               "alt_text": "",
@@ -3506,6 +3881,59 @@
           },
           "expect": {
             "notify": "None queued · 1 stays a draft (Long: too long for X post)"
+          }
+        },
+        {
+          "name": "a draft with a picture for a kind that takes words only stays a draft",
+          "today": "2026-06-10",
+          "input": {
+            "story": "40"
+          },
+          "records": {
+            "publishing_stories": [
+              {
+                "id": "40",
+                "title": "Winter blend launch",
+                "brand": "10"
+              }
+            ],
+            "publishing_kinds": [
+              {
+                "id": "20",
+                "name": "X post",
+                "family": "Social",
+                "max_characters": 280,
+                "pictures": "Optional"
+              },
+              {
+                "id": "21",
+                "name": "Instagram post",
+                "family": "Social",
+                "max_characters": 2200,
+                "pictures": "Required"
+              },
+              {
+                "id": "22",
+                "name": "Newsletter issue",
+                "family": "Newsletter",
+                "pictures": "None"
+              }
+            ],
+            "publishing_posts": [
+              {
+                "id": "100",
+                "story": "40",
+                "channel": "3",
+                "kind": "Newsletter issue",
+                "status": "Draft",
+                "title": "Issue 12",
+                "text": "Hello!",
+                "picture": "7"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "None queued · 1 stays a draft (Issue 12: Newsletter issue takes words only)"
           }
         },
         {
@@ -5034,7 +5462,7 @@
         ]
       }
     },
-    "brief": "This is the home's publishing desk: blog articles, newsletter issues and social posts for each brand, from draft to posted. A post is one version for one channel; a story groups the versions of one idea. Writing: read the brand's voice, Never say and hashtags, and the channel's kind for its limit, pictures and tips; add each version as a post with status Draft. Only a person approves it (Queued). Planning: channel_week says each channel's week against its posts a week, and the free days. Publishing: due_now lists what's due, with each channel's way in; follow its Who posts, How to reach it and notes, then record the outcome with publish_result (posted with its live link, typed in, or failed and why). newsletter_roundup gathers a brand's week into a newsletter draft. Never publish a Draft, and never invent facts, prices or quotes.",
+    "brief": "This is the home's publishing desk: blog articles, newsletter issues and social posts for each brand, from draft to posted. A post is one version for one channel; a story groups the versions of one idea. Writing: read the brand's voice, Never say and hashtags, and the channel's kind for its limit, pictures and tips; add each version as a post with status Draft. Only a person approves it (Queued), and a change to an approved post's words, picture, link or channel (Queued, Typed in, Failed or Posted) sends it back to Draft for them to approve again. Planning: channel_week says each channel's week against its posts a week, and the free days. Publishing: due_now lists what's due, with each channel's way in; follow its Who posts, How to reach it and notes, then record the outcome with publish_result (posted with its live link, typed in, or failed and why). newsletter_roundup gathers a brand's week into a newsletter draft. Never publish a Draft, and never invent facts, prices or quotes.",
     "suggestions": {
       "queue": [
         "What goes out today?",
@@ -5159,7 +5587,7 @@
     },
     "tests": [
       {
-        "name": "The queue shows what goes out next, under when, and leaves drafts out",
+        "name": "The queue shows what goes out next, under when, with drafts under To approve",
         "today": "2026-06-08",
         "given": [
           {
@@ -5237,7 +5665,8 @@
                 "Lantern on X",
                 "Queued",
                 "25/280",
-                "Half-written idea"
+                "Half-written idea",
+                "To approve"
               ],
               "hides": [
                 "Draft"
@@ -5306,13 +5735,13 @@
         "steps": [
           {
             "screen": "channels",
-            "press": "content/1/onOpen",
+            "press": "(open an item)",
             "row": {
               "name": "Fieldnotes on X"
             }
           },
           {
-            "press": "content/7/onOpen",
+            "press": "(open an item)",
             "row": {
               "title": "Studio open day"
             },
@@ -5564,13 +5993,13 @@
         "steps": [
           {
             "screen": "channels",
-            "press": "content/1/onOpen",
+            "press": "(open an item)",
             "row": {
               "name": "Lantern on X"
             }
           },
           {
-            "press": "content/7/onOpen",
+            "press": "(open an item)",
             "row": {
               "title": "Too long"
             },
@@ -5752,7 +6181,7 @@
         ],
         "steps": [
           {
-            "press": "content/3/do",
+            "press": "(chip)",
             "row": {
               "label": "Fieldnotes Studio"
             },
@@ -5814,7 +6243,7 @@
         "steps": [
           {
             "screen": "channels",
-            "press": "content/1/onOpen",
+            "press": "(open an item)",
             "row": {
               "name": "Lantern on X"
             },
@@ -5852,7 +6281,7 @@
         }
       },
       {
-        "name": "Copy to another channel asks which channel, and when",
+        "name": "Copy to another channel makes a draft there, at the time picked, and opens it",
         "today": "2026-06-08",
         "given": [
           {
@@ -5931,13 +6360,34 @@
           {
             "press": "Copy",
             "values": {
+              "channel": "Fieldnotes on X",
               "ideal_at": "2026-06-12T09:00:00.000Z"
             },
             "expect": {
-              "notify": "Pick the channel to copy it to."
+              "saved": [
+                {
+                  "table": "publishing_posts",
+                  "action": "create",
+                  "values": {
+                    "channel": "Fieldnotes on X",
+                    "status": "Draft",
+                    "title": "Winter blend is here",
+                    "ideal_at": "2026-06-12T09:00:00.000Z"
+                  }
+                }
+              ],
+              "notify": "Copied for Fieldnotes on X as a draft",
+              "screen": "post"
             }
           }
-        ]
+        ],
+        "expect": {
+          "shows": [
+            "Fieldnotes on X",
+            "12 Jun, 09:00",
+            "A draft: read it, then Approve it to queue it."
+          ]
+        }
       },
       {
         "name": "A story counts how many of its posts are out",
@@ -6032,7 +6482,7 @@
             }
           },
           {
-            "press": "content/2/onOpen",
+            "press": "(open an item)",
             "row": {
               "title": "Winter blend launch"
             },
@@ -6129,7 +6579,7 @@
         "steps": [
           {
             "screen": "stories",
-            "press": "content/2/onOpen",
+            "press": "(open an item)",
             "row": {
               "title": "Winter blend launch"
             },
@@ -6337,7 +6787,7 @@
         "steps": [
           {
             "screen": "brands",
-            "press": "content/0/onOpen",
+            "press": "(open an item)",
             "row": {
               "name": "Lantern Coffee"
             },
@@ -6591,7 +7041,7 @@
           "name": "Lantern Coffee"
         },
         "key_date": "2026-12-10",
-        "angle": "Our winter blend is back: darker, with cherry and cocoa notes, from 10 December.",
+        "angle": "Our winter blend is back: darker, with cherry and cocoa notes, from its launch day.",
         "link": "https://lantern.example/winter"
       },
       {
@@ -6601,7 +7051,7 @@
           "name": "Fieldnotes Studio"
         },
         "key_date": "2026-12-12",
-        "angle": "Come and see how a brand gets made: the studio is open to visitors on Saturday 12 December."
+        "angle": "Come and see how a brand gets made: the studio is open to visitors for a day."
       },
       {
         "title": "Holiday hours",
@@ -6610,7 +7060,7 @@
           "name": "Lantern Coffee"
         },
         "key_date": "2026-12-24",
-        "angle": "When we're open over Christmas and New Year, and the last day to order beans as gifts."
+        "angle": "When we're open over the holidays, and the last day to order beans as gifts."
       }
     ],
     "publishing_posts": [
@@ -6641,13 +7091,13 @@
         "live_link": "https://www.linkedin.com/company/fieldnotes-studio"
       },
       {
-        "title": "Rainy Tuesday, warm cup",
+        "title": "Rainy day, warm cup",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "Rainy Tuesday. Window seats are free. Kettle's on.",
+        "text": "Rainy day. Window seats are free. Kettle's on.",
         "ideal_at": "2026-10-20T08:15:00.000Z",
         "posted_at": "2026-10-20T08:15:00.000Z",
         "posted_on": "2026-10-20",
@@ -6667,13 +7117,13 @@
         "live_link": "https://lantern.example/journal"
       },
       {
-        "title": "Half-term hot chocolates",
+        "title": "Hot chocolates for the kids",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "Half-term treat: kids' hot chocolates with marshmallows all week.",
+        "text": "A treat for the kids: hot chocolates with marshmallows all week.",
         "ideal_at": "2026-10-26T08:30:00.000Z",
         "posted_at": "2026-10-26T08:30:00.000Z",
         "posted_on": "2026-10-26",
@@ -6686,7 +7136,7 @@
           "name": "Lantern on Facebook"
         },
         "status": "Posted",
-        "text": "From this Friday we're open till 9pm. Bring a book, stay a while.",
+        "text": "From this week we're open till 9pm on Fridays. Bring a book, stay a while.",
         "ideal_at": "2026-10-28T12:00:00.000Z",
         "posted_at": "2026-10-28T12:00:00.000Z",
         "posted_on": "2026-10-28",
@@ -6706,7 +7156,7 @@
         "live_link": "https://www.linkedin.com/company/fieldnotes-studio"
       },
       {
-        "title": "November at Lantern",
+        "title": "This month at Lantern",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern newsletter"
@@ -6744,13 +7194,13 @@
         "live_link": "https://www.instagram.com/lanternroastery"
       },
       {
-        "title": "Bonfire night flasks",
+        "title": "Flasks filled, one price",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "Fill your flask on the way to the bonfire: any size, one price.",
+        "text": "Fill your flask on the way out: any size, one price.",
         "ideal_at": "2026-11-09T08:30:00.000Z",
         "posted_at": "2026-11-09T08:30:00.000Z",
         "posted_on": "2026-11-09",
@@ -6789,7 +7239,7 @@
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "Yes, people still order cold brew in November. We respect it.",
+        "text": "Yes, people still order cold brew in this weather. We respect it.",
         "ideal_at": "2026-11-16T08:30:00.000Z",
         "posted_at": "2026-11-16T08:30:00.000Z",
         "posted_on": "2026-11-16",
@@ -6809,26 +7259,26 @@
         "live_link": "https://lantern.example/journal"
       },
       {
-        "title": "Latte art Friday",
+        "title": "Latte art practice",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on Instagram"
         },
         "status": "Posted",
-        "text": "Latte art Friday: Jo's swan, take three.",
+        "text": "Latte art practice: Jo's swan, take three.",
         "ideal_at": "2026-11-20T12:30:00.000Z",
         "posted_at": "2026-11-20T12:30:00.000Z",
         "posted_on": "2026-11-20",
         "live_link": "https://www.instagram.com/lanterncoffee"
       },
       {
-        "title": "Black Friday: we're closed for it",
+        "title": "No sale, just coffee",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "No Black Friday deals here. Just good coffee at the usual price.",
+        "text": "No big sale here. Just good coffee at the usual price.",
         "ideal_at": "2026-11-23T08:30:00.000Z",
         "posted_at": "2026-11-23T08:30:00.000Z",
         "posted_on": "2026-11-23",
@@ -6848,7 +7298,7 @@
         "live_link": "https://www.linkedin.com/company/fieldnotes-studio"
       },
       {
-        "title": "Christmas cakes are in",
+        "title": "Winter cakes are in",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on Facebook"
@@ -6867,7 +7317,7 @@
           "name": "Lantern newsletter"
         },
         "status": "Posted",
-        "text": "Hello! A first taste of what's coming on 10 December.",
+        "text": "Hello! A first taste of what's coming on launch day.",
         "ideal_at": "2026-11-26T07:00:00.000Z",
         "posted_at": "2026-11-26T07:00:00.000Z",
         "posted_on": "2026-11-26"
@@ -6886,7 +7336,7 @@
         "live_link": "https://www.instagram.com/lanternroastery"
       },
       {
-        "title": "Monday beans: what's in the hopper",
+        "title": "This week's beans: what's in the hopper",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
@@ -6912,13 +7362,13 @@
         "live_link": "https://www.linkedin.com/company/fieldnotes-studio"
       },
       {
-        "title": "Saturday opening hours",
+        "title": "New weekend hours",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Posted",
-        "text": "We're open 8 till 4 this Saturday. See you there.",
+        "text": "We're open 8 till 4 on Saturdays now. See you there.",
         "ideal_at": "2026-12-01T08:00:00.000Z",
         "posted_at": "2026-12-01T08:00:00.000Z",
         "posted_on": "2026-12-01",
@@ -6936,13 +7386,13 @@
         "problem": "Instagram asked to sign in again on the bot's computer."
       },
       {
-        "title": "Our December mug is back",
+        "title": "Our winter mug is back",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on Facebook"
         },
         "status": "Draft",
-        "text": "The December mug is back on the shelf: speckled glaze, holds a proper amount of coffee.",
+        "text": "The winter mug is back on the shelf: speckled glaze, holds a proper amount of coffee.",
         "ideal_at": "2026-12-01T12:00:00.000Z"
       },
       {
@@ -6969,13 +7419,13 @@
         ]
       },
       {
-        "title": "Mince pie Monday",
+        "title": "Mince pies are back",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on Facebook"
         },
         "status": "Posted",
-        "text": "Mince pie Monday is back: warm from the oven at 11, while they last.",
+        "text": "Mince pies are back: warm from the oven at 11, while they last.",
         "ideal_at": "2026-11-30T12:00:00.000Z",
         "posted_at": "2026-11-30T12:00:00.000Z",
         "posted_on": "2026-11-30",
@@ -6993,23 +7443,23 @@
         "subtitle": "The method we teach every new barista, for your kitchen."
       },
       {
-        "title": "Sunday slow pour",
+        "title": "Slow pour",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Draft",
-        "text": "Sunday slow pour: one cup, made properly, by the window. We'll save you a seat.",
+        "text": "Slow pour: one cup, made properly, by the window. We'll save you a seat.",
         "ideal_at": "2026-12-06T09:00:00.000Z"
       },
       {
-        "title": "Weekend roast notes",
+        "title": "Roast notes",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern on X"
         },
         "status": "Draft",
-        "text": "This weekend's roast: Huila, darker than usual. Tasting notes: dark chocolate, plum.",
+        "text": "This week's roast: Huila, darker than usual. Tasting notes: dark chocolate, plum.",
         "ideal_at": "2026-12-04T08:30:00.000Z"
       },
       {
@@ -7019,7 +7469,7 @@
           "name": "Lantern on Facebook"
         },
         "status": "Draft",
-        "text": "Our winter blend is back from 10 December: darker, with cherry and cocoa. Who's trying it first?",
+        "text": "Our winter blend is back on launch day: darker, with cherry and cocoa. Who's trying it first?",
         "ideal_at": "2026-12-10T12:00:00.000Z",
         "story": {
           "sample": "publishing_stories",
@@ -7065,7 +7515,7 @@
           "name": "Lantern blog"
         },
         "status": "Draft",
-        "text": "Every December we roast a little darker. Here's why.",
+        "text": "Every winter we roast a little darker. Here's why.",
         "subtitle": "What changes when the nights draw in, from bean to cup.",
         "story": {
           "sample": "publishing_stories",
@@ -7073,13 +7523,13 @@
         }
       },
       {
-        "title": "December at Lantern",
+        "title": "Lantern this month: the winter blend",
         "channel": {
           "sample": "publishing_channels",
           "name": "Lantern newsletter"
         },
         "status": "Draft",
-        "text": "Hello!\n\nThe winter blend is back from 10 December…",
+        "text": "Hello!\n\nOur winter blend is back: darker this year, with cherry and cocoa notes…",
         "ideal_at": "2026-12-03T07:00:00.000Z",
         "subtitle": "The winter blend is back, and so are mince pies.",
         "story": {
@@ -7094,7 +7544,7 @@
           "name": "Fieldnotes on LinkedIn"
         },
         "status": "Draft",
-        "text": "On Saturday 12 December the studio is open: see how a brand gets made, from first sketch to finished guidelines.",
+        "text": "On open day the studio is yours: see how a brand gets made, from first sketch to finished guidelines.",
         "ideal_at": "2026-12-08T09:00:00.000Z",
         "story": {
           "sample": "publishing_stories",
@@ -7108,7 +7558,7 @@
           "name": "Lantern on X"
         },
         "status": "Draft",
-        "text": "Our Christmas hours: open till 2pm on Christmas Eve, closed 25 and 26 December, back on the 27th.",
+        "text": "Our holiday hours: we close at 2pm on our last day before the break, stay shut for two days, then open as usual.",
         "ideal_at": "2026-12-18T08:30:00.000Z",
         "story": {
           "sample": "publishing_stories",

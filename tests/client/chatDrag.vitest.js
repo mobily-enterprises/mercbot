@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useChatDrag } from "../../src/components/mercbot/useChatDrag.js";
 
 // Drag and drop in the chat list: the pinned chats reorder with a live preview, rooms among rooms and direct chats among
 // direct chats (D-207), and the drop sends every pin's new order;
 // a row dropped on another group moves to that section, or to Unassigned, and one dropped where it is sends nothing.
-afterEach(() => vi.unstubAllGlobals());
 
 const dragEvent = () => ({ dataTransfer: { setData() {}, setDragImage() {} } });
 const KITCHEN = { id: "1", sectionId: null };

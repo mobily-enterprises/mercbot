@@ -46,9 +46,11 @@ const props = defineProps({
   apps: { type: Array, default: () => [] },
   moreApps: { type: Number, default: 0 },
   canGetApps: { type: Boolean, default: false },
+  // Why the home's apps couldn't be read (the server's words), said in the section with Try again ("retry-apps").
+  appsProblem: { type: String, default: "" },
   homeName: { type: String, default: "" }
 });
-const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "press-app", "let-go-app", "get-apps", "more-apps"]);
+const emit = defineEmits(["select", "command", "new-room", "add-bots", "open-member", "open-app", "press-app", "let-go-app", "get-apps", "more-apps", "retry-apps"]);
 
 const command = (name, args = {}) => emit("command", { name, args });
 const titleOf = (chat) => chatTitle(chat, props.me);
@@ -258,10 +260,11 @@ const SECTIONS = computed(() => [
 
       <!-- The home's everyone chat, pinned for everyone in it (D-135): always the first row, with a pin mark, a pinned
            chat's menu (no Pin, no Move to) and no drag. Then the rooms the person pinned (D-207), in their own order
-           whatever comes in, dragged to reorder them. -->
+           whatever comes in, dragged to reorder them. A list named Pinned rooms. -->
       <ul
         v-if="model.rooms.everyone.length || pinnedRooms.length"
         class="mb-rows mb-rows--pinned"
+        aria-label="Pinned rooms"
         :class="{ 'mb-drop-zone': tileOrder }"
         @dragover.prevent
         @drop.prevent="dropTiles"
@@ -379,7 +382,7 @@ const SECTIONS = computed(() => [
     <!-- The home's apps, for everyone in it (D-35, 2026-12-07): its pinned apps, then its other live apps and the apps whose
          bot the person talks to (D-147): each opens the app, its chat too when that has news or put it here. Pressed, its
          page starts loading before the click (usePinnedApps' press). -->
-    <section v-if="apps.length" class="mb-section" aria-label="Apps" data-tour="apps">
+    <section v-if="apps.length || appsProblem" class="mb-section" aria-label="Apps" data-tour="apps">
       <div class="mb-section__head">
         <button type="button" class="mb-section__title" :aria-expanded="!folded.apps" @click="command('foldSection', { section: 'apps' })">
           <span class="mb-section__label">Apps</span>
@@ -388,6 +391,10 @@ const SECTIONS = computed(() => [
         <!-- More apps come from BotApp Center's Get BotApps (D-202), for those who may install them. -->
         <MercbotIconButton v-if="canGetApps" icon="$add" label="Get BotApps" tone="bare" size="small" density="comfortable" :icon-size="18" data-testid="get-apps" @click="emit('get-apps')" />
       </div>
+      <v-alert v-if="appsProblem && !folded.apps" type="error" variant="tonal" density="compact" class="mb-apps-problem" data-testid="sidebar-apps-problem">
+        {{ appsProblem }}
+        <template #append><v-btn variant="text" size="small" @click="emit('retry-apps')">Try again</v-btn></template>
+      </v-alert>
       <ul v-if="!folded.apps" class="mb-rows">
         <li v-for="app in apps" :key="app.id" v-memo="[app]">
           <MercbotSidebarRow

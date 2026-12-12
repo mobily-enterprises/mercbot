@@ -311,15 +311,16 @@
     {
       "key": "claim_items_settled",
       "kind": "rule",
-      "summary": "Once a claim is approved or paid, only the home's owners and admins add, change or move its items.",
+      "summary": "Once a claim is approved or paid, only the home's owners and admins add, change, move or put away its items.",
       "settings": {
         "table": "expense_items",
         "on": [
           "create",
-          "update"
+          "update",
+          "markObsolete"
         ]
       },
-      "code": "// A claim's total adds up its items, so what an approver approved stays what's claimed: once a claim is Approved or Paid,\n// only the home's owners and admins add an item to it, change one of its items or move one in or out. A claimant (or a\n// bot, or a job) changes the items of a claim still being drafted, submitted or rejected.\nconst SETTLED = [\"Approved\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && APPROVERS.includes(actor.role)) return {};\n  const ids = [input.record && input.record.claim, input.previous && input.previous.claim].filter(Boolean).map(String);\n  for (const id of new Set(ids)) {\n    const claim = await records.get(\"expense_claims\", id);\n    if (claim && SETTLED.includes(claim.status)) {\n      return { refuse: `${claim.title} is ${claim.status.toLowerCase()}: only an owner or admin of this home adds to it or changes what it claims.` };\n    }\n  }\n  return {};\n}",
+      "code": "// A claim's total adds up its items, so what an approver approved stays what's claimed: once a claim is Approved or Paid,\n// only the home's owners and admins add an item to it, change one of its items, move one in or out or put one away\n// (D-301). A claimant (or a bot, or a job) changes the items of a claim still being drafted, submitted or rejected.\nconst SETTLED = [\"Approved\", \"Paid\"];\nconst APPROVERS = [\"owner\", \"admin\"];\n\nasync function main(input) {\n  const actor = input.actor || {};\n  if (actor.type === \"person\" && APPROVERS.includes(actor.role)) return {};\n  const ids = [input.record && input.record.claim, input.previous && input.previous.claim].filter(Boolean).map(String);\n  for (const id of new Set(ids)) {\n    const claim = await records.get(\"expense_claims\", id);\n    if (claim && SETTLED.includes(claim.status)) {\n      return { refuse: `${claim.title} is ${claim.status.toLowerCase()}: only an owner or admin of this home adds to it or changes what it claims.` };\n    }\n  }\n  return {};\n}",
       "tests": [
         {
           "name": "a claimant doesn't add an item to an approved claim",
@@ -577,6 +578,106 @@
               "category": "Travel",
               "description": "Train",
               "amount": 2399
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {}
+        },
+        {
+          "name": "a claimant doesn't put away an item of an approved claim",
+          "input": {
+            "action": "markObsolete",
+            "record": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Lodging",
+              "description": "Hotel",
+              "amount": 50000
+            },
+            "previous": {
+              "claim": "1",
+              "spent_on": "2026-11-17",
+              "category": "Lodging",
+              "description": "Hotel",
+              "amount": 50000
+            },
+            "actor": {
+              "type": "person",
+              "id": "2",
+              "name": "Sam",
+              "role": "member"
+            }
+          },
+          "records": {
+            "expense_claims": [
+              {
+                "id": "1",
+                "title": "Lyon",
+                "claimant": "2",
+                "status": "Approved"
+              },
+              {
+                "id": "2",
+                "title": "Offsite",
+                "claimant": "2",
+                "status": "Draft"
+              },
+              {
+                "id": "3",
+                "title": "Berlin",
+                "claimant": "2",
+                "status": "Paid"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Lyon is approved: only an owner or admin of this home adds to it or changes what it claims."
+          }
+        },
+        {
+          "name": "a claimant puts away an item of their draft claim",
+          "input": {
+            "action": "markObsolete",
+            "record": {
+              "claim": "2",
+              "spent_on": "2026-11-17",
+              "category": "Lodging",
+              "description": "Hotel",
+              "amount": 50000
+            },
+            "previous": {
+              "claim": "2",
+              "spent_on": "2026-11-17",
+              "category": "Lodging",
+              "description": "Hotel",
+              "amount": 50000
             },
             "actor": {
               "type": "person",
@@ -937,7 +1038,7 @@
     },
     "tests": [
       {
-        "name": "A claim shows its total and status, and one submitted waits for approval",
+        "name": "A submitted claim shows its total and waits for approval",
         "today": "2026-06-08",
         "given": [
           {
@@ -947,6 +1048,16 @@
               "submitted": "2026-06-05",
               "status": "Submitted"
             }
+          },
+          {
+            "table": "expense_items",
+            "values": {
+              "claim": "Client visit, Lyon",
+              "spent_on": "2026-06-03",
+              "category": "Travel",
+              "description": "Train, return",
+              "amount": 12800
+            }
           }
         ],
         "steps": [
@@ -954,8 +1065,12 @@
             "expect": {
               "shows": [
                 "Client visit, Lyon",
+                "128.00 · 5 Jun",
                 "Submitted",
                 "To approve"
+              ],
+              "hides": [
+                "Nothing waiting for approval."
               ]
             }
           }
@@ -999,6 +1114,154 @@
                     "submitted": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Approving a submitted claim marks it approved",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "expense_claims",
+            "values": {
+              "title": "Client visit, Lyon",
+              "submitted": "2026-06-05",
+              "status": "Submitted"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Client visit, Lyon"
+            },
+            "expect": {
+              "screen": "claim",
+              "shows": [
+                "Approve",
+                "Reject"
+              ],
+              "hides": [
+                "Mark as paid"
+              ]
+            }
+          },
+          {
+            "press": "Approve",
+            "expect": {
+              "saved": [
+                {
+                  "table": "expense_claims",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved"
+                  }
+                }
+              ],
+              "notify": "Approved.",
+              "shows": [
+                "Mark as paid"
+              ],
+              "hides": [
+                "Reject"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Rejecting a submitted claim marks it rejected",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "expense_claims",
+            "values": {
+              "title": "Client visit, Lyon",
+              "submitted": "2026-06-05",
+              "status": "Submitted"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Client visit, Lyon"
+            },
+            "expect": {
+              "screen": "claim"
+            }
+          },
+          {
+            "press": "Reject",
+            "expect": {
+              "saved": [
+                {
+                  "table": "expense_claims",
+                  "action": "update",
+                  "values": {
+                    "status": "Rejected"
+                  }
+                }
+              ],
+              "notify": "Rejected.",
+              "shows": [
+                "Rejected"
+              ],
+              "hides": [
+                "Mark as paid"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An approved claim is marked paid",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "expense_claims",
+            "values": {
+              "title": "Client visit, Lyon",
+              "submitted": "2026-06-05",
+              "status": "Approved"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Client visit, Lyon"
+            },
+            "expect": {
+              "screen": "claim",
+              "shows": [
+                "Mark as paid"
+              ],
+              "hides": [
+                "Reject"
+              ]
+            }
+          },
+          {
+            "press": "Mark as paid",
+            "expect": {
+              "saved": [
+                {
+                  "table": "expense_claims",
+                  "action": "update",
+                  "values": {
+                    "status": "Paid"
+                  }
+                }
+              ],
+              "notify": "Marked paid.",
+              "hides": [
+                "Mark as paid"
               ]
             }
           }

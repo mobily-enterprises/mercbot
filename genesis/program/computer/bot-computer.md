@@ -58,6 +58,13 @@ and take over (docs/architecture.md §3.5, decisions D-11 to D-14; D-112's D14 a
 - `packages/computer/src/server/helperProcess.js`
 - `packages/computer/src/server/standInDesktops.js`
 - `packages/computer/src/server/tableResources.js`
+- `packages/computer/src/server/computerStarts.js`
+- `packages/computer/src/server/computerRoom.js`
+- `packages/computer/src/server/pagePicture.js`
+- `packages/computer/src/server/programEnv.js`
+- `migrations/20270121120000_computer_starts.cjs`
+- `src/components/mercbot/computerPaste.js`
+- `src/components/mercbot/MercbotPasteButton.vue`
 
 ## Public contract
 
@@ -159,7 +166,9 @@ right-clicks); two fingers pinch the view in and out, up to four times, around t
 watching, one finger moves a zoomed view. Once zoomed, Fit in the control pill brings the whole screen back.
 
 **A chat deleted** (`chatRemoved({ homeId, chatId, chatBotIds })`): its computer goes to sleep wherever it runs (a
-notice every server hears) and its folder, its computer's folder and its bots' command outputs go from where the
+notice every server hears), every server removes its own copy of the computer's browser profile, sign-ins and all, and
+its desktop (`.data/computers/chat-<id>`, `desktop-<id>`; the manager's `removed`, 2026-12-11: they used to stay on the
+disk of every server that ran it), and its folder, its computer's folder and its bots' command outputs go from where the
 home's files are kept; each step's failure is said and the rest go on. Every server sweeps at most hourly for computer
 folders whose chat is gone.
 
@@ -238,7 +247,8 @@ put away once: an idle timer or anything else asking while it's under way waits 
 The desktop (D-23, `desktop.js`) is written fresh into
 `<data>/computers/desktop-<bot>` on every wake: openbox with our theme (red,
 yellow and green buttons on the left, apps opening maximised), the wallpaper set
-by `hsetroot`, and two `tint2` bars: a translucent top bar ("Mercbot", the open
+by `hsetroot`, and two `tint2` bars, started once `hsetroot` has ended (5 seconds at most), as they copy the wallpaper
+to look through it: a translucent top bar ("Mercbot", the open
 windows, a clock) and a centred dock with Browser (a new window of the computer's
 Chrome) and the office apps, and a Terminal. Right-clicking the desktop shows the same apps. The
 office apps run in the desktop sandbox. The Terminal is an xterm attached to the
@@ -333,11 +343,11 @@ computer's CPU goes, idle, in use and frozen, and how many awake computers a mac
 A chat's computer (D-197) is frozen and thawed like any other, by its chat's id: its live view (`screen`), a take-over
 (a wake) and Settings → Reset (put away, thawed first) each thaw it before they act.
 
-**A hand-over holds its computer for an hour at most** (D-153, `computerHolds.js`; `computerManager.js` `holdLimits`, beside `idleMs`): from
+**A hand-over holds its computer for an hour at most** (D-153, `computerHolds.js` `HOLD_MS`; `computerManager.js` `IDLE_MS`): from
 `hold(computerId, true)`, as the bot's hand-over card is posted, the computer is busy, so neither idleness nor another
 bot's wake puts it to sleep; `hold(computerId, false)` (the person answered the card) or the hour ending lets it sleep
 when idle again, 5 idle minutes as any other. Viewers keep it awake as before, held or not. 5 minutes before the hour
-ends (`holdLimits.warningMs`), once per hold and only while it is awake, the computers' `onHoldEnding` listeners hear it with
+ends (`WARNING_MS`), once per hold and only while it is awake, the computers' `onHoldEnding` listeners hear it with
 the computer's chat and its leader (`{ computerId, place }`, `botPlaceOf`; the bots give the leader a turn of its own,
 `genesis/program/bots/turns.md`), and the computer stays busy until every listener has answered, the turn's end; one
 answering false (its bot was still replying in that chat) is asked again at the idle timer's next round, 30 seconds
@@ -396,7 +406,9 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   `preClose`) before Fastify waits for its connections to end, because Puppeteer and Stagehand reach
   each browser through the server's own port (D-68): left until those had ended, it never came. A
   stopping server then starts no computer again (`computer_server_stopping`), and a screen server
-  stopped by the put-away isn't restarted.
+  stopped by the put-away isn't restarted. A computer still starting has its start stopped (ended `abandoned`, asleep
+  with no error, so it starts on the next server) and is put away once its step under way has ended, as a Retry's
+  stopped start is (2026-12-11: the shutdown used to put it away beside its start, which went on opening its desktop).
 - **Waking:** on any server, waking unpacks the newest saved profile (a marker file
   says which one is already there) without what saving leaves out, so one saved before 28 Nov comes back without its
   service-worker registrations too. A snapshot newer than it (its server stopped without putting the computer away)
@@ -455,7 +467,10 @@ snapshot's sha256 (`cookiesSha256`), when each was saved, and the address.
   recovery copies in the chat's `.apps` folder), nor which file an app moved to after it opened, nor the Terminal, an
   xterm outside the sandbox. Without the vault key the list stays only in the profile on its server, as the tabs do.
 - **Checked:** a file whose sha256 isn't the recorded one, or that's missing, isn't restored.
-- **Reset:** clears the saved state too (the row and its files; screenshots stay with the chat).
+- **Reset:** clears the saved state too (the row and its files; screenshots stay with the chat). A machine that ran
+  the computer before keeps its copy of a profile it saved or brought back (its marker file) only until its next wake
+  there: with no saved profile left, the copy goes before Chrome starts (`restore`), so a Reset's sign-ins never come
+  back on another server (2026-12-11).
 - **No key:** without `MERCBOT_VAULT_KEY`, nothing is saved and a warning is logged.
 
 Several servers (D-15): each computer runs on one server, its owner, recorded in
@@ -506,7 +521,8 @@ signs the servers' calls to each other; `PLACE_HERE`'s is null, for the one in
 `mercbot_settings`. A relayed screen carries the same header.
 
 When computers run out of room (D-88): a wake that finds every place on its
-server taken puts the least recently used computer that isn't busy to sleep
+server taken puts the least recently used computer that isn't busy to sleep (one still starting is busy: putting it
+away wouldn't stop its start, 2026-12-11)
 (`made_room`), or after 90 seconds of every one staying busy is refused
 (503 `computer_all_busy`, "All N computers are in use right now. Try again in a moment."); a computer no server can take is refused with
 `computer_none_free`. Each goes to `mercbot.computer-events` (`ComputerEvents`,
@@ -548,10 +564,13 @@ is drawn, which is when Start recording becomes available; Escape closes the liv
 view while the screen isn't showing.
 
 The person sees the whole desktop through noVNC. `POST
-…/computer/ticket?chat=` (anyone who can open the chat, computer awake) returns a
-one-time ticket valid for 30 seconds; the page opens
-`/api/computer-vnc?ticket=…` as a WebSocket, which the server relays to that
-bot's x11vnc socket. A page that gives up while its ticket is checked, or once it was refused, ends its own socket only, never the server, and leaves no socket to another server open behind it. Watching is view-only; Take over sends mouse and keys through
+…/computer/ticket` (anyone who can open the chat, computer awake) returns a
+one-time ticket for that chat's computer, valid for 30 seconds, which drives it only for the person in control in a chat
+that isn't archived (`control-<person>-…`, checked again when it's used) and only watches for anyone else
+(`view-…`); the page opens `/api/computer-vnc?ticket=…` as a WebSocket, which the server relays to that
+computer's x11vnc socket (`vncBridge.js`): a watcher's bytes pass only while they are messages that show the screen,
+and anything else (a key, the pointer, the clipboard) ends its screen; a driver's screen ends once control passes or the
+computer sleeps. A page that gives up while its ticket is checked, or once it was refused, ends its own socket only, never the server, and leaves no socket to another server open behind it. Watching is view-only; Take over sends mouse and keys through
 the same connection. `GET …/computer/stream` sends state and address as server-sent events, ending with its page. The bot's own browsing uses Stagehand
 (the premium kind of AI, D-72, through our client-model adapter) and the page; a screenshot-and-click
 mode can be added beside it later. Stagehand's extension asks its model over the browser's connection, opened as the
@@ -606,7 +625,7 @@ amended 2026-12-06). `fill` with
 `inChain` types a code only while that holds, checked just before typing (otherwise
 `{outsideChain: true}` and nothing typed), and with `onlyAt` only while the page in front is still
 at that address (otherwise 409 `computer_page_moved_on`, "The page has moved on since, so nothing was typed."). The manager's `startBrowser`, `libraries` and `clock` let
-`tests/e2e/sign-in-chain.spec.ts` and `tests/e2e/page-status.spec.ts` run it on a plain Chromium with a stand-in
+`tests/e2e/sign-in-chain.spec.ts` and `tests/server/pageStatusChrome.test.js` run it on a plain Chromium with a stand-in
 for Stagehand's AI.
 
 ## Proved by
@@ -618,7 +637,7 @@ for Stagehand's AI.
 - `tests/server/onSite.test.js`
 - `tests/server/computerQueryCounts.integration.test.js`
 - `tests/e2e/sign-in-chain.spec.ts`
-- `tests/e2e/page-status.spec.ts`
+- `tests/server/pageStatusChrome.test.js`
 - `tests/server/computers.integration.test.js`
 - `tests/server/cdpBridge.test.js`
 - `tests/server/vncBridge.test.js`
@@ -642,3 +661,12 @@ for Stagehand's AI.
 - `tests/server/restoredBeforeSandbox.test.js`
 - `tests/server/toolbox/desktopApps.toolbox.js`
 - `tests/server/toolbox/desktopFreeze.toolbox.js`
+- `tests/server/computerStarts.integration.test.js`, `tests/server/computerStartRetry.test.js`,
+  `tests/server/computerStartFailures.test.js`, `tests/server/computerStartPhasesChrome.test.js`,
+  `tests/client/computerStart.vitest.js` (D-280)
+- `tests/server/computerPasteChrome.test.js`, `tests/client/computerPaste.vitest.js` (D-282)
+- `tests/server/computerRouteRefusals.test.js`, `tests/server/computerResetAll.test.js`,
+  `tests/server/computerUploads.test.js`, `tests/server/leaderComputer.integration.test.js`
+- `tests/server/computerFreeze.test.js`, `tests/server/computerHold.test.js`
+- `tests/server/computerStartPutAway.test.js` (a start under way when its server stops, or another computer needs room),
+  `tests/server/computerFeatureRoutes.test.js` (the routes on the capability the feature builds: Settings → Reset)

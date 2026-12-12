@@ -1,10 +1,8 @@
-import { createSSRApp, h, ref } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { ref } from "vue";
 import { describe, expect, it, vi } from "vitest";
-import { theme } from "../../src/theme/index.js";
+import { RouterLinkAnchor } from "./routerLinkAnchor.js";
 import { nextTurn } from "./settle.js";
+import { rendered } from "./ssrRendered.js";
 
 // BotApp Center in use (D-35): a change that fails says the page's own sentence when the connection was lost, never the
 // transport's words, and the server's when it refused; the first-use "Create an app" tile and each table of My data are
@@ -22,10 +20,26 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
 }
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
 vi.mock("@/components/mercbot/homeApi.js", () => ({ homePath: (path) => path, requestInHome: async () => ({}) }));
+// Vuetify's card as it is, noting what the page gives the Create an app tile (its keydown handlers among it): there's no
+// DOM here, so a key pressed on the tile is its keydown handlers called with that key.
+const tiles = vi.hoisted(() => []);
+vi.mock("vuetify/components/VCard", async (importOriginal) => {
+  const vuetify = await importOriginal();
+  const { defineComponent, h: draw } = await import("vue");
+  const VCard = defineComponent({
+    name: "VCard",
+    inheritAttrs: false,
+    setup: (_props, { slots, attrs }) => {
+      if (attrs["data-testid"] === "create-app") tiles.push(attrs);
+      return () => draw(vuetify.VCard, attrs, slots);
+    }
+  });
+  return { ...vuetify, VCard };
+});
 vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
   ...(await original()),
   appsApi: {
-    list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: new Date().toISOString() }], pins: [], builder: null, canManage: true }),
+    list: async () => ({ apps: [{ id: "1", slug: "shop", name: "Shop", liveVersionId: "v1", updatedAt: "2026-12-01T10:00:00.000Z" }], pins: [], builder: null, canManage: true }),
     tables: async () => ({ tables: server.tables }),
     retiredViews: async () => ({ views: [], apps: [] }),
     setPins: async () => server.pins(),
@@ -38,17 +52,7 @@ const { default: AppsHome } = await import("../../src/components/apps/AppsHome.v
 /** BotApp Center on `tab`, its setup run through `steps` before it draws: what it drew. */
 async function page(tab, steps) {
   route.query = tab === "apps" ? {} : { tab };
-  const app = createSSRApp({ render: () => h(AppsHome) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.config.warnHandler = () => {};
-  // vue-router's link, as the router draws it: an anchor to its address.
-  app.component("RouterLink", { props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h("a", { href: props.to }, slots.default?.()) });
-  app.mixin({
-    async serverPrefetch() {
-      if (this.$.type === AppsHome) await steps(this.$.setupState);
-    }
-  });
-  return renderToString(app);
+  return (await rendered(AppsHome, {}, steps, { components: { RouterLink: RouterLinkAnchor }, quiet: true })).html;
 }
 
 describe("BotApp Center when a change fails", () => {
@@ -76,8 +80,28 @@ describe("BotApp Center when a change fails", () => {
   });
 });
 
+/** The Create an app tile as the page draws it, and a key pressed on it: what its explanation is then. The tests compile
+ * the page for the server, which keeps the tile's keydown handlers but not their key modifiers (.enter, .space, .self,
+ * .prevent): which keys open it, and the page not scrolling on Space, are the browser's to show. */
+async function createTile() {
+  tiles.length = 0;
+  let state = null;
+  await page("apps", async (setup) => {
+    await setup.load();
+    state = setup;
+  });
+  const tile = tiles.at(-1);
+  const press = (key) => {
+    const target = {};
+    const event = { key, target, currentTarget: target, preventDefault: () => {}, stopPropagation: () => {} };
+    for (const handler of [tile.onKeydown].flat().filter(Boolean)) handler(event);
+    return state.explaining;
+  };
+  return { state, press };
+}
+
 describe("BotApp Center from the keyboard", () => {
-  it("reaches the Create an app tile, which opens its explanation with Enter", async () => {
+  it("reaches the Create an app tile, a button", async () => {
     const html = await page("apps", async (setup) => {
       await setup.load();
     });
@@ -85,6 +109,11 @@ describe("BotApp Center from the keyboard", () => {
     const tile = /<div[^>]*data-testid="create-app"[^>]*>/u.exec(html)[0];
     expect(tile).toContain('tabindex="0"');
     expect(tile).toContain('role="button"');
+  });
+
+  it("opens the Create an app tile's explanation from the keyboard", async () => {
+    const tile = await createTile();
+    expect([tile.state.explaining, tile.press("Enter")]).toEqual([false, true]);
   });
 
   it("reaches each table of My data as a link to it", async () => {

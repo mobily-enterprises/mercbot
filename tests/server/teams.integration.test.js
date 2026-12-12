@@ -4,13 +4,11 @@ import { createBotTeams } from "../../packages/bots/src/server/botTeams.js";
 import { teamById } from "../../packages/bots/src/server/teams.js";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Teams (D-105) on chats (D-112, plan 5.2): Add a team makes its bots together, members of the home on Team that open
 // no chats of their own; the main bot introduces them in the person's welcome chat with a [Message] for each. A
 // template the home's bots follow isn't added again, all or none, and the same statements however many.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -36,7 +34,7 @@ test("Add a team makes its bots together, in no chat, and the main bot introduce
 
   const [intro] = await knex("messages").where({ conversation_id: welcome.id, kind: "text" }).orderBy("id", "desc").limit(1);
   assert.equal(String(intro.author_bot_id), welcome.directBotId, "Mercbot says it");
-  assert.match(intro.body.text, new RegExp(`^Your home's new bots are here: ${bots[0].name}, ${bots[1].name} and ${bots[2].name}\\.`, "u"));
+  assert.equal(intro.body.text, `Your home's new bots are here: ${bots[0].name}, ${bots[1].name} and ${bots[2].name}. Start a chat with one of them whenever you like.`);
   assert.deepEqual(intro.body.team.map((entry) => entry.botId), added.added, "with a [Message] for each");
   assert.deepEqual(Object.keys(intro.body.team[0]).sort(), ["botId", "color", "name", "shape"]);
 
@@ -81,15 +79,30 @@ test("if any write fails, none of the team's bots or its introduction is made", 
   assert.deepEqual((await knex("messages").where({ conversation_id: welcome.id })).map((row) => row.kind), ["timestamp"]);
 });
 
-test("an unknown team is refused 404, an empty choice and a template the team hasn't got 400, and nothing is made", async (context) => {
+test("an unknown team is refused 404, and nothing is made", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, as } = await seedHome(knex, context);
-  await assert.rejects(kit.teams.teamFor("pirates", as("anna")), { statusCode: 404, code: "bots_team_unknown" });
-  await assert.rejects(kit.teams.addTeam("pirates", ["habit-tracker"], as("anna")), { statusCode: 404, code: "bots_team_unknown" });
+  const unknown = { statusCode: 404, code: "bots_team_unknown", message: "There's no ready-made set by that name." };
+  await assert.rejects(kit.teams.teamFor("pirates", as("anna")), unknown);
+  await assert.rejects(kit.teams.addTeam("pirates", ["habit-tracker"], as("anna")), unknown);
+  assert.deepEqual(await madeIn(homeId), []);
+});
+
+test("an empty choice of a team's bots is refused 400, and nothing is made", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, as } = await seedHome(knex, context);
   for (const chosen of [[], undefined, "habit-tracker"]) {
-    await assert.rejects(kit.teams.addTeam("just-me", chosen, as("anna")), { statusCode: 400, code: "bots_team_empty" });
+    await assert.rejects(kit.teams.addTeam("just-me", chosen, as("anna")), { statusCode: 400, code: "bots_team_empty", message: "Choose at least one bot to add." });
   }
-  await assert.rejects(kit.teams.addTeam("just-me", ["habit-tracker", "shop-stock-keeper"], as("anna")), { statusCode: 400, code: "bots_team_template_unknown" });
+  assert.deepEqual(await madeIn(homeId), []);
+});
+
+test("a template the team hasn't got is refused 400, and nothing is made", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, as } = await seedHome(knex, context);
+  await assert.rejects(kit.teams.addTeam("just-me", ["habit-tracker", "shop-stock-keeper"], as("anna")), {
+    statusCode: 400, code: "bots_team_template_unknown", message: "Personal life has no shop-stock-keeper bot."
+  });
   assert.deepEqual(await madeIn(homeId), []);
 });
 
@@ -126,7 +139,9 @@ test("an app's bot is made once from the library, and a home's bot on its templa
   const again = await kit.teams.appBot("learner", as("ben"));
   const made = await madeIn(homeId);
   assert.deepEqual(made.map((row) => [String(row.id), row.name, row.library_template]), [[first.id, "Learner", "learner"]]);
-  assert.deepEqual(again, first);
+  // The first call says it made the bot (an update tells the home of a bot it made, D-297); the next answers the same bot,
+  // made by none.
+  assert.deepEqual([first, again], [{ id: first.id, name: "Learner", made: true }, { id: first.id, name: "Learner" }]);
 
   const other = await seedHome(knex, context);
   const own = await other.bot("Miss Page", { library_template: "learner" });

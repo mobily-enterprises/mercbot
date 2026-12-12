@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
+import { PLACE_ALERT, elements, rendered, textOf } from "./ssrRendered.js";
 
 // Connect apps while its list is on its way: the loading state shows, never the sentences of an empty list, which are
 // only for a home whose answer really is empty.
@@ -24,6 +24,17 @@ const { default: MercbotAppsModal } = await import("../../src/components/mercbot
 const modal = (props, drive) => rendered(MercbotAppsModal, { modelValue: true, ...props }, drive);
 /** Waits until the list's read has answered (or failed). */
 const listRead = (setup) => vi.waitFor(() => expect(setup.loaded).toBe(true));
+
+/** The words of the in-place alert `html` shows, from its opening tag to its own closing one. */
+function alertWords(html) {
+  const start = html.lastIndexOf("<", html.search(PLACE_ALERT));
+  let depth = 0;
+  for (const tag of html.slice(start).matchAll(/<(\/?)div\b[^>]*>/gu)) {
+    depth += tag[1] ? -1 : 1;
+    if (depth === 0) return textOf(html.slice(start, start + tag.index));
+  }
+  return null;
+}
 
 const EMPTY_SENTENCES = ["No apps added yet.", "Skills your bots learn will show up here.", "Nothing here yet."];
 /** The sentences of an empty list `html` shows. */
@@ -103,17 +114,25 @@ describe("An app's tools", () => {
 // "Tested", "Works well", never a glyph such as "b") and says what it means to a screen reader.
 describe("Connect apps for a screen reader", () => {
   const notion = { id: "notion", name: "Notion", category: "Productivity", badge: "b", installed: false, skills: [], accounts: [], actions: [], info: {} };
+  // An app on the owner's list whose connection isn't built: the catalogue gives it the list's starting badge too.
+  const trello = { ...notion, id: "trello", name: "Trello", soon: true, wanted: false, info: { availability: "Coming soon" } };
 
   /** The dialog's opening tag on the page `props` opens. */
   async function dialogOf(props) {
-    list.answer = Promise.resolve({ plugins: [notion], skills: [], managesHome: true });
+    list.answer = Promise.resolve({ plugins: [notion, trello], skills: [], managesHome: true });
     return (await modal(props, listRead)).html;
   }
 
+  // Vuetify's dialog is the one dialog (role="dialog" in a browser), named on itself; its frame inside is no second one.
+  const named = async (props) => {
+    const html = await dialogOf(props);
+    return [elements(html, /class="v-dialog"/u)[0]?.["aria-label"], elements(html, /role="dialog"/u).length];
+  };
+
   it("names the dialog by its page: Connect apps, Your apps and skills, or the app open", async () => {
-    expect(await dialogOf({})).toMatch(/<div class="mb-apps-modal[^"]*" role="dialog" aria-label="Connect apps">/u);
-    expect(await dialogOf({ startPage: "manage" })).toMatch(/<div class="mb-apps-modal[^"]*" role="dialog" aria-label="Your apps and skills">/u);
-    expect(await dialogOf({ appId: "notion" })).toMatch(/<div class="mb-apps-modal[^"]*" role="dialog" aria-label="Notion">/u);
+    expect(await named({})).toEqual(["Connect apps", 0]);
+    expect(await named({ startPage: "manage" })).toEqual(["Your apps and skills", 0]);
+    expect(await named({ appId: "notion" })).toEqual(["Notion", 0]);
   });
 
   it("shows a Beta app's badge as its word, with what it means as its name, on the app's page, and not on every catalogue row", async () => {
@@ -122,6 +141,11 @@ describe("Connect apps for a screen reader", () => {
     // apart (UX pass).
     expect((await dialogOf({})).match(badge)).toBeNull();
     expect((await dialogOf({ appId: "notion" })).match(badge)).toHaveLength(1);
+  });
+
+  it("shows no badge on the page of an app that's coming, since Beta means built (D-33)", async () => {
+    const page = await dialogOf({ appId: "trello" });
+    expect([page.includes("<strong>Coming soon.</strong>"), page.match(/class="mb-badge"/gu)]).toEqual([true, null]);
   });
 });
 
@@ -133,23 +157,23 @@ describe("Connect apps when its list didn't load", () => {
     list.answer = Promise.reject(error);
     list.answer.catch(() => {});
     const failures = [];
-    const { html, text } = await modal({ onFailure: (cause) => failures.push(cause), ...props }, listRead);
-    return { html, text, failures };
+    const { html } = await modal({ onFailure: (cause) => failures.push(cause), ...props }, listRead);
+    return { html, failures };
   }
 
   it("says so on the catalogue and on Your apps and skills, with Try again, and none of the empty sentences", async () => {
     const offline = Object.assign(new TypeError("Failed to fetch"), { status: 0 });
     for (const props of [{}, { startPage: "manage" }]) {
-      const { html, text, failures } = await failedWith(offline, props);
+      const { html, failures } = await failedWith(offline, props);
       expect(html).toMatch(PLACE_ALERT);
-      expect(text).toContain("Your apps and skills didn't load. Try again");
+      expect(alertWords(html)).toBe("Your apps and skills didn't load. Try again");
       expect([emptySentences(html), html.includes("mb-apps-modal__skeleton"), failures]).toEqual([[], false, []]);
     }
   });
 
   it("says the server's refusal when it refused", async () => {
-    const { text } = await failedWith(Object.assign(new Error("Only the home's people can see its apps."), { status: 403 }));
-    expect(text).toContain("Only the home's people can see its apps. Try again");
+    const { html } = await failedWith(Object.assign(new Error("Only the home's people can see its apps."), { status: 403 }));
+    expect(alertWords(html)).toBe("Only the home's people can see its apps. Try again");
   });
 
   it("doesn't say a linked skill was deleted when the list didn't load", async () => {
@@ -177,6 +201,26 @@ describe("Connect apps' words for what it lists", () => {
     const words = await page({}, (setup) => { setup.query = "App"; });
     expect(words).toContain(" Apps App 1 ");
     expect(words).not.toContain("Plugins");
+  });
+
+  // A search shows its first eight apps; past them it says how many matched, never a first eight shown as all there is
+  // (Review pass, 2026-12-11: "mail" matches 27 of the catalogue's 477).
+  it("says how many apps a search found when it shows only the first eight", async () => {
+    list.answer = Promise.resolve({ plugins: Array.from({ length: 12 }, (_, index) => app(index + 1)), skills: [], managesHome: true });
+    const { html } = await modal({}, async (setup) => {
+      await listRead(setup);
+      setup.query = "App";
+    });
+    const inside = /<div[^>]*class="mb-apps-modal__results"[^>]*>([\s\S]*)/u.exec(html)[1].split("mb-apps-modal__templates")[0];
+    expect([...inside.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/gu)].map(([, words]) => textOf(words))).toEqual(
+      ["App 1", "App 2", "App 3", "App 4", "App 5", "App 6", "App 7", "App 8"]
+    );
+    expect(textOf(inside)).toContain("Showing 8 of 12 apps. Type more of a name to narrow them.");
+  });
+
+  it("says nothing of more apps when a search shows all it found", async () => {
+    const words = await page({}, (setup) => { setup.query = "App"; });
+    expect(words).not.toContain("Showing");
   });
 
   it("offers Show all 8 apps on Your apps and skills", async () => {

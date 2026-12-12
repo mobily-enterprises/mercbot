@@ -5,8 +5,10 @@
 // `commands` keeps the name of every call made of a client, in turn, so a test sees how often the server was asked.
 // `failing` makes the server fail as imapflow says it did: `{ command, error }` throws `error` at that call of a client
 // ("connect" for the sign-in), each time it's made; `smtpError` is thrown by the SMTP transport's send.
-// A message's text may be kept as a server keeps it, `encoding` (base64, quoted-printable) in `charset` (latin1 or
-// utf-8): a fetch of its body part answers those bytes, as IMAP does, and its structure names both.
+// A search's `since` finds by day, as imapflow asks it of a server (SINCE and a date, the moment's time left out, by UTC),
+// so it finds the whole of that day's mail. A message's text may be kept as a server keeps it, `encoding` (base64,
+// quoted-printable) in `charset` (latin1 or utf-8): a fetch of its body part answers those bytes, as IMAP does, and its
+// structure names both.
 
 /** A message's headers from its raw source, as far as a test's own messages need. */
 function headersOf(source) {
@@ -106,7 +108,7 @@ export function fakeMailbox({ folders = [], uidValidity = 7, uidPlus = true } = 
   // As IMAP has it, n:* takes in the newest message even when its uid is below n: "*" is always the largest uid.
   const matches = (message, criteria, newest) => Object.entries(criteria).every(([name, value]) => {
     if (name === "all") return true;
-    if (name === "since") return message.internalDate >= value;
+    if (name === "since") return message.internalDate.toISOString().slice(0, 10) >= value.toISOString().slice(0, 10);
     if (name === "seen") return message.flags.has("\\Seen") === value;
     if (name === "from") return message.envelope.from.some((entry) => `${entry.name} ${entry.address}`.toLowerCase().includes(String(value).toLowerCase()));
     if (name === "subject") return message.envelope.subject.toLowerCase().includes(String(value).toLowerCase());

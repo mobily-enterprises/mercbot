@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { utimes, writeFile } from "node:fs/promises";
 import test from "node:test";
 import { stoppedShort } from "@jskit-ai/agent/server";
-import { CHECKS, ONLY_WHAT_WAS_ASKED } from "../../packages/bots/src/server/replyChecks.js";
+import { CHECKS, CUT_CHECK, FILES_CHECK, ONLY_WHAT_WAS_ASKED } from "../../packages/bots/src/server/replyChecks.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -10,8 +10,6 @@ import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 // A reply that stops at "I'll take a look…" carries on from where it got to (D-48): the second
 // pass sees the first one's steps instead of starting over, only its answer is shown, and the
 // stored transcript keeps every step. Against the disposable test database, with scripted replies.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * Pat's bots, named, in Pat's chat (a direct chat for one bot, a chat of all of them for more), and the turns with
@@ -33,6 +31,14 @@ async function setup(context, parts, names = ["Bot"]) {
   const said = () => kit.knex("messages").where({ conversation_id: chat, kind: "text", role: "bot" }).orderBy("id", "desc").first();
   return { ...kit, homeId, pat, bots, chat, ask, said };
 }
+
+/** What a second pass is asked: the check's note, then what every send-back ends with (D-48). */
+const sentBack = (check) => `${check}\n\n${ONLY_WHAT_WAS_ASKED}`;
+// The notes replyChecks.js keeps to itself: a hand-over said without its card (D-153), and an app's change no Apps tool made (D-35).
+const HANDOVER_CHECK =
+  "(Check from Mercbot: you told the person you're handing the screen over, but you didn't call ask_for_help, so there's no card and they can't reach your screen. Call ask_for_help now, opening the right page first if needed, or tell them plainly what you will do instead.)";
+const APPS_CHECK =
+  "(Check from Mercbot: your reply says an app, table, field or record changed, but you didn't call any Apps tool in this reply, so nothing changed. Do it now with the right tool, or answer again without claiming it.)";
 
 /** A file store in a folder of the test's own, removed when the test ends. */
 const fileStore = async (context, prefix) => fileStoreIn(await tempFolder(context, prefix));
@@ -56,14 +62,14 @@ test("a reply that stops short carries on from its own steps", async (context) =
   await ask("What files do I have?");
 
   assert.equal(passes.length, 2, "sent back once");
-  assert.match(passes[1].prompt, /Carry on now/u);
+  assert.equal(passes[1].prompt, sentBack(CHECKS.stoppedShort));
   const sofar = passes[1].history.at(-1);
   assert.deepEqual(sofar.body.transcript.map((message) => message.role), ["assistant", "tool"], "the second pass has the first one's steps, without its announcement");
   const stored = await said();
   assert.equal(stored.body.text, "You have one file, notes.txt.");
   // Every step is kept, with the words the second pass read between (D-190): the next turn replays them as they were.
   assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "user", "assistant"], "every step is kept");
-  assert.equal(stored.body.transcript[2].content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`);
+  assert.equal(stored.body.transcript[2].content, sentBack(CHECKS.stoppedShort));
 });
 
 test("a reply the provider cut off part-way is written again, whole, once, and only the whole one is posted", async (context) => {
@@ -80,7 +86,7 @@ test("a reply the provider cut off part-way is written again, whole, once, and o
   });
   await ask("What's on record?");
   assert.equal(passes.length, 2, "written again once, even when the second is cut too");
-  assert.match(passes[1].prompt, /cut off before it ended/u);
+  assert.equal(passes[1].prompt, sentBack(CUT_CHECK));
   assert.equal(passes[1].history.at(-1).body.text, cutOff, "the second pass sees what the first wrote");
   assert.equal((await said()).body.text, whole);
   assert.equal(await knex("messages").where({ conversation_id: chat, kind: "text", role: "bot" }).count("* as n").first().then((row) => Number(row.n)), 1, "the cut reply isn't posted");
@@ -99,13 +105,13 @@ test("in a chat with other bots too, a reply that stops short carries on from it
   }, ["Helper", "Other"]);
   await ask(`<@bot:${helper}> what files are there?`);
   assert.deepEqual(passes.map((pass) => [pass.bot, pass.followUp]), [[helper, false], [helper, false]], "only the bot asked, sent back once");
-  assert.match(passes[1].prompt, /Carry on now/u);
+  assert.equal(passes[1].prompt, sentBack(CHECKS.stoppedShort));
   assert.deepEqual(passes[1].history.at(-1).body.transcript.map((message) => message.role), ["assistant", "tool"]);
   const stored = await said();
   assert.equal(String(stored.author_bot_id), helper);
   assert.equal(stored.body.text, "There are no files yet.");
   assert.deepEqual(stored.body.transcript.map((message) => message.role), ["assistant", "tool", "user", "assistant"]);
-  assert.equal(stored.body.transcript[2].content, `${CHECKS.stoppedShort}\n\n${ONLY_WHAT_WAS_ASKED}`);
+  assert.equal(stored.body.transcript[2].content, sentBack(CHECKS.stoppedShort));
 });
 
 // The engine's fallback account of a reply that failed after some work ends "…and I'll pick it up…",
@@ -146,7 +152,7 @@ test("a reply with raw markup carries on once, and people never see the markup",
   });
   await ask("What files do I have?");
   assert.equal(passes.length, 2, "sent back once");
-  assert.match(passes[1].prompt, /raw markup/u);
+  assert.equal(passes[1].prompt, sentBack(CHECKS.markup));
   assert.equal((await said()).body.text, "You have one file.", "and the second pass is cleaned too");
 });
 
@@ -170,7 +176,7 @@ test("a reply that claims files it didn't attach is sent back, and the person ge
   await utimes(real, new Date(Date.now() - 86400000), new Date(Date.now() - 86400000));
   const sent = await kit.ask("Send me the page 2 file again");
   assert.equal(passes.length, 2, "sent back once");
-  assert.match(passes[1], /no file card will show/u);
+  assert.equal(passes[1], sentBack(FILES_CHECK));
   const after = await kit.knex("messages").where({ conversation_id: kit.chat }).where("id", ">", sent.id).orderBy("id");
   const card = after.find((message) => message.kind === "files");
   assert.deepEqual(card?.body.files.map((file) => file.name), ["week-plan-page-2.pdf"], "a real card for the old file");
@@ -205,7 +211,7 @@ test("\"the card below\" runs the reply once when a card really shows there, and
   makesCard = false;
   await asked("And another");
   assert.equal(passes.length, 2, "no card: sent back once");
-  assert.match(passes[1], /you didn't call ask_for_help/u);
+  assert.equal(passes[1], sentBack(HANDOVER_CHECK));
   assert.equal(lastSeen.body.text, "It's ready: open it from the card below.", "the second pass sees what the first one did");
 });
 
@@ -227,7 +233,7 @@ test("the final-reply check sends back a claim the tools don't support, once, an
   });
   await ask("Make the report and send it to Sam");
   assert.equal(passes.length, 2, "sent back once");
-  assert.match(passes[1], /"emailed it to Sam", but no tool in this reply did that/u);
+  assert.equal(passes[1], sentBack(CHECKS.unsupported(["emailed it to Sam"])));
   assert.match(checked[0].record, /no tool ran/u);
   assert.equal((await said()).body.text, "I've made the report. I haven't emailed Sam: want me to draft it?");
   passes.length = 0;
@@ -256,8 +262,9 @@ test("a check that may be wrong never tells a bot to make something up, and a qu
 
   await say("Make me a view of my gym visits.");
   assert.equal(prompts.length, 2, "words that read like a claim are sent back once");
-  assert.match(prompts[1], /Check from Mercbot/u);
-  assert.match(prompts[1], /Never make up a record/u, "and never told to invent something to make them true");
+  // And never told to invent something to make them true.
+  assert.equal(prompts[1], sentBack(APPS_CHECK));
+  assert.match(ONLY_WHAT_WAS_ASKED, /Never make up a record, event or message to make your words true\./u);
 
   asks = true;
   await say("And another one?");

@@ -1,5 +1,5 @@
 import { nextTick, reactive } from "vue";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 
@@ -27,8 +27,15 @@ vi.mock("../../src/components/mercbot/websitesApi.js", () => ({
   }
 }));
 
-shell.route = reactive({ query: { chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7" } });
+shell.route = reactive({ query: {} });
 const { default: MercbotPageWebsite } = await import("../../src/components/mercbot/MercbotPageWebsite.vue");
+// Each test starts on the page's address, nothing replaced, the website set up and the page not yet published.
+beforeEach(() => {
+  shell.replaced = [];
+  shell.route.query = { chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7" };
+  Object.assign(site, { calls: [], reads: 0, answer: null, refusal: null, website: { baseUrl: "https://example.com/pages/" }, publication: null });
+});
+
 const PUBLISHED = { website: { baseUrl: "https://example.com/pages/" }, publication: { url: "https://example.com/pages/plan/", publishedAt: "2026-12-01T10:00:00Z" }, canPublish: true };
 
 async function share() {
@@ -40,8 +47,6 @@ async function share() {
 
 describe("publishing a page to the home's website", () => {
   it("asks first the first time, and publishes only once the person confirms", async () => {
-    site.calls.length = 0;
-    site.refusal = null;
     site.answer = { ...PUBLISHED, check: { ok: true } };
     const { part, copied } = await share();
     await part.setup.publish();
@@ -53,7 +58,6 @@ describe("publishing a page to the home's website", () => {
   });
 
   it("says the page doesn't answer at its address instead of saying it's published", async () => {
-    site.refusal = null;
     site.answer = { ...PUBLISHED, check: { ok: false, message: "The page didn't answer at https://example.com/pages/plan/." } };
     const { part, copied } = await share();
     await part.setup.publish(true);
@@ -75,15 +79,11 @@ describe("publishing a page to the home's website", () => {
 describe("a page's Share when the home has no website", () => {
   it("opens Settings → Website over the page, keeping the page in the address", async () => {
     site.website = null;
-    try {
-      const { part } = await share();
-      expect(part.setup.website).toBe(null);
-      part.setup.openWebsiteSettings();
-      expect(shell.replaced).toEqual([{ chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7", settings: "website" }]);
-      part.unmount();
-    } finally {
-      site.website = { baseUrl: "https://example.com/pages/" };
-    }
+    const { part } = await share();
+    expect(part.setup.website).toBe(null);
+    part.setup.openWebsiteSettings();
+    expect(shell.replaced).toEqual([{ chat: "4", page: "/files/bot/Pages/plan.html", pageBot: "7", settings: "website" }]);
+    part.unmount();
   });
 });
 
@@ -92,20 +92,15 @@ describe("a page's Share when the home has no website", () => {
 describe("a page's Share after Settings → Website", () => {
   it("reads where the page is published again when Settings closes", async () => {
     site.website = null;
-    site.reads = 0;
-    try {
-      const { part } = await share();
-      part.setup.openWebsiteSettings();
-      await nextTick();
-      site.website = { baseUrl: "https://example.com/pages/" };
-      const { settings: _closed, ...page } = shell.route.query;
-      shell.route.query = page;
-      await vi.waitFor(() => expect(part.setup.website).toEqual({ baseUrl: "https://example.com/pages/" }));
-      expect(site.reads).toBe(2);
-      part.unmount();
-    } finally {
-      site.website = { baseUrl: "https://example.com/pages/" };
-    }
+    const { part } = await share();
+    part.setup.openWebsiteSettings();
+    await nextTick();
+    site.website = { baseUrl: "https://example.com/pages/" };
+    const { settings: _closed, ...page } = shell.route.query;
+    shell.route.query = page;
+    await vi.waitFor(() => expect(part.setup.website).toEqual({ baseUrl: "https://example.com/pages/" }));
+    expect(site.reads).toBe(2);
+    part.unmount();
   });
 });
 
@@ -120,7 +115,6 @@ describe("a published page's date", () => {
       expect(part.setup.when).toBe("3 Dec 2026, 10:54");
       part.unmount();
     } finally {
-      site.publication = null;
       shellPreferences.timeZone = zone;
     }
   });

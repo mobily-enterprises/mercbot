@@ -14,8 +14,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // Installing ready-made apps (D-35, stage 3): tables reused or added, never removed; the runtime's install (the
 // Builder's) makes the app a draft, which Get BotApps' Install publishes at once (D-293); sample records go through the
 // data gate; a clash is reported for the Builder to fix.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("installing ready-made apps", async (context) => {
   const home = await appsHome(context, { slug: "apps-tpl" });

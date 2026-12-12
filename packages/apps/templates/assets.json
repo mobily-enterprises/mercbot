@@ -169,7 +169,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "assets",
-                "where": "=warranty_until >= today() && warranty_until <= addDays(today(), 90)",
+                "where": "=status != \"Retired\" && warranty_until >= today() && warranty_until <= addDays(today(), 90)",
                 "sort": "warranty_until",
                 "label": "Warranty ending",
                 "icon": "alert",
@@ -539,6 +539,121 @@
                   }
                 }
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An asset's page says whether it's under warranty",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "MacBook Pro",
+              "kind": "Laptop",
+              "status": "In use",
+              "warranty_until": "2026-07-01"
+            }
+          },
+          {
+            "table": "assets",
+            "values": {
+              "name": "Old phone",
+              "kind": "Phone",
+              "status": "In use",
+              "warranty_until": "2026-05-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "MacBook Pro"
+            },
+            "expect": {
+              "screen": "asset",
+              "shows": [
+                "Under warranty"
+              ],
+              "hides": [
+                "No warranty"
+              ]
+            }
+          },
+          {
+            "screen": "assets"
+          },
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Old phone"
+            },
+            "expect": {
+              "screen": "asset",
+              "shows": [
+                "No warranty"
+              ],
+              "hides": [
+                "Under warranty"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Retiring an asset puts it under Retired",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "assets",
+            "values": {
+              "name": "Office chair",
+              "kind": "Furniture",
+              "status": "In use"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Office chair"
+            },
+            "expect": {
+              "screen": "asset"
+            }
+          },
+          {
+            "press": "Retire",
+            "expect": {
+              "saved": [
+                {
+                  "table": "assets",
+                  "action": "update",
+                  "values": {
+                    "status": "Retired"
+                  }
+                }
+              ],
+              "notify": "Retired: it's under Retired now, and Back in use brings it back.",
+              "shows": [
+                "Back in use"
+              ],
+              "hides": [
+                "Send for repair"
+              ]
+            }
+          },
+          {
+            "screen": "assets",
+            "press": "content/2/content/3/onOpen",
+            "row": {
+              "name": "Office chair"
+            },
+            "expect": {
+              "screen": "asset"
             }
           }
         ]

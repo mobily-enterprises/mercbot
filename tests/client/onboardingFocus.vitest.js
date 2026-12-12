@@ -1,5 +1,5 @@
 import { computed, nextTick, ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useOnboarding } from "../../src/components/mercbot/useOnboarding.js";
 import { bareMount } from "./bareMount.js";
 
@@ -21,7 +21,6 @@ beforeEach(() => {
   page.activeElement = page.body;
   vi.stubGlobal("document", page);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 /** The welcome chat opened at its ask-name step with `focused` holding the keyboard; answers how often the caret moved. */
 async function askName(focused) {

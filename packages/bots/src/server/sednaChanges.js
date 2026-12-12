@@ -10,6 +10,7 @@ import {
   named,
   ownContact,
   ownMessage,
+  pagesOf,
   pick,
   sednaCall,
   sednaGet,
@@ -319,18 +320,17 @@ export async function createJob(access, person, team, { name, type = "" }, commi
 
 /**
  * A colleague a message in the person's teams can be assigned to: an active Sedna user in one of its teams that's theirs.
- * One request: Sedna lists only the users of the message's teams (filter[user.team]), and any user whose answer names
- * other teams only is still left out.
+ * Sedna lists only the users of the message's teams (filter[user.team]), read on past a full page (archived users on
+ * the first never hide an active one), and any user whose answer names other teams only is still left out.
  */
 async function colleague(access, person, wanted, messageTeams) {
   const text = String(wanted ?? "").trim();
   if (!text) throw new ConnectedAppError("Say who it's for: a colleague's name or email address.");
   if (/^(me|myself)$/iu.test(text) || text === String(person.id)) return { id: String(person.id), name: person.name };
-  const found = (await sednaGet(access, "/user", {
+  const { found } = await pagesOf(access, "/user", {
     [/^\d{1,20}$/u.test(text) ? "filter[user.id]" : "filter[user.search]"]: text,
-    "filter[user.team]": messageTeams.join(","),
-    "page[limit]": 25
-  })).data || [];
+    "filter[user.team]": messageTeams.join(",")
+  }, { limit: 25 });
   const inTeams = found.filter(
     (user) => !user.attributes?.archived && (linkedTeams(user) || messageTeams).some((id) => messageTeams.includes(id))
   );

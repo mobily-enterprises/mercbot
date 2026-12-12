@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tempFolder } from "../support/tempFolder.mjs";
 
 // The browser suite's whole-run bound follows the workers the run gets (playwright.config.mjs): the tests' summed time
 // is the same work however many workers share it, so one worker gets the whole of its bound and four a quarter each,
@@ -14,11 +15,13 @@ let loads = 0;
  * playwright.config.mjs as a run with these arguments and this environment reads it.
  * @param {string[]} args
  * @param {Record<string, string | undefined>} [settings]
+ * @param {{ cwd?: string }} [where] the folder the run starts in, where JSKIT reads the last run's servers' memory
  */
-async function configOf(args, settings = {}) {
+async function configOf(args, settings = {}, { cwd } = {}) {
   const env = { PLAYWRIGHT_PORT: "20000", PLAYWRIGHT_WORKERS: undefined, PLAYWRIGHT_BASE_URL: undefined, PLAYWRIGHT_WORKER_TARGETS: undefined, TEST_PARALLEL_INDEX: undefined, ...settings };
-  const saved = { argv: process.argv, env: Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]])) };
+  const saved = { argv: process.argv, cwd: process.cwd(), env: Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]])) };
   process.argv = [...PLAYWRIGHT, ...args];
+  if (cwd) process.chdir(cwd);
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -27,6 +30,7 @@ async function configOf(args, settings = {}) {
     loads += 1;
     return await import(`../../playwright.config.mjs?load=${loads}`);
   } finally {
+    process.chdir(saved.cwd);
     process.argv = saved.argv;
     for (const [name, value] of Object.entries(saved.env)) {
       if (value === undefined) delete process.env[name];
@@ -45,11 +49,12 @@ test("the whole run's bound is JSKIT's: 80 worker-minutes, never under 20 minute
   assert.deepEqual([four.default.workers, four.default.globalTimeout], [4, bound(4)]);
 });
 
-test("without --workers, the bound follows the workers JSKIT gives the run", async () => {
-  // Half the budget, or fewer where the last run's servers' memory says the machine holds fewer (JSKIT's).
-  const budget = await configOf([], { V64_TEST_CONCURRENCY: "6" });
-  assert.equal(budget.default.globalTimeout, bound(budget.default.workers));
-  assert.ok(budget.default.workers >= 1 && budget.default.workers <= 3, `${budget.default.workers} workers`);
+test("without --workers, the bound follows the workers JSKIT gives the run", async (context) => {
+  // Half the budget, or fewer where the last run's servers' memory says the machine holds fewer (JSKIT's): started in a
+  // folder where no run has recorded its servers' memory, the run takes half the budget.
+  const unrecorded = await tempFolder(context, "mercbot-playwright-config-");
+  const budget = await configOf([], { V64_TEST_CONCURRENCY: "6" }, { cwd: unrecorded });
+  assert.deepEqual([budget.default.workers, budget.default.globalTimeout], [3, bound(3)]);
   // 26 Nov: on a host of 8 threads, a run holding all 3 of its heavy slots took the CPU budget of all 8 as its browser
   // workers, each a browser and a Test Preview, and every test took 6 to 7 times its time alone. The host's runner names
   // the browser workers, one per heavy slot the run holds, and they and the bound follow it.

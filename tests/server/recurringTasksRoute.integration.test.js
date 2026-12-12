@@ -14,7 +14,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 for (const name of ["DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "TEST_DB_NAME"]) {
   assert.ok(process.env[name]?.trim(), `${name} must explicitly identify a disposable test database.`);
 }
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const runtimeEnv = {
   ...testServerEnv(),
@@ -39,6 +38,14 @@ async function person(app, knex, label) {
   assert.equal(registered.status, 201, JSON.stringify(registered.body));
   return { request, id: String((await knex("users").where({ email }).first()).id) };
 }
+
+const SIGNED_OUT = Object.freeze({ status: 401, body: { error: "Authentication required.", code: "auth.session.required", params: {} } });
+const NO_HOME = Object.freeze({ status: 404, body: { error: "Workspace not found.", code: "workspaces.workspace.notFound", params: {} } });
+const NOT_THEIRS_TO_RESUME = Object.freeze({
+  status: 403,
+  body: { error: "Only the person who made this routine can resume it: it runs as them.", code: "bots_routine_resume_forbidden", params: {} }
+});
+const NO_ROUTINE = Object.freeze({ status: 404, body: { error: "Routine not found.", code: "bots_routine_not_found", params: {} } });
 
 test("the recurring tasks route refuses outsiders and keeps a member to their chats and their own costs", async (context) => {
   const app = await createServer({ runtimeEnv });
@@ -78,10 +85,9 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   // Signed out, or outside the home: nothing.
   const anonymous = browser(app);
   await anonymous("GET", "/api/session");
-  assert.equal((await list({ request: anonymous })).status, 401);
-  const outsider = await list(cy);
-  assert.equal(outsider.status, 404, "someone outside the home is refused, as if it weren't there");
-  assert.equal(outsider.body?.tasks, undefined);
+  const answered = (answer) => ({ status: answer.status, body: answer.body });
+  assert.deepEqual(answered(await list({ request: anonymous })), SIGNED_OUT);
+  assert.deepEqual(answered(await list(cy)), NO_HOME, "someone outside the home is refused, as if it weren't there");
 
   // A member: only the chats they can open, and no cost of a task that runs as someone else, whatever they ask for.
   for (const query of ["", "?manages=true", "?scope=home&userId=" + ann.id]) {
@@ -94,9 +100,9 @@ test("the recurring tasks route refuses outsiders and keeps a member to their ch
   assert.deepEqual((await list(ben)).body.tasks[0].can, { pause: false, resume: false, edit: false, delete: true });
 
   // The routes behind the list's controls keep their own rules: Ben can't resume Ann's routine, nor reach her diary's.
-  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${weather}`, { json: { enabled: true } })).status, 403);
-  assert.equal((await ben.request("PATCH", `/api/w/${slug}/routines/${diary}`, { json: { enabled: false } })).status, 404);
-  assert.equal((await ben.request("DELETE", `/api/w/${slug}/routines/${diary}`)).status, 404);
+  assert.deepEqual(answered(await ben.request("PATCH", `/api/w/${slug}/routines/${weather}`, { json: { enabled: true } })), NOT_THEIRS_TO_RESUME);
+  assert.deepEqual(answered(await ben.request("PATCH", `/api/w/${slug}/routines/${diary}`, { json: { enabled: false } })), NO_ROUTINE);
+  assert.deepEqual(answered(await ben.request("DELETE", `/api/w/${slug}/routines/${diary}`)), NO_ROUTINE);
   assert.equal(await knex("bot_routines").where({ id: diary }).first().then(Boolean), true, "her diary stays");
 
   // The owner sees both, with their costs.

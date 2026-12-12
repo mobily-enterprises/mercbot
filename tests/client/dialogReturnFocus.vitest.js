@@ -1,5 +1,7 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { parse } from "@vue/compiler-sfc";
 import { nextTick, ref, toValue } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The shell's dialogs open from a model (a button's click, a shortcut, a link), so Vuetify, which gives focus back only
@@ -20,7 +22,6 @@ beforeEach(() => {
   page.activeElement = page.body;
   vi.stubGlobal("document", page);
 });
-afterEach(() => vi.unstubAllGlobals());
 
 // Which dialogs give focus back, each with what says it's open (rendered only in a browser: the tests render none).
 const used = vi.hoisted(() => []);
@@ -112,6 +113,9 @@ const DIALOGS = {
   MercbotShortcutsDialog: { modelValue: true },
   MercbotDialogFrame: { open: true, title: "New record" }
 };
+// Loaded with the file (after the heavy settings panes' stand-ins above), so the test's time is only the mounts.
+const LOADED = {};
+for (const name of Object.keys(DIALOGS)) LOADED[name] = (await import(`../../src/components/mercbot/${name}.vue`)).default;
 
 // Every v-dialog in the app opens from its model (none has an activator for Vuetify to give focus back to), so each
 // gives focus back with useReturnFocus, watching the same state its model reads: read from the components' sources.
@@ -136,26 +140,38 @@ function callsOf(script, name) {
 
 describe("every dialog in the app", () => {
   it("gives focus back to what opened it, watching the state its model reads", async () => {
-    const { readFileSync, readdirSync } = await import("node:fs");
-    const { parse } = await import("@vue/compiler-sfc");
     const files = readdirSync(COMPONENTS, { recursive: true }).filter((file) => String(file).endsWith(".vue"));
     const missing = [];
-    let dialogs = 0;
+    const withDialogs = [];
     for (const file of files) {
       const { descriptor } = parse(readFileSync(new URL(String(file), COMPONENTS), "utf8"));
       const models = [...(descriptor.template?.content ?? "").matchAll(/<v-dialog\b[^>]*?(?:v-model|:model-value)="([^"]+)"/gu)].map(([, model]) => model);
       const calls = callsOf(descriptor.scriptSetup?.content ?? "", "useReturnFocus");
+      if (models.length) withDialogs.push(String(file));
       for (const model of models) {
-        dialogs += 1;
         const names = (model.match(/[A-Za-z_$][\w$]*/gu) ?? []).filter((name) => name !== "Boolean");
         const at = calls.findIndex((call) => names.every((name) => new RegExp(`\\b${name.replace("$", "\\$")}\\b`, "u").test(call)));
         if (at < 0) missing.push(`${file}: ${model}`);
         else calls.splice(at, 1);
       }
-      // A dialog in the shared frame (MercbotDialogFrame.vue, itself one of the v-dialogs above) has the frame give focus back.
-      dialogs += [...(descriptor.template?.content ?? "").matchAll(/<MercbotDialogFrame\b/gu)].length;
     }
-    expect([dialogs > 30, missing]).toEqual([true, []]);
+    // A dialog in the shared frame (MercbotDialogFrame.vue, one of these) has the frame give focus back. A new v-dialog
+    // joins this list.
+    expect([withDialogs.sort(), missing]).toEqual([[
+      "apps/AppDialog.vue",
+      "mercbot/MercbotAppsModal.vue",
+      "mercbot/MercbotChangeTemplateDialog.vue",
+      "mercbot/MercbotDialogFrame.vue",
+      "mercbot/MercbotInviteDialog.vue",
+      "mercbot/MercbotKnowledgeSection.vue",
+      "mercbot/MercbotNewBotDialog.vue",
+      "mercbot/MercbotNewChat.vue",
+      "mercbot/MercbotNewHomeDialog.vue",
+      "mercbot/MercbotSettingsDialog.vue",
+      "mercbot/MercbotSettingsTemplates.vue",
+      "mercbot/MercbotShortcutsDialog.vue",
+      "mercbot/MercbotVaultImport.vue"
+    ], []]);
   });
 });
 
@@ -164,7 +180,7 @@ describe("the shell's dialogs", () => {
     vi.stubGlobal("fetch", pending);
     const given = {};
     for (const [name, props] of Object.entries(DIALOGS)) {
-      const { default: dialog } = await import(`../../src/components/mercbot/${name}.vue`);
+      const dialog = LOADED[name];
       used.length = 0;
       bareMount(dialog, props).unmount();
       given[name] = used.map((open) => toValue(open));

@@ -18,8 +18,14 @@ const { default: StartPage } = await import("../../src/pages/index.vue");
 describe("the start page for someone in no home", () => {
   // Nobody gets a home made for them (D-295, config/public.js): someone with none makes their first one here.
   it("asks them to make their first home, its address first", async () => {
-    const { text } = await rendered(StartPage, {}, (setup) => { setup.state = "none"; });
-    expect(text).toMatch(/^Make your home Your home is where you and your bots work\. First, choose its address\. Address .*This address can't be changed later\. Home name /u);
+    stand.homes = [];
+    // The homes route answers none: the page's own read of them decides.
+    const { text } = await rendered(StartPage, {}, (setup) => setup.open());
+    expect(text).toBe(
+      "Make your home Your home is where you and your bots work. First, choose its address. Address Address Use lowercase " +
+        "letters, numbers and hyphens. This address can't be changed later. Home name Home name You can rename it any time " +
+        "in Settings. Create home"
+    );
   });
 
   it("goes into the home they made, carrying the address on", async () => {

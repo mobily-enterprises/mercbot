@@ -176,8 +176,10 @@ function outputBuffer(limits) {
   let fullCut = false;
   return {
     add(text) {
-      if (full.length < limits.outputFull) full += text.slice(0, limits.outputFull - full.length);
-      else fullCut = true;
+      // Cut as soon as a piece goes past it, the last piece too: nothing more may come to say so.
+      const fullRoom = limits.outputFull - full.length;
+      if (text.length > fullRoom) fullCut = true;
+      full += text.slice(0, Math.max(0, fullRoom));
       if (head.length < limits.outputHead) {
         const room = limits.outputHead - head.length;
         head += text.slice(0, room);
@@ -377,6 +379,24 @@ function changedIn({ chat = [], bot = [], shared = [] }, since, limit) {
 }
 
 /**
+ * The files a command changed in its place since `since` (ms): the newest `limit` across the place's folders, newest
+ * first, by their paths, hidden ones left out as the bots' listing leaves them. The listing stops a folder's walk at
+ * 5,000 files (fileStore.js `list`), and a command's project may hold more (a node_modules it installed), so in a place
+ * with a folder it stopped in, every file is looked at: what the command wrote past them still gets its card. Database
+ * files, which a command only reads, are never its changes (D-130), so their size never makes it look.
+ * @param {Pick<import("./types.js").FileStore, "list" | "changedSince">} store
+ * @param {object} place
+ * @param {number} since
+ * @param {number} limit
+ */
+async function changedFilesOf(store, place, since, limit) {
+  const listed = await store.list(place).catch(() => ({}));
+  if (!(listed.partial ?? []).some((folder) => folder !== "db")) return changedIn(listed, since, limit);
+  const every = await store.changedSince(place, since - 10, { hidden: false }).catch(() => null);
+  return every ? every.slice(0, limit) : changedIn(listed, since, limit);
+}
+
+/**
  * The bots' command line (D-21, D-49): runs in gVisor sandboxes on a chat's folders, one after
  * another per bot in a chat (its chat_bots id), with the shell_runs rows any server can read.
  * @param {object} dependencies
@@ -431,9 +451,7 @@ export function createShell({
     else active -= 1;
   }
 
-  async function changedSince(place, since) {
-    return changedIn(await store.list(place).catch(() => ({})), since, limits.changed);
-  }
+  const changedSince = (place, since) => changedFilesOf(store, place, since, limits.changed);
 
   async function ended(row) {
     for (const handler of endHandlers) await Promise.resolve(handler(row)).catch((error) => console.warn("A command-run end handler failed; the others still run.", error));
@@ -659,10 +677,9 @@ export function createShell({
   }
   async function removeOldOutputs({ now = Date.now() } = {}) {
     const oldest = now - limits.outputFullDays * 86400 * 1000;
-    // Wherever they're kept: the files folder, or the files bucket (D-91).
-    for (const output of await store.runOutputs()) {
-      if (output.modified < oldest) await store.removeRunOutput(output.chatBotId, output.name);
-    }
+    // Wherever they're kept: the files folder, or the files bucket (D-91), where they go in one request per 1,000.
+    const old = (await store.runOutputs()).filter((output) => output.modified < oldest);
+    if (old.length) await store.removeRunOutputs(old);
   }
 
   /**
@@ -822,4 +839,4 @@ export function createShell({
 }
 /** What an app's program shares with a command (programs.js, D-146); then what the tests reach directly (rule 64). */
 export const commandParts = Object.freeze({ LIMITS, STOPPED, bundle, outputBuffer, withNotes });
-export const __testables = Object.freeze({ LIMITS, IN_SESSION, changedIn });
+export const __testables = Object.freeze({ LIMITS, IN_SESSION, changedIn, changedFilesOf });

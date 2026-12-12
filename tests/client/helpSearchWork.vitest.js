@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { bareMount } from "./bareMount.js";
 import { searchHelp, searchablePage } from "../../src/components/help/helpSearch.js";
@@ -17,8 +17,6 @@ const PAGES = [
   { slug: "bots", title: "Bots", text: "Nothing here." }
 ].map(searchablePage);
 const found = (query) => searchHelp(query, PAGES).map((entry) => [entry.slug, entry.score, entry.snippet]);
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("the help centre's ranking", () => {
   it("scores 10 for a word in the title, 3 for each heading with it and 1 for each time in the text, up to 5", () => {
@@ -45,6 +43,7 @@ describe("a keystroke in the help centre's search", () => {
     // Every help page is longer than 3,000 characters; a title or what's typed is far shorter.
     const lowerCase = String.prototype.toLowerCase;
     let pageTexts = 0;
+    const found = {};
     String.prototype.toLowerCase = function lowerCaseCounted() {
       if (this.length >= 3000) pageTexts += 1;
       return lowerCase.call(this);
@@ -52,12 +51,17 @@ describe("a keystroke in the help centre's search", () => {
     try {
       for (const typed of ["fi", "fil", "file", "files", "files ", "files i", "files in"]) {
         page.setup.query = typed;
-        expect(page.setup.results.length, typed).toBeGreaterThan(0);
+        found[typed] = page.setup.results.map((entry) => entry.slug);
       }
     } finally {
       String.prototype.toLowerCase = lowerCase;
     }
     expect(pageTexts).toBe(0);
+    // What the first and the last keystroke find, best first, eight at most.
+    expect([found.fi, found["files in"]]).toEqual([
+      ["files", "troubleshooting", "settings", "apps-data", "quick-start", "views", "messaging", "vault"],
+      ["troubleshooting", "files", "computer-and-apps", "settings", "messaging", "homes", "install", "own-copy"]
+    ]);
     page.unmount();
   });
 });

@@ -6,11 +6,9 @@ import { buildViewTools } from "../../packages/bots/src/server/viewTools.js";
 
 // Views (D-55): saved at once as the next live version, seen by everyone in the home (D-66), never
 // writing; apps share one or keep a copy; every committed write tells open views.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-async function fixture(context) {
-  const f = await viewsFixture(context);
+async function fixture(context, more) {
+  const f = await viewsFixture(context, more);
   await f.registry.createTable(f.bot, {
     key: "deals",
     fields: [{ key: "name", type: "text" }, { key: "stage", type: "text" }, { key: "value", type: "number" }]
@@ -49,45 +47,69 @@ const viewToolsOf = (f, after = []) => buildViewTools({
   after
 });
 
-test("a bot's view is saved at once, live, in versions people restore; it never writes", async (context) => {
-  const f = await fixture(context);
+/** The fixture's view of the deals, saved by its maker: its key, and its queries as a page asks them. */
+async function dealsView(f) {
   const made = await f.views.save(f.ctx, { title: "Deals", summary: "Open deals", definition: definition() }, { userId: f.maker, botId: null });
+  const key = made.view.key;
+  return { made, key, asked: (query) => f.runtime.query(f.ctx, { slug: key, screen: "main", query }) };
+}
+
+test("a bot's view is saved at once, the home's, and its data loads", async (context) => {
+  const f = await fixture(context);
+  const { made, asked } = await dealsView(f);
   assert.deepEqual(made.errors, []);
   assert.deepEqual(made.problems, [], "the self-check found its data loads");
-  const key = made.view.key;
   assert.equal("shared" in made.view, false, "there is nothing to share: every view is the home's");
-
-  const asked = (query) => f.runtime.query(f.ctx, { slug: key, screen: "main", query });
   const totals = await asked("byStage");
   assert.equal(totals.grandTotal.total, 160, "the total is across every group");
   assert.equal(totals.grandTotal.count, 3);
   const biggest = await asked("biggest");
   assert.deepEqual(biggest.records.map((record) => record.name), ["Big", "Mid"], "the two biggest, biggest first: the limit holds");
+});
 
-  // Live: the same query shows what changed, with no new version.
+test("a view is live: the same query shows what changed, with no new version", async (context) => {
+  const f = await fixture(context);
+  const { key, asked } = await dealsView(f);
   await f.gate.create(f.ctx, "deals", byName(await f.registry.loadTables(f.options), { name: "Huge", stage: "Open", value: 900 }));
   assert.equal((await asked("biggest")).records[0].name, "Huge");
+  assert.equal((await f.views.get(key, f.options)).version, 1);
+});
 
+test("editing a view keeps one view, at its next version", async (context) => {
+  const f = await fixture(context);
+  const { key } = await dealsView(f);
   const changed = await f.views.save(f.ctx, { view: key, title: "Deals by stage", summary: "As a pie", definition: definition("pie") }, { userId: f.maker });
   assert.equal(changed.view.key, key, "editing keeps one view");
   assert.equal(changed.view.version, 2);
   assert.equal((await f.views.get(key, f.options)).definition.content[0].kind, "pie");
   assert.equal((await f.apps.find(key, f.options)).name, "Deals by stage");
+});
 
+test("people restore a view's earlier version", async (context) => {
+  const f = await fixture(context);
+  const { key } = await dealsView(f);
+  await f.views.save(f.ctx, { view: key, title: "Deals by stage", summary: "As a pie", definition: definition("pie") }, { userId: f.maker });
   const { versions } = await f.apps.versions(key, {}, f.options);
   assert.equal(versions.length, 2);
   const maker = f.person(f.maker);
   await f.views.restore(maker.actor, key, versions.at(-1).id, maker.options);
   assert.equal((await f.views.get(key, f.options)).definition.content[0].kind, "bar");
+});
 
-  await assert.rejects(f.runtime.action(f.ctx, { slug: key, screen: "main", path: "content/0/do" }), { code: "apps_view_read_only" });
-  await assert.rejects(f.apps.saveDraft(f.ctx.actor, key, {}, "", f.options), { code: "apps_view_refused" });
-  await assert.rejects(f.apps.publish(f.ctx.actor, key, {}, f.options), { code: "apps_view_refused" });
-  await assert.rejects(f.apps.setPublic(f.ctx.actor, key, true, f.options), { code: "apps_view_refused" });
+test("a view never writes: its actions, a draft, publishing and going public are refused", async (context) => {
+  const f = await fixture(context);
+  const { key } = await dealsView(f);
+  await assert.rejects(f.runtime.action(f.ctx, { slug: key, screen: "main", path: "content/0/do" }), { code: "apps_view_read_only", message: "A view only shows things." });
+  await assert.rejects(f.apps.saveDraft(f.ctx.actor, key, {}, "", f.options), { code: "apps_view_refused", message: "A view can't have a draft." });
+  await assert.rejects(f.apps.publish(f.ctx.actor, key, {}, f.options), { code: "apps_view_refused", message: "A view can't be published." });
+  await assert.rejects(f.apps.setPublic(f.ctx.actor, key, true, f.options), { code: "apps_view_refused", message: "A view can't be public." });
+});
 
+test("a view with a button is refused where the button is, and makes nothing", async (context) => {
+  const f = await fixture(context);
   const refused = await f.views.save(f.ctx, { title: "Nope", definition: { data: {}, content: [{ type: "button", label: "Go", do: [] }] } }, { userId: f.maker });
   assert.deepEqual(refused.errors.map((error) => error.path), ["content[0]"]);
-  assert.equal((await f.views.list(f.options)).length, 1, "a refused view makes nothing");
+  assert.deepEqual(await f.views.list(f.options), [], "a refused view makes nothing");
 });
 
 test("the bots' list of views costs the same for 2 views as for 12", async (context) => {
@@ -280,26 +302,28 @@ test("every committed write tells open views, once; a rolled-back one never does
   const f = await fixture(context);
   const heard = [];
   f.notices.subscribe("apps-data", f.workspaceId, (event) => heard.push(event));
-  // The listener connects in the background; an ordinary notice proves it's there.
+  // The listener connects in the background; an ordinary notice proves it's there. Each marker goes once the last was
+  // sent (no pause), until one is heard; the bound only catches a hang.
   let ready = false;
   f.notices.subscribe("views-test", f.workspaceId, () => (ready = true));
-  for (let tries = 0; tries < 50 && !ready; tries += 1) {
-    await f.notices.publish("views-test", f.workspaceId, {});
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  for (const until = Date.now() + 10_000; !ready && Date.now() < until;) await f.notices.publish("views-test", f.workspaceId, {});
   assert.ok(ready, "the notices connection listens");
   // The fixture's own writes arrive first; notices come in order, so that's all of them.
   heard.length = 0;
   // PostgreSQL delivers notices in commit order, so once a marker sent after the work has arrived,
-  // every notice the work's commits sent has arrived too.
+  // every notice the work's commits sent has arrived too. Each marker is its own, so one the wait above sent is never
+  // taken for it.
+  let markers = 0;
   const settle = async () => {
+    const marker = (markers += 1);
     const arrived = new Promise((resolve) => {
-      const stop = f.notices.subscribe("views-test", f.workspaceId, () => {
+      const stop = f.notices.subscribe("views-test", f.workspaceId, (event) => {
+        if (event.marker !== marker) return;
         stop();
         resolve();
       });
     });
-    await f.notices.publish("views-test", f.workspaceId, {});
+    await f.notices.publish("views-test", f.workspaceId, { marker });
     await arrived;
   };
   const tables = await f.registry.loadTables(f.options);
@@ -375,7 +399,7 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
   assert.equal((await tools.viewGet.execute({ view: saved.view })).definition.content[0].kind, "pie");
   assert.deepEqual(await tools.viewGet.execute({ view: "nope" }), { error: 'No view "nope".' });
 
-  // Its data is checked as it would show: a query that can't run comes back to be fixed.
+  // Its data is checked as it would show: a record not found yet is no failure.
   const failing = await tools.viewSave.execute({
     view: saved.view,
     title: "Deals",
@@ -383,6 +407,31 @@ test("a bot makes a view with one card per reply; a refusal says where; no tool 
     definition: { data: { one: { record: "deals", id: "=params.id" } }, params: { id: {} }, content: [{ type: "field", label: "Name", value: "=data.one.name" }] }
   });
   assert.equal(failing.status, "saved", "an empty record isn't a failure");
+});
+
+// A saved view's every query is run once (views.js queriesThatFail): one that fails, or finds a table or field gone,
+// comes back to the bot to fix before it tells the person. The database's refusal is a stand-in for one a query meets
+// as it runs (a statement timeout).
+test("a view whose data doesn't load is saved, and the bot hears which queries fail and to fix them first", async (context) => {
+  const f = await fixture(context, {
+    viewsRuntime: (runtime) => ({
+      ...runtime,
+      query: async (ctx, asked) => {
+        if (asked.query === "byStage") return { needsAttention: true, records: [] };
+        if (asked.query === "biggest") throw new Error("canceling statement due to statement timeout");
+        return runtime.query(ctx, asked);
+      }
+    })
+  });
+  const tools = viewToolsOf(f);
+  const saved = await tools.viewSave.execute({ title: "Deals", summary: "", definition: definition() });
+  assert.deepEqual(saved, {
+    status: "saved, but some of its data doesn't load",
+    view: saved.view,
+    problems: ["Query byStage: a table or field it uses doesn't exist.", "Query biggest: canceling statement due to statement timeout"],
+    note: "Fix these and save this view again before telling the person it's ready."
+  });
+  assert.equal((await f.views.get(saved.view, f.options)).version, 1, "saved all the same");
 });
 
 // An app saved before every screen below the top level had to name its parent (D-211) keeps working: taking its copy's

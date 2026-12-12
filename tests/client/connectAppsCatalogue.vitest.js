@@ -9,16 +9,15 @@ import { nextTurn } from "./settle.js";
 // (`state=1`): the apps with something of the home's. It puts them together by the routes' rule (registerRoutes.js
 // listPlugins; tests/server/characterization/pluginsAnswers.integration.test.js proves the server's halves make its
 // whole list), so the screen shows exactly what the whole list said. The server is a stand-in answering as the routes
-// do, from the release's real catalogue, counting each request and the bytes of its answer.
+// do, from the release's real catalogue, noting each request.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 const server = vi.hoisted(() => ({ handle: null, sent: [] }));
 vi.mock("../../src/components/mercbot/httpClient.js", () => ({
   httpClient: {
     request: async (path, options = {}) => {
       const answer = server.handle(options.method || "GET", path);
-      const body = JSON.stringify(answer);
-      server.sent.push({ request: `${options.method || "GET"} ${path}`, bytes: body.length });
-      return JSON.parse(body);
+      server.sent.push(`${options.method || "GET"} ${path}`);
+      return JSON.parse(JSON.stringify(answer));
     }
   }
 }));
@@ -70,11 +69,8 @@ function startServer() {
   return { whole };
 }
 
-/** What was sent since `from`, and the bytes it was answered with. */
-const since = (from) => {
-  const sent = server.sent.slice(from);
-  return { requests: sent.map((entry) => entry.request), bytes: sent.reduce((sum, entry) => sum + entry.bytes, 0) };
-};
+/** What was sent since `from`. */
+const since = (from) => ({ requests: server.sent.slice(from) });
 
 describe("Connect apps reads the release's catalogue once a page and the home's state on each open and change", () => {
   it("opens with the home's state and the catalogue it names, and opens again with the state alone, showing the whole list each time", async () => {
@@ -91,7 +87,6 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
     const again = since(from);
     expect(again.requests).toEqual(["GET /api/w/rossi/plugins?state=1"]);
     expect(page.setup.plugins).toEqual(whole());
-    console.log(`MEASURE Connect apps: first open ${first.requests.length} requests ${first.bytes} bytes; a later open ${again.requests.length} request ${again.bytes} bytes; the whole list is ${JSON.stringify({ plugins: whole() }).length} bytes`);
     page.unmount();
   });
 
@@ -106,7 +101,6 @@ describe("Connect apps reads the release's catalogue once a page and the home's 
     expect(change.requests).toEqual(["POST /api/w/rossi/plugins/notion/install?state=1"]);
     expect(page.setup.plugins).toEqual(whole());
     expect(page.setup.plugins.find((plugin) => plugin.id === "notion").installed).toBe(true);
-    console.log(`MEASURE Connect apps: a change ${change.requests.length} request ${change.bytes} bytes`);
     page.unmount();
   });
 });

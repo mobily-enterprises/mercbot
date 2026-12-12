@@ -75,7 +75,6 @@ beforeEach(() => {
 afterEach(() => {
   shell?.unmount();
   shell = null;
-  vi.unstubAllGlobals();
 });
 
 describe("typing a message in the open chat", () => {

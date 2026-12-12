@@ -57,11 +57,13 @@ test("a script has at most 20 tests", () => {
   assert.deepEqual(refusals(script({ tests: Array(21).fill({}) })), ["tests: at most 20 tests."]);
 });
 
-test("a rule names a live table of the home, and runs on create and update only", () => {
+test("a rule names a live table of the home, and runs on create, update or putting away only", () => {
   const old = { ...DEALS, id: "t2", key: "old_deals", obsolete: true };
   assert.deepEqual(refusals(script({ kind: "rule", settings: { table: "old_deals" } }), [DEALS, old]), ["settings.table: must name a table of this home: deals."]);
-  assert.deepEqual(refusals(script({ kind: "rule", settings: { table: "deals", on: ["create", "delete"] } })), ["settings.on: lists create and/or update."]);
+  assert.deepEqual(refusals(script({ kind: "rule", settings: { table: "deals", on: ["create", "delete"] } })), ["settings.on: lists create, update and/or markObsolete."]);
   assert.deepEqual(checkScript(script({ kind: "rule", settings: { table: "deals" } }), [DEALS]).settings, { table: "t1", on: ["create", "update"] });
+  assert.deepEqual(refusals(script({ kind: "rule", settings: { table: "deals", on: ["update", "markObsolete"] } })), []);
+  assert.deepEqual(checkScript(script({ kind: "rule", settings: { table: "deals", on: ["update", "markObsolete"] } }), [DEALS]).settings, { table: "t1", on: ["update", "markObsolete"] });
 });
 
 test("a function names at most 6 arguments, each starting with a small letter", () => {

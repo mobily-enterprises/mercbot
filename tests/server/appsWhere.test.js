@@ -53,12 +53,16 @@ test("field-free parts fold through the whole formula", () => {
   assert.equal(quoted.text, '"records"."name" = $1');
 });
 
-test("matches() in a filter runs on a linear-time engine: a stacked repeat answers 800 characters at once, and ordinary patterns match as before", () => {
-  const started = performance.now();
+test("matches() in a filter runs on RE2's linear-time engine: a look-ahead, which only a backtracking engine has, is refused", () => {
+  // JavaScript's own RegExp takes it, and backtracks for about 34 seconds on the stacked repeat below.
+  assert.throws(() => sql('=state.search.matches("(?=a)a") || name == "a"', { search: "aa" }), {
+    name: "EvaluationError",
+    message: 'Invalid regular expression: (?=a)a\n\n>    1 | state.search.matches("(?=a)a")\n         ^'
+  });
+});
+
+test("matches() in a filter answers a stacked repeat on 800 characters, and ordinary patterns match as before", () => {
   assert.equal(sql('=state.search.matches("^[0-9]*[0-9]*[0-9]*[0-9]*x$") || name == "a"', { search: "1".repeat(800) }).text, '"records"."name" = $1');
-  const took = performance.now() - started;
-  // JavaScript's own engine backtracks for about 34 seconds on this value.
-  assert.ok(took < 1000, `took ${Math.round(took)} ms`);
   assert.equal(sql('=state.search.matches("^[0-9]{4}$") || name == "a"', { search: "6000" }).text, 'select * from "records"', "every record");
   assert.equal(sql('=state.search.matches("[0-9]{4}") && name == "a"', { search: "PO 6000 WA" }).text, '"records"."name" = $1', "anywhere in the text, as CEL's matches() finds it");
   assert.equal(sql('=state.search.matches("^[0-9]{4}$") && name == "a"', { search: "600" }).text, "false");

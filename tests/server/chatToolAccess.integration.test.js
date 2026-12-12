@@ -7,8 +7,6 @@ import { seedChat } from "../support/chatFixtures.mjs";
 // a bot of that chat, its length capped at a day; the "/" picker names its chat in the query, not the address, so the
 // chat routes' guard never sees it and the picker refuses a chat the person can't open itself; and a bot's rooms
 // memory card (D-113) is read by everyone in its home and by no one in another. Against the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** Anna, Ben and Carla's home: Chef in a public Kitchen of Anna and Ben's, and their private Plans; Other in neither. */
 async function home(context) {
@@ -43,7 +41,10 @@ test("the \"/\" picker refuses a chat the person can't open, which comes in its 
 
   await assert.rejects(kit.turns.skillsFor(plans, {}, as(carla)), { statusCode: 404, code: "bots_chat_not_found" }, "a private chat Carla isn't in");
   await assert.rejects(kit.turns.skillsFor(dorasChat, {}, as(anna)), { statusCode: 404, code: "bots_chat_not_found" }, "another home's chat");
-  assert.ok((await kit.turns.skillsFor(plans, {}, as(anna))).skills.length > 0, "Anna, who is in it, is offered Mercbot's skills");
+  // Plans has two people, so none of Anna's own skills: the first five of Mercbot's, as the picker lists them.
+  assert.deepEqual((await kit.turns.skillsFor(plans, {}, as(anna))).skills.map((skill) => skill.name), [
+    "Coding and code hosting", "Working on the command line", "Your computer and browser", "Connecting apps", "Documents, spreadsheets and PDFs"
+  ], "Anna, who is in it, is offered Mercbot's skills");
 });
 
 test("a bot's rooms memory card is read by everyone in its home, and another home's bot is not found", async (context) => {

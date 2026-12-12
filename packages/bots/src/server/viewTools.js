@@ -27,7 +27,7 @@ const VIEW_SAVE_INPUT = z.object({
   view: z.string().max(64).optional().describe("The view's key, when changing one you have"),
   title: z.string().min(2).max(80),
   summary: z.string().max(300).describe("One line on what it shows, for its card"),
-  icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what it shows, from the app icons in your skill"),
+  icon: z.enum(APP_ICON_NAMES).optional().describe("A picture that fits what it shows: one of the icon names this field takes"),
   definition: definitionInput("An object: data (named queries), content (the parts to show), and optionally params, state and style")
 });
 const VIEW_LIST_INPUT = z.object({});

@@ -3,6 +3,7 @@
 // Mercbot gives, in error when it needs attention), then its items, each leading to Settings → Spending. On a computer
 // it opens beside the menu's Spending row; on a phone it sits in the menu under the row, its items 48px tall
 // (MercbotAccountMenu.vue). Choosing an item sends `see` with its words, and the menu opens the section that item leads to.
+// It is a group named Spending, as its row is, so a screen reader finds the box by that name.
 defineProps({
   // { figure, month, note, attention, items }, as the menu words them.
   spending: { type: Object, required: true },
@@ -12,7 +13,7 @@ const emit = defineEmits(["see"]);
 </script>
 
 <template>
-  <div class="mb-spending" :class="{ 'mb-spending--phone': phone }">
+  <div class="mb-spending" :class="{ 'mb-spending--phone': phone }" role="group" aria-label="Spending">
     <div class="mb-spending__line">
       <span class="mb-spending__name">{{ spending.month }}</span>
       <span class="mb-spending__figure">{{ spending.figure }}</span>

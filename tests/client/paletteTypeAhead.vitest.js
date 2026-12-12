@@ -25,11 +25,12 @@ function press(keyboard, key, { inPalette = false, ctrlKey = false, altKey = fal
 /** The type-ahead mounted as the shell has it, over the stand-in window, with the palette's opening. */
 function typeAhead() {
   const keyboard = new EventTarget();
+  vi.stubGlobal("window", keyboard);
   const open = ref(false);
   let typed = null;
   const host = bareMount({
     setup() {
-      typed = useTypeAhead({ open, inside: (event) => event.inPalette, target: keyboard });
+      typed = useTypeAhead({ open, inside: (event) => event.inPalette });
       return () => null;
     }
   });

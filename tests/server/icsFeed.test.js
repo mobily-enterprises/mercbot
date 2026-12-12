@@ -138,7 +138,7 @@ test("a feed's calendar and events are named by an id made from its link, never 
   hold(context);
   const { key } = served(feed([["a", [`DTSTART:${at(2, 9)}`, "SUMMARY:Match"]]]));
   const [calendar] = await ics.listCalendars(key);
-  assert.match(calendar.id, /^feed:[\w-]{22}$/u);
+  assert.equal(calendar.id, "feed:bUbfU5QGz7sWoQ5nUjgzt_", "the first 22 characters of its link's SHA-256, in base64url");
   const changes = await ics.calendarChanges(key, { calendarId: calendar.id });
   const shown = JSON.stringify([calendar, changes.events]);
   assert.doesNotMatch(shown, /club\.example/u, "the link appears nowhere");
@@ -210,6 +210,16 @@ test("the bots read one of a feed's events, and a repeating one's dates between 
   const one = await ics.getCalendarEvent(key, { eventId: `${series}#2026-12-14T18:00:00Z`, timeZone: "Europe/London" });
   assert.deepEqual([one.title, one.start, one.end, one.calendar], ["Training", "2026-12-14T18:00+00:00", "2026-12-14T19:00+00:00", "Club fixtures"]);
   await assert.rejects(ics.getCalendarEvent(key, { eventId: `${calendar.id}#gone` }), { message: "That event isn't in the calendar feed any more." });
+});
+
+test("a repeating event's dates are read from its own series, never cut by the rest of a feed of more events than a read takes", async () => {
+  // 250 one-off matches in March 2030's first fortnight, then two Mondays of training after them.
+  const matches = Array.from({ length: 250 }, (_, index) => [`m${index}`, [`DTSTART:${new Date(Date.UTC(2030, 2, 1, 0) + index * 3600000).toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z")}`, `SUMMARY:Match ${index}`]]);
+  const { key } = served(feed([...matches, ["training", ["DTSTART:20300318T180000Z", "DTEND:20300318T190000Z", "RRULE:FREQ=WEEKLY;COUNT=2", "SUMMARY:Training"]]]));
+  const [calendar] = await ics.listCalendars(key);
+  const series = `${calendar.id}#training`;
+  const read = await ics.eventOccurrences(key, { eventId: series, from: "2030-03-01T00:00", to: "2030-03-31T00:00", timeZone: "UTC" });
+  assert.deepEqual([read.events.map((event) => event.id), read.incomplete], [[`${series}#2030-03-18T18:00:00Z`, `${series}#2030-03-25T18:00:00Z`], undefined]);
 });
 
 test("a feed whose link fails, or no longer gives a calendar, says so in words", async () => {

@@ -169,12 +169,23 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
   async function user(values, access, address) {
     const email = String(address || "").trim().toLowerCase();
     if (!email.includes("@")) return null;
-    const matching = (body) => (body?.data || [])
+    const matching = (entries) => entries
       .filter((entry) => !entry?.attributes?.archived)
       .map(asUser)
       .filter((found) => found.emails.includes(email));
-    let found = matching(await read(values, access, "/user", { "filter[user.search]": email, "page[limit]": 20 }));
-    if (!found.length) found = matching(await read(values, access, "/user", { "filter[user.individualEmail]": email, "page[limit]": 20 }));
+    // Sedna filters users by individual address but not by SSO address, nor leaves archived users out, so the address is
+    // looked for with its search, read to its end and narrowed here: one page of it could leave the user past it out.
+    let found = [];
+    for (let page = 0; ; page += 1) {
+      const body = await read(values, access, "/user", { "filter[user.search]": email, "page[limit]": USERS_PAGE, "page[offset]": page * USERS_PAGE });
+      const listed = body?.data || [];
+      found.push(...matching(listed));
+      const total = Number(body?.meta?.total);
+      if (listed.length < USERS_PAGE || (Number.isFinite(total) && (page + 1) * USERS_PAGE >= total)) break;
+    }
+    if (!found.length) {
+      found = matching((await read(values, access, "/user", { "filter[user.individualEmail]": email, "page[limit]": USERS_PAGE })).data || []);
+    }
     return found.length === 1 ? found[0] : null;
   }
 
@@ -243,10 +254,11 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
   /**
    * Credentials about to be saved: the company they belong to (its name labels the account), and each of the home's
    * people matched to their Sedna user by email address. People with no Sedna user are listed: they pick themselves,
-   * and their bots read nothing there until an owner or admin confirms it.
-   * @param {{ values: object, access: { token: string, fetch: typeof fetch }, people: Array<{ id: string, name: string, email: string }> }} input
+   * and their bots read nothing there until an owner or admin confirms it. `people` are the home's first (the first
+   * PEOPLE_CHECKED are matched) and `total` how many it has: `more` is how many weren't checked.
+   * @param {{ values: object, access: { token: string, fetch: typeof fetch }, people: Array<{ id: string, name: string, email: string }>, total?: number }} input
    */
-  async function check({ values, access, people }) {
+  async function check({ values, access, people, total = people.length }) {
     const company = await read(values, access, "/company/me");
     const label = String(company?.data?.attributes?.name || host(values)).slice(0, 200);
     const found = await matches({ values, access, people });
@@ -257,11 +269,13 @@ export function createSednaCredentials({ standIn = "", fetch: fetchImpl = (...ar
       if (match) matched.push({ id: entry.id, name: entry.name, sednaName: match.name });
       else unmatched.push({ id: entry.id, name: entry.name });
     });
-    return { label, matched, unmatched, more: people.length - found.length };
+    return { label, matched, unmatched, more: total - found.length };
   }
 
   return Object.freeze({
     name: "Sedna",
+    // How many of the home's people `check` and `matches` match: the home's people are read up to it (homeDirectory).
+    peopleChecked: PEOPLE_CHECKED,
     normalize,
     org,
     api,

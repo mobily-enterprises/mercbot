@@ -36,26 +36,169 @@ const guideOf = (key, change = (definition) => definition) => {
 
 test("Learn to program's guide names its screens, what each reads, its buttons and forms, its tables and fields, and its scripts", () => {
   const lines = guideOf("learn_to_program").split("\n");
-  for (const line of [
+  /** The lines from a heading to the next one, without the blank lines that close it. */
+  const part = (heading) => {
+    const after = lines.slice(lines.indexOf(heading) + 1);
+    const end = after.findIndex((line) => line.startsWith("#"));
+    const body = after.slice(0, end === -1 ? after.length : end);
+    while (body.at(-1) === "") body.pop();
+    return [heading, ...body];
+  };
+  assert.deepEqual(lines.filter((line) => line.startsWith("#")), [
     "# The app guide of \"Learn to program\"",
+    "## Screens",
+    "### Courses (screen learn)",
+    "### Make an LLM (screen llm)",
+    "### course (screen course)",
+    "### l01 (screen l01)",
+    "### l02 (screen l02)",
+    "### l03 (screen l03)",
+    "### l04 (screen l04)",
+    "### l05 (screen l05)",
+    "### l06 (screen l06)",
+    "### l07 (screen l07)",
+    "### l08 (screen l08)",
+    "### l09 (screen l09)",
+    "### l10 (screen l10)",
+    "### l11 (screen l11)",
+    "### l12 (screen l12)",
+    "### l13 (screen l13)",
+    "### l14 (screen l14)",
+    "### lesson (screen lesson)",
+    "### model (screen model)",
+    "### quiz (screen quiz)",
+    "## Tables",
+    "### llm learners (llm_learners), each person's own: everyone sees and changes only their own records",
+    "### llm messages (llm_messages), each person's own: everyone sees and changes only their own records",
+    "### llm work (llm_work), each person's own: everyone sees and changes only their own records",
+    "### prog answers (prog_answers), each person's own: everyone sees and changes only their own records",
+    "### prog attempts (prog_attempts), each person's own: everyone sees and changes only their own records",
+    "### prog courses (prog_courses)",
+    "### prog lessons (prog_lessons)",
+    "### prog progress (prog_progress), each person's own: everyone sees and changes only their own records",
+    "### prog questions (prog_questions)",
+    "### prog units (prog_units)",
+    "## Tests",
+    "## Scripts"
+  ]);
+  assert.deepEqual(part("# The app guide of \"Learn to program\""), [
+    "# The app guide of \"Learn to program\"",
+    "Written by Mercbot from the app itself: its screens, tables and scripts as they are in this version.",
+    "What it's for: Learn Python or JavaScript your way: say what you want to learn, how much you know and what you'd like to make, and its coach writes you a course of short lessons, quizzes and exercises. Your code is checked by tests on a real computer, and when it fails the coach explains why. Comes with Make your own LLM, a ready-made course that builds a tiny language model by hand.",
     "It opens on Courses (screen learn).",
-    "Its navigation (a bottom bar on a phone, a rail wider): Courses (learn), Make an LLM (llm).",
+    "Its navigation (a bottom bar on a phone, a rail wider): Courses (learn), Make an LLM (llm)."
+  ]);
+  assert.deepEqual(part("### Courses (screen learn)"), [
+    "### Courses (screen learn)",
+    "Reads:",
+    "- carry: what the script up_next answers, given {}",
+    "- prog_courses_shown: what the script my_courses answers, given {}",
+    "Shows:",
+    "- button Carry on: runs the script carry_on",
+    "- text: Courses",
+    "- list of =data.prog_courses_shown, each item =row.title over =row.language + \" · \" + of(row.done, row.lessons) + \" lessons done\"",
+    "  - tapping an item opens the screen course with {\"id\":\"=row.id\"}",
+    "- the supporting pane Ready-made (beside the screen on a wide window, under it on a narrower one):",
+    "  - text: Make your own LLM",
+    "  - text: A ready-made course: fourteen short lessons from your first line of code, through counting, chance and the maths, to a tiny language model that reads a book and…",
+    "  - button Open the course: opens the screen llm",
+    "- floating button Write a course: opens the dialog new_course",
+    "- dialog Write a course (new_course)",
+    "  - text: Say what you'd like to learn, Python or JavaScript, how much you know and what you'd like to make, and Coach writes you a whole course: short lessons, a quiz fo…",
+    "  - form adding to prog_courses: I want to learn (goal, its hint: And what you'd like to make with it), In (language), How much I know already (level)",
+    "    - button Write my course: adds a record to prog_courses (=form.values), then closes the dialog new_course, then celebrates with Coach is planning your course: it's ready in a few minutes!"
+  ]);
+  assert.deepEqual(part("### lesson (screen lesson)"), [
     "### lesson (screen lesson)",
     "Opened with: id, mine",
+    "Its title: =data.lesson.title",
+    "It sits under the screen learn",
+    "Reads:",
+    "- answers: records of prog answers (prog_answers), where =lesson == params.id",
     "- attempts: records of prog attempts (prog_attempts), where =lesson == params.id, sorted by -at, at most 1",
+    "- lesson: one record of prog lessons (prog_lessons) (the one =params.id)",
     "- mine: one record of prog progress (prog_progress) (the one =params.mine)",
+    "Shows:",
+    "- chip: =string(int(data.mine.tries)) + (data.mine.tries == 1.0 ? \" try\" : \" tries\") (shown when =data.mine.tries > 0.0)",
+    "- chip: =string(size(data.answers.filter(a, a.correct == true))) + \" of \" + string(int(data.lesson.questions)) + \" right in the quiz\" (shown when =data.lesson.questions > 0.0 && size(data.answers) >= data.lesson.questions)",
+    "- What you'll learn: =data.lesson.goal",
+    "- the top bar's actions (on a phone only the first icon stays an icon, the rest in its ⋮ menu):",
+    "  - as an icon, button Take the quiz: runs the script quiz (shown when =data.lesson.questions > 0.0 && size(data.answers) < data.lesson.questions)",
+    "  - as an icon, button Quiz again: runs the script quiz (shown when =data.lesson.questions > 0.0 && size(data.answers) >= data.lesson.questions)",
+    "  - in its ⋮ menu, button Next lesson: runs the script open (shown when =data.mine.done)",
+    "- text: =data.lesson.text",
+    "- text: Your exercise",
+    "- text: =data.lesson.exercise",
     "- form on =data.mine: Your code (code)",
     "  - button Check my answer: runs the script check",
-    "  - in its ⋮ menu, button Next lesson: runs the script open (shown when =data.mine.done)",
-    "  - tapping an item opens the screen course with {\"id\":\"=row.id\"}",
-    "### prog progress (prog_progress), each person's own: everyone sees and changes only their own records",
+    "- text: What the tests said (shown when =size(data.attempts) > 0)",
+    "- text: =size(data.attempts) > 0 ? data.attempts[0].output : \"\" (shown when =size(data.attempts) > 0)"
+  ]);
+  assert.deepEqual(part("### prog attempts (prog_attempts), each person's own: everyone sees and changes only their own records"), [
+    "### prog attempts (prog_attempts), each person's own: everyone sees and changes only their own records",
     "- Whose (whose): person, whose record it is: each person sees only their own",
     "- Lesson (lesson): link, required, links to prog lessons (prog_lessons)",
+    "- Code (code): longtext",
+    "- Passed (passed): yesno",
+    "- What the tests said (output): longtext",
+    "- Coach's explanation (explanation): longtext",
+    "- At (at): datetime"
+  ]);
+  assert.deepEqual(part("### prog lessons (prog_lessons)"), [
+    "### prog lessons (prog_lessons)",
+    "- Course (course): link, required, links to prog courses (prog_courses)",
+    "- Unit (unit): link, required, links to prog units (prog_units)",
+    "- Position (position): number",
+    "- Lesson (title): text, required",
+    "- What it teaches (goal): text",
     "- Status (status): choice, one of Writing, Fixing, New, Problem, Put away",
-    "- Questions (questions): number, roll-up: the count of prog questions (prog_questions) by lesson",
+    "- What should be different (request): text",
+    "- The bot's answer (material): longtext",
+    "- Lesson (text): longtext",
+    "- Exercise (exercise): longtext",
+    "- Starting code (starter): longtext",
+    "- Solution (solution): longtext",
+    "- Tests (tests): longtext",
+    "- What the computer said (check): longtext",
+    "- Fixes (fixes): number",
+    "- Questions (questions): number, roll-up: the count of prog questions (prog_questions) by lesson"
+  ]);
+  assert.deepEqual(part("### prog progress (prog_progress), each person's own: everyone sees and changes only their own records"), [
+    "### prog progress (prog_progress), each person's own: everyone sees and changes only their own records",
+    "- Whose (whose): person, whose record it is: each person sees only their own",
+    "- Course (course): link, required, links to prog courses (prog_courses)",
+    "- Lesson (lesson): link, required, links to prog lessons (prog_lessons), one record each",
+    "- My code (code): longtext",
+    "- Done (done): yesno",
+    "- Tries (tries): number",
+    "- Last attempt (last): link, links to prog attempts (prog_attempts)",
+    "- Finished (finished): datetime"
+  ]);
+  assert.deepEqual(part("## Scripts"), [
+    "## Scripts",
+    "- answer (action, a button runs it): Keeps the person's own answer to a quiz question, and whether it's right.",
+    "- build_course (job, when prog_courses records change (update), if =\"plan\" in changed && row.plan != \"\"): Makes the bot's plan into units and lessons to write, keeping the lessons whose title stays the same with everyone's progress.",
+    "- carry_on (action, a button runs it): Opens the lesson the person carries on with: the first ready one they haven't done in the course they last finished a lesson in, else in the newest course.",
     "- check (action, a button runs it): Runs the person's code with the lesson's tests on the computer, keeps the attempt, celebrates a pass, and has the bot explain a failure in plain words.",
+    "- llm_check (action, a button runs it): Runs the person's code with the lesson's checks on the computer, keeps what happened, and celebrates a pass.",
+    "- llm_clear_chat (action, a button runs it): Clears the person's chat with their model.",
+    "- llm_lessons (source, a screen reads what it answers): Lists the course's lessons with how far the person is in each, in their language.",
+    "- llm_mine (action, a button runs it): Opens the person's own model: their book, its training and their chat with it.",
+    "- llm_open (action, a button runs it): Opens a lesson (or the next one the person hasn't passed) with their own code for it, starting from the lesson's starting code.",
+    "- llm_reply (action, a button runs it): Sends the person's words to their trained model on the computer and keeps its reply in their chat.",
+    "- llm_start (action, a button runs it): Starts the person's course in the language they pick, or switches it to the other.",
+    "- llm_train (job, when llm_learners records change (update), if =row.status == \"Training\" && \"status\" in changed): Trains a person's model on their book on the computer when they press Train, and keeps it on their record.",
+    "- my_courses (source, a screen reads what it answers): The home's courses, newest first, each with how many of its lessons the person has done.",
+    "- open (action, a button runs it): Opens a lesson (or the next one the person hasn't done) with their own code for it, starting from the lesson's starting code.",
+    "- plan_course (job, when prog_courses records change (any), if =row.status == \"Planning\" && \"status\" in changed): When a course is new or planned again, has the app's bot plan its units and lessons from what the person wants, their language and level.",
+    "- put_away_progress (job, when prog_lessons records change (update), if =row.status == \"Put away\" && \"status\" in changed): Puts away everyone's progress in the lessons a course's new plan put away, so a course counts only its lessons done.",
+    "- quiz (action, a button runs it): Opens the person's next quiz question of a lesson, or the lesson once they've answered every one; again starts the quiz afresh.",
+    "- quiz_choices (source, a screen reads what it answers): A question's answers to pick from, each with its letter, as the rows of a list.",
+    "- rewrite (action, a button runs it): Writes a course's lessons that couldn't pass their own tests again, from the start.",
+    "- up_next (source, a screen reads what it answers): The lesson the person carries on with: the first ready one they haven't done in the course they last finished a lesson in, else in the newest course.",
+    "- verify_lessons (job, when prog_lessons records change (update), if =\"material\" in changed && row.material != \"\"): Runs each written lesson's solution against its tests on the computer: a lesson whose tests pass is ready, one that fails goes back to the bot to fix, at most t…",
     "- write_lessons (job, when prog_lessons records change (any), if =row.status == \"Writing\" && \"status\" in changed): Has the app's bot write each new lesson: its explanation, quiz, and an exercise with starting code, a solution and tests."
-  ]) assert.ok(lines.includes(line), `the guide has the line: ${line}`);
+  ]);
 });
 
 test("the same app gives the same guide byte for byte, whatever order its definition's keys come back in", () => {
@@ -68,19 +211,46 @@ test("the same app gives the same guide byte for byte, whatever order its defini
   const first = guideOf("study");
   assert.equal(guideOf("study"), first);
   assert.equal(guideOf("study", reversed), first);
-  assert.ok(first.includes("Its navigation (a bottom bar on a phone, a rail wider): Learn (learn), Books (books), Progress (progress)."), "Study's navigation, in its order");
+  assert.equal(
+    first.split("\n")[4],
+    "Its navigation (a bottom bar on a phone, a rail wider): Learn (learn), Books (books), Progress (progress).",
+    "Study's navigation, in its order"
+  );
 });
 
 test("a guide longer than its limit lists only what acts on each screen first, then is cut with a note", () => {
   const long = (definition) => ({ ...definition, screens: Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`page_${String(at).padStart(2, "0")}`, { content: Array.from({ length: 30 }, () => ({ type: "text", value: "A long paragraph. ".repeat(20) })) }])), home: "page_00" });
   const shortened = guideOf("todos", long);
-  assert.ok(shortened.length <= GUIDE_LIMIT, `${shortened.length} characters`);
-  assert.ok(shortened.includes("(The screens are shortened: only what acts on them is listed, as the whole guide is long.)"));
-  assert.ok(!shortened.includes("A long paragraph."), "the screens' texts go first");
+  const screens = Array.from({ length: 30 }, (_, at) => `### page ${String(at).padStart(2, "0")} (screen page_${String(at).padStart(2, "0")})\n`);
+  // The screens' texts go first: each screen keeps only its heading, as nothing on it acts.
+  assert.equal(shortened, [
+    '# The app guide of "To-dos"',
+    "Written by Mercbot from the app itself: its screens, tables and scripts as they are in this version.",
+    "What it's for: Named lists of to-dos, by department and person: who does what, by when, and what's overdue.",
+    "It opens on page 00 (screen page_00).",
+    "Its navigation (a bottom bar on a phone, a rail wider): To-dos (todos), Lists (lists), Departments (departments, under Settings).",
+    "(The screens are shortened: only what acts on them is listed, as the whole guide is long.)",
+    "",
+    "## Screens",
+    "",
+    ...screens,
+    "## Tables",
+    "",
+    "## Tests",
+    "Its tests replay what a person does and see what they get, on their own practice data, with each save and before Publish; the Builder keeps them with app_test_save and app_test_run.",
+    "- Adding a to-do puts it under its day (2 steps)",
+    "- A late to-do says how late, and one tomorrow says so (1 step)",
+    "- Ticking a to-do marks it done, and Undo reopens it (4 steps)",
+    "- A late to-do's page leads with how late it is (2 steps)",
+    "- A list's page adds a to-do already on it (3 steps)",
+    "- A to-do with no subtasks says how to split it (1 step)"
+  ].join("\n"));
+  assert.equal(shortened.length, 1954, `within the limit of ${GUIDE_LIMIT}`);
   const huge = (definition) => ({ ...definition, home: "page_000", screens: Object.fromEntries(Array.from({ length: 400 }, (_, at) => [`page_${String(at).padStart(3, "0")}`, { content: [{ type: "button", label: "Go on ".repeat(20), do: [{ go: { screen: "page_000" } }] }] }])) });
   const cut = guideOf("todos", huge);
   assert.equal(cut.length, GUIDE_LIMIT);
-  assert.ok(cut.endsWith("\n(The rest of this guide is left out: it's longer than Mercbot keeps.)"));
+  const note = "\n(The rest of this guide is left out: it's longer than Mercbot keeps.)";
+  assert.equal(cut.slice(-note.length), note);
 });
 
 // A checkbox's tick that only sets its done field is unticked by the platform (D-173): the guide says so, so the app's bot
@@ -98,7 +268,14 @@ test("a checkbox whose tick only sets its done field says unticking puts that fi
     };
   };
   const guide = guideOf("todos", withTick);
-  assert.ok(guide.includes("its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)"), guide);
+  const lines = guide.split("\n");
+  const list = lines.indexOf("- list of =data.all, each item =row.title");
+  assert.deepEqual(lines.slice(list - 2, list + 2), [
+    "### To-dos (screen todos)",
+    "Shows:",
+    "- list of =data.all, each item =row.title",
+    "  - its checkbox, ticked when =row.done: ticking it changes =row (done); unticking it changes =row (done)"
+  ]);
 });
 
 // The guide is one text for everyone who talks to the app's bot (D-147), so a private table (D-138) is never described
@@ -141,4 +318,40 @@ test("a guide leaves out private tables its app doesn't name and lists only the 
     "- Review (review): link, links to Reviews (reviews_private)",
     "- Paid (paid): number, roll-up: the sum of Pay (pay_private), a private table"
   ].join("\n"));
+});
+
+// A table everyone reads but only some people change (D-138) is described in full, and said to be so: never "private".
+test("a table only some people change is described in full, saying who changes it", () => {
+  const tables = [{
+    id: "t_prices", key: "prices", label: "Prices", obsolete: false, access: { read: "everyone", change: "managers" },
+    fields: [{ id: "f_prices_item", key: "item", label: "Item", type: "text", obsolete: false, options: {} }]
+  }];
+  const definition = { home: "main", screens: { main: { data: { prices: { from: "prices" } }, content: [{ type: "text", value: "Prices" }] } } };
+  const guide = appGuide({ name: "Prices", definition, tables });
+  assert.equal(guide.slice(guide.indexOf("## Tables")), [
+    "## Tables",
+    "",
+    "### Prices (prices), everyone sees it, and only some people may change it",
+    "- Item (item): text"
+  ].join("\n"));
+});
+
+// A version's scripts are kept with their tables by id, as the server stores them (scripts.js): the guide still names
+// each job's and rule's table by its key, as the Builder writes it, so the app's bot knows which table each watches.
+test("a job's or rule's table kept by its id is named by its key in the guide", () => {
+  const byId = (table) => `t_${table}`;
+  // Chores has a rule, Learn to program jobs that watch tables.
+  for (const key of ["chores", "learn_to_program"]) {
+    const app = templateFile(key);
+    const kept = app.scripts.map((script) => {
+      const { settings = {} } = script;
+      if (settings.table) return { ...script, settings: { ...settings, table: byId(settings.table) } };
+      if (settings.watch?.table) return { ...script, settings: { ...settings, watch: { ...settings.watch, table: byId(settings.watch.table) } } };
+      return script;
+    });
+    const guide = (scripts) => appGuide({ name: app.name, description: app.description, definition: app.definition, tables: registryTables(app), scripts });
+    const scriptsOf = (text) => text.slice(text.indexOf("## Scripts"));
+    assert.notDeepEqual(kept, app.scripts, `some of ${key}'s scripts have a table`);
+    assert.equal(scriptsOf(guide(kept)), scriptsOf(guide(app.scripts)), key);
+  }
 });

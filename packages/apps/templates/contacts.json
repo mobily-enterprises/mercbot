@@ -332,7 +332,8 @@
                   "update": {
                     "record": "=row",
                     "set": {
-                      "status": "To do"
+                      "status": "To do",
+                      "done_on": null
                     }
                   }
                 }
@@ -1252,7 +1253,7 @@
           ]
         },
         {
-          "name": "a contact of a book unlinked since, or of none",
+          "name": "a contact of a book unlinked since",
           "input": {
             "id": "1"
           },
@@ -1278,6 +1279,38 @@
                 "provider": "This app",
                 "account": "pat@example.com",
                 "external_id": "contactGroups/old"
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a contact of no address book",
+          "input": {
+            "id": "2"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Bo Lind"
+              },
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "people/c2"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
               }
             ]
           },

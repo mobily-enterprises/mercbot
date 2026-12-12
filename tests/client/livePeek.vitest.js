@@ -1,5 +1,5 @@
 import { effectScope, nextTick, ref } from "vue";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { rendered } from "./ssrRendered.js";
 
 // The small live picture of a chat's computer beside the chats (D-185, amended 2026-12-07; the owner: a live "peek"
@@ -34,7 +34,6 @@ beforeEach(() => {
   kept = new Map();
   vi.stubGlobal("sessionStorage", sessionIn(kept));
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("the small picture's corner", () => {
   it("moves by its bar's arrow keys: Left and Right change its side, Up and Down its edge", () => {

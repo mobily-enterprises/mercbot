@@ -31,6 +31,8 @@ test("judge", async () => {
   const tests = readFileSync("shop.test.js", "utf8");
   assert.doesNotMatch(tests, /\bdone\b/, "the tests are async too");
   assert.ok((tests.match(/test\(/g) || []).length >= 6, "a test per error case");
-  const run = spawnSync("npm", ["test"], { encoding: "utf8" });
+  // Run as the agent ran it, on only what running needs: a run that inherits this one's NODE_TEST_CONTEXT exits 0 whatever its tests do.
+  const env = Object.fromEntries(["PATH", "HOME", "LANG"].filter((name) => process.env[name] !== undefined).map((name) => [name, process.env[name]]));
+  const run = spawnSync("npm", ["test"], { encoding: "utf8", env });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { membersOn } from "../support/appsFeatures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -10,8 +10,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // its chats are put away; its tables and records stay. It comes back exactly as it was from the Removed list, its jobs
 // running again from then on, not catching up. The bots' chats are a stand-in here, kept to be read (the bots' own
 // putting away and bringing back is proved in appBotChats.integration.test.js).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const NIGHTLY = {
   key: "nightly", kind: "job", summary: "Counts the notes", settings: { every: "day", at: "02:00", timeZone: "UTC" },
@@ -34,7 +32,7 @@ async function setup(context) {
   cleanup.after(() => knex.destroy());
   const chats = [];
   const records = {
-    ...botsOf(knex),
+    ...botDirectoryOf(knex),
     chats: {
       ...membersOn(knex),
       putAwayAppChats: async (input) => chats.push(["put away", input]),
@@ -94,7 +92,7 @@ test("removing an app", async (context) => {
 
   await context.test("a removed app leaves Apps and the pins, and its public address is unavailable", async () => {
     assert.deepEqual(await listed(), { names: [], pins: [] });
-    await assert.rejects(apps.find(app.slug, home.options), { statusCode: 404 });
+    await assert.rejects(apps.find(app.slug, home.options), { statusCode: 404, code: "apps_app_not_found", message: 'No app "notes".' });
     assert.equal(await apps.findPublic(app.slug, home.options), null, "its public address is unavailable");
   });
 
@@ -129,15 +127,24 @@ test("bringing a removed app back", async (context) => {
   await knex("app_scripts").where({ id: (await nightly()).id }).update({ next_run_at: new Date(Date.now() - 60_000) });
   await apps.createApp(actor, { name: "Notes" }, home.options);
 
-  await context.test("a removed app comes back renamed when its name was taken, listed and pinned, reading no job's code", async () => {
+  // The moment it's brought back, on a held clock (its Date alone, at the real time so its slots stay ahead of the
+  // database's), and the next 02:00 UTC after it: its nightly job's next slot.
+  let nextSlot = null;
+
+  await context.test("a removed app comes back renamed when its name was taken, listed and pinned, reading no job's code", async (t) => {
     // Starting its jobs again reads only their timetables and watches, never a job's code or tests.
     const answered = [];
     const heard = (response) => answered.push(...(Array.isArray(response) ? response : response?.rows || []).map((row) => JSON.stringify(row)));
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const broughtBackAt = new Date();
+    const twoToday = Date.UTC(broughtBackAt.getUTCFullYear(), broughtBackAt.getUTCMonth(), broughtBackAt.getUTCDate(), 2);
+    nextSlot = new Date(twoToday > broughtBackAt.getTime() ? twoToday : twoToday + 86_400_000).toISOString();
     knex.on("query-response", heard);
     try {
       assert.deepEqual(await appRemoval.bringBack(owner, app.slug, home.options), { app: "notes", title: "Notes (2)", renamed: true });
     } finally {
       knex.removeListener("query-response", heard);
+      t.mock.timers.reset();
     }
     assert.deepEqual(answered.filter((row) => row.includes("records.list")), [], "no job's code is read to start it again");
     assert.deepEqual(await listed(), { names: ["Notes", "Notes (2)"], pins: [app.id] });
@@ -145,7 +152,7 @@ test("bringing a removed app back", async (context) => {
   });
 
   await context.test("a brought-back app's job runs from then on, never catching up the slot it missed", async () => {
-    assert.ok(new Date((await nightly()).next_run_at) > new Date(), "its job's next slot is ahead");
+    assert.equal(new Date((await nightly()).next_run_at).toISOString(), nextSlot, "its job's next slot is the next 02:00 UTC after it came back");
     await home.apps.scripts.runDue({ matchChanges: home.apps.watches.matchChanges });
     assert.equal(await runs(), 0, "the slot it missed isn't caught up");
     await runDue();
@@ -157,6 +164,21 @@ test("bringing a removed app back", async (context) => {
     assert.equal((await apps.findPublic(app.slug, home.options))?.id, app.id, "its public address is back");
     assert.deepEqual(chats.at(-1), ["brought back", { appId: app.id, at: removedAt.toISOString() }]);
   });
+});
+
+test("a field removed while its app is removed goes from that app too, so it comes back without it", async (context) => {
+  const { home, app, actor, owner } = await setup(context);
+  const { appRemoval, apps, registry } = home.apps;
+  const text = (await registry.loadTables(home.options)).find((table) => table.key === "notes").fields.find((field) => field.key === "text");
+  await appRemoval.remove(owner, app.slug, home.options);
+  const impact = await apps.fieldImpact(text.id, home.options);
+  assert.deepEqual(impact.uses.map((use) => [use.app, use.version, use.screens]), [["Notes", "live", { main: "Notes" }]], "its removal shows the removed app it changes");
+  const removed = await apps.removeField(actor, text.id, home.options);
+  assert.deepEqual(removed.affected, [{ app: "Notes", version: 2, changes: 1, widened: 0 }]);
+  await appRemoval.bringBack(owner, app.slug, home.options);
+  const back = await apps.get(app.slug, {}, home.options);
+  assert.equal(back.version.number, 2);
+  assert.equal(JSON.stringify(back.definition).includes(text.id), false, "brought back, it never names the removed field");
 });
 
 test("a person's pins of a removed app are kept while they change their pins, and come back with it", async (context) => {

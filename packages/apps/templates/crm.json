@@ -889,6 +889,233 @@
             }
           }
         ]
+      },
+      {
+        "name": "A lead is marked qualified",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "role": "Owner"
+            }
+          },
+          {
+            "table": "crm_contacts",
+            "values": {
+              "contact": "Ana Ruiz",
+              "stage": "Lead",
+              "value": 480000,
+              "next_step": "Call back"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "contact": "Ana Ruiz"
+            },
+            "expect": {
+              "screen": "lead",
+              "shows": [
+                "Mark as qualified"
+              ],
+              "hides": [
+                "Mark as customer"
+              ]
+            }
+          },
+          {
+            "press": "Mark as qualified",
+            "expect": {
+              "saved": [
+                {
+                  "table": "crm_contacts",
+                  "action": "update",
+                  "values": {
+                    "stage": "Qualified"
+                  }
+                }
+              ],
+              "notify": "Qualified.",
+              "shows": [
+                "Mark as customer"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A qualified lead is marked a customer",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "role": "Owner"
+            }
+          },
+          {
+            "table": "crm_contacts",
+            "values": {
+              "contact": "Ana Ruiz",
+              "stage": "Qualified",
+              "value": 480000,
+              "next_step": "Call back"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "contact": "Ana Ruiz"
+            },
+            "expect": {
+              "screen": "lead",
+              "shows": [
+                "Mark as customer"
+              ],
+              "hides": [
+                "Mark as qualified"
+              ]
+            }
+          },
+          {
+            "press": "Mark as customer",
+            "expect": {
+              "saved": [
+                {
+                  "table": "crm_contacts",
+                  "action": "update",
+                  "values": {
+                    "stage": "Customer"
+                  }
+                }
+              ],
+              "notify": "A customer!",
+              "hides": [
+                "Mark as customer",
+                "Mark as lost"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A lead marked lost leaves the pipeline",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Ana Ruiz",
+              "role": "Owner"
+            }
+          },
+          {
+            "table": "crm_contacts",
+            "values": {
+              "contact": "Ana Ruiz",
+              "stage": "Lead",
+              "value": 480000,
+              "next_step": "Call back"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "contact": "Ana Ruiz"
+            },
+            "expect": {
+              "screen": "lead",
+              "shows": [
+                "Mark as lost"
+              ]
+            }
+          },
+          {
+            "press": "Mark as lost",
+            "expect": {
+              "saved": [
+                {
+                  "table": "crm_contacts",
+                  "action": "update",
+                  "values": {
+                    "stage": "Lost"
+                  }
+                }
+              ],
+              "notify": "Marked lost."
+            }
+          },
+          {
+            "screen": "pipeline",
+            "expect": {
+              "shows": [
+                "Nobody in the pipeline: add a lead with the button."
+              ],
+              "hides": [
+                "Call back"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A new deal is marked as proposal sent",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "deals",
+            "values": {
+              "title": "Bakery fit-out",
+              "amount": 120000,
+              "stage": "New"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "deals",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Bakery fit-out"
+            },
+            "expect": {
+              "screen": "deal",
+              "shows": [
+                "Mark as proposal sent"
+              ],
+              "hides": [
+                "Mark as won"
+              ]
+            }
+          },
+          {
+            "press": "Mark as proposal sent",
+            "expect": {
+              "saved": [
+                {
+                  "table": "deals",
+                  "action": "update",
+                  "values": {
+                    "stage": "Proposal"
+                  }
+                }
+              ],
+              "notify": "Proposal sent.",
+              "shows": [
+                "Mark as won"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -1032,7 +1259,7 @@
           ]
         },
         {
-          "name": "a contact of a book unlinked since, or of none",
+          "name": "a contact of a book unlinked since",
           "input": {
             "id": "1"
           },
@@ -1058,6 +1285,102 @@
                 "provider": "This app",
                 "account": "pat@example.com",
                 "external_id": "contactGroups/old"
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a contact of no book, beside one of a linked book",
+          "input": {
+            "id": "2"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Bo Lind"
+              },
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "people/c2"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
+              }
+            ]
+          },
+          "expect": []
+        },
+        {
+          "name": "a contact of a linked Outlook address book",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Cy Moss"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1",
+                "external_id": "AAMkAD-cy"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Outlook",
+                "account": "pat@work.example",
+                "external_id": "AAMkAD-work"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Work",
+              "provider": "Outlook",
+              "words": "Outlook Contacts"
+            }
+          ]
+        },
+        {
+          "name": "a contact whose source has no id there",
+          "input": {
+            "id": "1"
+          },
+          "records": {
+            "contacts": [
+              {
+                "name": "Ana Ruiz"
+              }
+            ],
+            "contact_sources": [
+              {
+                "contact": "1",
+                "address_book": "1"
+              }
+            ],
+            "address_books": [
+              {
+                "name": "Work",
+                "provider": "Google",
+                "account": "pat@example.com",
+                "external_id": "contactGroups/work"
               }
             ]
           },

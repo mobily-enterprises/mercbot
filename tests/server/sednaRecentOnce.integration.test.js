@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { z } from "zod";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -18,8 +19,6 @@ import { createSednaCredentials } from "../../packages/integrations/src/server/s
 // A person's place in Sedna's feed for "recent" mail (D-225) is a claim (D-15): two of their asks at once, as on two
 // servers, both read from the same place, and only the one that keeps its new place hands the mail; the other reads on
 // from there. So no mail is handed twice. Against the disposable test database and the stand-in Sedna (fakeSedna.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 
 /** A home whose owner, Pat, is Sedna's user 201 by email, and its Sedna account, connected. */
@@ -29,18 +28,8 @@ async function setup(context) {
   cleanup.after(() => knex.destroy());
   const sedna = await startFakeSedna();
   cleanup.after(() => sedna.close());
-  const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
-  const [user] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `pat-${stamp}`, email: "pat@acme.example", username: `pat${stamp}`, display_name: "pat"
-  }).returning("id");
-  const pat = String(user.id);
-  const [home] = await knex("workspaces").insert({ slug: `recent-${stamp}`, name: "Shipping", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  cleanup.after(async () => {
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex("users").where({ id: pat }).del();
-  });
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" });
+  const [pat] = await newPeople({ knex, cleanup }, [{ name: "pat", email: "pat@acme.example" }]);
+  const { homeId } = await newHome({ knex, cleanup }, pat, { name: "Shipping", slug: "recent" });
   const [account] = await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "sedna", name: "" }).returning("*");
 
   const { profiles, memberships, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });

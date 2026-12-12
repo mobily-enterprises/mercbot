@@ -10,8 +10,6 @@ import { seedChat, seedMessage } from "../support/chatFixtures.mjs";
 // quick ones, to a message of another chat, or in a chat they aren't in (the chat routes' guard answers a chat the
 // caller can't open with a 404 first, botsRouteGuard.test.js). A bot's own reaction comes with a person's message for it
 // as it's sent, picked from what the message says without any AI call (D-275). Against the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("people react to each other's messages, one reaction each, and none is lost when they react at once", async (context) => {
   const kit = await startChatTurns(context);

@@ -12,8 +12,9 @@ import { type ContrastPage, injectContrastMaths, settledScreen, stillAnimatingFi
 // elmPartiallyObscured, bgImage, bgGradient, pseudoContent, ...), and a check that asked for violations only passes
 // every such text, an unreadable one too: an overlay's root as big as the window over every text (a menu mounted while
 // closed, which JSKIT's material.css now hides), or a control's state layer over its label, made axe blind to whole
-// screens. So a check fails when more than UNDECIDED_CONTRAST texts come back incomplete, naming each with axe's
-// reason.
+// screens. So every text that comes back incomplete fails the check, named with axe's reason, unless the screen excuses
+// it by its words and that reason, saying why it's fine (an Excuse, screens-contrast.spec.ts): a new undecided text
+// fails until someone decides it.
 //
 // One reason this check decides itself: elmPartiallyObscuring, a text of several lines whose lines lie over different
 // elements. axe decides a text only when each line's whole element stack is the same, down to the page, so a dialog's
@@ -35,8 +36,10 @@ type AxeViolation = {
 type Check = { data?: { messageKey?: string } | null; message: string; relatedNodes?: Related[] };
 /** A rule's nodes whose answer axe couldn't decide, each with its checks' reasons and the elements they relate to it. */
 type AxeIncomplete = { id: string; nodes: Array<{ target: string[]; html: string; any: Check[] }> };
+/** A text whose contrast axe couldn't decide: its own words, axe's reasons and the line naming it. */
+type Undecided = { text: string; reasons: string[]; line: string };
 /** A check's texts whose contrast axe couldn't decide: those decided here below their minimum, and the rest. */
-type UndecidedContrast = { violations: string[]; undecided: string[] };
+type UndecidedContrast = { violations: string[]; undecided: Undecided[] };
 /** The page once injectAxe has put axe, undecidedContrast and violationLines in it. */
 type AxePage = {
   axe: { run: (context: unknown, options: unknown) => Promise<{ violations: AxeViolation[]; incomplete: AxeIncomplete[] }> };
@@ -44,9 +47,12 @@ type AxePage = {
   violationLines: (violations: AxeViolation[]) => string[];
 };
 
-// The texts a screen may have whose contrast axe can't decide: a few, such as a text over a picture or a gradient,
-// which axe doesn't read. A screen axe can't see gives tens.
-const UNDECIDED_CONTRAST = 3;
+/**
+ * A text of a screen whose contrast axe can't decide, excused: its own words (`text`, whitespace folded, as the finding
+ * names them), axe's reason (`reason`, a messageKey such as bgImage, or this check's own for a text of several lines),
+ * and why it's fine (`why`). Every reason axe gives the text must be the excused one.
+ */
+export type Excuse = { text: string; reason: string; why: string };
 
 /**
  * Puts axe in the page's document once, with `violationLines` and `undecidedContrast`: the checks of one load, in each
@@ -171,7 +177,8 @@ async function injectAxe(page: Page) {
         const said = `${node.target.join(" ")} (${reasons.join(", ")}): ${node.html.replace(/\s+/gu, " ").slice(0, 160)}`;
         const decided = element && reasons.every((reason) => reason === "elmPartiallyObscuring") ? decidePartial(element) : "";
         if (typeof decided === "string") {
-          found.undecided.push(`${said}${decided ? ` [${decided}]` : ""}${relatedOf(node.any)}`);
+          const text = flat(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.value : element?.textContent ?? "", 200);
+          found.undecided.push({ text, reasons, line: `${said}${decided ? ` [${decided}]` : ""}${relatedOf(node.any)}` });
         } else if (decided.ratio < decided.minimum) {
           found.violations.push(`color-contrast: ${said} [${decided.ratio.toFixed(2)}:1, ${decided.colours}, below its ${decided.minimum}:1; decided from its line stacks]`);
         }
@@ -181,35 +188,43 @@ async function injectAxe(page: Page) {
   });
 }
 
-/**
- * Each text decided below its minimum (undecidedContrast), and, when the texts still undecided are more than a few, a
- * line saying so and each one.
- */
-function undecidedContrastFindings({ violations, undecided }: UndecidedContrast): string[] {
-  if (undecided.length <= UNDECIDED_CONTRAST) return [...violations];
-  return [...violations, `color-contrast: ${undecided.length} texts whose contrast axe couldn't decide, more than the ${UNDECIDED_CONTRAST} a screen may have`, ...undecided];
-}
+/** The excuse `excused` gives an undecided text: its words, and every reason axe gives it the excused one. */
+const excuseOf = (excused: readonly Excuse[], { text, reasons }: Undecided) =>
+  excused.find((excuse) => excuse.text === text && reasons.every((reason) => reason === excuse.reason));
 
 /**
  * Each text of the page, or of `scope`, below its contrast minimum by axe's color-contrast rule, named with up to five
- * of the elements it found, and each text whose contrast axe couldn't decide when there are more than a few
- * (undecidedContrastFindings), read once the screen's animations have ended (readable.ts, settledScreen).
+ * of the elements it found, and each text whose contrast axe couldn't decide (undecidedContrast) but those `excused`,
+ * read once the screen's animations have ended (readable.ts, settledScreen); and the excuses that read used.
  */
-export async function axeContrastFindings(page: Page, scope: Locator = page.locator("body")): Promise<string[]> {
+async function axeContrastRead(page: Page, scope: Locator, excused: readonly Excuse[]) {
   await injectAxe(page);
   const running = await settledScreen(page);
-  const { violations, undecided } = await scope.evaluate(async (element) => {
+  const { violations, partly: { violations: decided, undecided } } = await scope.evaluate(async (element) => {
     const { axe, undecidedContrast, violationLines } = window as unknown as AxePage;
     const { violations: found, incomplete } = await axe.run(
       { include: [element] },
       { runOnly: { type: "rule", values: ["color-contrast"] }, resultTypes: ["violations", "incomplete"] }
     );
-    return { violations: violationLines(found), undecided: undecidedContrast(incomplete) };
+    return { violations: violationLines(found), partly: undecidedContrast(incomplete) };
   });
-  return [...stillAnimatingFindings(running), ...violations, ...undecidedContrastFindings(undecided)];
+  const unexcused = undecided.filter((text) => !excuseOf(excused, text))
+    .map(({ line }) => `color-contrast: axe couldn't decide this text's contrast, and the screen doesn't excuse it: ${line}`);
+  const used = excused.filter((excuse) => undecided.some((text) => excuseOf(excused, text) === excuse));
+  return { findings: [...stillAnimatingFindings(running), ...violations, ...decided, ...unexcused], used };
 }
 
-/** No axe contrast finding on the page, or within `scope` (axeContrastFindings). Soft, so one run lists all. */
-export async function expectAxeContrast(page: Page, where: string, scope: Locator = page.locator("body")) {
-  expect.soft(await axeContrastFindings(page, scope), `${where}: axe's text contrast`).toEqual([]);
+/** The axe contrast findings of the page, or of `scope` in it, no text excused (axeContrastRead). */
+export async function axeContrastFindings(page: Page, scope: Locator = page.locator("body")): Promise<string[]> {
+  return (await axeContrastRead(page, scope, [])).findings;
+}
+
+/**
+ * No axe contrast finding on the page, or within `scope`, but the undecided texts `excused` (axeContrastRead). Soft, so
+ * one run lists all. Returns the excuses this read used.
+ */
+export async function expectAxeContrast(page: Page, where: string, scope: Locator = page.locator("body"), excused: readonly Excuse[] = []) {
+  const { findings, used } = await axeContrastRead(page, scope, excused);
+  expect.soft(findings, `${where}: axe's text contrast`).toEqual([]);
+  return used;
 }

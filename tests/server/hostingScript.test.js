@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // D-68: what depends on the host lives in one hosting script, named by HOSTING_SCRIPT, and a host
@@ -12,9 +12,25 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 const read = (file) => readFileSync(path.join(ROOT, file), "utf8");
 
+// The scripts' environment: PATH to find bash's programs, a HOME of the file's own, and what each check sets; nothing
+// else of the test process's, where a session's real settings may be.
+const HOME = mkdtempSync(path.join(os.tmpdir(), "mercbot-hosting-home-"));
+after(() => rmSync(HOME, { recursive: true, force: true }));
+const scriptEnv = (env = {}) => ({ PATH: process.env.PATH, HOME, ...env });
+
 function bash(script, env = {}) {
-  const { status, stdout, stderr } = spawnSync("bash", ["-c", script], { cwd: ROOT, env: { ...process.env, ...env }, encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync("bash", ["-c", script], { cwd: ROOT, env: scriptEnv(env), encoding: "utf8" });
   return { status, stdout, stderr };
+}
+
+/** A copy of Mercbot's `files` (paths in its folder) in a folder of the test's own, with `standIns` (path: text) beside them. */
+function copyOf(files, standIns) {
+  const root = mkdtempSync(path.join(os.tmpdir(), "mercbot-scripts-"));
+  for (const [file, text] of [...files.map((file) => [file, readFileSync(path.join(ROOT, file))]), ...Object.entries(standIns)]) {
+    mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    writeFileSync(path.join(root, file), text, { mode: 0o755 });
+  }
+  return root;
 }
 
 test("a HOSTING_SCRIPT that names no file stops the install and the start, naming the variable, the path and the scripts there are", () => {
@@ -26,14 +42,42 @@ test("a HOSTING_SCRIPT that names no file stops the install and the start, namin
   }
 });
 
-test("the install and the toolbox build check the host and take their host steps from the same script", () => {
-  const lines = (file) => read(file).split("\n");
-  // The install's check is the same but on a store host, which is checked when Mercbot starts there (D-92).
-  for (const [file, check] of [["scripts/install-tools.sh", "--check-install"], ["scripts/build-toolbox.sh", "--check"]]) {
-    assert.ok(lines(file).includes(`bash "$ROOT/scripts/namespace.sh" ${check}`), file);
-    assert.ok(lines(file).includes('. "$ROOT/${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}"'), file);
+// The real install-tools.sh, build-toolbox.sh and namespace.sh, in a copy of scripts/ whose default hosting script
+// (vibe64.sh, HOSTING_SCRIPT unset) is a stand-in that writes down each step it takes and which script took it, and whose
+// tools' store, the first thing the install does after its checks, writes down the hosting script the install sourced and
+// stops it. The build's own host step stops it too.
+test("the install and the toolbox build check the host through namespace.sh, then take their host steps from the same script", () => {
+  const root = copyOf(["scripts/install-tools.sh", "scripts/build-toolbox.sh", "scripts/namespace.sh"], {
+    "scripts/hosting/vibe64.sh": `took() { echo "$1 \${0##*/}" >> "$STEPS"; }
+host_check() { took host_check; [ "\${0##*/}" = namespace.sh ] || exit 3; }
+host_display_programs() { took host_display_programs; }
+host_store_toolbox() { [ -n "\${STORE_HOST:-}" ]; }
+HOST_STEPS_FROM=vibe64
+`,
+    "scripts/tools-store.sh": `echo "tools-store \${HOST_STEPS_FROM:-none} \${0##*/}" >> "$STEPS"
+[ "\${0##*/}" = build-toolbox.sh ] || exit 3
+tools_toolbox_dir() { echo "$STEPS.box"; }
+`,
+    "scripts/toolbox-run.sh": ""
+  });
+  try {
+    const run = (script, env = {}) => {
+      const STEPS = path.join(root, `steps-${script}-${env.STORE_HOST ? "store" : "ubuntu"}`);
+      const { status, stderr } = spawnSync("bash", [`scripts/${script}`], { cwd: root, env: scriptEnv({ STEPS, ...env }), encoding: "utf8" });
+      return { status, stderr, steps: existsSync(STEPS) ? readFileSync(STEPS, "utf8").split("\n").filter(Boolean) : [] };
+    };
+    const install = run("install-tools.sh");
+    assert.deepEqual([install.status, install.steps], [3, ["host_check namespace.sh", "host_display_programs namespace.sh", "tools-store vibe64 install-tools.sh"]], install.stderr);
+    const build = run("build-toolbox.sh");
+    assert.deepEqual([build.status, build.steps], [3, ["tools-store none build-toolbox.sh", "host_check namespace.sh", "host_display_programs namespace.sh", "host_check build-toolbox.sh"]], build.stderr);
+    // A store host is checked when Mercbot starts there (D-92): its install skips the check, its toolbox build doesn't.
+    const storeInstall = run("install-tools.sh", { STORE_HOST: "1" });
+    assert.deepEqual([storeInstall.status, storeInstall.steps], [3, ["tools-store vibe64 install-tools.sh"]], storeInstall.stderr);
+    const storeBuild = run("build-toolbox.sh", { STORE_HOST: "1" });
+    assert.deepEqual([storeBuild.status, storeBuild.steps], [3, build.steps], storeBuild.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
-  assert.ok(lines("scripts/namespace.sh").includes('hosting="${HOSTING_SCRIPT:-scripts/hosting/vibe64.sh}"'), "namespace.sh's default");
 });
 
 // D-91: bots' files are in an S3 bucket Mercbot reaches itself, and people's storage through rclone's remote control,
@@ -133,7 +177,7 @@ test("on a host whose programs come from a store, the install brings only the do
         cwd: root,
         encoding: "utf8",
         env: {
-          ...process.env, PATH: `${shims}:${process.env.PATH}`, HOSTING_SCRIPT: `scripts/hosting/${hosting}.sh`, INSTALLED: installed,
+          PATH: `${shims}:${process.env.PATH}`, HOME, HOSTING_SCRIPT: `scripts/hosting/${hosting}.sh`, INSTALLED: installed,
           MERCBOT_TOOLS_STORE: path.join(root, "store"), MERCBOT_TOOLBOX_STORE: "", MERCBOT_TOOLBOX_DIR: "", MERCBOT_NAMESPACE: ""
         }
       });
@@ -236,7 +280,22 @@ test("where the computer allows namespaces, Mercbot uses its own unshare and the
     rmSync(trusted, { recursive: true, force: true });
     rmSync(shims, { recursive: true, force: true });
   }
-  assert.ok(read("scripts/namespace.sh").includes('exec "$MERCBOT_UNSHARE" --user --map-root-user --mount -- "$@"'));
+});
+
+// The real namespace.sh in a copy of scripts/ whose hosting script names a stand-in unshare that writes down how it ran.
+test("a command run in Mercbot's namespace goes through the hosting script's unshare, as the namespace's root with its own mounts", () => {
+  const root = copyOf(["scripts/namespace.sh"], {
+    "scripts/hosting/vibe64.sh": 'host_check() { export MERCBOT_UNSHARE="$STAND_IN_UNSHARE"; }\nhost_display_programs() { :; }\nhost_store_toolbox() { return 1; }\n',
+    "unshare": '#!/bin/bash\nprintf \'%s\\n\' "$MERCBOT_NAMESPACE" "$@" > "$RAN"\n'
+  });
+  try {
+    const RAN = path.join(root, "ran");
+    const { status, stderr } = spawnSync("bash", ["scripts/namespace.sh", "echo", "hi"], { cwd: root, env: scriptEnv({ STAND_IN_UNSHARE: path.join(root, "unshare"), RAN }), encoding: "utf8" });
+    assert.equal(status, 0, stderr);
+    assert.deepEqual(readFileSync(RAN, "utf8").split("\n").filter(Boolean), ["own", "--user", "--map-root-user", "--mount", "--", "echo", "hi"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("bots' computers and the speed script start their display the same way, without shared memory", async () => {

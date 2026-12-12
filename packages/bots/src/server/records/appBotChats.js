@@ -37,8 +37,9 @@ export function appBotChatOf(
     const chat = await madeOnce(findIt, make, options);
     if (made) return { ...chat, joined: "made" };
     if (await firstOf(chatBots, { conversationId: String(chat.id), botId: String(botId) }, options)) return { ...chat, joined: null };
-    await seatBots(chat.id, [String(botId)], personOf(options), options);
-    return { ...(await get(chat.id, options)), joined: "seated" };
+    // The seat's insert claims the introduction (ON CONFLICT DO NOTHING): of two opens at once, one seats the bot.
+    const seated = await seatBots(chat.id, [String(botId)], personOf(options), options);
+    return { ...(await get(chat.id, options)), joined: seated.length ? "seated" : null };
   }
   /**
    * An app's chats put away as it's removed (D-149): its Builder's chat and every person's chat with its bot, archived at

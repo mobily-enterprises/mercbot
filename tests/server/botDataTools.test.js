@@ -15,17 +15,14 @@ const TABLE = {
 
 test("data_query says it answers 20 records unless limit says, at most 50, with the total, and what to do past it", () => {
   const tools = buildAppTools({ apps: { gate: {}, watches: {} }, directory: {}, call: {}, botId: "1", via: { kind: "chat", botId: "1" }, after: [], attempted: [] });
-  const description = tools.dataQuery.description;
-  for (const phrase of [
-    "20 records unless limit says, at most 50",
-    "total: how many records match",
-    "When total is more than the records answered, narrow the where, or use data_export for them all"
-  ]) {
-    assert.ok(description.includes(phrase), phrase);
-  }
+  assert.equal(tools.dataQuery.description,
+    "Read records of a table, newest page first: 20 records unless limit says, at most 50. " +
+    "The answer has total: how many records match, of which these are the first. When total is more than the records " +
+    "answered, narrow the where, or use data_export for them all. Optional where is a formula over field names, e.g. " +
+    'status == "Won" && amount >= 100000.0 (money in cents), or id in ["12", "15"] for records by id.');
 });
 
-test("a bot's where matches records by id, as scripts' do: == or in, and nothing else of an id", () => {
+test("a bot's where matches records by id, as scripts' do: ==, != or in, and nothing else of an id", () => {
   assert.deepEqual(wherePlan(TABLE, 'id in ["12", "15"]').plan.plan, { kind: "in", field: { name: "id", lower: false }, value: '["12", "15"]' });
   assert.deepEqual(wherePlan(TABLE, 'id == "12" && amount > 100.0').plan.plan, {
     kind: "and",
@@ -34,7 +31,8 @@ test("a bot's where matches records by id, as scripts' do: == or in, and nothing
       { kind: "compare", op: ">", field: { name: "f_amount", lower: false }, value: "100.0" }
     ]
   });
-  assert.deepEqual(wherePlan(TABLE, 'id > "12"'), { error: 'A record\'s id is matched with == or in, like id in ["12", "15"] or id == "12".' });
+  assert.deepEqual(wherePlan(TABLE, 'id != "12"').plan.plan, { kind: "compare", op: "<>", field: { name: "id", lower: false }, value: '"12"' });
+  assert.deepEqual(wherePlan(TABLE, 'id > "12"'), { error: 'A record\'s id is matched with ==, != or in, like id in ["12", "15"] or id == "12".' });
 });
 
 // A filter naming a field the table hasn't is refused naming that field and the ones it has, as a sort is: a filter, not a

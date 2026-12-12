@@ -25,6 +25,7 @@ copied as one standalone file. Older Markdown pages
 - `src/components/mercbot/MercbotPageShare.vue`
 - `src/components/mercbot/MercbotPageVersions.vue`
 - `src/components/mercbot/MercbotMarkdownPage.vue`
+- `migrations/20261123150000_page_versions_by_path.cjs`
 
 ## Public contract
 
@@ -48,8 +49,11 @@ and the files routes call it.
 - **Changed with a command:** a page file the bot's command line changed is saved again the same way
   (`edited`), as an edit with its own card (`botTools.js`).
 - **Versions:** every save, edit and restore whose result differs is a `page_versions` row with the whole
-  document; `versions` lists the newest 50, and `restore` writes an earlier one back as the newest,
-  keeping the current key, by the person who asked.
+  document; `versions` lists them a page of 50 at a time, newest first, with `more` while older ones follow (`before`, the last
+  one shown, reads the next page; amended 2026-12-11: it was the newest 50 alone), and `restore` writes an earlier one back as the newest,
+  keeping the current key, by the person who asked. A page in a bot's folder has that bot's versions; one in the
+  home's folder (`/files/shared`) is any bot's, so its versions are the page's, whichever bot saved them or is named in
+  the route (2026-12-11).
 - **Shown sealed** (`frame`, `serve`): the viewer gets `/api/pages/<token>/<name>.html`, where the token
   is the home, bot and path, good for 12 hours, signed with an HMAC under a key derived from
   `AUTH_LOCAL_SESSION_SECRET` (on a development or test server without it, the secret JSKIT's sign-in keeps in its store folder), so every server checks it (D-15). The address answers only the page and
@@ -97,7 +101,7 @@ Routes, for people in the home, under the bot whose folder holds the page
 (`/api/w/:workspaceSlug/bots/:botId/pages`; a page is an `.html` file in a `Pages` folder of `/files/bot` or
 `/files/shared`, `isPagePath`, else 404 `files_page_not_found`; a Private chat's page waits in `/files/chat/Pages`
 until a person makes it one, `genesis/program/bots/bot-tools.md`): `GET frame?path=`, `POST ticks {path, items}` (up to 500),
-`GET versions?path=`, `POST restore {path, versionId}` and `GET copy?path=` (an attachment). The
+`GET versions?path=&before=` (400 `files_page_before_invalid` for a `before` that isn't an id), `POST restore {path, versionId}` and `GET copy?path=` (an attachment). The
 page-only address carries no session.
 
 ## The page in the app
@@ -109,7 +113,7 @@ page-only address carries no session.
   card, a reply's inline link to the page's path (`richText.js`, `data-page`), the Library and search
   open it.
 - `MercbotPageView.vue` replaces the chat (the chat stays where it was, hidden, under it; the composer
-  stays): Close, the title, Share and a ⋯ menu with Versions and Download a copy. A Restore in Versions is sent
+  stays): Close, the title, Share and a ⋯ menu with Versions (a page at a time, Older versions adding the next) and Download a copy. A Restore in Versions is sent
   once, saying Restoring… while the others wait; a doorway's app that can't open, or Share's refused read (in the
   server's words), is said as an error. A new card of the same
   page reloads it. On a phone the shell's chats menu button gives way to its Close (`MercbotShell.vue`).
@@ -128,10 +132,13 @@ page-only address carries no session.
 
 - `page_versions`: every version of every page, by home, bot and path, with its key, kind and whole
   document; read by home, bot and path (`ix_page_versions_page`), or by home and path for a page in the home's own
-  folder, which is any bot's (`ix_page_versions_path`), so a move reads only its pages' versions.
+  folder, which is any bot's (`ix_page_versions_path`): its versions, newest version and Restore, and a move, which
+  reads only its pages' versions.
 
 ## Proved by
 
+- `tests/server/pageVersionsPages.integration.test.js`
+- `tests/client/pageVersionsOlder.vitest.js`
 - `tests/server/pages.test.js`
 - `tests/server/pages.integration.test.js`
 - `tests/client/pages.vitest.js`

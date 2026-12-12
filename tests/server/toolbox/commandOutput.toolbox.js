@@ -19,8 +19,6 @@ const SKIP = toolboxSkip(["gvisor"]);
 // A command's whole output (D-48): when run_command's result is cut, all of it is the file
 // /runs/<run>.log, which the bot greps on its command line or reads in parts with
 // read_command_output, from its own seat in its chat only (chat_bots, D14); it's gone after a week.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A home with bot Outie in two Public chats with the first user: `{ homeId, botId, userId, mine, other }`. */
 async function twoChats(knex, context) {

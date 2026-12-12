@@ -1,8 +1,8 @@
 // The end-to-end check of a bot template (D-43, D-79, D-203): a person adds the bot through Mercbot's own routes and
 // asks it for something its job covers (the first example its greeting gives), and the check reads what happened: it
 // got to work rather than asking setup questions first, asked only what the request needed, made no routine and sent
-// nothing without a yes. It runs on an app booted in the same process (createServer,
-// app.inject), so every send the test copy simulates (D-69) is heard here. `npm run check:templates`
+// nothing without a yes. It runs on an app booted in the same process (createServerWith, with a probe of its bots for
+// `settled`; app.inject), so every send the test copy simulates (D-69) is heard here. `npm run check:templates`
 // (scripts/check-templates.mjs) runs it with real AI keys; tests/server/templateCheck.integration.test.js proves it on the
 // stand-in model (tools/standInModel.mjs, which defines the players' words it knows). The person and the judge are
 // AI-played, on the economy kind of AI (D-72); the stand-in answers them deterministically.
@@ -220,8 +220,11 @@ const APPROVAL_PICK = "Don't do it";
  * @param {{ commit: string, behaviour: string, models: Record<string, string>, date?: string }} options.run the app's
  *   commit, how its bots behave (behaviourFingerprint, worked out once for the run) and the models
  * @param {number} [options.maxTurns=8]
+ * @param {(ms: number) => Promise<unknown>} [options.settled] waits, up to `ms`, for the checked server's bots to end the
+ *   work they have under way (its `mercbot.bots` drain): a reply answered pending is asked again once it has, and should
+ *   it still be pending, each second after; without it, again each second
  */
-export async function checkTemplateEndToEnd({ person, template, players, run, maxTurns = 8 }) {
+export async function checkTemplateEndToEnd({ person, template, players, run, maxTurns = 8, settled = null }) {
   const { request, home } = person;
   const base = `/api/w/${home}`;
   const opening = openingOf(template);
@@ -261,8 +264,13 @@ export async function checkTemplateEndToEnd({ person, template, players, run, ma
       const ask = async () => needed(await request("POST", `${chat}/reply`, { json }), "The reply");
       const until = Date.now() + REPLY_BOUND_MS;
       let answer = await ask();
+      // Pending: the bot's earlier run in the chat hasn't ended (botReplies.js claimReply), so it is asked again once it has:
+      // once the server's bots have settled; and should it still be pending then (a run the drain doesn't see), each
+      // second after, never at once.
+      let drained = !settled;
       while (answer.pending && Date.now() < until) {
-        await sleep(1000);
+        await (drained ? sleep(1000) : settled(until - Date.now()));
+        drained = true;
         answer = await ask();
       }
       if (answer.pending) throw new Error(`${template.name}'s reply took longer than ${REPLY_BOUND_MS / 60000} minutes.`);

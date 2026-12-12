@@ -6,8 +6,10 @@ import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createComputers, PLACE_HERE } from "../../packages/computer/src/server/computers.js";
 import { registerRoutes } from "../../packages/computer/src/server/registerRoutes.js";
 import { createBotTeaching } from "../../packages/bots/src/server/botTeaching.js";
+import { recordingNotices } from "../support/botDoubles.mjs";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
@@ -19,11 +21,13 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // hear of, the leader doesn't act on it meanwhile, and a home member who can't open the chat (a private chat they're not
 // in) gets a 404 for all of it. Teaching the leader a task records a take-over of the chat's computer. A stand-in
 // replaces the desktop, so this needs no Xvfb or Chrome.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
+// One connection and one start of the chats' records for the file, stopped after every test's own cleanup has run: each
+// test starts its own server's computers on them, in a home of its own.
+const fileCleanup = cleanupStack({ after });
 const knex = await connectTestDatabase();
-after(() => knex.destroy());
+fileCleanup.after(() => knex.destroy());
+const chatRecords = await startChatRecords(knex, fileCleanup);
 
 // A demonstration as the computer's recorder gives it: a search on example.com.
 const DEMO = Object.freeze([
@@ -114,20 +118,16 @@ async function rossiHome(context) {
 }
 
 /**
- * One server's computers and the computer routes, on the test's records, with what they told people kept. `paused`: the
+ * One server's computers and the computer routes, on the file's records, with what they told people kept. `paused`: the
  * home's paused message, as the meter answers it (D-73). `pasted` and `focused`: the stand-in desktops' (fakeDesktops).
  * `meter`: the server's, and `heard`, whom it says each of the
  * bot's steps is for; `secret`: the one other servers sign their requests with.
  */
 async function startComputers(context, { paused = null, meter = createMeter({ recorder: FREE_RECORDER }), heard, secret = null, pasted, focused } = {}) {
-  const { records, computer: resources, systemContext } = await startChatRecords(knex, context);
+  const { records, computer: resources, systemContext } = chatRecords;
   const log = [];
   const told = [];
-  const notices = {
-    publish: async (topic, key, event) => told.push({ topic, keys: [String(key)], event }),
-    publishEach: async (topic, keys, event) => told.push({ topic, keys: keys.map(String), event }),
-    subscribe: () => () => {}
-  };
+  const notices = recordingNotices(told);
   const files = { store: fileStoreIn(await tempFolder(context, "mercbot-chat-computers-")), media: { on: false }, shell: { available: () => false } };
   const computers = createComputers({
     resources,
@@ -225,7 +225,6 @@ test("anyone who can open a chat takes over its computer and hands it back, and 
   await computers.fill(computer, { site: "Shop" });
   assert.deepEqual((await computers.status(computer)).signIns.map(({ label, kind }) => ({ label, kind })), [{ label: "Shop", kind: "site" }]);
   await ask(routes, "POST", "/computer/take-over", as(carla));
-  // jskit-test: fixed-wait - not a wait: puts the chat's computer to sleep, the behaviour this test checks
   await computers.sleep(computer);
   assert.equal((await computers.status(computer)).control, null, "sleep ends a take-over");
 });
@@ -548,6 +547,29 @@ test("only the person recording a demonstration turns it into a skill: another p
   assert.equal(stopped.messages.at(-1).authorUserId, ben);
   await Promise.all(pending);
   assert.deepEqual(saved, [ben], "the skill is Ben's, made from his whole recording");
+});
+
+test("finishing a demonstration nobody recorded is refused in words and posts nothing to learn from", async (context) => {
+  const { records, computers, notices } = await startComputers(context);
+  const { homeId, ben, bots, family } = await rossiHome(context);
+  const as = (userId) => memberOptions({ userId, homeId });
+  const pending = [];
+  const teaching = createBotTeaching({
+    records,
+    computer: computers,
+    integrations: { createSkill: async () => assert.fail("nothing is learned") },
+    notices,
+    background: { add: (work) => pending.push(work) },
+    writeSkill: async () => assert.fail("nothing is learned")
+  });
+  // Ben took the computer over himself, without teaching: there's no recording to finish.
+  await computers.takeOver(family.id, as(ben));
+  await assert.rejects(teaching.stopTeaching(family.id, bots.Tripbot, {}, as(ben)), {
+    statusCode: 409, code: "bots_recording_missing", message: "There's no recording to stop."
+  });
+  const { messages } = await records.messages.timeline(family.id, {}, as(ben));
+  assert.equal(messages.filter((message) => message.body.chip === "Learn from the recording").length, 0, "no finished message");
+  assert.deepEqual(pending, [], "nothing to learn from");
 });
 
 test("an archived chat's computer is read-only: it isn't woken, taken over, pasted into, reset or given a file, and can still be watched and handed back", async (context) => {

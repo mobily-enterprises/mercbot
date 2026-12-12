@@ -327,6 +327,22 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     });
   }
 
+  /**
+   * Removes files, remotely and here: in as few requests as the remote takes (its removeMany: the files bucket's sends a
+   * request per 1,000), so removing many old files costs what removing a few does; each one's copy here goes in its own
+   * scope's turn, as removeFile's does.
+   * @param {string[]} rels
+   */
+  async function removeFiles(rels) {
+    if (!rels.length) return;
+    if (remote.removeMany) await remote.removeMany(rels, []);
+    else await eachAtMost(rels, TRANSFERS, (rel) => remote.remove(rel));
+    await Promise.all(rels.map((rel) => exclusive(rel, async () => {
+      known.delete(rel);
+      await fs.rm(local(rel), { force: true });
+    })));
+  }
+
   /** Forgets what this server saw under `prefix`, without touching the remote: its copy here goes too. */
   function forget(prefix) {
     return exclusive(prefix, async () => {
@@ -344,6 +360,7 @@ export function createSyncedTree({ root, remote, now = Date.now, oneScope = fals
     fetch,
     removeTree,
     removeFile,
+    removeFiles,
     entries,
     children,
     forget,

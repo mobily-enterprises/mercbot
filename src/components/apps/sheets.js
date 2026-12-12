@@ -1,13 +1,10 @@
-import { PAGE_MAX, matchColumns, rowsFromSheet, toCell } from "@local/apps/shared";
+import { IMPORT_LIMITS, PAGE_MAX, matchColumns, rowsFromSheet, toCell } from "@local/apps/shared";
 import { appsApi } from "./appsApi.js";
 
 // CSV and Excel files for the Data tab (D-35). Export writes a table's live records with field
 // labels as headers; import reads the first sheet, matches its headers to fields by label or key,
 // and sends the rows to the data gate, which checks every row before writing any (the cells and columns are
 // sheetColumns.js's, which the bots' bulk actions share). The libraries load only when a file is read or written.
-const IMPORT_PAGE = 500;
-/** How many pages a dry run checks at once: together, so a big file waits for a few round trips, not one a page. */
-const CHECKS_TOGETHER = 3;
 
 export { matchColumns, toCell };
 
@@ -60,33 +57,39 @@ export async function readSheetFile(file) {
   return parse(await file.text(), { bom: true, skip_empty_lines: true, relax_column_count: true }).map((row) => row.map(fromCsvCell));
 }
 
-/** Every page checked (a dry run), CHECKS_TOGETHER at a time: their errors, in the file's order. */
-async function checkPages(key, pages) {
-  const errors = new Array(pages.length);
-  let next = 0;
-  const checker = async () => {
-    while (next < pages.length) {
-      const at = next++;
-      errors[at] = (await appsApi.importRecords(key, { ...pages[at], dryRun: true })).errors;
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(CHECKS_TOGETHER, pages.length) }, checker));
-  return errors.flat();
+/**
+ * The most rows with problems an import lists: the server names at most this many and stops looking there
+ * (dataGate.js importRecords), so a list this long may not be all of them.
+ */
+const IMPORT_PROBLEMS_SHOWN = 20;
+
+/**
+ * The words over an import's rows with problems: that nothing was imported (a file goes in whole or not at all), and,
+ * for a list cut at IMPORT_PROBLEMS_SHOWN, that these are the first and the file may have more, so fixing them isn't
+ * taken for fixing the file.
+ * @param {Array<{ row: number, message: string }>} errors
+ */
+export function importProblemsLead(errors) {
+  if (errors.length < IMPORT_PROBLEMS_SHOWN) return "Nothing was imported. Fix these rows and try again:";
+  return `Nothing was imported. These are the first ${IMPORT_PROBLEMS_SHOWN} rows with problems; the file may have more. Fix them and try again:`;
 }
 
-// Sends the rows: first every page is checked, a few at a time, then (only if all pass) written, one after another,
-// stopping at a refusal. Returns { imported, errors }; errors name the file's row numbers.
+const thousands = (count) => count.toLocaleString("en");
+
+/**
+ * Sends the whole file in one request, which the server checks and writes in one transaction: every row or none, however
+ * far into the file a row is refused (decision of 2026-12-12). A file the server wouldn't take, more than
+ * IMPORT_LIMITS.rows rows or bytes to send, is refused here in words (`refused`), nothing sent. Returns
+ * { imported, errors }, errors naming the file's row numbers.
+ */
 export async function importRows(key, file, rows, columns) {
-  const records = rowsFromSheet(rows, columns);
-  const pages = [];
-  for (let start = 0; start < records.length; start += IMPORT_PAGE) pages.push({ rows: records.slice(start, start + IMPORT_PAGE), firstRow: start + 2, file: file.name });
-  const errors = await checkPages(key, pages);
-  if (errors.length) return { imported: 0, errors: errors.slice(0, 20) };
-  let imported = 0;
-  for (const page of pages) {
-    const result = await appsApi.importRecords(key, page);
-    if (result.errors.length) return { imported, errors: result.errors };
-    imported += result.imported;
+  if (rows.length > IMPORT_LIMITS.rows) {
+    const refused = `This file has ${thousands(rows.length)} rows, and an import takes at most ${thousands(IMPORT_LIMITS.rows)}: split it into smaller files.`;
+    return { imported: 0, errors: [], refused };
   }
-  return { imported, errors: [] };
+  const body = { rows: rowsFromSheet(rows, columns), firstRow: 2, file: file.name };
+  if (new Blob([JSON.stringify(body)]).size > IMPORT_LIMITS.bytes) {
+    return { imported: 0, errors: [], refused: `This file is more than ${IMPORT_LIMITS.bytes / 1024 / 1024} MB to send: split it into smaller files.` };
+  }
+  return appsApi.importRecords(key, body);
 }

@@ -21,7 +21,9 @@ server with `gate: false` (`server.js`) and leaves this package out.
 
 ## Public contract
 
-Mercbot refuses to start unless `HOST` is `127.0.0.1` or `::1`. Its first start makes the key
+Mercbot refuses to start unless `HOST` is `127.0.0.1` or `::1`, or it listens on a Unix socket
+(`MERCBOT_LISTEN_SOCKET`, D-268, which only this computer reaches; a request's Host is then checked against `PORT`, the
+port of what forwards to it). Its first start makes the key
 (`<MERCBOT_DATA_DIR>/mercbot.key`, 64 hex characters, mode 600; the data folder is `.data` in the release without
 `MERCBOT_DATA_DIR`, `dataFolder.js`, and holds everything the copy keeps on its own disk, so an upgrade to a new release
 folder keeps it) and the one person, `you@mercbot.localhost`, who

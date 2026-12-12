@@ -10,8 +10,13 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { startStandInModel } from "../../tools/standInModel.mjs";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { BOT, missing, servers, standInSite } from "../support/chromeComputers.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+
+// Where this machine lacks Xvfb, x11vnc or Playwright's Chromium, each test skips naming what's missing, and the run
+// that covers it is npm test on a machine set up as README's "Toolbox tests" says, which has all three.
+const skip = missing ? `${missing}: covered by npm test on a machine with Xvfb, x11vnc and Playwright's Chromium (README, Toolbox tests)` : false;
 
 // What a bot's browser costs, as each turn's rows record it (D-73, amended 7 Dec 2026). A step that has Stagehand act on
 // the page (use_web_page: a click, typing, attaching a file) is a call to Stagehand's model, recorded as a `browser` row
@@ -21,7 +26,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // computer of its own (tests/support/chromeComputers.mjs), Stagehand's model the stand-in, the bot's reply Mercbot's own
 // loop on a provider that answers the steps each test scripts; every call recorded into the test database by Mercbot's
 // recorder.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 /** A provider's answer: a tool call by its name in the request (the loop's), or the reply's words. */
 function answer(step, index) {
@@ -42,16 +46,15 @@ function answer(step, index) {
 async function setup(context) {
   const knex = await connectTestDatabase();
   context.after(() => knex.destroy());
-  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const [person] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `web-${stamp}`, email: `web-${stamp}@example.com`, username: `web${stamp}`, display_name: "Wren"
-  }).returning("id");
-  const [home] = await knex("workspaces").insert({ slug: `web-${stamp}`, name: `Web ${stamp}`, owner_user_id: person.id, is_personal: false }).returning("id");
-  const [bot] = await knex("bots").insert({ made_by: person.id, workspace_id: home.id, name: "Scout", color: "#1E86FC" }).returning("*");
+  // The file's own copy of the database: its people and home stay until the copy goes.
+  const stamp = newStamp();
+  const [person] = await newPeople({ knex }, ["Wren"], { stamp });
+  const { homeId } = await newHome({ knex }, person, { ownerMember: false, name: `Web ${stamp}`, slug: "web", stamp });
+  const [bot] = await knex("bots").insert({ made_by: person, workspace_id: homeId, name: "Scout", color: "#1E86FC" }).returning("*");
   const { features } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   const directory = {
-    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: String(person.id), workspaceId: String(home.id), name: bot.name } : null)
+    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: person, workspaceId: homeId, name: bot.name } : null)
   };
   const meter = createMeter({ recorder: createUsageRecorder({ resources, systemContext, directory }) });
   const model = await startStandInModel();
@@ -76,7 +79,7 @@ async function setup(context) {
   };
   // The bot's seat in the person's private chat, whose computer is BOT's.
   const seat = Object.freeze({
-    id: String(bot.id), workspace_id: String(home.id), user_id: String(person.id), name: bot.name, chat_id: BOT, chat_bot_id: "9",
+    id: String(bot.id), workspace_id: homeId, user_id: person, name: bot.name, chat_id: BOT, chat_bot_id: "9",
     chat: Object.freeze({ id: BOT, kind: "private", direct_bot_id: String(bot.id) })
   });
   const asked = "9001";
@@ -99,7 +102,7 @@ async function setup(context) {
     return sent;
   }
 
-  const rows = () => knex("usage_events").where({ workspace_id: home.id }).orderBy("id")
+  const rows = () => knex("usage_events").where({ workspace_id: homeId }).orderBy("id")
     .select("purpose", "kind", "bot_id", "user_id", "chat_id", "chat_kind", "turn_id", "start_key");
   /** A row's path and key, as strings, for exact comparison. */
   const placed = (row) => [row.purpose, row.kind, String(row.bot_id), String(row.user_id), String(row.chat_id), row.chat_kind, String(row.turn_id)];
@@ -111,7 +114,7 @@ async function setup(context) {
 const toolResults = (body) => body.messages.filter((message) => message.role === "tool")
   .map((message) => (typeof message.content === "string" ? message.content : message.content.map((part) => part.text ?? "").join("")));
 
-test("a turn whose bot acts on a page with Stagehand records each step as a browser row of the turn, under the browser steps' key", { skip: missing || false }, async (context) => {
+test("a turn whose bot acts on a page with Stagehand records each step as a browser row of the turn, under the browser steps' key", { skip }, async (context) => {
   const { site, turn, rows, placed, path } = await setup(context);
 
   await turn([
@@ -126,7 +129,7 @@ test("a turn whose bot acts on a page with Stagehand records each step as a brow
   assert.match(browser.start_key, /^mercbot-browser-step-[0-9a-f]{24}$/u);
 });
 
-test("a turn whose bot only opens pages and switches tabs writes no browser row: the text it read is in the reply's next call", { skip: missing || false }, async (context) => {
+test("a turn whose bot only opens pages and switches tabs writes no browser row: the text it read is in the reply's next call", { skip }, async (context) => {
   const { site, turn, rows, placed, path, read } = await setup(context);
 
   const sent = await turn([
@@ -138,7 +141,8 @@ test("a turn whose bot only opens pages and switches tabs writes no browser row:
   assert.deepEqual((await rows()).map(placed), [path("reply"), path("reply"), path("reply")], "the reply's own calls, and nothing else");
   assert.equal(read.length, 2, "the page read twice, once by each tool");
   for (const [index, page] of read.entries()) {
-    assert.ok(page.text.length >= 500, `a part of the page was read: ${page.text.length} characters`);
+    // The long page is far longer than a part: the opening reads its first 8,000 characters, the switch 8,000 from 500.
+    assert.deepEqual([page.from, page.text.length], [[0, 8000], [500, 8000]][index], "a part of the page was read");
     const results = toolResults(sent[index + 1]);
     assert.ok(results.at(-1).includes(JSON.stringify(page.text).slice(1, -1)), `the next call has the text the ${["opening", "switch"][index]} read`);
   }

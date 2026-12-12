@@ -81,7 +81,6 @@ describe("opening an app from the sidebar", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("starts the app's frame as its row is pressed, before the click, hidden, with no bar shown yet", async () => {
@@ -161,7 +160,6 @@ describe("showing an open app from the bar", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("starts the frame of one whose page isn't kept loaded as its button is pressed, and the tap shows that frame", async () => {

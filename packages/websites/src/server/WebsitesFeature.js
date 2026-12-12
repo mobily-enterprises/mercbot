@@ -10,8 +10,21 @@ const PUBLICATION_FILTERS = Object.freeze({
   pathIn: { type: "array", actualField: "path", filterOperator: "in" }
 });
 
+/** The search entry home_websites' owns entry adds: a website no publish or change holds (its lease none, or ended). */
+const WEBSITE_FILTERS = Object.freeze({
+  publishingFree: {
+    type: "boolean",
+    applyFilter(query, free, { column }) {
+      if (free) query.where((either) => either.whereNull(column("publishingUntil")).orWhereRaw("?? <= now()", [column("publishingUntil")]));
+    }
+  }
+});
+
 /** The tables the websites feature owns. */
-export const WEBSITES_OWNS = Object.freeze([homeWebsiteResource, { resource: pagePublicationResource, searchSchema: PUBLICATION_FILTERS }]);
+export const WEBSITES_OWNS = Object.freeze([
+  { resource: homeWebsiteResource, searchSchema: WEBSITE_FILTERS },
+  { resource: pagePublicationResource, searchSchema: PUBLICATION_FILTERS }
+]);
 
 // A home's own website (D-84): a folder a web server already serves (unless MERCBOT_WEBSITE_FOLDERS=off), or
 // S3-compatible storage, and the address it is served at; the pages people publish there follow their files as they

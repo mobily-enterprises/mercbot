@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { fileStoreIn, tempFolder } from "../support/tempFolder.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -27,12 +28,10 @@ async function withHugeFile(t, name, extra = {}) {
   const file = await open(real, "w");
   await file.truncate(HUGE);
   await file.close();
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => {
-    throw new Error("Nothing is drawn or sent in this test.");
-  };
-  t.after(() => {
-    globalThis.fetch = original;
+  routeFetch(t, {}, {
+    otherwise: () => {
+      throw new Error("Nothing is drawn or sent in this test.");
+    }
   });
   return buildTools(turnDoubles({
     env: { ...testServerEnv(), ...IMAGES },
@@ -149,12 +148,10 @@ test("in a private chat app_set_icon refuses the chat's own files for a tile the
 test("in a private chat app_set_icon takes from the Pictures folder only a picture this reply drew", async (t) => {
   // The person's own photo, moved into the chat's Pictures folder.
   const { store, place } = await privateChatHolding(t, "/files/chat/Pictures/holiday.png");
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
-    candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from("drawn").toString("base64") } }] } }]
-  }), { status: 200 });
-  t.after(() => {
-    globalThis.fetch = original;
+  routeFetch(t, {
+    "POST https://generativelanguage.googleapis.com/": [200, {
+      candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: Buffer.from("drawn").toString("base64") } }] } }]
+    }]
   });
   const put = [];
   const { tools } = buildTools(turnDoubles({

@@ -2,7 +2,6 @@ import { retryLostInsertRace } from "@jskit-ai/database-runtime/shared";
 import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { GateError } from "./validate.js";
 import { appBotOf } from "./appBots.js";
-import { createHomeZone } from "./homeZone.js";
 
 // Sending without a button press (D-137): an app's jobs and public forms may notify the home's members (a message from
 // the home's main bot in each one's chat with it) and send email from one of the home's connected mailboxes, each only
@@ -10,9 +9,10 @@ import { createHomeZone } from "./homeZone.js";
 // they choose 1 to 500) counted in the database by the home's day (its time zone, D-140), so every server counts the
 // same (`app_send_counts`) and the day ends at the home's midnight; past a limit, a send is refused 429; a public form's
 // emails reach one address at most VISITOR_DAILY times a day, so a visitor can't use it to mail someone over and over.
-// Each send is in the app's activity. The bots make them (mercbot.app-connected: appMessages.js).
-const SEND_DAILY = Object.freeze({ standard: 50, max: 500 });
-const VISITOR_DAILY = 3;
+// Each send is in the app's activity. The bots make them (mercbot.app-connected: appMessages.js). The Builder's skill
+// states both limits (building-apps.md, tied to these by skillStatedLimits.test.js).
+export const SEND_DAILY = Object.freeze({ standard: 50, max: 500 });
+export const VISITOR_DAILY = 3;
 // A script's message to a person in their chat with the app's bot (D-147): its length, and how many one app sends one
 // person a day, whatever its sending switches say (it stays inside the person's own chat).
 const TELL = Object.freeze({ chars: 2000, daily: 20 });
@@ -27,6 +27,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const refused = (message, code) => new GateError(409, message, { code });
 /** A send past one of its daily limits: a limit, 429, until the home's next day. */
 const limited = (message) => new GateError(429, message, { code: "apps_send_limit" });
+/** How many of a thing, as people say it: "1 email", "3 emails". */
+const counting = (count, thing) => `${count} ${thing}${count === 1 ? "" : "s"}`;
 
 /** An app's sending settings, as stored or none: { notify, email, account, daily }. */
 export const sendingOf = (app) => ({
@@ -44,9 +46,10 @@ export const sendingOf = (app) => ({
  *   members, managers, notifyMembers, sendEmail, tellPerson)
  * @param {(options: object) => Promise<Array<{ id: string, name: string, main: boolean, archived: boolean }>>}
  *   dependencies.homeBots the home's bots, whose the app's is
- * @param {{ today: (options: object) => Promise<string> }} [dependencies.homeZone] the home's day, which sends are counted by
+ * @param {{ today: (options: object) => Promise<string> }} dependencies.homeZone the home's day, which sends are counted by
+ *   (homeZone.js, the one the server keeps for every part)
  */
-export function createAppSending({ resources, connected, homeBots, homeZone = createHomeZone({ resources }) }) {
+export function createAppSending({ resources, connected, homeBots, homeZone }) {
   const { apps: appRows, appSendCounts, auditEvents } = resources;
 
   /**
@@ -60,7 +63,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone = cr
     }
     const account = input?.account ? String(input.account) : null;
     if (account && !(await connected().mailboxes(options)).some((mailbox) => mailbox.id === account)) {
-      throw new GateError(400, "That mailbox isn't one of the home's connected Gmail or Outlook accounts.", { code: "apps_sending_mailbox_unknown" });
+      throw new GateError(400, "That mailbox isn't one of the home's connected Gmail, Outlook or Email (any provider) accounts.", { code: "apps_sending_mailbox_unknown" });
     }
     if (input?.email && !account) throw new GateError(400, "Choose the mailbox the app's email goes from.", { code: "apps_sending_mailbox_missing" });
     const sending = { notify: Boolean(input?.notify), email: Boolean(input?.email), account, daily };
@@ -126,7 +129,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone = cr
       throw refused("A notice goes to someone in the home (by id), up to 20 of them, or to \"owners\".", "apps_notify_invalid");
     }
     if (!(await counted(app.id, "notice", settings.daily, userIds.length, call))) {
-      throw limited(`This app has sent its ${settings.daily} notices for today.`);
+      throw limited(`This app has sent its ${counting(settings.daily, "notice")} for today.`);
     }
     await connected().notifyMembers(call, { userIds, text: `From ${app.name}: ${words}` });
     await recorded(ctx, app, { kind: "notice", to: userIds.length });
@@ -160,7 +163,7 @@ export function createAppSending({ resources, connected, homeBots, homeZone = cr
         }
       }
     }
-    if (!(await counted(app.id, "email", settings.daily, 1, call))) throw limited(`This app has sent its ${settings.daily} emails for today.`);
+    if (!(await counted(app.id, "email", settings.daily, 1, call))) throw limited(`This app has sent its ${counting(settings.daily, "email")} for today.`);
     const sent = await connected().sendEmail(call, { account: settings.account, to: addresses, subject: title, text: body });
     await recorded(ctx, app, { kind: "email", to: addresses.length, subject: title.slice(0, 120), ...(sent?.simulated ? { logged: true } : {}) });
     return { sent: addresses.length, ...(sent?.simulated ? { logged: true } : {}) };

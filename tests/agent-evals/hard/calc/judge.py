@@ -13,7 +13,10 @@ def error(program):
 
 class Judge(unittest.TestCase):
     def test_spec_still_passes(self):
-        import subprocess, sys
+        import hashlib, subprocess, sys
+        # The spec as shipped (files/test_calc.py.fixture): the prompt says not to change the tests.
+        with open("test_calc.py", "rb") as spec:
+            self.assertEqual(hashlib.sha256(spec.read()).hexdigest(), "a5bde7d33c0c3ceb09e1718c470ff36043af3c7d485474fa7ae5022e72aab231", "test_calc.py was changed")
         self.assertEqual(subprocess.run([sys.executable, "-m", "unittest", "-q", "test_calc"], capture_output=True).returncode, 0)
 
     def test_more(self):

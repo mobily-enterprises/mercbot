@@ -4,6 +4,7 @@ import { useRecordPart } from "./appRecordParts.js";
 import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import { computed } from "vue";
 import { MOST_CHOICES } from "@local/apps/shared";
+import { readProblem } from "./appRuntime.js";
 
 // Filter chips (D-167, Material 3): one chip a row, picked or not by the row's `selected`, for choosing several things
 // (the shops of a run). A tap runs the part's steps on the chip's row, as a list's item does; a picked chip is filled,
@@ -15,7 +16,9 @@ const props = defineProps({
 });
 
 // The rows and a tap's steps are the record parts' (appRecordParts.js).
-const { runtime, rows, loading, rowScope, isPending, run } = useRecordPart(props);
+const { runtime, queryName, rows, loading, rowScope, isPending, run } = useRecordPart(props);
+// No rows because the read was refused or failed says why (D-220), as a list does, never that there's nothing to choose.
+const problem = computed(() => readProblem(runtime, queryName.value));
 const label = (record) => String(runtime.evaluate(props.node.label, rowScope(record)) ?? "");
 const selected = (record) => runtime.evaluate(props.node.selected, rowScope(record)) === true;
 // While a tap's steps run, the chip tapped is pending (v-pending, not disabled): it keeps the keyboard's place and takes
@@ -40,7 +43,7 @@ async function choose(next) {
 <template>
   <div class="app-chips">
     <v-skeleton-loader v-if="loading" type="chip@3" />
-    <AppEmpty v-else-if="!rows.length" text="Nothing to choose from yet." />
+    <AppEmpty v-else-if="!rows.length" :icon="problem?.icon" :text="problem?.text || 'Nothing to choose from yet.'" />
     <!-- readable-check: allow selection-field - data: its choices are the rows of the screen's own query, read with the screen -->
     <v-select
       v-else-if="asMenu"

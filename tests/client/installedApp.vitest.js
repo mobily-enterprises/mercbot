@@ -47,7 +47,6 @@ async function browserWith(push, { kept = null, agent = "Chrome/130", native = f
 const textOf = (html) => String(html || "").replace(/<!--[\s\S]*?-->|<\/?(?:strong|span)\b[^>]*>/gu, "").replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim();
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
   accountApi.removePushDevice.mockClear();
 });

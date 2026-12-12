@@ -4,11 +4,13 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // The app's bar's leading control (D-167): the frame claims the shell's arrow as the app's close on its main screens and
 // gives it back on the Settings page, its screens (D-168) and below them, where it is the shell's Up. The frame's collaborators are stand-ins; useAppExit
 // is caught to see when the frame says the arrow closes.
-vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ closes: null, path: [], route: null, update: null }));
 vi.mock("vue-router", () => ({
   useRoute: () => caught.route || ({ params: { workspaceSlug: "home", slug: "shop", path: caught.path }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" }),
@@ -58,7 +60,7 @@ async function frameAt({ loads = true } = {}) {
   const app = createSSRApp({ render: () => h(AppFrame) });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
   await renderToString(app);
-  if (loads) for (let tick = 0; tick < 5; tick += 1) await nextTick();
+  if (loads) await promiseSteps();
 }
 
 /** Whether the frame's arrow closes the app on the screen at `path`, once the app has loaded. */

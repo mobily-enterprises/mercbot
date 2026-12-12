@@ -7,6 +7,7 @@ import { ScriptError, runFunction } from "../shared/sandbox.js";
 import { EVERY_GROUPS, everyOf, everyProblem } from "../shared/rhythm.js";
 import { orderStops } from "../shared/route.js";
 import { compileWhere, idsOnlyMatched, planToIds } from "../shared/where.js";
+import { TOTALS_GROUPS, largestFirst } from "../shared/index.js";
 
 // Checking and testing a script before it's saved (scripts.js saves and runs them), with the
 // limits, pages, where formulas and host functions that real runs share with tests.
@@ -46,6 +47,112 @@ const ADDRESS_BOOK_CALLS = Object.freeze(Object.fromEntries(["available", "link"
 const MAIL_CALLS = Object.freeze(Object.fromEntries(["mailboxes", "arrived", "read", "draft"].map((name) => [name, true])));
 // A test's own day for the script's today() (D-166, amended): without one, the day in UTC as it runs.
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+
+// records.totals answers at most TOTALS_GROUPS groups (D-164, amended 2026-12-12). Only JSON crosses into a script
+// (sandbox.js), so a word on its list that more were left out would be lost, and a list in a new shape would break the
+// scripts that read it: a call says instead whether it reads every group (`all: true`) or one page of them (`page`,
+// answered as { totals, capped, next }), and a script with a call saying neither isn't saved, as a list of the 100
+// largest taken for every group was the mistake. The scripts saved before keep running, a list of the 100 largest.
+export const TOTALS_UNSAID = `records.totals answers at most the ${TOTALS_GROUPS} largest groups: say in each call whether it reads every group (all: true, a record call for each ${TOTALS_GROUPS} groups) or one page of them (page: 1, 2, …, answered as { totals, capped, next }).`;
+const TOTALS_CALL = /(?<![\w$])records\s*\.\s*totals\s*\(/gu;
+// One of the options object's own settings that says it: all: true, or page (page: n, or { page } for a variable of
+// that name). One inside another setting ({ params: { page } }) is that setting's, which totalsPaging never reads.
+const TOTALS_SAID = /^(?:all\s*:\s*true|page\s*(?::[\s\S]*)?)$/u;
+
+/**
+ * The code with its texts' contents blanked and its comments taken out: only its own words, as they run. A template's
+ * ${…} is code, kept as any other.
+ */
+function ownWords(code) {
+  let words = "";
+  const inserts = []; // for each template's ${…} being read, how many braces are open inside it
+  for (let at = 0; at < code.length; at += 1) {
+    let char = code[at];
+    if (inserts.length && char === "}" && !inserts.at(-1)) {
+      // The ${…} ends: the rest of its template is text again, read on as a text.
+      inserts.pop();
+      char = "`";
+    } else if (inserts.length && (char === "{" || char === "}")) {
+      inserts[inserts.length - 1] += char === "{" ? 1 : -1;
+    }
+    if (char === "/" && (code[at + 1] === "/" || code[at + 1] === "*")) {
+      // A comment: to the end of its line, or to its "*/".
+      const end = code[at + 1] === "/" ? code.indexOf("\n", at) : code.indexOf("*/", at + 2);
+      words += " ";
+      at = end === -1 ? code.length : code[at + 1] === "/" ? end - 1 : end + 1;
+      continue;
+    }
+    if (char === "\"" || char === "'" || char === "`") {
+      // A text: skipped to its end, a backslash taking the next character with it, or, in a template, to its next ${.
+      const opens = (place) => char === "`" && code[place] === "$" && code[place + 1] === "{";
+      let end = at + 1;
+      while (end < code.length && code[end] !== char && !opens(end)) end += code[end] === "\\" ? 2 : 1;
+      words += `${char}${char}`;
+      if (opens(end)) inserts.push(0);
+      at = opens(end) ? end + 1 : end;
+      continue;
+    }
+    words += char;
+  }
+  return words;
+}
+
+/** The parts of `words` from `start` split at its own commas (none inside brackets), to the bracket that closes it. */
+function partsFrom(words, start) {
+  const parts = [""];
+  let depth = 0;
+  for (let at = start; at < words.length; at += 1) {
+    const char = words[at];
+    if (")]}".includes(char) && !depth) break;
+    if ("([{".includes(char)) depth += 1;
+    if (")]}".includes(char)) depth -= 1;
+    if (char === "," && !depth) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trim());
+}
+
+/** Where each object written in `words` itself starts (just past its "{"), none inside another. */
+function outerObjects(words) {
+  const starts = [];
+  let depth = 0;
+  for (let at = 0; at < words.length; at += 1) {
+    if (words[at] === "{" && !depth++) starts.push(at + 1);
+    if (words[at] === "}") depth -= 1;
+  }
+  return starts;
+}
+
+/**
+ * Whether a script calls records.totals without saying, in its options object's own settings, all: true or page
+ * (TOTALS_UNSAID): options chosen between objects in the call (`sum ? { …, all: true } : { …, all: true }`) say it when
+ * every one does; options given as a variable are out of sight, and its comments and texts are no call.
+ */
+function totalsUnsaid(code) {
+  const words = ownWords(code);
+  return [...words.matchAll(TOTALS_CALL)].some((match) => {
+    const options = partsFrom(words, match.index + match[0].length)[1] ?? "";
+    const objects = outerObjects(options);
+    return !objects.length || !objects.every((start) => partsFrom(options, start).some((setting) => TOTALS_SAID.test(setting)));
+  });
+}
+
+/**
+ * How a records.totals call reads its groups (D-164, amended 2026-12-12): `all` (every one) or `page` (1, 2, …), neither
+ * for the 100 largest as a list (a script saved before), refused with what's wrong; a live run's and a test's alike.
+ * @param {{ all?: unknown, page?: unknown }} options
+ * @returns {{ all: boolean, page: number | null }}
+ */
+export function totalsPaging(options) {
+  if (options.all !== undefined && options.all !== true && options.all !== false) throw new ScriptError("records.totals: all is true, for every group.");
+  if (options.page !== undefined && !(Number.isInteger(options.page) && options.page >= 1)) {
+    throw new ScriptError(`records.totals: page is 1, 2, …, each ${TOTALS_GROUPS} groups, the largest first.`);
+  }
+  if (options.all === true && options.page !== undefined) {
+    throw new ScriptError("records.totals takes all: true for every group, or page: 1, 2, … for one page of them, not both.");
+  }
+  return { all: options.all === true, page: options.page ?? null };
+}
 
 // An app's function as its bot's tool (D-164): what a tool's inputs may be, and how many.
 const TOOL_TYPES = ["string", "number", "boolean", "list"];
@@ -189,11 +296,11 @@ export function whereFor(table, where, params) {
   );
   const variables = { params: Object.fromEntries(Object.entries(clean).map(([name, value]) => [name, typeOf(value)])) };
   // A filter runs in the database, on stored fields: a calculated one (D-78) isn't there. A record's own id is matched
-  // with == or in (D-166).
+  // with ==, != or in (D-166).
   const keyToId = new Map([...storedFieldIds(table), ["id", "id"]]);
   try {
     const plan = compileWhere({ ...celSchema(table), ...variables }, where, { calculated: calculatedFormulas(table) });
-    if (!idsOnlyMatched(plan)) throw new ScriptError('where: a record\'s id is matched with == or in, like "=id in params.ids" or "=id == params.id".');
+    if (!idsOnlyMatched(plan)) throw new ScriptError('where: a record\'s id is matched with ==, != or in, like "=id in params.ids" or "=id == params.id".');
     return { plan: planToIds(plan, keyToId), variables, values: { params: clean } };
   } catch (error) {
     if (error instanceof ScriptError) throw error;
@@ -262,6 +369,8 @@ export function createScriptChecks({ pool, ready }) {
       fail("code", `at most ${MAX_CODE} characters.`);
     } else if (input.kind === "source" && CONNECTED_USE.test(input.code)) {
       fail("code", "a screen's data can't use connected apps: it runs as whoever opens the screen. Read them in a button's script or a job instead.");
+    } else if (totalsUnsaid(input.code)) {
+      fail("code", TOTALS_UNSAID);
     }
     if (!Array.isArray(input.tests) || !input.tests.length) {
       fail("tests", "needs at least one test: { name, input, expect }.");
@@ -278,7 +387,8 @@ export function createScriptChecks({ pool, ready }) {
       const table = tableNamed(settings.table);
       if (!table) fail("settings.table", `must name a table of this home: ${live.map((entry) => entry.key).join(", ")}.`);
       const on = Array.isArray(settings.on) && settings.on.length ? settings.on : ["create", "update"];
-      if (!on.every((action) => ["create", "update"].includes(action))) fail("settings.on", "lists create and/or update.");
+      // markObsolete: as a record is put away (D-301).
+      if (!on.every((action) => ["create", "update", "markObsolete"].includes(action))) fail("settings.on", "lists create, update and/or markObsolete.");
       clean = { table: table?.id, on };
     }
     if (input.kind === "function") {
@@ -416,11 +526,20 @@ export function createScriptChecks({ pool, ready }) {
           group.sum += Number(record[measure] || 0);
           groups.set(group.key, group);
         }
-        return [...groups.values()].map((group) => ({
+        const { all, page } = totalsPaging(options);
+        // As the data gate answers them (totalsRead.js): the largest first, by count or by the total asked for, ties by
+        // the group; every one with all, a page of TOTALS_GROUPS with page, else at most TOTALS_GROUPS, so a script that
+        // takes those for every group fails its test as it would live.
+        const answered = [...groups.values()].map((group) => ({
           key: group.key,
           count: group.count,
           ...(measure ? { total: options.avg ? group.sum / group.count : group.sum } : {})
-        }));
+        })).sort(largestFirst((group) => (measure ? group.total : group.count)));
+        if (all) return answered;
+        if (!page) return answered.slice(0, TOTALS_GROUPS);
+        const totals = answered.slice((page - 1) * TOTALS_GROUPS, page * TOTALS_GROUPS);
+        const capped = answered.length > page * TOTALS_GROUPS;
+        return { totals, capped, next: capped ? page + 1 : null };
       },
       query: (options = {}) => {
         const table = tableNamed(options.from);

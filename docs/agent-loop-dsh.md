@@ -6,7 +6,8 @@ This is a read-only study of the installed packages under `/tmp/dsh-eval/node_mo
 
 "Default" means the shipped composition. `dsh-base/cordis.patch.yml` is the shared core, and `dsh-web-app/presets/standard.patch.yml` is the per-agent preset the Web app and the reference setup use. Package-level defaults are given where they differ.
 
-Mercbot context used for the gap notes:
+Mercbot context used for the gap notes (2026-10-30, before D-52 moved the loop off Mastra onto JSKIT's agent packages;
+`docs/agent-loop.md` says what Mercbot built):
 - Mastra 1.79, AI SDK 7 and `@ai-sdk/deepseek`.
 - Model: Together AI `deepseek-ai/DeepSeek-V4.1-Flash`, 1M context.
 - PostgreSQL holds all shared state, and the app runs as several servers (D-15/D-19).

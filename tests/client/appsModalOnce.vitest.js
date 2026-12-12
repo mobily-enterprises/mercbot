@@ -4,7 +4,7 @@ import { nextTurn } from "./settle.js";
 
 // Connect apps' Add to this home pressed twice while the app is being added is sent once (the button is pending,
 // v-pending, never `disabled`, so the keyboard keeps its place); once it answered, it can be pressed again. The routes
-// are stand-ins whose answers the test releases; the pause Add shows is the test's.
+// are stand-ins whose answers the test releases.
 vi.mock("@jskit-ai/shell-web/client/directives/vPending", () => ({ vPending: {} }));
 const sent = vi.hoisted(() => ({ installs: [] }));
 const NOTION = { id: "notion", name: "Notion", category: "Productivity", badge: "b", installed: false, skills: [], accounts: [], actions: [], info: {} };
@@ -15,7 +15,6 @@ vi.mock("../../src/components/mercbot/pluginsApi.js", () => ({
   },
   openSignIn: () => {}
 }));
-vi.mock("../../src/components/mercbot/chatsApi.js", () => ({ sleep: async () => {} }));
 vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   const { computed } = await import("vue");
   return { useHomes: () => ({ current: computed(() => ({ name: "Rossi family", role: "owner" })) }) };
@@ -27,7 +26,6 @@ vi.mock("vuetify", async () => {
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), useRoute: () => ({ query: {} }) }));
 vi.mock("@jskit-ai/shell-web/client/navigation/usePaths", () => ({ usePaths: () => ({ page: (path) => path }) }));
 const { default: MercbotAppsModal } = await import("../../src/components/mercbot/MercbotAppsModal.vue");
-
 
 describe("Connect apps' Add pressed twice", () => {
   it("adds the app once, and takes the next press once the answer came", async () => {

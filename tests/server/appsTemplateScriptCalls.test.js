@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createScriptPool } from "../../packages/apps/src/server/scriptPool.js";
-import { runTemplateScript } from "../support/templateScripts.mjs";
+import { losingTheRace, runTemplateScript } from "../support/templateScripts.mjs";
 
 // What the ready-made apps' scripts cost a run as a home's records grow (D-141): each run's record calls are counted as
 // the script makes them, through the script checks' own records (the ones a template's tests run on), with a few records
@@ -52,7 +52,7 @@ test("Study's write_lessons reads the same for 2 lessons to write as for 60 acro
   const few = await run("study", "write_lessons", { input: { changes: changesOf(2) }, records: writingCourse(2, 2), ai: { work: {} } });
   const many = await run("study", "write_lessons", { input: { changes: changesOf(60) }, records: writingCourse(60, 6), ai: { work: {} } });
   assert.deepEqual([few.value, many.value], [{ writing: 2 }, { writing: 60 }]);
-  assert.equal(many.reads, few.reads);
+  assert.deepEqual([few.reads, many.reads], [4, 4]);
 });
 
 /** `lessons` lessons put away, each with the progress of `people` people. */
@@ -65,21 +65,15 @@ function putAwayLessons(lessons, people) {
   };
 }
 
-test("Study's put_away_lessons reads the same for 2 lessons put away as for 20, and puts away each one's progress", async () => {
+// The 25 lessons are the same as the next test's, there with 10 people's progress each, which the run's calls don't allow.
+test("Study's put_away_lessons reads the same for 2 lessons put away as for 25, and puts away all of them with each one's progress", async () => {
   const few = await run("study", "put_away_lessons", { input: { changes: changesOf(2) }, records: putAwayLessons(2, 3) });
-  const many = await run("study", "put_away_lessons", { input: { changes: changesOf(20) }, records: putAwayLessons(20, 3) });
-  assert.deepEqual([few.value, many.value], [{ progress: 6 }, { progress: 60 }]);
-  assert.equal(many.reads, few.reads);
+  const many = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 3) });
+  assert.deepEqual([few.value, many.value], [{ progress: 6 }, { progress: 75 }]);
+  assert.deepEqual([few.reads, many.reads], [3, 3]);
   // Its writes are the rows it puts away, 100 a call: each lesson's progress, then the lessons.
   assert.deepEqual(writesOf(many), { "markObsoleteMany study_progress": 1, "markObsoleteMany study_lessons": 1 });
-  assert.deepEqual(many.writes.map((call) => call.id.length), [60, 20]);
-});
-
-test("Study's put_away_lessons puts away all 25 lessons put away at once, with each one's progress", async () => {
-  const result = await run("study", "put_away_lessons", { input: { changes: changesOf(25) }, records: putAwayLessons(25, 3) });
-  assert.deepEqual(result.value, { progress: 75 });
-  assert.deepEqual(writesOf(result), { "markObsoleteMany study_progress": 1, "markObsoleteMany study_lessons": 1 });
-  assert.deepEqual(result.writes.map((call) => call.id.length), [75, 25]);
+  assert.deepEqual(many.writes.map((call) => call.id.length), [75, 25]);
 });
 
 test("Study's put_away_lessons puts away the lessons its run's 200 record calls allow, and says how many are left", async () => {
@@ -102,7 +96,7 @@ test("Study's read_book reads the same for 3 books added at once as for 30", asy
   const many = await run("study", "read_book", { input: { changes: changesOf(30) }, records: newBooks(30), docs: BOOK_TEXT, ai: { work: {} } });
   assert.deepEqual(few.value.read.map((entry) => entry.parts), [1, 1, 1]);
   assert.deepEqual(many.value.read.map((entry) => entry.parts), [1, 1, 1, ...range(27, () => 0)], "three read a run, the rest left for later");
-  assert.equal(many.reads, few.reads);
+  assert.deepEqual([few.reads, many.reads], [4, 4]);
 });
 
 // Since the templates review (fab5522d), build_course puts a lesson the plan leaves out away by its status, a hundred a
@@ -151,23 +145,89 @@ function learnerHistory(lessons, done, courses) {
 test("Study's lesson and course buttons and lists read the same for a short history as for a long one", async () => {
   const few = learnerHistory(4, 1, 1);
   const many = learnerHistory(30, 25, 40);
-  // Each with the lesson it acts on the person's next undone one, so both sizes take the same branch.
-  for (const [script, inputOf] of [
-    ["next", (size) => ({ course: "1", size })],
-    ["next", (size) => ({ lesson: String(size), size })],
-    ["answer", (size) => ({ question: String(size * 4), pick: "A" })],
-    ["finish", (size) => ({ lesson: String(size), today: "2026-11-29" })],
-    ["retake", () => ({ lesson: "1" })],
-    ["move", () => ({ table: "lessons", id: "1", by: 1 })],
-    ["my_courses", () => null],
-    ["up_next", () => null],
-    ["carry_on", () => null],
-    ["quiz_choices", () => ({ id: "1" })]
+  // Each with the lesson it acts on the person's next undone one, so both sizes take the same branch: the whole of it,
+  // its reads counted exactly (a run that stopped early would read fewer at both sizes).
+  for (const [script, inputOf, reads] of [
+    ["next", (size) => ({ course: "1", size }), 3],
+    ["next", (size) => ({ lesson: String(size), size }), 2],
+    ["answer", (size) => ({ question: String(size * 4), pick: "A" }), 4],
+    ["finish", (size) => ({ lesson: String(size), today: "2026-11-29" }), 2],
+    ["retake", () => ({ lesson: "1" }), 3],
+    ["move", () => ({ table: "lessons", id: "1", by: 1 }), 2],
+    ["my_courses", () => null, 3],
+    ["up_next", () => null, 5],
+    ["carry_on", () => null, 5],
+    ["quiz_choices", () => ({ id: "1" }), 1]
   ]) {
     const small = await run("study", script, { input: inputOf(2), records: few });
     const big = await run("study", script, { input: inputOf(26), records: many });
-    assert.equal(big.reads, small.reads, `${script}'s reads`);
+    assert.deepEqual([small.reads, big.reads], [reads, reads], `${script}'s reads`);
   }
+});
+
+// Two taps at once both find no progress or answer yet; the key (D-218) lets the first's in, and the second finds it
+// rather than failing with the key's refusal.
+const studyLesson = () => ({
+  study_lessons: [{ course: "1", unit: "1", title: "Water", status: "New", questions: 1 }],
+  study_questions: [{ lesson: "1", position: 1, question: "What?", answer: "B" }]
+});
+
+/** A run's record calls as "<operation> <table>", in order. */
+const callsOf = (result) => result.calls.map((call) => `${call.operation} ${call.args[0]}`);
+
+test("Study's answer tapped twice at once makes one progress in the lesson, the second tap answering nothing rather than failing", async () => {
+  const result = await runTemplateScript(pool, "study", "answer", { input: { question: "1", pick: "B" }, records: studyLesson() }, losingTheRace("study_progress"));
+  assert.deepEqual(result.value, {});
+  // The create that lost the race, then the read that finds the other tap's progress, which the answer is kept in.
+  assert.deepEqual(callsOf(result), ["get study_questions", "list study_answers", "list study_progress", "get study_lessons", "create study_progress", "list study_progress", "create study_answers"]);
+  assert.deepEqual(result.calls.filter((call) => call.operation === "create").map((call) => call.args), [
+    ["study_progress", { course: "1", lesson: "1", done: false }],
+    ["study_answers", { progress: "1001", question: "1", picked: "B", correct: true }]
+  ]);
+});
+
+test("Study's answer tapped twice at once keeps one answer, the second tap answering nothing rather than failing", async () => {
+  const records = { ...studyLesson(), study_progress: [{ course: "1", lesson: "1", done: false }] };
+  const result = await runTemplateScript(pool, "study", "answer", { input: { question: "1", pick: "B" }, records }, losingTheRace("study_answers"));
+  assert.deepEqual(result.value, {});
+  // The create that lost the race, then the read that finds the other tap's answer, and nothing written after it.
+  assert.deepEqual(callsOf(result), ["get study_questions", "list study_answers", "list study_progress", "create study_answers", "list study_answers"]);
+});
+
+test("Study's I've learnt this tapped twice at once marks the one progress the first tap made done", async () => {
+  const result = await runTemplateScript(pool, "study", "finish", { input: { lesson: "1", today: "2026-11-29" }, records: studyLesson() }, losingTheRace("study_progress"));
+  assert.deepEqual(result.value, { celebrate: "Lesson done! 0 of 1 right ⭐", go: { screen: "lesson", params: { id: "1" } } });
+  assert.deepEqual(result.calls.filter((call) => call.operation === "update").map((call) => call.args), [["study_progress", "1001", { done: true, finished: "2026-11-29" }]]);
+});
+
+test("Study's finish refuses a lesson being put away, saying it's no longer there, and keeps no progress in it", async () => {
+  const records = { study_lessons: [{ course: "1", unit: "1", title: "Water", status: "Put away" }] };
+  const result = await run("study", "finish", { input: { lesson: "1", today: "2026-11-29" }, records });
+  assert.deepEqual(result.value, { notify: "That lesson is no longer there." });
+  assert.deepEqual(result.writes, []);
+});
+
+test("Study's answer refuses a question of a lesson being put away, saying it's no longer there, and keeps no progress or answer in it", async () => {
+  const records = {
+    study_lessons: [{ course: "1", unit: "1", title: "Water", status: "Put away" }],
+    study_questions: [{ lesson: "1", position: 1, question: "What?", answer: "B" }]
+  };
+  const result = await run("study", "answer", { input: { question: "1", pick: "B" }, records });
+  assert.deepEqual(result.value, { notify: "That lesson is no longer there." });
+  assert.deepEqual(result.writes, []);
+});
+
+test("Study's Courses lists every course of the home past the newest hundred, each with the person's lessons done and stars", async () => {
+  // Course 1, the oldest, has the fewest lessons done and stars: counted for every course in one page of totals, it's the
+  // one left out (a page answers the 100 largest groups).
+  const sizeOf = (index) => (index ? 2 : 1);
+  const courses = range(101, (index) => ({ goal: `Course ${index + 1}`, status: "Ready", started: daysBefore("2026-11-29", 101 - index), archived: false, lessons: sizeOf(index), written: sizeOf(index) }));
+  const progress = courses.flatMap((_, index) => range(sizeOf(index), () => ({ course: String(index + 1), done: true, stars: sizeOf(index) })))
+    .map((row, index) => ({ ...row, lesson: String(index + 1) }));
+  const result = await run("study", "my_courses", { input: null, records: { study_courses: courses, study_progress: progress } });
+  assert.equal(result.value.length, 101);
+  assert.deepEqual(result.value.at(-1), { id: "1", title: "Course 1", cover: null, status: "Ready", to_write: 0, lessons: 1, written: 1, done: 1, stars: 1 });
+  assert.deepEqual(result.value[0], { id: "101", title: "Course 101", cover: null, status: "Ready", to_write: 0, lessons: 2, written: 2, done: 2, stars: 4 });
 });
 
 test("Study's up_next and carry_on carry on in the course last finished in, though six newer courses were started since", async () => {
@@ -305,15 +365,19 @@ test("Study's make_quiz reads the same for 1 lesson written as for 8, each with 
 
 // ---- Shopping ----
 
-/** A home's shopping: `items` items, `wants` of them on the list, each bought twice a week apart, long ago. */
-function pantry(items, wants, { today = "2026-11-29" } = {}) {
+/**
+ * A home's shopping: `items` items, `wants` of them on the list, each bought twice a week apart, the first `ago` days
+ * ago: long ago (400, so each is overdue by far more than twice its week and taken as stopped), or 14, so each runs out
+ * today.
+ */
+function pantry(items, wants, { today = "2026-11-29", ago = 400 } = {}) {
   return {
     shopping_units: [{ name: "carton" }],
     shopping_shops: [{ name: "Coles", position: 1 }],
     shopping_items: [{ name: "Milk", unit: "1", section: "Dairy" }, ...range(items - 1, (index) => ({ name: `Thing ${index}`, section: "Pantry" }))],
     shopping_item_shops: [{ item: "1", shop: "1", preference: 1 }],
     shopping_wants: range(wants, (index) => ({ name: index === wants - 1 ? "Milk" : `Thing ${index}`, item: index === wants - 1 ? "1" : String(index + 2), amount: 1, added: today, done: false, removed: false })),
-    shopping_purchases: range(items * 2, (index) => ({ item: String((index % items) + 1), amount: 12, bought_on: daysBefore(today, 400 - 7 * Math.floor(index / items)) })),
+    shopping_purchases: range(items * 2, (index) => ({ item: String((index % items) + 1), amount: 12, bought_on: daysBefore(today, ago - 7 * Math.floor(index / items)) })),
     list_items: range(Math.min(items, 30), (index) => ({ kind: "shopping", title: `Thing ${index}` }))
   };
 }
@@ -322,18 +386,39 @@ test("Shopping's take_off reads the same with 5 things on the list as with 250",
   const few = await run("shopping_list", "take_off", { input: { item: "Milk" }, records: pantry(10, 5) });
   const many = await run("shopping_list", "take_off", { input: { item: "Milk" }, records: pantry(300, 250) });
   assert.deepEqual([few.value, many.value], [{ notify: "Taken off the list: Milk." }, { notify: "Taken off the list: Milk." }]);
-  assert.equal(many.reads, few.reads);
+  assert.deepEqual([few.reads, many.reads], [1, 1]);
 });
 
-test("Shopping's to_buy says whether more is running low in one read, the purchases' query, with 5 things on the list as with 250", async () => {
+test("Shopping's list screen says whether more is running low in the same reads with 10 things bought as with 300", async () => {
   const more = "More is running low than this: only the 100 soonest due are worked out. Buy some of these and the rest show.";
-  const few = await run("shopping_list", "to_buy", { input: { only: "more" }, records: pantry(10, 5) });
-  // 300 items, each bought long ago: more than the 100 soonest due the query works out are running low.
-  const many = await run("shopping_list", "to_buy", { input: { only: "more" }, records: pantry(300, 250) });
-  assert.deepEqual([few.value, many.value], [[], [{ text: more }]]);
-  assert.deepEqual([few.calls, many.calls].map((calls) => calls.map((call) => `${call.operation} ${call.table}`)), [["query shopping_purchases"], ["query shopping_purchases"]]);
+  const few = await run("shopping_list", "to_buy", { input: { only: "screen" }, records: pantry(10, 5, { ago: 14 }) });
+  // 300 items, each running out today: more than the 100 soonest due the query works out are running low.
+  const many = await run("shopping_list", "to_buy", { input: { only: "screen" }, records: pantry(300, 5, { ago: 14 }) });
+  assert.deepEqual([few.value.more, many.value.more], [[], [{ text: more }]]);
+  const reads = ["list shopping_wants", "query shopping_purchases", "list shopping_items"];
+  assert.deepEqual([few.calls, many.calls].map((calls) => calls.map((call) => `${call.operation} ${call.table}`)), [reads, reads]);
   // The same as the whole to-buy list's last row says, for the app's bot.
-  assert.deepEqual((await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 250) })).value.at(-1), { item: null, amount: null, unit: "", why: "More running low", when: more });
+  assert.deepEqual((await run("shopping_list", "to_buy", { input: {}, records: pantry(300, 250, { ago: 14 }) })).value.at(-1), { item: null, amount: null, unit: "", why: "More running low", when: more });
+});
+
+test("Shopping's Running low shows what runs out behind 299 things long stopped, reading past them a hundred a read", async () => {
+  // Milk, a carton a week, runs out today; the 299 other things were each bought twice a week apart 400 days ago, so
+  // they're taken as stopped and never suggested, yet they're the soonest due, filling the query's 100 three times over.
+  const records = pantry(300, 0);
+  records.shopping_purchases = [
+    ...records.shopping_purchases.filter((purchase) => purchase.item !== "1"),
+    { item: "1", amount: 2, bought_on: daysBefore("2026-11-29", 14) },
+    { item: "1", amount: 2, bought_on: daysBefore("2026-11-29", 7) }
+  ];
+  const screen = await run("shopping_list", "to_buy", { input: { only: "screen" }, records: structuredClone(records) });
+  assert.deepEqual(screen.value, {
+    low: [{ item: "Milk", amount: 2, unit: "carton", why: "Running low", when: "Runs out today", dueOn: "2026-11-29", lastsDays: 7 }],
+    more: []
+  });
+  // Each read leaves out the things the reads before found stopped: 100, 200, then the last 99 and Milk.
+  assert.deepEqual(screen.calls.map((call) => `${call.operation} ${call.table}`), ["list shopping_wants", "query shopping_purchases", "query shopping_purchases", "query shopping_purchases", "list shopping_items"]);
+  // With nothing but stopped things, nothing more is running low, and nothing says so.
+  assert.deepEqual((await run("shopping_list", "to_buy", { input: { only: "screen" }, records: pantry(300, 250) })).value, { low: [], more: [] });
 });
 
 test("Shopping's shop run and a shop's way round find where each of 500 things on the list is sold, a hundred things a read", async () => {
@@ -351,20 +436,20 @@ test("Shopping's shop run and a shop's way round find where each of 500 things o
 test("Shopping's and Meal planner's buttons read the same for a few items and purchases as for a home's hundreds", async () => {
   const few = pantry(10, 5);
   const many = pantry(300, 60);
-  for (const [app, script, input] of [
-    ["shopping_list", "add", { text: "2 milk" }],
-    ["shopping_list", "add", { text: "mangoes" }],
-    ["shopping_list", "bought", { id: "1" }],
-    ["shopping_list", "bought", { item: "1", shop: "1" }],
-    ["shopping_list", "import_old_list", {}],
-    ["shopping_list", "opened", { id: "1" }],
-    ["shopping_list", "used_up", { id: "1" }],
-    ["meal_planner", "add_to_list", { text: "2 milk" }],
-    ["meal_planner", "bought", { id: "1" }]
+  for (const [app, script, input, reads] of [
+    ["shopping_list", "add", { text: "2 milk" }, 3],
+    ["shopping_list", "add", { text: "mangoes" }, 2],
+    ["shopping_list", "bought", { id: "1" }, 3],
+    ["shopping_list", "bought", { item: "1", shop: "1" }, 1],
+    ["shopping_list", "import_old_list", {}, 3],
+    ["shopping_list", "opened", { id: "1" }, 1],
+    ["shopping_list", "used_up", { id: "1" }, 1],
+    ["meal_planner", "add_to_list", { text: "2 milk" }, 3],
+    ["meal_planner", "bought", { id: "1" }, 1]
   ]) {
     const small = await run(app, script, { input, records: structuredClone(few) });
     const big = await run(app, script, { input, records: structuredClone(many) });
-    assert.equal(big.reads, small.reads, `${app}.${script}(${JSON.stringify(input)})'s reads`);
+    assert.deepEqual([small.reads, big.reads], [reads, reads], `${app}.${script}(${JSON.stringify(input)})'s reads`);
   }
 });
 
@@ -373,7 +458,7 @@ test("Shopping's and Meal planner's Put back read the same for a few purchases a
   for (const app of ["shopping_list", "meal_planner"]) {
     const small = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(10, 5)) });
     const big = await run(app, "put_back", { input: { id: "1" }, records: ticked(pantry(300, 60)) });
-    assert.equal(big.reads, small.reads, `${app}'s reads`);
+    assert.deepEqual([small.reads, big.reads], [2, 2], `${app}'s reads`);
   }
 });
 
@@ -387,7 +472,7 @@ test("Plant care's Watered and its Undo read the same for a plant watered 3 time
   for (const script of ["watered", "not_watered"]) {
     const small = await run("plants", script, { input: { id: "1" }, records: plant(3) });
     const big = await run("plants", script, { input: { id: "1" }, records: plant(300) });
-    assert.equal(big.reads, small.reads, `${script}'s reads`);
+    assert.deepEqual([small.reads, big.reads], [2, 2], `${script}'s reads`);
   }
 });
 
@@ -396,12 +481,12 @@ test("Budget's month and Pocket money's children read the same for a few transac
     budget_categories: [{ name: "Food", kind: "Needs", monthly_limit: 50000 }, { name: "Fun", kind: "Wants" }],
     transactions: range(count, (index) => ({ on: daysBefore("2026-11-29", index % 60), description: `Spent ${index}`, category: String((index % 2) + 1), direction: "Out", amount: 1000 }))
   });
-  assert.equal((await run("budget", "month_categories", { records: budget(2000) })).reads, (await run("budget", "month_categories", { records: budget(5) })).reads);
+  assert.deepEqual([(await run("budget", "month_categories", { records: budget(5) })).reads, (await run("budget", "month_categories", { records: budget(2000) })).reads], [2, 2]);
   const kids = (count) => ({
     kids: [{ name: "Ada", goal: 5000 }, { name: "Ben" }],
     money_moves: range(count, (index) => ({ kid: String((index % 2) + 1), on: daysBefore("2026-11-29", index % 300), kind: index % 3 ? "Pocket money" : "Spent", amount: 200 }))
   });
-  assert.equal((await run("pocket_money", "kids_money", { records: kids(2000) })).reads, (await run("pocket_money", "kids_money", { records: kids(5) })).reads);
+  assert.deepEqual([(await run("pocket_money", "kids_money", { records: kids(5) })).reads, (await run("pocket_money", "kids_money", { records: kids(2000) })).reads], [3, 3]);
 });
 
 test("Expenses' rule on a claim's items reads the same for a claim of 2 items as for one of 300", async () => {
@@ -412,8 +497,8 @@ test("Expenses' rule on a claim's items reads the same for a claim of 2 items as
   const input = (records) => ({ record: { ...records.expense_items[0], amount: 200 }, previous: records.expense_items[0], actor: { type: "person", id: "2", role: "member" } });
   const small = await run("expenses", "claim_items_settled", { input: input(claim(2)), records: claim(2) });
   const big = await run("expenses", "claim_items_settled", { input: input(claim(300)), records: claim(300) });
-  assert.equal(small.value.refuse, "Trip is approved: only an owner or admin of this home adds to it or changes what it claims.");
-  assert.equal(big.reads, small.reads);
+  assert.deepEqual([small.value, big.value].map((value) => value.refuse), Array(2).fill("Trip is approved: only an owner or admin of this home adds to it or changes what it claims."));
+  assert.deepEqual([small.reads, big.reads], [1, 1]);
 });
 
 // ---- Rules that keep one of a kind ----
@@ -447,4 +532,91 @@ test("Room bookings' rule reads once per booking, for a room booked 3 times as f
     { refuse: "This room is already booked at that time, for Meeting 2: pick another time or another room." }
   ]);
   assert.deepEqual([small.reads, big.reads, big.writes.length], [1, 1, 0]);
+});
+
+// ---- Canary and Chores (the person's answers to the review's questions, 2026-12-12) ----
+
+/**
+ * A Gmail inbox's new mail as mail.arrived answers it (D-256), by the position it's asked from: `count` messages after
+ * "h100", 25 a page, each page's position the next to ask from, the last one's "h200"; every third one read already.
+ */
+function arrivals(count) {
+  const messages = range(count, (index) => ({ id: `m${index + 1}`, threadId: `t${index + 1}`, from: `Sender ${index + 1} <s${index + 1}@example.com>`, to: "pat@example.com", subject: `Mail ${index + 1}`, received: "2026-11-29T08:00:00.000Z", snippet: `Says ${index + 1}`, unread: index % 3 !== 2 }));
+  const pages = range(Math.ceil(count / 25), (index) => messages.slice(index * 25, index * 25 + 25));
+  return (position) => {
+    if (position === "") return { messages: [], position: "h100", more: false };
+    const page = position === "h100" ? 0 : Number(/^h100\|p(\d+)$/u.exec(position)?.[1]);
+    if (!pages[page]) throw new Error(`no page at ${position}`);
+    const last = page === pages.length - 1;
+    return { messages: pages[page], position: last ? "h200" : `h100|p${page + 1}`, more: !last };
+  };
+}
+const INBOX = { provider: "Gmail", account: "pat@example.com", id: "INBOX", name: "INBOX" };
+const MAILBOXES = { mailboxes: [INBOX, { provider: "Gmail", account: "pat@example.com", id: "Label_7", name: "Receipts" }], problems: [{ provider: "Outlook", problem: "this app may not use outlook", notAllowed: true }] };
+
+/** One run of Canary's check_mail, its inbox at "h100" unless `kept` says otherwise: its value, the positions it asked from, the items judged and its record calls. */
+async function checkMail(count, kept = [{ mailbox: "Gmail:pat@example.com:INBOX", name: "INBOX", position: "h100", checked: "2026-11-29T07:05:00.000Z" }], emails = []) {
+  const read = arrivals(count);
+  const asked = [];
+  const judged = [];
+  const answer = (group, operation, args) => {
+    if (group === "mail" && operation === "mailboxes") return MAILBOXES;
+    if (group === "mail" && operation === "arrived") {
+      asked.push(`${args[0].id} ${args[1]}`);
+      return read(String(args[1] ?? ""));
+    }
+    if (group === "ai" && operation === "work") {
+      judged.push(...args[0].items.map((item) => item.text.split("\n")[1]));
+      return { batch: "1", queued: args[0].items.length, bot: "Otto" };
+    }
+    return undefined;
+  };
+  const { value, calls } = await runTemplateScript(pool, "canary", "check_mail", { input: {}, records: { canary_mailboxes: kept, emails } }, answer);
+  return { value, asked, judged, calls };
+}
+
+test("Canary's check_mail keeps the new unread mail of each Gmail inbox since its kept position, page after page, past the newest 10", async () => {
+  const { value, asked, judged, calls } = await checkMail(60);
+  // Three pages from the kept position, only the inbox: 40 of the 60 are unread, each kept once and judged in one batch.
+  assert.deepEqual(asked, ["INBOX h100", "INBOX h100|p1", "INBOX h100|p2"]);
+  const unread = range(60, (index) => index + 1).filter((number) => number % 3 !== 0);
+  assert.deepEqual(value, { kept: 40 });
+  assert.deepEqual(judged, unread.map((number) => `Subject: Mail ${number}`));
+  const made = calls.filter((call) => call.operation === "create").map((call) => [call.args[0], call.args[1].message_id]);
+  assert.deepEqual(made, unread.map((number) => ["emails", `m${number}`]));
+  // The inbox's position moves to where its mail was read up to, for the next run to start from.
+  assert.deepEqual(calls.filter((call) => call.operation === "update").map((call) => [call.args[0], call.args[1], call.args[2].position]), [["canary_mailboxes", "1", "h200"]]);
+});
+
+test("Canary's check_mail starts an inbox it hasn't seen from now, keeping nothing, and never keeps mail it has again", async () => {
+  const first = await checkMail(60, []);
+  assert.deepEqual([first.value, first.asked, first.judged], [{ kept: 0 }, ["INBOX "], []]);
+  assert.deepEqual(first.calls.filter((call) => call.operation === "create").map((call) => [call.args[0], call.args[1].mailbox, call.args[1].position]), [["canary_mailboxes", "Gmail:pat@example.com:INBOX", "h100"]]);
+  const again = await checkMail(3, undefined, [{ message_id: "m1", subject: "Mail 1", verdict: "NOT - it can wait" }]);
+  assert.deepEqual([again.value, again.judged], [{ kept: 1 }, ["Subject: Mail 2"]]);
+});
+
+test("Canary's check_mail reads once a page, not once an email: 2 for 3 new emails on one page, 4 for 60 on three, and stops taking pages at 50", async () => {
+  const few = await checkMail(3);
+  const many = await checkMail(60);
+  const reads = (result) => result.calls.filter((call) => READS.has(call.operation)).length;
+  // The positions once, then the emails it has already of each page's, in one read a page.
+  assert.deepEqual([reads(few), reads(many)], [2, 4]);
+  // 130 new, unread or not: it stops taking pages once it has 50 to judge, the rest left for the next run from there.
+  const lots = await checkMail(130);
+  assert.deepEqual([lots.asked.length, lots.value.kept, lots.calls.filter((call) => call.operation === "update").map((call) => call.args[2].position)], [3, 50, ["h100|p3"]]);
+});
+
+test("Chores' drop_next reads once for a chore whatever the home's history, taking away only the next one still to do", async () => {
+  const history = (count) => ({
+    chores: [
+      { task: "Feed the cat", who: "Maya", points: 2, due: "2026-11-29", status: "Approved", repeat: "Every day" },
+      { task: "Feed the cat", who: "Maya", points: 2, due: "2026-11-30", status: "To do", repeat: "Every day", after: "1" },
+      ...range(count, (index) => ({ task: `Old ${index + 1}`, who: "Theo", points: 1, due: daysBefore("2026-11-29", index + 1), status: "Approved", repeat: "Once" }))
+    ]
+  });
+  const small = await run("chores", "drop_next", { input: { id: "1" }, records: history(3) });
+  const big = await run("chores", "drop_next", { input: { id: "1" }, records: history(300) });
+  assert.deepEqual([small.reads, big.reads], [1, 1]);
+  assert.deepEqual([small.writes, big.writes].map((writes) => writes.map((call) => `${call.operation} ${call.table} ${call.id}`)), [["markObsolete chores 2"], ["markObsolete chores 2"]]);
 });

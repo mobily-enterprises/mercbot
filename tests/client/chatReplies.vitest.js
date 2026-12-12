@@ -128,7 +128,7 @@ describe("sending", () => {
     expect(asked.map(([chatId, options]) => [chatId, options.untilStarted])).toEqual([["7", true]]);
   });
 
-  it("with one person, asks every bot at once, and asks a chat of people only for nothing", async () => {
+  it("with one person, asks every bot at once", async () => {
     chatsApi.send.mockResolvedValue(sent);
     const alone = actionsFor(chatOf({ people: [KIM] }));
     await alone.actions.send({ text: "Hi" });
@@ -136,7 +136,10 @@ describe("sending", () => {
     const twoBots = actionsFor(chatOf({ people: [KIM], bots: [OTTO, VERA] }));
     await twoBots.actions.send({ text: "Hi" });
     expect(twoBots.asked).toEqual([["7", undefined]]);
+  });
 
+  it("in a chat of people only, with no bot or only archived ones, asks for no reply", async () => {
+    chatsApi.send.mockResolvedValue(sent);
     for (const bots of [[], [member("b3", "Pip", { archived: true })]]) {
       const people = actionsFor(chatOf({ bots }));
       await people.actions.send({ text: "Hi" });

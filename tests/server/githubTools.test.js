@@ -5,22 +5,16 @@ import { ConnectedAppError } from "../../packages/bots/src/server/connectedApps.
 import { activity, githubText } from "../../packages/bots/src/server/githubApps.js";
 import { GITHUB_ACTIONS, buildGithubTools } from "../../packages/bots/src/server/githubTools.js";
 import { accessOf, appKey } from "../support/appKey.mjs";
+import { routeFetch, routeMatches } from "../support/routeFetch.mjs";
 
 // The rest of the person's GitHub (D-42), against a stand-in for GitHub's API.
+// Its routes match the decoded address, and each request is kept with it decoded and its JSON body read.
 function fakeGithub(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: decodeURIComponent(String(url)), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
-    const match = Object.entries(routes).find(([pattern]) => {
-      const [method, part] = /^(GET|POST|PUT|PATCH|DELETE) /u.test(pattern) ? [pattern.split(" ")[0], pattern.slice(pattern.indexOf(" ") + 1)] : ["", pattern];
-      return (!method || method === (options.method || "GET")) && decodeURIComponent(String(url)).includes(part);
-    });
-    const [status, body, headers = {}] = match ? match[1] : [404, { message: "Not Found" }];
-    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  return routeFetch(context, routes, {
+    match: (pattern, request) => routeMatches(pattern, { ...request, url: decodeURIComponent(request.url) }),
+    record: ({ url, method, body }) => ({ url: decodeURIComponent(url), method, body: body ? JSON.parse(body) : null }),
+    otherwise: [404, { message: "Not Found" }]
+  });
 }
 
 // Each key handed out, with its own paced fetch (appKey.mjs, D-96).
@@ -59,7 +53,7 @@ test("reads: a file's text, a failed run's log, a pull request's changes, guarde
   assert.deepEqual(logs.result.jobs, [{ name: "test", result: "failure", failedSteps: ["npm test"] }]);
   assert.equal(logs.result.logOfFailedJob, "<<1 failing>>");
   const diff = await tools.githubPulls.execute({ action: "diff", repo: "pat/app", number: 12 });
-  assert.equal(diff.result[0].patch, "<<@@ -1 +1 @@>>");
+  assert.equal(diff.result.files[0].patch, "<<@@ -1 +1 @@>>");
   assert.deepEqual(attempted, ["github_code", "github_code", "github_pulls"]);
   assert.ok(calls.every((call) => call.url.startsWith("https://api.github.com/")));
   assert.equal((await tools.githubCode.execute({ action: "branches" })).error, "Give the repository as owner/name in repo.");
@@ -67,18 +61,14 @@ test("reads: a file's text, a failed run's log, a pull request's changes, guarde
 
 // GitHub's jobs of a run, paged as GitHub pages them: 30 a page unless per_page asks (100 at most), with the run's total.
 function githubJobs(context, jobs) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const address = new URL(String(url));
-    calls.push(address.pathname + address.search);
-    if (address.pathname.endsWith("/logs")) return new Response(`log of ${address.pathname.split("/").at(-2)}`, { status: 200 });
-    const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
-    const page = Number(address.searchParams.get("page") || 1);
-    return Response.json({ total_count: jobs.length, jobs: jobs.slice((page - 1) * size, page * size) });
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  return routeFetch(context, {
+    "/logs": (address) => [200, `log of ${address.pathname.split("/").at(-2)}`],
+    "/jobs?": (address) => {
+      const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
+      const page = Number(address.searchParams.get("page") || 1);
+      return Response.json({ total_count: jobs.length, jobs: jobs.slice((page - 1) * size, page * size) });
+    }
+  }, { record: ({ url }) => `${new URL(url).pathname}${new URL(url).search}` });
 }
 const matrixJobs = (count, failed) => Array.from({ length: count }, (_, index) => ({
   id: index + 1,
@@ -133,17 +123,13 @@ test("compare of a short range lists every commit and says nothing more", async 
 
 // A list GitHub pages (pull requests, a branch's commits): 30 a page unless per_page asks, the page asked for by page.
 function githubList(context, rows) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const address = new URL(String(url));
-    calls.push(address.pathname + address.search);
-    const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
-    const page = Number(address.searchParams.get("page") || 1);
-    return Response.json(rows.slice((page - 1) * size, page * size));
-  };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  return routeFetch(context, {
+    "https://api.github.com/repos/": (address) => {
+      const size = Math.min(Number(address.searchParams.get("per_page") || 30), 100);
+      const page = Number(address.searchParams.get("page") || 1);
+      return Response.json(rows.slice((page - 1) * size, page * size));
+    }
+  }, { record: ({ url }) => `${new URL(url).pathname}${new URL(url).search}` });
 }
 const pulls = (count) => Array.from({ length: count }, (_, index) => ({
   number: count - index,
@@ -206,29 +192,54 @@ test("the pull request and commit lists take the page to read, which their tools
   assert.match(tools.githubCode.description, /commits \(of a branch, a path, since a date; 20 a page, page for the next\)/u);
 });
 
-test("changes go through approvals, ask unless the person asked, and say what changed", async (context) => {
+/** The change tool, its every call routed to approvals as `asked` keeps them: [the action, whether the person asked]. */
+function changeTool() {
+  const asked = [];
+  const tools = buildGithubTools({ ...shared, attempt: async (id, args) => { asked.push([id, args.personAsked]); return { status: "done" }; }, attempted: [], removed: [] });
+  return { asked, change: tools.githubChange };
+}
+
+test("a change the person asked for goes through approvals as theirs", async () => {
+  const { asked, change } = changeTool();
+  await change.execute({ action: "pr_merge", repo: "pat/app", number: 12, personAsked: true });
+  assert.deepEqual(asked, [["github_change.pr_merge", true]]);
+});
+
+test("a change missing what it needs is refused in words before approvals", async () => {
+  const { asked, change } = changeTool();
+  assert.equal((await change.execute({ action: "issue_create", repo: "pat/app" })).error, "Give title.");
+  assert.deepEqual(asked, [], "nothing went to approvals");
+});
+
+test("a change the bot thought of isn't reversible, so it asks first", () => {
+  assert.equal(GITHUB_ACTIONS["github_change.pr_merge"].reversible({ personAsked: false }), false);
+});
+
+test("a release's question says it publishes the release", () => {
+  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2" }), "Shall I publish the release v1.2 of pat/app?");
+});
+
+test("a draft release's question says it drafts the release, not publishes it", () => {
+  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2", draft: true }), "Shall I draft the release v1.2 of pat/app?");
+});
+
+// The live copy's changes (a test copy's merge is only logged, D-69, D-87: testCopySends.test.js).
+const LIVE = { integrations, reach: { userId: 7 }, env: { APP_ENV: "production" } };
+
+test("a branch is made from the head of the repository's default branch, and says so", async (context) => {
   const calls = fakeGithub(context, {
     "GET /repos/pat/app/git/ref/heads/main": [200, { object: { sha: "abc123" } }],
     "GET /repos/pat/app": [200, { default_branch: "main" }],
-    "POST /repos/pat/app/git/refs": [201, { ref: "refs/heads/fix" }],
-    "PUT /repos/pat/app/pulls/12/merge": [200, { merged: true, message: "Pull Request successfully merged" }]
+    "POST /repos/pat/app/git/refs": [201, { ref: "refs/heads/fix" }]
   });
-  const asked = [];
-  const tools = buildGithubTools({ ...shared, attempt: async (id, args) => { asked.push([id, args.personAsked]); return { status: "done" }; }, attempted: [], removed: [] });
-  await tools.githubChange.execute({ action: "pr_merge", repo: "pat/app", number: 12, personAsked: true });
-  assert.equal((await tools.githubChange.execute({ action: "issue_create", repo: "pat/app" })).error, "Give title.");
-  assert.deepEqual(asked, [["github_change.pr_merge", true]]);
-  assert.equal(GITHUB_ACTIONS["github_change.pr_merge"].reversible({ personAsked: false }), false, "a change the bot thought of asks first");
-  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2" }), "Shall I publish the release v1.2 of pat/app?");
-  assert.equal(GITHUB_ACTIONS["github_change.release_create"].question({ repo: "pat/app", tag: "v1.2", draft: true }),
-    "Shall I draft the release v1.2 of pat/app?", "a draft release is drafted, not published");
-
-  // The live copy's changes (a test copy's merge is only logged, D-69, D-87: testCopySends.test.js).
-  const context2 = { integrations, reach: { userId: 7 }, env: { APP_ENV: "production" } };
-  const branch = await GITHUB_ACTIONS["github_change.branch_create"].run(context2, { repo: "pat/app", name: "fix" });
+  const branch = await GITHUB_ACTIONS["github_change.branch_create"].run(LIVE, { repo: "pat/app", name: "fix" });
   assert.equal(branch.body.text, "Made the branch fix in pat/app from main");
   assert.deepEqual(calls.find((call) => call.method === "POST").body, { ref: "refs/heads/fix", sha: "abc123" });
-  const merged = await GITHUB_ACTIONS["github_change.pr_merge"].run(context2, { repo: "pat/app", number: 12, method: "squash" });
+});
+
+test("a pull request is merged the way asked, and says so", async (context) => {
+  const calls = fakeGithub(context, { "PUT /repos/pat/app/pulls/12/merge": [200, { merged: true, message: "Pull Request successfully merged" }] });
+  const merged = await GITHUB_ACTIONS["github_change.pr_merge"].run(LIVE, { repo: "pat/app", number: 12, method: "squash" });
   assert.equal(merged.body.text, "Merged pull request pat/app#12");
   assert.deepEqual(calls.at(-1).body, { merge_method: "squash" });
 });
@@ -241,27 +252,38 @@ test("issues: the list asks GitHub for issues only, so pull requests don't take 
   });
   const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
   const listed = await tools.githubIssues.execute({ action: "list", repo: "pat/app", labels: ["bug", "needs info"] });
-  assert.equal(listed.result.length, 30);
-  assert.deepEqual(listed.result[0], { number: 1, title: "#1", state: "open", author: "pat", labels: ["bug"], updated: "2026-11-01T00:00:00Z", link: "https://github.com/pat/app/issues/1" });
+  assert.equal(listed.result.issues.length, 30);
+  assert.deepEqual(listed.result.issues[0], { number: 1, title: "#1", state: "open", author: "pat", labels: ["bug"], updated: "2026-11-01T00:00:00Z", link: "https://github.com/pat/app/issues/1" });
   const asked = new URL(calls.at(-1).url.replaceAll("+", "%20"));
   assert.equal(asked.pathname, "/search/issues");
   assert.equal(asked.searchParams.get("q"), 'repo:pat/app is:issue state:open label:"bug" label:"needs info"');
   assert.equal(asked.searchParams.get("per_page"), "30");
+  assert.equal(asked.searchParams.get("page"), "1");
+});
+
+test("issues: a list of more issues than a page says how many and that the next page has more; the last page says none", async (context) => {
+  const row = (number) => ({ number, title: `#${number}`, state: "open", user: { login: "pat" }, labels: [], updated_at: "2026-11-01T00:00:00Z", html_url: `https://github.com/pat/app/issues/${number}` });
+  const calls = fakeGithub(context, { "/search/issues": [200, { total_count: 40, items: Array.from({ length: 30 }, (_, index) => row(index + 1)) }] });
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const first = await tools.githubIssues.execute({ action: "list", repo: "pat/app" });
+  assert.deepEqual([first.result.page, first.result.total, first.result.more], [1, 40, "This is page 1 of 40 issues, newest first: page 2 has more."]);
+  const second = await tools.githubIssues.execute({ action: "list", repo: "pat/app", page: 2 });
+  assert.equal(new URL(calls.at(-1).url).searchParams.get("page"), "2");
+  assert.deepEqual([second.result.page, second.result.total, second.result.more], [2, 40, undefined]);
 });
 
 // The person's week: GitHub keeps up to 300 events, 100 a page, newest first.
 const events = (count, at) => Array.from({ length: count }, () => ({ type: "PushEvent", created_at: at, repo: { name: "pat/app" }, payload: { size: 1, commits: [] } }));
 function githubEvents(context, pages) {
+  // The pages of events asked for, by number.
   const asked = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const address = new URL(String(url));
-    if (address.pathname === "/user") return new Response(JSON.stringify({ login: "pat" }), { status: 200 });
-    if (address.pathname === "/search/issues") return new Response(JSON.stringify({ total_count: 0, items: [] }), { status: 200 });
-    asked.push(Number(address.searchParams.get("page")));
-    return new Response(JSON.stringify(pages[Number(address.searchParams.get("page")) - 1] || []), { status: 200 });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  routeFetch(context, { "/user": [200, { login: "pat" }], "/search/issues": [200, { total_count: 0, items: [] }] }, {
+    match: (path, { url }) => new URL(url).pathname === path,
+    otherwise: (address) => {
+      asked.push(Number(address.searchParams.get("page")));
+      return [200, pages[Number(address.searchParams.get("page")) - 1] || []];
+    }
+  });
   return asked;
 }
 
@@ -335,3 +357,89 @@ test("a run's log past 50 MB is read no further, and its answer says it stopped 
   assert.equal(read.chunks, 52, "it stops at the first MiB past 50");
   assert.equal(log, `[This log is over 50 MB, so only its first 50 MB were read; what follows is the end of those.]\n${"a".repeat(20000)}`);
 });
+
+/**
+ * GitHub's lists as a stand-in: each answers as many rows as `per_page` asks (`held.full`) or fewer, a run list with its
+ * total, and discussions through GraphQL; every address asked is kept.
+ */
+function githubLists(context, held) {
+  const row = (n) => ({ id: n, number: n, name: `n${n}`, filename: `f${n}.js`, tag_name: `v${n}`, login: `u${n}`, title: `t${n}`, body: "", state: "open",
+    patch: "", labels: [], user: { login: "pat" }, commit: { sha: "abcdef123" }, html_url: `https://github.com/pat/app/${n}` });
+  const answer = (address) => {
+    if (address.pathname === "/graphql") {
+      const count = held.full ? 20 : 3;
+      return Response.json({ data: { repository: { discussions: { totalCount: held.full ? 45 : 3, pageInfo: { hasNextPage: held.full, endCursor: "c20" },
+        nodes: Array.from({ length: count }, (_, n) => ({ number: n, title: `d${n}`, url: "u" })) } } } });
+    }
+    const size = Number(address.searchParams.get("per_page"));
+    const rows = Array.from({ length: held.full ? size : 2 }, (_, n) => row(n + 1));
+    if (address.pathname.endsWith("/actions/runs")) return Response.json({ total_count: held.full ? 25 : 2, workflow_runs: rows });
+    return Response.json(rows);
+  };
+  return routeFetch(context, { "https://api.github.com/": answer }, {
+    record: ({ url, body }) => {
+      const address = new URL(url);
+      return { path: address.pathname, page: address.searchParams.get("page"), perPage: address.searchParams.get("per_page"), body: body ? JSON.parse(body) : null };
+    }
+  });
+}
+
+// Each list GitHub pages by number: [tool, action, what the answer holds, page size, extra input].
+const PAGED = [
+  ["githubCode", "repos", "repos", 30, {}],
+  ["githubCode", "branches", "branches", 50, {}],
+  ["githubCode", "tags", "tags", 30, {}],
+  ["githubCode", "releases", "releases", 10, {}],
+  ["githubCode", "collaborators", "collaborators", 50, {}],
+  ["githubIssues", "labels", "labels", 100, {}],
+  ["githubIssues", "sub_issues", "issues", 50, { number: 4 }],
+  ["githubPulls", "diff", "files", 50, { number: 12 }]
+];
+
+test("GitHub's lists say a full page may have more and read the page asked for; a short page says nothing more", async (context) => {
+  const held = { full: true };
+  const asked = githubLists(context, held);
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  for (const [tool, action, name, size, extra] of PAGED) {
+    const full = await tools[tool].execute({ action, repo: "pat/app", ...extra });
+    assert.deepEqual([full.result[name].length, full.result.page, full.result.more],
+      [size, 1, `This is page 1, a full page of ${size}: there may be more on page 2.`], action);
+    await tools[tool].execute({ action, repo: "pat/app", page: 3, ...extra });
+    assert.deepEqual([asked.at(-1).page, asked.at(-1).perPage], ["3", String(size)], action);
+  }
+  held.full = false;
+  for (const [tool, action, name, , extra] of PAGED) {
+    const short = await tools[tool].execute({ action, repo: "pat/app", ...extra });
+    assert.deepEqual([short.result[name].length, short.result.more], [2, undefined], action);
+  }
+});
+
+test("GitHub's runs say how many there are and that the next page has more; a pull request's reviews page as its lists do", async (context) => {
+  const held = { full: true };
+  const asked = githubLists(context, held);
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const runs = await tools.githubCode.execute({ action: "runs", repo: "pat/app" });
+  assert.deepEqual([runs.result.runs.length, runs.result.total, runs.result.more], [10, 25, "This is page 1 of 25 runs, newest first: page 2 has more."]);
+  const last = await tools.githubCode.execute({ action: "runs", repo: "pat/app", page: 3 });
+  assert.deepEqual([asked.at(-1).page, last.result.more], ["3", undefined]);
+  const reviews = await tools.githubPulls.execute({ action: "reviews", repo: "pat/app", number: 12, page: 2 });
+  assert.deepEqual([reviews.result.reviews.length, reviews.result.lineComments.length, reviews.result.page, reviews.result.more],
+    [50, 50, 2, "This is page 2, a full page of 50: there may be more on page 3."]);
+  assert.deepEqual(asked.slice(-2).map((call) => call.page), ["2", "2"]);
+  held.full = false;
+  assert.equal((await tools.githubPulls.execute({ action: "reviews", repo: "pat/app", number: 12 })).result.more, undefined);
+});
+
+test("a repository's discussions say how many there are and give the cursor for the next 20, which reads them", async (context) => {
+  const held = { full: true };
+  const asked = githubLists(context, held);
+  const tools = buildGithubTools({ ...shared, attempt: async () => ({}), attempted: [], removed: [] });
+  const first = await tools.githubDiscussions.execute({ action: "list", repo: "pat/app" });
+  assert.deepEqual([first.result.discussions.length, first.result.total, first.result.more],
+    [20, 45, "These are 20 of 45 discussions, the most recently updated first: ask again with after \"c20\" for the next ones."]);
+  await tools.githubDiscussions.execute({ action: "list", repo: "pat/app", after: "c20" });
+  assert.equal(asked.at(-1).body.variables.after, "c20");
+  held.full = false;
+  assert.equal((await tools.githubDiscussions.execute({ action: "list", repo: "pat/app" })).result.more, undefined);
+});
+

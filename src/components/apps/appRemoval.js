@@ -44,8 +44,10 @@ const CHANGE_WORDS = {
   totals: ["totals grouped by it", "totals grouped by it"],
   total: ["a total", "totals"],
   headings: ["a list's headings", "lists' headings"],
+  tick: ["a list's tick", "lists' ticks"],
   swipe: ["a row's swipe", "rows' swipes"],
-  "quick add": ["a quick-add box", "quick-add boxes"]
+  "quick add": ["a quick-add box", "quick-add boxes"],
+  send: ["a message a form sends", "messages forms send"]
 };
 const listed = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const screenName = (use, key) => use.screens?.[key] || key;

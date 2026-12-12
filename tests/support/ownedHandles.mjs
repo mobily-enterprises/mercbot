@@ -1,5 +1,6 @@
+import { passedOn } from "@jskit-ai/resource-runtime/server";
 import { startTestFeatures } from "@jskit-ai/resource-runtime/test";
-import { testFeatureEnv } from "./testEnv.mjs";
+import { testFeatureEnv, testServerEnv } from "./testEnv.mjs";
 import { UsersExtensionsProvider } from "@jskit-ai/users-core/server/UsersExtensionsProvider";
 import { UsersIdentityProvider } from "@jskit-ai/users-core/server/UsersIdentityProvider";
 import { WorkspaceRecordsFeature } from "@jskit-ai/workspaces-core/test/WorkspaceRecordsFeature";
@@ -9,8 +10,10 @@ import { createInternetUsage, internetLimits } from "../../packages/files/src/se
 import { createPrograms } from "../../packages/files/src/server/programs.js";
 import { createShell } from "../../packages/files/src/server/shell.js";
 import { createShellRuns } from "../../packages/files/src/server/shellRuns.js";
+import { auditEventResource } from "../../packages/apps/src/server/tableResources.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
-import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
+import { createConnections } from "../../packages/integrations/src/server/connections.js";
+import { INTEGRATIONS_OWNS, homeDirectory, runsThisCopyOf } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
 
 // For a test that builds a feature's modules itself, without starting the feature and its routes: the feature's
@@ -50,18 +53,42 @@ export async function ownedHandles(knex, context, ownsByFeature) {
   return { profiles: capabilities.profiles, memberships: capabilities.memberships, records: capabilities.records, features };
 }
 
+/** An outside service a test reached without a stand-in for it: refused, naming where it went. */
+const refused = (what) => (url) => {
+  throw new Error(`A test reached ${what} ${url} with no stand-in for it: give startIntegrations connections that answer it.`);
+};
+
 /**
- * The integrations service as IntegrationsFeature builds it, on the test's Knex: `{ integrations }`. `connections`
- * stands in for the sign-ins (by default no account lacks access, and withdrawing one does nothing).
+ * The integrations service as IntegrationsFeature builds it, on the test's Knex: `{ integrations }`. By default its
+ * connections are the real ones (createConnections), as IntegrationsFeature passes them: a home's members and people
+ * from the test's memberships and profiles, no one running the copy, the apps' Activity trail in the test database,
+ * the server's settings `env`, and every request to an app, a sign-in server or a hub refused, naming it. A test
+ * standing in for the sign-ins passes `connections`.
  * @param {import("knex").Knex} knex
  * @param {{ after: (work: () => unknown) => void }} context
- * @param {{ catalogue: ReadonlyArray<object>, connections?: object }} options
+ * @param {{ catalogue: ReadonlyArray<object>, connections?: object, env?: Record<string, unknown> }} options `env`, by
+ *   default testServerEnv(), never the test process's whole environment
  */
-export async function startIntegrations(knex, context, { catalogue, connections = { lacksAccess: () => false, github: { shown: () => null }, withdraw: async () => {}, keyKindOf: () => null } }) {
-  const { profiles, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS });
+export async function startIntegrations(knex, context, { catalogue, connections = null, env = testServerEnv() }) {
+  const { profiles, memberships, features } = await ownedHandles(knex, context, { "mercbot.integrations": INTEGRATIONS_OWNS, "mercbot.apps": [auditEventResource] });
   const { resources, systemContext } = features["mercbot.integrations"];
+  const { auditEvents } = features["mercbot.apps"].resources;
   const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
-  const integrations = createIntegrationsService({ resources, accounts, catalogue, connections, profiles, systemContext });
+  const real = () => createConnections({
+    resources,
+    accounts,
+    catalogue,
+    env,
+    isMember: async (homeId, userId, options) => Boolean(await memberships.findActiveByWorkspaceIdAndUserId(homeId, userId, passedOn(options))),
+    runsThisCopy: runsThisCopyOf(null),
+    recordActivity: (entry, options) => auditEvents.create(entry, { ...passedOn(options), returning: "none" }),
+    fetch: refused("an app at"),
+    hubFor: refused("a hub at"),
+    bridgedSignIns: null,
+    systemContext,
+    ...homeDirectory({ memberships, profiles })
+  });
+  const integrations = createIntegrationsService({ resources, accounts, catalogue, connections: connections ?? real(), profiles, systemContext });
   return { integrations };
 }
 
@@ -73,10 +100,11 @@ const FREE_BLOCKS = Object.freeze({ startComputation: async () => ({ blockSecond
  * commandOutput, inHome }` (programs: apps' programs, D-146). `inHome(homeId)` is a job's call options in one home, as a bot's tools carry them.
  * @param {import("knex").Knex} knex
  * @param {{ after: (work: () => unknown) => void }} context
- * @param {{ store: object, env?: Record<string, unknown>, limits?: object, meter?: object }} options `meter` records
- *   commands' computation (D-73); by default every block is opened and nothing recorded
+ * @param {{ store: object, env?: Record<string, unknown>, limits?: object, meter?: object }} options `env`, the server's
+ *   settings, by default testServerEnv() (this machine's toolbox, never the test process's whole environment); `meter`
+ *   records commands' computation (D-73); by default every block is opened and nothing recorded
  */
-export async function startShell(knex, context, { store, env = process.env, limits, meter = FREE_BLOCKS }) {
+export async function startShell(knex, context, { store, env = testServerEnv(), limits, meter = FREE_BLOCKS }) {
   const { features } = await ownedHandles(knex, context, { "mercbot.files": FILES_OWNS });
   const { resources, systemContext } = features["mercbot.files"];
   const runs = createShellRuns({ shellRuns: resources.shellRuns, systemContext });

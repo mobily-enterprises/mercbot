@@ -371,6 +371,132 @@
             }
           }
         ]
+      },
+      {
+        "name": "Investigating a reported incident",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "incidents",
+            "values": {
+              "title": "Slip in the kitchen",
+              "happened": "2026-06-07T10:30:00.000Z",
+              "kind": "Injury",
+              "severity": "Medium",
+              "description": "Wet floor."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Slip in the kitchen"
+            },
+            "expect": {
+              "screen": "incident"
+            }
+          },
+          {
+            "press": "Investigate",
+            "expect": {
+              "saved": [
+                {
+                  "table": "incidents",
+                  "action": "update",
+                  "values": {
+                    "status": "Investigating"
+                  }
+                }
+              ],
+              "notify": "Being looked into."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Closing an incident moves it under Closed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "incidents",
+            "values": {
+              "title": "Slip in the kitchen",
+              "happened": "2026-06-07T10:30:00.000Z",
+              "kind": "Injury",
+              "severity": "Medium",
+              "description": "Wet floor.",
+              "status": "Investigating"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Slip in the kitchen"
+            },
+            "expect": {
+              "screen": "incident"
+            }
+          },
+          {
+            "press": "Close",
+            "expect": {
+              "saved": [
+                {
+                  "table": "incidents",
+                  "action": "update",
+                  "values": {
+                    "status": "Closed"
+                  }
+                }
+              ],
+              "notify": "Closed."
+            }
+          },
+          {
+            "screen": "incidents",
+            "expect": {
+              "shows": [
+                "Nothing open. Report anything that happens with the button.",
+                "Slip in the kitchen"
+              ],
+              "hides": [
+                "Nothing closed yet."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A new incident starts as Reported",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add an incident"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Loose cable",
+              "happened": "2026-06-08T09:00:00.000Z",
+              "description": "Across the corridor."
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "incidents",
+                  "action": "create",
+                  "values": {
+                    "title": "Loose cable",
+                    "status": "Reported"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },

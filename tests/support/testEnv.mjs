@@ -4,7 +4,8 @@ import { parseEnv } from "node:util";
 import { withoutCredentials } from "../../tools/previewAi.mjs";
 
 // The environment a test gives a server or feature it starts itself: the test database's connection (DB_*,
-// TEST_DB_NAME), where this machine's toolbox is, and the process basics, from this process, and nothing else of it,
+// TEST_DB_NAME), where this machine's toolbox is and how it runs sandboxes, and the process basics, from this process,
+// and nothing else of it,
 // whatever .env or a session's Development Env holds (AI keys, Stripe's, mail, sign-in apps', a bucket's, Turnstile's):
 // the test sets every other setting itself, so a test's server reaches no outside service with a real credential.
 // A test never spreads `process.env` into a server's env; it starts from testServerEnv().
@@ -22,6 +23,11 @@ const KEPT = new Set([
   "MERCBOT_TOOLBOX_MESA",
   "MERCBOT_TOOLBOX_LIBRARIES",
   "MERCBOT_TOOLBOX_CERTIFICATES",
+  // How this machine runs sandboxes (docs/deployment.md): gVisor's runsc where the host names it, the powerless user
+  // they run as and gVisor's platform, so the toolbox check (toolbox.mjs, this process) and a test's server agree.
+  "MERCBOT_RUNSC",
+  "MERCBOT_SANDBOX_USER",
+  "MERCBOT_GVISOR_PLATFORM",
   // JSKIT's test database guard: the databases this process may open (its own copies, from `jskit test --databases`),
   // which a server it starts keeps.
   "JSKIT_TEST_DATABASE_GUARD"
@@ -105,24 +111,41 @@ export function setTestSettings(settings) {
   };
 }
 
+/** The settings `file` names (a .env file), none when there is no such file or no file is given. */
+function settingsIn(file) {
+  if (!file) return {};
+  try {
+    return parseEnv(readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return {};
+  }
+}
+
 /**
  * What a Test Preview's environment sets over the browser run's (tests/support/browserTestServers.mjs, which JSKIT's
  * launcher gives a worker's server on top of its own environment): every credential `from` holds, the run's process
  * with .env loaded, emptied, but a payment provider's test-mode key (withoutCredentials, D-116), and every secret of the
- * development copy's own (OWN_SECRET), so none reaches the server, nor a later load of .env there (.env never replaces
- * a variable that is set, even to ""); the test database's
- * connection, and its own copy of it, as DB_NAME and as each test database's name, which its server and the worker's
- * specs open; and its own data folder, with its files and uploads in it.
- * @param {{ database: string, dataDir: string, from?: Record<string, string | undefined> }} where
+ * development copy's own (OWN_SECRET); and, as the node suites' withoutOutsideSettings does, every other setting
+ * `envFile` (.env, in a session the Development Env) names, an outside service's address or provider choice that isn't
+ * shaped like a credential too, but the test database's connection, the machine basics testServerEnv keeps, APP_ENV and
+ * NODE_ENV. So none reaches the server, nor a later load of .env there (.env never replaces a variable that is set,
+ * even to ""); the stand-ins and settings the prepare module sets over these are the server's only ones. Then the test
+ * database's connection, and its own copy of it, as DB_NAME and as each test database's name, which its server and the
+ * worker's specs open; and its own data folder, with its files and uploads in it.
+ * @param {{ database: string, dataDir: string, from?: Record<string, string | undefined>, envFile?: string | null }} where
  * @returns {Record<string, string>}
  */
-export function testPreviewEnv({ database, dataDir, from = process.env }) {
+export function testPreviewEnv({ database, dataDir, from = process.env, envFile = ".env" }) {
   const emptied = { ...from };
   withoutCredentials(emptied);
+  const named = settingsIn(envFile);
   // A payment provider's test-mode key stays (D-116): it can't move money, whatever its name says.
-  const kept = (name) => TEST_MODE_PAYMENT_KEY.test(String(from[name] ?? "").trim());
-  const credentials = Object.keys(from)
-    .filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name)) || OPENBAO.test(name) || name === OPENBAO_STORE)
+  const kept = (name) => TEST_MODE_PAYMENT_KEY.test(String(from[name] ?? named[name] ?? "").trim());
+  const outside = (name) => !keptFromProcess(name) && name !== "APP_ENV" && name !== "NODE_ENV" && !kept(name);
+  const credentials = [...new Set([...Object.keys(from), ...Object.keys(named)])]
+    .filter((name) => emptied[name] !== from[name] || (isOwnSecret(name) && !kept(name)) || OPENBAO.test(name) || name === OPENBAO_STORE ||
+      (Object.hasOwn(named, name) && outside(name)))
     .map((name) => [name, ""]);
   const connection = Object.entries(from).filter(([name, value]) => name.startsWith("DB_") && value !== undefined);
   return {
@@ -151,13 +174,7 @@ export function testPreviewEnv({ database, dataDir, from = process.env }) {
  * @param {string} file
  */
 export function withoutOutsideSettings(env, file) {
-  let named = {};
-  try {
-    named = parseEnv(readFileSync(file, "utf8"));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  for (const [name, value] of Object.entries(named)) {
+  for (const [name, value] of Object.entries(settingsIn(file))) {
     if (!name.startsWith("DB_") && !FROM_ENV_FILE.has(name)) env[name] = "";
     else if (env[name] === undefined) env[name] = value;
   }

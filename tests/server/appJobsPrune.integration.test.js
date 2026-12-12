@@ -6,13 +6,13 @@ import { createAppJobs } from "../../packages/apps/src/server/appJobs.js";
 import { withPlatformSearch } from "../../packages/apps/src/server/platformTables.js";
 import { appJobResource } from "../../packages/apps/src/server/tableResources.js";
 import { startBotRecords } from "../support/botRecords.mjs";
+import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // App jobs are kept as long as recurring tasks' days (Q14): a finished job (done or failed) from before this month and
 // the twelve before it is deleted by the apps' hourly prune, a batch at a time; a queued or running job, however old,
 // never is. On a home of the test's own, through the apps feature's app_jobs handle and system scope, as the server
 // wires them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const MONTH_MS = 31 * 24 * 60 * 60 * 1000;
 const monthsAgo = (months) => new Date(Date.now() - months * MONTH_MS).toISOString();
@@ -44,28 +44,36 @@ async function setup(context) {
   const left = async () => (await knex("app_jobs").where({ workspace_id: home.id }).groupBy("title").orderBy("title").select("title").count({ n: "*" }))
     .map((row) => [row.title, Number(row.n)]);
   const prune = () => jobs.prune({ context: systemContext("prune finished app jobs") });
-  return { insert, left, prune };
+  /**
+   * A prune's answer, and how many reads of finished jobs to delete it sent (those filtered on finished_at): one a batch,
+   * until one comes back short.
+   */
+  const pruneCounted = async () => {
+    const { answer, queries } = await queriesAndAnswer(knex, prune, { matching: /^select\b[\s\S]*"app_jobs"\."finished_at" < /u });
+    return { deleted: answer, reads: queries };
+  };
+  return { insert, left, prune, pruneCounted };
 }
 
 test("a few jobs: only finished ones past 13 months are deleted, never a queued or running one", async (context) => {
-  const { insert, left, prune } = await setup(context);
+  const { insert, left, pruneCounted } = await setup(context);
   await insert(1, "done", 14, "old done");
   await insert(1, "failed", 14, "old failed");
   await insert(1, "queued", 14, "old queued");
   await insert(1, "running", 14, "old running");
   await insert(1, "done", 2, "recent done");
   await insert(1, "failed", 2, "recent failed");
-  assert.equal(await prune(), 2);
+  assert.deepEqual(await pruneCounted(), { deleted: 2, reads: 1 }, "one batch, short of 1,000");
   assert.deepEqual(await left(), [["old queued", 1], ["old running", 1], ["recent done", 1], ["recent failed", 1]]);
 });
 
 test("many jobs: every finished one past 13 months is deleted, a batch at a time, and the rest are kept", async (context) => {
-  const { insert, left, prune } = await setup(context);
+  const { insert, left, prune, pruneCounted } = await setup(context);
   await insert(4500, "done", 14, "old done");
   await insert(500, "failed", 20, "old failed");
   await insert(30, "queued", 14, "old queued");
   await insert(300, "done", 11, "recent done");
-  assert.equal(await prune(), 5000);
+  assert.deepEqual(await pruneCounted(), { deleted: 5000, reads: 6 }, "five batches of 1,000, then one that finds none");
   assert.deepEqual(await left(), [["old queued", 30], ["recent done", 300]]);
   assert.equal(await prune(), 0, "a second prune finds nothing more");
 });

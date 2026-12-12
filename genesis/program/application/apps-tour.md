@@ -42,7 +42,8 @@ for real and says what to do when it can't happen. Which tour shows, and that it
    event in Calendar; close Calendar, the bar going with the last app.
 3. **Waits** (`useAppsTour.js`, every 250 ms while it runs): Calendar on show in the home's open apps; Ask Planner's
    chat open in Calendar's frame (20 s for its button, else "Calendar didn't open"); a message of the person's own sent,
-   then a new event named as the suggestion in Calendar's events, read after each bot message and every 5 s ("Nothing in
+   then a new event named as the suggestion in Calendar's events (how many are named so, the server's count, grown
+   since the step began: never one page of them, which a home that took the tour often outgrows), read after each bot message and every 5 s ("Nothing in
    Calendar yet" at 90 s, still watching); the bar gone. No Calendar: "No Calendar here", with Open BotApp Center or a
    skip past every step that needs it, the home's apps read again as the step opens and every 5 s meanwhile (the open
    that adds the sample Calendar may still be adding it). No chat with a bot: says so.
@@ -62,7 +63,7 @@ for real and says what to do when it can't happen. Which tour shows, and that it
 
 ## Data and side effects
 
-- Reads the home's apps (`appsApi.list`) and Calendar's events (`appsApi.records("events", { search })`); opens, shows,
+- Reads the home's apps (`appsApi.list`) and how many of Calendar's events are named as the suggestion (`appsApi.records("events", { search })`'s `total`); opens, shows,
   hides apps through `useOpenApps`; puts text in the chat's box. It sends no message and makes no AI call: the person
   sends the suggested message.
 

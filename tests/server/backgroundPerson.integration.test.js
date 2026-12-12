@@ -9,8 +9,6 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 // his approvals, his usage and his cards, never the chat's maker's or the bot's. It runs only as him: once he can't open
 // the chat (he left it) or his account is gone, it pauses with a line in the chat. Against the disposable test database,
 // a scripted reply in place of the model.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const ROUTINE = { name: "Market list", schedule: "Every day at 8:00 (UTC)", timezone: "UTC", instructions: "Make the market list.", cron: "0 8 * * *", acknowledgement: "Setting it up" };
 

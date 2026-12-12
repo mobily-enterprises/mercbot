@@ -391,6 +391,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     // A chat between two people is theirs: each may leave it, and neither takes the other out.
     if (!leaving && chat.direct_person_id) throw directChatRefusal(chat);
     if (!leaving) requireManager(chat, options, "remove people from");
+    // Someone who isn't in it, or an id that's no one: nothing changes, and no one is told.
+    if (!leaving && !(await chats.isPerson(chat.id, String(userId), options))) return get(chat.id, options);
     const seats = chat.kind === "private" ? await seatsIn(chat.id, options) : [];
     if (await chats.removePerson(chat.id, String(userId), options)) {
       await chatRemoved(homeOf(options), chat.id, seats);
@@ -554,7 +556,8 @@ export function createChatMembers({ records, notices, computer, systemContext, p
     if (typeof isTyping !== "boolean") throw new BotsError(400, "Say typing as true or false.", { code: "bots_typing_invalid" });
     const chat = await openChat(chatId, options);
     const me = String(personOf(options));
-    const people = (await chats.people(chat.id, options)).map((person) => String(person.user_id));
+    // Their ids alone: whom it's told to, never their names (the everyone chat is the whole home).
+    const people = await chats.peopleIds(chat.id, options);
     if (!people.includes(me)) throw new BotsError(403, "Join the chat first.", { code: "bots_chat_join_first" });
     const others = people.filter((userId) => userId !== me);
     if (others.length) {

@@ -206,10 +206,14 @@ test("an S3 website's leftover files go in as many delete requests for 3 as for 
 // marker first, so the place is the page's before anything else is there, and index.html last, so the page shows only
 // once its files are there.
 test("a page's files go up to an S3 website several at once, its marker first and index.html last", async (context) => {
-  const { s3, site } = await s3Website(context, { latencyMs: 20 });
+  const { s3, site } = await s3Website(context);
   const pictures = Array.from({ length: 40 }, (_file, at) => ({ path: `party.files/p-${at}.png`, type: "image/png", content: Buffer.from(`p${at}`) }));
   const index = { path: "index.html", type: "text/html", content: Buffer.from("party") };
-  await site.put("party", [index, ...pictures, markerFile("m-1")]);
+  const putting = site.put("party", [index, ...pictures, markerFile("m-1")]);
+  // Its marker goes up alone; the PUTs after it are answered only once 8 are open, as a store across a network answers.
+  await s3.whenOpen("PUT", 1);
+  s3.holdUntil("PUT", 8);
+  await putting;
   const puts = s3.requests.filter((one) => one.method === "PUT").map((one) => one.path.replace(/\?.*$/u, ""));
   assert.equal(puts.length, 42);
   assert.equal(puts[0], "/pages/site/party/.mercbot-page.json");
@@ -238,6 +242,36 @@ for (const [refusal, title] of [["not-implemented", "501 NotImplemented"], ["md5
   });
 }
 
+// S3's DeleteObjects answers 200 with an <Error> for each key it wouldn't delete (one the keys may not delete): the
+// publish fails as that refusal says, and the file stays.
+test("a leftover file the store won't delete fails an S3 website's publish, saying what the keys may not do", async (context) => {
+  const { s3, site } = await s3Website(context);
+  leftovers(s3, 3);
+  s3.refuseRemoving(["site/party/party.files/old-1.png"]);
+  const failed = await site.put("party", [markerFile("m-1"), { path: "index.html", type: "text/html", content: Buffer.from("party") }]).then(() => null, (error) => error);
+  assert.deepEqual([failed?.statusCode, failed?.code, failed?.message], [
+    502, "websites_storage_access_denied", "These keys may not change the bucket pages. Let them list, read, write and delete in it."
+  ]);
+  assert.deepEqual([...s3.objects.keys()].sort(), ["site/other/index.html", "site/party/.mercbot-page.json", "site/party/index.html", "site/party/party.files/old-1.png"]);
+});
+
+// Whether a page is there, and whether the bucket is, is one listed key (MaxKeys 1, which S3 honours), however many
+// files the page has.
+test("an S3 website's check and whether its page is there list one key, with 3 files as with 900", async (context) => {
+  const { s3, site } = await s3Website(context);
+  /** The keys each listing `work` sends was answered with. */
+  const listed = async (work) => {
+    const before = s3.requests.length;
+    await work();
+    return s3.requests.slice(before).filter((one) => one.path.includes("list-type=2")).map((one) => one.listed);
+  };
+  leftovers(s3, 3);
+  assert.deepEqual(await listed(() => site.read("party")), [1]);
+  leftovers(s3, 900);
+  assert.deepEqual(await listed(() => site.read("party")), [1]);
+  assert.deepEqual(await listed(() => site.check()), [1]);
+});
+
 test("the answer check says plainly when a published page doesn't answer at its address", async (context) => {
   const { port } = await webServer(context, (request, response) => {
     if (request.url === "/pages/party/") {
@@ -255,16 +289,24 @@ test("the answer check says plainly when a published page doesn't answer at its 
   assert.deepEqual(await checkAnswer(`${at}/pages/party/`, "stamp-2"), { ok: true });
   const wrong = await checkAnswer(`${at}/wrong/party/`, "stamp-2");
   assert.deepEqual([wrong.ok, wrong.code, wrong.status], [false, "websites_check_status", 404]);
-  assert.match(wrong.message, /^The page was uploaded, but http:\/\/127\.0\.0\.1:\d+\/wrong\/party\/ answered 404 \(not found\)\. Check that the website's address/u);
+  assert.equal(wrong.message, `The page was uploaded, but ${at}/wrong/party/ answered 404 (not found). Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`);
   const stale = await checkAnswer(`${at}/old/party/`, "stamp-2");
-  assert.deepEqual([stale.ok, stale.code], [false, "websites_check_other_page"]);
+  assert.deepEqual(stale, {
+    ok: false,
+    code: "websites_check_other_page",
+    message: `The page was uploaded, but ${at}/old/party/ answers with something else. Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`
+  });
   // A port nothing listens on: one the system gave and took back.
   const closed = http.createServer();
   await new Promise((resolve) => closed.listen(0, "127.0.0.1", resolve));
   const closedPort = closed.address().port;
   await new Promise((resolve) => closed.close(resolve));
   const nobody = await checkAnswer(`http://127.0.0.1:${closedPort}/party/`, "stamp-2");
-  assert.deepEqual([nobody.ok, nobody.code], [false, "websites_check_unreachable"]);
+  assert.deepEqual(nobody, {
+    ok: false,
+    code: "websites_check_unreachable",
+    message: `The page was uploaded, but nothing answered at http://127.0.0.1:${closedPort}/party/. Check that the website's address in Settings → Website is where its web server serves the place pages are uploaded to.`
+  });
 });
 
 // A website not set up by someone who runs the copy is read back only at public internet addresses
@@ -289,7 +331,7 @@ test("a website not set up by someone who runs the copy is read back only on the
     `http://[::1]:${port}/party/`, redirecting(here), redirecting(`http://localhost:${port}/party/`), redirecting("http://169.254.169.254/latest/")]) {
     const answer = await checkAnswer(url, "stamp-3", { guarded: true, get: internet });
     assert.deepEqual([answer.ok, answer.code], [false, "websites_check_private"], url);
-    assert.match(answer.message, /^The page was uploaded, but \S+ leads to a private network address, which Mercbot reads only for a website set up by someone who runs this copy\./u);
+    assert.equal(answer.message, `The page was uploaded, but ${url} leads to a private network address, which Mercbot reads only for a website set up by someone who runs this copy. Check that the website's address in Settings → Website is its address on the internet.`, url);
   }
   const unaided = await checkAnswer(`http://localhost:${port}/party/`, "stamp-3", { guarded: true });
   assert.equal(unaided.code, "websites_check_private", "guarded, it goes through the guard by itself");
@@ -334,6 +376,10 @@ test("what the person enters: the website's address, where it uploads, and keys 
     "another storage's keys are never reused");
   assert.throws(() => placeFrom({ ...s3, prefix: "a/../b" }), { code: "websites_prefix_invalid" });
   assert.throws(() => placeFrom({ ...s3, bucket: "a/b" }), { code: "websites_bucket_invalid" });
+  for (const bad of ["ftp://s3.example.com", "https://me:pw@s3.example.com", "https://s3.example.com/?x=1", "s3.example.com"]) {
+    assert.throws(() => placeFrom({ ...s3, endpoint: bad }), { code: "websites_endpoint_invalid" }, bad);
+  }
+  assert.throws(() => placeFrom({ ...s3, region: "us east 1" }), { code: "websites_region_invalid" });
   assert.deepEqual(["/files/bot/Pages/Crème Brûlée Night.html", "/files/bot/Pages/!!!.html", "/files/shared/Pages/q3-report.html"].map(slugOf),
     ["creme-brulee-night", "page", "q3-report"]);
 });
@@ -351,12 +397,12 @@ test("a website with pages on it names them and says where each is unpublished b
     "The pages “a”, “b”, “c” and others are published on this website. Unpublish them before removing the website: open each page, select Share, then Unpublish.");
 });
 
-// A page on the home's website reaches outside the home (D-66): only its owners and
-// admins set the website up and publish to it; anyone in the home unpublishes. A member is refused before the bot or
-// the page is looked at, and a bot the request's home doesn't hold (another home's) is not found. A folder on this
-// computer is chosen only by the people who run this copy (D-59; a person's own copy's one person, D-81), before anything
-// else about the website is looked at.
-test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is for whoever runs the copy", async () => {
+/**
+ * The website routes on stand-ins for the websites and the home's bots, which note what they were asked (`called`, and
+ * the bots `looked` up; bot 12 is the request's home's) and `call(key, request)` as a request in home 3 by person 7.
+ * `runs(true)` makes the person one who runs the copy.
+ */
+function websiteRoutes() {
   const called = [];
   const looked = [];
   let runsIt = false;
@@ -375,16 +421,25 @@ test("only the home's owners and admins set up the website and publish to it; an
     },
     mayUseFolder: async () => runsIt
   }));
-  const manager = ["workspace.settings.update"];
   async function call(key, { permissions = [], body = {}, query = {}, botId = "12" } = {}) {
     const request = { params: { botId }, body, query, permissions, user: { id: "7" }, workspace: { id: "3" }, callOptions: async () => ({}) };
     const answer = await callRoute(routes.get(key).handler, request);
     return { status: answer.status ?? 200, ...answer.body };
   }
-  const SITE = "/api/w/:workspaceSlug/website";
-  const PAGE_SITE = "/api/w/:workspaceSlug/bots/:botId/pages/website";
-  const page = { path: "/files/bot/Pages/party.html" };
+  return { called, looked, call, runs: (value) => (runsIt = value) };
+}
 
+const manager = ["workspace.settings.update"];
+const SITE = "/api/w/:workspaceSlug/website";
+const PAGE_SITE = "/api/w/:workspaceSlug/bots/:botId/pages/website";
+const page = { path: "/files/bot/Pages/party.html" };
+
+// A page on the home's website reaches outside the home (D-66): only its owners and
+// admins set the website up and publish to it; anyone in the home unpublishes. A member is refused before the bot or
+// the page is looked at. A folder on this computer is chosen only by the people who run this copy (D-59; a person's own
+// copy's one person, D-81), before anything else about the website is looked at.
+test("only the home's owners and admins set up the website and publish to it; anyone unpublishes; a folder is for whoever runs the copy", async () => {
+  const { called, looked, call, runs } = websiteRoutes();
   assert.deepEqual(await call(`PUT ${SITE}`, { body: { kind: "folder", folder: "/srv/www", baseUrl: "https://example.com/" } }), {
     status: 403, error: "Only the home's owners and admins can set up the home's website.", code: "websites_manage_forbidden", params: {}
   });
@@ -402,7 +457,7 @@ test("only the home's owners and admins set up the website and publish to it; an
   assert.equal((await call(`POST ${PAGE_SITE}`, { body: { ...page, confirmed: true }, permissions: manager })).status, 200);
   assert.deepEqual(called.slice(-1), [["publish", { homeId: "3", botId: "12", path: page.path, confirmed: true }]], "the home is the request's");
   assert.equal((await call(`PUT ${SITE}`, { body: { kind: "folder" }, permissions: manager })).status, 200);
-  runsIt = true;
+  runs(true);
   assert.deepEqual(await call(`GET ${SITE}`, { permissions: manager }), { status: 200, website: null, canManage: true, canUseFolder: true }, "whoever runs the copy is offered a folder");
 
   const touched = [];
@@ -416,13 +471,20 @@ test("only the home's owners and admins set up the website and publish to it; an
   });
   assert.deepEqual(touched, [], "refused before the website is looked at");
   await assert.rejects(service(async () => true).save(folderSite, {}), { code: "websites_vault_key_missing" }, "whoever runs the copy gets past it");
+});
 
-  const elsewhere = await call(`POST ${PAGE_SITE}`, { body: page, permissions: manager, botId: "99" });
-  assert.deepEqual([elsewhere.status, elsewhere.code], [404, "websites_bot_not_found"], "another home's bot isn't found in this one");
-  const notPage = await call(`GET ${PAGE_SITE}`, { query: { path: "/files/bot/notes.txt" }, permissions: manager });
-  assert.deepEqual([notPage.status, notPage.code], [404, "websites_page_not_found"]);
+// A bot the request's home doesn't hold (another home's) is not found, and neither is a path that isn't a page.
+test("a page's website routes don't find another home's bot, or a path that isn't a page", async () => {
+  const { call } = websiteRoutes();
+  assert.deepEqual(await call(`POST ${PAGE_SITE}`, { body: page, permissions: manager, botId: "99" }), {
+    status: 404, error: "Bot not found.", code: "websites_bot_not_found", params: {}
+  }, "another home's bot isn't found in this one");
+  assert.deepEqual(await call(`GET ${PAGE_SITE}`, { query: { path: "/files/bot/notes.txt" }, permissions: manager }), {
+    status: 404, error: "This page isn't here.", code: "websites_page_not_found", params: {}
+  });
+});
 
-  // The request log never holds what a request sends, so a website's keys never reach it.
+test("the request log never holds what a request sends, so a website's keys never reach it", () => {
   const { req } = buildLoggerOptions({}).serializers;
   const logged = JSON.stringify(req({ method: "PUT", url: "/api/w/home/website", body: { secretAccessKey: "SECRET-1" }, headers: {}, socket: {} }));
   assert.doesNotMatch(logged, /SECRET-1/u);
@@ -447,4 +509,29 @@ test("with MERCBOT_WEBSITE_FOLDERS=off no website is a folder, even for whoever 
   assert.deepEqual(touched, [], "refused before the website is looked at");
   // S3-compatible storage gets past it (to the vault key, which this copy lacks).
   await assert.rejects(off.save({ kind: "s3", endpoint: "https://s3.example.com", bucket: "pages", region: "eu-west-1", accessKeyId: "a", secretAccessKey: "b", baseUrl: "https://example.com/" }, {}), { code: "websites_vault_key_missing" });
+});
+
+// A page moved or deleted in the home's files has moved or gone by the time its publication follows it
+// (files.pages.follow): a database that fails the following then is logged, and the move is never answered as failed.
+test("a page's move stands when following its publication fails: the failure is logged, never the move's", async (context) => {
+  const warned = context.mock.method(console, "warn", () => {});
+  const inHome = () => ({ forWorkspace: () => ({}) });
+  const failing = async () => {
+    throw new Error("the database went away");
+  };
+  const pages = createPages({ store: {}, resources: { pageVersions: { queryAll: async () => [] } }, systemContext: inHome, env: {} });
+  const websites = createWebsites({
+    // The database fails the first read (the pages' publications) and any other.
+    resources: { homeWebsites: { queryAll: failing }, pagePublications: { queryAll: failing } },
+    systemContext: inHome,
+    env: {},
+    pages,
+    runsThisCopy: async () => true
+  });
+  pages.follow(websites.pageChanged);
+  await pages.pathChanged({ homeId: "1", botId: "2", from: "/files/bot/Pages/party.html", to: "/files/bot/Pages/party-time.html" });
+  assert.deepEqual(warned.mock.calls.map((call) => call.arguments), [[
+    "Following pages that moved or went on their home's website failed; they moved anyway, and their publications stay where they were.",
+    "the database went away"
+  ]]);
 });

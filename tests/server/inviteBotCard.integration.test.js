@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
+import { startChatTurnsOnce } from "../support/botDoubles.mjs";
 import { askingChat, requestOf, settle } from "../support/botRequestChats.mjs";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
 import { chatKindNote } from "../../packages/bots/src/server/botAgent.js";
@@ -10,8 +11,11 @@ import { chatKindNote } from "../../packages/bots/src/server/botAgent.js";
 // from its first hand-off's card. A bot already in the chat, an archived bot, the everyone chat, a one-to-one chat and
 // the bot itself are refused as the tool's answer, with no card. Against the disposable test database, with scripted
 // replies in place of the model (tests/support/botRequestChats.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// The connection and the bots' parts, started once for the file (startChatTurnsOnce); each test's own turns, scripted
+// replies and home are made on them.
+const shared = await startChatTurnsOnce();
+after(() => shared.stop());
 
 /**
  * Pat's room with Pantry, and Mercbot in the home but not in the room. `run.pantry` and `run.mercbot` are each bot's
@@ -22,6 +26,7 @@ async function inviting(context, { names = ["Pantry", "Mercbot"], ...options } =
   const run = { pantry: async () => "OK.", mercbot: async () => "OK." };
   const f = await askingChat(context, names, {
     together: true,
+    shared,
     ...options,
     reply: async (current, _history, tools, _state, prompt) => {
       const turn = String(current.id) === String(f.bots.Pantry.id) ? run.pantry : run.mercbot;

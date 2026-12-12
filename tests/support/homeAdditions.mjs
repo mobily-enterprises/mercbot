@@ -9,7 +9,8 @@ const { tenantOf, practiceTenantOf } = anyapiTestables;
 // worker's specs run one at a time, so what is new in the home while a test runs is the test's own.
 
 /**
- * Notes what the fixtures' home (slug `home`) has now, on the worker's test database.
+ * Notes what the fixtures' home (their person's personal home, slug `you` unless `home` names another) has now, on the
+ * worker's test database.
  * @param {import("knex").Knex} knex
  * @param {string} [home]
  */

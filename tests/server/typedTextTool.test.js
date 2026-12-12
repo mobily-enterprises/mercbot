@@ -138,15 +138,30 @@ test("use_web_page uploads one of the bot's files with the button its instructio
   const { run, calls } = turn();
   await run.tools.useWebPage.execute({ instruction: "the Add photo button", file: "/files/chat/Uploads/poster.png", final: false });
   assert.deepEqual(calls, [["14", "the Add photo button", { file: "/files/chat/Uploads/poster.png" }]]);
-  assert.equal(run.tools.useWebPage.inputSchema.safeParse({ instruction: "the photo field", file: "/profile/Cookies", final: false }).success, false,
-    "only its /files");
+});
+
+test("use_web_page uploads only the bot's /files, never its browser profile", () => {
+  const { run } = turn();
+  assert.equal(run.tools.useWebPage.inputSchema.safeParse({ instruction: "the photo field", file: "/profile/Cookies", final: false }).success, false);
+});
+
+test("use_web_page refuses text and a file in one step, and tries nothing on the page", async () => {
+  const { run, calls } = turn();
   assert.deepEqual(await run.tools.useWebPage.execute({ instruction: "the box", text: "Hi", file: "/files/chat/a.png", final: false }),
     { error: "Type text or upload a file in one step, not both." });
-  // The chat's computer has the chat's files and the home's, never one bot's own (D-197).
+  assert.deepEqual(calls, [], "nothing was tried on the page");
+});
+
+// The chat's computer has the chat's files and the home's, never one bot's own (D-197).
+test("use_web_page refuses to upload a file of /files/bot, which the chat's computer hasn't, and tries nothing on the page", async () => {
+  const { run, calls } = turn();
   assert.deepEqual(await run.tools.useWebPage.execute({ instruction: "the Add photo button", file: "/files/bot/logo.png", final: false }), {
     error: "The chat's computer has /files/chat and /files/shared, not /files/bot: copy the file to /files/chat first, then upload it from there."
   });
-  assert.equal(calls.length, 1, "nothing was tried on the page");
+  assert.deepEqual(calls, [], "nothing was tried on the page");
+});
+
+test("the status line says the bot is uploading its file", () => {
   assert.equal(stepWords("useWebPage", { instruction: "Add photo", file: "/files/chat/Uploads/poster.png" }, { site: "facebook.com" }).doing,
     "Uploading poster.png to facebook.com…");
 });

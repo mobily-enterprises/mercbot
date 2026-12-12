@@ -80,6 +80,7 @@ test("an app's task on the fast AI and a goal round on the slow AI start as thei
   assert.ok(background.at(-1).startsWith("nothingNew\n"));
   const appTask = shown(turnTools({ appsVia: { kind: "task" }, goalOperations: null, inbox: null, tells: false }));
   const goalRound = shown(turnTools());
-  assert.ok(sameFirst(appTask, chat) >= common, `an app's task shares ${sameFirst(appTask, chat)} of the fast AI's warm-up's first ${common} tools`);
-  assert.ok(sameFirst(goalRound, background) >= common, `a goal round shares ${sameFirst(goalRound, background)} of the slow AI's warm-up's first ${common} tools`);
+  // Exactly: an app's task shares the fast AI's warm-up's tools through two past the common ones (of its 107); a goal
+  // round, the slow AI's but the routine run's own.
+  assert.deepEqual([sameFirst(appTask, chat), sameFirst(goalRound, background)], [common + 2, common], "the tools each shares with its warm-up, from the first");
 });

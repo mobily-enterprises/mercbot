@@ -38,7 +38,7 @@ ${prints ? `printf '%s' '${prints}'\n` : ""}${real ? `exec '${real}' "$@"` : "ex
 const envOf = (seen, name) => envIn(path.join(seen, `${name}.env`));
 
 test("a computer's display, screen sharing, window manager, wallpaper, bars and browser are given none of the server's secrets", {
-  skip: XVFB && X11VNC ? false : "Xvfb or x11vnc isn't installed"
+  skip: XVFB && X11VNC ? false : "Xvfb or x11vnc isn't installed here: covered by `npm test` on a machine with them (`sudo apt-get install xvfb x11vnc openbox`, README)"
 }, async (context) => {
   const dir = await tempFolder(context, "mb-program-env-");
   const seen = path.join(dir, "seen");
@@ -129,7 +129,7 @@ exit 0
   }
 });
 
-test("tar, saving and bringing back a computer's browser, is given none of the server's secrets", { skip: TAR ? false : "tar isn't installed" }, async (context) => {
+test("tar, saving and bringing back a computer's browser, is given none of the server's secrets", { skip: TAR ? false : "tar isn't installed here: covered by `npm test` on a machine with tar, as every Mercbot server has" }, async (context) => {
   const dir = await tempFolder(context, "mb-tar-env-");
   const seen = path.join(dir, "seen");
   const bin = path.join(dir, "bin");

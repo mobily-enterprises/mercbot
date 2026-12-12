@@ -5,14 +5,12 @@ import { DEFAULT_BOT_NAME, DESCRIBE, NO_BOTS, SHOW_TEAMS, firstNameOf } from "..
 import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // The welcome chat (D-112, plan 5.2): a person's first visit makes their direct chat with the home's main bot, and a new
 // home's main bot and everyone chat with it (D-294), once; its script names the bot and asks what the home is for (Add
 // bots, D-109), moving on when the person types instead; and a bot's first chat with a person greets them, with its
 // template's greeting when it has one.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -31,7 +29,7 @@ async function answer(kit, chatId, picks, options) {
   });
 }
 
-test("a first visit makes the home's main bot and the person's welcome chat once, however many visits at once", async (context) => {
+test("a first visit makes the home's main bot, the person's welcome chat and the home's everyone chat once, however many visits at once, and no other chat", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { homeId, anna, ben, as } = await seedHome(knex, context);
 
@@ -49,6 +47,9 @@ test("a first visit makes the home's main bot and the person's welcome chat once
   assert.deepEqual(first.chat.people.map((person) => person.userId), [anna], "Anna's own, with no one else");
   assert.equal(first.chat.onboardingStep, "start");
   assert.deepEqual(await kindsIn(first.chat.id), ["timestamp"], "it opens with one timestamp");
+  const chats = await knex("conversations").where({ workspace_id: homeId }).orderBy("everyone");
+  assert.deepEqual(chats.map((row) => [row.everyone, row.everyone ? null : String(row.id)]), [[false, first.chat.id], [true, null]],
+    "the home's two chats: the welcome chat and its everyone chat (D-294)");
 
   const again = await kit.onboarding.welcome(as("anna"));
   assert.equal(again.chat.id, first.chat.id, "it's the person's one welcome chat");
@@ -106,7 +107,7 @@ test("someone new in a home that has its main bot is greeted by it in a welcome 
 
   // With no AI (a paused home's way), the greeting and first question are the script's own.
   const greeted = await kit.onboarding.advance(bens.chat.id, "intro-greet", { displayName: "ben rossi" }, as("ben"));
-  assert.match(greeted.messages[0].body.text, /^Hi Ben, I'm Mercbot\./u);
+  assert.equal(greeted.messages[0].body.text, "Hi Ben, I'm Mercbot. Happy to get started whenever you are.");
   assert.equal(greeted.messages[0].authorBotId, annas.chat.directBotId, "the bot's own message");
   assert.equal(greeted.chat.onboardingStep, "intro-ask");
   const asked = await kit.onboarding.advance(bens.chat.id, "intro-ask", {}, as("ben"));
@@ -131,7 +132,7 @@ test("a main bot made for a Builder before anyone opened the home still starts i
 
 test("the script names the bot, asks what the home is for, then goes on to how the bot works", async (context) => {
   const kit = await startSurfaces(knex, context);
-  const { as } = await seedHome(knex, context, { name: "Rossi family" });
+  const { anna, ben, as } = await seedHome(knex, context, { name: "Rossi family" });
   const asAnna = as("anna");
   const { chat } = await kit.onboarding.welcome(asAnna);
   const anne = { displayName: "anna rossi" };
@@ -144,18 +145,21 @@ test("the script names the bot, asks what the home is for, then goes on to how t
   assert.deepEqual((await kit.onboarding.advance(chat.id, "start", anne, asAnna)).messages, [], "a step runs once");
   assert.deepEqual((await kit.onboarding.advance(chat.id, "confirm", anne, asAnna)).messages, [], "and only when it's the chat's");
 
-  await assert.rejects(kit.onboarding.chooseName(chat.id, "Nobody", asAnna), { statusCode: 409, code: "bots_choice_closed" });
+  const closed = { statusCode: 409, code: "bots_choice_closed", message: "That choice isn't open any more." };
+  await assert.rejects(kit.onboarding.chooseName(chat.id, "Nobody", asAnna), closed, "a name the card doesn't offer");
   const name = started.messages[1].body.options[0];
   const chosen = await kit.onboarding.chooseName(chat.id, name, asAnna);
   assert.equal(chosen.messages[0].body.chosen, name);
   assert.equal(chosen.chat.onboardingStep, "confirm");
-  await assert.rejects(kit.onboarding.chooseName(chat.id, name, asAnna), { statusCode: 409 }, "a name is chosen once");
+  await assert.rejects(kit.onboarding.chooseName(chat.id, name, asAnna), closed, "a name is chosen once");
   assert.equal((await kit.onboarding.advance(chat.id, "confirm", anne, asAnna)).chat.onboardingStep, "rename");
 
   const renamed = await kit.onboarding.advance(chat.id, "rename", anne, asAnna);
   assert.equal(renamed.messages[0].body.text, `Renamed to ${name}`);
   assert.equal((await knex("bots").where({ id: chat.directBotId }).first()).name, name, "renamed for everyone in the home");
-  assert.ok(kit.calls.told.some((notice) => notice.event.type === "bot" && notice.event.change === "changed"));
+  const changed = kit.calls.told.filter((notice) => notice.event.type === "bot" && notice.event.change === "changed");
+  assert.deepEqual(changed.map((notice) => ({ ...notice.event, keys: [...notice.keys].sort() })),
+    [{ type: "bot", botId: chat.directBotId, change: "changed", keys: [anna, ben].sort() }], "the home hears of it once");
   const homeFor = renamed.messages[1].body;
   assert.equal(homeFor.purpose, "home-for", "a home with no bot but its main one is asked what it's for");
   assert.deepEqual(homeFor.options, [DESCRIBE, SHOW_TEAMS, NO_BOTS]);
@@ -239,7 +243,8 @@ test("a person who writes before the welcome begins gets its greeting first, abo
   assert.deepEqual((await kit.onboarding.advance(chat.id, "start", { displayName: "Anna" }, asAnna)).messages, [], "the page's own step adds nothing");
 });
 
-test("what the home is for is asked only while it has no other bot", async (context) => {
+// What the home is for is asked only while it has no bot but its main one, whoever renames it: each is a test of its own.
+test("a member renaming the main bot of a home that has another bot gets no card after it", async (context) => {
   const kit = await startSurfaces(knex, context);
   // Ben, a member, is the first to visit a home that has Chef: no bots are offered.
   const bens = await seedHome(knex, context);
@@ -250,16 +255,24 @@ test("what the home is for is asked only while it has no other bot", async (cont
   const renamed = await kit.onboarding.advance(chat.id, "rename", { displayName: "Ben" }, bens.as("ben"));
   assert.deepEqual(renamed.messages.map((message) => message.kind), ["event"], "no card for him");
   assert.equal(renamed.chat.onboardingStep, "about");
+});
 
-  // Anna, its owner, in a home with Pulse: no card for her either, straight on to how the bot works.
+/** Anna, the owner of a home that has Pulse beside its main bot, past naming it Iris in her welcome chat. */
+async function annaRenamedInHomeWithPulse(kit, context) {
   const annas = await seedHome(knex, context);
   await annas.bot("Pulse");
   const welcome = await kit.onboarding.welcome(annas.as("anna"));
   await knex("conversations").where({ id: welcome.chat.id }).update({ onboarding_step: "rename" });
   await knex("messages").insert({ workspace_id: annas.homeId, conversation_id: welcome.chat.id, role: "bot", author_bot_id: welcome.chat.directBotId, kind: "choice", body: { purpose: "bot-name", options: ["Iris"], chosen: "Iris" } });
-  const named = await kit.onboarding.advance(welcome.chat.id, "rename", { displayName: "Anna" }, annas.as("anna"));
-  assert.deepEqual(named.messages.map((message) => message.kind), ["event"]);
-  assert.equal(named.chat.onboardingStep, "about");
+  const asked = await kit.onboarding.advance(welcome.chat.id, "rename", { displayName: "Anna" }, annas.as("anna"));
+  return { annas, chat: welcome.chat, asked };
+}
+
+test("an owner renaming the main bot of a home that has another bot gets no card after it either, going on to how the bot works", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { asked } = await annaRenamedInHomeWithPulse(kit, context);
+  assert.deepEqual(asked.messages.map((message) => message.kind), ["event"]);
+  assert.equal(asked.chat.onboardingStep, "about");
 });
 
 test("typing instead of answering moves the script on, and Not now opens nothing", async (context) => {
@@ -281,6 +294,17 @@ test("typing instead of answering moves the script on, and Not now opens nothing
   await knex("conversations").where({ id: chat.id }).update({ onboarding_step: "home-for" });
   await knex("messages").insert({ workspace_id: homeId, conversation_id: chat.id, role: "bot", author_bot_id: chat.directBotId, kind: "choice", body: { purpose: "home-for", options: [DESCRIBE, SHOW_TEAMS, NO_BOTS], chosen: null } });
   assert.deepEqual(await answer(kit, chat.id, [NO_BOTS], asAnna), { addBots: null });
+  assert.equal(await stepOf(chat.id), "about");
+});
+
+test("Show me ready-made sets opens Add bots on its ready-made sets, and the script moves on", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { homeId, as } = await seedHome(knex, context);
+  const asAnna = as("anna");
+  const { chat } = await kit.onboarding.welcome(asAnna);
+  await knex("conversations").where({ id: chat.id }).update({ onboarding_step: "home-for" });
+  await knex("messages").insert({ workspace_id: homeId, conversation_id: chat.id, role: "bot", author_bot_id: chat.directBotId, kind: "choice", body: { purpose: "home-for", options: [DESCRIBE, SHOW_TEAMS, NO_BOTS], chosen: null } });
+  assert.deepEqual(await answer(kit, chat.id, [SHOW_TEAMS], asAnna), { addBots: "teams" });
   assert.equal(await stepOf(chat.id), "about");
 });
 

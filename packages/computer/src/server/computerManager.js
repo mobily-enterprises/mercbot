@@ -24,6 +24,9 @@ import {
   settled, siteName, typeInto, typeValues, attachFile
 } from "./webPage.js";
 
+// An awake computer nobody has used for 5 minutes goes to sleep, unless it's busy (computerRoom.js busy).
+const IDLE_MS = 5 * 60 * 1000;
+
 // Stagehand and Puppeteer, with the AI SDK Stagehand brings, are a large share of the code a server
 // would load at start, and only a bot's computer uses them, so they load when the first one starts.
 let browserLibraries = null;
@@ -52,8 +55,8 @@ const CHROME_FLAGS = [
   "--disable-hang-monitor", "--disable-prompt-on-repost", "--disable-domain-reliability", "--enable-unsafe-extension-debugging",
   "--remote-allow-origins=*", "--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport"
 ];
-// Each bot's computer (docs/architecture.md §3.5, D-11 to D-13): a small desktop of its
-// own Xvfb display, the desktop of desktop.js (D-23) and a headful Chrome that Stagehand launches,
+// Each chat's computer (docs/architecture.md §3.5, D-11 to D-13, D-197): a small desktop of its
+// own Xvfb display, the desktop of desktop.js (D-23) and a headful Chrome Mercbot starts in its gVisor sandbox (D-47),
 // shown to the person over VNC (x11vnc on that display). Display numbers are picked free at start
 // and kept in the computer's own state. Nothing listens on a TCP port (D-68): the display, the
 // screen and the browser's remote control are Unix sockets, and Stagehand and Puppeteer reach the
@@ -183,6 +186,46 @@ function securedFor(page, login) {
   );
 }
 
+/** What a computer asked of a server that's stopping answers (D-19): it starts again on the next one. */
+const serverStopping = () => new AppError(503, "This server is stopping; the computer starts again on the next one.", {
+  code: "computer_server_stopping"
+});
+
+/**
+ * A computer's start under way, if any, stopped (ended abandoned, asleep with no error) with `why`, and waited for until
+ * its step under way has ended, as a Retry's stopped start is, so what that step opens can be put away after.
+ */
+async function startStopped(computer, why) {
+  if (!computer.starting || !computer.run) return;
+  computer.run.stop(Object.assign(why, { abandoned: true }));
+  await computer.starting.catch(() => {});
+  await computer.launching;
+}
+
+/** What a computer put away holds no more (teardown): its programs, connections, display and freeze. */
+const PUT_AWAY = Object.freeze({
+  pptr: null,
+  page: null,
+  front: null,
+  chain: null,
+  cdp: null,
+  stagehand: null,
+  browser: null,
+  chromeProcess: null,
+  recorder: null,
+  snapshotHeld: "",
+  vnc: null,
+  desktop: null,
+  opened: null,
+  xvfb: null,
+  display: null,
+  vncSocket: null,
+  cdpRoute: null,
+  appsBack: false,
+  freezer: null,
+  frozen: null
+});
+
 /** The steps' values once all have ended; the first that failed fails it then, so nothing is left running behind it. */
 async function allEnded(steps) {
   const results = await Promise.allSettled(steps);
@@ -218,9 +261,6 @@ async function allEnded(steps) {
  *   paused home, the computer stays asleep with its message.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} dependencies.env
  * @param {string} [dependencies.dataDir]
- * @param {number} [dependencies.maxAwake]
- * @param {number} [dependencies.idleMs]
- * @param {{ ms: number, warningMs: number }} [dependencies.holdLimits] A hand-over's hold: an hour at most, its bot told 5 minutes before it ends (D-153).
  * @param {(computerId: string) => Promise<unknown>} [dependencies.holdEnding] Told so (computerHolds.js), once per hold.
  * @param {(computer: object) => Promise<{ cdpUrl: string, extensionCdpUrl: string, saved: { cookies: object[], url: string } }>}
  *   [dependencies.startBrowser] Starts the computer's desktop and Chrome, up to where Chrome answers (startDesktopBrowser).
@@ -246,9 +286,6 @@ export function createComputerManager({
   coding,
   withTime,
   dataDir = path.resolve(process.cwd(), env.MERCBOT_DATA_DIR || ".data"),
-  maxAwake = Number(env.MERCBOT_MAX_COMPUTERS) || 3,
-  idleMs = 5 * 60 * 1000,
-  holdLimits = { ms: 60 * 60 * 1000, warningMs: 5 * 60 * 1000 },
   holdEnding = async () => true,
   startBrowser = null,
   // Where a /files path is for the computer's browser: computers.js gives it a checked copy (browserFile); a test without
@@ -260,7 +297,9 @@ export function createComputerManager({
   starts = { begin: async () => UNRECORDED_START }
 }) {
   const computers = new Map();
-  const holds = createComputerHolds({ ...holdLimits, holdEnding });
+  // How many computers this server runs at once (D-88): MERCBOT_MAX_COMPUTERS, else 3.
+  const maxAwake = Number(env.MERCBOT_MAX_COMPUTERS) || 3;
+  const holds = createComputerHolds({ holdEnding });
   let stopping = false;
   // Whether this server has loaded the computers' toolbox (Stagehand, Puppeteer and the browser libraries): until its
   // first start has, a start is cold (D-280), its programs not yet loaded on this server since it started.
@@ -381,11 +420,7 @@ export function createComputerManager({
 
   async function wake(computerId) {
     // A stopping server has put its computers away (D-19): none starts here again, as nothing would put it away.
-    if (stopping) {
-      throw new AppError(503, "This server is stopping; the computer starts again on the next one.", {
-        code: "computer_server_stopping"
-      });
-    }
+    if (stopping) throw serverStopping();
     const computer = entry(computerId);
     computer.lastUsed = Date.now();
     if (computer.state === "awake" && (await thawed(computer))) return computer;
@@ -456,29 +491,7 @@ export function createComputerManager({
     }
     stopHelpers(computer);
     await apps.closed(computer.computerId);
-    Object.assign(computer, {
-      pptr: null,
-      page: null,
-      front: null,
-      chain: null,
-      cdp: null,
-      stagehand: null,
-      browser: null,
-      chromeProcess: null,
-      recorder: null,
-      snapshotHeld: "",
-      vnc: null,
-      desktop: null,
-      opened: null,
-      xvfb: null,
-      display: null,
-      vncSocket: null,
-      cdpRoute: null,
-      screenStops: [],
-      appsBack: false,
-      freezer: null,
-      frozen: null
-    });
+    Object.assign(computer, PUT_AWAY, { screenStops: [] });
   }
 
   /**
@@ -541,7 +554,7 @@ export function createComputerManager({
   const idleTimer = setInterval(() => {
     for (const computer of computers.values()) {
       holds.warnIfEnding(computer);
-      const idle = Date.now() - computer.lastUsed > idleMs;
+      const idle = Date.now() - computer.lastUsed > IDLE_MS;
       if (computer.state === "awake" && idle && !busy(computer)) putToSleep(computer.computerId);
       else freeze(computer);
     }
@@ -783,12 +796,33 @@ export function createComputerManager({
     return { state: computer.state, url: computer.url, error: computer.error };
   }
 
+  /**
+   * The server is stopping (D-19): every computer here is put away. One still starting has its start stopped, ending
+   * abandoned and asleep with no error, so it starts on the next server, and is put away once its step under way has
+   * ended, as a Retry's stopped start is, so nothing that step opens is left running.
+   */
   async function shutdown() {
     stopping = true;
     clearInterval(idleTimer);
     snapshots.stop();
     process.removeListener("exit", killAll);
-    await Promise.all([...computers.values()].map((computer) => teardown(computer)));
+    await Promise.all([...computers.values()].map(async (computer) => {
+      await startStopped(computer, serverStopping());
+      await teardown(computer);
+    }));
+  }
+
+  /**
+   * A deleted chat's computer (D-19): put to sleep if it runs here, then this server's copy of its browser profile, with
+   * every sign-in in it, and its desktop go, and its entry. Every server is asked (computers.js chatsRemoved), so one
+   * that ran it before keeps no copy either.
+   */
+  async function removed(computerId) {
+    const key = String(computerId);
+    await startStopped(entry(key), new Error("Its chat was deleted."));
+    await putToSleep(key);
+    await Promise.all(["chat", "desktop"].map((kind) => rm(path.join(dataDir, "computers", `${kind}-${key}`), { recursive: true, force: true })));
+    if (computers.get(key)?.state === "asleep") computers.delete(key);
   }
 
   /**
@@ -805,6 +839,7 @@ export function createComputerManager({
     wake,
     restart,
     sleep: putToSleep,
+    removed,
     reset,
     screen,
     browse,

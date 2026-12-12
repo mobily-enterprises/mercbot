@@ -246,7 +246,7 @@
           },
           {
             "type": "supporting",
-            "label": "Renewing soon",
+            "label": "Renewing soon and paid one-offs",
             "narrow": "below",
             "content": [
               {
@@ -268,6 +268,22 @@
                 "open": "subscription",
                 "add": false,
                 "empty": "Nothing renews in the next two weeks."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "bills",
+                "where": "=every == \"Once\" && paid_last != \"\" && paid_last >= next_due",
+                "sort": "-paid_last",
+                "label": "Paid one-offs",
+                "icon": "done",
+                "name": "bill",
+                "title": "=row.name",
+                "supporting": "=money(row.amount) + \" · paid \" + formatDate(row.paid_last, \"d MMM yyyy\")",
+                "colour": "grey",
+                "open": "bill",
+                "add": false,
+                "empty": "No one-off bill paid yet: one you tick paid waits here."
               }
             ]
           }
@@ -288,9 +304,9 @@
             "title": "=row.name",
             "subtitle": "=money(row.amount) + \" \" + every_words(row.every)",
             "focus": {
-              "value": "=due_words(row.next_due)",
-              "label": "Next due",
-              "tone": "=due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
+              "value": "=once_paid(row.every, row.paid_last, row.next_due) ? \"Paid\" : due_words(row.next_due)",
+              "label": "=once_paid(row.every, row.paid_last, row.next_due) ? \"On \" + formatDate(row.paid_last, \"d MMM yyyy\") : \"Next due\"",
+              "tone": "=once_paid(row.every, row.paid_last, row.next_due) ? \"success\" : due_tone(row.next_due) == \"danger\" ? \"danger\" : \"primary\""
             },
             "chips": [
               {
@@ -308,7 +324,7 @@
               {
                 "tone": "warning",
                 "text": "=\"This is \" + due_words(row.next_due) + \": tick it paid once it's paid.\"",
-                "showIf": "=daysBetween(row.next_due, today()) > 0 && row.direct_debit != true"
+                "showIf": "=daysBetween(row.next_due, today()) > 0 && row.direct_debit != true && !once_paid(row.every, row.paid_last, row.next_due)"
               }
             ],
             "fields": [
@@ -668,7 +684,15 @@
           "due",
           "every"
         ],
-        "formula": "=every == \"Week\" ? addDays(due, 7) : every == \"Quarter\" ? addMonths(due, 3) : every == \"Year\" ? addMonths(due, 12) : every == \"Once\" ? due : addMonths(due, 1)"
+        "formula": "=every == \"Week\" ? addDays(due, 7) : every == \"Quarter\" ? addMonths(due, 3) : every == \"Year\" ? addMonths(due, 12) : every == \"Once\" ? (daysBetween(today(), due) > 0 ? today() : due) : addMonths(due, 1)"
+      },
+      "once_paid": {
+        "params": [
+          "every",
+          "paid",
+          "due"
+        ],
+        "formula": "=every == \"Once\" && paid != \"\" && paid >= due"
       },
       "due_group": {
         "params": [
@@ -897,6 +921,340 @@
               ],
               "shows": [
                 "Cancelled"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A one-off bill ticked paid before it's due leaves Bills for Paid one-offs",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Parking permit",
+              "amount": 4500,
+              "every": "Once",
+              "next_due": "2026-06-20"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/leading/checkbox/do",
+            "row": {
+              "name": "Parking permit"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "bills",
+                  "action": "update",
+                  "values": {
+                    "paid_last": "2026-06-08",
+                    "next_due": "2026-06-08",
+                    "due_before": "2026-06-20"
+                  }
+                }
+              ],
+              "shows": [
+                "Parking permit",
+                "45.00 · paid 8 Jun 2026"
+              ],
+              "hides": [
+                "Today",
+                "In 12 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A one-off bill paid late waits under Paid one-offs, and its page says it's paid",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Boiler repair",
+              "amount": 18000,
+              "every": "Once",
+              "next_due": "2026-06-01",
+              "paid_last": "2026-06-03"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Paid one-offs",
+                "Boiler repair",
+                "180.00 · paid 3 Jun 2026"
+              ]
+            }
+          },
+          {
+            "press": "content/2/content/3/onOpen",
+            "row": {
+              "name": "Boiler repair"
+            },
+            "expect": {
+              "screen": "bill",
+              "shows": [
+                "Paid",
+                "On 3 Jun 2026"
+              ],
+              "hides": [
+                "days late",
+                "tick it paid once it's paid"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Renewing a subscription on its renewal day moves it on a month",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "subscriptions",
+            "values": {
+              "name": "Gym",
+              "cost": 3500,
+              "every": "Month",
+              "category": "Fitness",
+              "renews": "2026-06-08",
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "subscriptions",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Gym"
+            },
+            "expect": {
+              "screen": "subscription",
+              "shows": [
+                "Renews today",
+                "Mark as renewed"
+              ]
+            }
+          },
+          {
+            "press": "Mark as renewed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "subscriptions",
+                  "action": "update",
+                  "values": {
+                    "renews": "2026-07-08"
+                  }
+                }
+              ],
+              "notify": "Moved on to its next renewal."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A subscription before its renewal day can't be marked renewed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "subscriptions",
+            "values": {
+              "name": "Gym",
+              "cost": 3500,
+              "every": "Month",
+              "category": "Fitness",
+              "renews": "2026-06-12",
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "subscriptions",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Gym"
+            },
+            "expect": {
+              "screen": "subscription",
+              "shows": [
+                "Mark as cancelled"
+              ],
+              "hides": [
+                "Mark as renewed"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A cancelled subscription turned back on",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "subscriptions",
+            "values": {
+              "name": "Gym",
+              "cost": 3500,
+              "every": "Month",
+              "category": "Fitness",
+              "renews": "2026-06-12",
+              "active": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "subscriptions",
+            "press": "content/2/content/1/onOpen",
+            "row": {
+              "name": "Gym"
+            },
+            "expect": {
+              "screen": "subscription",
+              "shows": [
+                "Cancelled",
+                "Mark as active again"
+              ]
+            }
+          },
+          {
+            "press": "Mark as active again",
+            "expect": {
+              "saved": [
+                {
+                  "table": "subscriptions",
+                  "action": "update",
+                  "values": {
+                    "active": true
+                  }
+                }
+              ],
+              "notify": "Gym is back on."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Paying a bill on its page moves it to its next due date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-08",
+              "paid_last": "2026-05-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "screen": "bill",
+              "shows": [
+                "Today",
+                "Mark as paid"
+              ]
+            }
+          },
+          {
+            "press": "Mark as paid",
+            "expect": {
+              "saved": [
+                {
+                  "table": "bills",
+                  "action": "update",
+                  "values": {
+                    "paid_last": "2026-06-08",
+                    "next_due": "2026-07-08",
+                    "paid_before": "2026-05-08",
+                    "due_before": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Paid: Rent",
+              "shows": [
+                "In 30 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A late bill's page says to tick it paid",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-06"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "screen": "bill",
+              "shows": [
+                "This is 2 days late: tick it paid once it's paid."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A late bill that pays by itself says nothing of ticking it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "bills",
+            "values": {
+              "name": "Rent",
+              "amount": 145000,
+              "every": "Month",
+              "next_due": "2026-06-06",
+              "direct_debit": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rent"
+            },
+            "expect": {
+              "screen": "bill",
+              "shows": [
+                "2 days late",
+                "Pays by itself"
+              ],
+              "hides": [
+                "tick it paid once it's paid"
               ]
             }
           }

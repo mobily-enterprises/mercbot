@@ -67,12 +67,15 @@ export async function connectTestDatabase() {
 /**
  * A connection to another database of the test server than the file's own: a second copy of the run's snapshot, which
  * no other test holds (JSKIT's claimTestDatabaseCopy), dropped when the test ends. A test opens a transaction there to
- * show what another database's transactions do to this one's (they hold back none of its watches).
+ * show what another database's transactions do to this one's (they hold back none of its watches). With `empty`, the
+ * copy is a database with no tables: one that needs only to be another database skips restoring the snapshot, and its
+ * drop at the end is of an empty database (measured: 4.3 s of a 7.9 s test was dropping a full copy).
  * @param {import("node:test").TestContext} context the test's, whose teardown destroys the connection and drops the copy
+ * @param {{ empty?: boolean }} [options]
  * @returns {Promise<import("knex").Knex>}
  */
-export async function connectToAnotherDatabase(context) {
-  const { knex } = await claimTestDatabaseCopy(context, { environment: process.env });
+export async function connectToAnotherDatabase(context, { empty = false } = {}) {
+  const { knex } = await claimTestDatabaseCopy(context, { environment: process.env, empty });
   return knex;
 }
 
@@ -82,18 +85,19 @@ export async function connectToAnotherDatabase(context) {
  * that could write this database had finished; another database's transactions don't hold it back. While a test's own
  * transaction, or a server's, is still open here, it does: a test waits for this before it saves or resumes a watch,
  * whose cursor starts at the horizon, and before a drain that must see its changes. It reads the horizon as the watches
- * do. Its bound is coarse: a transaction open for a minute is clearly broken.
+ * do. Its bound is coarse: a transaction open for a minute is clearly broken. It runs on the machine's own clock
+ * (performance.now), so a test that holds Date still keeps the bound.
  * @param {import("knex").Knex} knex
  */
 export async function earlierTransactionsEnded(knex) {
   const boundMs = 60_000;
   const { xid } = (await knex.raw("select pg_current_xact_id()::text as xid")).rows[0];
-  const deadline = Date.now() + boundMs;
+  const deadline = performance.now() + boundMs;
   // In the scope the servers and features a test starts read it (testServerEnv's DB_CHANGE_HORIZON, "database"): with
   // none, readChangeHorizon takes "server", which waits on every database's open transactions.
   const scope = changeHorizonScopeOf(testServerEnv());
   while (BigInt(await readChangeHorizon("earlierTransactionsEnded", knex, scope)) <= BigInt(xid)) {
-    if (Date.now() > deadline) throw new Error(`A transaction begun here before ${xid} is still open after ${boundMs / 1000} s.`);
+    if (performance.now() > deadline) throw new Error(`A transaction begun here before ${xid} is still open after ${boundMs / 1000} s.`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }

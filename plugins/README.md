@@ -10,7 +10,8 @@ An integration people sign in to adds an `oauth` block: its `provider` (one of
 those in `packages/integrations/src/server/oauth.js`) and the `scopes` it needs.
 Accounts then connect through this copy's own registered app for that provider, or
 through the hub this copy is linked to (D-31). Adding a folder is all it
-takes to list a new integration.
+takes to list a new integration; one with no `oauth`, `mcp` or `credentials` block lists as Coming soon
+(`packages/integrations/src/server/catalogue.js`).
 
 An app whose maker hosts its own connection point for AI assistants (a remote MCP
 server) adds an `mcp` block instead, and signs in through the general connector
@@ -26,7 +27,8 @@ written from), then `---` and the guidance.
 
 An app that connects with API credentials someone makes in the app itself, with no sign-in for other apps, adds a
 `credentials` block (D-93, `packages/integrations/src/server/credentials.js`): its `kind` (one of the kinds the
-integrations package builds; `sedna` is the only one), `home: true` when the credentials are the whole home's (added,
+integrations package builds, `IntegrationsFeature.js`: `sedna`, `caldav`, `carddav`, `ics` and `email`; and `mcp-key`,
+below), `home: true` when the credentials are the whole home's (added,
 entered and changed by its owners and admins only), the `button` that opens the form, the `help` that says where to
 make them, a `page` link to that place (`{tenant}` is filled from the typed address), and the form's `fields`, each
 with an `id`, a `label` and optionally `secret`, `prefix`, `suffix`, `hint`, `optional`, `maxLength` and `choices` (`[{ value,
@@ -43,7 +45,9 @@ nobody) and `home` (the home's super key, marked `"managers": true`, which names
 they enter its key; the home's key acts for everyone without one.
 
 Every integration that reaches a service of its own (`oauth`, `mcp` or `credentials`) declares that service's published
-limit for one account in a `limits` block (D-96, `packages/integrations/src/server/appRequests.js`): `requests` in
+limit for one account in a `limits` block, unless it reaches servers the person names (`servers`: `mail` for IMAP and
+SMTP, which has no Request pace; `dav` or `workspace` for a CalDAV, CardDAV or calendar-feed server or a workspace's
+address, which publish no limit and are paced at the unknown one) (D-96, `packages/integrations/src/server/appRequests.js`): `requests` in
 `seconds`, the `source` that publishes it, and what it `says`. Every request to the app waits its turn in the account's
 Request pace, a share of that limit (Gentle a tenth, Normal four tenths, Fast nine tenths); a service that publishes no
 number gets a conservative one, and `says` gives the reason. A test refuses an integration without one.

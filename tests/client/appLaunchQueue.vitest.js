@@ -1,5 +1,5 @@
 import { reactive } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // The installed app opened again while Mercbot is already open (the manifest's launch_handler focus-existing): its
@@ -17,8 +17,6 @@ vi.mock("vue-router", () => ({
 }));
 vi.mock("../../src/components/mercbot/MercbotNotifyNudge.vue", () => ({ default: { render: () => null } }));
 const { default: MercbotAppDevice } = await import("../../src/components/mercbot/MercbotAppDevice.vue");
-
-afterEach(() => vi.unstubAllGlobals());
 
 /** The component in a page first opened at `first`, and the launches handed to it. */
 function opened(first = "https://mercbot.test/w/rossi?chat=4") {

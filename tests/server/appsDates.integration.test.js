@@ -5,16 +5,15 @@ import { queriesDuring } from "../support/queryCount.mjs";
 
 // The home's time zone for its apps (D-140): owners and admins choose it, "today" in a screen's filter follows it, and
 // totals group a date by month in it, in time order, labelled as people read them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-const todayIn = (zone) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-/** Kiribati's time zone, or American Samoa's while Kiribati's day is UTC's: a zone whose day differs from UTC's now. */
-const zoneOffUtcDay = () => (todayIn("Pacific/Kiritimati") === todayIn("UTC") ? "Pacific/Pago_Pago" : "Pacific/Kiritimati");
+// Noon in UTC on 27 November, on a clock the test sets (or an audit entry's stamp): already the 28th in Kiribati, still
+// the 27th in American Samoa.
+const NOON = Date.parse("2026-11-27T12:00:00.000Z");
 
 test("the home's time zone: who sets it, today in a filter, and totals by month", async (context) => {
   // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
   holdRegistryClock(context);
+  context.mock.timers.enable({ apis: ["Date"], now: NOON });
   const home = await appsHome(context, { slug: "apps-dates" });
   const { knex, userId, options, workspace } = home;
   const { registry, gate, apps, runtime, homeZone } = home.apps;
@@ -22,8 +21,8 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
   const ctx = home.ctx(person);
   await registry.createTable(person, { key: "tasks", fields: [{ key: "title", type: "text", required: true }, { key: "due", type: "date" }, { key: "amount", type: "money" }] }, options);
   // Kiribati and American Samoa are 25 hours apart, so their todays always differ.
-  await gate.create(ctx, "tasks", { title: "Kiribati", due: todayIn("Pacific/Kiritimati"), amount: 100 });
-  await gate.create(ctx, "tasks", { title: "Samoa", due: todayIn("Pacific/Pago_Pago"), amount: 200 });
+  await gate.create(ctx, "tasks", { title: "Kiribati", due: "2026-11-28", amount: 100 });
+  await gate.create(ctx, "tasks", { title: "Samoa", due: "2026-11-27", amount: 200 });
   await gate.create(ctx, "tasks", { title: "October", due: "2026-10-15", amount: 300 });
   await gate.create(ctx, "tasks", { title: "October too", due: "2026-10-30", amount: 400 });
   await apps.createApp(person, { name: "Tasks" }, options);
@@ -65,16 +64,11 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
 
   await context.test("totals by month come oldest first, labelled as people read them", async () => {
     const { totals } = await runtime.query(ctx, { slug: appId, version: "live", screen: "s", query: "monthly" });
-    // Kiribati's and Samoa's todays, a day apart, may be in two months; October holds $3.00 and $4.00.
-    const months = new Map();
-    for (const [day, amount] of [[todayIn("Pacific/Kiritimati"), 100], [todayIn("Pacific/Pago_Pago"), 200], ["2026-10-15", 300], ["2026-10-30", 400]]) {
-      const key = `${day.slice(0, 7)}-01`;
-      const label = new Date(`${key}T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-      const group = months.get(key) ?? { key, label, count: 0, total: 0 };
-      months.set(key, { ...group, count: group.count + 1, total: group.total + amount });
-    }
-    const expected = [...months.values()].sort((first, second) => first.key.localeCompare(second.key));
-    assert.deepEqual(totals.map(({ key, label, count, total }) => ({ key, label, count, total })), expected, "each month's count and cents, oldest first, labelled like Oct 2026");
+    // October holds $3.00 and $4.00; November Kiribati's $1.00 and Samoa's $2.00.
+    assert.deepEqual(totals.map(({ key, label, count, total }) => ({ key, label, count, total })), [
+      { key: "2026-10-01", label: "Oct 2026", count: 2, total: 700 },
+      { key: "2026-11-01", label: "Nov 2026", count: 2, total: 300 }
+    ], "each month's count and cents, oldest first, labelled like Oct 2026");
   });
 
   await context.test("totals by month cost the same however many records fall on the same days", async () => {
@@ -88,16 +82,15 @@ test("the home's time zone: who sets it, today in a filter, and totals by month"
 });
 
 // A script's today() is the home's day (D-166, amended): a bot's app_call has no screen to pass one, and the server's
-// UTC is yesterday or tomorrow in much of the world for part of each day. The zone is chosen from the clock now, so the
-// home's day always differs from UTC's; a script's own tests give today() a fixed day.
+// UTC is yesterday or tomorrow in much of the world for part of each day. At noon UTC on the 27th, on a clock the test
+// sets, the home in Kiribati is on the 28th; a script's own tests give today() a fixed day.
 test("a script's today() is the day in the home's time zone, and its tests give it a fixed day", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now: NOON });
   const home = await appsHome(context, { slug: "apps-script-day" });
   const { options, userId } = home;
   const { apps, scripts, homeZone } = home.apps;
   const person = { type: "person", id: userId, name: "Pat" };
-  const zone = zoneOffUtcDay();
-  assert.notEqual(todayIn(zone), todayIn("UTC"), `${zone} is on another day than UTC`);
-  await homeZone.chooseZone(person, zone, options);
+  await homeZone.chooseZone(person, "Pacific/Kiritimati", options);
   await apps.createApp(person, { name: "Days" }, options);
   const script = (today) => ({
     key: "day", kind: "source", summary: "Today's date", code: "async function main() { return today() }",
@@ -111,7 +104,7 @@ test("a script's today() is the day in the home's time zone, and its tests give 
   assert.deepEqual((await apps.saveDraft(person, "days", definition, "v1", options)).errors, []);
   await apps.publish(person, "days", {}, options);
   const appId = (await apps.find("days", options)).id;
-  assert.equal(await scripts.runNamed("source", appId, "day", {}, { kind: "tool" }, null, options), todayIn(zone));
+  assert.equal(await scripts.runNamed("source", appId, "day", {}, { kind: "tool" }, null, options), "2026-11-28");
 });
 
 // A date and time is kept in UTC, so its first ten characters are UTC's day; homeDay() gives the day it falls on in the
@@ -137,17 +130,19 @@ test("a script's homeDay() is the day a date and time falls on in the home's tim
   assert.deepEqual(await scripts.runNamed("source", appId, "days", {}, { kind: "tool" }, null, options), ["2026-12-02", "2026-12-01", "", "", true]);
 });
 
-// The Activity tab's From and To are the home's days (D-140): a change made now is on today in the home's time zone,
-// which is another day than UTC's, whatever the server's clock is set to.
+// The Activity tab's From and To are the home's days (D-140): a change is on its day in the home's time zone, which is
+// another day than UTC's. The change's entry is stamped at NOON, fixed, so no run's own clock decides which day it's on.
 test("the Activity tab's From and To pick changes by the day in the home's time zone", async (context) => {
   const home = await appsHome(context, { slug: "apps-activity-day" });
-  const { options, userId } = home;
+  const { knex, options, userId, workspaceId } = home;
   const { registry, gate, homeZone } = home.apps;
   const person = { type: "person", id: userId, name: "Pat" };
-  const zone = zoneOffUtcDay();
-  await homeZone.chooseZone(person, zone, options);
+  await homeZone.chooseZone(person, "Pacific/Kiritimati", options);
   await registry.createTable(person, { key: "notes", fields: [{ key: "title", type: "text", required: true }] }, options);
-  await gate.create(home.ctx(person), "notes", { title: "Today's" });
+  const note = await gate.create(home.ctx(person), "notes", { title: "Today's" });
+  const stamped = await knex("audit_events").where({ workspace_id: workspaceId, record_id: String(note.id), action: "create" }).update({ at: new Date(NOON) });
+  assert.equal(stamped, 1, "the note's one create entry");
   const created = async (day) => (await gate.activity(home.ctx(person), { from: day, to: day })).filter((entry) => entry.action === "create").length;
-  assert.deepEqual([await created(todayIn(zone)), await created(todayIn("UTC"))], [1, 0]);
+  // Noon in UTC on the 27th is already the 28th in Kiribati.
+  assert.deepEqual([await created("2026-11-28"), await created("2026-11-27")], [1, 0]);
 });

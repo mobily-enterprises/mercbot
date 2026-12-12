@@ -349,53 +349,37 @@ describe("a form's remembered field", () => {
 
   it("starts a new record at the value the last one was added with, and keeps the value it's added with", async () => {
     const storage = kept();
-    try {
-      const { html, runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage);
-      expect(html).toContain("Lantern on X");
-      storage.items["mercbot.app.publishing.posts.channel"] = "";
-      await calls.form.submit("content/0/buttons/0/do");
-      expect(runs).toEqual([{ title: null, channel: "7" }]);
-      expect(storage.setItem).toHaveBeenCalledWith("mercbot.app.publishing.posts.channel", JSON.stringify({ value: "7", title: "Lantern on X" }));
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const { html, runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage);
+    expect(html).toContain("Lantern on X");
+    storage.items["mercbot.app.publishing.posts.channel"] = "";
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(runs).toEqual([{ title: null, channel: "7" }]);
+    expect(storage.setItem).toHaveBeenCalledWith("mercbot.app.publishing.posts.channel", JSON.stringify({ value: "7", title: "Lantern on X" }));
   });
 
   // The only choice is a default the software knows (D-241): a to-do's List in a home with one list, a post's channel
   // with one channel. With several to pick from, it waits for the person.
   it("starts a remembered link field at the only record it can link to, when nothing was remembered", async () => {
     const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
-    try {
-      const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }]);
-      await nextTurn();
-      await calls.form.submit("content/0/buttons/0/do");
-      expect(runs).toEqual([{ title: null, channel: "7" }]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }]);
+    await nextTurn();
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(runs).toEqual([{ title: null, channel: "7" }]);
   });
 
   it("leaves a remembered link field empty when there are several records to pick from", async () => {
     const storage = { items: {}, getItem: vi.fn(() => null), setItem: vi.fn() };
-    try {
-      const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }, { value: "8", title: "Lantern on Instagram" }]);
-      await nextTurn();
-      await calls.form.submit("content/0/buttons/0/do");
-      expect(runs).toEqual([{ title: null, channel: null }]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const { runs } = await renderPosts({ type: "form", table: "posts", fields: ["title", { field: "channel", remember: true }], buttons: [{ type: "button", label: "Add" }] }, storage, [{ value: "7", title: "Lantern on X" }, { value: "8", title: "Lantern on Instagram" }]);
+    await nextTurn();
+    await calls.form.submit("content/0/buttons/0/do");
+    expect(runs).toEqual([{ title: null, channel: null }]);
   });
 
   it("leaves a field without remember, and an edit form, as they are", async () => {
     const storage = kept();
-    try {
-      await renderPosts({ type: "form", table: "posts", fields: ["title", "channel"], buttons: [{ type: "button", label: "Add" }] }, storage);
-      await renderPosts({ type: "form", record: "=data.poster", fields: [{ field: "channel", remember: true }] }, storage);
-      expect(storage.getItem).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    await renderPosts({ type: "form", table: "posts", fields: ["title", "channel"], buttons: [{ type: "button", label: "Add" }] }, storage);
+    await renderPosts({ type: "form", record: "=data.poster", fields: [{ field: "channel", remember: true }] }, storage);
+    expect(storage.getItem).not.toHaveBeenCalled();
   });
 });
 

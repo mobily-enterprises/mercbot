@@ -49,7 +49,8 @@ test("a field that isn't there, or isn't a box, gets nothing typed and says so",
   assert.deepEqual([gone.success, gone.message], [false, "There's no Comment box on the page to type into. Nothing was typed."]);
   const words = await computer.act(BOT, "Some words", { text: "Hello" });
   assert.deepEqual([words.success, words.message], [false, "Clicking Some words didn't put the cursor in a box you can type in. Nothing was typed."]);
-  assert.equal(typeof words.screenshot, "string", "each answer has the page's screenshot");
+  // Each answer has the page's screenshot, as kept: the file's stand-in keeps each one as "shot" (chromeComputers.mjs).
+  assert.deepEqual([gone.screenshot, words.screenshot], ["shot", "shot"]);
 });
 
 // D-187: one of the computer's files given to a page, to a file field or through the picker a button opens, as a person

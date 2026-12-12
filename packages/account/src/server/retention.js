@@ -14,14 +14,14 @@ import { filesFolder } from "./dataFolder.js";
 import { claimJob } from "./jobs.js";
 import { DETAIL_DAYS } from "./usage.js";
 
-// Keeping usage (D-73, amending D-56's answer), sized for hundreds of thousands of homes. Each AI call's and computer
-// day's own row is kept DETAIL_DAYS days in daily partitions, which mercbot_charge_partitions() (the migration's) makes
-// ahead of time and then drops whole, without an archive. The daily totals are kept 13 months in monthly partitions;
-// then each month is written to archive files, one per range of homes so they can move with their homes, checked
-// against the disk and the database, and its partition dropped. The monthly totals stay in the database; archive
-// files are kept 7 years. Every server sweeps (D-15): a month is claimed in usage_jobs, and only the server holding
-// the claim, with its row locked, drops it. A server that dies mid-month leaves its claim, which another takes after
-// an hour; its half-written files are never the archive.
+// Keeping usage (D-73, amending D-56's answer), sized for hundreds of thousands of homes. Each AI call's and each block
+// of a computer's time awake's own row (D-206) is kept DETAIL_DAYS days in daily partitions, which
+// mercbot_charge_partitions() (the migration's) makes ahead of time and then drops whole, without an archive. The daily
+// totals are kept 13 months in monthly partitions; then each month is written to archive files, one per range of homes
+// so they can move with their homes, checked against the disk and the database, and its partition dropped. The monthly
+// totals stay in the database; archive files are kept 7 years. Every server sweeps (D-15): a month is claimed in
+// usage_jobs, and only the server holding the claim, with its row locked, drops it. A server that dies mid-month leaves
+// its claim, which another takes after an hour; its half-written files are never the archive.
 
 /** Daily totals are kept for this month and the twelve before it (D-73). */
 export const DAILY_MONTHS = 13;

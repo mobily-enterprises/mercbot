@@ -827,10 +827,15 @@ export function createComputers({
     }
   }
 
-  /** Puts the computers to sleep that run on this server: their chats were deleted (`computerId`, or `computerIds`). */
+  /**
+   * Their chats were deleted (`computerId`, or `computerIds`): the computers that run on this server go to sleep, and
+   * this server's copy of each one's browser profile and desktop goes, wherever it ran before (D-19).
+   */
   async function sleepRemoved({ computerId, computerIds = [] } = {}) {
     for (const id of [...(computerId == null ? [] : [computerId]), ...computerIds].map(String)) {
-      if (/^\d+$/u.test(id)) await local.sleep(id).catch(() => {});
+      if (/^\d+$/u.test(id)) {
+        await local.removed(id).catch((error) => console.warn(`Removing deleted chat ${id}'s computer here failed.`, error?.message));
+      }
     }
   }
 

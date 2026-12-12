@@ -148,12 +148,15 @@ function createStandInDesktops({ changed, store, starts = { begin: async () => U
     return { success: true, ...(typing?.text ? { field: typing.text } : {}) };
   };
   const signInPage = async (computerId) => ({ url: status(computerId).url, inChain: false, startedFrom: "" });
+  // A person's paste (D-282) goes in while it's awake, as into a real computer's browser with the focus.
+  const paste = async (computerId) => ({ inserted: status(computerId).state === "awake" });
   const nothing = async () => {};
 
   return Object.freeze({
     wake,
     restart,
     sleep,
+    removed: sleep,
     reset: sleep,
     screen: noScreen,
     browse,
@@ -163,6 +166,7 @@ function createStandInDesktops({ changed, store, starts = { begin: async () => U
     fill,
     signInPage,
     endSignIn: nothing,
+    paste,
     screenshot,
     startRecording,
     stopRecording,

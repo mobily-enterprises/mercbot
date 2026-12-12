@@ -13,8 +13,6 @@ setTestSettings({ MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") });
 // What a bot may use in a chat (D-112, R4): everything connected to the home, and the home's Vault, in any chat, as the
 // person who asked; the cards it makes are theirs alone to answer. Against the disposable test database, a scripted
 // reply in place of the model and a stand-in for the home's connected accounts.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * The home's connected accounts as integrations answers them: Pat's Gmail and Kim's Outlook, for `people` ([Pat, Kim],

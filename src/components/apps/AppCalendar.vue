@@ -1,11 +1,10 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { homeDay } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { addDay, daysApart, mondayOf, monthDays } from "./partDays.js";
-import { useBoardCards } from "./useBoardCards.js";
+import { useBoardCards, useToday } from "./useBoardCards.js";
 
 // A calendar (D-140): a month of weeks (or one week, `span`), each record a card on the day of its date, in the home's
 // time zone. A card dragged to another day, or moved with its menu, moves its date (and its end) by as many days. A
@@ -29,12 +28,16 @@ const dayOf = (record, key) => {
 };
 const { isCompact } = useShellWindowSizeClass();
 
-const today = homeDay(new Date().toISOString());
 const week = computed(() => props.node.span === "week");
 // A month in a compact window: its own days (not the weeks' ends from the months around it) that hold a card, and today.
 const agenda = computed(() => !week.value && isCompact.value);
-// The first day shown: a week's Monday, or the first of the month.
-const todayStart = () => (week.value ? mondayOf(today) : `${today.slice(0, 7)}-01`);
+// The first day shown for a day: its week's Monday, or the first of its month.
+const startOf = (day) => (week.value ? mondayOf(day) : `${day.slice(0, 7)}-01`);
+// Today moves on at midnight; a calendar still on today's week or month moves on with it, one stepped elsewhere stays.
+const { today } = useToday((before, now) => {
+  if (cursor.value === startOf(before)) cursor.value = startOf(now);
+});
+const todayStart = () => startOf(today.value);
 const cursor = ref(todayStart());
 const days = computed(() => {
   if (week.value) return Array.from({ length: 7 }, (_, index) => addDay(mondayOf(cursor.value), index));
@@ -51,7 +54,7 @@ const heading = computed(() => {
 });
 const byDay = computed(() => Map.groupBy(cards.value.filter((record) => dayOf(record, "date")), (record) => dayOf(record, "date")));
 const weekdays = computed(() => days.value.slice(0, 7).map((day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "short" })));
-const agendaDays = computed(() => days.value.filter((day) => day.slice(0, 7) === month.value && (byDay.value.has(day) || day === today)));
+const agendaDays = computed(() => days.value.filter((day) => day.slice(0, 7) === month.value && (byDay.value.has(day) || day === today.value)));
 const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 
 function step(direction) {

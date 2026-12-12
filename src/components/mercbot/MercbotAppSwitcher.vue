@@ -154,7 +154,11 @@ watch(() => Boolean(dragging.value), (on) => {
   if (on) window.addEventListener("keydown", escapeDrag);
   else window.removeEventListener("keydown", escapeDrag);
 });
-onBeforeUnmount(() => window.removeEventListener("keydown", escapeDrag));
+// A bar gone mid-hold (the home closed, the page left) ends the hold with it: no menu opens after.
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", escapeDrag);
+  letGo();
+});
 function tap(slug) {
   if (held) {
     held = false;
@@ -247,17 +251,19 @@ function appLabel(app) {
         </button>
       </template>
     </MercbotTooltip>
-    <!-- A context menu: it takes the focus as it opens, so the arrows and Enter work it from the keyboard. -->
+    <!-- A context menu: it takes the focus as it opens, so the arrows and Enter work it from the keyboard. To a screen
+         reader a menu named by its app, of menu items; its heading says the same for the eye. -->
     <v-menu v-model="menu.open" :target="menu.target" location="top" context-menu content-class="mb-popover">
-      <v-list v-if="menu.app" density="compact">
-        <v-list-subheader>{{ menu.app.name }}</v-list-subheader>
+      <v-list v-if="menu.app" density="compact" role="menu" :aria-label="menu.app.name">
+        <v-list-subheader aria-hidden="true">{{ menu.app.name }}</v-list-subheader>
         <v-list-item
           v-if="computer && menu.app.slug !== beside"
+          role="menuitem"
           prepend-icon="$sideNavigation"
           title="Keep beside the chats"
           @click="emit('beside', menu.app.slug)"
         />
-        <v-list-item prepend-icon="$close" title="Close app" @click="close(menu.app.slug)" />
+        <v-list-item role="menuitem" prepend-icon="$close" title="Close app" @click="close(menu.app.slug)" />
       </v-list>
     </v-menu>
   </nav>

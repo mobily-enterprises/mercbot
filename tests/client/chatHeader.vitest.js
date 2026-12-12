@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
@@ -29,6 +29,15 @@ const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shap
 const room = (extra) => ({
   id: "9", kind: "public", title: "Kitchen reno", everyone: false, directBotId: null, directPerson: null, archivedAt: null, visiting: false,
   madeBy: "2", people: [ANNA, BEN], bots: [CHEF], ...extra
+});
+
+// Each test starts on a device that hasn't dismissed the public notice, as the preference starts; a test that has it
+// dismissed says so, and the next starts afresh.
+beforeEach(() => {
+  shellPreferences.publicNoticeSeen = false;
+});
+afterEach(() => {
+  shellPreferences.publicNoticeSeen = false;
 });
 
 describe("the chat's header", () => {

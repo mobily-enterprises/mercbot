@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import extensions from "./extensions.js";
 import MercbotPill from "./MercbotPill.vue";
 
@@ -47,7 +48,7 @@ async function act() {
     <p v-if="done" class="mb-ask__done"><v-icon icon="$check" size="16" />Done</p>
     <p v-else-if="onlyWho" class="mb-choice__subline">{{ onlyWho }}</p>
     <div v-else-if="canAnswer" class="mb-ask__action">
-      <MercbotPill tone="dark" :disabled="busy" @click="act">{{ body.options[0] }}</MercbotPill>
+      <MercbotPill v-pending="busy" tone="dark" @click="act">{{ body.options[0] }}</MercbotPill>
       <p v-if="failed" class="mb-ask__failed" role="alert">{{ failed }}</p>
     </div>
   </section>

@@ -207,9 +207,13 @@ EOF
 say "Installing the packages in the toolbox."
 toolbox_run "$RUNSC" "$STATE" "$BOX" "$NEW"
 
-missing="$(for package in "${PACKAGES[@]}"; do grep -q "^Package: $package\$" "$NEW/var/lib/dpkg/status" || echo "$package"; done)"
-if [ ! -e "$NEW/usr/bin/tmux" ] || [ -z "$(ls "$NEW"/usr/lib/x86_64-linux-gnu/libutempter.so.* 2>/dev/null)" ]; then missing="$missing tmux"; fi
-if [ -n "$missing" ]; then echo "The toolbox is missing: $missing" >&2; exit 1; fi
+# What didn't install, named on one line; tmux once, whether its package or its library is what's missing.
+missing=()
+for package in "${PACKAGES[@]}"; do grep -q "^Package: $package\$" "$NEW/var/lib/dpkg/status" || missing+=("$package"); done
+if [ ! -e "$NEW/usr/bin/tmux" ] || [ -z "$(ls "$NEW"/usr/lib/x86_64-linux-gnu/libutempter.so.* 2>/dev/null)" ]; then
+  [[ " ${missing[*]} " == *" tmux "* ]] || missing+=(tmux)
+fi
+if [ "${#missing[@]}" -gt 0 ]; then echo "The toolbox is missing: ${missing[*]}" >&2; exit 1; fi
 rm -rf "$NEW/debs" "$NEW/wheels" "$NEW/install.sh" "$NEW/chrome.zip" "$NEW"/var/cache/apt/archives/*.deb "$NEW"/var/lib/apt/lists/* "$APT" "$STATE" "$BOX/config.json" "$BOX/install.sh"
 node "$ROOT/scripts/toolbox-mount-points.mjs" "$NEW"
 echo "$STAMP" > "$NEW/etc/mercbot-toolbox"

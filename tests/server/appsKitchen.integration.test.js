@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before, describe, mock } from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
@@ -9,8 +10,6 @@ import { __testables } from "../../packages/apps/src/server/templates.js";
 // it as used up, once; a tick on the list puts a thing in the kitchen at once; Opened and Used up change it, each undone
 // by its Undo; Pantry's kitchen() says what the screen shows; and reading the Kitchen costs the same with a few things
 // as with hundreds. This home has no time zone, so its day is UTC's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const daysFrom = (days) => new Date(Date.parse(`${TODAY}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -20,33 +19,41 @@ const THINGS = placeOf("kitchen", (part) => part.rows === "=data.things");
 const ADD = placeOf("list", (part) => part.type === "input");
 const WANTS = placeOf("list", (part) => part.rows === "=data.wants");
 
-test("the Kitchen, from the update that starts it to Pantry's answer", async (context) => {
-  // Today stands still at noon of TODAY, the day the purchases are dated from, which the scripts' today() is too.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
-  const home = await appsHome(context, { slug: "apps-kitchen" });
-  const { knex, apps: capability, userId, workspaceId, options, ctx: ctxOf } = home;
-  const { gate, apps, runtime, registry } = capability;
-  await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const ctx = ctxOf({ type: "person", id: String(userId), name: "Pat" });
-  const installed = await capability.installTemplate(ctx, "shopping_list", {});
-  assert.deepEqual(installed.errors, []);
-  await apps.publish(ctx.actor, installed.app.slug, {}, options);
-  const slug = installed.app.slug;
+// One home, its app installed and published once, and its steps in order, each its own test: each step goes on from the
+// kitchen the one before left, as a person's would.
+describe("the Kitchen, from the update that starts it to Pantry's answer", () => {
+  const cleanup = cleanupStack({ after });
+  let knex, capability, userId, workspaceId, options, gate, runtime, registry, ctx, slug, milk, bread, ids;
   const make = (table, values) => gate.create(ctx, table, values);
-  const carton = await make("shopping_units", { name: "carton" });
-  const milk = await make("shopping_items", { name: "Milk", unit: carton.id, section: "Dairy", open_days: 5, closed_days: 10 });
-  const bread = await make("shopping_items", { name: "Bread", section: "Bakery", open_days: 4, opens_at_once: true });
   const press = (screen, path, extra = {}) => runtime.action(ctx, { slug, version: "live", screen, path, ...extra });
   const query = (screen, name, extra = {}) => runtime.query(ctx, { slug, version: "live", screen, query: name, ...extra });
   const things = async () => (await query("kitchen", "things")).records;
-  const ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
   /** What Pantry, the app's bot, is answered when it calls the app's kitchen tool: its rows. */
   const pantryKitchen = async () => {
     const bot = buildAppTools({ apps: capability, directory: { findBot: async () => ({ name: "Pantry" }) }, call: options, botId: "1", chatBotId: null, userId, isBuilder: false, appSlug: slug, after: [], attempted: [], via: null });
     return JSON.parse((await bot.appCall.execute({ tool: "kitchen", input: {} }, {})).result.split("\n")[1]);
   };
 
-  await context.test("an update takes what was bought before the Kitchen as used up, once", async () => {
+  before(async () => {
+    // Today stands still at noon of TODAY, the day the purchases are dated from, which the scripts' today() is too.
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
+    cleanup.after(() => mock.timers.reset());
+    const home = await appsHome(cleanup, { slug: "apps-kitchen" });
+    ({ knex, apps: capability, userId, workspaceId, options } = home);
+    ({ gate, runtime, registry } = capability);
+    await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
+    ctx = home.ctx({ type: "person", id: String(userId), name: "Pat" });
+    const installed = await capability.installTemplate(ctx, "shopping_list", {});
+    assert.deepEqual(installed.errors, []);
+    await capability.apps.publish(ctx.actor, installed.app.slug, {}, options);
+    slug = installed.app.slug;
+    const carton = await make("shopping_units", { name: "carton" });
+    milk = await make("shopping_items", { name: "Milk", unit: carton.id, section: "Dairy", open_days: 5, closed_days: 10 });
+    bread = await make("shopping_items", { name: "Bread", section: "Bakery", open_days: 4, opens_at_once: true });
+    ids = Object.fromEntries((await registry.loadTables(options)).flatMap((table) => table.fields.map((field) => [`${table.key}.${field.key}`, field.id])));
+  });
+
+  test("an update takes what was bought before the Kitchen as used up, once", async () => {
     const old = [await make("shopping_purchases", { item: milk.id, amount: 1, bought_on: daysFrom(-30) }), await make("shopping_purchases", { item: bread.id, amount: 1, bought_on: daysFrom(-3) })];
     assert.equal((await things()).length, 2, "in the kitchen before the update");
     // An app from the template before the Kitchen came: it hasn't run the Kitchen's upgrade.
@@ -58,14 +65,14 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual((await capability.updateFromTemplate(ctx, slug)).upgrades, [], "never again");
   });
 
-  await context.test("ticking a thing bought on the list puts it in the kitchen at once", async () => {
+  test("ticking a thing bought on the list puts it in the kitchen at once", async () => {
     await press("list", `${ADD}/onEnter`, { typed: "2 milk" });
     const [want] = (await query("list", "wants")).records;
     assert.deepEqual((await press("list", `${WANTS}/leading/checkbox/do`, { row: want.id })).effects, [{ notify: "Got Milk." }]);
     assert.deepEqual((await things()).map(({ id, ...thing }) => thing), [{ item: "Milk", item_id: milk.id, state: "Unopened", used: 0, left: 10, life: "10 days left", detail: "bought today" }]);
   });
 
-  await context.test("Opened opens it today, and its Undo makes it unopened again", async () => {
+  test("Opened opens it today, and its Undo makes it unopened again", async () => {
     const [thing] = await things();
     // What happened, with the thing's name: the button's own Undo snackbar says it.
     assert.deepEqual((await press("kitchen", `${THINGS}/trailing/button/do`, { row: thing })).effects, [{ notify: "Milk opened" }]);
@@ -74,7 +81,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual((await things()).map(({ id, ...row }) => [row.state, row.life]), [["Unopened", "10 days left"]]);
   });
 
-  await context.test("Used up takes it out of the kitchen, and its Undo puts it back", async () => {
+  test("Used up takes it out of the kitchen, and its Undo puts it back", async () => {
     const [thing] = await things();
     assert.deepEqual((await press("kitchen", `${THINGS}/swipe/do`, { row: thing })).effects, [{ notify: "Milk marked used up" }]);
     assert.deepEqual(await things(), []);
@@ -82,7 +89,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual((await things()).map((row) => row.id), [thing.id]);
   });
 
-  await context.test("Pantry's kitchen() says what the Kitchen shows, and Use first the reddest", async () => {
+  test("Pantry's kitchen() says what the Kitchen shows, and Use first the reddest", async () => {
     await make("shopping_purchases", { item: bread.id, amount: 1, bought_on: daysFrom(-3) });
     const screen = await things();
     assert.deepEqual(screen.map((row) => [row.item, row.state, row.used, row.life]), [["Bread", "Open", 0.75, "1 day left"], ["Milk", "Unopened", 0, "10 days left"]]);
@@ -109,7 +116,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     })));
   };
 
-  await context.test("reading the Kitchen costs the same with hundreds of things in it as with twice as many, and says when there are more", async () => {
+  test("reading the Kitchen costs the same with hundreds of things in it as with twice as many, and says when there are more", async () => {
     // The screen reads its three lists with one query, the kitchen script's run they're picked from (appRuntime.js).
     const read = () => query("kitchen", "kitchen");
     // The home's tables are kept for 5 seconds (registry.js TRUST_MS): read them afresh just before each count, so their
@@ -137,7 +144,7 @@ test("the Kitchen, from the update that starts it to Pantry's answer", async (co
     assert.deepEqual((await query("kitchen", "more")).records, [{ text: MORE }]);
   });
 
-  await context.test("past the 100 longest in the kitchen, what was opened or bought lately is in the Kitchen, Use first and Pantry's answer", async () => {
+  test("past the 100 longest in the kitchen, what was opened or bought lately is in the Kitchen, Use first and Pantry's answer", async () => {
     // A jar bought long ago and opened 2 days ago, keeping 3 days once open: neither among the 100 longest there nor the
     // 100 bought most lately. Bread, bought 3 days ago, opens at once and keeps 4.
     const jam = await make("shopping_items", { name: "Jam", section: "Pantry", open_days: 3, closed_days: 365 });

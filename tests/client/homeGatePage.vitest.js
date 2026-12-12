@@ -1,10 +1,13 @@
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { describe, expect, it, vi } from "vitest";
+import { RouterLinkAnchor } from "./routerLinkAnchor.js";
+import { nextTurn } from "./settle.js";
 
 // A home's gate (src/pages/w/[workspaceSlug].vue, D-36): while the person's homes load, before it knows the home is
 // theirs, it shows the shell's loading look, as the home's first page does after it, so nothing stands blank and
-// nothing jumps. The homes route, the router and the shell's navigation are stand-ins; the homes never answer here.
+// nothing jumps; once they're read, a home that isn't among them shows a card instead. The homes route, the router and
+// the shell's navigation are stand-ins; the homes answer `homes.answer`, or never while it's null.
 const route = vi.hoisted(() => ({ params: { workspaceSlug: "you" }, query: {} }));
 vi.mock("vue-router", () => ({ useRoute: () => route, RouterView: { render: () => null } }));
 vi.mock("@jskit-ai/shell-web/client/composables/useShellAppBar", () => ({ useShellAppBar: () => {} }));
@@ -13,9 +16,11 @@ vi.mock("@jskit-ai/shell-web/client/navigation/useShellNavigation", () => ({
   useShellNavigation: () => ({ canGoUp: { value: false }, up: () => {} }),
   useShellNavigationRuntime: () => ({ pageClose: { value: null } })
 }));
-vi.mock("../../src/components/mercbot/homeApi.js", () => ({ setCurrentHome: () => {} }));
-const homes = vi.hoisted(() => ({ value: null }));
-vi.mock("../../src/components/mercbot/homesApi.js", () => ({ useHomes: () => ({ homes, load: () => new Promise(() => {}) }) }));
+vi.mock("../../src/components/mercbot/homeApi.js", () => ({ setCurrentHome: () => {}, rememberHome: () => {} }));
+const homes = vi.hoisted(() => ({ value: null, answer: null }));
+vi.mock("../../src/components/mercbot/homesApi.js", () => ({
+  useHomes: () => ({ homes, load: () => (homes.answer ? Promise.resolve(homes.answer) : new Promise(() => {})) })
+}));
 const { default: HomeGate } = await import("../../src/pages/w/[workspaceSlug].vue");
 
 describe("a home's gate while the homes load", () => {
@@ -47,16 +52,25 @@ describe("a home that isn't one of the person's", () => {
   // A person's own copy has no invitations (D-81, config/public.js): the card offers their own homes and nothing to ask
   // anyone for (UX pass).
   it("says so and offers the person's own homes, with no invitation to ask for in a copy without invitations", async () => {
-    homes.value = [{ id: "1", slug: "rossi", name: "Rossi" }];
+    const ROSSI = { id: "1", slug: "rossi", name: "Rossi" };
+    Object.assign(homes, { value: [ROSSI], answer: [ROSSI] });
     try {
+      let gate = null;
       const app = createSSRApp({ render: () => h(HomeGate) });
-      app.component("RouterLink", { props: { to: { type: String, required: true } }, setup: (props, { slots }) => () => h("a", { href: props.to }, slots.default?.()) });
-      app.mixin({ serverPrefetch() { if (this.$.type === HomeGate) this.$.setupState.state = "missing"; } });
+      app.component("RouterLink", RouterLinkAnchor);
+      // The gate's address is /w/you: once the homes are read, "you" isn't among them.
+      app.mixin({
+        async serverPrefetch() {
+          if (this.$.type !== HomeGate) return;
+          await nextTurn();
+          gate = this.$.setupState;
+        }
+      });
       const html = (await renderToString(app)).replaceAll("&#39;", "'");
-      expect([html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim(), /<a href="\/"[^>]*>/u.test(html)])
-        .toEqual(["This home isn't one of yours Open one of your homes: R Rossi", true]);
+      expect([gate.state, html.replace(/<[^>]*>/gu, " ").replace(/\s+/gu, " ").trim(), /<a href="\/"[^>]*>/u.test(html)])
+        .toEqual(["missing", "This home isn't one of yours Open one of your homes: R Rossi", true]);
     } finally {
-      homes.value = null;
+      Object.assign(homes, { value: null, answer: null });
     }
   });
 });

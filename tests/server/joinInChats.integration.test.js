@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { MockLanguageModelV4 } from "ai/test";
 import { createMeter, currentWork } from "../../packages/account/src/server/meter.js";
 import { generateReply } from "../../packages/bots/src/server/botAgent.js";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
-import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
+import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns, startChatTurnsOnce } from "../support/botDoubles.mjs";
 import { BOT_TALK_LIMIT } from "../../packages/bots/src/server/botTalk.js";
 import { memberOptions } from "../support/botRecords.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // Bots join in when useful (D-115, D-129), against the disposable test database, each test in a home of its own. In a
 // chat of several people with the chat's switch on, every live bot reads every person's message, one after another in
@@ -17,8 +18,11 @@ import { memberOptions } from "../support/botRecords.mjs";
 // asked. Off, it's as before: only a bot that is called answers, and nothing else calls the model. New chats start on
 // (no test runs the migration that turned it on for every chat made before: no test migrates). A paused home decides
 // nothing; the statements don't grow with the chat; a decision costs a fraction of a turn.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+
+// The connection and the bots' parts, started once for the file (startChatTurnsOnce); each test's own turns, stand-in
+// model and home are made on them.
+const shared = await startChatTurnsOnce();
+after(() => shared.stop());
 
 const MANAGE = ["workspace.settings.update"];
 // A bot's decision (joiningIn.js), and D-115's one-bot judge, which D-129 removed, by their instructions' first words.
@@ -87,6 +91,7 @@ async function setup(context, { realTurns = false } = {}) {
   const turns = [];
   const news = [];
   const kit = await startChatTurns(context, {
+    shared,
     meter,
     model,
     notices: { publishEach: async (_topic, _people, event) => news.push(event) },
@@ -480,11 +485,20 @@ test("on, a message for a bot that is busy waits, and the bot decides on it once
   const held = new Promise((resolve) => {
     release = resolve;
   });
-  steer.reply = async (bot, prompt) => (prompt ? `${bot.name} here.` : held.then(() => `${bot.name} here.`));
+  // Studio's turn on Kim's call, the first, tells the test it has begun, and waits for the test.
+  let begun;
+  const firstBegun = new Promise((resolve) => {
+    begun = resolve;
+  });
+  steer.reply = async (bot, prompt) => {
+    if (prompt) return `${bot.name} here.`;
+    begun();
+    return held.then(() => `${bot.name} here.`);
+  };
   steer.decide = (bot, read) => (bot === "Studio" && />> \[Pat\]: .*rain/u.test(read) ? "REPLY" : "PASS");
   const called = await send(chat, kim, "Studio, can you plan Saturday?");
   const first = reply(chat, { afterMessageId: called.id }, undefined, as(kim));
-  while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
+  await withinOrFail(firstBegun, "Studio's turn on Kim's call beginning", 5000);
 
   const asked = await send(chat, pat, "Does anyone know if it'll rain on Saturday?");
   assert.equal((await reply(chat, { afterMessageId: asked.id }, undefined, as(pat))).pending, true, "Studio is still busy");
@@ -504,11 +518,18 @@ test("on, a call that comes while the bot decides on an earlier message is answe
   const held = new Promise((resolve) => {
     release = resolve;
   });
-  // Studio's decision on Kim's chatter, the first, waits for the test; every other passes at once.
-  steer.decide = () => (calls.decisions.length === 1 ? held.then(() => "PASS") : "PASS");
+  // Studio's decision on Kim's chatter, the first, waits for the test, which hears it asked; every other passes at once.
+  let asking;
+  const firstAsked = new Promise((resolve) => {
+    asking = resolve;
+  });
+  steer.decide = () => {
+    asking();
+    return calls.decisions.length === 1 ? held.then(() => "PASS") : "PASS";
+  };
   const chatter = await send(chat, kim, "Lunch at one, Pat?");
   const first = reply(chat, { afterMessageId: chatter.id }, undefined, as(kim));
-  for (let waited = 0; !calls.decisions.length && waited < 1000; waited += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  await firstAsked;
   assert.deepEqual(calls.decisions.map((decision) => decision.bot), ["Studio"], "Studio is deciding on Kim's chatter");
 
   const called = await send(chat, pat, "Studio, what's next?");
@@ -565,6 +586,8 @@ test("a decision reads a fraction of what a turn reads: no tools, a dozen lines,
   const measured = `Chorus' PASS decision read ${passed.tokens} tokens; Studio's turn read ${turn.tokens} (its prompt and tools, 4 characters a token, as the agent loop counts them).`;
   context.diagnostic(measured);
   assert.deepEqual(passed.tools, [], "a decision has none");
+  assert.equal(passed.tokens, 497, measured);
+  // The turn's size is every tool's description and Mercbot's rules, which change with any tool: the rule is the ratio.
   assert.ok(passed.tokens * 10 < turn.tokens, measured);
 });
 

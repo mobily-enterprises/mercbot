@@ -9,8 +9,6 @@ import { ownerMember } from "../support/homeMembers.mjs";
 // tables are the same, not again on every query, button and open (2–6 ms of CPU each for the bigger apps); the registry
 // keeps its table objects when its 5-second reload finds them unchanged, so that holds past the reload; a saved draft is
 // worked out again.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a version's running definition is worked out once while it and the home's tables stay the same", async (context) => {
   const home = await appsHome(context, { slug: "derived-defs" });

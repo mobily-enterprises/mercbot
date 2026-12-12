@@ -1,11 +1,12 @@
 import { Environment } from "@marcbachmann/cel-js";
 import { balanced } from "./where.js";
+import { rowStepPlaces } from "./listParts.js";
 
 // Removing a field from an app (D-35). Definitions are stored by ids, so every use of the field is
 // found exactly. Columns, form fields and any part whose formulas use the field are removed; in a
 // list's filter only the condition on that field goes (the list then shows more — reported as
-// `widened`); sort, group and measure settings on it are dropped. Returns the new definition and
-// what changed, by screen, in the order found.
+// `widened`), and of a list ticked by it only the tick; sort, group and measure settings on it are
+// dropped. Returns the new definition and what changed, by screen, in the order found.
 const parser = new Environment({ unlistedVariablesAreDyn: true });
 
 /** The formula without the conditions that use the field, or null when nothing is left. */
@@ -33,6 +34,12 @@ function withoutCondition(source, fieldId) {
 }
 
 const mentions = (value, fieldId) => typeof value === "string" && value.includes(fieldId);
+
+/** Puts `value` at a part's place (["leading", "checkbox", "do"], ["trailing", "menu", "0", "do"]). */
+function placeSteps(node, keys, value) {
+  const holder = keys.slice(0, -1).reduce((inner, key) => inner?.[key], node);
+  if (holder && typeof holder === "object") holder[keys.at(-1)] = value;
+}
 
 export function removeFieldFromApp(definition, fieldId) {
   const out = structuredClone(definition);
@@ -87,10 +94,27 @@ export function removeFieldFromApp(definition, fieldId) {
       })
       .filter(Boolean);
     const nodes = (list, path) => (list || []).filter((node, index) => {
+      // A list's, chips' or cards' steps on a row (its tick, its button and menu, its open; a swipe is below), a board's
+      // card click and a record page's actions lose the field as a button's do does.
+      for (const [place, placed] of rowStepPlaces(node)) {
+        if (!place.startsWith("swipe/")) placeSteps(node, place.split("/"), steps(placed));
+      }
+      if (Array.isArray(node.onClick)) node.onClick = steps(node.onClick);
+      for (const action of Array.isArray(node.actions) ? node.actions : []) {
+        if (action && Array.isArray(action.do)) action.do = steps(action.do);
+      }
+      // A list's tick whose state still reads the field goes, and only it: the list's rows stay (D-35, amended 2026-12-12).
+      const tick = node.type === "list" && node.leading?.checkbox ? JSON.stringify(node.leading) : "";
+      if (mentions(tick, fieldId) || usesDropped(tick)) {
+        delete node.leading;
+        note("tick", `${node.type} at ${path}/${index}`);
+      }
       const own = Object.entries(node).filter(
-        ([key]) => !["content", "rowActions", "buttons", "tabs", "columns", "fields", "do", "onRowClick", "swipe", "onEnter", "groupBy"].includes(key)
+        ([key]) => !["content", "rowActions", "buttons", "tabs", "columns", "fields", "edit", "do", "onRowClick", "onClick", "onOpen", "onSubmit", "swipe",
+          "onEnter", "groupBy"].includes(key)
       );
-      const shown = ([key, value]) => (key === "params" ? JSON.stringify(value) : value);
+      // Any other setting holding the field (a formula, or one inside a page's focus) takes its part.
+      const shown = ([, value]) => (typeof value === "string" ? value : JSON.stringify(value ?? null));
       if (own.some((entry) => mentions(shown(entry), fieldId) || usesDropped(shown(entry)))) {
         note("part", `${node.type} at ${path}/${index}`);
         return false;
@@ -112,6 +136,23 @@ export function removeFieldFromApp(definition, fieldId) {
             return false;
           }
           return true;
+        });
+      }
+      // A record page's Edit form (library.js) loses the field as a form does.
+      if (Array.isArray(node.edit)) {
+        node.edit = node.edit.filter((entry) => {
+          const item = typeof entry === "string" ? { field: entry } : entry;
+          if (!mentions(item?.field, fieldId) && !Object.values(item || {}).some((value) => mentions(value, fieldId))) return true;
+          note("form field", item.field === fieldId ? "" : item.field);
+          return false;
+        });
+      }
+      // What a form sends on submit (D-137): a send that uses the field goes, the rest stay.
+      if (Array.isArray(node.onSubmit)) {
+        node.onSubmit = node.onSubmit.filter((send) => {
+          if (!JSON.stringify(send ?? null).includes(fieldId)) return true;
+          note("send", Object.keys(send || {})[0] ?? "");
+          return false;
         });
       }
       if (node.do) node.do = steps(node.do);

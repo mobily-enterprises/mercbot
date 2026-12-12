@@ -19,5 +19,5 @@ test("a write through a link that leads out of every folder of its place is refu
     );
     return true;
   });
-  assert.ok(await files.resolve(chat, "/files/chat/notes/new.txt"), "a write in the place's own folder still resolves");
+  assert.equal(await files.resolve(chat, "/files/chat/notes/new.txt"), path.join(dirs.chat, "notes", "new.txt"), "a write in the place's own folder still resolves");
 });

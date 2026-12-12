@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { z } from "zod";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
+import { moduleClock } from "../support/moduleClock.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
@@ -19,9 +21,8 @@ import { createSednaCredentials } from "../../packages/integrations/src/server/s
 // database and the stand-in Sedna (fakeSedna.mjs), which keeps Sedna's rate limit when `state.window` names one: a busy
 // Sedna answers once, and nothing more reaches it while it asked to wait; matching a home's people costs Sedna the pages
 // of its users, not a request per person; and the pace an account never chose is Gentle, its turns spaced by Gentle's
-// share of Sedna's published limit (plugins/sedna/plugin.json).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// share of Sedna's published limit (plugins/sedna/plugin.json). The pace's waits and Sedna's window pass on one clock the
+// test moves (moduleClock on appRequests.js, the stand-in's `now`), never in real time.
 const VAULT = randomBytes(32).toString("base64");
 const MANAGE = ["workspace.settings.update"];
 
@@ -29,11 +30,11 @@ const MANAGE = ["workspace.settings.update"];
  * A home whose owner, Pat, is Sedna's user 201 by email, with `members` more people Sedna doesn't know, and its Sedna
  * account, not connected yet, which never chose a pace.
  */
-async function setup(context, { members = 0 } = {}) {
+async function setup(context, { members = 0, now } = {}) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const sedna = await startFakeSedna();
+  const sedna = await startFakeSedna(now ? { now } : {});
   cleanup.after(() => sedna.close());
   const made = { homeId: "", ids: [] };
   /** The home and its people gone, so another home's Pat can sign in with the same address. */
@@ -42,18 +43,14 @@ async function setup(context, { members = 0 } = {}) {
     if (made.ids.length) await knex("users").whereIn("id", made.ids).del();
   };
   cleanup.after(clear);
-  const stamp = `${process.pid}${randomBytes(3).toString("hex")}`;
+  const stamp = newStamp();
   const people = [{ name: "pat", email: "pat@acme.example" }, ...Array.from({ length: members }, (_, at) => ({ name: `m${at}`, email: `m${at}-${stamp}@home.example` }))];
-  const rows = await knex("users").insert(people.map(({ name, email }) => ({
-    auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email, username: `${name}${stamp}`, display_name: name
-  }))).returning("id");
-  const ids = rows.map((row) => String(row.id));
+  // Made without their own cleanup: `clear` removes them.
+  const ids = await newPeople({ knex }, people, { stamp });
   made.ids = ids;
   const [pat] = ids;
-  const [home] = await knex("workspaces").insert({ slug: `pace-${stamp}`, name: "Shipping", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id);
+  const { homeId } = await newHome({ knex }, pat, { members: ids.slice(1), name: "Shipping", slug: "pace", stamp });
   made.homeId = homeId;
-  await knex("workspace_memberships").insert(ids.map((id, at) => ({ workspace_id: homeId, user_id: id, role_sid: at ? "member" : "owner", status: "active" })));
   const [account] = await knex("plugin_accounts").insert({ user_id: pat, workspace_id: homeId, plugin_id: "sedna", name: "" }).returning("*");
 
   const { profiles, memberships, features } = await ownedHandles(knex, cleanup, { "mercbot.integrations": INTEGRATIONS_OWNS });
@@ -110,25 +107,46 @@ function patBot({ connections, accounts, pat, as }) {
 
 const apiCalls = (sedna) => sedna.requests.filter((entry) => entry.route.startsWith("/2019-01-01/")).length;
 
+/** `work` run to its end, the clock moved on to each wait the pacer begins meanwhile, at its length. */
+async function paced(clock, work) {
+  let done = false;
+  const running = work().finally(() => {
+    done = true;
+  });
+  while (!done) {
+    if (clock.timeouts()) await clock.advance(Math.min(...[...clock.pending].map((timer) => timer.at)) - clock.now());
+    else await new Promise((resolve) => setImmediate(resolve));
+  }
+  return running;
+}
+
 test("a busy Sedna answers once: the read stops and says when to try again, and nothing more reaches Sedna meanwhile", async (context) => {
-  const setUp = await setup(context);
+  // The pacer's clock (its Date.now and its waits), and the stand-in's, are one the test moves.
+  const clock = moduleClock(context, "integrations/src/server/appRequests.js", { dates: true });
+  const start = Date.now();
+  const setUp = await setup(context, { now: () => start + clock.now() });
   const { sedna, connections, account, pat, as, good } = setUp;
   await connections.saveCredentials(account.id, good, as(pat, true));
   // Pat has looked at their recent mail before (D-225); then a morning's mail in Pat's team, and Sedna taking 8 requests
   // a minute from these credentials (the organisation's other programs use the rest).
   const bot = patBot(setUp);
-  await bot.sednaMessages.execute({ action: "recent" });
+  await paced(clock, () => bot.sednaMessages.execute({ action: "recent" }));
   for (let at = 0; at < 30; at += 1) sedna.receive({ subject: `Fixture ${at}` });
   sedna.state.window = { requests: 8, ms: 60000 };
+  const before = clock.now();
 
-  const recent = await bot.sednaMessages.execute({ action: "recent", limit: 25 });
-  context.diagnostic(`recent with Sedna busy: ${apiCalls(sedna)} API requests in all, ${sedna.state.refused} answered 429`);
+  const recent = await paced(clock, () => bot.sednaMessages.execute({ action: "recent", limit: 25 }));
+  context.diagnostic(`recent with Sedna busy: ${apiCalls(sedna)} API requests in all, ${sedna.state.refused} answered 429, ${clock.now() - before} ms of turns`);
+  // Gentle lets 5 go at once, then one every 200 ms; the first look used the 5, so each of these 9 (8 taken, the 9th
+  // refused) waited its turn, on the test's clock.
+  assert.equal(clock.now() - before, 1800, "9 turns of 200 ms, waited on the test's clock");
   assert.equal(sedna.state.refused, 1, "Sedna said it was busy once, and was asked nothing more");
-  assert.match(String(recent.error), /^Sedna is busy: try again in \d+ seconds\. Nothing was done\./u, "the reply says so, with no messages silently left out");
+  // Sedna's window frees a request 60 seconds after the first of the 8, which went 1.6 seconds before the one refused.
+  assert.equal(recent.error, "Sedna is busy: try again in 59 seconds. Nothing was done.", "the reply says so, with no messages silently left out");
 
   const sent = apiCalls(sedna);
-  const read = await bot.sednaMessages.execute({ action: "read", id: "1003" });
-  assert.match(String(read.error), /^Sedna is busy: try again in \d+ seconds\./u);
+  const read = await paced(clock, () => bot.sednaMessages.execute({ action: "read", id: "1003" }));
+  assert.equal(read.error, "Sedna is busy: try again in 59 seconds. Nothing was done.");
   assert.equal(apiCalls(sedna), sent, "while Sedna asked to wait, no request reached it");
   assert.equal(sedna.state.refused, 1);
 });
@@ -153,10 +171,13 @@ test("matching a home's people costs Sedna the pages of its users, not a request
 });
 
 test("an account that never chose a pace is Gentle: its turns are spaced by a tenth of Sedna's own limit", async (context) => {
+  // The pacer's now stands still while the test runs: a turn `ahead` ms off stays that far off however slow the
+  // machine, rather than falling due while the request is on its way.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { knex, connections, account, pat, as, good } = await setup(context);
   await connections.saveCredentials(account.id, good, as(pat, true));
   const turns = () => knex("plugin_account_turns").where({ account_id: account.id });
-  /** How far one request moves the account's next turn on, from a turn `ahead` ms off: no wait, so no clock in it. */
+  /** How far one request moves the account's next turn on, from a turn `ahead` ms off: no wait. */
   async function spacing(ahead) {
     const at = Date.now() + ahead;
     await turns().update({ next_at: new Date(at).toISOString() });

@@ -1,6 +1,8 @@
 name: Verify
 
-# One full check a day, and by hand from the Actions tab when needed.
+# One full check a day, and by hand from the Actions tab when needed. A check that passed on the exact tree is never run
+# again (JSKIT's guide, "A check runs once per tree"): the first job asks GitHub whether a pass of this tree is kept,
+# and the check runs only when none is; a passing check keeps its record for 90 days.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -16,7 +18,31 @@ permissions:
   contents: read
 
 jobs:
+  pass:
+    runs-on: ubuntu-latest
+    # Reading the kept passes, which are this repository's artifacts.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      name: ${{ steps.pass.outputs.name }}
+      reuse: ${{ steps.pass.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+      # The JSKIT catalog at the version package-lock.json pins, before anything is installed.
+      - id: pass
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          catalog="$(node -p "require('./package-lock.json').packages['node_modules/@jskit-ai/jskit-catalog'].version")"
+          npx --yes --package="@jskit-ai/jskit-catalog@$catalog" jskit verify-pass
+
   verify:
+    needs: pass
+    if: needs.pass.outputs.reuse != 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -36,10 +62,12 @@ jobs:
       DB_CLIENT: pg
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
-      # The development database apart from the test database, as a developer's own: the migration history check
-      # (jskit migration-history) refuses a TEST_DB_NAME that is DB_NAME.
+      # The development database apart from the test databases, as a developer's own: the migration history check
+      # (jskit migration-history) refuses a TEST_DB_NAME that is DB_NAME. The node tests' databases come from
+      # TEST_DB_NAME, the browser tests' from BROWSER_TEST_DB_NAME, which must differ from both (README, "Check changes").
       DB_NAME: account_app
       TEST_DB_NAME: account_app_test
+      BROWSER_TEST_DB_NAME: account_app_browser
       DB_USER: account_app_test
       DB_PASSWORD: account_app_test_password
       AUTH_LOCAL_SESSION_SECRET: ci-only-session-secret-not-for-production
@@ -51,7 +79,24 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm exec --no -- playwright install --with-deps chromium
-      # No npm run db:prepare: nothing verify runs reads the development database, and the migrations already run
-      # twice, once for the tests' template and once in the migration history check.
+      # No npm run db:prepare: nothing verify runs reads the development database. The migrations run three times: once
+      # for JSKIT's snapshot of the node tests' database (TEST_DB_NAME), once for the browser tests' (BROWSER_TEST_DB_NAME),
+      # and once in the migration history check, from empty.
       - run: psql "postgresql://$DB_USER:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME" -c "CREATE DATABASE $TEST_DB_NAME"
+      # This runner has no bots' toolbox (npm run tools:install), Xvfb or x11vnc, so the toolbox tests and the node files
+      # driving a bot's real Chrome (*Chrome.test.js) skip here, each saying what is missing. A Vibe64 test machine, which
+      # has them, runs them: `npm run verify` there (README, "Toolbox tests").
       - run: npm run verify
+
+  # A passing check's record, which the next run's first job finds: a small file named for the exact tree.
+  record:
+    needs: [pass, verify]
+    if: needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/pass.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.pass.outputs.name }}
+          path: ${{ runner.temp }}/pass.txt
+          retention-days: 90

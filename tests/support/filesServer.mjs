@@ -4,6 +4,8 @@ import path from "node:path";
 import Fastify from "fastify";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { createDriveStorage } from "../../packages/files/src/server/driveStorage.js";
 import { registerDriveTokenRoute } from "../../packages/files/src/server/driveTokenRoute.js";
 import { createFileMoves } from "../../packages/files/src/server/fileMoves.js";
@@ -15,10 +17,10 @@ import { createShellRuns } from "../../packages/files/src/server/shellRuns.js";
 import { createStorageSettings } from "../../packages/files/src/server/storageSettings.js";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { createConnections } from "../../packages/integrations/src/server/connections.js";
-import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
+import { INTEGRATIONS_OWNS, standInGoogle } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 import { createIntegrationsService } from "../../packages/integrations/src/server/integrationsService.js";
-import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/oauth.js";
 import { ownedHandles } from "./ownedHandles.mjs";
+import { testServerEnv } from "./testEnv.mjs";
 
 // A Mercbot server's files modules for the tests of moving a home's files between storages (D-80, fileMoves.js), on the
 // test database and the stand-in Drive (fakeDrive.mjs), which is Google's sign-in too. Several can run at once, in this
@@ -30,13 +32,13 @@ const CATALOGUE = Object.freeze([{ id: "google-drive", name: "Google Drive", oau
 /**
  * The environment of a test server (APP_ENV=test, D-87, which the stand-in Drive needs) whose homes keep files on
  * `filesDir` (made Mercbot's shared volume here) or in the stand-in Drive, which its rclone reaches through the
- * stand-in's proxy.
+ * stand-in's proxy: testServerEnv() (the machine's basics and how it runs sandboxes) with the stand-ins' settings.
  * @param {{ vault: string, drive: { url: string, proxy: string, caFile: string }, filesDir: string }} options
  */
 export async function filesEnv({ vault, drive, filesDir }) {
   await fs.writeFile(path.join(filesDir, ".mercbot-files"), "");
   return {
-    PATH: process.env.PATH,
+    ...testServerEnv(),
     APP_ENV: "test",
     APP_PUBLIC_URL: "http://localhost:4000",
     MERCBOT_VAULT_KEY: vault,
@@ -68,8 +70,6 @@ export async function startFilesServer({ handles, env }) {
   const { profiles, features } = handles;
   const integrationsFeature = features["mercbot.integrations"];
   const { resources, systemContext } = features["mercbot.files"];
-  const google = env.MERCBOT_TEST_GOOGLE_DRIVE_URL;
-  const providers = { ...PROVIDERS, google: { ...PROVIDERS.google, server: { issuer: google, authorization_endpoint: `${google}/authorize`, token_endpoint: `${google}/token` } } };
   const accounts = createAccounts({ pluginAccounts: integrationsFeature.resources.pluginAccounts, systemContext: integrationsFeature.systemContext });
   const connections = createConnections({
     resources: integrationsFeature.resources,
@@ -77,14 +77,18 @@ export async function startFilesServer({ handles, env }) {
     systemContext: integrationsFeature.systemContext,
     catalogue: CATALOGUE,
     env,
-    providers,
-    oauthClient: createOAuth({ env, insecure: true }),
+    // Google's sign-in and its who-signed-in lookup at the stand-in Drive, as the integrations feature wires them for a
+    // test copy (D-87): filesEnv sets APP_ENV=test and MERCBOT_TEST_GOOGLE_DRIVE_URL.
+    ...standInGoogle(env),
     isMember: async () => true,
     recordActivity: async () => {},
     // This copy lends no sign-ins.
     bridgedSignIns: null
   });
-  const account = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env });
+  const account = createAccountService({
+    ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env,
+    vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(env), env })
+  });
   const integrations = createIntegrationsService({
     resources: integrationsFeature.resources, accounts, catalogue: CATALOGUE, connections, account, profiles, systemContext: integrationsFeature.systemContext
   });
@@ -110,7 +114,7 @@ export async function startFilesServer({ handles, env }) {
     store,
     runs,
     async close() {
-      moves.stopAll();
+      await moves.stopAll();
       await mounts.closeAll();
       await server.close();
       await fs.rm(dataDir, { recursive: true, force: true });

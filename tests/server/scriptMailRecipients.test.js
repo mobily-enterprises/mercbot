@@ -5,6 +5,7 @@ import { createAppConnected } from "../../packages/bots/src/server/appConnected.
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
 import { createScriptMail } from "../../packages/apps/src/server/scriptMail.js";
 import { accessOf } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
 
 // A draft an app's script saves (D-256) names each person it's to by one email address: a line break in one would start a
@@ -48,13 +49,9 @@ test("a draft to an address with a line break in it is refused in words, whichev
 });
 
 test("a Gmail draft a pressed button saves carries only the headers the interface writes, never one a recipient carried in", async (context) => {
-  const sent = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    sent.push({ url: String(url), body: String(options.body || "") });
-    return new Response(JSON.stringify({ id: "d1" }), { status: 200 });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  const sent = routeFetch(context, { "POST https://gmail.googleapis.com/gmail/v1/users/me/drafts": [200, { id: "d1" }] }, {
+    record: ({ url, body }) => ({ url, body: String(body || "") })
+  });
   const integrations = {
     app: (id) => (id === "gmail" ? gmail : null),
     appName: () => "Gmail",

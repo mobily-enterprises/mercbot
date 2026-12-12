@@ -10,8 +10,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // bot), at most 20 a day to one person from one app, never from a public app's visitor's run, and only pretends in a
 // draft's preview. Each is in the app's activity. The bots' part (posting it in the chat) is a stand-in here;
 // appTellChats.integration.test.js has the real one.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context) {
   const cleanup = cleanupStack(context);
@@ -26,7 +24,7 @@ async function setup(context) {
   const [otto, coach] = [await bot("Otto"), await bot("Coach")];
   const faces = [{ id: otto, name: "Otto", main: true, archived: false }, { id: coach, name: "Coach", main: false, archived: false }];
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => faces, connected: () => bots });
   cleanup.after(() => scripts.close());
   const app = await apps.createApp(owner, { name: "Learn" }, home.options);

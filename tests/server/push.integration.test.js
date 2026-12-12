@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import test, { after } from "node:test";
 import { createPushSweep } from "../../packages/bots/src/server/pushSweep.js";
 import { memberOptions, startChatRecords } from "../support/botRecords.mjs";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
@@ -12,38 +12,23 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // for that chat, and handed to push-core (a stand-in here, which answers what it did) with its kind, words, link, group
 // and unread count; and the work stays a fixed number of queries however many people and notifications there are.
 // push-core's own tests prove what it does with them: people's settings, quiet hours, devices and sending.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
 
 /** People of their own (Anna, Ben and `extra` more) in a home of their own with a bot, cleaned up after the test. */
 async function home(context, extra = 0) {
-  const stamp = randomBytes(5).toString("hex");
   const names = ["Anna", "Ben", ...Array.from({ length: extra }, (_, index) => `P${index}`)];
-  const users = (await knex("users").insert(names.map((name, index) => ({
-    auth_provider: "test",
-    auth_provider_user_sid: `push-${stamp}-${index}`,
-    email: `push-${stamp}-${index}@example.com`,
-    username: `push${stamp}${index}`,
-    display_name: name
-  }))).returning("id")).map((row) => String(row.id));
-  const [row] = await knex("workspaces").insert({ slug: `push-${stamp}`, name: "Push", owner_user_id: users[0], is_personal: false }).returning("id");
-  const homeId = String(row.id);
-  await knex("workspace_memberships").insert(users.map((userId, index) => ({
-    workspace_id: homeId,
-    user_id: userId,
-    role_sid: index ? "member" : "owner",
-    status: "active"
-  })));
+  // Made without their own cleanup: the test's rows go in the order below.
+  const users = await newPeople({ knex }, names);
+  const { homeId, slug } = await newHome({ knex }, users[0], { members: users.slice(1), name: "Push", slug: "push" });
   const [bot] = await knex("bots").insert({ workspace_id: homeId, made_by: users[0], name: "Chef", color: "#1E86FC" }).returning("id");
   context.after(async () => {
     await knex("push_queue").where({ workspace_id: homeId }).del();
     await knex("workspaces").where({ id: homeId }).del();
     await knex("users").whereIn("id", users).del();
   });
-  return { homeId, slug: `push-${stamp}`, anna: users[0], ben: users[1], others: users.slice(2), botId: String(bot.id) };
+  return { homeId, slug, anna: users[0], ben: users[1], others: users.slice(2), botId: String(bot.id) };
 }
 
 /** A notification waiting in the queue: due now, or (`due` false) in a minute. */

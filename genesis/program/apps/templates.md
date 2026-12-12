@@ -85,6 +85,8 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `packages/apps/catalog/list_items.json`
 - `src/components/apps/templateFilter.js`
 - `src/components/apps/AppsTemplates.vue`
+- `packages/apps/src/server/registry.js`
+- `packages/apps/src/server/appsRuntime.js`
 
 ## Public contract
 
@@ -114,7 +116,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   of its own: the platform's schedule keeps its linked calendars current (D-254). Its Calendars screen is the
   ready-made Calendars part. It comes with Planner.
 
-- 59 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
+- 60 templates, one file each in `packages/apps/templates/` (D-141, D-143, D-146; D-162's amendments of 30 Nov merged
   Household bills into Bills and subscriptions, Quotes into Quotes and invoices, Bookings into Appointments, Wish list
   into Gift ideas and Packing list into Trip planner, each old file gone and its apps kept working with no update
   offered), each passing the app check against its own tables and the shared tables it `uses` (D-130),
@@ -124,31 +126,59 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   words in the install notice and the Builder's answer) and `scripts`. Contacts, To-dos and CRM are built on the
   shared tables; Gift ideas' wishes on `list_items` (data.md), filtering on its `kind`; Shopping and Meal
   planner on Shopping's `shopping_*` tables (D-166). Contacts and To-dos are every home's starter apps (data.md).
-  Canary (urgent email, D-136) checks the home's Gmail every hour (`check_mail`): each unread message of the last day
-  (the first 40 found) is kept once, matched by its id among those it already keeps however many that is, and judged by
-  the main bot (`ai.work`); `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
+  Canary (urgent email, D-136) checks the home's Gmail every hour (`check_mail`): what arrived in each Gmail inbox
+  since the position it keeps for it (`canary_mailboxes`, `mail.arrived`, D-256), page after page, the inbox checked
+  longest ago first, at most 5 pages a run and no more pages once it has 50 to judge, the rest read next run from where
+  it stopped (an inbox seen for the first time starts now; a failed run keeps nothing, its positions too); each unread
+  message is kept once, matched by its id among those it already keeps however many that is, and judged by the main
+  bot in one batch (`ai.work`, 2026-12-12: Gmail's search it used before answered only the newest 10 a mailbox);
+  `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
-  timeline, public, sends, from its definition), `needs`, `bots` (the library bots it comes with, in order, D-297) and `bot` (the first, or null, D-148, which Mercbot Online's first-run picker reads), and the runtime's `templateSummaries` adds `botNames`, their names from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with Chorus", "Comes with Chorus and Herald" or "A, B and C"; the Templates tab filters by kind of use and searches
+  timeline, public, sends, from its definition: a part of that type or a records piece of that kind, 2026-12-11), `needs`, `bots` (the library bots it comes with, in order, D-297) and `bot` (the first, or null, D-148, which Mercbot Online's first-run picker reads), and the runtime's `templateSummaries` adds `botNames`, their names from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with Chorus", "Comes with Chorus and Herald" or "A, B and C"; the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address, and a list that couldn't load says so in the tab with Try again,
   never that no template matches; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bots' library names, joined the same way).
 - A template's `scripts` are saved into the new app's draft before its definition, as the person installing it, their
   tests run (D-139), errors under `scripts.<key>`; on update too. Roll-up fields are added once every table exists.
   Quotes and invoices (its invoice lines and its quote lines), customer orders, supplier orders and work orders bring a
-  rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it; an accepted quote's
+  rule keeping each line's amount or line cost (quantity × price) and a `total` roll-up summing it (Customer orders'
+  `order_lines_amount` also fills a line's empty price from its product's, one read of the product, and refuses a line
+  with no price on either, "Sample has no price: type this line's price, or give the product one."; its Unit price is
+  optional, in apps installed before through the upgrade `unit-price-optional`, D-234's and D-169's amendments); an accepted quote's
   Make the invoice (`invoice_from_quote`) makes a draft invoice with the next number, due in 30 days, with the quote's
   lines (D-162's amendment), links the quote to it (`invoice`, a one-to-one link) and says what it made ("Made INV-1042
   from this quote, as a draft: check it, then mark it as sent."): the button shows while that's empty, and a quote
   already invoiced is refused, naming its invoice ("This quote is already invoiced, as INV-1042.").
   Apps made before take the link empty. A button's run makes at most 50 record calls, so a quote with more than 45
   lines is refused before anything is made ("This quote has more than 45 lines, too many to make its invoice at once.
-  Make the invoice by hand."), never half invoiced. Expenses, trips, car log, pet care and habits bring roll-ups over stored
-  fields. A roll-up adding up another roll-up is added after it (D-143).
+  Make the invoice by hand."), never half invoiced. The next number follows the highest among the newest 100 invoices by
+  issue date: one numbered higher but issued earlier may hold it already, and then nothing is made and the script says so
+  ("INV-2100 is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no
+  invoice has."). Expenses, trips, car log, pet care and habits bring roll-ups over stored fields. A roll-up adding up
+  another roll-up is added after it (D-143).
 - **What other templates keep to (reviewed 2 Dec):**
   - A tick that changes a date keeps the dates it replaced, so its Undo (unticking) puts them back: Pet care's
     reminder tick clears its next due date and keeps it in `due_before`; Bills and subscriptions' tick, on the list or
     a bill's Paid, keeps `paid_before` and `due_before`; Home maintenance's tick or a job's Done today keeps
-    `done_before` and `due_before`.
+    `done_before` and `due_before`. A one-off bill (`Once`) ticked paid before its due day is due that day instead
+    (`next_after`), so it leaves Bills at once and never comes back as late; its due day stays in `due_before` for
+    Undo (2026-12-11).
+  - A chart over a calculated field reads a bounded window, as the gate works such a sum out from at most 5,000 records
+    (data.md): Daily takings' "Takings each month" covers the last two years; Purchase requests' "Spend by status" what's
+    still open and what was asked for in the last twelve months (`requested_on`, Asked on, set as a request is made; one
+    with none counts only while it's open) (2026-12-11).
+  - More rules keep a record's own dates and counts right however it's written (2026-12-11, each template's own
+    integration test): the Staff rota's `shift_times` refuses a shift that ends before it starts ("A shift ends after
+    it starts: for a night shift, set its end on the next day.", which the End field's hint says too) and Projects'
+    `project_dates` one that ends before the day it starts; Daily takings' `one_cash_up_a_day` refuses a second cash-up
+    of a till on a day it's cashed up ("This till is already cashed up for that day: open that cash-up to change it.")
+    and fills `till_day` (Till and day, unique), so of two at once the gate keeps one, its upgrade `till-day-keys`
+    filling it for cash-ups made before (empty where a till was cashed up twice a day); Jobs and work orders counts a
+    part with no quantity as one; Stock's Running low lists what's run out (0 or no quantity) whatever its reorder
+    level; Training records' `expiry_from_course` fills an empty expiry from the course's Valid for (the month's last
+    day where it's shorter), and the watching job `mark_renewed` marks a person's earlier records of a course Renewed
+    (`renewed`) when a later one is added, which leaves them off Expiring or expired. Records made before keep what
+    they had: an old cash-up or part, or a certificate renewed before, changes when it's next saved.
   - A rule keeps what there's one of, in one read a save, however the record is written: Habit tracker's
     `one_tick_a_day` refuses a second tick of a habit on a day it's ticked ("This habit is already ticked for
     that day: each habit is ticked once a day."), and Room bookings' `no_double_booking` a booking of a room at a time it's
@@ -158,11 +188,30 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     (Habit and day, "<habit id>:<day>", unique among the person's ticks), so the gate's unique check, under its lock,
     refuses the second; its upgrade `habit-day-keys` fills it for ticks made before, a key fill (data.md), leaving it
     empty where a habit was ticked twice a day. Room bookings' overlap has no such key yet.
+  - Rules keep a record's own dates right however it's written (reviewed 11 Dec, `appsTemplateRules.integration.test.js`):
+    Leave requests' `dates_in_order` refuses a request that ends before it starts ("A request ends on its first day or
+    after it: check its from and to dates."); Plant care's `next_water_follows` sets a plant's next watering from its
+    last one (at its learned pace, else Water every) as it's added with its last watering, and when that or Water every
+    is changed by hand, keeping the next watering a save sets itself (`watered`, `not_watered`); a plant never watered
+    needs water now. Members and renewals' Renew moves a renewal on a plan's period from its date, or from today when
+    that is still past; New starter onboarding's starter page says "7 days ago" and "Started …" once they've started,
+    never "late"; Job applications' Next steps leaves out closed (Rejected, Withdrawn) applications; Pet care lists
+    every overdue reminder (Due soon, Care, a pet's Coming up) until it's ticked; Goals and key results shows a key
+    result with no current value yet at 0% (its screens' chips too, as an update keeps an app's own `progress` formula).
+    Each is in the template's own tests.
   - Learn to program keeps one progress in a lesson and one answer to a question per person (`prog_progress.lesson`,
     `prog_answers.question` unique, per person, D-218; for apps installed from now on, as an update adds no check to a
-    field it has); `build_course` makes at most the 10 lessons Coach is asked for; and `put_away_progress` puts away
+    field it has), and in Make your own LLM one learner record a person and one piece of work in a lesson for each
+    language (`llm_learners.slot`, `llm_work.slot`, unique per person, 2026-12-12); a second tap at the same moment
+    finds the record the first made rather than failing with the key's refusal (`open`, `carry_on`, `answer`,
+    `llm_start`, `llm_open`, as Study's `answer` and `finish`); `build_course` makes at most the 10 lessons Coach is asked for; and `put_away_progress` puts away
     everyone's progress in the lessons a new plan put away, as Study's `put_away_lessons` does, within its 200 calls.
-  - The Publishing desk's posts copy their channel's brand, kind, family and limit as they're saved;
+  - The Publishing desk's posts copy their channel's brand, kind, family and limit as they're saved, and an approved
+    post (Queued, Typed in, Failed or Posted) whose words, picture, link or channel a bot changes goes back to Draft for a
+    person to approve again (its time or notes, or a person's change, leave its status; D-66 amended 2026-12-12,
+    `appsPublishingDesk.test.js`), and a post out, typed in or queued again after it failed no longer keeps what went
+    wrong; its sample names no date, weekday,
+    month or holiday, as its dates move by whole days to the install day (D-220 amended 2026-12-12);
     `posts_follow_channel` and `posts_follow_kind` (watching a channel's brand or kind, a kind's name, family or limit)
     save its posts not yet out again a page at a time within a run's 200 calls, a queued one that no longer fits
     keeping its old details, counted in the run's note. Insights' This week lists the screen's own `data.week`, so
@@ -189,9 +238,12 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   - Hiring pipeline keeps its roles in `job_openings` (Shortlist's table, under Roles: each role's page lists who
     applied for it) and links each candidate to theirs (`opening`, Role), with `applied` and `next_step` dates for
     Shortlist's weekly status; its upgrade `roles-as-openings` linked the text roles of apps made before to the opening
-    of that title, and a role with none stays in `role`, shown on the candidate's page as Role as written.
-  - Budget's month (`month_categories`) reads its categories a page (100) at a time, so a home with more has every
-    one.
+    of that title, and a role with none stays in `role`, shown on the candidate's page as Role as written and, where
+    no opening is linked, above their name on the pipeline's lists (2026-12-11).
+  - Budget's month (`month_categories`) reads its spending categories (income left out in the query) a page (100) at a
+    time and adds up each page's spending on its own, every group (`all: true`), as a where's list of ids holds at most
+    100 (D-166), so a home with more has every one with what it spent; money out is anything not marked In, as its list shows it ("−"), in This
+    month, a category's page and By month (2026-12-11).
   - Study's jobs work within a run's limits: `read_book` reads at most 3 files a run, its parts in one batch of at most
     100 for the bot, in 200 record calls, a book's earlier parts put away in one call and its new parts made in another;
     `plan_course` sends one batch, draws at most 5 covers and makes 200 record calls, reading the batch's courses, books,
@@ -200,17 +252,58 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
     book or course that doesn't fit is put to Problem with a note saying why and what to press ("I read the
     other books added with it first: press Read it again to read this one.", "I planned the other courses asked for
     with it first: press Plan again to plan this one.", "I built the other courses planned with it first: press Plan
-    again to build this one."), so none stays waiting. Plan again is off only while a course
-    plans, never while it writes: a writing whose AI work failed after its lessons were queued leaves the course at
-    Writing, and planning again sends the lessons still waiting to be written again (one still being written may be
-    written twice), as its notice and confirmation say (`appsTemplates.test.js`).
+    again to build this one."), so none stays waiting. Plan again is on whatever the course's state (the quality pass,
+    6 Dec): it sets the course to Problem, then Planning, so `plan_course` plans one stuck planning again, and a writing
+    whose AI work failed after its lessons were queued (the course left at Writing) is planned again, the lessons still
+    waiting sent to be written again (one still being written may be written twice), as its notice and confirmation say
+    (`appsTemplates.test.js`).
+  - Event sign-ups' public page and sign-ups take only the events it opened for sign-ups (`events.signups_open`, its own
+    field on the shared table; visitor rows `status == "Confirmed" && signups_open == true`): Confirm opens them,
+    Cancel event, Close sign-ups and Open sign-ups set it, and the page says when visitors don't see the event. A
+    linked calendar's sync brings every event in Confirmed, so Confirmed alone published the home's real calendar; the
+    upgrade `signups-open` opens the confirmed events no linked calendar keeps (a fill's `unlinkedBy`:
+    `calendar_events.event`, `dataUpgrades.js`), leaving synced ones closed (2026-12-11,
+    `appsPublicTemplatesFence` and `appsEventSignupsTemplate` integration tests).
+  - Family calendar's Coming up and Event sign-ups' Events keep a plan or event with no start yet, after the dated ones
+    (Coming up's No date), as an order comparison leaves an empty date out (D-205; 2026-12-11). Customer feedback's
+    notice to the owners names a topic only when one was picked ("New feedback: …"), and IT helpdesk's line a priority
+    only when it has one, never a stray dot.
+  - Contracts and renewals keeps each contract's notice date, its end less its notice in whole days, as it's saved
+    (`notice_on`, the rule `notice_date`; its `notice-dates` upgrade fills it in on the contracts made before, a fill's
+    `daysBefore`), and with it the day to act by (`act_on`, Act by: the notice date for one that renews by itself, its
+    end for the rest; its `act-dates` upgrade fills it in alike). Ending soon lists only what's still to act on: an
+    active contract not yet ended whose Act by is today or in the next 120 days (its end, or for one that renews by
+    itself its notice date), sorted by Act by, the date its chip shows (2026-12-12, D-169), so one with long notice is
+    there before notice is due, and one that ends isn't put ahead by a notice date that asks nothing of anyone. One that
+    renews by itself and whose notice date has passed moves to Renewing by itself when it renews in the next 120 days,
+    sorted by its end date, its chip the day it renews ("Renews 31 Jul") rather than a "Notice by" already gone; one that
+    renews later is in neither. Chores and points' Approve makes a chore that repeats come back: the next
+    one, To do, a day (Every day) or a week (Every week) after it was due, made in the approval's own steps; taking the
+    approval back (the tick's Undo, Mark as not done) takes it away through `drop_next`, unless it was done already. A
+    chore's Edit form has no status field, so approving always goes through Approve (or Waiting for an OK's tick), which
+    makes the next one (2026-12-12, D-66).
   - Contracts and renewals says "Notice by …" and warns "Give notice by … if you don't want it to renew." in the 60
     days before only for an active contract that renews by itself; one that ends or rolls on shows when it ends.
   - Staff records' private details page sits under Private (its Up and its navigation item).
+  - Asset register's Warranty ending leaves retired assets out (they're under Retired); Contacts' tick of a to-do on a
+    person's page sets `done_on` and its Undo clears it, as To-dos' own does (2026-12-11, the apps*Template.integration
+    tests).
+  - No record leaves every screen: what a list leaves out waits in a closed list, as Assets' Retired (D-234's
+    amendment, 2026-12-12): Policies and reviews' Retired tab; Purchase requests' Declined beside To approve (their
+    pane below the list on a phone), whatever its total, the latest asked for first; Reading list's "Put down or read
+    earlier" under Finished lately (put down, finished over a year ago, or finished with no day). Each list reads the
+    same with many more such records. Likewise (2026-12-12, the apps*Template.integration tests): IT helpdesk's
+    Resolved and Customer feedback's Followed up, each in its screen's pane, now below the list on a phone, the latest
+    first; Bills and subscriptions' Paid one-offs beside Renewing soon (a one-off bill paid, early or late), whose page
+    says Paid and the day, never "N days late". IT helpdesk's Resolved each week counts only resolved tickets (the open
+    ones made a "(none)" point of their own). Trip planner's `dates_in_order` refuses a trip that ends before it
+    starts ("A trip ends on the day it starts or after it: check its start and end dates."), as Projects' rule does.
   - Appointments tells a client their request is in and "shows as confirmed here once we've confirmed the time" (the
     request's email says it will be confirmed soon; confirming marks it Confirmed on their appointments and sends no
     email), and Visitor sign-in tells the visitor "We've let the office know you're here." while the home's owners and
-    admins are notified.
+    admins are notified. Contact form tells them of each new enquiry ("New enquiry from Rosa", its form's `onSubmit`,
+    once notices are switched on: D-137, D-234's amendment). Appointments' Booking page lists only the bookable
+    services, to members as to visitors, whose read of services has `bookable` for it (D-66; `appsPublicTemplatesFence`).
   - Car log's notices name what's due and when ("Service due in 12 days.", "Insurance renewal due tomorrow.", "Tax 3
     days overdue.", "… with no date."); Suppliers and orders says a late order "was expected yesterday" or "N days
     ago", and with no suppliers says to add each one it orders from (Suppliers adds an organisation tagged "supplier").
@@ -220,6 +313,18 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Content calendar's samples are Drafts, never due at install; Orders and Suppliers and orders are titled and searched
   by order number. Learn to program says a plan or explanation Coach couldn't make, with Plan again, and shows a lesson
   Coach couldn't write, or that fails its own tests, as Problem with why and Write problem lessons again, never waiting for ever.
+  A batch Coach never answers (it failed after it was queued) leaves a course planning or writing: Plan again shows on
+  every course not Ready, each notice saying to press it when it seems stuck, and `build_course` sends the lessons it
+  keeps that are still waiting for Coach to be written again (one still being written may be written twice); a model's
+  training the computer refuses (busy, the server shutting down) is Problem with why, so Train my model works again,
+  and its earlier model, still on the record, can still be talked to; a lesson the computer refuses to check is Problem
+  saying so, for Write problem lessons again; a course whose lessons are all checked but none ready is Problem, not
+  Ready, and its learner's chat says which lessons couldn't be written or checked and which failed their own tests
+  (2026-12-12). A lesson put away by a new plan says so when opened, and Courses
+  (`my_courses`, the home's courses: D-159 amended 2026-12-12) reads every course a page at a time (2026-12-11,
+  `learnToProgramStates.test.js`), each with its lessons and those ready from its own roll-ups and the person's lessons
+  done counted for each page's courses, every group (`all: true`), as a where's list of ids holds at most 100 (D-166;
+  2026-12-12).
 - **The ready-made apps' open questions, answered (the user experience pass, D-234):** Customer orders marks a shipped
   order as delivered from its page; Assets lists the retired ones under Retired, with Back in use; Leave requests lists
   declined requests still to come under Declined, where Approve takes one back, and counts working days (Monday to
@@ -238,12 +343,23 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   own `style`, and needs AI. Its course page counts lessons as they're written with a rough time left (`time_left`).
   A course's lessons go by their unit's place, then their own (`next`, `up_next`, `carry_on` and the course page's next
   lesson), so `move` swaps two units' places without renumbering their lessons, and a lesson added comes after its
-  unit's last (`last_lesson`, a roll-up); `remove_unit` puts away 40 lessons a press and says to press again for the
-  rest, the unit put away with the last. A unit's page reads the person's progress in its own course (its `course`
-  param).
+  unit's last (`last_lesson`, a roll-up), and a unit added after the course's last (`last_unit`, a roll-up, so one put
+  away never leaves two units in one place); the course and unit pages read a page (100) of the course's lessons, so a
+  unit's Add a lesson refuses a course's 101st, its dialog staying open ("This course has 100 lessons, as many as a
+  course holds: put one away to add another."), counted by the course's `lessons` roll-up, which leaves out a lesson put
+  away once `put_away_lessons` has put its record away (a plan's lessons, at most its 30, and bots' writes aren't held
+  to it); `remove_unit` puts away 40 lessons a press and says to press again for the rest, the unit put away with the
+  last. A unit's page reads the person's progress in its own course (its `course` param). A person has one progress in a
+  lesson and one answer to a question (`study_progress.lesson` and `study_answers.question` unique, per person, D-218,
+  for apps installed from 11 Dec, as an update adds no check to a field it has), so two taps at once never count an
+  answer twice, the second finding the first's record rather than failing (2026-12-12); `answer` on a question whose
+  lesson was put away, and `finish` on a lesson being put away, say "That lesson is no longer there.".
   Learn (its home) opens with Carry on, naming the lesson `up_next` finds (the first not done in the course the person
-  last finished a lesson in, else in the newest) and opening it (`carry_on`), shown only when there is one; then Your
-  courses, cards from `my_courses` (the person's courses not archived, newest first, with lessons done and stars won;
+  last finished a lesson in, else in the newest) and opening it (`carry_on`), shown only when there is one; then
+  Courses, cards from `my_courses` (the home's courses not archived, newest first, with the person's lessons done and
+  stars won, D-159 amended 2026-12-12; every course a page at a time, the lessons done and stars counted for each page's
+  courses, every group (`all: true`), as a where's list of ids holds at most 100 (D-166), 2026-12-12,
+  `appsTemplateScriptCalls.test.js`;
   "No courses yet: press Make a course and say what you want to learn."); Archived courses, shown only while one is; and a
   Make a course button opening a dialog (I want to learn…, From my book (optional), offering only books whose contents
   are written, a link's `choices`, D-144, and How much I know already) whose Make my course creates the course in
@@ -258,8 +374,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   a shop: preference, note, aisle or area, metres to the tills), `shopping_wants` (the list: name, item, amount, unit,
   section, added, done, bought on, removed) and `shopping_purchases` (item, shop, amount, bought on), and `list_items`
   for the old list. Its tools are scripts its screens run too: `to_buy` (the list, then what `every` over purchases says
-  runs out within two days, all of it; past the query's 100 soonest due, with the 100th still due, a last row says more
-  is running low, and the list a line), `shop_run({ shops })` (each thing at its first choice of the shops, then what
+  runs out within two days, all of it; things taken as stopped, long overdue and so among the soonest due, are left out of the next read,
+  at most 5 reads, each list of them at most 100, so they never hide what runs out behind them (2026-12-11); past the
+  last read's 100 soonest due, with the 100th still due, a last row says more is running low, and the list a line),
+  `shop_run({ shops })` (each thing at its first choice of the shops, then what
   they miss), `shop_route({ shop })` (`route.order`, areas from the farthest from the tills, then areas without a
   distance, unplaced after; then what was got at that shop today, "Got here today") and `add({ text })` (writes; "2
   milk", "2x milk", "milk x2", a new name a new item; a number joined to a name, "7up", is the name; a running-low
@@ -285,20 +403,24 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   Edit under In the kitchen); the upgrade `kitchen-old-purchases` marked every earlier purchase used up, once. The
   `kitchen` source works out each thing's life (opened or opening at once: days since opened or bought over
   `open_days`; unopened: days since bought over `closed_days`; capped at 1; no `closed_days` "Keeps unopened", no
-  `open_days` "No time set"), worded "N days left", "1 day left", "Use today", "Past its open life" or "Past its shelf
-  life", open things first, then the most used, then the longest there; it reads at most the 100 longest in the kitchen
+  `open_days` "No time set"), worded "N days left", "1 day left", "Use today", "Open too long" or "Past its date" (D-171
+  amended), open things first, then the fewest days left (no time last), then the most used, then the longest there,
+  then by name; it reads at most the 100 longest in the kitchen
   and, past them, the 100 opened and the 100 bought most lately too (so what goes off soonest is never missed), and says
   when there are more, under the list and in Use first; Pantry's answer is the 100 that go off soonest of them. The
   Kitchen screen (a main one) groups them Open then Unopened, each with its life ring
   (screens.md), Opened (`opened`, on unopened things) and Used up (`used_up`, a swipe or its button), each with Undo
-  (`not_opened`, `put_in_kitchen`), and a Use first pane (the reddest three past half their life); Pantry reads the same
-  script as its `kitchen()` tool.
+  (`not_opened`, `put_in_kitchen`), and a Use first pane (the three with 3 days left or fewer, the soonest first); Pantry reads the
+  same script as its `kitchen()` tool. Its sample keeps each thing's last purchase in the kitchen and its earlier ones
+  used up, as a home's are after the upgrade, and its Milk (5 days open, 10 unopened), Yoghurt (3, 14), Bananas (7,
+  open once bought) and Bread (4 open) have their lives, so the Kitchen shows its rings and Use first at install (D-171
+  amended 2026-12-12).
   Meal planner adds to `shopping_wants` (its `meal` link) with `add_to_list` and ticks off with its own `bought`: its
   meal's page lists what's on the list for it, and its Shopping list tab is the same checklist with How many and Got
   today, unticking to its own `put_back`.
 - **The bot it comes with (D-144, D-148):** a template may name one of the bot library's templates (`"bot": "learner"`);
   every template whose work a library bot naturally does names it (D-148 lists the pairs and those left without; with
-  D-162's merges, 25 templates name a bot, among them Bills and subscriptions, Billfold's app, and Quotes and invoices,
+  D-162's merges, 26 templates name a bot, among them Bills and subscriptions, Billfold's app, and Quotes and invoices,
   Docket's, which Tender also names as its app), and several may share one (Meal planner, Shopping and Family recipes: Pantry). A library bot that comes with apps names one of
   them as its `appTemplate`, the app Add bots offers with it (`appsTemplates.test.js` holds it to that); a bot that
   comes with none may still name one (Keel CRM, Par Level Stock, Tender Quotes and invoices). Installing
@@ -365,10 +487,11 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   made stays unlinked.
 - An app takes its template's update only when asked (D-141, D-162, `templateFollow.js`): nothing updates as the
   apps are read. Has updates (`POST /api/w/:slug/apps/:slug/template-update`, owners and admins, else 403
-  `apps_template_update_forbidden`) runs `takeUpdate(slug, actor)` for an app not forked: it claims the update under
-  the row's lock (moving the recorded version on) and runs `updateFromTemplate` then `publish` as the person, with no
-  AI, answering `{ updated, forked }`; an update that fails puts the version back and never forks the app, so Has
-  updates still offers Update (D-169's amendment; migration `20261211120000_apps_unforked.cjs` unforked the apps an
+  `apps_template_update_forbidden`) runs `takeUpdate(slug, actor)` for an app not forked: `updateFromTemplate` then
+  `publish` as the person, with no AI, in one transaction whose first step claims the update under the app's row lock
+  (`first`: a second update waits, then finds it current; a fork meanwhile takes none), answering `{ updated, forked }`;
+  an update that fails, or whose server stops part way (D-19, 2026-12-11), leaves the version as it was and never
+  forks the app, so Has updates still offers Update (D-169's amendment; migration `20261211120000_apps_unforked.cjs` unforked the apps an
   earlier failure had marked, `unforkUnchanged`). A fork is
   refused there (409 `apps_template_forked`): the Builder's `template_compare` (`compareWithTemplate`, changing
   nothing: screens and scripts added, removed or changed, each with the app's and the template's version, compared by
@@ -386,13 +509,18 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   that fails for the server's own reason stays a server error, never a refusal's text.
 - A template's records move with its new versions (D-169, `dataUpgrades.js`): its optional `upgrades`, in order, each
   `{ id, note, steps }` (at most 20, of at most 5 steps; an id never used again), each step a `fill` (a field set where
-  it's empty, to a constant or another field of the record, `where` a formula over the record's fields; with `by`, a
+  it's empty, to a constant or another field of the record, or with `daysBefore` (a number field) to a date that many
+  whole days before the record's `from` date, `where` a formula over the record's fields, `unlinkedBy`
+  `{ table, link }` leaving out the records that table's live records link to; with `by`, a
   link set to the linked table's live record whose `by` field holds the words of the record's `from` field, case and
   spaces around them aside, the earliest made where several do, and left empty where none does) or a `copy`
   (one record in `to` for each live `from` record `where` keeps, at most 10,000 a step, its values a `from` field's
   name, "id" or `{ value }`, links to records an earlier copy of the upgrade copied going to their copies, `markSource`
   constants on the records copied), or an `own` (a table of the template's that everyone shared made each person's own,
-  each record its maker's, `data.md`). `upgradesProblems` checks them as the server starts (a problem stops it, naming
+  each record its maker's, `data.md`), or an `optional` (a field of the template's own table that its new version no
+  longer requires made optional, `registry.makeOptional`, audited; no record changes and its other checks stay; refused
+  on a field the template still requires, a worked-out one or a shared table's: an update may relax a check, never add
+  one, D-169's amendment of 2026-12-12; Customer orders' `unit-price-optional`). `upgradesProblems` checks them as the server starts (a problem stops it, naming
   the template, upgrade and step) against the tables the template makes and the catalog's: tables and fields that
   exist, values that fit, written tables the template's own, never a personal one copied, an own step's table with
   its Whose person field. Journal and Workouts are each person's own (`journal_entries`, `workouts` personal, the
@@ -432,7 +560,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   creates them; creates the app with the template as a draft (the install route then publishes it at once, running its
   tests, and answers `published`, or `publishError` and keeps the draft when refused, D-293; the Builder's
   `template_install` leaves the draft); optionally adds sample records
-  through the gate (audited `via template`), skipping and counting ones that don't fit. A sample
+  through the gate (audited `via template`), skipping and counting ones that don't fit; past the layers'
+  write-through (`sampleGate`, appsRuntime's `layerGate`), so a made-up sample event or contact stays the home's own,
+  never sent to the calendar or address book chosen for new ones (D-253; 2026-12-11,
+  `appsTemplateSampleStaysHome.integration.test.js`). A sample
   link names another of the sample's records, made earlier, by its table and values
   (`{ "sample": "contacts", "name": "Ana Ruiz" }`, so the CRM's sample contacts are in its Pipeline
   and own its deals), and a row whose linked record was skipped is skipped too. A sample is written
@@ -481,6 +612,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsCanaryTemplate.integration.test.js`
 - `tests/server/appsTemplatesInstallAll.integration.test.js`
 - `tests/server/appsSampleDays.test.js` and `tests/server/appsSampleDays.integration.test.js` (a sample's days)
+- `tests/server/appsTemplateSampleStaysHome.integration.test.js` (a sample never goes to a linked calendar)
 - `tests/server/appsTemplateTests.integration.test.js` (and 2 to 4: each template's fresh copy)
 - `tests/server/appsStudyTemplate.integration.test.js`
 - `tests/server/appsInvoicesTemplate.integration.test.js`
@@ -489,12 +621,14 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsKitchen.test.js`
 - `tests/server/appsKitchen.integration.test.js`
 - `tests/server/appsStarter.integration.test.js`
+- `tests/server/appsTemplateUpdateStopped.integration.test.js` (a server stopping part way leaves the update offered)
 - `tests/client/templateFilter.vitest.js`
 - `tests/server/appsBotTools.integration.test.js`
 - `tests/server/appsStudy.integration.test.js`
 - `tests/server/appsStudyJobs.integration.test.js`
 - `tests/server/appsStudyPictures.test.js`
 - `tests/server/appsStudyPlanAgain.integration.test.js`
+- `tests/server/appsStudyLessonCap.integration.test.js` (Add a lesson's 100th lesson, and the 101st refused)
 - `tests/server/appsStudyCalendarScriptCalls.test.js` (Study's jobs within a run's calls, at few and many)
 - `tests/server/appsTemplateScriptCalls.test.js`
 - `tests/server/appsCalendarTemplate.integration.test.js`
@@ -502,6 +636,10 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
 - `tests/server/appsShopping.integration.test.js`
 - `tests/server/toolbox/appsLearnToProgram.toolbox.js`
 - `tests/server/toolbox/appsLlmCourse.toolbox.js`
+- `tests/server/learnToProgramStates.test.js` (Learn to program's background work when it fails: never waiting for ever)
+- `tests/server/appsLearnToProgramData.test.js` and `tests/server/appsSpeedLearnToProgram.test.js` (its scripts at
+  realistic sizes)
+- `tests/server/appsLearnToProgramTemplate.integration.test.js` (an old app's update; one progress and answer a person)
 - `tests/server/teams.integration.test.js`
 - `tests/server/appsTemplateBots.integration.test.js`
 - `tests/server/appsUpgrades.test.js`

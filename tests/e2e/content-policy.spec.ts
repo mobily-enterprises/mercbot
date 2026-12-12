@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { registerSecurityHeaders } from "@jskit-ai/kernel/server/http";
 import { config } from "../../config/server.js";
-import { HOME, deleteBot, expect, homeApi, makeBot, openShell, settingsFromPalette, shell, test, type Page } from "./harness";
+import { HOME, connectTestDb, deleteBot, expect, homeApi, makeBot, openShell, settingsFromPalette, shell, test, type Page } from "./harness";
 
 // Staging and production enforce Mercbot's content policy (config/server.js): the browser runs only Mercbot's own
 // scripts and connects only to Mercbot. The Test Preview runs as a test server, which sends no policy, so each of
@@ -45,10 +45,17 @@ async function underPolicy(page: Page, policy: string) {
   return blocked;
 }
 
-test("production's content policy blocks nothing Mercbot's own screens do", async ({ page }) => {
-  test.setTimeout(120_000);
-  const policy = await productionPolicy();
+// Each test walks one part of Mercbot's screens under the policy, and they share nothing, so they spread over the workers
+// (test pass, 2026-12-12: all of them in one test took 24 s beside eight other specs, and twice that in a busier run).
+test.describe.configure({ mode: "parallel" });
+
+let policy = "";
+test.beforeAll(async () => {
+  policy = await productionPolicy();
   expect(policy).toMatch(/script-src 'self' 'wasm-unsafe-eval' 'sha256-/u);
+});
+
+test("production's content policy blocks nothing on the shell, a chat with a bot, or a page the bot wrote", async ({ page }) => {
   const blocked = await underPolicy(page, policy);
 
   // The shell, and the startup script that sets its theme before the splash paints.
@@ -64,7 +71,8 @@ test("production's content policy blocks nothing Mercbot's own screens do", asyn
     await shell.composer(page).fill("Hello there");
     await shell.composer(page).press("Enter");
     await expect(shell.chat(page).getByText("Hello there")).toBeVisible();
-    await expect(shell.chat(page).getByText(/stand-in model/u).last()).toBeVisible({ timeout: 30_000 });
+    // A bot on Mercbot's General helper, which the stand-in model plays as no template of its gallery (tools/standInModel.mjs).
+    await expect(shell.chat(page).getByText("This copy runs on a stand-in model, which only plays the bot templates' first steps.", { exact: true })).toBeVisible();
 
     // A page the bot wrote, open in place of the chat in its sealed frame.
     const path = "/files/bot/Pages/plain.html";
@@ -74,12 +82,17 @@ test("production's content policy blocks nothing Mercbot's own screens do", asyn
     });
     expect(upload.ok(), await upload.text()).toBe(true);
     await openShell(page, `?chat=${bot.chatId}&page=${encodeURIComponent(path)}&pageBot=${bot.id}&pageChat=${bot.chatId}`);
-    await expect(page.locator(".mb-page-view").frameLocator("iframe").getByRole("heading", { name: "Plain page" })).toBeVisible();
+    const view = page.getByRole("region", { name: /^Page: /u });
+    await expect(view.getByTitle("Page", { exact: true }).contentFrame().getByRole("heading", { name: "Plain page" })).toBeVisible();
   } finally {
     await deleteBot(page, bot.id);
   }
 
-  // Settings, every section.
+  expect(blocked).toEqual([]);
+});
+
+test("production's content policy blocks nothing in any of Settings' sections", async ({ page }) => {
+  const blocked = await underPolicy(page, policy);
   await openShell(page);
   await settingsFromPalette(page, "General");
   const sections = page.getByRole("navigation", { name: "Settings sections" });
@@ -90,13 +103,21 @@ test("production's content policy blocks nothing Mercbot's own screens do", asyn
   }
   await page.keyboard.press("Escape");
 
-  // An app, its activity, and Help.
+  expect(blocked).toEqual([]);
+});
+
+test("production's content policy blocks nothing on an app, BotApp Center's activity, or Help", async ({ page }) => {
+  const blocked = await underPolicy(page, policy);
   await page.goto(`${HOME}/apps/contacts`);
-  await expect(page.locator("thead th:not(.app-actions-column)").first()).toHaveText("Name");
+  await expect(page.getByRole("columnheader", { name: "Name", exact: true })).toBeVisible();
+  // The activity's changes, each a line that starts with who made it: the fixtures' are all the home's owner's.
+  const knex = connectTestDb();
+  const owner = await knex("workspaces").join("users", "users.id", "workspaces.owner_user_id").where("workspaces.slug", HOME.slice("/w/".length)).first("users.display_name as name");
+  await knex.destroy();
   await page.goto(`${HOME}/apps?tab=activity`);
-  await expect(page.locator(".v-card").first()).toBeVisible();
+  await expect(page.getByText(new RegExp(`^${owner.name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")} \\S`, "u")).first()).toBeVisible();
   await page.goto("/help");
-  await expect(page.locator(".mb-help__nav")).toContainText("Getting started");
+  await expect(page.getByRole("navigation", { name: "Help pages" }).getByText("Getting started", { exact: true })).toBeVisible();
 
   expect(blocked).toEqual([]);
 });

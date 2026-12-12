@@ -18,7 +18,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 const mount = (props) => bareMountChild(MercbotStatusLine, () => props);
 const shown = (line) => [line.state().onStage?.name ?? null, line.state().word];
@@ -37,6 +36,19 @@ describe("the status line with several bots working", () => {
     expect(line.state().together).toBe("Pantry and Mercbot are working");
     line.unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // The shell's `status` is the newest step any bot in the chat named (useChatWork workByChat): on the turn of a bot
+  // that hasn't named one yet, that step is another bot's, never shown under this one's name.
+  it("shows the thinking words on the turn of a bot that hasn't named a step, never another bot's step", async () => {
+    const props = reactive({ status: "Opening facebook.com…", faces: [PANTRY, MERCBOT], steps: { 1: "", 2: "Opening facebook.com…" } });
+    const line = mount(props);
+    const turns = [shown(line)];
+    vi.advanceTimersByTime(TURN_MS);
+    await nextTick();
+    turns.push(shown(line));
+    expect(turns).toEqual([["Pantry", "Thinking it over"], ["Mercbot", "Opening facebook.com…"]]);
+    line.unmount();
   });
 
   it("keeps one bot's line as it was: no turns, its status as it is", () => {

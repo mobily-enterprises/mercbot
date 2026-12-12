@@ -4,8 +4,6 @@ import { viewsFixture } from "../support/viewsFixture.mjs";
 
 // Restoring a view an app shows (views.js restore, D-55) reads the version first, to keep the app's settings: a version
 // id that isn't a number names none, and is refused as an app's restore refuses it, never handed to the database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("restoring a shared view's version that isn't a number is refused as no such published version", async (context) => {
   const f = await viewsFixture(context);

@@ -6,6 +6,7 @@ import { mayChangeBot } from "./botAdditions.js";
 import { BotsError } from "./botsError.js";
 import { discussionNow, toMessage } from "./botRows.js";
 import { settledWithin } from "./backgroundWork.js";
+import { seatOf } from "./chatSeats.js";
 import { HAND_OVER_MS } from "./runLease.js";
 import { CHARS_PER_TOKEN } from "./knowledgePrompt.js";
 import { languageName } from "./botWriting.js";
@@ -251,6 +252,10 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
   /**
    * The bots that speak in a round and their runs in the chat, claimed: the card's bots still in the chat and not
    * archived, two or more. A bot still busy with a reply there refuses the press (409) and lets go of the others.
+   * Their seats are read together, the same statements however many bots the chat has: their bots' rows in one read,
+   * on the chat already read and each bot's place in it (records.chats.bots). A claim's seat holds and lets go of its
+   * run, and the bot answers what waited meanwhile on it; each turn reads its own seat again (runRound). Each run is
+   * claimed on its own (agent-runtime's runs.claim takes one conversation).
    */
   async function claimSpeakers(chat, body, starter) {
     const home = inHome(chat.workspace_id);
@@ -258,10 +263,12 @@ export function createDiscussions({ records, systemContext, meter, env, seats, c
     const present = { people, bots };
     const speakers = live(present, new Set(body.bots.map((bot) => String(bot.id))));
     if (speakers.length < 2) throw refused(409, "A discussion needs two or more of its bots still in the chat.", "bots_discussion_needs_bots");
+    const rows = new Map((await records.bots.byIds(speakers.map((bot) => String(bot.bot_id)), home)).map((row) => [String(row.id), row]));
     const held = [];
     for (const bot of speakers) {
-      const seat = await seats.seatIn(chat.id, bot.bot_id, starter, home);
-      if (seat?.chat_bot_id && await chatHistory.claimReply(seat)) {
+      const row = rows.get(String(bot.bot_id));
+      const seat = row && seatOf(row, chat, { id: bot.chat_bot_id, waiting_task: bot.waiting_task }, starter);
+      if (seat && await chatHistory.claimReply(seat)) {
         held.push({ seat, call: seats.readerOf(seat) });
         continue;
       }

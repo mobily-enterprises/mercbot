@@ -47,7 +47,6 @@ const closedCard = () => new BotsError(409, "That card isn't waiting for its app
  * @param {{ get: (chatId: string, options: object) => Promise<{ chat: object }> }} dependencies.chats chatMembers, for the chat's row
  * @param {import("@local/notices/server/types").Notices} dependencies.notices how a stopping server's handed-over
  *   follow-ups are told to the other servers, and heard
- * @param {typeof RUN_LEASE} [dependencies.lease]
  */
 export function createConnectFollowUps({
   records,
@@ -59,8 +58,7 @@ export function createConnectFollowUps({
   background,
   runReply,
   chats,
-  notices,
-  lease = RUN_LEASE
+  notices
 }) {
   const followUps = records.followUps;
   const system = () => ({ context: systemContext("connect follow-up") });
@@ -155,7 +153,7 @@ export function createConnectFollowUps({
     let held = null;
     try {
       held = await followUps.withTransaction(call, async (txOptions) => {
-        const run = await followUps.hold(id, lease.seconds, txOptions);
+        const run = await followUps.hold(id, RUN_LEASE.seconds, txOptions);
         if (!run) return null;
         const card = await records.messages.messageById(run.messageId, txOptions);
         // A first run claims its card, so it carries on once whichever server or release follows it up; a card already
@@ -180,7 +178,7 @@ export function createConnectFollowUps({
    * over (drain).
    */
   function carryOn(seat, call, run, card) {
-    const held = keepLease(() => followUps.renew(run, lease.seconds, system()), `Connect follow-up ${run.id}`, lease);
+    const held = keepLease(() => followUps.renew(run, RUN_LEASE.seconds, system()), `Connect follow-up ${run.id}`, RUN_LEASE);
     const checkpoint = followUpCheckpoint(followUps, run, call, held.signal);
     const input = { ...card.body.page, connected: { app: card.body.app, task: card.body.task } };
     const job = Promise.resolve()

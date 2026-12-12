@@ -1,13 +1,14 @@
 <script setup>
-import { computed, ref, watch } from "vue";
-import { fileKind, formatSize } from "../mercbot/filesApi.js";
+import { computed, ref, shallowRef, watch } from "vue";
+import { fileKind, filesApi, formatSize } from "../mercbot/filesApi.js";
 import { saidByServer } from "../mercbot/accountApi.js";
 import MercbotDialogFrame from "../mercbot/MercbotDialogFrame.vue";
 import MercbotPill from "../mercbot/MercbotPill.vue";
 import { nameOf, pickerAction, pickerLabel, pickerRefusal, useFolderListing, usePlaceSearch } from "./filePlaces.js";
 
 // The one place picker (D-47): a place, then a folder in it, for Copy to… and Move to… ("Copy here", "Move here"), or,
-// for Add from files in a chat's message box, files in any place ("Add 2 files"). It only chooses; whoever opened it
+// for Add from files in a chat's message box, files in any place ("Add 2 files"), with Find for a folder's files older
+// than the newest 300 the server lists. It only chooses; whoever opened it
 // copies or moves (useFileTransfer). It is the shared dialog frame (MercbotDialogFrame.vue), full screen on a phone, which
 // gives the focus back to what opened it.
 const open = defineModel({ type: Boolean, default: false });
@@ -43,8 +44,48 @@ const heading = computed(() => {
   if (adding.value) return "Add from files";
   return `${props.mode === "copy" ? "Copy" : "Move"} ${nameOf(props.path)} to…`;
 });
+// Add from files in a folder the server listed only the newest 300 files of (`left`, `partial`): Find searches the whole
+// folder on the server, by name, once the person pauses typing, so an older file can be added too; only the latest
+// search's answer counts, and only for the folder it was for.
+const olderLeft = computed(() => adding.value && Boolean(current.value?.left || current.value?.partial));
+const found = shallowRef(null);
+let findRead = 0;
+const findText = usePlaceSearch(async (typed) => {
+  const words = typed.trim();
+  const read = ++findRead;
+  if (!words || !at.value) {
+    found.value = null;
+    return;
+  }
+  const { item, folder } = at.value;
+  try {
+    const listing = await filesApi.list(item.botId, folder, item.chat, words);
+    if (read === findRead) found.value = { words, folder, listing };
+  } catch (error) {
+    if (read === findRead) found.value = { words, folder, failed: error };
+  }
+});
+watch(at, () => {
+  findText.value = "";
+});
+// The answer for what's typed now in the folder open, or null while it's on its way (or nothing is typed).
+const finding = computed(() => {
+  const words = findText.value.trim();
+  return words && found.value?.words === words && found.value.folder === at.value?.folder ? found.value : null;
+});
 const folders = computed(() => (current.value?.entries || []).filter((entry) => entry.folder));
-const files = computed(() => (adding.value ? (current.value?.entries || []).filter((entry) => !entry.folder) : []));
+const files = computed(() => (adding.value ? (finding.value?.listing || current.value)?.entries.filter((entry) => !entry.folder) || [] : []));
+// What the foot says of the files left out: the folder's older ones, or the older matches of a search.
+const leftOut = computed(() => {
+  if (!olderLeft.value) return "";
+  if (finding.value?.failed) return "The whole folder couldn't be searched just now. Try again in a moment.";
+  const listing = finding.value?.listing || (findText.value.trim() ? null : current.value);
+  if (!listing) return "";
+  if (finding.value && !files.value.length) return `No file in this folder matches “${finding.value.words}”.`;
+  if (listing.partial) return "This folder has more than 5,000 files; the newest 300 of the first 5,000 found are shown.";
+  if (!listing.left) return "";
+  return finding.value ? `The newest 300 that match are shown; ${listing.left} older ones aren't.` : `The newest 300 are shown; ${listing.left} older ones aren't. Find searches them all.`;
+});
 
 const refusal = computed(() => (adding.value || !place.value || !at.value
   ? ""
@@ -110,9 +151,19 @@ function choose() {
         <nav class="mb-picker__crumbs" aria-label="Folders">
           <template v-for="(crumb, index) in crumbs" :key="crumb.path">
             <v-icon v-if="index" icon="$chevronRight" size="14" class="mb-picker__sep" />
-            <button type="button" class="mb-picker__crumb" :class="{ 'mb-picker__crumb--here': crumb.path === at?.folder }" @click="go(place, crumb.path)">{{ crumb.label }}</button>
+            <button type="button" class="mb-picker__crumb" :class="{ 'mb-picker__crumb--here': crumb.path === at?.folder }" :aria-current="crumb.path === at?.folder ? 'location' : undefined" @click="go(place, crumb.path)">{{ crumb.label }}</button>
           </template>
         </nav>
+        <v-text-field
+          v-if="current && olderLeft"
+          v-model="findText"
+          type="search"
+          :label="`Find in ${crumbs.at(-1)?.label}`"
+          prepend-inner-icon="$search"
+          variant="outlined"
+          density="compact"
+          hide-details
+        />
         <v-alert v-if="failure" type="error" variant="tonal" density="compact" role="alert">
           {{ saidByServer(failure, "The folder couldn't load.") }}
           <template #append><v-btn size="small" variant="text" @click="reload">Try again</v-btn></template>
@@ -136,6 +187,7 @@ function choose() {
             </label>
           </li>
         </ul>
+        <p v-if="leftOut" class="mb-picker__note" role="status">{{ leftOut }}</p>
         <p v-if="refusal" class="mb-picker__note">{{ refusal }}</p>
       </template>
     </div>

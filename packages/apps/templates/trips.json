@@ -282,7 +282,7 @@
                 ]
               },
               {
-                "label": "Back to planning",
+                "label": "Start planning",
                 "icon": "edit",
                 "showIf": "=status_of(row.status) == \"Dreaming\"",
                 "do": [
@@ -295,7 +295,7 @@
                     }
                   },
                   {
-                    "notify": "Back to planning."
+                    "notify": "Planning it now."
                   }
                 ]
               }
@@ -502,7 +502,7 @@
         ]
       },
       {
-        "name": "A trip's page shows its plan and goes over budget in red",
+        "name": "A trip's page shows its plan and says when it's over budget",
         "today": "2026-06-08",
         "given": [
           {
@@ -552,7 +552,8 @@
                 "Over budget",
                 "Morning flight",
                 "18 Jun · K7Q2PX",
-                "Guesthouse"
+                "Guesthouse",
+                "600.00 planned against a budget of 500.00."
               ]
             }
           }
@@ -653,6 +654,219 @@
             }
           }
         ]
+      },
+      {
+        "name": "A trip that's only a dream starts its planning",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Iceland one day",
+              "starts": "2027-03-01",
+              "ends": "2027-03-08",
+              "status": "Dreaming"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Iceland one day"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Dreaming",
+                "Start planning",
+                "Mark as booked"
+              ]
+            }
+          },
+          {
+            "press": "Start planning",
+            "expect": {
+              "saved": [
+                {
+                  "table": "trips",
+                  "action": "update",
+                  "values": {
+                    "status": "Planning"
+                  }
+                }
+              ],
+              "notify": "Planning it now.",
+              "shows": [
+                "Planning",
+                "Mark as booked"
+              ],
+              "hides": [
+                "Start planning"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A trip being planned is marked booked",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "destination": "Lisbon",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21",
+              "status": "Planning"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lisbon weekend"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Planning",
+                "Mark as booked"
+              ],
+              "hides": [
+                "Start planning"
+              ]
+            }
+          },
+          {
+            "press": "Mark as booked",
+            "expect": {
+              "saved": [
+                {
+                  "table": "trips",
+                  "action": "update",
+                  "values": {
+                    "status": "Booked"
+                  }
+                }
+              ],
+              "notify": "Marked as booked.",
+              "shows": [
+                "Booked"
+              ],
+              "hides": [
+                "Mark as booked"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a packed thing unpacks it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "destination": "Lisbon",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21",
+              "status": "Booked"
+            }
+          },
+          {
+            "table": "packing_items",
+            "values": {
+              "trip": "Lisbon weekend",
+              "item": "Passports",
+              "packed": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lisbon weekend"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Passports"
+              ]
+            }
+          },
+          {
+            "press": "content/11/leading/checkbox/undo",
+            "row": {
+              "item": "Passports"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "packing_items",
+                  "action": "update",
+                  "values": {
+                    "packed": false
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Typing a thing to pack adds it to the trip's list, not yet packed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "trips",
+            "values": {
+              "name": "Lisbon weekend",
+              "destination": "Lisbon",
+              "starts": "2026-06-18",
+              "ends": "2026-06-21",
+              "status": "Booked"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Lisbon weekend"
+            },
+            "expect": {
+              "screen": "trip",
+              "shows": [
+                "Nothing to pack yet: type each thing above."
+              ]
+            }
+          },
+          {
+            "press": "Add a thing to pack (Enter)",
+            "typed": "Sun cream",
+            "expect": {
+              "saved": [
+                {
+                  "table": "packing_items",
+                  "action": "create",
+                  "values": {
+                    "item": "Sun cream",
+                    "trip": "Lisbon weekend",
+                    "packed": false
+                  }
+                }
+              ],
+              "shows": [
+                "Sun cream"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -720,5 +934,48 @@
         "packed": false
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "dates_in_order",
+      "kind": "rule",
+      "summary": "Keeps each trip ending on the day it starts or after it.",
+      "settings": {
+        "table": "trips",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A trip ends on the day it starts or after it, however it's saved (a form, the Data tab, a bot): one ending before it\n// started would sit under Past trips before it began.\nfunction main(input) {\n  const trip = input.record || {};\n  if (trip.starts && trip.ends && String(trip.ends) < String(trip.starts)) {\n    return { refuse: \"A trip ends on the day it starts or after it: check its start and end dates.\" };\n  }\n  return {};\n}\n",
+      "tests": [
+        {
+          "name": "a trip ending before it starts is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "name": "Lisbon weekend",
+              "starts": "2026-06-18",
+              "ends": "2026-06-10"
+            }
+          },
+          "expect": {
+            "refuse": "A trip ends on the day it starts or after it: check its start and end dates."
+          }
+        },
+        {
+          "name": "a day trip is kept",
+          "input": {
+            "action": "create",
+            "record": {
+              "name": "Seaside",
+              "starts": "2026-06-18",
+              "ends": "2026-06-18"
+            }
+          },
+          "expect": {}
+        }
+      ]
+    }
+  ]
 }

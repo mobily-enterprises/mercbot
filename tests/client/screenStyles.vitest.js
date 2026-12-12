@@ -94,7 +94,10 @@ describe("the design guide, in the shell's screens", () => {
   });
 
   it("writes its one phone breakpoint as 599px (section 7)", () => {
-    for (const file of ["MercbotSpendingReport.vue", "MercbotMarkdownPage.vue"]) expect(stylesOf(file)).not.toMatch(/max-width:\s*600px/u);
+    // Every width a screen's styles change at, by file: the phone's, 599px, and no other.
+    const widths = SCREENS.flatMap((file) => [...stylesOf(file).matchAll(/@media[^{]*\((?:max|min)-width:\s*([^)]+)\)/gu)].map(([, width]) => `${file}: ${width.trim()}`));
+    expect(widths.filter((entry) => !entry.endsWith(": 599px")), "a width other than the phone's").toEqual([]);
+    expect(widths.filter((entry) => /^Mercbot(SpendingReport|MarkdownPage)\.vue:/u.test(entry))).toEqual(["MercbotSpendingReport.vue: 599px", "MercbotMarkdownPage.vue: 599px"]);
   });
 
   it("gives its rows, fields and cards the guide's radii, 8 and 12px, never 6, 10 or 14 but on a pill half its height (section 4)", () => {

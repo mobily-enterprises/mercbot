@@ -16,7 +16,7 @@ const { default: MercbotTimeline } = await import("../../src/components/mercbot/
 
 // The work a chat's timeline does as it draws a page of messages (speed pass): a chat opens on its newest page, a
 // hundred messages, and draws them again at every step of its bots' work (the status line) and every message that
-// arrives. Counted, not timed: the components each message makes and the bot replies' Markdown read.
+// arrives. Counted, not timed: the menus the page makes and the bot replies' Markdown read.
 // The status line's live screen opens the computer's stream; a stand-in only notes it.
 beforeEach(() => {
   setCurrentHome("rossi");
@@ -27,7 +27,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 const CHEF = { chatBotId: "70", botId: "7", name: "Chef", color: "#E65100", shape: "cloud", archived: false, waitingTask: null };
@@ -49,32 +48,27 @@ const page = (count) => Array.from({ length: count }, (_, index) => {
   };
 });
 
-/** Draws the timeline once, as the server renders a page: the components it made and the Markdown it read. */
+/** Draws the timeline once, as the server renders a page: the menus it made and the Markdown it read. */
 async function draw(props, { dark = false } = {}) {
-  let components = 0;
   let menus = 0;
   const app = createSSRApp({ render: () => h(MercbotTimeline, { me: "1", chat: CHAT, ...props }) });
   app.mixin({
     beforeCreate() {
-      components += 1;
       if (this.$options.name === "VMenu") menus += 1;
     }
   });
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true, theme: { ...createMaterialVuetifyOptions(theme).theme, defaultTheme: dark ? "dark" : "light" } }));
   const render = vi.spyOn(MarkdownIt.prototype, "render");
-  const started = performance.now();
   const html = await renderToString(app);
-  const ms = performance.now() - started;
   const markdown = render.mock.calls.length;
   render.mockRestore();
-  return { html, components, menus, markdown, ms };
+  return { html, menus, markdown };
 }
 
 describe("a page of a hundred messages", () => {
   it("makes as many menus for a hundred messages as for two: React and More open one menu each, at the button pressed", async () => {
     const two = await draw({ messages: page(2) });
     const hundred = await draw({ messages: page(100) });
-    console.info(`[measure] menus: 2 messages ${two.menus}, 100 messages ${hundred.menus}; components: ${two.components}, ${hundred.components}`);
     // The timeline's React and More menu, and its right-click menu.
     expect([two.menus, hundred.menus]).toEqual([2, 2]);
     expect(hundred.html.match(/aria-label="React"/gu)).toHaveLength(50);
@@ -86,7 +80,6 @@ describe("a page of a hundred messages", () => {
     const messages = page(100);
     const first = await draw({ messages });
     const again = await draw({ messages, status: "Looking at the quotes" });
-    console.info(`[measure] 100 messages: first draw ${first.markdown} Markdown reads, ${first.components} components, ${first.ms.toFixed(1)} ms; drawn again ${again.markdown} reads, ${again.ms.toFixed(1)} ms`);
     expect(first.markdown).toBe(50);
     expect(again.markdown).toBe(0);
     expect(again.html).toContain("<strong>request 99</strong>");

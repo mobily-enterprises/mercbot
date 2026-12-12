@@ -5,8 +5,6 @@ import { queriesAndAnswer } from "../support/queryCount.mjs";
 
 // Line items through a screen (D-140): an invoice's screen lists its own lines, adds one already linked to it, edits
 // one in the dialog its Edit opens, and removes one, never touching or showing another invoice's lines.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A home of the test's own with invoices and their lines, two invoices (INV-2 with a chair), and the published

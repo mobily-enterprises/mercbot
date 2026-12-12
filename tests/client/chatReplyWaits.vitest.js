@@ -1,11 +1,11 @@
 import { ref } from "vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatsApi } from "../../src/components/mercbot/chatsApi.js";
 import { useChatWork } from "../../src/components/mercbot/useChatWork.js";
 
 // A long reply finishes on the server in the background: the page waits for the chat's news and asks again every 30
-// seconds. The reply route is a stand-in that says the reply is still going until the test says it's done; the clock
-// is the test's.
+// seconds, and after 20 minutes still going says it couldn't get a reply. The reply route is a stand-in that says the
+// reply is still going until the test says it's done; the clock is the test's.
 vi.mock("@jskit-ai/http-runtime/client", async (importOriginal) => ({ ...(await importOriginal()), createHttpClient: () => ({ request: async () => ({}) }) }));
 vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -14,37 +14,52 @@ vi.mock("../../src/components/mercbot/chatsApi.js", () => ({
 
 const DONE = { chat: { id: "7" }, messages: [{ id: "101", kind: "text", role: "bot", body: { text: "Booked." } }] };
 
-function chatWork() {
+/** The page's work for chat 7, with the messages it added. */
+function chatWork(appended = []) {
   const store = {
     messagesByChat: ref({ 7: [{ id: "100", kind: "text", role: "user", body: { text: "Book it." } }] }),
     updateChat: () => {},
-    appendMessages: () => {},
+    appendMessages: (_chatId, messages) => appended.push(...messages),
     replaceMessage: () => {}
   };
   return useChatWork({ store });
 }
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.useRealTimers();
-});
+beforeEach(() => chatsApi.reply.mockReset());
+afterEach(() => vi.useRealTimers());
 
 describe("waiting for a long reply's news", () => {
-  it("takes a wait that timed out off the chat's queue", async () => {
+  it("asks again 30 seconds after each answer that it's still going, and at once when the chat's news comes", async () => {
     vi.useFakeTimers();
-    const removed = [];
-    const mapDelete = Map.prototype.delete;
-    vi.spyOn(Map.prototype, "delete").mockImplementation(function (key) {
-      if (this.get(key) instanceof Set) removed.push(key);
-      return mapDelete.call(this, key);
-    });
     chatsApi.reply.mockResolvedValueOnce({ pending: true }).mockResolvedValueOnce({ pending: true }).mockResolvedValue(DONE);
-    const done = chatWork().requestReply("7");
-    await vi.advanceTimersByTimeAsync(30000);
-    expect(removed, "the first wait, timed out").toEqual(["7"]);
-    await vi.advanceTimersByTimeAsync(31000);
+    const appended = [];
+    const work = chatWork(appended);
+    const done = work.requestReply("7");
+    const asked = [];
+    for (const ms of [29999, 1, 5000]) {
+      await vi.advanceTimersByTimeAsync(ms);
+      asked.push(chatsApi.reply.mock.calls.length);
+    }
+    work.replyNews("7");
+    await vi.advanceTimersByTimeAsync(0);
+    asked.push(chatsApi.reply.mock.calls.length);
+    await vi.advanceTimersByTimeAsync(1000);
     await done;
-    expect(removed, "the second wait, timed out").toEqual(["7", "7"]);
+    expect([asked, appended.map((message) => message.body.text)]).toEqual([[1, 2, 2, 3], ["Booked."]]);
+  });
+
+  it("says it couldn't get a reply once it has been going 20 minutes, and asks no more", async () => {
+    vi.useFakeTimers();
+    chatsApi.reply.mockResolvedValue({ pending: true });
+    const appended = [];
+    const done = chatWork(appended).requestReply("7");
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000 - 1);
+    const before = [chatsApi.reply.mock.calls.length, appended.length];
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    await vi.advanceTimersByTimeAsync(60000);
+    expect([before, chatsApi.reply.mock.calls.length, appended.map((message) => [message.kind, message.body.text])])
+      .toEqual([[40, 0], 41, [["error", "Couldn't get a reply."]]]);
   });
 
   it("leaves no timer behind once the news came", async () => {

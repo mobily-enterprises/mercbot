@@ -1,4 +1,4 @@
-import { appsOf, fail, fieldsOf, json, pass } from "./helpers.mjs";
+import { appsOf, fail, fieldsOf, json, pass, recordLists, showsField } from "./helpers.mjs";
 // Change an existing app (the CRM template): a new field, shown on the contacts list.
 export async function setup(ctx) {
   await ctx.apps.installTemplate({ options: ctx.options, actor: ctx.actor }, "crm");
@@ -13,6 +13,8 @@ export async function judge(ctx) {
   const crm = apps.find((entry) => /crm/iu.test(entry.app.name));
   if (!crm) return fail("no CRM app");
   if (crm.errors.length) return fail(`the CRM fails its save check: ${json(crm.errors.slice(0, 3))}`);
-  if (!json(crm.definition).includes(field.key)) return fail("the list doesn't show the field");
+  const lists = recordLists(crm.definition, "contacts");
+  if (!lists.length) return fail("the CRM has no contacts list");
+  if (!lists.some((list) => showsField(list.part, field.key))) return fail(`the contacts list doesn't show ${field.key}: ${json(lists.map((list) => list.part))}`.slice(0, 600));
   return pass();
 }

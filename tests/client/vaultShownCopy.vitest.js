@@ -26,7 +26,6 @@ function clipboard({ refuses = false } = {}) {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 describe("a Vault item's Copy", () => {

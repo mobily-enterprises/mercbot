@@ -218,7 +218,6 @@
         ]
       },
       "invoice": {
-        "parent": "invoices",
         "params": {
           "id": {
             "type": "string"

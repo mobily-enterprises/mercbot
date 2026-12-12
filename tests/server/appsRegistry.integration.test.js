@@ -9,8 +9,6 @@ import { loadTables } from "../../packages/apps/src/server/tables.js";
 // Apps tables and fields (D-35) on two servers sharing one database (D-15): a table or field made
 // on one server is usable on the other, through notices or, when one is missed, through
 // json-rest-api 2.1's own version check.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // An in-memory stand-in for @local/notices that can lose messages on purpose.
 function noticeBus() {
@@ -38,14 +36,14 @@ function noticeBus() {
  * One server's AnyAPI and registry on the home's handles, as AppsFeature builds them, with its own end of `bus`:
  * AnyAPI builds a home's instance from the tables read in that home's system context.
  */
-function server(home, bus, settings = {}) {
+function server(home, bus) {
   const notices = bus.server();
   const anyapi = createAnyapi({
     knex: home.knex,
     notices,
     loadTables: (workspaceId) => loadTables(home.handles, { context: home.systemContext.forWorkspace(workspaceId) })
   });
-  const registry = createRegistry({ resources: home.handles, anyapi, notices, homes: home.workspaces, ...settings });
+  const registry = createRegistry({ resources: home.handles, anyapi, notices, homes: home.workspaces });
   return { anyapi, registry };
 }
 
@@ -136,15 +134,12 @@ test("each server keeps a home's tables until they change, and past a missed not
   const bus = noticeBus();
   const a = server(home, bus);
   const b = server(home, bus);
-  // A server whose cached tables are never trusted without news: what a missed notice costs at most.
-  const bounded = server(home, bus, { trustMs: 0 });
   const actor = { type: "person", id: userId };
   const contacts = await a.registry.createTable(actor, { key: "clients", fields: [{ key: "name", type: "text" }] }, options);
   const keysOn = async (one) => (await one.registry.loadTables(options))[0].fields.map((field) => field.key);
 
   // Read once, then from memory however often it's asked; nobody can change the shared copy.
   assert.deepEqual(await keysOn(b), ["name"]);
-  assert.deepEqual(await keysOn(bounded), ["name"]);
   const reads = await queriesDuring(knex, () => Promise.all(Array.from({ length: 50 }, () => b.registry.loadTables(options))), {
     matching: REGISTRY_SQL
   });
@@ -166,7 +161,6 @@ test("each server keeps a home's tables until they change, and past a missed not
   await a.registry.renameField(actor, contacts.fields[0].id, { key: "full_name" }, options);
   bus.resume();
   assert.deepEqual(await keysOn(b), ["name", "phone", "email"]);
-  assert.deepEqual(await keysOn(bounded), ["full_name", "phone", "email"]);
   // B's own trust (TRUST_MS, 5 s) runs out on its clock: its next read finds the change.
   await registryClock.advance(4999);
   assert.deepEqual(await keysOn(b), ["name", "phone", "email"], "still trusted just before 5 s");

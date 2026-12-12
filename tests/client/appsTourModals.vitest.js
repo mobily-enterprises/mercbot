@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { blockingModal, useModalOpen } from "../../src/components/mercbot/tour/tourModals.js";
 import { bareMount } from "./bareMount.js";
@@ -60,7 +60,6 @@ describe("the dialogs that pause the apps tour", () => {
 // and each modal dialog's own class, style and hidden, never another element's. The page and its MutationObserver are
 // stand-ins that record what is observed.
 describe("what the apps tour follows of the page", () => {
-  afterEach(() => vi.unstubAllGlobals());
 
   function page() {
     const body = { tag: "body" };

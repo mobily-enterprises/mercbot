@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import test, { after } from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome } from "./surfaceKit.mjs";
+import { seedHome } from "../support/surfaceKit.mjs";
 
 // Every home has its everyone chat, its default room (D-294, amending D-112). Homes from before it had one only when an
 // owner answered "Me and other people" in the welcome chat; the migration gives each home past its welcome (it has its
@@ -11,8 +11,6 @@ import { seedHome } from "./surfaceKit.mjs";
 // and leaves a home whose welcome hasn't run to its welcome. A welcome chat waiting on the question that's gone moves on.
 // The test database's snapshot is made after the migrations, so this file runs the migration's own `up` again on its
 // copy, over homes seeded as they were before it, twice, as an unfinished run would be run again.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const migration = createRequire(import.meta.url)("../../migrations/20270124120000_everyone_chat_for_every_home.cjs");
 const knex = await connectTestDatabase();

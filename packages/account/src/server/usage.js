@@ -22,6 +22,8 @@ const ESTIMATES = Object.freeze(["cut", "lost", "no_usage"]);
 export const USAGE_FILTERS = Object.freeze({
   usageEvents: Object.freeze({
     createdSince: { type: "dateTime", actualField: "created_at", filterOperator: ">=" },
+    // The calls in one chat: a goal's spending (spentSince).
+    chatIs: { type: "id", actualField: "chat_id", filterOperator: "=" },
     // Calls for anything but a warm-up of a provider's prompt cache (warmUpLedger.js, D-274).
     purposeNot: { type: "string", actualField: "purpose", filterOperator: "!=" }
   }),
@@ -42,7 +44,9 @@ export const USAGE_FILTERS = Object.freeze({
     dayBefore: { type: "date", actualField: "day", filterOperator: "<" }
   }),
   usageJobs: Object.freeze({
-    claimedBefore: { type: "dateTime", actualField: "claimed_at", filterOperator: "<" }
+    claimedBefore: { type: "dateTime", actualField: "claimed_at", filterOperator: "<" },
+    // The claims of the periods before one: the last upkeep of the Vault's keys before this hour's (vaultKeys.js).
+    periodBefore: { type: "string", actualField: "period", filterOperator: "<" }
   })
 });
 
@@ -391,17 +395,21 @@ export function createUsageRecorder({ resources, systemContext, directory, now =
 
   /**
    * What a person's work on one bot in a home has cost since a moment, in dollars (a goal's spending): from the
-   * calls' own rows while those are kept, and after that from the daily totals counted from that day.
-   * @param {{ workspaceId: string, userId: string, botId: string, since: string | Date }} spend
+   * calls' own rows while those are kept, and after that from the daily totals counted from that day. With `chatId`,
+   * only its work in that chat (a goal's, D-48 amended 2026-12-12), from the calls' own rows alone, the only ones that
+   * keep the chat: a goal begun before the oldest of them counts what they still hold.
+   * @param {{ workspaceId: string, userId: string, botId: string, chatId?: string | null, since: string | Date }} spend
    */
-  async function spentSince({ workspaceId, userId, botId, since }) {
+  async function spentSince({ workspaceId, userId, botId, chatId = null, since }) {
     const from = new Date(since);
     const options = system("add up what a person's work on one bot has cost since a goal began");
     const who = { workspaceId: homeOf(workspaceId), botId: Number(botId), userId: Number(userId) };
+    const chat = idOf(chatId);
     const total = { total: { sum: "costNano" } };
-    const detailKept = now().getTime() - from.getTime() < (DETAIL_DAYS - 1) * 24 * 60 * MINUTE_MS;
+    const detailKept = chat || now().getTime() - from.getTime() < (DETAIL_DAYS - 1) * 24 * 60 * MINUTE_MS;
+    const where = { ...who, ...(chat ? { chatIs: chat } : {}) };
     const [row] = detailKept
-      ? await usageEvents.aggregate({ measures: total, filters: { ...who, createdSince: from.toISOString() } }, options)
+      ? await usageEvents.aggregate({ measures: total, filters: { ...where, createdSince: from.toISOString() } }, options)
       : await usageDaily.aggregate({ measures: total, filters: { ...who, dayFrom: dayOf(from) } }, options);
     return (Number(row?.total) || 0) / 1e9;
   }

@@ -13,8 +13,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // command runs' and skills' tables under their own features' policies. Exactly the strings D12 grants must come back:
 // none from a chat someone in the reading chat can't open, and all from the chats everyone in it can. Step 2 (agent A)
 // extends this to the prompts of every R12 path (modelInputs.js) as the turns move onto the reader.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // One connection pool for the file, closed after every test's own cleanup has run.
 const knex = await connectTestDatabase();
@@ -119,9 +117,8 @@ test("the model's reader reaches exactly what D12 grants, from a public chat, a 
   assert.deepEqual(await reached(parts, chats, reader(chats.family, ben)), granted(chats, chats.family));
   assert.deepEqual(await reached(parts, chats, reader(chats.plans, ben)), granted(chats, chats.plans));
   // Anna's own private chat with Chef reads everything Anna can open, and her skill: no one else can open it. Never her
-  // direct chat with Chef, which is read only from itself.
+  // direct chat with Chef, which is read only from itself (granted() grants no other chat's direct chat).
   assert.deepEqual(await reached(parts, chats, reader(chats.diary, anna)), granted(chats, chats.diary));
-  assert.ok(!(await reached(parts, chats, reader(chats.diary, anna))).includes("CANARY-direct-message"));
   // Her direct chat itself reads itself and the public chats, never her private rooms, and her skill.
   assert.deepEqual(await reached(parts, chats, reader(chats.direct, anna)), granted(chats, chats.direct));
   // A sanity check on the fixture: the canaries are there to leak (the whole home's, read as the home's own work).

@@ -13,7 +13,7 @@ import { createCallerReaders } from "./recordRows.js";
  * @param {(reason: string) => import("@jskit-ai/resource-runtime/server/types").SystemContext} dependencies.systemContext
  */
 export function createArchiveRepository({ resources, systemContext }) {
-  const { bots, chatBots } = resources;
+  const { bots, chatBots, conversations } = resources;
   const { homeOf, personOf } = createCallerReaders();
 
   /**
@@ -44,6 +44,18 @@ export function createArchiveRepository({ resources, systemContext }) {
   }
 
   /**
+   * The ids of a bot's direct chats (each person's own chat with it), in id order, found by their bot in one read of
+   * their ids alone, however many other chats it's in: private ones the caller can't open included, as seatsOf's.
+   * @param {string} botId
+   * @param {CallOptions} options
+   * @returns {Promise<string[]>}
+   */
+  async function directChatsOf(botId, options) {
+    const rows = await conversations.queryAll({ filters: { directBotId: String(botId) }, fields: ["id"], sort: ["id"] }, forEveryone(options));
+    return rows.map((row) => String(row.id));
+  }
+
+  /**
    * The call's options reaching every chat a bot is in, in its transaction (D-108): the work archiving a bot pauses
    * there, and the line saying so in each, once the service has checked the caller.
    * @param {CallOptions} options
@@ -56,6 +68,7 @@ export function createArchiveRepository({ resources, systemContext }) {
   return Object.freeze({
     markBotArchived,
     seatsOf,
+    directChatsOf,
     forEveryone
   });
 }

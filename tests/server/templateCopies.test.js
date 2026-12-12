@@ -34,9 +34,11 @@ test("a fresh copy's scripts name its own tables in their code, settings and tes
     "book_parts_copy_3", "books_copy_3", "study_answers_copy_3", "study_courses_copy_3", "study_lessons_copy_3", "study_pictures_copy_3",
     "study_progress_copy_3", "study_questions_copy_3", "study_units_copy_3"
   ], "a test's records, by table");
+  assert.match(JSON.stringify(tests.map((entry) => entry.expect ?? null)), /"books":/u, "a test's own data named like a table keeps its name");
   const canary = ownCopy(named("canary"), 2);
-  assert.match(JSON.stringify(canary.scripts[0].tests), /"emails":\[/u, "a test's own data named like a table keeps its name");
+  assert.match(JSON.stringify(canary.scripts[0].tests), /"emails_copy_2":\[/u);
   assert.match(canary.scripts[0].code, /records\.list\("emails_copy_2"/u);
+  assert.match(canary.scripts[0].code, /records\.list\("canary_mailboxes_copy_2"/u);
 });
 
 test("a copy can start fresh only when the template has things of its own, none of them linked from a shared table", () => {

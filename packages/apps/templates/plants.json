@@ -120,6 +120,63 @@
   ],
   "scripts": [
     {
+      "key": "next_water_follows",
+      "kind": "rule",
+      "summary": "Sets a plant's next watering from its last one, when that or how often it's watered is set by hand",
+      "settings": {
+        "table": "plants",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A plant's next watering follows its last one, at the pace it really gets watered at, else every so many days as set:\n// set as a plant is added with when it was last watered, and when that or how often it's watered is changed by hand. A\n// save that sets the next watering itself (Watered and its Undo) keeps it, and a plant never watered needs water now.\nconst DAY_MS = 86400000;\nconst addDays = (day, days) => new Date(Date.parse(day + \"T00:00:00Z\") + days * DAY_MS).toISOString().slice(0, 10);\n\nfunction main(input) {\n  const plant = input.record || {};\n  const was = input.previous;\n  if (!plant.last_watered) return {};\n  if (was ? String(was.next_water || \"\") !== String(plant.next_water || \"\") : Boolean(plant.next_water)) return {};\n  if (was && was.last_watered === plant.last_watered && Number(was.water_every_days) === Number(plant.water_every_days)) return {};\n  const every = Number(plant.pace_days) > 0 ? Number(plant.pace_days) : Number(plant.water_every_days) || 7;\n  return { set: { next_water: addDays(plant.last_watered, every) } };\n}\n",
+      "tests": [
+        {
+          "name": "added with its last watering",
+          "input": {
+            "action": "create",
+            "record": {
+              "water_every_days": 7,
+              "last_watered": "2026-06-06"
+            }
+          },
+          "expect": {
+            "set": {
+              "next_water": "2026-06-13"
+            }
+          }
+        },
+        {
+          "name": "watered: sets nothing, so its own next watering stands",
+          "input": {
+            "action": "update",
+            "record": {
+              "water_every_days": 7,
+              "last_watered": "2026-06-08",
+              "next_water": "2026-06-15"
+            },
+            "previous": {
+              "water_every_days": 7,
+              "last_watered": "2026-06-01",
+              "next_water": "2026-06-08"
+            }
+          },
+          "expect": {}
+        },
+        {
+          "name": "never watered: sets no next watering",
+          "input": {
+            "action": "create",
+            "record": {
+              "water_every_days": 7
+            }
+          },
+          "expect": {}
+        }
+      ]
+    },
+    {
       "key": "watered",
       "kind": "action",
       "summary": "Waters a plant today: keeps the watering in its history, learns the pace it really gets watered at, and sets its next watering.",
@@ -127,7 +184,7 @@
       "code": "// Watered today: a watering kept in the plant's history with what it replaces, so Undo puts the plant back exactly; the\n// plant's last watering, the pace it really gets watered at (the average of its last gaps, from three waterings on) and\n// its next watering, at that pace, else every so many days as set.\nconst DAY_MS = 86400000;\nconst addDays = (day, days) => new Date(Date.parse(day + \"T00:00:00Z\") + days * DAY_MS).toISOString().slice(0, 10);\nconst apart = (from, to) => Math.round((Date.parse(to + \"T00:00:00Z\") - Date.parse(from + \"T00:00:00Z\")) / DAY_MS);\n\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return { notify: \"That plant isn't there any more.\" };\n  const day = today();\n  if (plant.last_watered === day) return {};\n  const earlier = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 5 });\n  const days = [day, ...earlier.map((watering) => watering.watered_on)];\n  if (!earlier.length && plant.last_watered) days.push(plant.last_watered);\n  const gaps = days.slice(1).map((before, index) => apart(before, days[index])).filter((gap) => gap > 0);\n  const pace = gaps.length >= 2 ? Math.max(1, Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length)) : null;\n  await records.create(\"plant_waterings\", {\n    plant: id,\n    watered_on: day,\n    before_last: plant.last_watered || null,\n    before_next: plant.next_water || null,\n    before_pace: plant.pace_days ?? null\n  });\n  const every = pace || plant.pace_days || plant.water_every_days || 7;\n  await records.update(\"plants\", id, { last_watered: day, next_water: addDays(day, every), ...(pace ? { pace_days: pace } : {}) });\n  return { notify: \"Watered \" + plant.name + \".\" };\n}\n",
       "tests": [
         {
-          "name": "watered today, next in a week as set",
+          "name": "says it watered the plant",
           "input": {
             "id": "1"
           },
@@ -148,7 +205,7 @@
           }
         },
         {
-          "name": "already watered today: nothing",
+          "name": "already watered today: says nothing",
           "input": {
             "id": "1"
           },
@@ -197,7 +254,7 @@
       "code": "// Watered by mistake: the plant's newest watering put away, and the plant as it was before it (its last and next\n// watering and its pace), which the watering kept.\nasync function main(input) {\n  const id = String((input || {}).id || \"\");\n  const plant = id ? await records.get(\"plants\", id) : null;\n  if (!plant) return {};\n  const [newest] = await records.list(\"plant_waterings\", { where: \"=plant == params.plant\", params: { plant: id }, sort: \"-watered_on\", limit: 1 });\n  if (!newest) return {};\n  await records.markObsolete(\"plant_waterings\", newest.id);\n  await records.update(\"plants\", id, { last_watered: newest.before_last || null, next_water: newest.before_next || null, pace_days: newest.before_pace ?? null });\n  return { notify: \"Not watered: \" + plant.name + \".\" };\n}\n",
       "tests": [
         {
-          "name": "takes back the newest watering",
+          "name": "says it took the watering back",
           "input": {
             "id": "1"
           },
@@ -225,7 +282,7 @@
           }
         },
         {
-          "name": "no watering to take back",
+          "name": "no watering to take back: says nothing",
           "input": {
             "id": "1"
           },

@@ -50,16 +50,24 @@ const EVENTS = ["g-1", "g-2", "g-3"].map((id, index) => ({
  */
 function heldGoogle(runs, knex) {
   let release = null;
-  const allIn = new Promise((resolve) => { release = resolve; });
+  let refuse = null;
+  const allIn = new Promise((resolve, reject) => {
+    release = resolve;
+    refuse = reject;
+  });
   let asked = 0;
   let released = false;
-  allIn.then(() => { released = true; });
+  allIn.then(() => { released = true; }, () => { released = true; });
+  // Looks at the database until the other run waits on a lock or has ended; after 10 seconds, which only a hang takes,
+  // the held read fails in words, so its run is kept failed with them.
   const watchForWaiting = async () => {
+    const end = Date.now() + 10_000;
     while (!released) {
       const [{ waiting }] = await knex.raw("select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'").then((result) => result.rows);
       // Or the other run ended without reading: it found the calendar's lease held (layerSchedule.js `lease`, D-15).
       const [{ ended }] = await knex.raw("select count(*)::int as ended from app_script_runs").then((result) => result.rows);
       if (waiting > 0 || ended >= runs - 1) release();
+      else if (Date.now() > end) refuse(new Error(`Google's stand-in: the other sync never read, waited on a lock or ended (${waiting} waiting, ${ended} ended).`));
       else await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };
@@ -88,7 +96,7 @@ test("syncs of one calendar at the same moment make each Google event once", asy
   google = heldGoogle(RUNS, watcher);
   const { knex, userId, options } = home;
   let scripts = null;
-  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, { context, rules: () => scripts });
   // Two servers' script runners.
   const env = testServerEnv({ APP_ENV: "test", APP_PUBLIC_URL: "https://copy.test", AUTH_LOCAL_SESSION_SECRET: SECRET });
   const runner = () => createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env, homeBots: async () => [], connected: () => google });

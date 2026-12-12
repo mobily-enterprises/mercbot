@@ -70,7 +70,7 @@ test("a setting another kind takes, a missing name or empty words, and a misspel
   assert.deepEqual(messages(app([piece({ tick: "dnoe" })])), [`${at}.tick: items has no field "dnoe". Did you mean "done"?`]);
   // A formula of the row is checked as the part it stands for runs it, and named at the piece.
   assert.deepEqual(messages(app([piece({ supporting: "=row.aisel" })])), [`${at}.supporting: items has no field "aisel". Did you mean "aisle"?`]);
-  assert.deepEqual(messages(app([piece({ kind: "board", column: "status", supporting: "=row.qty + 'x'" })])).map((line) => line.split(":")[0]), [`${at}.supporting`]);
+  assert.deepEqual(messages(app([piece({ kind: "board", column: "status", supporting: "=row.qty + 'x'" })])), [`${at}.supporting: no such overload: double + string`]);
 });
 
 test("a list piece runs as a list query, a list with its tick and Undo, an edit dialog with Remove, and a FAB with its add form", () => {
@@ -209,7 +209,9 @@ test("a piece shows the rows a script works out, still its table's records, tick
   const { tick: _tick, ...untick } = due();
   assert.deepEqual(saved(app([{ ...untick, kind: "board", column: "status" }])), [`${at}.rows: a board moves a field of its table's own records: give it no rows from a script.`]);
   // A tick's step that can't run on a script's row is named at the tick.
-  assert.deepEqual(saved(app([due({ tick: { checked: "=row.today == true", do: [{ update: { record: "=row", set: { done: true } } }], undo: run("undone") } })])).map((line) => line.split(":")[0]), [`${at}.tick.do`]);
+  assert.deepEqual(saved(app([due({ tick: { checked: "=row.today == true", do: [{ update: { record: "=row", set: { done: true } } }], undo: run("undone") } })])), [
+    `${at}.tick.do: a script's row isn't a record this screen can change with "update": hand its fields to a script instead, as { "runScript": { "script": "<action>", "input": { "id": "=row.id" } } }.`
+  ]);
 });
 
 test("a record page piece runs as its record's head, focal value, notices, chips, icon rows, and Edit and Remove", () => {
@@ -273,7 +275,10 @@ test("a record page takes 4 actions of its own in its bar, never 5", () => {
   const four = ["Paid", "Packed", "Shipped", "Delivered"].map(step);
   assert.deepEqual(messages(definition(four)), []);
   assert.deepEqual(expandApp(definition(four), tables).screens.item.content.find((part) => part.type === "actions").content.map((button) => button.label), ["Paid", "Packed", "Shipped", "Delivered", "Edit", "Remove"]);
-  assert.ok(messages(definition([...four, step("Lost")])).some((message) => message.startsWith("screens.item.content[0].actions: is the record's own actions in the top bar, at most 4,")));
+  assert.deepEqual(messages(definition([...four, step("Lost")])), [
+    'screens.item.content[0].actions: is the record\'s own actions in the top bar, at most 4, each { "label": "Watered", "icon": "done", "do": [steps], "showIf"?: "=row.…" }: what a person does to this record (Edit and Remove come by themselves).',
+    "screens.item.content[2].content: a top app bar holds at most 6 actions: two show as icons, the rest in its overflow menu."
+  ]);
 });
 
 // A record's page may show only its head, focal value, chips and notices: with no rows of fields, it has no grid.
@@ -325,15 +330,15 @@ test("a list row's status chip: its words and tone from the row, refused at the 
   const chip = { value: "=row.done ? \"Done\" : \"Open\"", tone: "=row.done ? \"success\" : \"warning\"" };
   assert.deepEqual(messages(app([piece({ chip })])), []);
   assert.deepEqual(expandApp(app([piece({ chip })]), tables).screens.list.content[0].trailing, { chip });
-  assert.deepEqual(messages(app([piece({ chip: { ...chip, tone: "scarlet" } })])).map((line) => line.split(":")[0]), [`${at}.chip.tone`]);
-  assert.deepEqual(messages(app([piece({ chip: { value: "=row.dnoe" } })])).map((line) => line.split(":")[0]), [`${at}.chip.value`]);
+  assert.deepEqual(messages(app([piece({ chip: { ...chip, tone: "scarlet" } })])), [`${at}.chip.tone: is one of success, neutral, warning, danger, primary, red, orange, amber, yellow, green, teal, blue, indigo, purple, pink, brown, grey, gray, or a formula of the row giving one.`]);
+  assert.deepEqual(messages(app([piece({ chip: { value: "=row.dnoe" } })])), [`${at}.chip.value: items has no field "dnoe". Did you mean "done"?`]);
   assert.deepEqual(toIds(app([piece({ chip })]), tables).errors, []);
 });
 
 test("a list piece's avatar and chip may take a named colour from the row", () => {
   assert.deepEqual(messages(app([piece({ colour: "=row.aisle", chip: { value: "=row.aisle", tone: "orange" } })])), []);
   assert.equal(expandApp(app([piece({ colour: "=row.aisle" })]), tables).screens.list.content[0].colour, "=row.aisle");
-  assert.deepEqual(messages(app([piece({ colour: "chartreuse" })])).map((line) => line.split(":")[0]), [`${at}.colour`]);
+  assert.deepEqual(messages(app([piece({ colour: "chartreuse" })])), [`${at}.colour: is the avatar's colour: one of red, orange, amber, yellow, green, teal, blue, indigo, purple, pink, brown, grey, gray, or a formula of the row giving one, such as "=row.colour".`]);
 });
 
 // A calendar, board or timeline adds as a list does (the Builder's guide: "button", the default), so an app shown as a
@@ -357,7 +362,7 @@ test("a records calendar shows a week when its span says so", () => {
   const [part] = expandApp(app([week]), tables).screens.list.content.filter((entry) => entry.type === "calendar");
   assert.equal(part.span, "week");
   assert.deepEqual(messages(app([week])), []);
-  assert.match(messages(app([piece({ kind: "calendar", date: "bought_on", span: "day" })])).join("\n"), /span: is month or week/u);
+  assert.deepEqual(messages(app([piece({ kind: "calendar", date: "bought_on", span: "day" })])), [`${at}.span: is month or week.`]);
 });
 
 test("a piece's add button says a or an as the name sounds: a unit, a user, a euro, an hour, an item", () => {

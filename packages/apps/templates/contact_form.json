@@ -243,6 +243,14 @@
                   }
                 ]
               }
+            ],
+            "onSubmit": [
+              {
+                "notify": {
+                  "to": "owners",
+                  "text": "=\"New enquiry from \" + record.name"
+                }
+              }
             ]
           }
         ]
@@ -336,6 +344,68 @@
                   }
                 }
               ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Mark as new puts an answered enquiry back with the new ones",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "enquiries",
+            "values": {
+              "name": "Rosa",
+              "email": "rosa@example.com",
+              "message": "Do you deliver?",
+              "status": "Answered",
+              "received": "2026-06-07"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/1/onOpen",
+            "row": {
+              "name": "Rosa"
+            },
+            "expect": {
+              "screen": "enquiry",
+              "shows": [
+                "Answered",
+                "Mark as new"
+              ]
+            }
+          },
+          {
+            "press": "Mark as new",
+            "expect": {
+              "saved": [
+                {
+                  "table": "enquiries",
+                  "action": "update",
+                  "values": {
+                    "status": "New"
+                  }
+                }
+              ],
+              "notify": "Marked as new.",
+              "shows": [
+                "Mark as answered"
+              ],
+              "hides": [
+                "Mark as new"
+              ]
+            }
+          },
+          {
+            "screen": "inbox",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rosa"
+            },
+            "expect": {
+              "screen": "enquiry"
             }
           }
         ]

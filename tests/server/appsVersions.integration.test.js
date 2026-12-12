@@ -4,8 +4,6 @@ import { appsHome } from "../support/appsHome.mjs";
 
 // Apps and versions (D-35): drafts are checked and stored by ids, published by a person, kept and
 // restorable; a renamed field shows its new name in every version without touching the app.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("an app's versions: drafts, publishing, restore and pins, each in turn on one app", async (context) => {
   const { knex, apps: capability, userId, workspaceId, options } = await appsHome(context, { slug: "apps-ver" });

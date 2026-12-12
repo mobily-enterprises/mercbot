@@ -79,6 +79,10 @@
 - Verify `client tests`: `npm` `run` `test:client`
 - Verify `browser tests on the production build`: `npm` `run` `test:e2e`
 
+## Test files
+
+- Files of `toolbox tests`: `npm` `exec` `--no` `--` `jskit` `test` `--databases` `--test-global-setup=./tests/support/toolboxRun.mjs`
+
 ## Connected development
 
 - Default package type: `npm`
@@ -196,4 +200,5 @@
 
 - Prepare `Install dependencies` from `package.json` `package-lock.json` `packages/*/package.json` `patches` with `nodejs` when `package.json` exists: `npm` `ci`
 - Prepare `Install the bots' computer tools` with `nodejs` when `package.json` exists: `npm` `run` `tools:install`
+- Prepare `Install the tests' tools` with `nodejs` when `package.json` exists: `npm` `run` `tools:test-install`
 - Prepare `Prepare database` with `nodejs` when `package.json` exists: `npm` `run` `db:prepare`

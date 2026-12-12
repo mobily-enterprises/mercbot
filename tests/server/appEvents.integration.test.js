@@ -8,8 +8,6 @@ import { memberOptions } from "../support/botRecords.mjs";
 // database: it goes to the person who connected the account, as a line from the home's main bot in their own chat with
 // it, the same chat each time, unread for them and queued for their devices, its link a button to the app's page; no
 // one else in the home sees it. vibe64Connector.integration.test.js has the stream's side.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("an app's event reaches the person who connected it, in their own chat with the home's main bot, unread and on their devices", async (context) => {
   const kit = await startChatTurns(context, { reply: async (bot) => ({ text: `${bot.name} here.`, transcript: [] }) });

@@ -55,16 +55,19 @@ export const UNRECORDED_START = Object.freeze({
 });
 
 /**
- * A start's run on the server running it (computerManager.js): `begun` (begin's handle) that a person's Retry can stop.
- * `phase(name)` records the step beginning, or, once stopped, refuses it, so the start goes no further; `halted` rejects
- * when it's stopped; `end(error)` records it started, failed, or retried when the Retry's stop ended it. A record that
+ * A start's run on the server running it (computerManager.js): `begun` (begin's handle) that a person's Retry, or its
+ * server stopping, can stop. `phase(name)` records the step beginning, or, once stopped, refuses it, so the start goes
+ * no further; `halted` rejects when it's stopped; `end(error)` records it started, failed, or as its stop ended it:
+ * retried by a Retry's, abandoned by its server stopping (`stop(reason)`, a reason marked `abandoned`). A record that
  * can't be written is said in the log: the computer starts the same either way.
  * @param {{ phase: (name: string) => Promise<void>, end: (error: Error | null, outcome?: string) => Promise<void> }} begun
  */
 export function stoppableRun(begun) {
   const retried = () => Object.assign(new Error("A Retry started the computer again."), { retried: true });
   const recorded = (writing) => Promise.resolve(writing).catch((error) => console.warn("Recording a computer's start failed.", error?.message));
+  const outcomeOf = (error) => (error?.retried ? "retried" : error?.abandoned ? "abandoned" : error ? "failed" : "started");
   let halt = null;
+  let reason = null;
   const halted = new Promise((_resolve, reject) => {
     halt = reject;
   });
@@ -73,13 +76,14 @@ export function stoppableRun(begun) {
     stopped: false,
     halted,
     async phase(name) {
-      if (run.stopped) throw retried();
+      if (run.stopped) throw reason;
       await recorded(begun.phase(name));
     },
-    end: (error) => recorded(begun.end(error, error?.retried ? "retried" : error ? "failed" : "started")),
-    stop() {
+    end: (error) => recorded(begun.end(error, outcomeOf(error))),
+    stop(why = retried()) {
       run.stopped = true;
-      halt(retried());
+      reason = why;
+      halt(why);
     }
   };
   return run;
@@ -89,7 +93,8 @@ export function stoppableRun(begun) {
  * A start of `computer` on the server running it (computerManager.js), claimed in the database and its phases recorded as
  * its steps begin: `cold` while that server hasn't loaded the toolbox yet. Another start of it under way on another
  * server refuses this one (409 computer_starting) before anything changes. A Retry stops it (`computer.run.stop()`):
- * what it opened is put away at once, and it ends retried, asleep with no error, for the next start.
+ * what it opened is put away at once, and it ends retried, asleep with no error, for the next start; its server stopping
+ * stops it the same way, ending abandoned.
  * @param {object} computer the manager's entry for the computer
  * @param {{ starts: { begin: Function }, cold: boolean, withTime: Function, start: Function, teardown: Function,
  *   setState: Function }} manager
@@ -107,7 +112,7 @@ export async function startRecorded(computer, { starts, cold, withTime, start, t
   } catch (error) {
     await teardown(computer);
     await run.end(error);
-    setState(computer, "asleep", { error: error.retried ? "" : error.message });
+    setState(computer, "asleep", { error: error.retried || error.abandoned ? "" : error.message });
     throw error;
   }
   await run.end(null);

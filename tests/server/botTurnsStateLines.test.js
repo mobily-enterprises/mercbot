@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { PICTURE_LIMIT } from "../../packages/bots/src/server/botAgent.js";
+import { createBotTurns } from "../../packages/bots/src/server/botTurns.js";
+import { ROOMS_MEMORY_LIMITS } from "../../packages/bots/src/server/roomsMemory.js";
+import { turnDoubles } from "../support/botDoubles.mjs";
+import { tempFolder } from "../support/tempFolder.mjs";
+
+// The Current state note's lines that say how things are only when they are so (botTurns.js currentState, D-14): the
+// chat's computer not started or in a person's hands, a hand-over or secure form waiting, a chat with no leader, the
+// everyone chat, a bot alone in its chat, what the home switched off, a private chat's folders, accounts waiting for a
+// sign-in, recent files that can't be listed, and a chat for an app. And the pictures a turn loads for the model
+// (withPictures): one over PICTURE_LIMIT stays a note. Every read is a stand-in answering as the records, the computer,
+// the files and the apps do.
+
+// Juno (bot 7) leading the public chat "Trip" (3), its seat there 30, working for Ada (10).
+const SEAT = Object.freeze({
+  id: "7",
+  name: "Juno",
+  workspace_id: "1",
+  user_id: "10",
+  chat_id: "3",
+  chat_bot_id: "30",
+  reads_from_message_id: null,
+  waiting_task: null,
+  chat: Object.freeze({ id: "3", kind: "public", title: "Trip", everyone: false, direct_bot_id: null, app_id: null, bot_app_id: null })
+});
+const PEOPLE = Object.freeze([{ user_id: "10", name: "Ada" }, { user_id: "11", name: "Ben" }]);
+const BOTS = Object.freeze([{ bot_id: "7", chat_bot_id: "30", name: "Juno" }, { bot_id: "8", chat_bot_id: "31", name: "Max" }]);
+const JUNO_LEADS = Object.freeze({ chatBotId: "30", botId: "7", botName: "Juno" });
+const BEN_GMAIL = Object.freeze({ id: "50", pluginId: "gmail", status: "connected", userId: "11", label: "ben@example.com", name: "" });
+
+/**
+ * The turns over stand-ins, each answering as given: who leads the chat (`leader`), the computer's `status`, the home's
+ * `reachable` accounts, the chat's files (`list`, a function) and the app the chat is for (`app`).
+ */
+function turnsWith({ leader = JUNO_LEADS, status = { state: "awake", url: "https://example.com" }, reachable = [BEN_GMAIL], list = async () => ({}), app = null, existingFile } = {}) {
+  const doubles = turnDoubles({});
+  return createBotTurns({
+    records: {
+      ...doubles.records,
+      directory: { ...doubles.records.directory, leaderOf: async () => leader, listHomeBots: async () => [{ id: "7", name: "Juno" }, { id: "8", name: "Max" }] },
+      work: { ...doubles.records.work, routinesOf: async () => [] },
+      chats: { ...doubles.records.chats, people: async () => PEOPLE, bots: async () => BOTS, names: async () => new Map([["10", "Ada"]]) },
+      turns: { ...doubles.records.turns, planning: () => ({ currentTodos: async () => undefined, mergeTodos: async () => {}, jobNotes: async () => [], setJobNotes: async () => {} }) }
+    },
+    knowledge: { forTurn: async () => null, stateLines: async () => [], toolsFor: () => ({}) },
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS, stateLines: async () => [], homeName: async () => "Rossi" },
+    commonKnowledge: { stateLines: async () => [] },
+    profiles: { findById: async () => ({ email: "ada@example.com" }) },
+    account: doubles.account,
+    env: doubles.env,
+    model: doubles.model,
+    approvals: { decide: async () => "allow" },
+    computer: { ...doubles.computer, status: async () => status },
+    integrations: {
+      ...doubles.integrations,
+      appName: (id) => ({ gmail: "Gmail", "google-calendar": "Google Calendar" })[id] ?? id,
+      skillNames: async () => [],
+      reachableAccounts: async () => reachable,
+      namesOf: async () => new Map([["11", "Ben"]])
+    },
+    files: { ...doubles.files, store: { ...doubles.files.store, list, ...(existingFile ? { existingFile } : {}) } },
+    apps: { ...doubles.apps, apps: { ...doubles.apps.apps, builder: async () => null, findApp: async () => app }, layers: { stateLine: async () => "" } },
+    requests: { ask: async () => ({}) },
+    cards: { settleDraft: async () => ({ messages: [] }) },
+    tones: { homeTone: async () => "neutral" }
+  });
+}
+
+/** The state note's lines for `seat`, after `history`, as a turn writes it. */
+async function stateLines(turns, { seat = SEAT, history = [], turnedOff = [] } = {}) {
+  const note = await turns.currentState(seat, history, { timeZone: "UTC", turnedOff }, { context: {} });
+  return note.split("\n");
+}
+
+/** The line that starts with `start`. */
+const lineOf = (lines, start) => lines.find((line) => line.startsWith(start));
+
+test("a chat's computer not started yet is said to start as soon as its leader uses it", async () => {
+  const lines = await stateLines(turnsWith({ status: null }));
+  assert.equal(lineOf(lines, "- This chat's computer"),
+    "- This chat's computer: you lead this chat, so you alone use it. It's not started yet: it starts as soon as you use it. Everyone who can open this chat can use what it's signed in to.");
+});
+
+test("a chat's computer a person took over is said to be in their hands until they hand it back", async () => {
+  const lines = await stateLines(turnsWith({ status: { state: "awake", url: "https://example.com", control: { name: "Ben" } } }));
+  assert.equal(lineOf(lines, "- This chat's computer"),
+    "- This chat's computer: you lead this chat, so you alone use it. It's in Ben's hands: wait until they hand it back. Everyone who can open this chat can use what it's signed in to.");
+});
+
+test("a hand-over waiting on the person says what for", async () => {
+  const lines = await stateLines(turnsWith(), { seat: { ...SEAT, waiting_task: "Sign in to the bank" } });
+  assert.equal(lineOf(lines, "- Hand-over"), "- Hand-over: waiting for the person to: Sign in to the bank.");
+});
+
+test("a chat with no leader says no bot there can use its computer", async () => {
+  const lines = await stateLines(turnsWith({ leader: null }));
+  assert.equal(lineOf(lines, "- This chat's computer"), "- This chat's computer: no bot here can use it right now.");
+});
+
+test("a secure form the bot sent and the person hasn't filled says it's waiting for them", async () => {
+  const history = [{ kind: "secure_form", role: "bot", authorBotId: "7", body: { status: "pending" } }];
+  const lines = await stateLines(turnsWith(), { history });
+  assert.equal(lineOf(lines, "- Secure form"), "- Secure form: waiting for the person to fill it in.");
+});
+
+test("the home's everyone chat says it's the chat with everyone in it", async () => {
+  const lines = await stateLines(turnsWith(), { seat: { ...SEAT, chat: { ...SEAT.chat, everyone: true } } });
+  assert.equal(lineOf(lines, "- This chat:"), '- This chat: "Trip", public: everyone in this home can open it. It\'s the home\'s chat with everyone in it.');
+});
+
+test("a bot alone in its chat is told it's the only bot in it", async () => {
+  const turns = turnsWith();
+  const note = await turns.currentState(SEAT, [], { timeZone: "UTC", present: { people: PEOPLE, bots: [BOTS[0]] } }, { context: {} });
+  assert.equal(lineOf(note.split("\n"), "- People in it"), "- People in it: Ada, Ben. You're the only bot in it.");
+});
+
+test("what the home switched off in Connect apps is said, never to be done another way", async () => {
+  const lines = await stateLines(turnsWith(), { turnedOff: ["Gmail: send email", "Google Calendar: remove events"] });
+  assert.equal(lineOf(lines, "- Switched off"),
+    "- Switched off in Connect apps, so never do these, not with the app's tools and not on its website in your browser either: " +
+    "Gmail: send email; Google Calendar: remove events. If asked, say in a line that they're switched off in Connect apps and can be " +
+    "turned back on there; don't try another way.");
+});
+
+test("a private chat's folders say the bot's and the home's are only read there", async () => {
+  const lines = await stateLines(turnsWith(), { seat: { ...SEAT, chat: { ...SEAT.chat, kind: "private" } } });
+  assert.equal(lineOf(lines, "- Your folders"),
+    "- Your folders here: /files/chat (this chat's), and /files/bot and /files/shared to read (putting something there needs transfer_file and a person's OK, as this chat is private).");
+});
+
+test("accounts added but not signed in yet are named as waiting for sign-in", async () => {
+  const waiting = [
+    { id: "51", pluginId: "gmail", status: "needs-auth", userId: "10", label: "kim@example.com", name: "" },
+    { id: "52", pluginId: "google-calendar", status: "needs-auth", userId: "10", label: "", name: "" }
+  ];
+  const lines = await stateLines(turnsWith({ reachable: [BEN_GMAIL, ...waiting] }));
+  assert.equal(lineOf(lines, "- The home's connected accounts"),
+    "- The home's connected accounts, which you use for the person you're working for: Gmail: ben@example.com (connected by Ben). " +
+    "Added but waiting for sign-in in Connect apps: Gmail (kim@example.com); Google Calendar.");
+});
+
+test("recent files that can't be listed are said to be unavailable right now", async () => {
+  const lines = await stateLines(turnsWith({ list: async () => { throw new Error("The disk didn't answer."); } }));
+  assert.equal(lineOf(lines, "- Recent files"),
+    "- Recent files you can open, kept by Mercbot (not a Google Drive or OneDrive; use list_drive_files for those): unavailable right now.");
+});
+
+test("recent files on a Google Drive to sign in again say so, in the Drive's words, ending the line once", async () => {
+  // As driveStorage.js refuses: a sentence of its own, with its full stop.
+  const signIn = Object.assign(new Error("This home's files are in Google Drive, which needs signing in again."), { code: "files_storage_sign_in_again" });
+  const lines = await stateLines(turnsWith({ list: async () => { throw signIn; } }));
+  assert.equal(lineOf(lines, "- Recent files"),
+    "- Recent files you can open, kept by Mercbot (not a Google Drive or OneDrive; use list_drive_files for those): " +
+    "unavailable: This home's files are in Google Drive, which needs signing in again.");
+});
+
+test("an app's chat says which app it's for, by name and slug", async () => {
+  const lines = await stateLines(turnsWith({ app: { name: "Recipes", slug: "recipes" } }), { seat: { ...SEAT, chat: { ...SEAT.chat, app_id: "4" } } });
+  assert.equal(lineOf(lines, "- This chat is for"), '- This chat is for the app "Recipes" (slug recipes); work on that app here.');
+});
+
+test("a picture over the size the model takes stays a note, and one at that size is loaded", async (context) => {
+  const folder = await tempFolder(context, "mb-pictures-");
+  await writeFile(path.join(folder, "big.png"), Buffer.alloc(PICTURE_LIMIT + 1));
+  await writeFile(path.join(folder, "fits.png"), Buffer.alloc(PICTURE_LIMIT));
+  const turns = turnsWith({ existingFile: async (_place, wanted) => ({ real: path.join(folder, path.basename(wanted)) }) });
+  const big = { path: "/files/chat/big.png", name: "big.png" };
+  const fits = { path: "/files/chat/fits.png", name: "fits.png" };
+  const history = [{ kind: "text", role: "user", body: { text: "What are these?", attachments: [big, fits] } }];
+  const [latest] = await turns.withPictures(SEAT, history);
+  const [first, second] = latest.body.attachments;
+  // Its keys, not the attachment itself: a picture loaded by mistake would put 10 MB into the failure's diff.
+  assert.deepEqual(Object.entries(first).map(([key, value]) => [key, typeof value === "string" ? value : typeof value]), [["path", "/files/chat/big.png"], ["name", "big.png"]]);
+  assert.deepEqual([second.path, second.picture.mediaType, second.picture.data.length], ["/files/chat/fits.png", "image/png", PICTURE_LIMIT]);
+});

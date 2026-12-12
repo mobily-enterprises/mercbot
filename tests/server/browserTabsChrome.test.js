@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { BOT, missing, servers, standInSite, windowsOf } from "../support/chromeComputers.mjs";
+import { BOT, chromeForFile, missing, servers, standInSite, windowsOf } from "../support/chromeComputers.mjs";
+
+// Where this machine lacks Xvfb, x11vnc or Playwright's Chromium, each test skips naming what's missing, and the run
+// that covers it is npm test on a machine set up as README's "Toolbox tests" says, which has all three.
+const skip = missing ? `${missing}: covered by npm test on a machine with Xvfb, x11vnc and Playwright's Chromium (README, Toolbox tests)` : false;
 
 // D-186 with a real Chromium (tests/support/chromeComputers.mjs): the tabs the bot opens itself are real tabs the person
 // sees, and they come back with the rest after its computer slept, the bot on the tab it was on. Each answer lists the
-// tabs as Chrome has them. Each test starts Chrome on servers of its own, as each counts every tab open.
-test("tabs the bot opens are all open for the person, and come back with the bot on its tab after the computer slept", { skip: missing || false }, async (context) => {
+// tabs as Chrome has them. The first test starts Chrome on servers of its own, as it counts every tab open and moves the
+// computer to another server; the other two share one Chrome for the file (chromeForFile), as neither leaves a tab the
+// other counts (the last closes the person's tab it opens as it ends).
+const shared = missing ? {} : await chromeForFile();
+
+test("tabs the bot opens are all open for the person, and come back with the bot on its tab after the computer slept", { skip }, async (context) => {
   const site = await standInSite(context);
   const { server, person } = await servers(context);
   const first = server("first");
@@ -29,7 +37,6 @@ test("tabs the bot opens are all open for the person, and come back with the bot
   assert.deepEqual(paths(closed.tabs), ["1* /pages", "2 /ads"]);
   await assert.rejects(first.tabs(BOT, { action: "switch", tab: 7 }), /There's no tab 7: the browser has 2 open/u);
 
-  // jskit-test: fixed-wait - not a wait: puts the bot's computer to sleep, so its next wake reopens its tabs
   await first.sleep(BOT);
   const other = server("other");
   const back = await other.tabs(BOT, { action: "list" });
@@ -39,10 +46,8 @@ test("tabs the bot opens are all open for the person, and come back with the bot
   assert.deepEqual(reopened.tabs.map((tab) => tab.url.slice(site.length)).toSorted(), ["/ads", "/inbox", "/pages"], "and it opens more beside them");
 });
 
-test("when the person closes the tab the bot was on, the bot carries on in a tab that's still open", { skip: missing || false }, async (context) => {
-  const site = await standInSite(context);
-  const { server, person } = await servers(context);
-  const first = server("first");
+test("when the person closes the tab the bot was on, the bot carries on in a tab that's still open", { skip }, async () => {
+  const { site, computer: first, person } = shared;
   await first.browse(BOT, `${site}/pages`);
   await first.browse(BOT, `${site}/ads`, { newTab: true });
   const own = await person();
@@ -57,10 +62,9 @@ test("when the person closes the tab the bot was on, the bot carries on in a tab
 // The tests' Chromium runs without the computer's sandbox and gateway, so its launcher (chromeComputers.mjs) keeps it
 // on this machine itself: a name outside it doesn't resolve, as the tests' network guard refuses one, so neither a page
 // nor Chrome's own New Tab page reaches the internet.
-test("the tests' browser reaches nothing outside this machine, while the stand-in site answers", { skip: missing || false }, async (context) => {
-  const site = await standInSite(context);
-  const { server, person } = await servers(context);
-  await server("first").browse(BOT, `${site}/pages`);
+test("the tests' browser reaches nothing outside this machine, while the stand-in site answers", { skip }, async (context) => {
+  const { site, computer, person } = shared;
+  await computer.browse(BOT, `${site}/pages`);
   const page = await (await person()).newPage();
   context.after(() => page.close().catch(() => {}));
   const outside = await page.goto("https://example.com/").then(() => "reached", (error) => error.message.split(" at ")[0]);

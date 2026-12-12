@@ -1,6 +1,6 @@
 import { computed, reactive, ref } from "vue";
-import { useJskitText } from "@jskit-ai/kernel/client";
 import { DEFAULT_TONE, HOME_TONE, TONES as LEVELS, TONE_LABELS } from "@local/homes/tones";
+import { saidByServer } from "./accountApi.js";
 import { httpClient as client } from "./httpClient.js";
 import { currentHome, homeRoutes } from "./homeApi.js";
 
@@ -61,7 +61,6 @@ function readHomeTone() {
  * `refusal` then holding the server's words for one it refused.
  */
 export function useHomeTone() {
-  const { serverMessage } = useJskitText();
   const here = computed(() => known.home === currentHome());
   const tone = computed(() => (here.value ? known.tone : ""));
   const canChange = computed(() => here.value && known.canChange);
@@ -74,7 +73,7 @@ export function useHomeTone() {
     try {
       await readHomeTone();
     } catch (error) {
-      loadProblem.value = serverMessage(error, "The home's tone couldn't be read.");
+      loadProblem.value = saidByServer(error, "The home's tone couldn't be read.");
     }
   }
 
@@ -88,7 +87,7 @@ export function useHomeTone() {
       known.tone = answer.tone || value;
       return true;
     } catch (error) {
-      refusal.value = serverMessage(error, "The tone couldn't be changed. Try again.");
+      refusal.value = saidByServer(error, "The tone couldn't be changed. Try again.");
       return false;
     } finally {
       saving.value = "";

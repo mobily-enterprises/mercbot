@@ -74,6 +74,8 @@ const newEventsTo = (calendar, on = true) => whilePending(rowKey(calendar), asyn
 const connect = useProviderConnect(PROVIDERS);
 const logos = useProviderLogos();
 const labelOf = (calendar) => switchLabel(calendar.linked, calendar.name, calendar.account);
+/** A card's name, as a screen reader says the group: its account and provider, or the provider it can't reach. */
+const cardName = (group) => (group.problem ? PROVIDERS[group.provider].name : `${group.account}, ${PROVIDERS[group.provider].name}`);
 /** A row's lines (its name, its status, its New events line), for the list item's height. */
 const linesOf = (calendar) => rowLines(statusOf(calendar).text, keeper(calendar).words, calendar.linked && (calendar.status?.newEvents || (calendar.writable && keeper(calendar).mine)));
 </script>
@@ -106,7 +108,7 @@ const linesOf = (calendar) => rowLines(statusOf(calendar).text, keeper(calendar)
       <span class="d-sr-only">Reading your calendars…</span>
     </div>
     <template v-else>
-      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card">
+      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card" role="group" :aria-label="cardName(group)">
         <div v-if="!group.problem" class="app-layer__account">
           <img
             v-if="logos.src(PROVIDERS[group.provider].plugin)"

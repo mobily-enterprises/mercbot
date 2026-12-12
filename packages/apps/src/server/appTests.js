@@ -1,4 +1,6 @@
 import { checkAppTests, sameValue, setsOf, testKey } from "../shared/appTests.js";
+import { buttonsOf, onList } from "../shared/presses.js";
+import { expandLines } from "../shared/lines.js";
 import { GateError, isRefusal } from "./validate.js";
 import { onDay } from "./homeZone.js";
 
@@ -43,6 +45,35 @@ const madeOf = (saved) => (saved.action === "update"
 /** A test's starting records that can't be made as it says: the test fails, in these words. */
 class SeedFailed extends Error {}
 
+/** The live field a test's values name: a field added later may take the name of one removed, which the table still holds. */
+const liveField = (table, key) => table?.fields.find((candidate) => !candidate.obsolete && candidate.key === key);
+
+/**
+ * The id of the starting record (`made`, by table) a link field names by the title it shows, or null when none is called
+ * that: a test names a record by its title, never by an id it can't know.
+ */
+function startingId(made, tables, field, title) {
+  const target = tables.find((candidate) => candidate.id === field.options?.target);
+  const titleKey = target?.fields.find((candidate) => candidate.id === target.titleFieldId)?.key;
+  return (made.get(target?.key) ?? []).find((row) => sameValue(row.values[titleKey], title))?.id ?? null;
+}
+
+/**
+ * The table of the form whose button a step presses (on the list it names, when it does), or null: a new record's table,
+ * or the record its data names. Its `values` are that form's, by field name. On the screen as it runs, its line items'
+ * forms too (lines.js).
+ */
+function formTableOf(definedScreen, press, tables, list = null) {
+  const screen = expandLines(definedScreen);
+  const wanted = String(press ?? "").trim().toLowerCase();
+  const button = onList(screen, buttonsOf(screen), list).find((entry) => entry.form && (entry.press === press || String(entry.label ?? "").trim().toLowerCase() === wanted));
+  if (!button) return null;
+  const form = button.press.replace(/\/buttons\/\d+\/do$/u, "").split("/").reduce((node, part) => node?.[/^\d+$/u.test(part) ? Number(part) : part], screen);
+  const source = form?.table ?? screen?.data?.[/^=\s*data\.(\w+)/u.exec(String(form?.record ?? ""))?.[1]];
+  const key = typeof source === "string" ? source : source?.record ?? source?.from;
+  return tables.find((table) => table.key === key) ?? null;
+}
+
 const valuesWords = (values) => Object.entries(values || {}).sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key} ${value === null ? "empty" : typeof value === "string" ? value : JSON.stringify(value)}`).join(" and ");
 
 /**
@@ -65,7 +96,7 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     const made = madeOf(saved);
     for (const [key, wanted] of Object.entries(expected.values || {})) {
       if (sameValue(made[key], wanted)) continue;
-      const field = table?.fields.find((entry) => entry.key === key);
+      const field = liveField(table, key);
       const target = field?.type === "link" ? tables.find((entry) => entry.id === field.options?.target) : null;
       const linked = target && made[key] ? await gate.get(pctx, target.id, made[key]).catch(() => null) : null;
       if (!linked || !sameValue(linked[target.titleFieldId], wanted)) return false;
@@ -114,13 +145,10 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
       if (!table) throw new SeedFailed(`${at}: there is no table "${entry.table}".`);
       const values = { ...entry.values };
       for (const [key, value] of Object.entries(values)) {
-        const field = table.fields.find((candidate) => candidate.key === key);
+        const field = liveField(table, key);
         if (field?.type !== "link" || typeof value !== "string" || !value) continue;
-        const target = tables.find((candidate) => candidate.id === field.options?.target);
-        const title = target?.fields.find((candidate) => candidate.id === target.titleFieldId)?.key;
-        const earlier = (made.get(target?.key) ?? []).find((row) => sameValue(row.values[title], value));
-        if (!earlier) throw new SeedFailed(`${at}: no earlier starting record of ${target?.key ?? "the linked table"} is called "${value}" for ${key} to link to.`);
-        values[key] = earlier.id;
+        values[key] = startingId(made, tables, field, value);
+        if (!values[key]) throw new SeedFailed(`${at}: no earlier starting record of ${tables.find((candidate) => candidate.id === field.options?.target)?.key ?? "the linked table"} is called "${value}" for ${key} to link to.`);
       }
       try {
         const record = await gate.create(pctx, table.key, values);
@@ -131,6 +159,23 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
       }
     }
     pctx.practice.changes.length = 0;
+    return made;
+  }
+
+  /**
+   * A step's form values as a person picks them: a link field named by the title of a starting record, as `given` names
+   * one, picks that record. A title no starting record has fails the step, in these words.
+   */
+  function picked(values, table, tables, made) {
+    if (!values || !table) return { values };
+    const chosen = { ...values };
+    for (const [key, value] of Object.entries(values)) {
+      const field = liveField(table, key);
+      if (field?.type !== "link" || typeof value !== "string" || !value) continue;
+      chosen[key] = startingId(made, tables, field, value);
+      if (!chosen[key]) return { why: `no starting record of ${tables.find((candidate) => candidate.id === field.options?.target)?.key ?? "the linked table"} is called "${value}" for ${key} to pick.` };
+    }
+    return { values: chosen };
   }
 
   /** One test, on the copy: `{ name, ok, step?, why?, wouldHave? }`. */
@@ -149,8 +194,9 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
     const pctx = { ...tctx, practice: copy.practice() };
     // Where the test is, as a person in the app would be: the screen, its parameters and what its parts hold, which a press carries on.
     let at = { screen: home, params: {}, state: {} };
+    let made;
     try {
-      await seed(pctx, tables, test.given ?? []);
+      made = await seed(pctx, tables, test.given ?? []);
     } catch (error) {
       if (!(error instanceof SeedFailed)) throw error;
       return failed(null, error.message);
@@ -162,6 +208,10 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
       const screen = step.screen ?? at.screen;
       const same = screen === at.screen;
       const state = { ...(same ? at.state : {}), ...step.state };
+      const stepScreen = prepared.definition?.screens?.[screen];
+      const formTable = step.values && step.press ? formTableOf(stepScreen, step.press, tables, step.list ?? null) : null;
+      const form = picked(step.values, formTable, tables, made);
+      if (form.why) return failed(place, form.why);
       let result;
       try {
         result = await trial.tryScreen(tctx, {
@@ -170,7 +220,8 @@ export function createAppTests({ apps, trial, gate, practices, now = () => perfo
           params: step.params ?? (same ? at.params : {}),
           state,
           press: step.press,
-          values: step.values,
+          list: step.list ?? null,
+          values: form.values,
           row: step.row,
           typed: step.typed
         }, { prepared });

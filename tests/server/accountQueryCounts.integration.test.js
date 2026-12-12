@@ -55,19 +55,66 @@ test("a goal's spending reads its own bot's and person's calls, however busy the
     const plans = await plansDuring(knex, async () => {
       spent = await recorder(() => now).spentSince({ workspaceId: String(homeId), userId: String(ownerId), botId: String(botId), since });
     });
-    // Each partition's index on the goal's bot and person (ix_usage_events_goal's), whatever it was named when made.
-    const byGoal = plans.every((plan) => [...plan.indexes].length > 0 && [...plan.indexes].every((name) => /_goal$|bot_id_user_id_created/u.test(name)));
+    // Each partition's index on the goal's bot and person (ix_usage_events_goal's, or ix_usage_events_goal_chat's, which
+    // leads with them too), whatever it was named when made.
+    const byGoal = plans.every((plan) => [...plan.indexes].length > 0 &&
+      [...plan.indexes].every((name) => /_goal$|_goal_chat$|bot_id_user_id_created|user_id_chat_id/u.test(name)));
     return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + plan.rowsRead, 0), byGoal };
   }
   await calls(10, { bot: botId, user: ownerId, cost: 1_000_000 });
-  // The home's other bots and people: a few of their calls, then a busy two days' worth.
-  await calls(10, { bot: botId + 1_000_000, user: ownerId + 1_000_000, cost: 7 });
+  // The home's other bots and people: a few hundred of their calls, then a busy two days' worth. With a handful, the
+  // day's whole partition is as cheap to read through its created_at index as through the goal's, and PostgreSQL may
+  // pick either.
+  await calls(300, { bot: botId + 1_000_000, user: ownerId + 1_000_000, cost: 7 });
   await knex.raw("analyze usage_events");
   const few = await spentAndRead();
   assert.deepEqual([few.spent, few.byGoal], [0.01, true], "ten calls of a thousandth of a dollar, read by the goal's bot and person");
   await calls(3000, { bot: botId + 1_000_000, user: ownerId + 1_000_000, cost: 7 });
   await knex.raw("analyze usage_events");
   assert.deepEqual(await spentAndRead(), few, "beside 3,000 more calls of the home's other bots and people: the same spending, statements and rows read");
+});
+
+// A goal's spending counts its own chat's calls alone (D-48, amended 2026-12-12): its read narrows to the chat too, so the
+// person's calls with the same bot in their other chats aren't read on the way (ix_usage_events_goal_chat).
+test("a goal's spending in its chat reads that chat's calls alone, however many the person made with its bot in other chats", async (context) => {
+  const { knex, recorder, homeId, ownerId, botId } = await setup(context);
+  const now = new Date();
+  const since = new Date(now.getTime() - 2 * DAY_MS);
+  // The goal's person's calls with its bot in a room, half a minute apart, back from now, inside the days kept.
+  async function calls(count, chatId, cost) {
+    await knex.raw(`
+      insert into usage_events (workspace_id, created_at, user_id, bot_id, chat_id, chat_kind, kind, cost_nano)
+      select ?, ?::timestamptz - make_interval(secs => n * 30), ?, ?, ?, 'room', 'premium', ?
+      from generate_series(1, ?) n`, [homeId, now.toISOString(), ownerId, botId, chatId, cost, count]);
+  }
+  /**
+   * The rows a plan's node and those under it read before any were kept: what its index scans return (a bitmap heap
+   * scan's rows are those its index scan found, so whichever scan the planner takes counts them once) and what every
+   * filter took away.
+   */
+  const readBy = (node) => (/Index/u.test(node["Node Type"]) ? node["Actual Rows"] * node["Actual Loops"] : 0) +
+    (node["Rows Removed by Filter"] || 0) * (node["Actual Loops"] || 1) +
+    (node.Plans || []).reduce((sum, child) => sum + readBy(child), 0);
+  /** The goal's spending in chat 41, and the rows its statement read. */
+  async function spentAndRead() {
+    let spent = null;
+    const plans = await plansDuring(knex, async () => {
+      spent = await recorder(() => now).spentSince({ workspaceId: String(homeId), userId: String(ownerId), botId: String(botId), chatId: "41", since });
+    });
+    // Each partition's index on the goal's bot, person and chat (ix_usage_events_goal_chat's), whatever it was named when made.
+    const byChat = plans.every((plan) => [...plan.indexes].length > 0 && [...plan.indexes].every((name) => /_goal_chat$|user_id_chat_id/u.test(name)));
+    return { spent, statements: plans.length, rowsRead: plans.reduce((sum, plan) => sum + readBy(plan.plan), 0), byChat };
+  }
+  // A few hundred calls in the other chat from the start: with a handful, the day's whole partition is as cheap to read
+  // through its created_at index as through the chat's, and PostgreSQL may pick either.
+  await calls(10, 41, 1_000_000);
+  await calls(300, 42, 7);
+  await knex.raw("analyze usage_events");
+  const few = await spentAndRead();
+  assert.deepEqual([few.spent, few.statements, few.rowsRead, few.byChat], [0.01, 1, 10, true], "ten calls of a thousandth of a dollar, read by the goal's chat");
+  await calls(3000, 42, 7);
+  await knex.raw("analyze usage_events");
+  assert.deepEqual(await spentAndRead(), few, "beside 3,000 more of the person's calls with the bot in another chat: the same spending, statements and rows read");
 });
 
 test("every day's partition of the per-call rows has the goal's index, the days made before it and after", async (context) => {

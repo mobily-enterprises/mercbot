@@ -6,8 +6,6 @@ import { askingChat, requestOf, settle } from "../support/botRequestChats.mjs";
 // The limits of bots asking bots (D-46), against the disposable test database, with scripted replies in place of the
 // model: no asking a bot already in the job or one already asked, a job passed on at most twice and only from the
 // asking chat, and a request's turns and time running out (tests/support/botRequestChats.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("limits: no asking a bot already in the job, no second open request, and turns run out", async (context) => {
   const results = {};

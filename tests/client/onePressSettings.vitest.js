@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
+import { buttonNamed, rendered } from "./ssrRendered.js";
 
 // Settings' actions pressed twice while the first request runs are sent once: a recurring task's switch, Send a test
 // notification, a device's Remove, Reset your chats' computers, an app's API credentials' Save and an account's request
@@ -85,7 +86,7 @@ describe("Notifications' actions pressed twice", () => {
     return page;
   }
 
-  it("sends one test notification, Sending… meanwhile", async () => {
+  it("sends one test notification, and takes the next press once the answer came", async () => {
     const page = await opened();
     page.setup.test();
     page.setup.test();
@@ -97,7 +98,7 @@ describe("Notifications' actions pressed twice", () => {
     page.unmount();
   });
 
-  it("removes a device once, Removing… meanwhile", async () => {
+  it("removes a device once, pressed twice", async () => {
     const page = await opened();
     const phone = page.setup.push.devices[1];
     page.setup.forget(phone);
@@ -107,6 +108,22 @@ describe("Notifications' actions pressed twice", () => {
     await nextTurn();
     expect(page.setup.forgetting).toBe("");
     page.unmount();
+  });
+
+  /** Notifications' HTML once read, after `drive` pressed what the person would, its call still held. */
+  const drawn = async (drive) => (await rendered(MercbotSettingsNotifications, { onNotify: () => {} }, async (setup) => {
+    await setup.load();
+    drive(setup);
+  })).html;
+
+  it("says Sending… on its button while the test notification is sent", async () => {
+    const html = await drawn((setup) => setup.test());
+    expect([names(), buttonNamed(html, "Sending…") !== null, buttonNamed(html, "Send a test notification")]).toEqual([["testNotification"], true, null]);
+  });
+
+  it("says Removing… on the device's button while it's removed", async () => {
+    const html = await drawn((setup) => setup.forget(setup.push.devices[1]));
+    expect([names(), buttonNamed(html, "Removing…")?.["aria-label"], buttonNamed(html, "Remove")?.["aria-label"]]).toEqual([["removePushDevice"], "Remove Phone", "Remove This laptop"]);
   });
 });
 

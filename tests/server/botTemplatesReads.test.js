@@ -172,7 +172,7 @@ test("Keel finds several contacts' last mail in one search, never a search per d
 test("Restock reads every stock row with data_export, not one data_query page", () => {
   const words = wordsOf("shop-stock-keeper");
   assert.equal(words.includes('table with data_query (quantity, reorder_at, supplier, use_by)'), false);
-  assert.ok(words.includes('Read every row of the "Stock items" table (quantity, reorder_at, supplier, use_by) whole with data_export'));
+  assert.ok(words.includes("Read every row of the Items table (quantity, reorder_at), the Item suppliers table and the Use-by dates table whole with data_export"));
 });
 
 test("Sweep reads last week's rows by their due dates, not the newest page of chores", () => {

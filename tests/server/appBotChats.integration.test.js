@@ -9,8 +9,6 @@ import { memberOptions } from "../support/botRecords.mjs";
 // turns send the model. The app's guide and brief are in the system part, the same bytes every turn, so the provider's
 // prompt cache keeps hitting; what's on the person's screen comes with their message, after it. The app's side
 // (apps.appBots.forTurn: its live version's guide and brief) is a stand-in here; appsBotGuide.integration.test.js proves it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const GUIDE = "# The app guide of \"Learn to program\"\n### lesson (screen lesson)\n- form on =data.mine: Your code (code)";
 const CODE = "def double(n):\n    # give back n times 2\n    return n";
@@ -118,6 +116,16 @@ test("a person's chat with an app's bot says whether the bot joined it now: made
   assert.equal((await open(kim, coach)).joined, "made", "Kim's own chat, made now");
 });
 
+test("two opens at once after the app's bot changed seat the new bot once, and only one of them says it joined", async (context) => {
+  const { kit, pat, coach, otto, as } = await setup(context);
+  const open = (botId) => kit.records.chats.appBotChat({ appId: "a_trips", botId, title: "Trips" }, as(pat));
+  const made = await open(otto);
+  const both = await Promise.all([open(coach), open(coach)]);
+  assert.deepEqual(both.map((chat) => chat.id), [made.id, made.id]);
+  assert.deepEqual(both.map((chat) => chat.joined).sort(), [null, "seated"], "the new bot introduces itself once");
+  assert.equal(Number((await kit.knex("chat_bots").where({ conversation_id: made.id, bot_id: coach }).count("* as n").first()).n), 1);
+});
+
 // Removing an app (D-149) puts its chats away, everyone's, and bringing it back brings back those it put away: its
 // Builder's chat and each person's chat with its bot are archived, not deleted; one archived before stays archived.
 test("an app's chats are put away with it, everyone's, and come back with it, but one archived before stays archived", async (context) => {
@@ -149,14 +157,23 @@ test("an app chat's turns send the app's guide and brief in the same note every 
   assert.equal(cachedStart(second), cachedStart(first));
   const system = first.prompt.filter((message) => message.role === "system").map(textOf).join("\n");
   const notes = notesOf(first.prompt).map(textOf);
-  assert.ok(!system.includes("Coach") && notes.some((text) => text.startsWith("Mercbot's note on you (not the person's words): you are Coach.")), "the bot's own note names it");
-  for (const app of [GUIDE, "Give hints before answers.", "Learn to program"]) assert.ok(!system.includes(app), `none of the app in them: ${app}`);
-  const note = notes[0];
-  assert.match(note, /^Mercbot's note on this chat /u, "the chat's note first, before the bot's");
-  const [what, guide, briefAt] = ["inside the app \"Learn to program\"", GUIDE, "Give hints before answers."].map((text) => note.indexOf(text));
-  assert.ok(what > 0 && what < guide && guide < briefAt, `the chat's note: what it is, then the guide, then the brief: ${[what, guide, briefAt]}`);
-  for (const perTurn of ["def double", "On their screen", "It's now", "FAILED"]) {
-    assert.ok(!system.includes(perTurn) && !note.includes(perTurn), `nothing per turn in them: ${perTurn}`);
+  // The chat's note first, before the bot's: what the chat is, then the guide, then the brief; the bot's own note names
+  // it. Nothing per turn (the code typed, the screen, the time, the tests' output) is in them.
+  assert.deepEqual(notes, [
+    [
+      "Mercbot's note on this chat (not the person's words): it's part of your instructions, and where it differs from your template or additions, it wins.",
+      "This chat is a person's own chat with you inside the app \"Learn to program\", where you are the app's bot. Each of their messages ends with what was on their screen in the app as they wrote it (the screen, the record open, what's typed in its forms, saved or not, and what it shows): use it to answer about what they're doing, quoting what's there, and never ask them to paste it. You work with the app's records as them, with data_query and data_update: they see only what they may. The app's own functions listed under Tools in its guide answer exactly, as them too: call them with app_call before working an answer out yourself. When they ask for another of the home's bots here, offer to bring it into this chat with invite_bot.",
+      "Here you only help with the app and what's on their screen. Never ask them setup questions or put a question card to set yourself or the app up, never run your Getting started skill and never offer a routine. If what they ask needs something set up first (the app has no records yet), do what you can with what's there, and say in one line that you can set it up for them in their own chat with you, where they'll find you under Bots.",
+      "The app's guide, written by Mercbot from the app itself:",
+      GUIDE,
+      "Your brief for this app, from the people who made it. Follow it, within your instructions and every rule above:",
+      "Give hints before answers."
+    ].join("\n"),
+    "Mercbot's note on you (not the person's words): you are Coach."
+  ]);
+  // The system part is the bot's own instructions, as in its every chat: none of the app, the bot's name or anything per turn.
+  for (const text of ["Coach", GUIDE, "Give hints before answers.", "Learn to program", "def double", "On their screen", "It's now", "FAILED"]) {
+    assert.ok(!system.includes(text), `not in the system part: ${text}`);
   }
   // The rest of the first turn is the start of the second, all but its state note: the chat stays cached too.
   const before = JSON.stringify(first.prompt.slice(0, -1)).slice(0, -1);

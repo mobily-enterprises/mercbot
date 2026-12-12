@@ -259,7 +259,8 @@ in a UI pass.
   `SelectField` (outlined, `comfortable` density where set, 8px corners), `v-tabs` (in Mercbot's own screens
   `density="compact"` with the `mb-tabs` class, 13px labels as wide as their words: chat details, a bot's card, the
   Vault), `v-menu` with the `mb-popover`
-  content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`). Every form
+  content class (lint refuses a `v-menu` without it: `vue/no-restricted-syntax` in `eslint.config.mjs`); a popup of
+  actions or choices is a `MercbotMenu`, which sets it (section 10, Menus). Every form
   field is one of these, corners 8px (`src/theme/index.js` `withFieldCorners`): lint refuses a plain `<input>`,
   `<textarea>` or `<select>` in a component, but for the chat's composer and file pickers, each excused where it stands
   with its reason.
@@ -400,6 +401,17 @@ current destination's 600).
 - **Focus ring:** `outline: 2px solid` `secondary` with `outline-offset: 2px` on `:focus-visible`, always; `-2px` only
   inside a tight list where a 2px offset would be clipped. No other colour.
 - Every icon-only control has a name (`MercbotIconButton.vue`'s `label`), shown as its tooltip too.
+- **Menus:** a popup of actions (Export, a row's ⋮, the composer's +) or of choices (Sort, a category) is a menu, as
+  WAI-ARIA's menu button pattern has it, through one component, `MercbotMenu.vue`, never a plain `v-menu` of list rows
+  (`tests/client/menuRoles.vitest.js` refuses one). Its opener binds the activator slot's `props`: Vuetify's
+  `aria-haspopup="menu"` and `aria-expanded`, and the id the menu is named by (a menu opened at a `target` has a
+  `label`). Its `v-list` binds the default slot's `menu`: `role="menu"` and the keys. Each row is a `menuitem`; one of a
+  choice a `menuitemradio`, and a setting a `menuitemcheckbox`, each with `aria-checked`; a row that can't be chosen has
+  `aria-disabled="true"` and `tabindex="-1"`, so the keys still reach it. Enter or Space on the opener opens the menu on
+  its first item, Down and Up open it on the first and last; in it Down and Up move through every row, wrapping, Home and
+  End go to the first and last, Enter and Space pick, Escape closes it back on the opener and Tab closes it and moves on
+  as from the opener. A popup of something else (a form, a field's options, reactions) is not a menu. Checked in a
+  browser by `tests/e2e/menu-keyboard.spec.ts`.
 
 ## 11. Dark mode
 

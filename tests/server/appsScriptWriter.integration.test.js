@@ -5,8 +5,6 @@ import { writeScript } from "../../packages/bots/src/server/scriptWriter.js";
 
 // The Builder's coding loop (D-35): it keeps going while tests fail, saves only a passing script,
 // stops after five rounds or 90 seconds, and keeps every round for the Logic tab.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the Builder's coding loop", async (context) => {
   // The Builder's turn calls in the home with its person's options (`call`); stopping the features closes the
@@ -83,9 +81,10 @@ test("the Builder's coding loop", async (context) => {
     let calls = 0;
     const down = await writeScript({ ...base, key: "down", model: async () => {
       calls += 1;
-      throw new Error("The AI service didn't answer.");
+      // A failure as the AI SDK throws it (modelFailures.js); its own words stay in the log (scriptWriterFailures.test.js).
+      throw Object.assign(new Error("The AI service didn't answer."), { [Symbol.for("vercel.ai.error")]: true });
     } });
-    assert.deepEqual([down.status, down.rounds, calls, down.failures], ["not saved", 1, 1, [{ error: "the model couldn't answer: The AI service didn't answer. Stopped after this round, as another would fail the same way: try writing it again later." }]]);
+    assert.deepEqual([down.status, down.rounds, calls, down.failures], ["not saved", 1, 1, [{ error: "the model couldn't answer: The AI provider didn't answer just now. Stopped after this round, as another would fail the same way: try writing it again later." }]]);
     const rounds = await knex("app_script_rounds").where({ workspace_id: workspaceId, script_key: "down" }).orderBy("id");
     assert.deepEqual(rounds.map((round) => [round.round, round.passed, round.failed]), [[1, 0, 1]]);
   });

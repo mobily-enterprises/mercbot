@@ -322,7 +322,6 @@
         ]
       },
       "job": {
-        "parent": "schedule",
         "params": {
           "id": {
             "type": "string"
@@ -545,7 +544,6 @@
         "title": "=data.item.title"
       },
       "new_job": {
-        "parent": "schedule",
         "content": [
           {
             "type": "form",

@@ -7,8 +7,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // many records of one table made, changed or put away in one call, each checked as a single create, update or
 // markObsolete checks it, all or none, each with its own audit entry, in the same statements for 3 records as for 40
 // (one create each took 3 → 40 times its own). Invoices' lines, on the Invoices template installed on the test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("many records made, changed and put away at once, each checked and audited, in the same statements for 3 as for 40", async (context) => {
   // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.

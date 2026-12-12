@@ -26,6 +26,21 @@ export class GateError extends AppError {
  */
 export const isRefusal = (error) => Number.isInteger(error?.statusCode) && error.statusCode < 500;
 
+/**
+ * A page's `before` (a history's, Activity's or version list's: the id of the last entry shown, from a request's query),
+ * as an id, or null for the first page; anything that isn't an id is refused here, never handed to the database (`what`:
+ * the entry it names, as the refusal says it).
+ * @param {unknown} before
+ * @param {string} what
+ */
+export function pageBefore(before, what) {
+  if (before === null || before === undefined || before === "") return null;
+  if (!/^[1-9]\d{0,17}$/u.test(String(before))) {
+    throw new GateError(400, `That isn't ${what} to read before.`, { code: "apps_page_before_invalid" });
+  }
+  return String(before);
+}
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const DATETIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/u;

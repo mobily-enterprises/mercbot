@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { promiseSteps } from "./settle.js";
 
 // A picture's, a sound's or a download's address for a server path (serverAddress.js): the path itself on the web, and
 // inside a phone app a signed link (http-web's signedUrls since JSKIT 0.2.171, a stand-in here, one request per 100
@@ -20,17 +20,12 @@ const PATH = "/api/w/rossi/files/content?path=%2Ffiles%2Fbot%2Fcat.png";
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
   vi.resetModules();
   signing.asked = [];
   signing.requests = 0;
 });
 
 const inPhoneApp = () => vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
-const settled = async () => {
-  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
-  await nextTick();
-};
 
 describe("a server path's address", () => {
   it("is the path itself on the web, with no link asked for", async () => {
@@ -45,7 +40,7 @@ describe("a server path's address", () => {
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     expect(serverAddress(PATH)).toBe("");
     expect(serverAddress(PATH)).toBe("");
-    await settled();
+    await promiseSteps();
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
     expect(signing.asked).toEqual([PATH]);
   });
@@ -57,10 +52,10 @@ describe("a server path's address", () => {
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     const paths = (count, from = 0) => Array.from({ length: count }, (_, index) => `${PATH}&n=${from + index}`);
     for (const path of paths(3)) serverAddress(path);
-    await settled();
+    await promiseSteps();
     expect(signing.requests).toBe(1);
     for (const path of paths(120, 3)) serverAddress(path);
-    await settled();
+    await promiseSteps();
     expect(signing.requests).toBe(3);
     expect(serverAddress(`${PATH}&n=122`)).toBe("https://server.example/api/session/link/123");
   });
@@ -71,15 +66,15 @@ describe("a server path's address", () => {
     inPhoneApp();
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     serverAddress(PATH);
-    await settled();
+    await promiseSteps();
     vi.advanceTimersByTime(4 * 60 * 1000 - 1);
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
-    await settled();
+    await promiseSteps();
     expect(signing.asked, "not asked again before its 4 minutes").toEqual([PATH]);
     vi.advanceTimersByTime(1);
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/1");
-    await settled();
+    await promiseSteps();
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/2");
     expect(signing.asked).toEqual([PATH, PATH]);
   });
@@ -91,11 +86,11 @@ describe("a server path's address", () => {
     inPhoneApp();
     const { serverAddress } = await import("../../src/components/mercbot/serverAddress.js");
     serverAddress(PATH);
-    await settled();
+    await promiseSteps();
     vi.advanceTimersByTime(5 * 60 * 1000);
     expect(signing.asked).toEqual([PATH]);
     expect(serverAddress(PATH)).toBe("");
-    await settled();
+    await promiseSteps();
     expect(serverAddress(PATH)).toBe("https://server.example/api/session/link/2");
     expect(signing.asked).toEqual([PATH, PATH]);
   });

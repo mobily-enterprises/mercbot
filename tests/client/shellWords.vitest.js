@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { rendered, textOf } from "./ssrRendered.js";
 
@@ -73,6 +73,10 @@ describe("a room a bot proposes", () => {
 });
 
 describe("removing the home's website", () => {
+  afterEach(() => {
+    Object.assign(site, { hasPages: false, removed: 0 });
+  });
+
   it("asks first, saying what is forgotten, when no page is published on it", async () => {
     site.hasPages = false;
     const { html } = await rendered(MercbotSettingsWebsite, {}, async (setup) => {
@@ -91,6 +95,5 @@ describe("removing the home's website", () => {
     });
     expect([setup.removing, site.removed]).toEqual([false, 1]);
     expect(textOf(html)).toContain("Pages are published on this website: menu.html. Open the page, select Share, then Unpublish.");
-    site.hasPages = false;
   });
 });

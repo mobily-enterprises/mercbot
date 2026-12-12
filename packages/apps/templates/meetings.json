@@ -490,6 +490,101 @@
             }
           }
         ]
+      },
+      {
+        "name": "An action added on a meeting's page is that meeting's, and open",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meetings",
+            "values": {
+              "title": "Team sync",
+              "held_on": "2026-06-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Team sync"
+            },
+            "expect": {
+              "screen": "meeting"
+            }
+          },
+          {
+            "press": "Add an action"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "action": "Book the room"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "meeting_actions",
+                  "action": "create",
+                  "values": {
+                    "action": "Book the room",
+                    "meeting": "Team sync",
+                    "status": "Open"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a done action opens it again",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "meetings",
+            "values": {
+              "title": "Team sync",
+              "held_on": "2026-06-08"
+            }
+          },
+          {
+            "table": "meeting_actions",
+            "values": {
+              "meeting": "Team sync",
+              "action": "Send the minutes",
+              "status": "Done"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Team sync"
+            },
+            "expect": {
+              "screen": "meeting"
+            }
+          },
+          {
+            "press": "(untick)",
+            "row": {
+              "action": "Send the minutes"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "meeting_actions",
+                  "action": "update",
+                  "values": {
+                    "status": "Open"
+                  }
+                }
+              ]
+            }
+          }
+        ]
       }
     ]
   },

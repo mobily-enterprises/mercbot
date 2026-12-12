@@ -20,7 +20,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // The copy's configuration is read as its server reads it as it starts, from the folder it starts in: a folder of the
 // test's own holding Mercbot (each entry linked) with that copy's config/ (Mercbot's, and its own extensions.js). The
 // server reads its database as it starts, so this file runs on its own copy of TEST_DB_NAME (npm test).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const appRoot = path.resolve(import.meta.dirname, "../..");
 const runtimeEnv = Object.freeze(testServerEnv({

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { createScripts } from "../../packages/apps/src/server/scripts.js";
@@ -11,8 +12,6 @@ import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
 // An app's functions as its bot's tools (D-164), on the test database: a source or action script its makers marked as a
 // tool is listed in the app's guide, and the app's bot (or the Builder) calls it with app_call, as the person it works
 // for, with input of the tool's types; a tool not marked `writes` only reads.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const FIELDS = [{ key: "item", type: "text" }, { key: "bought_on", type: "date" }, { key: "qty", type: "number" }];
 const EVERY = { groupBy: "item", every: { date: "bought_on", amount: "qty" } };
@@ -27,7 +26,7 @@ test("an app's functions as its bot's tools", async (context) => {
   const { knex, userId, workspaceId, workspace, options } = home;
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
@@ -35,14 +34,10 @@ test("an app's functions as its bot's tools", async (context) => {
   const owner = { type: "person", id: String(userId), name: "Pat" };
   const ctx = home.ctx(owner);
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
-  const kim = String((await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `kim-${workspaceId}`, email: `kim-${workspaceId}@example.com`, username: `kim${workspaceId}`, display_name: "Kim"
-  }).returning("id"))[0].id);
-  cleanup.after(() => knex("users").where({ id: kim }).del());
+  const [kim] = await newPeople({ knex, cleanup }, ["Kim"]);
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: kim, role_sid: "member", status: "active" });
-  const [other] = await knex("workspaces").insert({ slug: `apps-functions-other-${workspaceId}`, name: "Other", owner_user_id: userId, is_personal: false }).returning("id");
-  const otherHome = { id: String(other.id), slug: `apps-functions-other-${workspaceId}` };
-  cleanup.after(() => knex("workspaces").where({ id: otherHome.id }).del());
+  const other = await newHome({ knex, cleanup }, userId, { ownerMember: false, name: "Other", slug: "apps-functions-other" });
+  const otherHome = { id: other.homeId, slug: other.slug };
 
   for (const key of ["buys", "secret_buys"]) await registry.createTable(owner, { key, fields: FIELDS }, options);
   await registry.chooseAccess(owner, "secret_buys", { read: "managers", change: "managers" }, options);
@@ -103,9 +98,17 @@ test("an app's functions as its bot's tools", async (context) => {
 
   await context.test("the app's guide lists the tools its bot calls", async () => {
     const { guide } = await knex("app_versions").where({ id: app.liveVersionId }).first("guide");
-    assert.match(guide, /\n## Tools\n.*\n- bought \(changes records\): Notes an item bought today\. Input: item \(string\)\n/u);
-    assert.match(guide, /\n- to_buy: What's running out, for a shop\. Input: shop \(string\)\n/u);
-    assert.doesNotMatch(guide, /\n- plain[:(]/u);
+    // Each script marked as a tool, saying which change records; never plain, which isn't one.
+    assert.equal(guide.slice(guide.indexOf("\n## Tools\n"), guide.indexOf("\n\n## Scripts\n")), [
+      "",
+      "## Tools",
+      'Call them with app_call { app: "<this app\'s slug>", tool, input }.',
+      "- bought (changes records): Notes an item bought today. Input: item (string)",
+      "- long: A very long answer, for testing. Input: none",
+      "- secret: What's running out, privately. Input: none",
+      "- sneaky: Reads, and tries to add a record. Input: none",
+      "- to_buy: What's running out, for a shop. Input: shop (string)"
+    ].join("\n"));
   });
 
   await context.test("someone of another home can't call the app's tools", async () => {

@@ -61,6 +61,8 @@ function home({ allDayField = true } = {}) {
 }
 
 const SCHEDULE = Object.freeze({ note: async () => {}, forget: async () => {}, lease: async () => async () => {} });
+// The home's time zone, as homeZone.js answers it for a home that chose none: every calendar layer has its home's.
+const ZONE = async () => "UTC";
 const notices = { address: async () => "https://copy.test/api/hooks/x", token: (id) => `sealed:${id}` };
 const event = (id, etag, extra = {}) => ({ id, etag, cancelled: false, title: `Event ${id}`, start: "2030-01-15T09:00:00Z", end: "2030-01-15T10:00:00Z", description: "", ...extra });
 
@@ -76,7 +78,7 @@ function provider(events) {
 test("the layer writes whether each event is all day as it reads it in, and again when the calendar changes it", async () => {
   const { tables, rec } = home();
   const { ask, state } = provider([event("e1", "v1"), event("e2", "v1", { start: "2030-01-15", end: "2030-01-16" })]);
-  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: () => new Date("2030-01-14T00:00:00Z") });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: () => new Date("2030-01-14T00:00:00Z"), zone: ZONE });
   const { calendar } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   const events = () => [...tables.events.values()].map((row) => [row.title, row.starts, row.all_day]);
   assert.deepEqual(events(), [["Event e1", "2030-01-15T09:00:00.000Z", false], ["Event e2", "2030-01-15T12:00:00.000Z", true]]);
@@ -89,7 +91,7 @@ test("the layer writes whether each event is all day as it reads it in, and agai
 test("a home whose events can't say all day syncs as before: asked once, then written without it", async () => {
   const { tables, rec, refused } = home({ allDayField: false });
   const { ask, state } = provider([event("e1", "v1"), event("e2", "v1", { start: "2030-01-15", end: "2030-01-16" })]);
-  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: () => new Date("2030-01-14T00:00:00Z") });
+  const layer = createCalendarSync({ schedule: SCHEDULE, rec, ask, notices, now: () => new Date("2030-01-14T00:00:00Z"), zone: ZONE });
   const { calendar, read } = await layer.link({ provider: "Google", account: "pat@example.com", externalId: "fam@group", name: "Family" });
   assert.deepEqual(read, { changed: 2, done: true, total: 2 });
   state.events = [event("e1", "v2", { title: "Moved" })];

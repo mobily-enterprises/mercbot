@@ -9,7 +9,7 @@
     "business",
     "family"
   ],
-  "description": "A public page of your events; people sign up for one, get a confirmation email, and you see who's coming.",
+  "description": "A public page of the events you open for sign-ups; people sign up for one, get a confirmation email, and you see who's coming.",
   "uses": [
     "events"
   ],
@@ -60,6 +60,16 @@
           "type": "date"
         }
       ]
+    },
+    {
+      "key": "events",
+      "fields": [
+        {
+          "key": "signups_open",
+          "type": "yesno",
+          "label": "Sign-ups open"
+        }
+      ]
     }
   ],
   "definition": {
@@ -72,7 +82,7 @@
             "list",
             "get"
           ],
-          "rows": "=status == \"Confirmed\"",
+          "rows": "=status == \"Confirmed\" && signups_open == true",
           "read": [
             "title",
             "starts",
@@ -121,7 +131,7 @@
             "type": "records",
             "kind": "list",
             "from": "events",
-            "where": "=starts >= today()",
+            "where": "=starts >= today() || starts == \"\"",
             "sort": "starts",
             "name": "event",
             "title": "=row.title",
@@ -233,8 +243,8 @@
             "notices": [
               {
                 "tone": "warning",
-                "text": "Visitors only see a confirmed event on the public page: confirm it to open sign-ups.",
-                "showIf": "=row.status != \"Confirmed\""
+                "text": "=row.status == \"Confirmed\" ? \"Sign-ups are closed, so visitors don't see this event: open sign-ups to put it on the public page.\" : \"Visitors don't see this event yet: confirm it to open sign-ups.\"",
+                "showIf": "=row.signups_open != true && row.status != \"Cancelled\""
               }
             ],
             "fields": [
@@ -258,12 +268,49 @@
                     "update": {
                       "record": "=row",
                       "set": {
-                        "status": "Confirmed"
+                        "status": "Confirmed",
+                        "signups_open": true
                       }
                     }
                   },
                   {
                     "notify": "Confirmed: sign-ups are open."
+                  }
+                ]
+              },
+              {
+                "label": "Open sign-ups",
+                "icon": "check",
+                "showIf": "=row.status == \"Confirmed\" && row.signups_open != true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "signups_open": true
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Sign-ups are open: it's on the public page."
+                  }
+                ]
+              },
+              {
+                "label": "Close sign-ups",
+                "icon": "box",
+                "showIf": "=row.status == \"Confirmed\" && row.signups_open == true",
+                "do": [
+                  {
+                    "update": {
+                      "record": "=row",
+                      "set": {
+                        "signups_open": false
+                      }
+                    }
+                  },
+                  {
+                    "notify": "Sign-ups are closed: it's off the public page."
                   }
                 ]
               },
@@ -276,7 +323,8 @@
                     "update": {
                       "record": "=row",
                       "set": {
-                        "status": "Cancelled"
+                        "status": "Cancelled",
+                        "signups_open": false
                       }
                     }
                   },
@@ -578,7 +626,7 @@
         "title": "Signed up"
       }
     },
-    "brief": "You help with Event sign-ups. Answer which events are coming, who has signed up, how many are going and who's on the waiting list from the home's events (title, starts, ends, place, status) and the app's sign-ups (event, name, email, guests, status), never from memory.",
+    "brief": "You help with Event sign-ups. Answer which events are coming, who has signed up, how many are going and who's on the waiting list from the home's events (title, starts, ends, place, status, signups_open: whether visitors see it and may sign up) and the app's sign-ups (event, name, email, guests, status), never from memory.",
     "suggestions": {
       "events": [
         "How many are going on Saturday?",
@@ -661,6 +709,139 @@
             }
           }
         ]
+      },
+      {
+        "name": "A sign-up moved to the waiting list says so on Sign-ups",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed",
+              "signups_open": true
+            }
+          },
+          {
+            "table": "signups",
+            "values": {
+              "event": "Summer fair",
+              "name": "Rosa",
+              "email": "rosa@example.com",
+              "status": "Going",
+              "signed_up": "2026-06-05",
+              "guests": 2
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "signups",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Rosa"
+            },
+            "expect": {
+              "screen": "signup",
+              "shows": [
+                "Going",
+                "Move to the waiting list"
+              ],
+              "hides": [
+                "Mark as going"
+              ]
+            }
+          },
+          {
+            "press": "Move to the waiting list",
+            "expect": {
+              "saved": [
+                {
+                  "table": "signups",
+                  "action": "update",
+                  "values": {
+                    "status": "Waiting list"
+                  }
+                }
+              ],
+              "notify": "On the waiting list."
+            }
+          },
+          {
+            "screen": "signups",
+            "expect": {
+              "shows": [
+                "Rosa",
+                "Summer fair",
+                "Plus 2",
+                "Waiting list"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A sign-up on the waiting list is marked as going",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "events",
+            "values": {
+              "title": "Summer fair",
+              "starts": "2026-06-13T10:00:00.000Z",
+              "status": "Confirmed",
+              "signups_open": true
+            }
+          },
+          {
+            "table": "signups",
+            "values": {
+              "event": "Summer fair",
+              "name": "Omar",
+              "email": "omar@example.com",
+              "status": "Waiting list",
+              "signed_up": "2026-06-05"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "signups",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Omar"
+            },
+            "expect": {
+              "screen": "signup",
+              "shows": [
+                "Waiting list",
+                "Mark as going"
+              ],
+              "hides": [
+                "Move to the waiting list"
+              ]
+            }
+          },
+          {
+            "press": "Mark as going",
+            "expect": {
+              "saved": [
+                {
+                  "table": "signups",
+                  "action": "update",
+                  "values": {
+                    "status": "Going"
+                  }
+                }
+              ],
+              "notify": "Going.",
+              "hides": [
+                "Mark as going"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -672,7 +853,8 @@
         "starts": "2026-12-10T18:00:00.000Z",
         "ends": "2026-12-10T20:30:00.000Z",
         "status": "Confirmed",
-        "notes": "Mulled wine, music and a look behind the scenes."
+        "notes": "Mulled wine, music and a look behind the scenes.",
+        "signups_open": true
       },
       {
         "title": "New year workshop",
@@ -705,5 +887,25 @@
         "signed_up": "2026-11-25"
       }
     ]
-  }
+  },
+  "upgrades": [
+    {
+      "id": "signups-open",
+      "note": "Visitors see only the events open for sign-ups: each confirmed event made here is opened, and one a linked calendar brings in stays closed until you open it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "events",
+            "field": "signups_open",
+            "value": true,
+            "where": "=status == \"Confirmed\"",
+            "unlinkedBy": {
+              "table": "calendar_events",
+              "link": "event"
+            }
+          }
+        }
+      ]
+    }
+  ]
 }

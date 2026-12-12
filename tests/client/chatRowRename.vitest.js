@@ -1,10 +1,6 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
-import { theme } from "../../src/theme/index.js";
+import { keyEvent, pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // A chat renamed in place from its row (its menu's Rename): the row's name becomes Vuetify's field, named Chat name,
 // holding the chat's name, with its members' names as the placeholder. What's typed is the new name; Enter, or leaving
@@ -17,9 +13,6 @@ const GARDEN = toChatRow({
   id: "5", kind: "public", title: "Garden", everyone: false, directBotId: null, archivedAt: null, lastActivityAt: "2026-11-22T10:00:00.000Z",
   people: [ANNA], bots: [], latest: null, place: { pinPosition: null, sectionId: null, hidden: false, unread: false }
 });
-const key = (name) => ({ key: name, preventDefault: () => {}, stopPropagation: () => {} });
-
-afterEach(() => vi.unstubAllGlobals());
 
 /**
  * The list with Garden's row being renamed: its HTML, the commands it sent, and its name field's own events, which run
@@ -28,23 +21,17 @@ afterEach(() => vi.unstubAllGlobals());
 async function renaming() {
   vi.stubGlobal("document", { querySelector: () => null });
   const commands = [];
-  let field = null;
   const model = buildSidebarModel({ chats: [GARDEN], sections: [], publicRooms: [], people: [{ id: "1", name: "Anna Rossi" }], bots: [], me: "1", folded: {}, more: {} });
-  const app = createSSRApp({ render: () => h(MercbotChatList, { model, sections: [], me: "1", onCommand: (entry) => commands.push(entry) }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    serverPrefetch() {
-      if (this.$.type === MercbotChatList) this.$.setupState.startRename(GARDEN);
-      if (this.$.type.name === "VTextField") field = this.$.vnode.props;
-    }
+  const { html, drawn } = await renderedWithPresses(MercbotChatList, { model, sections: [], me: "1", onCommand: (entry) => commands.push(entry) }, {
+    drive: (setup) => setup.startRename(GARDEN)
   });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'");
+  const field = (event) => pressOf(drawn, "VTextField", "Chat name", event);
   return {
     html,
     commands,
-    type: (words) => field["onUpdate:modelValue"](words),
-    press: (name) => field.onKeydown(key(name)),
-    leave: () => field.onBlur(new Event("blur"))
+    type: (words) => field("onUpdate:modelValue")(words),
+    press: (name) => field("onKeydown")(keyEvent(name)),
+    leave: () => field("onBlur")(new Event("blur"))
   };
 }
 

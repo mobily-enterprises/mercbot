@@ -1,10 +1,11 @@
-import { answered, connectTestDb, expect, homeApi, homeWithBen, lightAndDarkShots, openShell, shell, test, type Page } from "./harness";
+import { answered, connectTestDb, expect, homeApi, homeWithBen, lightAndDarkShots, openShell, othersHome, shell, test, type Page } from "./harness";
 
 // A home's tone, as people use it, on the Test Preview target: in a home of their own, its owner chooses the home's
 // level in Settings → General (Tone, a radio group of five, Neutral the default) with the keyboard and the pointer, and
 // gives a bot a level of its own on its card ("Same as the home (<level>)" or one of the five); reading the page again
 // shows both. As a member of someone else's home they read both, with nothing to change and that only owners change
-// them. At 1280 and 390 px wide, light and dark screenshots at each screen. The test deletes the homes and people it makes.
+// them. At 1280 and 390 px wide (Settings opened once and resized in place), light and dark screenshots at each
+// screen. The test deletes the homes and people it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/tone.spec.ts
 // Any refused API call from the page, one with no answer, or JSKIT's error dialog, fails the test (harness.ts).
 test.use({ apiGuard: true });
@@ -26,13 +27,11 @@ async function openGeneral(page: Page, path: string) {
   return tone;
 }
 
-const card = (page: Page) => shell.details(page, "Chef's card");
-
 /** Chef's card at its Details tab, scrolled to its Tone. */
 async function chefsTone(page: Page, path: string, chef: string) {
   await openShell(page, `?member=bot:${chef}`, path);
-  await card(page).getByRole("tab", { name: "Details" }).click();
-  const tone = card(page).getByRole("region", { name: "Tone", exact: true });
+  await shell.botCard(page, "Chef").getByRole("tab", { name: "Details" }).click();
+  const tone = shell.botCard(page, "Chef").getByRole("region", { name: "Tone", exact: true });
   await tone.scrollIntoViewIfNeeded();
   await expect(tone.getByText(NOTE, { exact: false })).toBeVisible();
   return tone;
@@ -84,9 +83,15 @@ test("an owner chooses the home's tone and a bot's own, and reading the page aga
     await expect(chefTone.getByText("Silly, but not in every reply.")).toBeVisible();
     await lightAndDarkShots(page, testInfo, "tone-bot-owner");
 
-    // Kept: the page read again shows both, and the bots' list has Chef's own.
+    // Kept: the page read again shows both, and the bots' list has Chef's own. Settings' Tone at a phone's width too,
+    // light and dark (Settings resized in place).
     tone = await openGeneral(page, home.path);
     await expect(tone.getByRole("radio", { name: /^Serious but balanced/u })).toBeChecked();
+    await page.setViewportSize(WIDTHS[1]);
+    await tone.scrollIntoViewIfNeeded();
+    await expect(tone.getByRole("radio", { name: /^Serious but balanced/u })).toBeChecked();
+    await lightAndDarkShots(page, testInfo, "tone-home-owner-phone");
+    await page.setViewportSize(WIDTHS[0]);
     await page.keyboard.press("Escape");
     chefTone = await chefsTone(page, home.path, home.chef);
     await expect(chefTone.getByRole("button", { name: "Chef's tone" })).toHaveAccessibleDescription("Very playful");
@@ -106,12 +111,9 @@ test("an owner chooses the home's tone and a bot's own, and reading the page aga
     await expect(back).toHaveAccessibleDescription("Same as the home (Serious but balanced)");
     await expect(back).toBeFocused();
 
-    // At a phone's width: Settings' Tone and the card's, light and dark.
+    // At a phone's width, light and dark: the card's Tone, the card opened there as a person opens it (opened on a
+    // computer and the window narrowed, it isn't found as Chef's card: test pass, 2026-12-12).
     await page.setViewportSize(WIDTHS[1]);
-    tone = await openGeneral(page, home.path);
-    await expect(tone.getByRole("radio", { name: /^Serious but balanced/u })).toBeChecked();
-    await lightAndDarkShots(page, testInfo, "tone-home-owner-phone");
-    await page.keyboard.press("Escape");
     chefTone = await chefsTone(page, home.path, home.chef);
     await expect(chefTone.getByRole("button", { name: "Chef's tone" })).toBeVisible();
     await lightAndDarkShots(page, testInfo, "tone-bot-owner-phone");
@@ -123,55 +125,40 @@ test("an owner chooses the home's tone and a bot's own, and reading the page aga
 
 test("a member reads the home's tone and a bot's, with nothing to change, at both widths", async ({ page }, testInfo) => {
   const knex = connectTestDb();
-  const stamp = Date.now().toString(36);
-  let homeId = "";
-  let kimId = "";
+  let home: Awaited<ReturnType<typeof othersHome>> | null = null;
   try {
-    const person = String((await knex("workspaces").where({ slug: "you" }).first()).owner_user_id);
-    const [kim] = await knex("users").insert({
-      auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"
-    }).returning("id");
-    kimId = String(kim.id);
-    const slug = `kims-tone-${stamp}`;
-    const [made] = await knex("workspaces").insert({ slug, name: `Kim's team ${stamp}`, owner_user_id: kimId, is_personal: false }).returning("id");
-    homeId = String(made.id);
-    await knex("workspace_memberships").insert([
-      { workspace_id: homeId, user_id: kimId, role_sid: "owner", status: "active" },
-      { workspace_id: homeId, user_id: person, role_sid: "member", status: "active" }
-    ]);
-    await knex("workspace_settings").insert({ workspace_id: homeId });
-    const chef = String((await knex("bots").insert({ made_by: kimId, workspace_id: homeId, name: "Chef", color: "#E65100", library_template: "general" }).returning("id"))[0].id);
-    const path = `/w/${slug}`;
+    // Kim's home, the Test Preview's person a member, with Kim's bot Chef.
+    home = await othersHome(knex, { name: "Kim's team", slug: "kims-tone" });
+    const chef = String((await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Chef", color: "#E65100", library_template: "general" }).returning("id"))[0].id);
+    const { path } = home;
     await page.emulateMedia({ reducedMotion: "reduce" });
 
+    // Settings opened once, then read at each width, resized in place.
+    await page.setViewportSize(WIDTHS[0]);
+    const tone = await openGeneral(page, path);
     for (const size of WIDTHS) {
       await page.setViewportSize(size);
-      const suffix = size.width < 600 ? "-phone" : "";
-      const tone = await openGeneral(page, path);
+      await tone.scrollIntoViewIfNeeded();
       await expect(tone.getByRole("radiogroup")).toHaveCount(0);
       await expect(tone.getByRole("radio")).toHaveCount(0);
       await expect(tone.locator("[data-home-tone]")).toHaveText(/^\s*Neutral · Default\s*Neither serious nor silly, fine with both\.\s*$/u);
       await expect(tone.getByText("Only the home's owners change it.")).toBeVisible();
-      await lightAndDarkShots(page, testInfo, `tone-home-member${suffix}`);
-      await page.keyboard.press("Escape");
+      await lightAndDarkShots(page, testInfo, `tone-home-member${size.width < 600 ? "-phone" : ""}`);
+    }
+    await page.keyboard.press("Escape");
 
+    // Chef's card, opened at each width as a person opens it there (opened on a computer and the window narrowed, it
+    // isn't found as Chef's card: test pass, 2026-12-12).
+    for (const size of WIDTHS) {
+      await page.setViewportSize(size);
       const chefTone = await chefsTone(page, path, chef);
       await expect(chefTone.getByRole("button", { name: "Chef's tone" })).toHaveCount(0);
       await expect(chefTone.locator("[data-bot-tone]")).toHaveText("Same as the home (Neutral)");
       await expect(chefTone.getByText("Only the home's owners change it.", { exact: false })).toBeVisible();
-      await lightAndDarkShots(page, testInfo, `tone-bot-member${suffix}`);
+      await lightAndDarkShots(page, testInfo, `tone-bot-member${size.width < 600 ? "-phone" : ""}`);
     }
   } finally {
-    if (page.url() !== "about:blank") await page.goto("about:blank");
-    if (homeId) {
-      await knex("conversations").where({ workspace_id: homeId }).del();
-      await knex("bots").where({ workspace_id: homeId }).del();
-      for (const table of ["usage_events", "usage_daily", "usage_monthly", "workspace_settings", "workspace_memberships"]) {
-        await knex(table).where({ workspace_id: homeId }).del();
-      }
-      await knex("workspaces").where({ id: homeId }).del();
-    }
-    if (kimId) await knex("users").where({ id: kimId }).del();
+    await home?.remove(page);
     await knex.destroy();
   }
 });

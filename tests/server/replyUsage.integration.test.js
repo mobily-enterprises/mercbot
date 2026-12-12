@@ -4,7 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
-import { createServer } from "../../server.js";
+import { defineProvider } from "@jskit-ai/kernel/shared/capabilities";
+import { createServerWith } from "../../server.js";
 import { THINKING, startStandInModel } from "../../tools/standInModel.mjs";
 import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -13,7 +14,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // A bot's reply, through the routes, on the stand-in model (MERCBOT_TEST_AI_URL, D-83): each of its AI calls is
 // recorded for the home, person and bot with what it cost at its provider (D-56, D-73), and however much the home has
 // used, the next reply is never refused or paused.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 const settings = Object.freeze({
   ...testServerEnv(),
@@ -36,12 +36,19 @@ let standIn;
 let dataDir;
 let knex;
 let person;
+// The server's own bots, as its features made them: the test waits for their background work (drain).
+const server = {};
 
 before(async () => {
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-reply-usage-"));
   standIn = await startStandInModel();
   const runtimeEnv = await checkCopyEnv({ ...settings, MERCBOT_TEST_AI_URL: standIn.url }, { database: process.env.DB_NAME, dataDir });
-  app = await createServer({ runtimeEnv });
+  const ServerProbe = defineProvider({
+    id: "test.reply-usage.server",
+    requires: { bots: "mercbot.bots" },
+    setup: ({ bots }) => void Object.assign(server, { bots })
+  });
+  app = await createServerWith({ runtimeEnv, providers: [ServerProbe] });
   knex = await connectTestDatabase();
   person = await signUpPerson(app);
 });
@@ -53,18 +60,24 @@ after(async () => {
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
-/** Says something to the bot and waits for its reply; the reply's messages. */
+/**
+ * Says something to the bot and waits for its reply; the reply's messages. The reply runs in the server's background
+ * work, which the test waits for (its drain); a reply that was pending is there once that work is done.
+ */
 async function talk(chat, text) {
   const sent = await person.request("POST", `${chat}/messages`, { json: { text, clientId: randomUUID() } });
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   const json = { afterMessageId: sent.body.messages.at(-1).id, timeZone: "Europe/London", language: "en" };
-  for (const until = Date.now() + REPLY_BOUND_MS; ;) {
+  const ask = async () => {
     const answer = await person.request("POST", `${chat}/reply`, { json });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    if (!answer.body.pending) return answer.body.messages;
-    assert.ok(Date.now() < until, "the reply came within a minute");
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
+    return answer;
+  };
+  let answer = await ask();
+  await server.bots.drain(REPLY_BOUND_MS);
+  if (answer.body.pending) answer = await ask();
+  assert.equal(answer.body.pending, undefined, "the reply came within a minute");
+  return answer.body.messages;
 }
 
 /** A new bot of the person's from the library, and its direct chat with them, which the page opens next (D-112). */
@@ -85,15 +98,13 @@ test("a bot's reply records each AI call's cost as its provider reported it, els
   const first = await talk(chat, "Hello! Our brand is calm, plain and friendly.");
   assert.deepEqual(first.map((message) => [message.role, message.kind]), [["bot", "text"]], "the bot replied");
   const recorded = await calls();
-  assert.equal(recorded.length, 2, "its AI calls were recorded: the stand-in's two steps");
-  for (const call of recorded) {
-    const used = { cacheHit: Number(call.cache_hit_tokens), cacheMiss: Number(call.cache_miss_tokens), output: Number(call.output_tokens) };
-    assert.equal(call.state, "done");
-    const provider = String(call.served_by).split("/")[0];
-    assert.ok(["together", "deepinfra"].includes(provider), `served by ${call.served_by}`);
-    assert.ok(used.cacheMiss > 0 && used.output > 0, "with the provider's own figures");
-    assert.equal(call.cost_nano, null, "the stand-in reports no cost: unknown, never $0 (D-272: Mercbot keeps no price list)");
-  }
+  // Each step on the premium AI a chat reply runs on, with the stand-in's own figures (100 tokens in, 20 out, none
+  // cached), and no cost: the stand-in reports none, so it's unknown, never $0 (D-272: Mercbot keeps no price list).
+  assert.deepEqual(
+    recorded.map((call) => [call.state, call.served_by, Number(call.cache_hit_tokens), Number(call.cache_miss_tokens), Number(call.output_tokens), call.cost_nano]),
+    Array(2).fill(["done", "together", 0, 100, 20, null]),
+    "its AI calls were recorded: the stand-in's two steps"
+  );
   const homeId = recorded[0].workspace_id;
   const daily = await knex("usage_daily").where({ workspace_id: homeId, bot_id: bot.id }).sum({ cost: "cost_nano", unknown: "unknown_cost_calls" }).first();
   assert.deepEqual([Number(daily.cost), Number(daily.unknown)], [0, 2], "and counted apart in the day's totals");

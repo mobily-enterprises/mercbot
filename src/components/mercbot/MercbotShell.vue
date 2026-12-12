@@ -949,6 +949,7 @@ watch(() => currentHomeEntry.value?.slug, () => loadBuilderBot(), { immediate: t
       v-if="paletteOpened"
       v-model="paletteOpen"
       :chats="chats.filter((chat) => !chat.visiting)"
+      :public-rooms="publicRooms"
       :bots="team.activeBots.value"
       :people="team.people.value || []"
       :me="me"

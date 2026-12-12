@@ -108,6 +108,25 @@ test("a voice memo is spoken, and its transcript kept, with the Vault's values b
   ]);
 });
 
+test("share_common_knowledge whose Vault values can't be read makes no card, and the bot is told the Vault didn't answer", async (context) => {
+  context.mock.method(console, "warn", () => {});
+  const turns = createBotTurns({
+    ...turnDoubles({}),
+    account: { openSecrets: failing },
+    knowledge: { forTurn: async () => null, toolsFor: () => ({}) },
+    roomsMemory: { limits: ROOMS_MEMORY_LIMITS, homeName: async () => "Inkwell" },
+    commonKnowledge: {},
+    requests: { ask: async () => ({}) },
+    cards: {}
+  });
+  const { run } = await turns.turnTools(SEAT, { timeZone: "UTC", turn: {}, present: PRESENT, post: async () => {}, tells: true }, { context: {} });
+  const answer = await run.tools.shareCommonKnowledge.execute({ text: "We're away the first week of August" });
+  assert.deepEqual([answer, run.after], [
+    { error: "The home's Vault didn't answer, so nothing was shared. Say so, and try again in a moment." },
+    []
+  ]);
+});
+
 test("a voice memo whose Vault values can't be read isn't spoken, and the bot is told why", async (context) => {
   context.mock.method(console, "warn", () => {});
   const { run, spoken } = await speakingTools(failing);

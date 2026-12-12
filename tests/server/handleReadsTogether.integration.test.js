@@ -8,15 +8,13 @@ import { createIntegrationsService } from "../../packages/integrations/src/serve
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // Reads a request starts together (Promise.all) go to the database together: each of JSKIT's resource handles takes a
 // connection of its own from the server's pool (DB_POOL_MAX, 10 by default), and nothing in a request's call options
 // (no transaction) holds them to one. Shown without a clock: one read waits on a table another connection has locked,
 // and the other read, of another table, answers while the first still waits. Read one after another, the second
 // would wait behind the first until the lock went.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The test database's first person, Pat, owning a home of the test's own with Gmail on it and a taught skill. */
 async function patsHome(context) {

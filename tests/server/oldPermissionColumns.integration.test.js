@@ -8,8 +8,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // The old permission columns, apps.access and app_tables.writers, stay one more release with nothing reading them
 // (D-78). Set the way the third stage kept an app and a table to chosen people (D-35), they keep nothing from anyone:
 // everyone in the home still uses the app and changes the table (D-66), and no statement names them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("the old permission columns keep nothing from anyone in the home", async (context) => {
   const knex = await connectTestDatabase();

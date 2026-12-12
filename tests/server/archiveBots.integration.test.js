@@ -3,14 +3,12 @@ import test, { after } from "node:test";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // A whole bot archived and unarchived (D-108), reworked onto chats as a member of the home who has left (D-112, plan
 // 5.1): who may and what's refused, a bot staying a member of its chats and shown as archived, its work paused in every
 // chat it's in while the chats' computers carry on, a chat it led led by the next bot (D-197), the home hearing it, and
 // the Team list's statements however many are archived. The turns' pauseWork, which pauses the routines and watches and writes the lines, is proved with the turns.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -24,15 +22,14 @@ test("a bot is archived for everyone and unarchived as it was, by its maker and 
   const theirs = await other.bot("Theirs");
 
   await assert.rejects(kit.archive.archiveBot(chef, as("ben")), { statusCode: 403, code: "bots_archive_forbidden" }, "Ben didn't make Chef");
-  await assert.rejects(kit.archive.archiveBot(theirs, as("anna")), { statusCode: 404 }, "another home's bot isn't there");
+  await assert.rejects(kit.archive.archiveBot(theirs, as("anna")), { statusCode: 404, code: "bots_bot_not_found", message: "Bot not found." }, "another home's bot isn't there");
 
   const archived = (await kit.archive.archiveBot(pulse, as("ben"))).bot;
   assert.equal(archived.archivedAt, (await knex("bots").where({ id: pulse }).first("archived_at")).archived_at.toISOString(), "Ben made Pulse, so he archives it");
   assert.equal(archived.archivedBy, "you");
   const seenByAnna = (await kit.botList.listBots(as("anna"))).bots.find((entry) => entry.id === pulse);
-  const bensName = (await kit.records.chats.names([ben], as("anna"))).get(ben);
-  assert.ok(bensName, "the test database's second user has a name");
-  assert.equal(seenByAnna.archivedBy, bensName, "Anna sees who archived it");
+  // Ben is the test database's second user (tests/support/testUsers.mjs).
+  assert.equal(seenByAnna.archivedBy, "Test User 2", "Anna sees who archived it");
   assert.equal(seenByAnna.canArchive, true, "and, an owner, may unarchive it");
   assert.equal((await kit.botList.listBots(as("ben"))).bots.find((entry) => entry.id === chef).canArchive, false);
   await assert.rejects(kit.settings.updateBot(pulse, { name: "Renamed" }, as("ben")), { statusCode: 409, code: "bots_bot_archived" });
@@ -78,6 +75,21 @@ test("the home's main bot can't be deleted either, even by an owner; another bot
   assert.ok(await knex("bots").where({ id: main }).first(), "the main bot is kept");
   await kit.settings.deleteBot(chef, as("anna"));
   assert.equal(await knex("bots").where({ id: chef }).first(), undefined, "an ordinary bot is deleted");
+});
+
+test("a bot is deleted only by its maker and the home's owners and admins: anyone else is refused in words and it stays", async (context) => {
+  const kit = await startSurfaces(knex, context);
+  const { ben, as, bot } = await seedHome(knex, context);
+  const chef = await bot("Chef");
+  const pulse = await bot("Pulse", { made_by: ben });
+  await assert.rejects(kit.settings.deleteBot(chef, as("ben")), {
+    statusCode: 403, code: "bots_delete_forbidden",
+    message: "Only the person who made Chef and the home's owners and admins can delete it."
+  });
+  assert.ok(await knex("bots").where({ id: chef }).first(), "Ben didn't make Chef, so it's kept");
+  assert.deepEqual(kit.calls.told.filter((notice) => notice.event.type === "bot"), [], "nobody hears of a delete that didn't happen");
+  await kit.settings.deleteBot(pulse, as("ben"));
+  assert.equal(await knex("bots").where({ id: pulse }).first(), undefined, "Ben made Pulse, so he deletes it");
 });
 
 test("archiving pauses its work in every chat it's in, private ones too, once, and leaves the chats' computers as they are", async (context) => {
@@ -128,7 +140,7 @@ test("a bot archived or deleted where it leads passes the lead to the next bot, 
   assert.deepEqual([...new Set(toldKitchen)].sort(), ["chat", "messages"]);
   assert.equal(await lead(kitchen), kitchen.chatBotIds.get(pulse));
   assert.equal(await whoseIs("Prices"), pulse, "it runs on, as the new leader's");
-  assert.deepEqual((await lines(kitchen)).slice(0, 2), [
+  assert.deepEqual(await lines(kitchen), [
     "Pulse leads this chat now: it uses the chat's computer and runs its routines.",
     'The routine "Prices" runs as Pulse now, as it leads this chat.'
   ]);
@@ -148,7 +160,6 @@ test("a bot archived or deleted where it leads passes the lead to the next bot, 
 test("the Team list reads the same statements however many bots are archived", async (context) => {
   const kit = await startSurfaces(knex, context);
   const { ben, as, bot } = await seedHome(knex, context);
-  const bensName = (await kit.records.chats.names([ben], as("anna"))).get(ben);
   const archive = async (count) => {
     for (let index = 0; index < count; index++) await bot(`Old ${index}`, { archived_at: new Date(), archived_by: ben });
   };
@@ -159,7 +170,7 @@ test("the Team list reads the same statements however many bots are archived", a
   assert.equal(await count(), few);
   const listed = (await kit.botList.listBots(as("anna"))).bots;
   assert.equal(listed.filter((entry) => entry.archivedAt).length, 12);
-  assert.deepEqual([...new Set(listed.map((entry) => entry.archivedBy))], [bensName], "each says Ben archived it");
+  assert.deepEqual([...new Set(listed.map((entry) => entry.archivedBy))], ["Test User 2"], "each says Ben, the test database's second user, archived it");
 });
 
 test("a deleted bot that was a room's only bot leaves its routines there waiting, paused, for the next bot (D-197)", async (context) => {

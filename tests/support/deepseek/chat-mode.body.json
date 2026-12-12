@@ -1,0 +1,9 @@
+{
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "thinking": { "type": "disabled" },
+  "messages": [
+    { "role": "user", "content": "Which button saves the form?" },
+    { "role": "assistant", "content": "The one labelled Save.", "reasoning_content": "It is the only button." },
+    { "role": "user", "content": "Press it." }
+  ]
+}

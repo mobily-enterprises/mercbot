@@ -21,7 +21,6 @@ test("a bot's tabs in two windows come back on another server after its computer
   const left = [["/ads/billing", "/ads/campaigns", "/ads/reports"], ["/shop/", "/shop/orders"]];
   assert.deepEqual(await windowsOf(own, site), left);
 
-  // jskit-test: fixed-wait - not a wait: puts the bot's computer to sleep, so its next wake reopens its tabs
   await first.sleep(BOT);
   const other = server("other");
   await other.wake(BOT);
@@ -49,17 +48,21 @@ test("a long page is read a part at a time, and the bot reads on from where a pa
 // A page asking "Leave site?" (something typed and not saved there) doesn't hold up the computer going to sleep: Chrome
 // closes (Puppeteer's close skips the page's beforeunload), and its profile, the tabs with it, is saved for the next
 // wake. Production showed the dialog during a deploy (1 Dec), which this doesn't reproduce: a guard, not its cause.
+// Nothing answers a dialog here, so one that came up would hold the sleep until the test's own time limit.
 test("a page asking \"Leave site?\" doesn't stop the computer sleeping, and its tabs are saved", { skip: missing || false }, async (context) => {
   const site = await standInSite(context);
-  const { server } = await servers(context);
+  const { server, person } = await servers(context);
   const first = server("first");
   await first.browse(BOT, `${site}/leave`);
   const typed = await first.act(BOT, "Post box", { text: "Half a post" });
   assert.equal(typed.success, true, typed.message);
-  const started = Date.now();
-  // jskit-test: fixed-wait - not a wait: puts the bot's computer to sleep, the step whose length this measures
+  // The person's own connection to the bot's Chrome sees any dialog its pages show, and leaves it unanswered.
+  const dialogs = [];
+  const pages = (await (await person()).pages()).filter((page) => page.url() === `${site}/leave`);
+  assert.equal(pages.length, 1, "the page asking \"Leave site?\"");
+  pages[0].on("dialog", (dialog) => dialogs.push(dialog.type()));
   await first.sleep(BOT);
-  assert.ok(Date.now() - started < 10000, `asleep in ${Date.now() - started} ms, not held by the dialog`);
+  assert.deepEqual(dialogs, [], "it went to sleep without asking \"Leave site?\"");
   const back = await server("other").tabs(BOT, { action: "list" });
   assert.deepEqual(back.tabs.map((tab) => tab.url.slice(site.length)), ["/leave"], "its tab came back");
 });

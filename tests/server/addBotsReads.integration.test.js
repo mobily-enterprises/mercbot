@@ -3,14 +3,12 @@ import test, { after } from "node:test";
 import { teamById } from "../../packages/bots/src/server/teams.js";
 import { queriesAndAnswer } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // What Add bots reads as its screens open (D-98, D-105, D-109): One bot's list of the home's own templates, each with
 // how many of its bots use it (MercbotNewBotDialog.vue, TemplateBrowser.vue), and a ready-made set's screen, which says
 // of each of its bots whether the home has one on that template already, or an archived one (MercbotTeamScreen.vue).
 // Each is a few statements however many templates or bots the home has, and reads nothing of another home's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

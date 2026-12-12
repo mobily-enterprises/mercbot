@@ -8,8 +8,6 @@ import { TEMPLATES_WITH_TESTS, templateTests } from "../support/templateTests.mj
 // next save or update, and one that can start fresh installs again as a fresh copy (D-141). A template's tests are the
 // reference for what an app keeps: few, one for each thing a person does. The templates are shared among this file and
 // appsTemplateTests2 to 4: run one after another in one file, they took past the suite's file bound.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("Shopping, the reference, is among the templates that carry tests", () => {
   assert.ok(TEMPLATES_WITH_TESTS.some((template) => template.key === "shopping_list"), "Shopping is the reference");

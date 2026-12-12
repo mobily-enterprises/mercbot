@@ -5,8 +5,11 @@ import { startFakeDrive } from "../support/fakeDrive.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
+import { withinOrFail } from "../support/within.mjs";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createAccountService } from "../../packages/account/src/server/accountService.js";
+import { createLocalKeeper } from "../../packages/account/src/server/localKeeper.js";
+import { createVaultKeys } from "../../packages/account/src/server/vaultKeys.js";
 import { seal, unseal } from "../../packages/account/src/server/vaultCrypto.js";
 import { createDriveStorage } from "../../packages/files/src/server/driveStorage.js";
 import { FILES_OWNS } from "../../packages/files/src/server/FilesFeature.js";
@@ -22,8 +25,6 @@ import { PROVIDERS, createOAuth } from "../../packages/integrations/src/server/o
 // Drive accounts, whoever added it (D-111), Mercbot makes its one folder there (and reuses it), a key that ran out is renewed once
 // across two servers under the account's row lock, and a refused renewal asks to sign in again while the home's choice
 // and its files stay. The mount itself is proven in driveMount.toolbox.js.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 const VAULT = randomBytes(32).toString("base64");
 const VAULT_KEY = Buffer.from(VAULT, "base64");
 const SETTINGS_UPDATE = "workspace.settings.update";
@@ -54,15 +55,37 @@ async function setup(context) {
   });
   const env = { APP_ENV: "test", APP_PUBLIC_URL: "http://localhost:4000", MERCBOT_VAULT_KEY: VAULT, GOOGLE_CLIENT_ID: drive.client.id, GOOGLE_CLIENT_SECRET: drive.client.secret, MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url };
   const providers = { ...PROVIDERS, google: { ...PROVIDERS.google, server: { issuer: drive.url, authorization_endpoint: `${drive.url}/authorize`, token_endpoint: `${drive.url}/token` } } };
-  const accountService = createAccountService({ ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env, copyRunners: null });
+  const accountService = createAccountService({
+    ...features["mercbot.account"], directory: { botOwner: async () => null }, profiles, env, copyRunners: null,
+    vaultKeys: createVaultKeys({ ...features["mercbot.account"], keeper: null, localKeeper: createLocalKeeper(env), env })
+  });
   const integrationsFeature = features["mercbot.integrations"];
   const filesFeature = features["mercbot.files"];
 
+  // What a test hears of the servers' own writes: `locked()` as a server asks for an account's row lock, `kept(changes)`
+  // once a write to the home's storage row has finished. The resources are frozen, so each server is given ones that tell.
+  const hooks = { locked: () => {}, kept: () => {} };
+  const { pluginAccounts: accountsTable } = integrationsFeature.resources;
+  const pluginAccounts = Object.create(accountsTable, {
+    lock: { value: (...args) => {
+      hooks.locked();
+      return accountsTable.lock(...args);
+    } }
+  });
+  const { fileStorage: storageTable } = filesFeature.resources;
+  const fileStorage = Object.create(storageTable, {
+    patchWhere: { value: async (...args) => {
+      const answer = await storageTable.patchWhere(...args);
+      hooks.kept(args[1]);
+      return answer;
+    } }
+  });
+
   /** One server's modules, as IntegrationsFeature and the files runtime build them; its mounts only record. */
   const serve = () => {
-    const accounts = createAccounts({ pluginAccounts: integrationsFeature.resources.pluginAccounts, systemContext: integrationsFeature.systemContext });
+    const accounts = createAccounts({ pluginAccounts, systemContext: integrationsFeature.systemContext });
     const connections = createConnections({
-      resources: integrationsFeature.resources,
+      resources: { ...integrationsFeature.resources, pluginAccounts },
       accounts,
       systemContext: integrationsFeature.systemContext,
       catalogue,
@@ -94,7 +117,7 @@ async function setup(context) {
         await knex("file_storage").insert({ workspace_id: id, kind, settings: seal(settings, VAULT_KEY) }).onConflict("workspace_id").merge();
       }
     };
-    const storage = createStorageSettings({ fileStorage: filesFeature.resources.fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves });
+    const storage = createStorageSettings({ fileStorage, systemContext: filesFeature.systemContext, env, mounts, drive: driveStorage, moves });
     return { drive: driveStorage, storage, mounted };
   };
 
@@ -123,72 +146,141 @@ async function setup(context) {
     const found = await knex("file_storage").where({ workspace_id: homeId }).first();
     return found ? { kind: found.kind, raw: JSON.stringify(found.settings), settings: unseal(found.settings, VAULT_KEY) } : null;
   };
-  return { knex, drive, pat, kim, homeId, serve, account, as, row, stored };
+  return { knex, drive, pat, kim, homeId, serve, account, as, row, stored, hooks };
 }
 
-test("an owner or admin keeps the home's files in any Google Drive of the home, in one folder Mercbot makes there", async (context) => {
-  const { drive, pat, kim, homeId, serve, account, as, stored } = await setup(context);
+/**
+ * Holds Google's renewals (the stand-in's token endpoint) until two servers have come to the account's row lock, so
+ * both ask while the other's renewal is on its way.
+ */
+function renewalsHeldForTwo(context, drive, hooks) {
+  const realFetch = globalThis.fetch;
+  let release;
+  const held = withinOrFail(new Promise((resolve) => { release = resolve; }), "two servers coming to the account's lock");
+  let locks = 0;
+  hooks.locked = () => {
+    locks += 1;
+    if (locks === 2) release();
+  };
+  context.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url) === `${drive.url}/token` && init?.body instanceof URLSearchParams && init.body.get("grant_type") === "refresh_token") await held;
+    return realFetch(url, init);
+  });
+}
+
+const FOLDER_NAME = "Mercbot – Drive test";
+
+/** The home with three Google Drive accounts: Pat's, Kim's, and one Kim added for the family; one server's modules. */
+async function threeDrives(context) {
+  const fixture = await setup(context);
+  const { pat, kim, serve, account } = fixture;
   const patDrive = await account(pat, "pat@example.com");
   const kimDrive = await account(kim, "kim@example.com");
   const homeDrive = await account(kim, "family@example.com");
   const { storage, mounted } = serve();
+  return { ...fixture, patDrive, kimDrive, homeDrive, storage, mounted };
+}
 
-  // Pat may choose any of the home's Drives, Kim's included; not one of another home's, nor none.
+/** Mercbot's folders in the stand-in Drive, by id. */
+const foldersIn = (drive) => [...drive.files.values()].filter((file) => file.name === FOLDER_NAME);
+
+test("an owner or admin may choose any Google Drive of the home, and nothing else", async (context) => {
+  const { pat, homeId, patDrive, kimDrive, homeDrive, storage, as, stored } = await threeDrives(context);
   const before = await storage.describe(as(pat));
   assert.equal(before.kind, "mercbot");
   assert.deepEqual(before.driveAccounts.map((found) => [found.id, found.label]).sort(), [[patDrive.id, "pat@example.com"], [kimDrive.id, "kim@example.com"], [homeDrive.id, "family@example.com"]].sort());
   assert.ok(before.driveAccounts.every((found) => !("home" in found)), "no Drive is anyone's own");
-  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: "999999999999" }, as(pat)), { code: "files_storage_drive_account_unknown" });
-  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: "" }, as(pat)), { code: "files_storage_drive_account_unknown" });
+  const unknown = { statusCode: 400, code: "files_storage_drive_account_unknown", message: "Choose one of your connected Google Drive accounts." };
+  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: "999999999999" }, as(pat)), unknown, "an account that isn't the home's");
+  await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: "" }, as(pat)), unknown, "no account");
   assert.equal(await stored(), null, "nothing was saved");
+});
 
-  // Chosen: Mercbot's folder, named after the home, is made in Pat's Drive and the home's files open there.
+test("choosing a Google Drive makes Mercbot's folder there, named after the home, and opens the home's files in it", async (context) => {
+  const { drive, pat, homeId, patDrive, storage, mounted, as, stored } = await threeDrives(context);
   const chosen = await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
-  const folder = drive.named("Mercbot – Drive test");
+  const folder = drive.named(FOLDER_NAME);
   assert.equal(folder.mimeType, "application/vnd.google-apps.folder");
   assert.deepEqual({ ...chosen, driveAccounts: undefined }, {
-    kind: "drive", accountId: patDrive.id, account: "pat@example.com", folder: "Mercbot – Drive test", signedIn: true, gone: false, canSignIn: true, driveAccounts: undefined,
+    kind: "drive", accountId: patDrive.id, account: "pat@example.com", folder: FOLDER_NAME, signedIn: true, gone: false, canSignIn: true, driveAccounts: undefined,
     folderState: "here", space: { used: 0, limit: 15 * 1024 ** 3, free: 15 * 1024 ** 3, nearlyFull: false, at: chosen.space?.at }, move: null, webdav: true
   });
   const saved = await stored();
   assert.deepEqual([saved.kind, saved.settings], ["drive", {
-    accountId: patDrive.id, userId: pat, label: "pat@example.com", folderId: folder.id, folderName: "Mercbot – Drive test", driveFolders: { [patDrive.id]: folder.id }
+    accountId: patDrive.id, userId: pat, label: "pat@example.com", folderId: folder.id, folderName: FOLDER_NAME, driveFolders: { [patDrive.id]: folder.id }
   }]);
   assert.ok(!saved.raw.includes(folder.id) && !saved.raw.includes(patDrive.access), "the settings are sealed and hold no key");
   assert.equal(await storage.folder(homeId), "/mounted");
   assert.deepEqual(mounted, [[homeId, folder.id]]);
+});
 
-  // Saved again for the same account: the same folder, not a second one.
+test("choosing the same Google Drive again keeps its folder, not a second one", async (context) => {
+  const { drive, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
   await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const [folder, ...more] = foldersIn(drive);
+  assert.equal(more.length, 0);
   assert.equal((await stored()).settings.folderId, folder.id);
-  assert.equal([...drive.files.values()].filter((file) => file.name === "Mercbot – Drive test").length, 1);
+});
 
-  // Kim, a member, sees it's Pat's and can't sign it in for them.
+test("a member sees whose Google Drive keeps the home's files, and can't sign it in for them", async (context) => {
+  const { pat, kim, homeId, patDrive, storage, as } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
   const seenByKim = await storage.describe(as(kim, []));
   assert.deepEqual([seenByKim.kind, seenByKim.account, seenByKim.signedIn, seenByKim.canSignIn], ["drive", "pat@example.com", true, false]);
+});
 
-  // A Drive Kim added: the person who added it, and the home's owners and admins, may sign it in again.
+// D-111: a home's account is reached as the person who added it; they, and the home's owners and admins, may sign it in.
+test("a Google Drive a member added is reached as them, and they and the home's owners may sign it in again", async (context) => {
+  const { pat, kim, homeId, homeDrive, storage, as, stored } = await threeDrives(context);
   const homeChoice = await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
-  assert.deepEqual([homeChoice.account, homeChoice.canSignIn], ["family@example.com", true]);
+  assert.deepEqual([homeChoice.account, homeChoice.canSignIn], ["family@example.com", true], "the owner may");
   assert.equal((await stored()).settings.userId, kim, "a home's account is reached as the person who added it");
-  assert.notEqual((await stored()).settings.folderId, folder.id, "another Drive, another folder");
   assert.equal((await storage.describe(as(kim, []))).canSignIn, true, "Kim added it");
+});
 
-  // Files that can be read where they are always move with the home.
-  await assert.rejects(storage.choose(homeId, { kind: "mercbot", withoutFiles: true }, as(pat)), { code: "files_storage_move_needed" });
+test("a home's files that can be read where they are always move with it", async (context) => {
+  const { pat, homeId, homeDrive, storage, as } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
+  await assert.rejects(storage.choose(homeId, { kind: "mercbot", withoutFiles: true }, as(pat)), {
+    statusCode: 409,
+    code: "files_storage_move_needed",
+    message: "This home's files can be read where they are, so they move with it."
+  });
+});
 
-  // Back to Mercbot's storage, then to Pat's Drive again: Mercbot's folder there, with the files, not a second one.
-  const homeFolder = (await stored()).settings.folderId;
+test("a home back on Mercbot's storage, then on the same Google Drive again, uses its folder there again", async (context) => {
+  const { drive, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const folder = drive.named(FOLDER_NAME);
   assert.equal((await storage.choose(homeId, { kind: "mercbot" }, as(pat))).kind, "mercbot");
   assert.equal(await storage.folder(homeId), null, "the bots' files are on Mercbot meanwhile");
-  assert.equal((await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat))).folder, "Mercbot – Drive test");
+  assert.equal((await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat))).folder, FOLDER_NAME);
   assert.equal((await stored()).settings.folderId, folder.id);
-  await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
-  assert.equal((await stored()).settings.folderId, homeFolder, "each account keeps its own folder");
-  assert.equal([...drive.files.values()].filter((file) => file.name === "Mercbot – Drive test").length, 2);
+  assert.deepEqual(foldersIn(drive).map((found) => found.id), [folder.id], "not a second one");
+});
 
-  // Google not answering when the folder is looked for doesn't make another one; once it's in the bin, it does. An
-  // outside service that didn't answer is a 502, never the person's bad input.
+test("each Google Drive account of the home keeps its own folder", async (context) => {
+  const { drive, pat, homeId, patDrive, homeDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const patFolder = drive.named(FOLDER_NAME).id;
+  await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
+  const [homeFolder, ...more] = foldersIn(drive).filter((found) => found.id !== patFolder);
+  assert.equal(more.length, 0);
+  assert.equal((await stored()).settings.folderId, homeFolder.id, "another Drive, another folder");
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  assert.equal((await stored()).settings.folderId, patFolder);
+  await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
+  assert.equal((await stored()).settings.folderId, homeFolder.id);
+  assert.equal(foldersIn(drive).length, 2);
+});
+
+// An outside service that didn't answer is a 502, never the person's bad input; and it doesn't make another folder.
+test("Google not answering when Mercbot's folder is looked for refuses the choice as a 502, keeping the home's", async (context) => {
+  const { drive, pat, homeId, patDrive, homeDrive, storage, as, stored } = await threeDrives(context);
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  await storage.choose(homeId, { kind: "drive", accountId: homeDrive.id }, as(pat));
+  const before = await stored();
   drive.state.unavailable = true;
   await assert.rejects(storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat)), {
     statusCode: 502,
@@ -196,11 +288,21 @@ test("an owner or admin keeps the home's files in any Google Drive of the home, 
     message: "Google Drive didn't answer Mercbot. Try again in a few minutes."
   });
   drive.state.unavailable = false;
-  assert.equal((await stored()).settings.folderId, homeFolder, "the choice didn't change");
-  folder.trashed = true;
+  assert.deepEqual((await stored()).settings, before.settings, "the choice didn't change");
+  assert.equal(foldersIn(drive).length, 2, "no other folder was made");
+});
+
+test("Mercbot's folder put in the bin is replaced by a new one when the Drive is chosen again", async (context) => {
+  const { drive, pat, homeId, patDrive, storage, as, stored } = await threeDrives(context);
   await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
-  assert.notEqual((await stored()).settings.folderId, folder.id);
-  assert.equal([...drive.files.values()].filter((file) => file.name === "Mercbot – Drive test" && !file.trashed).length, 2);
+  const binned = drive.named(FOLDER_NAME);
+  await storage.choose(homeId, { kind: "mercbot" }, as(pat));
+  binned.trashed = true;
+  await storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
+  const [fresh, ...more] = foldersIn(drive).filter((found) => !found.trashed);
+  assert.equal(more.length, 0);
+  assert.notEqual(fresh.id, binned.id);
+  assert.equal((await stored()).settings.folderId, fresh.id);
 });
 
 test("a mount gets Drive keys only while that Drive is the home's choice", async (context) => {
@@ -223,20 +325,24 @@ test("a mount gets Drive keys only while that Drive is the home's choice", async
 });
 
 test("a key that ran out is renewed once across two servers, under the account's row lock", async (context) => {
-  const { drive, pat, homeId, serve, account, row } = await setup(context);
+  const { drive, pat, homeId, serve, account, row, hooks } = await setup(context);
   const old = drive.issue();
   drive.expire(old.access);
   const { id } = await account(pat, "pat@example.com", { tokens: { access: old.access, refresh: old.refresh, expiresAt: Date.now() - 1000 } });
   const settings = { kind: "drive", accountId: id, userId: pat, label: "pat@example.com", folderId: "f", folderName: "Mercbot" };
 
-  // Two servers' mounts ask at once; Google takes a moment to renew, so both find the key run out.
-  drive.state.renewalDelay = 300;
+  // Two servers' mounts ask at once, on a clock standing still; Google's renewal waits until both have come to the
+  // account's lock, so both find the key run out.
+  renewalsHeldForTwo(context, drive, hooks);
+  const now = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now });
   const [one, two] = [serve(), serve()];
   const [first, second] = await Promise.all([one.drive.key(homeId, settings), two.drive.key(homeId, settings)]);
   assert.equal(drive.state.refreshes, 1, "Google was asked once");
   assert.equal(first.accessToken, second.accessToken);
+  // The stand-in's keys are random: the new one is another, and Google's 3599 seconds from now.
   assert.notEqual(first.accessToken, old.access);
-  assert.ok(first.expiresAt > Date.now() + 60000);
+  assert.equal(first.expiresAt, now + 3599 * 1000);
   const kept = unseal((await row(id)).tokens, VAULT_KEY);
   assert.deepEqual([kept.access, kept.refresh], [first.accessToken, old.refresh], "the new key is saved, the permission kept");
 
@@ -248,7 +354,7 @@ test("a key that ran out is renewed once across two servers, under the account's
 });
 
 test("a key Drive turned down is renewed at once, once across two servers; a refused renewal signs it out at once", async (context) => {
-  const { drive, pat, homeId, serve, account, as, row, stored } = await setup(context);
+  const { drive, pat, homeId, serve, account, as, row, stored, hooks } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const [one, two] = [serve(), serve()];
   await one.storage.choose(homeId, { kind: "drive", accountId: patDrive.id }, as(pat));
@@ -258,15 +364,17 @@ test("a key Drive turned down is renewed at once, once across two servers; a ref
   // Drive turns that key down (as when the person removes Mercbot's access) though it hasn't run out: both servers'
   // mounts ask at once, and Google is asked once.
   drive.expire(patDrive.access);
-  drive.state.renewalDelay = 300;
+  renewalsHeldForTwo(context, drive, hooks);
+  const now = Date.now();
+  context.mock.timers.enable({ apis: ["Date"], now });
   const [first, second] = await Promise.all([
     one.storage.driveKey(homeId, settings, { refused: patDrive.access }),
     two.storage.driveKey(homeId, settings, { refused: patDrive.access })
   ]);
-  drive.state.renewalDelay = 0;
   assert.equal(drive.state.refreshes, 1, "Google was asked once");
   assert.equal(first.accessToken, second.accessToken);
   assert.notEqual(first.accessToken, patDrive.access);
+  assert.equal(first.expiresAt, now + 3599 * 1000);
   assert.equal(unseal((await row(patDrive.id)).tokens, VAULT_KEY).access, first.accessToken, "the new key is saved");
   // A mount that still had the old key, asking later, takes the new one without asking Google.
   assert.equal((await one.storage.driveKey(homeId, settings, { refused: patDrive.access })).accessToken, first.accessToken);
@@ -295,11 +403,11 @@ test("a mount the home left gets no renewal, even of a key Drive turned down", a
   drive.expire(patDrive.access);
   await assert.rejects(storage.driveKey(homeId, mounted, { refused: patDrive.access }), { code: "files_storage_drive_not_chosen" });
   assert.equal(drive.state.refreshes, 0, "Google wasn't asked");
-  await storage.explain(homeId);
+  assert.equal(await storage.explain(homeId), undefined, "nothing of the Drive it left explains the home's storage");
 });
 
 test("Settings → Files sees Mercbot's folder in the bin and the Drive's space; the Files page tells what was last seen", async (context) => {
-  const { knex, drive, pat, kim, homeId, serve, account, as, stored } = await setup(context);
+  const { knex, drive, pat, kim, homeId, serve, account, as, stored, hooks } = await setup(context);
   const patDrive = await account(pat, "pat@example.com");
   const { storage } = serve();
   drive.state.quota = 15 * 1024 ** 3;
@@ -329,13 +437,14 @@ test("Settings → Files sees Mercbot's folder in the bin and the Drive's space;
   await knex("plugin_accounts").where({ id: patDrive.id }).update({
     tokens: seal({ access: patDrive.access, refresh: patDrive.refresh, expiresAt: Date.now() - 1000 }, VAULT_KEY)
   });
+  // The look goes on after the key is given: the test waits for it to be kept.
+  const looked = withinOrFail(new Promise((resolve) => {
+    hooks.kept = (changes) => changes?.driveLook && resolve();
+  }), "the renewal's look being kept");
   assert.equal((await storage.driveKey(homeId, settings)).renewed, true);
-  const deadline = Date.now() + 5000;
-  while ((await storage.describe(as(kim, []))).folderState !== "here") {
-    assert.ok(Date.now() < deadline, "the renewal's look was kept");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  assert.equal((await storage.describe(as(kim, []))).space.nearlyFull, false);
+  await looked;
+  const afterRenewal = await storage.describe(as(kim, []));
+  assert.deepEqual([afterRenewal.folderState, afterRenewal.space.nearlyFull], ["here", false]);
 
   // A key Drive turns down while Settings looks is renewed once, and the look goes on.
   const { accessToken } = await storage.driveKey(homeId, settings);

@@ -454,6 +454,134 @@
             }
           }
         ]
+      },
+      {
+        "name": "A paused habit leaves Today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "habits",
+            "values": {
+              "name": "Walk 30 minutes",
+              "why": "Clearer head",
+              "per_week": 5,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "screen": "habit",
+              "shows": [
+                "Pause"
+              ],
+              "hides": [
+                "Start again"
+              ]
+            }
+          },
+          {
+            "press": "Pause",
+            "expect": {
+              "saved": [
+                {
+                  "table": "habits",
+                  "action": "update",
+                  "values": {
+                    "active": false
+                  }
+                }
+              ],
+              "notify": "Paused.",
+              "shows": [
+                "Paused",
+                "Start again"
+              ]
+            }
+          },
+          {
+            "screen": "today",
+            "expect": {
+              "shows": [
+                "Nothing to tick today"
+              ],
+              "hides": [
+                "Walk 30 minutes"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A paused habit started again is back on Today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "habits",
+            "values": {
+              "name": "Walk 30 minutes",
+              "why": "Clearer head",
+              "per_week": 5,
+              "active": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "today",
+            "expect": {
+              "hides": [
+                "Walk 30 minutes"
+              ]
+            }
+          },
+          {
+            "screen": "habits",
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Walk 30 minutes"
+            },
+            "expect": {
+              "screen": "habit",
+              "shows": [
+                "Paused",
+                "Start again"
+              ]
+            }
+          },
+          {
+            "press": "Start again",
+            "expect": {
+              "saved": [
+                {
+                  "table": "habits",
+                  "action": "update",
+                  "values": {
+                    "active": true
+                  }
+                }
+              ],
+              "notify": "Back on.",
+              "hides": [
+                "Start again"
+              ]
+            }
+          },
+          {
+            "screen": "today",
+            "expect": {
+              "shows": [
+                "Walk 30 minutes",
+                "0 of 5 this week"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -505,7 +633,7 @@
       "kind": "source",
       "summary": "The active habits, each with whether it's done today and how many days it's done this week.",
       "settings": {},
-      "code": "// The active habits, each with whether it's done today and its days done this week (from Monday).\nasync function main() {\n  const habits = await records.list(\"habits\", { where: \"=active == true\", sort: \"name\", limit: 100 });\n  if (!habits.length) return [];\n  const day = today();\n  const monday = new Date(day + \"T00:00:00Z\");\n  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));\n  // Counted in the store, every tick this week and today: a list gives one page of them.\n  const week = await records.totals(\"habit_checks\", { groupBy: \"habit\", where: \"=day >= params.monday\", params: { monday: monday.toISOString().slice(0, 10) } });\n  const todays = await records.totals(\"habit_checks\", { groupBy: \"habit\", where: \"=day == params.day\", params: { day } });\n  const countOf = (groups, id) => Number((groups.find((group) => String(group.key) === id) || {}).count || 0);\n  return habits.map((habit) => ({ id: habit.id, name: habit.name, why: habit.why || \"\", per_week: Number(habit.per_week || 0), done_today: countOf(todays, habit.id) > 0, this_week: countOf(week, habit.id) }));\n}\n",
+      "code": "// The active habits, each with whether it's done today and its days done this week (from Monday).\nasync function main() {\n  const habits = await records.list(\"habits\", { where: \"=active == true\", sort: \"name\", limit: 100 });\n  if (!habits.length) return [];\n  const day = today();\n  const monday = new Date(day + \"T00:00:00Z\");\n  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));\n  // Counted in the store, every tick this week and today: a list gives one page of them.\n  const week = await records.totals(\"habit_checks\", { groupBy: \"habit\", all: true, where: \"=day >= params.monday\", params: { monday: monday.toISOString().slice(0, 10) } });\n  const todays = await records.totals(\"habit_checks\", { groupBy: \"habit\", all: true, where: \"=day == params.day\", params: { day } });\n  const countOf = (groups, id) => Number((groups.find((group) => String(group.key) === id) || {}).count || 0);\n  return habits.map((habit) => ({ id: habit.id, name: habit.name, why: habit.why || \"\", per_week: Number(habit.per_week || 0), done_today: countOf(todays, habit.id) > 0, this_week: countOf(week, habit.id) }));\n}\n",
       "tests": [
         {
           "name": "each active habit, with nothing done this week",
@@ -558,6 +686,40 @@
           "input": null,
           "records": {},
           "expect": []
+        },
+        {
+          "name": "a week starts on Monday: Sunday's tick is last week's",
+          "today": "2026-06-17",
+          "input": null,
+          "records": {
+            "habits": [
+              {
+                "name": "Walk",
+                "per_week": 5,
+                "active": true
+              }
+            ],
+            "habit_checks": [
+              {
+                "habit": "1",
+                "day": "2026-06-14"
+              },
+              {
+                "habit": "1",
+                "day": "2026-06-15"
+              }
+            ]
+          },
+          "expect": [
+            {
+              "id": "1",
+              "name": "Walk",
+              "why": "",
+              "per_week": 5,
+              "done_today": false,
+              "this_week": 1
+            }
+          ]
         }
       ]
     },
@@ -569,7 +731,7 @@
       "code": "// A habit done today: its day ticked once, however often it's pressed.\nasync function main(input) {\n  const habit = await records.get(\"habits\", String((input && input.habit) || \"\"));\n  if (!habit) return { notify: \"That habit is no longer there.\" };\n  const day = today();\n  const [had] = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit: habit.id, day }, limit: 1 });\n  if (!had) await records.create(\"habit_checks\", { habit: habit.id, day });\n  return { notify: habit.name + \": done today.\" };\n}\n",
       "tests": [
         {
-          "name": "ticks a habit done today",
+          "name": "ticking a habit says it's done today",
           "input": {
             "habit": "1"
           },
@@ -605,7 +767,7 @@
       "code": "// Today's tick of a habit taken back (Undo).\nasync function main(input) {\n  const habit = String((input && input.habit) || \"\");\n  const day = today();\n  const ticks = await records.list(\"habit_checks\", { where: \"=habit == params.habit && day == params.day\", params: { habit, day }, limit: 5 });\n  for (const check of ticks) await records.markObsolete(\"habit_checks\", check.id);\n  return {};\n}\n",
       "tests": [
         {
-          "name": "today's tick taken back",
+          "name": "taking today's tick back says nothing",
           "input": {
             "habit": "1"
           },

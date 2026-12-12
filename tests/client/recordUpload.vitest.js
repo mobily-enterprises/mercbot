@@ -28,7 +28,6 @@ function stubBrowser(reply) {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   sent.length = 0;
 });
 

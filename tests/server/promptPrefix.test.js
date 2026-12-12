@@ -49,8 +49,18 @@ test("the memory's manners are in the instructions, the same in every chat; what
   const family = { id: "11", workspace_id: "3", kind: "public", title: "Family dinners", time_zone: "Europe/Rome" };
   const instructions = instructionsFor(replyBot(seatOf(ADA, family, { id: "880021" }, "1")));
   // D-113: recall and read_chat, where something came from, never quoting a private chat elsewhere, share_common_knowledge.
-  for (const manner of ["recall", "read_chat", "where something came from", "private chat", "share_common_knowledge"]) {
-    assert.ok(instructions.includes(manner), `the instructions say how to use the memory: ${manner}`);
+  const lines = instructions.split("\n");
+  for (const manner of [
+    "You remember, like a person in this home: the Current state note has the home's common knowledge, which every bot here " +
+      "knows, your rooms memory of the home's public chats you're in, and what was said since then in your other chats that " +
+      "everyone here may read. Search what was said with recall, and read more of a chat with read_chat.",
+    "Say where something came from (\"Priya said in Trip B that…\"). Bring up another chat only when it helps now. Never quote " +
+      "or describe a private chat outside it.",
+    "When someone shares something everyone in the home should know from now on (a date, a decision, an allergy), offer to tell " +
+      "every bot; when they ask you to tell everyone or every bot, do it with share_common_knowledge, which adds it to the home's " +
+      "common knowledge and asks them on a card first. Never put email addresses, phone or card numbers, or passwords in it."
+  ]) {
+    assert.ok(lines.includes(manner), `the instructions say how to use the memory, in a line of their own: ${manner}`);
   }
   for (const state of ["<<rooms memory>>", "Since then", "- The home's common knowledge"]) {
     assert.ok(!instructions.includes(state), `the memory itself is in the state note, never the instructions: ${state}`);

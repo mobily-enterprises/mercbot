@@ -19,8 +19,6 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // What the computers' lists and sweeps cost (D-197): which chats have a computer, the live servers a placement chooses
 // from, the hourly sweep of gone chats' folders and Settings → Reset each cost the same statements at a few chats,
 // servers or folders as at a realistic number of them; what grows is named, and is the work itself.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

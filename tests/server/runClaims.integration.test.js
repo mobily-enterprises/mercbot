@@ -9,10 +9,9 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // logs every refused insert at error level ("Error in POST method") before the claim handles it, and a request's step
 // or a goal round retries a busy bot every few seconds: Preview's log showed one every ~10 s while a bot worked. A run
 // whose server stopped beating is still taken over, and a free slot is claimed as before.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("a running reply's slot is busy with no refused insert; a stale one is taken over, a free one claimed", async (context) => {
+/** Pat's bot Ada's reply slot in a chat of theirs, its runs (the records'), and how many inserts into agent_runs `work` makes. */
+async function slot(context) {
   const kit = await startChatTurns(context, { reply: async () => ({ text: "Hi.", transcript: [] }) });
   const { homeId, people: [pat] } = await homeOfPeople(kit, ["Pat"]);
   const [ada] = await botsOf(kit, homeId, pat, ["Ada"]);
@@ -21,16 +20,29 @@ test("a running reply's slot is busy with no refused insert; a stale one is take
   const runs = kit.records.agent.createRuns();
   const owner = { bot_id: ada, user_id: pat };
   const inserts = (work) => queriesDuring(kit.knex, work, { matching: /^insert into "agent_runs"/u });
+  return { kit, seat, runs, owner, inserts };
+}
 
+test("a running reply's slot is busy, with no insert the database refuses", async (context) => {
+  const { seat, runs, owner, inserts } = await slot(context);
   assert.equal(await runs.claim(seat, owner), true);
   let claimed;
   assert.equal(await inserts(async () => { claimed = await runs.claim(seat, owner); }), 0, "no insert the database refuses");
   assert.equal(claimed, false, "busy");
+});
 
+test("a running reply's slot whose server stopped beating is taken over", async (context) => {
+  const { kit, seat, runs, owner } = await slot(context);
+  assert.equal(await runs.claim(seat, owner), true);
   await kit.knex("agent_runs").where({ conversation_id: seat }).update({ heartbeat_at: kit.knex.raw("now() - interval '5 minutes'") });
   assert.equal(await runs.claim(seat, owner), true, "a run whose server stopped is taken over");
+});
 
+test("a released slot is claimed again, with one insert", async (context) => {
+  const { seat, runs, owner, inserts } = await slot(context);
+  assert.equal(await runs.claim(seat, owner), true);
   await runs.release(seat);
+  let claimed;
   assert.equal(await inserts(async () => { claimed = await runs.claim(seat, owner); }), 1);
   assert.equal(claimed, true, "a free slot is claimed");
 });

@@ -151,9 +151,10 @@ export function pickerAction(mode, chosen = 0) {
 
 /**
  * The places a person can open, read when asked (`load`), in the browser's order for the chat it was opened from: the
- * home's, its bots' and the newest of their chats, as the server lists them. `more` says they have older chats, which
- * `search(text)` finds by name on the server (a room's title, a direct chat's bot or person), shown in place of the
- * newest; an empty text shows the newest again. A search's answer that came after a later one is dropped.
+ * home's, its bots' and the newest of their chats, as the server lists them, and the chat `load(chatId)` names when
+ * it's older (the one the Files page's address names). `more` says they have older chats, which `search(text)` finds
+ * by name on the server (a room's title, a direct chat's bot or person), shown in place of the newest; an empty text
+ * shows the newest again. A search's answer that came after a later one is dropped.
  * @param {{ chat: () => Record<string, any> | null, chatBotId: () => string | null }} options
  */
 export function useFilePlaces({ chat, chatBotId }) {
@@ -167,10 +168,10 @@ export function useFilePlaces({ chat, chatBotId }) {
     const chats = found.value ? [...listed.value.filter((place) => place.kind !== "chat"), ...found.value] : listed.value;
     return orderPlaces(chats, { chat: chat(), chatBotId: chatBotId() });
   });
-  async function load() {
+  async function load(chatId = "") {
     problem.value = "";
     try {
-      const answer = await filesApi.places();
+      const answer = await filesApi.places("", chatId);
       listed.value = answer.places || [];
       more.value = Boolean(answer.more);
       found.value = null;

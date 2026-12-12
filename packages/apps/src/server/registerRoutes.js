@@ -5,6 +5,7 @@ import { managesHome } from "@local/account/manages-home";
 import { homeOf } from "@local/homes/server/homeOf";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { fieldByNames, isCalculated } from "../shared/calculated.js";
+import { IMPORT_LIMITS } from "../shared/sheetColumns.js";
 import { scopeStyle } from "./appStyle.js";
 import { templateNeedsAi } from "./templates.js";
 import { withTemplateState } from "./templateFollow.js";
@@ -50,6 +51,11 @@ export function handle(work) {
 }
 
 const forbidden = (message, code) => new GateError(403, message, { code });
+/** The Activity filter's people, and `actorsMore` when it lists only the first of them (auditReads.js actorsListed). */
+async function actorsOf(gate, ctx) {
+  const { actors, more } = await gate.actorsListed(ctx);
+  return { actors, ...(more ? { actorsMore: true } : {}) };
+}
 
 /** The tables as an app's screens need them: field names, labels, types and choices; never record data. */
 const screenTables = (tables) =>
@@ -253,7 +259,7 @@ function registerTemplateUpdates(router, { home, testsFirst, base }, { apps, tak
  *   templates as this server has read them (appCatalogue.js, D-221)
  */
 export function registerRoutes(http, { appsRuntime, notices, streams, uploads, catalogue }) {
-  const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, recordUploads } = appsRuntime;
+  const { registry, gate, apps, icons, practices, views, runtime, scripts, watches, homePeople, membersAmong, recordUploads } = appsRuntime;
   const { starterApps, takeTemplateUpdate, appBots, appRemoval, webhooks } = appsRuntime;
   const router = http.router;
   const home = Object.freeze({ auth: "required", contextPolicy: "required", visibility: checkRouteVisibility("workspace_user") });
@@ -512,8 +518,10 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
   router.register("PUT", `${data}/tables/:key/access`, home, handle(async (request, ctx) => {
     if (!ctx.canManage) throw forbidden("Only the home's owners and admins can choose who sees a table.", "apps_table_access_forbidden");
     const input = body(request);
-    const members = new Set((await homePeople(ctx.options)).map((person) => String(person.id)));
-    if ((input.people || []).some((id) => !members.has(String(id)))) {
+    // Only the people named are looked up, in the query: never every member of the home.
+    const named = (Array.isArray(input.people) ? input.people : []).map(String);
+    const members = await membersAmong(named, ctx.options);
+    if (named.some((id) => !members.has(id))) {
       throw new GateError(400, "Everyone named must be in the home.", { code: "apps_table_access_people_unknown" });
     }
     return { table: await registry.chooseAccess(ctx.actor, request.params.key, input, ctx.options) };
@@ -583,8 +591,9 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
     home,
     handle((request, ctx) => gate.restore(dataCtx(ctx), request.params.key, request.params.id))
   );
-  // A spreadsheet import, in pages of up to 500 rows; `dryRun` only checks.
-  router.register("POST", `${data}/tables/:key/import`, home, handle((request, ctx) => {
+  // A spreadsheet import, the whole file in one request (up to 10,000 rows, written all or none; past the server's usual
+  // 1 MB a body, IMPORT_LIMITS.bytes); `dryRun` only checks.
+  router.register("POST", `${data}/tables/:key/import`, { ...home, bodyLimit: IMPORT_LIMITS.bytes }, handle((request, ctx) => {
     const { rows, dryRun, firstRow, file } = body(request);
     return gate.importRecords({ ...ctx, via: { kind: "import", file: String(file || "").slice(0, 200) } }, request.params.key, rows, {
       dryRun: dryRun === true,
@@ -688,8 +697,8 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
         before: request.query?.before
       }),
       // Everyone who changed something, for the Activity filter: only when the page asks (its first full read), a step
-      // per actor (auditReads.js actors), never on each page or each filter change.
-      ...(request.query?.actors === "1" ? { actors: await gate.actors(ctx) } : {})
+      // per actor (auditReads.js actors), never on each page or each filter change; `actorsMore` past the first 1,000.
+      ...(request.query?.actors === "1" ? await actorsOf(gate, ctx) : {})
     }))
   );
 

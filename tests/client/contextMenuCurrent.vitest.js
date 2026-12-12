@@ -1,18 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { rendered, textOf } from "./ssrRendered.js";
+import { keysIn, menuKeys, menusIn } from "./menuPattern.js";
+import { renderedWithPresses } from "./ssrPresses.js";
 
-// A right-click menu's submenu of choices (a chat's Move to, chatMenus.js) marks the one that holds now with a tick, which
-// a screen reader can't see: that row is also the current one (aria-current), the others not. Vuetify's menus are drawn
-// in place, open, as a page shows them once opened.
-vi.mock("vuetify/components/VMenu", async () => {
-  const { defineComponent, h } = await import("vue");
-  return {
-    VMenu: defineComponent({
-      name: "VMenu",
-      setup: (_props, { slots }) => () => h("div", { class: "v-menu" }, [slots.activator?.({ props: {} }), slots.default?.()])
-    })
-  };
-});
+// A right-click menu (MercbotContextMenu.vue) as a screen reader and the keyboard meet it (docs/ui-style.md, "Menus"): a
+// menu of menu items, opened at the pointer, so with no opener of its own; a submenu's row says it opens a menu, which
+// is named by it; and a submenu of choices (a chat's Move to, chatMenus.js) marks the one that holds now with a tick,
+// which a screen reader can't see: each choice is a menuitemradio, that one checked, the others not, and a row that is
+// no choice (Create section) a menu item. Both have a menu's keys. Vuetify's menus are drawn in place, open, as a page
+// shows them once opened.
+vi.mock("vuetify/components/VMenu", async (original) => (await import("./menuPattern.js")).drawnOpen(await original()));
 const { default: MercbotContextMenu } = await import("../../src/components/mercbot/MercbotContextMenu.vue");
 
 const MOVE_TO = {
@@ -25,14 +21,32 @@ const MOVE_TO = {
     { title: "Create section", icon: "$createNewFolder", run: () => {} }
   ]
 };
+const ITEMS = [{ title: "Pin", icon: "$keepFilled", run: () => {} }, { divider: true }, MOVE_TO, { title: "Delete", icon: "$delete", danger: true, run: () => {} }];
+const SUBMENU = [["menuitemradio", "Work", "true"], ["menuitemradio", "Unassigned", "false"], ["menuitem", "Create section"]];
+
+/** The menu open with ITEMS: its HTML and what it drew. */
+const opened = () => renderedWithPresses(MercbotContextMenu, { modelValue: true, items: ITEMS });
+
+describe("a right-click menu", () => {
+  it("is a menu of menu items, a submenu's held in it", async () => {
+    expect(menusIn((await opened()).html)[0]).toEqual({
+      name: undefined,
+      opener: null,
+      items: [["menuitem", "Pin"], ["menuitem", "Move to"], ...SUBMENU, ["menuitem", "Delete"]]
+    });
+  });
+
+  it("moves with the arrows, wrapping, Home and End, and leaves with Tab; Enter, Space and Escape are Vuetify's", async () => {
+    expect(keysIn((await opened()).drawn, 3)).toEqual(menuKeys(3));
+  });
+});
 
 describe("a right-click menu's submenu of choices", () => {
-  it("marks the choice that holds now as the current one, and no other", async () => {
-    const { html } = await rendered(MercbotContextMenu, { modelValue: true, items: [MOVE_TO] });
-    // Each row: its words (its .mb-menu__text) and whether its own element is marked current.
-    const rows = html.split(/(?=<div[^>]*class="v-list-item[\s"])/u).slice(1)
-      .map((row) => [textOf(/<span class="mb-menu__text">([\s\S]*?)<\/span>/u.exec(row)?.[1] || ""), /aria-current="true"/u.test(/^<div[^>]*>/u.exec(row)[0])])
-      .filter(([words]) => ["Work", "Unassigned", "Create section"].includes(words));
-    expect(rows).toEqual([["Work", true], ["Unassigned", false], ["Create section", false]]);
+  it("is a menu named by its row, which says it opens a menu; the choice that holds now checked, and no other", async () => {
+    expect(menusIn((await opened()).html)[1]).toEqual({ name: "Move to", opener: ["menu", "false"], items: SUBMENU });
+  });
+
+  it("moves with the arrows, wrapping, Home and End, and leaves with Tab; Enter, Space and Escape are Vuetify's", async () => {
+    expect(keysIn((await opened()).drawn, 3, 1)).toEqual(menuKeys(3));
   });
 });

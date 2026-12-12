@@ -14,7 +14,7 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
     list: async () => ({ apps: [] }),
     activity: (filters) => new Promise((resolve) => calls.reads.push({
       filters,
-      answer: (actors) => resolve({ events: [{ id: String(calls.reads.length), action: "create", tableId: "t", recordId: "1", at: "2026-12-01T10:00:00Z" }], ...(actors ? { actors } : {}) })
+      answer: (actors, actorsMore = false) => resolve({ events: [{ id: String(calls.reads.length), action: "create", tableId: "t", recordId: "1", at: "2026-12-01T10:00:00Z" }], ...(actors ? { actors } : {}), ...(actorsMore ? { actorsMore } : {}) })
     }))
   }
 }));
@@ -39,6 +39,18 @@ describe("the Activity's Who filter", () => {
     expect(calls.reads.map((read) => read.filters.actors)).toEqual(["1", undefined, undefined]);
     expect(list.setup.actors.map((actor) => actor.title)).toEqual(["Ana"]);
     list.unmount();
+  });
+
+  it("says when it lists only the first 1,000 people and bots, and says nothing when it lists them all", async () => {
+    for (const [more, said] of [[true, "Who lists the first 1,000 people and bots who changed something."], [false, ""]]) {
+      calls.reads.length = 0;
+      const list = bareMount(AppsActivity);
+      await promiseSteps();
+      calls.reads[0].answer([{ id: "7", type: "user", name: "Ana" }], more);
+      await promiseSteps();
+      expect(list.setup.actorsNote).toBe(said);
+      list.unmount();
+    }
   });
 
   it("is never asked for in an app's details, which shows no filters", async () => {

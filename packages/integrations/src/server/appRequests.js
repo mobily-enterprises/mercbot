@@ -1,4 +1,3 @@
-import { setTimeout as wait } from "node:timers/promises";
 import { ConnectionError } from "./oauth.js";
 
 // Every request Mercbot sends to a connected account's app (D-96) goes through that account's own fetch, made here: the
@@ -28,6 +27,8 @@ const BUSY_DEFAULT_S = 5;
 const BUSY_MAX_S = 3600;
 // An app whose plugin.json names no limit: one request a second.
 const UNKNOWN_LIMITS = Object.freeze({ requests: 60, seconds: 60 });
+// Waiting a turn: this module's own timer, which a test moves (tests/support/moduleClock.mjs) rather than waiting it out.
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The pace an account uses: the one chosen in Connect apps, or Gentle. */
 export const paceOf = (account) => (Object.hasOwn(PACES, String(account?.pace)) ? String(account.pace) : DEFAULT_PACE);
@@ -74,24 +75,26 @@ export class AppBusyError extends ConnectionError {
   }
 }
 
-/** Seconds a Retry-After asks for: a number of seconds or an HTTP date; null when it says nothing usable. */
-function retryAfter(value) {
+/** Seconds a Retry-After asks for: a number of seconds or an HTTP date (read against `at`); null when it says nothing usable. */
+function retryAfter(value, at) {
   if (value == null || value === "") return null;
   const seconds = Number(value);
   if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
-  const at = Date.parse(String(value));
-  return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
+  const until = Date.parse(String(value));
+  return Number.isFinite(until) ? Math.max(0, Math.ceil((until - at) / 1000)) : null;
 }
 
 /**
  * Seconds until a rate limit's window starts again, once no request is left in it (x-ratelimit-remaining: 0): GitHub's
- * x-ratelimit-reset is a moment (Unix seconds), Calendly's the seconds left. Null when requests are left or it doesn't say.
+ * x-ratelimit-reset is a moment (Unix seconds, read against `at`), Calendly's the seconds left. Null when requests are left
+ * or it doesn't say.
  * @param {Headers} headers
+ * @param {number} at now, in ms
  */
-function untilReset(headers) {
+function untilReset(headers, at) {
   const reset = Number(headers.get("x-ratelimit-reset"));
   if (headers.get("x-ratelimit-remaining") !== "0" || !(reset > 0)) return null;
-  return Math.max(1, Math.ceil(reset > 1e9 ? reset - Date.now() / 1000 : reset));
+  return Math.max(1, Math.ceil(reset > 1e9 ? reset - at / 1000 : reset));
 }
 
 /**
@@ -99,10 +102,11 @@ function untilReset(headers) {
  * any app; 529 (Notion's overload); 503 with a Retry-After (Microsoft Graph, SharePoint); a 403 with a Retry-After or no
  * requests left (GitHub); a 403 Google names as a rate limit (rateLimitExceeded, userRateLimitExceeded). Null otherwise.
  * @param {Response} response
+ * @param {number} [at] now, in ms: the pacer's own clock, which a date the app names is read against
  */
-export async function busyFor(response) {
+export async function busyFor(response, at = Date.now()) {
   const { status, headers } = response;
-  const asked = retryAfter(headers.get("retry-after")) ?? untilReset(headers);
+  const asked = retryAfter(headers.get("retry-after"), at) ?? untilReset(headers, at);
   const seconds = (found) => Math.min(BUSY_MAX_S, Math.max(1, found ?? BUSY_DEFAULT_S));
   if (status === 429 || status === 529) return seconds(asked);
   if (status === 503 && asked !== null) return seconds(asked);
@@ -119,9 +123,8 @@ export async function busyFor(response) {
  * @param {object} dependencies.turns the plugin_account_turns handle: each account's next turn
  * @param {(reason: string) => object} dependencies.systemContext the feature's system scope
  * @param {() => number} [dependencies.now]
- * @param {(ms: number) => Promise<unknown>} [dependencies.sleep]
  */
-export function createAppRequests({ turns, systemContext, now = Date.now, sleep = wait }) {
+export function createAppRequests({ turns, systemContext, now = Date.now }) {
   // A turn is taken on its own, outside any transaction the caller holds, so a slow call never keeps the row locked.
   const scope = () => ({ context: systemContext("pace the requests a connected account sends to its app (D-96)") });
   /** Runs `work(row, txOptions)` with the account's turn row locked, made now when it has none. */
@@ -170,7 +173,7 @@ export function createAppRequests({ turns, systemContext, now = Date.now, sleep 
     const inTurn = async (weight) => {
       const turn = await take(account.id, spaced, weight);
       if (turn.busy) throw new AppBusyError(app, turn.busy);
-      if (turn.waitMs > 0) await sleep(turn.waitMs);
+      if (turn.waitMs > 0) await wait(turn.waitMs);
     };
     return async (url, given) => {
       const { turns: calls, ...init } = given || {};
@@ -179,7 +182,7 @@ export function createAppRequests({ turns, systemContext, now = Date.now, sleep 
       for (let attempt = 0; ; attempt += 1) {
         await inTurn(weight);
         const response = await via(url, given ? init : undefined);
-        const seconds = await busyFor(response);
+        const seconds = await busyFor(response, now());
         if (seconds === null) return response;
         await holdOff(account.id, spaced, seconds);
         if (change && response.status === 503) return response;

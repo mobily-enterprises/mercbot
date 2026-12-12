@@ -11,14 +11,13 @@ import { claimedWork, memberOptions, startBotParts } from "../support/botRecords
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 
 // A chat archived and unarchived (D-101, D-112), against the disposable test database, with scripted replies in place of
 // the model: read-only for everyone in it, by its maker or the home's owners and admins, never the everyone chat. Who
 // may, what's refused, that nothing is written, runs or is found there, that its routines and watches pause with a line
 // and stay paused when it's unarchived, and that the chat list and the archived list read the same number of
 // statements however many are archived. Each route refusing an archived chat's writes is botsRouteGuard.test.js's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A refusal with this status and code. */
 const refused = (status, code) => (error) => {
@@ -34,21 +33,11 @@ const refused = (status, code) => (error) => {
 async function setup(context, { pausedWatches = [] } = {}) {
   const knex = await connectTestDatabase();
   const pat = String((await knex("users").orderBy("id").first()).id);
-  const stamp = randomBytes(4).toString("hex");
-  const [kimRow] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `kim-${stamp}`, email: `kim-${stamp}@example.com`, username: `kim${stamp}`, display_name: "Kim"
-  }).returning("id");
-  const kim = String(kimRow.id);
-  const [home] = await knex("workspaces").insert({ slug: `archive-${stamp}`, name: "Hilltop", owner_user_id: pat, is_personal: false }).returning("id");
-  const [elsewhere] = await knex("workspaces")
-    .insert({ slug: `archive-other-${stamp}`, name: "Elsewhere", owner_user_id: pat, is_personal: false }).returning("id");
-  const homeId = String(home.id);
-  const otherHome = String(elsewhere.id);
-  await knex("workspace_memberships").insert([
-    { workspace_id: homeId, user_id: pat, role_sid: "owner", status: "active" },
-    { workspace_id: homeId, user_id: kim, role_sid: "member", status: "active" },
-    { workspace_id: otherHome, user_id: pat, role_sid: "owner", status: "active" }
-  ]);
+  const stamp = newStamp();
+  // Made without their own cleanup: the test's rows go in the order below.
+  const [kim] = await newPeople({ knex }, ["Kim"], { stamp });
+  const { homeId } = await newHome({ knex }, pat, { members: [kim], name: "Hilltop", slug: "archive", stamp });
+  const { homeId: otherHome } = await newHome({ knex }, pat, { name: "Elsewhere", slug: "archive-other", stamp });
   // The service's background work finishes first, then the test's rows go, then the connection closes.
   let bots = null;
   context.after(async () => {
@@ -150,7 +139,10 @@ test("a chat is archived and unarchived by its maker or an owner: read-only and 
   }
   assert.equal((await bots.search(tag, as(pat))).messages.length, 0, "search doesn't find an archived chat");
   // Its messages still read; a message there is refused, with words saying why.
-  assert.ok((await bots.chat.messages(plans, {}, as(pat))).messages.some((message) => message.body.text === `The ${tag} is 500`));
+  assert.deepEqual((await bots.chat.messages(plans, {}, as(pat))).messages.map((message) => [message.kind, message.body.text]), [
+    ["event", "Kim started this room."],
+    ["text", `The ${tag} is 500`]
+  ], "its line and Kim's message; the bot, not asked, passed (D-129)");
   const call = routesOf(kit);
   const sent = await call("POST /api/w/:workspaceSlug/chats/:chatId/messages", { chatId: plans }, { text: "Still there?" }, kim);
   assert.deepEqual([sent.status, sent.body?.code, sent.body?.error], [409, "bots_chat_archived", "This chat is archived. Unarchive it to continue."]);
@@ -177,12 +169,14 @@ test("each refusal: a member's archive of a chat she didn't start, the everyone 
 
   // The home's everyone chat, which has every member, is never archived, even by an owner.
   const { id: family } = await seedChat(knex, { homeId, title: "Hilltop", everyone: true, people: [pat, kim], bots: [bot.id] });
-  await assert.rejects(bots.chats.archive(String(family), as(pat)), refused(409, "bots_chat_everyone"));
-  // Nor deleted: it's the home's, for as long as the home has people.
-  await assert.rejects(bots.chats.remove(String(family), as(pat)), refused(409, "bots_chat_everyone"));
   // Each says so in its own words: what can't be done to it, and why.
-  await assert.rejects(bots.chats.archive(String(family), as(pat)), { message: "The home's everyone chat isn't archived: everyone in the home is in it." });
-  await assert.rejects(bots.chats.remove(String(family), as(pat)), { message: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people." });
+  await assert.rejects(bots.chats.archive(String(family), as(pat)), {
+    statusCode: 409, code: "bots_chat_everyone", message: "The home's everyone chat isn't archived: everyone in the home is in it."
+  });
+  // Nor deleted: it's the home's, for as long as the home has people.
+  await assert.rejects(bots.chats.remove(String(family), as(pat)), {
+    statusCode: 409, code: "bots_chat_everyone", message: "The home's everyone chat can't be deleted: everyone in the home is in it, for as long as the home has people."
+  });
   assert.ok(await knex("conversations").where({ id: family }).first("id"), "the everyone chat is still there");
   // A Private chat isn't archived for everyone, even by its maker, an owner (plan 5.1): each of its people hides it for
   // themselves, and it stays in the others' lists. Someone in it who may not manage it hears that first.

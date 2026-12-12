@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { DESCRIBE, NO_BOTS, SHOW_TEAMS } from "../../packages/bots/src/server/onboarding.js";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // The bot a starter app comes with (D-277: Planner, the sample Calendar's, made as its app is installed at the home's
 // first open) is the app's, not one the person added: the welcome chat still asks what the home is for, and the main
 // bot doesn't announce it ("Your home's new bots are here"), as the apps tour introduces it. A bot another app comes with
 // (Coach, Learn to program's) still counts and is still announced, and so is Planner added by the person in a team
 // (teams.integration.test.js).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -37,7 +35,11 @@ test("a new home with Planner, its sample Calendar's bot, is still asked what it
 
 test("a new home with another app's bot isn't asked what it's for", async (context) => {
   const renamed = await renamedWith(context, "coach");
-  assert.equal(renamed.messages.some((message) => message.body?.purpose === "home-for"), false);
+  // The rename alone, and the welcome goes on to how the main bot works.
+  assert.deepEqual(
+    [renamed.messages.map((message) => message.body?.purpose ?? message.kind), renamed.chat.onboardingStep],
+    [["event"], "about"]
+  );
 });
 
 /** The main bot's words in Anna's welcome chat as an app's install makes its bot `slug` in a home that has its main bot. */

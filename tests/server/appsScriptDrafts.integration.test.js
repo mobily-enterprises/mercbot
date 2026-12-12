@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // Scripts belong to an app's draft (D-139): a script saved runs in the draft's preview only, until publishing makes it
 // live; changing or taking one away in the draft leaves the live one running until then; a draft's rule holds only in its
 // preview; restoring a version brings back the scripts it went live with.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const greeting = (text) => ({
   key: "greet", kind: "action", summary: "Greets", code: `async function main() { return { notify: "${text}" } }`,

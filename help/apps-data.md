@@ -26,7 +26,7 @@ Every home builds on a small set of shared tables, so there's one list of contac
 
 A bot adds a shared table the first time it needs one, with the tables it links to, and says so in a line. It asks you first before adding a field, or an extension: a table that holds more about each record of another, one row per record, such as a contact's sales details. A bot never makes a second table for something a shared table is for, and never keeps records in a spreadsheet unless you ask for one. More generally, a bot makes a file of any kind (a spreadsheet, a document, a presentation, a PDF) only when you ask for one, or a routine you said yes to does. Its notes document, where it keeps what it learns about you and your preferences, is the one it keeps without asking: its template says what goes in it. **Get BotApps** lists the shared tables, what each is for, and whether your home has it yet.
 
-Every home starts with two apps on them, **Contacts** and **To-dos**, empty, ready to use.
+Every home starts with three apps on them: **Contacts** and **To-dos**, empty, ready to use, and **Calendar**, with its bot Planner, a working sample of what an app is (see [Calendars in your apps](/help/apps-calendars)).
 
 ### List items: one table for every simple list
 
@@ -168,7 +168,7 @@ What to know:
 
 - Each row becomes a **new** record. Import never changes or replaces existing records.
 - Every row is checked first. **If any row has a problem, nothing is added.** Mercbot lists the problem rows by their row number in your file, so you can fix them and try again.
-- A large file goes in 500 rows at a time, every part checked before any is added. Only if a part fails as it's being added, for example because someone just took a value that must be unique, do the parts before it stay.
+- A file goes in whole, up to 10,000 rows: if any row fails, even as it's being added (for example because someone just took a value that must be unique), nothing of the file is added. A bigger file (or one of more than 20 MB) is refused: split it into smaller files.
 - Amounts can be written as you'd write them, such as $1,250.50. Yes/no fields accept the usual yes and no words. Dates with a time keep only the day. A link can be given as the linked record's title, and a person as their name. A date and time without a time zone is read as UTC.
 - File and picture columns are left out: files go onto records one at a time.
 - The activity trail shows each imported record as coming from an import of your file, by name.
@@ -196,7 +196,7 @@ Apps refer to each field by a permanent identity, not by its name, so fields can
 **Removing.** A field is never removed without a person checking first, whoever started it.
 
 1. Press **Fields**, then **Remove…** next to the field. If the Builder suggests removing one, the same check appears as a card in the chat.
-2. Mercbot lists every app that uses the field, screen by screen, and how: a column, a box in a form, a list's filter, a total and so on. Drafts are listed too.
+2. Mercbot lists every app that uses the field, screen by screen, and how: a column, a box in a form, a list's filter, a list's tick, a total and so on. Drafts are listed too. A list ticked off by the field keeps its rows and loses only its tick.
 3. If a list filters on the field, you're warned, with its screen's name, that without that condition the list will show more records. If calculated fields are worked out from it, you're warned that they'll show "—" until the Builder changes how they're worked out.
 4. Press **Remove everywhere**, or **Keep it** to change your mind.
 

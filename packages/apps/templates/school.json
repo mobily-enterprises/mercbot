@@ -524,6 +524,132 @@
             }
           }
         ]
+      },
+      {
+        "name": "Marking a done item not done puts it back on the list",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "school_items",
+            "values": {
+              "title": "Spelling test",
+              "child": "Theo",
+              "kind": "Exam",
+              "due": "2026-06-10",
+              "done": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/2/onOpen",
+            "row": {
+              "title": "Spelling test"
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "Ticked off",
+                "Mark as not done"
+              ]
+            }
+          },
+          {
+            "press": "Mark as not done",
+            "expect": {
+              "saved": [
+                {
+                  "table": "school_items",
+                  "action": "update",
+                  "values": {
+                    "done": false
+                  }
+                }
+              ],
+              "notify": "Back on the list."
+            }
+          },
+          {
+            "screen": "todo",
+            "expect": {
+              "shows": [
+                "This week",
+                "Spelling test",
+                "In 2 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Unticking a done item puts it back under its due group",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "school_items",
+            "values": {
+              "title": "Spelling test",
+              "child": "Theo",
+              "kind": "Exam",
+              "due": "2026-06-10",
+              "done": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/2/content/2/leading/checkbox/undo",
+            "row": {
+              "title": "Spelling test"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "school_items",
+                  "action": "update",
+                  "values": {
+                    "done": false
+                  }
+                }
+              ],
+              "shows": [
+                "This week",
+                "In 2 days",
+                "What you tick off shows here."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A form to sign says it still needs signing",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "school_items",
+            "values": {
+              "title": "Trip consent",
+              "child": "Theo",
+              "kind": "Form to sign",
+              "due": "2026-06-10",
+              "done": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Trip consent"
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "This form still needs signing."
+              ]
+            }
+          }
+        ]
       }
     ]
   },

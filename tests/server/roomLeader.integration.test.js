@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // A chat's leader (D-197): the bot that alone uses the chat's computer and runs its routines. The first bot in the chat
 // leads; whoever may invite bots chooses another, which the chat says with a line; the chosen one taken out, the next
 // leads; an archived bot never leads. The chat's view and the directory (which the bots' tools read) agree.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());

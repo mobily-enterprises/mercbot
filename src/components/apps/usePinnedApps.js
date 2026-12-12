@@ -1,7 +1,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
-import { appsApi } from "./appsApi.js";
+import { appsApi, errorText } from "./appsApi.js";
 import { useOpenApp, useOpenApps } from "./useOpenApps.js";
 
 /** The page's news that the home's apps changed, on which the sidebar reads them again. */
@@ -107,7 +107,8 @@ function readApps() {
 /**
  * The home's apps for the sidebar (sidebarApps, shownApps): its Apps section (MercbotChatList) and the compact rail, the
  * rows shown (`pinned`) and how many more (`more`); and whether the person may get more (`canGetApps`, the home's
- * owners and admins, who install apps, as the server says). Read as the sidebar opens and again whenever the home's
+ * owners and admins, who install apps, as the server says); a read that failed (`problem`, the server's words) and
+ * `retry`, which reads them again. Read as the sidebar opens and again whenever the home's
  * apps change (appsChanged): on this page, or from anyone on any server (appsNotices.js).
  * @param {{ appChats: () => object[] }} chats the person's app chats as the sidebar has them (chatDirectory's appChats),
  *   none for the rail
@@ -119,6 +120,9 @@ export function usePinnedApps({ appChats }) {
   const apps = ref([]);
   const pins = ref([]);
   const canGetApps = ref(false);
+  // The home's apps couldn't be read: the section says so in the server's words, with Try again (`retry`), keeping the
+  // rows it showed, rather than seeming to have no apps.
+  const problem = ref("");
 
   async function load() {
     try {
@@ -130,8 +134,9 @@ export function usePinnedApps({ appChats }) {
       // An open app the home no longer has (removed, or a slug this device kept that it never had) leaves the bar (D-202);
       // one opened while the read ran (made then, so not in it) stays.
       openApps.keepKnown(result.apps.map((app) => app.slug), asked);
-    } catch {
-      apps.value = [];
+      problem.value = "";
+    } catch (error) {
+      problem.value = errorText(error, "The home's apps couldn't load.");
     }
   }
   const addressOf = (app) => paths.page(`/apps/${app.slug}`);
@@ -158,5 +163,5 @@ export function usePinnedApps({ appChats }) {
     window.addEventListener(APPS_CHANGED, load);
   });
   onBeforeUnmount(() => window.removeEventListener(APPS_CHANGED, load));
-  return { pinned, more, canGetApps, open, press, letGo };
+  return { pinned, more, canGetApps, problem, retry: load, open, press, letGo };
 }

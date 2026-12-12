@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import pg from "pg";
 import { createBotArchive } from "../../packages/bots/src/server/botArchive.js";
 import { createBotSettings } from "../../packages/bots/src/server/botSettings.js";
 import { createAppMessages } from "../../packages/bots/src/server/appMessages.js";
@@ -12,13 +13,11 @@ import { createNotices } from "../../packages/notices/src/server/notices.js";
 import { seedChat, seedMessages } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
-import { planOf, queriesAndAnswer, queriesDuring, statementsDuring } from "../support/queryCount.mjs";
+import { planOf, queriesAndAnswer, queriesDuring, rowsFrom, statementsDuring } from "../support/queryCount.mjs";
 import { within } from "../support/within.mjs";
 
 // What the bots' batch and write paths cost as a home grows: each sends the same statements for a few rows as for a
 // realistic number (a home's app chats, the chats a person's routines are in, its people, a chat's messages).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const MANAGE = ["workspace.settings.update"];
 
@@ -105,17 +104,22 @@ function realNotices(context) {
   };
   async function connect(knex, people) {
     sender = createNotices({ knex });
-    const elsewhere = createNotices({ knex });
+    // The other server's listening connection connects in the background: the test goes on once it listens.
+    let listened = null;
+    const listening = new Promise((resolve) => (listened = resolve));
+    const elsewhere = createNotices({ knex, newClient: (config) => {
+      const client = new pg.Client(config);
+      const query = client.query.bind(client);
+      client.query = async (...args) => {
+        const answer = await query(...args);
+        if (/^LISTEN\b/u.test(String(args[0]))) listened(true);
+        return answer;
+      };
+      return client;
+    } });
     context.after(() => Promise.all([sender.close(), elsewhere.close()]));
     for (const person of people) elsewhere.subscribe("bots", person, (event) => hear(`${person}:${event.chatId}`));
-    // The listening connection connects in the background: until it hears its own notice.
-    let ready = false;
-    elsewhere.subscribe("bots", "ready", () => (ready = true));
-    for (let tries = 0; !ready; tries += 1) {
-      assert.ok(tries < 500, "the notices connection never listened");
-      await sender.publish("bots", "ready", {});
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
+    assert.equal(await within(listening, 10_000, false), true, "the notices connection listens");
   }
   /** Waits until `count` notices are heard, failing past a coarse bound; answers them, sorted, and forgets them. */
   async function heard(count) {
@@ -224,6 +228,8 @@ test("the home's people join and leave its chats in the same statements for 3 pe
   assert.deepEqual({ departed: many.departed, joined: many.joined }, { departed: [gone, ...left].sort(), joined: [...joining].sort() });
   assert.deepEqual((await knex("chat_people").where({ conversation_id: everyone.id }).pluck("user_id")).map(String).sort(), [pat, kim, lee, ivy, ...joining].sort());
   assert.equal(many.count, few.count, `45 people take the statements 3 do (${few.count})`);
+  // Who is in the everyone chat is compared by id alone: a change of the home's people reads no one's profile.
+  assert.equal(await rowsFrom(knex, "users", () => kit.records.chats.syncMembers(asHome)), 0, "no profile is read");
 });
 
 test("someone leaving the home is taken out of 2 of its chats in the statements it takes for 30, everyone in each hearing of it", async (context) => {
@@ -379,7 +385,23 @@ test("deleting a bot that leads 2 chats and is alone in 2 takes the statements i
     alone: await ledChats({ knex, homeId, pat }, [botId], from, count),
     direct: [(await seedChat(knex, { homeId, direct: { userId: pat, botId } })).id, (await seedChat(knex, { homeId, direct: { userId: kim, botId } })).id]
   });
-  const deleted = (botId) => queriesDuring(knex, () => deleteBot(botId, owner));
+  /**
+   * Its statements, and the rows of the chats it reads to find its direct chats, by their own key (the chat's bot):
+   * theirs alone, never every chat it's in, whatever else it reads of the chats it led.
+   */
+  const deleted = async (botId) => {
+    let chatRows = 0;
+    const directRead = /from "conversations" where \("conversations"\."direct_bot_id" = /u;
+    const counted = (response, query) => {
+      if (directRead.test(String(query?.sql || ""))) chatRows += (response?.rows ?? response)?.length ?? 0;
+    };
+    knex.on("query-response", counted);
+    try {
+      return { statements: await queriesDuring(knex, () => deleteBot(botId, owner)), chatRows };
+    } finally {
+      knex.removeListener("query-response", counted);
+    }
+  };
   const expected = ({ led, alone, direct }, from, to) => ({
     leads: led.map((id) => [id, to, [to]]).concat(alone.map((id) => [id, null, []])),
     waiting: alone.map((id, index) => [id, `R${from + index}`, false]),
@@ -408,7 +430,8 @@ test("deleting a bot that leads 2 chats and is alone in 2 takes the statements i
   const many = await placesOf(cy, dot, 2, 30);
   const manyCount = await deleted(cy);
   assert.deepEqual(await outcome(many), expected(many, 2, "Dot"));
-  assert.equal(manyCount, fewCount, `30 chats of each take the statements 2 do (${fewCount})`);
+  assert.equal(manyCount.statements, fewCount.statements, `30 chats of each take the statements 2 do (${fewCount.statements})`);
+  assert.deepEqual([fewCount.chatRows, manyCount.chatRows], [2, 2], "only its two direct chats are read to find them, by their bot");
   // Its direct chats' computers go with one notice to every server for each deleted bot, naming both chats.
   assert.deepEqual(removals, [few.direct.map(String).sort(), many.direct.map(String).sort()]);
 });
@@ -504,7 +527,7 @@ test("a discussion's estimate counts every message of a chat of 10 and of one of
 test("an app's notice reaches 2 members in the statements it takes to reach 32, making the direct chats it needs", async (context) => {
   const { kit, knex, homeId, pat, kim, asHome } = await kitchen(context);
   const [main] = (await knex("bots").insert({ workspace_id: homeId, made_by: pat, name: "Mercbot", color: "#1E86FC", is_main: true }).returning("id")).map((row) => String(row.id));
-  const messages = createAppMessages({ records: kit.records, integrations: {}, env: {}, systemContext: kit.systemContext, notices: { publishEach: async () => {} } });
+  const messages = createAppMessages({ records: kit.records, integrations: {}, env: {}, systemContext: kit.systemContext, notices: { publishMany: async () => {} } });
   const notify = (userIds, text) => queriesDuring(knex, async () => assert.equal(await messages.notifyMembers(asHome, { userIds, text }), userIds.length));
   /** Each person's direct chat with the main bot: its texts from the bot, whether it's unread for them, and their notifications. */
   const reached = async (userIds) => {
@@ -546,6 +569,7 @@ test("an app's notice reaches 2 members in the statements it takes to reach 32, 
 
 test("a welcome chat's step reads the same statements in a chat of 3 messages and a home of 2 with 2 bots, as in one of 200 and 40 with 31", async (context) => {
   const { kit, knex, homeId, pat, owner } = await kitchen(context);
+  // A copy people are invited into, whose welcome asks who else uses the home (the step's most reads).
   const onboarding = createOnboarding({ records: kit.records, chats: kit.chats, model: null, meter: kit.meter, notices: { publishEach: async () => {} }, workspaces: {} });
   const [main] = (await knex("bots").insert({ workspace_id: homeId, made_by: pat, name: "Mercbot", color: "#1E86FC", is_main: true }).returning("id")).map((row) => String(row.id));
   const chat = await seedChat(knex, { homeId, direct: { userId: pat, botId: main }, onboardingStep: "rename" });

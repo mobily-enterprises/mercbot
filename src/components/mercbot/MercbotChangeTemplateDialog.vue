@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
+import { vPending } from "@jskit-ai/shell-web/client/directives/vPending";
 import TemplateAvatar from "../templates/TemplateAvatar.vue";
 import TemplateBrowser from "../templates/TemplateBrowser.vue";
 import TemplateTested from "../templates/TemplateTested.vue";
@@ -58,7 +59,8 @@ const current = computed(() => {
   if (!now || !detail.value) return false;
   return now.source === (library.value ? "library" : "home") && now.tag === detail.value.tag;
 });
-const canChange = computed(() => Boolean(detail.value) && !current.value && !busy.value);
+// While a change is sent its button is pending (v-pending), never disabled for it; a second press sends nothing.
+const canChange = computed(() => Boolean(detail.value) && !current.value);
 
 watch(open, async (value) => {
   if (!value) return;
@@ -135,7 +137,7 @@ async function saveDraft({ draft, foldAdditions }) {
 }
 
 async function change() {
-  if (!canChange.value) return;
+  if (!canChange.value || busy.value) return;
   busy.value = true;
   problem.value = "";
   try {
@@ -164,14 +166,8 @@ function onKeydown(event) {
 </script>
 
 <template>
-  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy || Boolean(drafting)" @update:model-value="close">
-    <div
-      class="mb-ctemp"
-      :class="{ 'mb-ctemp--phone': phone }"
-      role="dialog"
-      aria-labelledby="mb-ctemp-title"
-      @keydown="onKeydown"
-    >
+  <v-dialog :model-value="open" width="auto" :fullscreen="phone" :persistent="busy || Boolean(drafting)" aria-labelledby="mb-ctemp-title" @update:model-value="close">
+    <div class="mb-ctemp" :class="{ 'mb-ctemp--phone': phone }" @keydown="onKeydown">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" :disabled="busy" @click="close">
           <v-icon icon="$close" size="18" />
@@ -179,6 +175,7 @@ function onKeydown(event) {
         <h2 id="mb-ctemp-title" class="mb-ctemp__title">Change {{ bot.name }}'s template</h2>
         <MercbotPill
           v-if="phone && chosen"
+          v-pending="busy"
           tone="dark"
           :disabled="!canChange"
           @click="change"
@@ -274,7 +271,7 @@ function onKeydown(event) {
             <p v-if="problem" class="mb-ctemp__error" role="alert">{{ problem }}</p>
             <div v-if="!phone" class="mb-ctemp__foot">
               <MercbotPill :disabled="busy" @click="toPicker">Back</MercbotPill>
-              <MercbotPill tone="dark" :disabled="!canChange" @click="change">
+              <MercbotPill v-pending="busy" tone="dark" :disabled="!canChange" @click="change">
                 {{ busy ? "Changing…" : "Change template" }}
               </MercbotPill>
             </div>

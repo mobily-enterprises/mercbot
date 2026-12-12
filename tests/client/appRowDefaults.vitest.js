@@ -83,15 +83,16 @@ describe("a list's checkbox tick", () => {
   const setsDone = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ update: { record: "=row", set: { done: true } } }, { notify: '=row.name + " bought"' }] } } };
   const runsAScript = { type: "list", rows: "=data.all", title: "=row.name", leading: { checkbox: { checked: "=row.done", do: [{ runScript: { script: "buy", input: { id: "=row.id" } } }] } } };
 
-  it("offers Undo when its steps can be undone: its own undo, or setting back the field it set", async () => {
+  // Which ticks offer Undo is tickSnackbar's rule, checked case by case below; drawn, the snackbar shows what it gives.
+  it("draws the snackbar its tick gives, with Undo, and none for a tick that can't be taken back", async () => {
     const ticked = (node) => render(AppList, { node, path: "content/0" }, (setup) => setup.tick(ROWS[0]));
-    expect(text(snackbarOf(await ticked(withUndo)))).toBe("Ticked: Milk Undo");
     expect(text(snackbarOf(await ticked(setsDone)))).toBe("Ticked: Milk Undo");
     expect(snackbarOf(await ticked(runsAScript))).toBe("");
   });
 
   it("says what happened, with Undo unticking it, or nothing when it can't be taken back", () => {
     expect(tickSnackbar(withUndo, { effects: [{ notify: "Got it" }] }, "Milk")).toEqual({ label: "Got it", place: "leading/checkbox/undo" });
+    expect(tickSnackbar(withUndo, { effects: [] }, "Milk")).toEqual({ label: "Ticked: Milk", place: "leading/checkbox/undo" });
     expect(tickSnackbar(setsDone, { effects: [] }, "Milk")).toEqual({ label: "Ticked: Milk", place: "leading/checkbox/undo" });
     expect(tickSnackbar(setsDone, false, "Milk")).toBe(null);
     expect(tickSnackbar(runsAScript, { effects: [] }, "Milk")).toBe(null);

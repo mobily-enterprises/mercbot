@@ -4,7 +4,7 @@ import { baseDomain, buildSignInCodeTools, namesSite, SIGN_IN_CODE_ACTIONS, sign
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
-import { withGmailBatches } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
 
 // Sign-in codes a site emails the person, which the bot fetches itself from an inbox it can read, against
@@ -39,20 +39,17 @@ test("a site's domain is the one it's registered as, by the Public Suffix List",
 
 /** fetch answering Gmail's and Graph's paths; every URL asked for is kept, with the key it carried. */
 function fakeMail(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
-    calls.push({ url: String(url), key: options.headers?.authorization || options.headers?.Authorization || "" });
-    const match = Object.entries(routes).find(([part]) => String(url).includes(part));
-    return new Response(JSON.stringify(match ? match[1] : { error: { message: "not found" } }), { status: match ? 200 : 404 });
+  return routeFetch(context, Object.fromEntries(Object.entries(routes).map(([part, body]) => [part, [200, body]])), {
+    batches: true,
+    match: (part, { url }) => url.includes(part),
+    record: ({ url, headers }) => ({ url, key: headers.authorization || headers.Authorization || "" }),
+    otherwise: [404, { error: { message: "not found" } }]
   });
-  context.after(() => {
-    globalThis.fetch = original;
-  });
-  return calls;
 }
 
 const header = (name, value) => ({ name, value });
+// The stand-in mail is stamped from this moment, and each test that reads it holds the clock there: the tool reads only
+// the last ten minutes' mail.
 const now = Date.now();
 
 /**
@@ -216,11 +213,7 @@ test("a page on another site gets no code, and with nothing found the bot uses t
 // A mailbox that can't be read (its sign-in expired, its app refused) is named with why: never taken for one with no
 // code, which would send the person to look for an email that may well be there.
 test("a mailbox that can't be read is named with why, to the bot and on the person's card, never taken for no code", async (context) => {
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async () => new Response(JSON.stringify({ error: { message: "Invalid Credentials" } }), { status: 401 }));
-  context.after(() => {
-    globalThis.fetch = original;
-  });
+  routeFetch(context, {}, { batches: true, otherwise: [401, { error: { message: "Invalid Credentials" } }] });
   const expired = signInTool();
   const { answer } = await lookedFor(context, () => expired.tool.execute({ site: "example.com" }));
   assert.equal(answer.status, "inbox not read");
@@ -239,6 +232,7 @@ test("a mailbox that can't be read is named with why, to the bot and on the pers
 });
 
 test("a card's code that never came, or a page with no field for it, says what to do next", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
   fakeMail(context, { "/messages?q=after": { messages: [] } });
   const url = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform";
   const none = signInTool({ url, inChain: false });
@@ -253,6 +247,7 @@ test("a card's code that never came, or a page with no field for it, says what t
 });
 
 test("the code is typed only into a page of the site that sent it, whatever site the bot names", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
   const calls = fakeMail(context, {
     "/messages?q=after": { messages: [{ id: "m-bank" }] },
     "/messages/m-bank?format=metadata": {
@@ -300,6 +295,7 @@ function codeMail(context, from = "Forms <no-reply@example.com>") {
 }
 
 test("a page the sign-in didn't lead to gets a card with its full address and the sender, and nothing is typed until they say yes", async (context) => {
+  context.mock.timers.enable({ apis: ["Date"], now });
   codeMail(context);
   // A form someone published on the same site, which the bot opened itself: registered as example.com like the codes.
   const url = "https://docs.example.com/forms/d/e/1FAIpQLSf-form/viewform?usp=sf_link";

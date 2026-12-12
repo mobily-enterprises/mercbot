@@ -34,13 +34,13 @@ In Chrome or Edge, open the account menu and choose **Install app**, or use the 
 - **Quick actions:** press and hold the icon (on Android) or right-click it (on a computer) for **New room**, **Recurring tasks** and **Files**. With Mercbot already open, each opens there, in the window you have, and so does something you share to Mercbot from another app.
 - **The icon's count:** on Android and computers, the icon shows how many of your chats have something new.
 - **Opening links:** a link to another website opens in your browser, not inside Mercbot.
-- **Offline:** without a connection, Mercbot shows a page that says so, with **Try again**; it carries on as soon as you're back online. Bots keep working on Mercbot's servers meanwhile.
+- **Offline:** without a connection, Mercbot shows a page that says so, with **Try again**; it carries on as soon as you're back online. Bots keep working meanwhile, where Mercbot runs.
 
 ## Notifications
 
 Notifications tell you when a routine or a watch has results, when a bot is waiting for you (a question, an approval, a draft to check or an account to connect), and about messages and mentions. Each one opens its chat. A notification waits about 15 seconds and goes only if you haven't read the chat in Mercbot by then, and a chat's notifications show as one.
 
-Mercbot asks to turn them on as soon as you open it on a device where they're off, and while they stay off a bar at the top of Mercbot reminds you; closing it puts it away for an hour. You can also turn them on in **Settings** → **Notifications**, on each device you want them on. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
+Mercbot asks to turn them on as soon as you open it on a device where they're off, and while they stay off a bar at the top of Mercbot reminds you; closing it puts it away for an hour, and **Do not remind me about notifications being off** in **Settings** → **Notifications** stops it on that device. You can also turn them on in **Settings** → **Notifications**, on each device you want them on. See [Settings and notifications](/help/settings#notifications) for the switches, quiet hours and devices.
 
 ## Sharing into Mercbot
 

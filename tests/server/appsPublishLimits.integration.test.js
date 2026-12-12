@@ -5,8 +5,8 @@ import { bootServer, signUp } from "./characterization/http.mjs";
 import { forget, seedHome } from "./characterization/seed.mjs";
 
 // Publishing an app and taking its template's update each run the app's saved tests first, up to a minute of the
-// server's work (D-175): one client publishes, or takes updates, 10 times a minute, and the next is refused with JSKIT's
-// 429 before any of it runs.
+// server's work (D-175): their routes take 10 requests a minute (their meta: appsMemberRoutes.test.js), and here a real
+// server's JSKIT limiter is seen to refuse the 11th publish with its 429.
 let app;
 let knex;
 let pat;
@@ -33,14 +33,8 @@ async function pastTheLimit(count, send) {
 }
 const codeOf = (body) => body?.code ?? body?.errors?.[0]?.code ?? "";
 
-test("a client publishes 10 times a minute, and the 11th is refused before the app's tests run", async () => {
+test("a client's 11th publish request within a minute is refused with JSKIT's 429", async () => {
   const { statuses, last } = await pastTheLimit(10, () => pat.post(`${home.url}/apps/no-such-app/publish`));
   assert.deepEqual(statuses, [404], "each publish answered (no such app here)");
-  assert.deepEqual([last.status, codeOf(last.body)], [429, "kernel.http.rateLimited"]);
-});
-
-test("a client takes template updates 10 times a minute, and the 11th is refused", async () => {
-  const { statuses, last } = await pastTheLimit(10, () => pat.post(`${home.url}/apps/no-such-app/template-update`));
-  assert.deepEqual(statuses, [404], "each update answered (no such app here)");
   assert.deepEqual([last.status, codeOf(last.body)], [429, "kernel.http.rateLimited"]);
 });

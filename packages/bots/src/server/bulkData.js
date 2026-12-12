@@ -31,8 +31,6 @@ export const BULK_LIMITS = Object.freeze({
   exportRows: 50000,
   // The most CSV text one import or change takes.
   csvBytes: 10 * 1024 * 1024,
-  // Rows the gate checks and writes at once (its import's own most).
-  page: 500,
   // The most rows one command's `mercbot-data` writes (commandTools.js), so a script in a loop can't flood a table.
   commandRows: 20000
 });
@@ -93,12 +91,12 @@ export const calculatedNamed = (table, names) =>
 
 /**
  * A filter over field names (`status == "Won"`) as the gate's `where`, or `{ error }` in the bot's words: a calculated
- * field, or a field that doesn't exist. A record's own id is matched with == or in, as scripts' wheres match it (D-166).
+ * field, or a field that doesn't exist. A record's own id is matched with ==, != or in, as scripts' wheres match it (D-166).
  */
 export function wherePlan(table, where) {
   try {
     const plan = compileWhere({ ...celSchema(table), state: {}, params: {} }, `=${where}`, { calculated: calculatedFormulas(table) });
-    if (!idsOnlyMatched(plan)) return { error: 'A record\'s id is matched with == or in, like id in ["12", "15"] or id == "12".' };
+    if (!idsOnlyMatched(plan)) return { error: 'A record\'s id is matched with ==, != or in, like id in ["12", "15"] or id == "12".' };
     return {
       plan: {
         plan: planToIds(plan, new Map([...storedFieldIds(table), ["id", "id"]])),
@@ -142,41 +140,14 @@ function parseCsv(csv) {
   }
 }
 
-/** Rows in pages the gate takes, each with the sheet row its first is (the header is row 1). */
-const pagesOf = (rows) => {
-  const pages = [];
-  for (let start = 0; start < rows.length; start += BULK_LIMITS.page) {
-    pages.push({ rows: rows.slice(start, start + BULK_LIMITS.page), firstRow: start + 2 });
-  }
-  return pages;
-};
-
-/**
- * Pages checked first, every one (`run(page, true)`), then written only when none failed and it isn't `dryRun`; a write
- * stops at the first page that fails. Answers the errors (at most 20) and the write's answers.
- */
-async function checkedThenWritten(pages, dryRun, run) {
-  const errors = [];
-  for (const page of pages) errors.push(...(await run(page, true)).errors);
-  if (errors.length || dryRun) return { errors: errors.slice(0, 20), written: [] };
-  const written = [];
-  for (const page of pages) {
-    const result = await run(page, false);
-    written.push(result);
-    if (result.errors.length) return { errors: result.errors, written };
-  }
-  return { errors: [], written };
-}
-
 /**
  * What a bot's command reaches through its gateway at http://data.mercbot (D-183), one handler a command, counting the
  * rows it writes: GET /tables, GET /tables/<table>/export?where=, and POST /tables/<table>/import or /change with a CSV
  * body (?check=1 checks without writing, ?file= names it for the audit). Answers `{ status, json }`, or an export's CSV
  * as `{ status, text }`.
  * @param {ReturnType<typeof createBulkData>} bulk
- * @param {{ rows?: number }} [limits] the most rows the command writes (`BULK_LIMITS.commandRows`)
  */
-export function commandDataHandler(bulk, { rows = BULK_LIMITS.commandRows } = {}) {
+export function commandDataHandler(bulk) {
   let written = 0;
   return async function handle({ method, path: wanted, query = {}, body = "" }) {
     const [, root, encoded = "", action = "", extra] = String(wanted).split("/");
@@ -188,7 +159,7 @@ export function commandDataHandler(bulk, { rows = BULK_LIMITS.commandRows } = {}
       if (method === "POST" && (action === "import" || action === "change")) {
         const operation = action === "import" ? bulk.importCsv : bulk.changeCsv;
         const dryRun = query.check === "1";
-        const result = await operation({ table, csv: body, file: query.file || "mercbot-data", dryRun, maxRows: rows - written });
+        const result = await operation({ table, csv: body, file: query.file || "mercbot-data", dryRun, maxRows: BULK_LIMITS.commandRows - written });
         written += (result.imported || 0) + (result.changed || 0) + (result.obsolete || 0);
         return { status: 200, json: result };
       }
@@ -309,7 +280,10 @@ export function createBulkData({ apps, ctx, call }) {
     return { table: table.key, rows: rows.length - 1, csv: stringify(rows.map((row) => row.map(csvCell))) };
   }
 
-  /** A CSV's rows added as new records: columns matched to fields by name or label, every row checked first. */
+  /**
+   * A CSV's rows added as new records: columns matched to fields by name or label, the whole file in one call to the gate,
+   * which checks every row and writes them all in one transaction or none (up to 10,000 rows, IMPORT_LIMITS).
+   */
   async function importCsv({ table: name, csv, file = "", dryRun = false, maxRows = Infinity }) {
     const context = await ctx();
     const table = await changeableTable(name, context);
@@ -319,15 +293,14 @@ export function createBulkData({ apps, ctx, call }) {
     if (missing.length) throw new BulkError(`The file has no column for ${missing.map((field) => field.key).join(", ")}, which every record needs.`);
     const importing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
     const records = rowsFromSheet(rows, columns);
-    const { errors, written } = await checkedThenWritten(pagesOf(records), dryRun, (page, check) =>
-      gate.importRecords(importing, table.id, page.rows, { dryRun: check, firstRow: page.firstRow }));
-    const imported = written.reduce((sum, result) => sum + result.imported, 0);
+    const { imported, errors } = await gate.importRecords(importing, table.id, records, { dryRun, firstRow: 2 });
     return { table: table.key, ...(dryRun && !errors.length ? { checked: records.length } : { imported }), errors, ignored, calculated };
   }
 
   /**
    * A CSV's records changed: its `id` column names each, its other columns hold the new values (an empty cell leaves
-   * the field as it is), and an `obsolete` column of yes marks a record obsolete instead.
+   * the field as it is), and an `obsolete` column of yes marks a record obsolete instead. The whole file in one call to
+   * the gate, all or none (up to 10,000 rows, IMPORT_LIMITS).
    */
   async function changeCsv({ table: name, csv, file = "", dryRun = false, maxRows = Infinity }) {
     const context = await ctx();
@@ -345,12 +318,10 @@ export function createBulkData({ apps, ctx, call }) {
     const unnamed = rows.flatMap((row, index) => (row.id ? [] : [{ row: index + 2, message: "It has no id." }]));
     if (unnamed.length) return { table: table.key, changed: 0, obsolete: 0, errors: unnamed.slice(0, 20), ignored, calculated };
     const changing = { ...context, via: { kind: "import", file: String(file).slice(0, 200) } };
-    const { errors, written } = await checkedThenWritten(pagesOf(rows), dryRun, (page, check) =>
-      gate.changeRecords(changing, table.id, page.rows, { dryRun: check, firstRow: page.firstRow }));
-    const sum = (key) => written.reduce((total, result) => total + (result[key] || 0), 0);
+    const { changed, obsolete, errors } = await gate.changeRecords(changing, table.id, rows, { dryRun, firstRow: 2 });
     return {
       table: table.key,
-      ...(dryRun && !errors.length ? { checked: rows.length } : { changed: sum("changed"), obsolete: sum("obsolete") }),
+      ...(dryRun && !errors.length ? { checked: rows.length } : { changed, obsolete }),
       errors,
       ignored,
       calculated

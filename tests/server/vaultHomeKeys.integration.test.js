@@ -451,6 +451,26 @@ test("an upkeep stopped at its cap goes on from there next time, so 2,000 keys n
   assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
 });
 
+// D-15: the hour's upkeep runs on whichever web server claims it, so where the last one stopped is kept with its claim.
+test("an upkeep stopped at its cap is gone on from by the next hour's, on whichever web server claims it", async (context) => {
+  const { knex, cleanup, homeId, build, owner } = await setup(context);
+  cleanup.after(() => knex("usage_jobs").where({ job: "vault-keys" }).del());
+  const { item } = await build().account.addVaultItem(LOGIN(1), owner);
+  // The home's own key last in order, after 2,000 keys Mercbot's keeper can't open (locked under another key).
+  await knex("vault_home_keys").where({ workspace_id: homeId }).update({ id: knex.raw("id + 10000000") });
+  await homesWithKeys(knex, cleanup, homeId, 2000, "local");
+  caughtWarnings(context);
+  const keeper = standInKeeper("copy");
+  let at = Date.parse("2026-12-06T13:10:00Z");
+  const now = () => at;
+  const [first, second] = ["web-1", "web-2"].map((server) => build(keeper, { now, server }).vaultKeys);
+  assert.deepEqual(await first.upkeep(), { moved: 0, relocked: 0, resealed: 0 }, "web-1's upkeep reads its 2,000 rows and stops");
+  at = Date.parse("2026-12-06T14:10:00Z");
+  assert.deepEqual(await second.upkeep(), { moved: 1, relocked: 0, resealed: 0 }, "web-2's, the next hour, goes on after them");
+  assert.deepEqual(await knex("vault_home_keys").where({ workspace_id: homeId }).pluck("keeper"), ["copy"]);
+  assert.equal((await build(keeper).account.revealVaultItem(item.id, owner)).values.password, "Secret-1");
+});
+
 test("a keeper's answer that isn't a lock is never stored: a first save is refused, and a re-lock leaves the key as it was", async (context) => {
   const { knex, homeId, build, owner } = await setup(context);
   const logged = caughtWarnings(context);
@@ -724,7 +744,7 @@ test("the upkeep deletes its claims older than a day as it starts, and keeps the
     { job: "vault-keys", period: "2026120610", state: "running", server: "web-2", claimed_at: "2026-12-06T10:00:00Z" }
   ]);
   const { vaultKeys } = build(null, { now: () => at, server: "web-1" });
-  assert.notEqual(await vaultKeys.upkeep(), null, "the upkeep claimed its hour");
+  assert.deepEqual(await vaultKeys.upkeep(), { moved: 0, relocked: 0, resealed: 0 }, "the upkeep claimed its hour, with nothing to do");
   assert.deepEqual(
     await knex("usage_jobs").where({ job: "vault-keys" }).orderBy("period").select("period", "server"),
     [{ period: "2026120610", server: "web-2" }, { period: "2026120709", server: "web-1" }]

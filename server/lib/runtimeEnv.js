@@ -9,15 +9,16 @@ import { surfaceRuntime } from "./surfaceRuntime.js";
 const DEFAULT_PORT = 3001;
 
 /**
- * The port a value names, else DEFAULT_PORT.
+ * The port PORT names, DEFAULT_PORT when it's unset or blank; one given that isn't a port from 1 to 65535 stops the
+ * start, saying so, rather than becoming another port.
  * @param {string | undefined} value
  */
 function toPort(value) {
-  const parsed = Number.parseInt(String(value || "").trim(), 10);
-  if (Number.isInteger(parsed) && parsed > 0) {
-    return parsed;
-  }
-  return DEFAULT_PORT;
+  const given = String(value ?? "").trim();
+  if (!given) return DEFAULT_PORT;
+  const port = /^\d+$/u.test(given) ? Number(given) : 0;
+  if (port < 1 || port > 65_535) throw new Error(`PORT must be a port number from 1 to 65535; it is ${given}.`);
+  return port;
 }
 
 /**
@@ -92,4 +93,4 @@ function checkPublicUrl(env) {
   );
 }
 
-export { DEFAULT_PORT, checkPublicUrl, listenSocketOf, resolveRuntimeEnv };
+export { DEFAULT_PORT, checkPublicUrl, listenSocketOf, resolveRuntimeEnv, toPort };

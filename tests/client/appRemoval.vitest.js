@@ -56,6 +56,12 @@ describe("what removing a field changes", () => {
     expect(fieldUseLine(use)).toBe("CRM (draft): on Deals, a column and 2 boxes in forms; on Deal page, something it shows and a list's order");
   });
 
+  it("says a list's tick that goes as a tick, and several as ticks (D-35, amended 2026-12-12)", () => {
+    const ticks = { app: "Chores", version: "live", screens: { list: "Today" }, changes: [{ screen: "list", kind: "tick", label: "list at content/0" }], widened: [] };
+    expect(fieldUseLine(ticks)).toBe("Chores: on Today, a list's tick");
+    expect(fieldUseLine({ ...ticks, changes: [...ticks.changes, { screen: "list", kind: "tick", label: "list at content/2" }] })).toBe("Chores: on Today, 2 lists' ticks");
+  });
+
   it("says which screen's list will show more, by the screen's name", () => {
     expect(widenedLines(use, "Status")).toEqual(["CRM › Deals: a list there filters on Status. Without that condition, it will show more records."]);
   });

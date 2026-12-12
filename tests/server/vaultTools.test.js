@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { toModelHistory } from "../../packages/bots/src/server/botAgent.js";
+import { previewOf } from "../../packages/bots/src/server/botRows.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { buildVaultTools } from "../../packages/bots/src/server/vaultTools.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
@@ -119,8 +121,6 @@ test("a Vault card a reply shows is the card below it", async () => {
 });
 
 test("a Vault card reads to the bot that posted it as the item it shows, or whether the one it asked for was added", async () => {
-  const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
-  const { previewOf } = await import("../../packages/bots/src/server/botRows.js");
   const card = (id, body) => ({ id, kind: "vault_item", role: "bot", authorBotId: "7", body });
   const read = toModelHistory([
     card("1", { itemId: "3", kind: "secret", label: "Office Wi-Fi", status: "shown" }),
@@ -137,7 +137,6 @@ test("a Vault card reads to the bot that posted it as the item it shows, or whet
 
 // A draft whose Send may or may not have gone (botCards.js sendFailed) reads so to its bot, which then says neither.
 test("a draft card whose last Send may have gone reads to its bot as unknown, to be looked at in Sent", async () => {
-  const { toModelHistory } = await import("../../packages/bots/src/server/botAgent.js");
   const draft = (id, body) => ({ id, kind: "draft", role: "bot", authorBotId: "7", body: { to: "ana@example.com", status: "pending", ...body } });
   assert.deepEqual(toModelHistory([draft("1", {}), draft("2", { unsure: true })], { botId: "7" }), [
     { role: "assistant", content: "(Draft to ana@example.com shown, waiting for Send)" },

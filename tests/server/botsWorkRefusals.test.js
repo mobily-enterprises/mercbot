@@ -20,12 +20,28 @@ function reached(touched) {
   return new Proxy({}, { get: (_target, name) => (typeof name === "string" && name !== "then" ? (...args) => (touched.push([name, ...args]), touched) : undefined) });
 }
 
-/** A bot's turn in its private chat, in work another bot asked for (`viaBot`) or the person's own. */
-function turnOf(viaBot) {
+/** The person's own skills (integrations' skill store), holding "Weekly invoices" (id 4), each call noted in `touched`. */
+function skillStore(touched) {
+  const note = (name, answer) => async (...args) => (touched.push([name, args[0]]), answer(...args));
+  return {
+    skillNamed: note("skillNamed", (name) => (name === "Weekly invoices" ? { id: "4", name } : null)),
+    createSkill: note("createSkill", (skill) => ({ id: "5", ...skill })),
+    updateSkill: note("updateSkill", (id, skill) => ({ skill: { id, ...skill } })),
+    deleteSkill: note("deleteSkill", () => true)
+  };
+}
+
+/**
+ * A bot's turn in its private chat, in work another bot asked for (`viaBot`) or the person's own; `work` sets a
+ * routine's run (`routineRun`) or an app's task (`appsVia`) instead.
+ */
+function turnOf(viaBot, work = {}) {
   const touched = [];
   const run = buildTools(turnDoubles({
     seat: SEAT,
     viaBot,
+    ...work,
+    integrations: skillStore(touched),
     goalOperations: viaBot ? null : { create: reached(touched).create, get: reached(touched).get, update: reached(touched).update },
     roomsMemoryTools: roomsMemoryToolsFor({ records: reached(touched), roomsMemory: { limits: ROOMS_MEMORY_LIMITS }, seat: SEAT, turn: { remembers: true, tells: true, timeZone: "UTC" }, call: {} }),
     commonKnowledgeTools: commonKnowledgeToolsFor({ turn: { tells: true, home: "Inkwell" }, withoutSecrets: async (text) => text })
@@ -46,7 +62,9 @@ const INPUTS = Object.freeze({
   fill_sign_in_code: { site: "example.com" },
   connect_coding_account: { kind: "github" },
   start_coding: { task: "Fix the typo" },
-  check_coding: {}
+  check_coding: {},
+  save_skill: { name: "Weekly invoices", description: "Sends the week's invoices", instructions: "Open the invoices app and send each unpaid one." },
+  delete_skill: { name: "Weekly invoices" }
 });
 
 const byId = (tools) => new Map(Object.values(tools).map((tool) => [tool.id, tool]));
@@ -69,3 +87,40 @@ for (const id of PERSONS_OWN_TOOLS) {
     assert.deepEqual([touched, run.before, run.after, run.attempted], [[], [], [], []], "nothing reached, no line, no card, no step");
   });
 }
+
+// save_skill and delete_skill change the person's own skills, so only the person's own turn may use them (2026-12-12):
+// work another bot asked for, a routine's run and an app's task each offer them word for word and refuse them in words,
+// and the person's skills are never asked for, made, changed or deleted.
+const SKILL_CHANGES = Object.freeze(["save_skill", "delete_skill"]);
+
+test("save_skill and delete_skill are tools only the person's own turn may use", () => {
+  assert.deepEqual(SKILL_CHANGES.filter((id) => !PERSONS_OWN_TOOLS.includes(id)), []);
+});
+
+const NOT_THEIR_TURN = Object.freeze([
+  ["work another bot asked for", true, {}],
+  ["a routine's run", false, { routineRun: true }],
+  ["an app's task", false, { routineRun: true, appsVia: { kind: "task", botId: SEAT.id } }]
+]);
+for (const [work, viaBot, options] of NOT_THEIR_TURN) {
+  for (const id of SKILL_CHANGES) {
+    test(`${id} in ${work} is refused in plain words, and no skill is read or changed`, async () => {
+      const own = byId(turnOf(false).run.tools).get(id);
+      const { run, touched } = turnOf(viaBot, options);
+      const tool = byId(run.tools).get(id);
+      assert.equal(tool.description, own.description, "offered in the person's own turn's words");
+      assert.deepEqual(await tool.execute(INPUTS[id], {}), {
+        error: `${id} isn't available in ${work}: only the person's own turn can use it. Do the job without it, or say what's needed.`
+      });
+      assert.deepEqual([touched, run.before, run.after, run.attempted], [[], [], [], []], "nothing reached, no line, no card, no step");
+    });
+  }
+}
+
+test("in the person's own turn save_skill saves their skill, and delete_skill deletes it", async () => {
+  const { run, touched } = turnOf(false);
+  const tools = byId(run.tools);
+  assert.deepEqual(await tools.get("save_skill").execute(INPUTS.save_skill, {}), { status: "saved", name: "Weekly invoices", note: "Don't run it now; offer a test run." });
+  assert.deepEqual(await tools.get("delete_skill").execute(INPUTS.delete_skill, {}), { status: "deleted", name: "Weekly invoices" });
+  assert.deepEqual(touched, [["createSkill", INPUTS.save_skill], ["skillNamed", "Weekly invoices"], ["deleteSkill", "4"]]);
+});

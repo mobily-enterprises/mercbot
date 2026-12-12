@@ -15,6 +15,8 @@ const props = defineProps({
 });
 const me = ref(null);
 const people = ref([]);
+// How many of the home's people past those listed the app hasn't checked yet.
+const more = ref(0);
 const words = ref("");
 const found = ref(null);
 const busy = ref(false);
@@ -27,7 +29,11 @@ async function load() {
   loadProblem.value = "";
   try {
     me.value = await pluginsApi.appPerson(props.account.id);
-    if (props.managesHome) people.value = (await pluginsApi.appPeople(props.account.id)).people;
+    if (props.managesHome) {
+      const listed = await pluginsApi.appPeople(props.account.id);
+      people.value = listed.people;
+      more.value = Number(listed.more) || 0;
+    }
   } catch (error) {
     const said = saidByServer(error, `Couldn't read who you are in ${props.plugin.name}.`);
     if (me.value) problem.value = said;
@@ -76,7 +82,6 @@ function state(person) {
   if (person.via === "picked") return `${person.appUser.name}, picked and confirmed`;
   if (person.taken) return `${person.taken} by email, but confirmed for someone else`;
   if (person.asked) return `Asks to be ${person.asked.name}`;
-  if (person.unchecked) return "Not checked yet";
   return `Not found in ${props.plugin.name}`;
 }
 </script>
@@ -133,6 +138,7 @@ function state(person) {
           </template>
           <MercbotPill v-else-if="person.via === 'picked'" v-pending="busy" @click="forget(person.id)">Undo</MercbotPill>
         </li>
+        <li v-if="more" class="mb-people__line">{{ more }} more {{ more === 1 ? "person isn't" : "people aren't" }} checked yet: each is found by email address when they open this page.</li>
       </ul>
     </template>
   </section>

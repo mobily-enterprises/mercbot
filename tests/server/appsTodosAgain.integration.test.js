@@ -9,8 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // as a copy beside it. Each publishes, its template's tests passing, on the shared tables the first install made, which
 // stay when an app is removed (tables are never deleted). A browser spec once saw "No table …" here: its clean-up deletes
 // the tables' rows behind the server, which no person can (tests/support/homeAdditions.mjs).
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The bots' records as a home without bots has them, whose app chats a removed app puts away: none here. */
 const recordsOn = (knex) => ({

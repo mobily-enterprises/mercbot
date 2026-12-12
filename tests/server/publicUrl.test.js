@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { checkPublicUrl, resolveRuntimeEnv } from "../../server/lib/runtimeEnv.js";
 
+/** The start's refusal of an APP_PUBLIC_URL that isn't https, in `where` (staging or production). */
+const notHttps = (where) => `In ${where}, APP_PUBLIC_URL must be this copy's https address, like https://example.com, or ` +
+  "http://localhost:<port> with HOST set to 127.0.0.1.";
+// JSKIT's words for a start that doesn't say where it runs.
+const NO_APP_ENV = "APP_ENV is not set. Set APP_ENV to development, test, staging or production: development on a developer's " +
+  "machine or in a preview, staging or production (with NODE_ENV=production) on a server.";
+
 // D-65: every link Mercbot sends is built from APP_PUBLIC_URL, never from the request, and a staging or production
 // server (APP_ENV, D-87) refuses to start with one that isn't https. Without one it starts: links point at
 // http://localhost, as the start log says.
@@ -11,7 +18,7 @@ test("a staging or production server refuses an APP_PUBLIC_URL that isn't https,
       assert.doesNotThrow(() => checkPublicUrl({ APP_ENV, APP_PUBLIC_URL }), `${APP_ENV} ${APP_PUBLIC_URL}`);
     }
     for (const APP_PUBLIC_URL of ["example.com", "http://example.com", "ftp://example.com"]) {
-      assert.throws(() => checkPublicUrl({ APP_ENV, APP_PUBLIC_URL }), new RegExp(`^Error: In ${APP_ENV}, APP_PUBLIC_URL must be this copy's https address`, "u"), `${APP_ENV} ${APP_PUBLIC_URL}`);
+      assert.throws(() => checkPublicUrl({ APP_ENV, APP_PUBLIC_URL }), { message: notHttps(APP_ENV) }, `${APP_ENV} ${APP_PUBLIC_URL}`);
     }
     assert.doesNotThrow(() => checkPublicUrl({ APP_ENV, APP_PUBLIC_URL: "https://mercbot.example" }));
     assert.doesNotThrow(() => checkPublicUrl({ APP_ENV, APP_PUBLIC_URL: "https://mercbot.example", HOST: "0.0.0.0" }));
@@ -21,7 +28,7 @@ test("a staging or production server refuses an APP_PUBLIC_URL that isn't https,
   assert.doesNotThrow(() => checkPublicUrl({ APP_ENV: "development", NODE_ENV: "production", APP_PUBLIC_URL: "http://example.com" }));
   assert.doesNotThrow(() => checkPublicUrl({ APP_ENV: "test", APP_PUBLIC_URL: "http://127.0.0.1:3001" }));
   // A copy that doesn't say where it runs is refused, naming the fix.
-  assert.throws(() => checkPublicUrl({ NODE_ENV: "production", APP_PUBLIC_URL: "https://mercbot.example" }), /APP_ENV is not set\. Set APP_ENV to development, test, staging or production/u);
+  assert.throws(() => checkPublicUrl({ NODE_ENV: "production", APP_PUBLIC_URL: "https://mercbot.example" }), { message: NO_APP_ENV });
 });
 
 // A person's own copy (docs/standalone-plan.md, question 4): http on this computer, only while the server listens on
@@ -32,11 +39,13 @@ test("a production server takes an http loopback APP_PUBLIC_URL only while HOST 
       assert.doesNotThrow(() => checkPublicUrl({ APP_ENV: "production", APP_PUBLIC_URL, HOST }), `${APP_PUBLIC_URL} on ${HOST}`);
     }
     for (const HOST of [undefined, "", "0.0.0.0", "::", "192.168.1.5", "localhost", "127.0.0.1.example"]) {
-      assert.throws(() => checkPublicUrl({ APP_ENV: "production", APP_PUBLIC_URL, HOST }), /needs HOST set to 127\.0\.0\.1 or ::1/u, `${APP_PUBLIC_URL} on ${HOST}`);
+      assert.throws(() => checkPublicUrl({ APP_ENV: "production", APP_PUBLIC_URL, HOST }), {
+        message: `In production, an http APP_PUBLIC_URL needs HOST set to 127.0.0.1 or ::1, so that only this computer reaches it; HOST is ${HOST || "unset"}.`
+      }, `${APP_PUBLIC_URL} on ${HOST}`);
     }
   }
   for (const APP_PUBLIC_URL of ["http://mercbot.example", "http://127.0.0.2:3001", "http://localhost.example:3001", "http://192.168.1.5:3001"]) {
-    assert.throws(() => checkPublicUrl({ APP_ENV: "production", APP_PUBLIC_URL, HOST: "127.0.0.1" }), /APP_PUBLIC_URL must be this copy's https address/u, APP_PUBLIC_URL);
+    assert.throws(() => checkPublicUrl({ APP_ENV: "production", APP_PUBLIC_URL, HOST: "127.0.0.1" }), { message: notHttps("production") }, APP_PUBLIC_URL);
   }
 });
 
@@ -65,10 +74,18 @@ test("in staging and production, AUTH_LOCAL_EMAIL_CONFIRMATION is false unless i
     assert.equal(confirmation({ APP_ENV: "development" }), "");
     assert.equal(confirmation({ APP_ENV: "development", NODE_ENV: "production" }), "", "NODE_ENV only picks optimised builds");
     assert.equal(confirmation({ APP_ENV: "development", AUTH_LOCAL_EMAIL_CONFIRMATION: "true" }), "true");
-    assert.throws(() => resolved({ NODE_ENV: "production" }), /APP_ENV is not set/u);
-    assert.throws(() => resolved({ APP_ENV: "live" }), /APP_ENV is "live", which is not an environment JSKIT knows/u);
-    assert.throws(() => resolved({ APP_ENV: "production", NODE_ENV: "production", SIDE_EFFECTS: "live" }), /SIDE_EFFECTS was replaced by APP_ENV: remove SIDE_EFFECTS/u);
-    assert.throws(() => resolved({ APP_ENV: "production" }), /APP_ENV is production, so NODE_ENV must be production/u);
+    assert.throws(() => resolved({ NODE_ENV: "production" }), { message: NO_APP_ENV });
+    assert.throws(() => resolved({ APP_ENV: "live" }), {
+      message: "APP_ENV is \"live\", which is not an environment JSKIT knows. Set APP_ENV to development, test, staging or production."
+    });
+    assert.throws(() => resolved({ APP_ENV: "production", NODE_ENV: "production", SIDE_EFFECTS: "live" }), {
+      message: "SIDE_EFFECTS was replaced by APP_ENV: remove SIDE_EFFECTS. APP_ENV=production acts for real; staging sends email and SMS " +
+        "only to STAGING_EMAIL_TO and STAGING_SMS_TO; development and test only log."
+    });
+    assert.throws(() => resolved({ APP_ENV: "production" }), {
+      message: "APP_ENV is production, so NODE_ENV must be production, and it is not set. Set NODE_ENV=production: it only picks " +
+        "optimised builds, and APP_ENV decides everything else."
+    });
   } finally {
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];
@@ -90,6 +107,30 @@ test("DB_CHANGE_HORIZON is \"database\" unless it's set, and what it says when i
   };
   try {
     assert.deepEqual([horizon(undefined), horizon(""), horizon("  "), horizon("server")], ["database", "database", "database", "server"]);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
+// The port a start listens on (`npm start`): PORT when it's a port, 3001 when it's unset or blank; one given that isn't
+// a port stops the start in develop's words, rather than becoming 3001.
+test("a PORT that isn't a port stops the start, saying what PORT must be; unset or blank, it's 3001", () => {
+  const names = ["APP_ENV", "NODE_ENV", "PORT"];
+  const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const port = (value) => {
+    Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+    if (value === undefined) delete process.env.PORT;
+    else process.env.PORT = value;
+    return resolveRuntimeEnv().PORT;
+  };
+  try {
+    assert.deepEqual([port(undefined), port(""), port("  "), port("4123"), port(" 65535 ")], ["3001", "3001", "3001", "4123", "65535"]);
+    for (const [value, shown] of [["abc", "abc"], ["0", "0"], ["70000", "70000"], ["3001abc", "3001abc"], ["-5", "-5"], [" 12.5 ", "12.5"]]) {
+      assert.throws(() => port(value), { message: `PORT must be a port number from 1 to 65535; it is ${shown}.` }, value);
+    }
   } finally {
     for (const [name, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[name];

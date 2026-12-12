@@ -10,17 +10,17 @@ export const carriesFiles = (event) => [...(event.dataTransfer?.types || [])].in
  * A drop zone for files: `over` while files are dragged over it, `refused` when it can't take them. The browser fires
  * an enter and a leave for each of the zone's elements the drag crosses, so the zone counts them and shows until the
  * drag has left them all (or leaves for an element outside it), never flickering over its children. It also goes when
- * the drag ends, files are dropped anywhere else in the page or Esc is pressed (listened for on `page` only while it
- * shows). A drop hands every file at once to `drop`.
+ * the drag ends, files are dropped anywhere else in the page or Esc is pressed (listened for on the window only while
+ * it shows). A drop hands every file at once to `drop`.
  * @param {{
  *   zone: () => { contains: (node: unknown) => boolean } | null,
  *   takes: () => boolean | null,
- *   drop: (files: File[]) => unknown,
- *   page?: EventTarget
+ *   drop: (files: File[]) => unknown
  * }} options `takes` answers whether the zone takes files now: false shows it refusing them, null means it isn't a
  *   drop zone (no chat open)
  */
-export function useFileDrop({ zone, takes, drop, page = globalThis.window }) {
+export function useFileDrop({ zone, takes, drop }) {
+  const page = globalThis.window;
   const over = ref(false);
   const refused = ref(false);
   let depth = 0;

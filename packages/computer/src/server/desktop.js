@@ -332,6 +332,20 @@ tooltip_font_color = #1D1D1F 100
 `;
 }
 
+// How long the bars wait for the wallpaper at most: hsetroot sets it in a moment, and one that hangs holds up no start.
+const WALLPAPER_MS = 5000;
+
+/** Resolves once `child` has ended, or couldn't start, or `WALLPAPER_MS` have passed. */
+const ended = (child) => new Promise((resolve) => {
+  const done = () => {
+    clearTimeout(timer);
+    resolve();
+  };
+  const timer = setTimeout(done, WALLPAPER_MS);
+  child.once("exit", done);
+  child.once("error", done);
+});
+
 /** `launchers`: [{id, label, icon, argv}] for the dock and the desktop's right-click menu. */
 export async function startDesktop({ dir, display, env, launchers }) {
   await rm(dir, { recursive: true, force: true });
@@ -362,11 +376,12 @@ export async function startDesktop({ dir, display, env, launchers }) {
   };
   const children = [start(env.MERCBOT_OPENBOX || "openbox", ["--config-file", path.join(dir, "rc.xml")])];
   const hsetroot = program(env, "hsetroot");
-  if (hsetroot) start(hsetroot, ["-cover", path.join(ASSETS, "wallpaper.png")]);
+  // hsetroot sets the wallpaper and ends: it's set once it has (or once it couldn't start, or hangs).
+  const wallpaper = hsetroot ? ended(start(hsetroot, ["-cover", path.join(ASSETS, "wallpaper.png")])) : null;
   const tint2 = program(env, "tint2");
   if (tint2) {
     // The bars copy the wallpaper to look through it, so they start once it's set.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await wallpaper;
     children.push(start(tint2, ["-c", path.join(dir, "top.tint2rc")]), start(tint2, ["-c", path.join(dir, "dock.tint2rc")]));
   }
   return children;

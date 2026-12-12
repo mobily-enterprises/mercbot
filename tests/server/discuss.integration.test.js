@@ -9,6 +9,7 @@ import { seedChat } from "../support/chatFixtures.mjs";
 import { FREE_RECORDER, botsOf, homeOfPeople, sharedNotices, startChatTurns } from "../support/botDoubles.mjs";
 import { memberOptions } from "../support/botRecords.mjs";
 import { moduleClock } from "../support/moduleClock.mjs";
+import { withinOrFail } from "../support/within.mjs";
 
 // Discuss (D-115), against the disposable test database, each test in a home of its own: a card in a chat with two or
 // more bots, proposed with what it may cost (the meter's estimate), started only by its person's press; each round one
@@ -18,8 +19,6 @@ import { moduleClock } from "../support/moduleClock.mjs";
 // a discussion counts only its own turns' calls; a round whose server stopped reads as interrupted once its lease
 // lapses. The model is a scripted reply that makes one call through the meter, as every AI call goes, costing what the
 // script says.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const MANAGE = ["workspace.settings.update"];
 // The test's prices, in nanodollars per token: what the chat AI's estimate answers.
@@ -49,7 +48,7 @@ const seatsOf = async (knex, chatId) => (await knex("chat_bots").where({ convers
  * `cost(bot, prompt)` nanodollars, which the recorder adds up per person and bot (the meter's spentSince, which a
  * discussion must not count by). Every turn is kept in `turns`.
  */
-async function setup(context, { notices, estimateNano = null, servers = notices ? 2 : 1 } = {}) {
+async function setup(context, { notices, estimateNano = null, servers = notices ? 2 : 1, records = null } = {}) {
   const spent = new Map();
   const estimates = [];
   const meter = {
@@ -63,14 +62,21 @@ async function setup(context, { notices, estimateNano = null, servers = notices 
     spentSince: async ({ userId, botId }) => spent.get(`${userId}:${botId}`) || 0
   };
   const turns = [];
+  // The first turn's start, which firstTurn waits for.
+  let turnStarted;
+  const started = new Promise((resolve) => {
+    turnStarted = resolve;
+  });
   const steer = { script: (bot) => `${bot.name}: a point.`, cost: () => 1000, reported: () => undefined };
   // A server of the test's; with `notices`, a second one ("B") shares the database and the notices.
   const serve = (server) => startChatTurns(context, {
     ...(notices ? { notices } : {}),
+    ...(records ? { records } : {}),
     meter,
-    reply: async (bot, _timeline, tools, _state, prompt, options) => {
-      const turn = { server, bot: bot.name, prompt, tools: Object.keys(tools), who: meter.currentMeter(), work: currentWork(), options };
+    reply: async (bot, _timeline, tools, state, prompt, options) => {
+      const turn = { server, bot: bot.name, prompt, state, tools: Object.keys(tools), who: meter.currentMeter(), work: currentWork(), options };
       turns.push(turn);
+      turnStarted();
       const said = await steer.script(bot, prompt, options, server);
       const cost = steer.cost(bot, prompt);
       await callCosting(cost, steer.reported(bot));
@@ -100,10 +106,8 @@ async function setup(context, { notices, estimateNano = null, servers = notices 
   }
   const said = async (chatId) => (await kit.knex("messages").where({ conversation_id: chatId, role: "bot", kind: "text" }).orderBy("id"))
     .map((row) => ({ bot: String(row.author_bot_id), text: row.body.text, discussion: row.body.discussion, round: row.body.round, answers: row.body.answers }));
-  /** Until the first turn has started. */
-  const firstTurn = async () => {
-    while (!turns.length) await new Promise((resolve) => setImmediate(resolve));
-  };
+  /** Until the first turn has started; fails naming it when none starts within 5 seconds, which only a hang takes. */
+  const firstTurn = () => withinOrFail(started, "the first turn starting", 5000);
   /** The card as a page reads it now: the chat's newest page, as the person reads it. */
   const shown = async (chatId, cardId, person) =>
     (await kit.records.messages.timeline(chatId, {}, as(person))).messages.find((message) => message.id === String(cardId)).body;
@@ -188,6 +192,24 @@ test("only its person starts it, with 1 to 3 rounds; each round is one turn per 
   body = await cardOf(card.id);
   assert.deepEqual([body.status, body.round, turns.length], ["waiting", 2, 4], "One more round: round 2");
   await assert.rejects(press("round", kitchen, card.id, kim), { statusCode: 409, code: "bots_discussion_rounds_done" }, "never past the rounds chosen");
+});
+
+// A discussion's turn reads the chat alone, never a seated bot's hand-off thread (2026-12-12, D-291 amended): only a turn
+// that reads the chat's history for a person carries it.
+test("a discussion's turn carries no hand-off thread, though its bot is seated where it worked on hand-offs", async (context) => {
+  const { knex, homeId, pat, ada, bo, turns, chatOf, propose, press } = await setup(context);
+  const kitchen = await chatOf([ada, bo]);
+  const boSeat = (await seatsOf(knex, kitchen)).find((seat) => seat.botId === bo).id;
+  await knex("bot_requests").insert({
+    workspace_id: homeId, user_id: pat, kind: "pass", conversation_id: kitchen, from_chat_bot_id: boSeat, to_bot_id: ada,
+    brief: "CANARY-brief: plan the week's meals.", answer: "CANARY-answer: here's the plan.", status: "done"
+  });
+  const card = await propose(kitchen, pat, "Repaint the kitchen?");
+  await press("start", kitchen, card.id, pat, { rounds: 1 });
+
+  const adas = turns.filter((turn) => turn.bot === "Ada");
+  assert.equal(adas.length, 1);
+  assert.equal(adas[0].state.match(/CANARY-[a-z]+|Your hand-off work in this chat/gu), null);
 });
 
 test("a round in which every bot passes ends it; Wrap up has one bot sum it up, and ends it", async (context) => {
@@ -375,7 +397,7 @@ test("a discussion counts only its own turns: the person's other work with its b
   const sent = await chat.sendMessage(elsewhere, { text: "Ada, what's for dinner?" }, as(kim));
   const answer = await chat.reply(elsewhere, { afterMessageId: sent.messages.at(-1).id }, undefined, as(kim));
   assert.equal(answer.messages?.at(-1)?.body.text, "Ada: sure.", "Ada answered Kim in another chat meanwhile");
-  assert.ok(spent.get(`${kim}:${ada}`) * 1e9 > choices[0].upToNano, "Kim's work with Ada since it started is past its cap");
+  assert.equal(spent.get(`${kim}:${ada}`), (2 * choices[0].upToNano) / 1e9, "Kim's work with Ada since it started is twice its cap");
   release();
   await drain();
 
@@ -438,20 +460,42 @@ const HEARTBEAT_MS = RUN_LIMITS.heartbeatMs;
 const LEASE_MS = RUN_LIMITS.staleSeconds * 1000 + RUN_LIMITS.heartbeatMs;
 
 test("Stop during a turn ends it at the round's next heartbeat, which renews the card's lease while the round runs", async (context) => {
-  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown, firstTurn } = await setup(context);
+  // A renewal writes the card with a lease (setBody's `leaseMs`) in a transaction of its own: once that has committed,
+  // the renewal is done, and the test waits for that write itself.
+  const leased = new WeakSet();
+  const committed = [];
+  const watched = (records) => ({
+    ...records,
+    messages: {
+      ...records.messages,
+      setBody: (id, body, txOptions, more) => {
+        if (more?.leaseMs) leased.add(txOptions);
+        return records.messages.setBody(id, body, txOptions, more);
+      }
+    },
+    chats: {
+      ...records.chats,
+      withTransaction: async (options, work) => {
+        let tx = null;
+        const answer = await records.chats.withTransaction(options, (txOptions) => {
+          tx = txOptions;
+          return work(txOptions);
+        });
+        if (tx && leased.has(tx)) committed.splice(0).forEach((done) => done());
+        return answer;
+      }
+    }
+  });
+  const { knex, kim, lee, ada, bo, turns, steer, as, chatOf, chat, propose, cardOf, drain, said, shown, firstTurn } = await setup(context, { records: watched });
   const kitchen = await chatOf([ada, bo], [kim, lee]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
   const clock = moduleClock(context, DISCUSSIONS);
-  /** One heartbeat of the round's. */
-  const beat = () => clock.advance(HEARTBEAT_MS);
-  /** Waits until the card's lease ends somewhere other than `before`, as a heartbeat's renewal writes it. */
-  const renewedFrom = async (before) => {
-    for (let tries = 0; tries < 1000; tries += 1) {
-      const end = (await cardOf(card.id)).leaseUntil;
-      if (end !== before) return end;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    assert.fail(`the lease ending at ${before} was never renewed`);
+  /** One heartbeat of the round's, and its renewal of the card's lease committed: where the lease ends now. */
+  const beat = async () => {
+    const renewed = withinOrFail(new Promise((resolve) => committed.push(resolve)), "the heartbeat's renewal of the card's lease");
+    await clock.advance(HEARTBEAT_MS);
+    await renewed;
+    return (await cardOf(card.id)).leaseUntil;
   };
   // Ada's turn talks until it's stopped, or for a minute of real time at most, so a Stop that never reaches it fails
   // the test by its name rather than hanging it.
@@ -473,8 +517,7 @@ test("Stop during a turn ends it at the round's next heartbeat, which renews the
   const ends = [(await cardOf(card.id)).leaseUntil];
   const left = [(await shown(kitchen, card.id, lee)).leaseLeftMs];
   for (let renewal = 0; renewal < 3; renewal += 1) {
-    await beat();
-    ends.push(await renewedFrom(ends.at(-1)));
+    ends.push(await beat());
     left.push((await shown(kitchen, card.id, lee)).leaseLeftMs);
   }
   assert.deepEqual(ends.map((end, index) => index === 0 || Date.parse(end) > Date.parse(ends[index - 1])), [true, true, true, true],
@@ -485,7 +528,7 @@ test("Stop during a turn ends it at the round's next heartbeat, which renews the
   // Stop ends the card at once; the turn in progress ends at the round's next heartbeat, not before.
   await chat.stopDiscussion(kitchen, card.id, as(kim));
   assert.equal(turns[0].options.signal.aborted, false, "Ada's turn runs on until the next heartbeat");
-  await beat();
+  await clock.advance(HEARTBEAT_MS);
   await drain();
   assert.equal(talkedOut, false, "Ada never talked out");
   assert.equal(turns[0].options.signal.aborted, true, "Ada's turn was stopped at that heartbeat");
@@ -502,23 +545,29 @@ test("a server that stops hands its round over: the turn in progress stops, anot
     await setup(context, { notices: sharedNotices() });
   const kitchen = await chatOf([ada, bo]);
   const card = await propose(kitchen, kim, "Tiles or wood?");
-  // On this server Ada's turn talks until something stops it; on the other, each bot makes its point.
-  steer.script = (bot, _prompt, options, server) => (server === "A"
-    ? new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }))
-    : `${bot.name}: a point.`);
+  // On this server Ada's turn talks until something stops it; on the other, each bot makes its point, the first of them
+  // telling the test the round is that server's now.
+  let carried;
+  const carriedOn = withinOrFail(new Promise((resolve) => { carried = resolve; }), "the other server carrying the handed-over round on");
+  steer.script = (bot, _prompt, options, server) => {
+    if (server === "A") return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }));
+    carried();
+    return `${bot.name}: a point.`;
+  };
   const carrying = other.turns.discussions.startCarryingOn();
   context.after(() => carrying.drain());
   await chat.startDiscussion(kitchen, card.id, { rounds: 1 }, as(kim));
   await firstTurn();
 
-  const stopping = performance.now();
+  // Ada's turn here ends only when stopped: the drain returns once it has stopped it, never waiting it out.
   await discussions.startCarryingOn().drain();
-  const took = performance.now() - stopping;
+  assert.equal(turns[0].options.signal.aborted, true, "handed over at once: the turn in progress was stopped");
   assert.notEqual((await shown(kitchen, card.id, kim)).status, "interrupted", "never interrupted");
-  for (let waited = 0; (await cardOf(card.id)).status === "running" && waited < 5000; waited += 25) await new Promise((resolve) => setTimeout(resolve, 25));
-  await drain(10000);
+  // The other server carries the round on when it hears of it: once its first turn has begun, the round is its
+  // background work, which its drain waits for to the round's end.
+  await carriedOn;
   await other.drain(10000);
-  assert.ok(took < 5000, `handed over at once (${Math.round(took)} ms)`);
+  await drain(10000);
   assert.deepEqual(turns.map((turn) => [turn.server, turn.bot]), [["A", "Ada"], ["B", "Ada"], ["B", "Bo"]], "carried on from Ada's turn");
   const body = await cardOf(card.id);
   assert.deepEqual([body.status, body.round, body.handedOver ?? null], ["waiting", 1, null]);

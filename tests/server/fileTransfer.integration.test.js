@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -15,6 +14,7 @@ import { memberOptions } from "../support/botRecords.mjs";
 import { PICTURE } from "../support/browser.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
@@ -26,8 +26,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // one room to another, names already taken, a page that moves or is copied, pictures queued for a copy's check, and every
 // refusal: a place they can't open, a file that isn't there, onto itself, into an archived chat, while the home's files
 // move storage, and a private chat's file going wider without their yes.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The files routes as FilesFeature registers them, called as `userId` in home `homeId`: what each answered, 200 unless it said. */
 function filesRoutes(files) {
@@ -47,11 +45,11 @@ async function transferHome(context) {
   const [anna, ben] = (await knex("users").orderBy("id").limit(2).pluck("id")).map(String);
   assert.ok(ben, "the test database needs two users");
   const homes = [];
+  // Removed with what they hold, below.
   const home = async (name, people) => {
-    const [row] = await knex("workspaces").insert({ slug: `${name}-${randomBytes(5).toString("hex")}`, name, owner_user_id: people[0], is_personal: false }).returning("id");
-    homes.push(String(row.id));
-    await knex("workspace_memberships").insert(people.map((id, index) => ({ workspace_id: row.id, user_id: id, role_sid: index ? "member" : "owner", status: "active" })));
-    return String(row.id);
+    const { homeId } = await newHome({ knex }, people[0], { members: people.slice(1), name, slug: name });
+    homes.push(homeId);
+    return homeId;
   };
   const bot = async (homeId, name, extra = {}) => String((await knex("bots").insert({ workspace_id: homeId, made_by: anna, name, color: "#1E86FC", ...extra }).returning("id"))[0].id);
   const volume = await tempFolder(cleanup, "mercbot-transfer-");
@@ -63,11 +61,17 @@ async function transferHome(context) {
   const { resources, systemContext } = features["mercbot.files"];
   // While `moving.on`, the home's files are being moved to other storage (D-80): only reading is let through.
   const moving = { on: false };
+  // How often the store asked where the home keeps its files (a read of its storage row in Mercbot) and sent them on.
+  const asked = { storage: 0, settled: 0 };
   const ownStorage = async (_homeId, { reading }) => {
+    asked.storage += 1;
     if (moving.on && !reading) throw new FilesError(409, "This home's files are being moved.", { code: "files_storage_moving" });
     return null;
   };
-  const store = createFileStore({ root: "", fallback: volume, ownStorage, settle: async () => {}, explain: async () => {} });
+  const settle = async () => {
+    asked.settled += 1;
+  };
+  const store = createFileStore({ root: "", fallback: volume, ownStorage, settle, explain: async () => {} });
   const pages = createPages({ store, resources, systemContext, env: { AUTH_LOCAL_SESSION_SECRET: "transfer-test-secret-0123456789abcdef" }, insecure: true });
   // The copy's checker allows everything; what matters is what's queued for it.
   const checker = { check: async () => ({ verdict: "allow" }), checkText: async () => ({ verdict: "allow" }) };
@@ -97,7 +101,7 @@ async function transferHome(context) {
   };
   /** Anna's (or `userId`'s) transfer. */
   const transfer = (body, userId = anna) => call("POST", "/transfer", { homeId, userId, body });
-  return { knex, records, anna, ben, home, bot, homeId, tripbot, chef, family, plans, duo, put, read, places, transfer, call, moving, store, pages };
+  return { knex, cleanup, records, anna, ben, home, bot, homeId, tripbot, chef, family, plans, duo, put, read, places, transfer, call, moving, asked, store, pages };
 }
 
 const said = (answer) => [answer.status, answer.body?.code];
@@ -173,7 +177,16 @@ test("a record's Database file copies out to another place, as the file browser'
   assert.equal(await f.read(f.places.home, "/files/shared/bill.txt"), null);
 });
 
-test("a private chat's file goes wider only with a yes, and every other refusal says why", async (context) => {
+/** Anna's private room Plans, with plan.txt in it, and the same file in the home's files. */
+async function planned(context) {
+  const f = await transferHome(context);
+  await f.put(f.places.chat(f.plans.id), "/files/chat/plan.txt", "Rome in May");
+  await f.put(f.places.home, "/files/shared/plan.txt", "Rome in May");
+  const plans = { kind: "chat", chatId: f.plans.id };
+  return { ...f, plansPlace: plans, from: { place: plans, path: "/files/chat/plan.txt" } };
+}
+
+test("a private chat's file goes wider only with a yes, the question naming the place", async (context) => {
   const f = await transferHome(context);
   const plans = { kind: "chat", chatId: f.plans.id };
   await f.put(f.places.chat(f.plans.id), "/files/chat/plan.txt", "Rome in May");
@@ -198,15 +211,20 @@ test("a private chat's file goes wider only with a yes, and every other refusal 
   assert.equal(await f.read(f.places.home, "/files/shared/plan.txt"), null, "nothing was copied");
   const yes = await f.transfer({ mode: "copy", from, to: { place: { kind: "home" }, folder: "/files/shared" }, confirmed: true });
   assert.deepEqual([yes.status, yes.body], [200, { path: "/files/shared/plan.txt" }]);
+});
 
-  // A chat with a bot and a chat between two people are private too.
+test("a file of a chat with a bot goes wider only with a yes too", async (context) => {
+  const f = await transferHome(context);
   const withBot = await seedChat(f.knex, { homeId: f.homeId, direct: { userId: f.anna, botId: f.tripbot } });
   await f.put(f.places.chat(withBot.id), "/files/chat/ticket.txt", "ticket");
   const fromBotChat = await f.transfer({ mode: "move", from: { place: { kind: "chat", chatId: withBot.id }, path: "/files/chat/ticket.txt" }, to: { place: { kind: "chat", chatId: f.family.id }, folder: "/files/chat" } });
   assert.deepEqual([fromBotChat.status, fromBotChat.body.params], [409, { place: "Family" }]);
   assert.equal(await f.read(f.places.chat(withBot.id), "/files/chat/ticket.txt"), "ticket", "nothing moved");
+});
 
-  // A place Ben can't open, another home's bot and a bot or chat id that isn't one are the same 404.
+test("a place the person can't open, another home's bot and an id that isn't one are the same 404", async (context) => {
+  const f = await planned(context);
+  const { from, plansPlace: plans } = f;
   const away = await f.home("Away", [f.anna]);
   const awayBot = await f.bot(away, "Away");
   const notHere = [
@@ -216,8 +234,17 @@ test("a private chat's file goes wider only with a yes, and every other refusal 
     [{ mode: "copy", from: { place: { kind: "home" }, path: "/files/shared/plan.txt" }, to: { place: { kind: "chat", chatId: "1e3" }, folder: "/files/chat" } }, f.anna, "a chat id that isn't one"]
   ];
   for (const [body, userId, why] of notHere) assert.deepEqual(said(await f.transfer(body, userId)), [404, "files_place_not_found"], why);
-  const gone = await f.transfer({ mode: "copy", from: { place: { kind: "home" }, path: "/files/shared/nothing.txt" }, to: { place: plans, folder: "/files/chat" } });
-  assert.deepEqual(said(gone), [404, "files_file_gone"], "a file that isn't there");
+});
+
+test("copying a file that isn't there says it's gone", async (context) => {
+  const f = await planned(context);
+  const gone = await f.transfer({ mode: "copy", from: { place: { kind: "home" }, path: "/files/shared/nothing.txt" }, to: { place: f.plansPlace, folder: "/files/chat" } });
+  assert.deepEqual(said(gone), [404, "files_file_gone"]);
+});
+
+test("a path outside its place's own folders reaches nothing", async (context) => {
+  const f = await planned(context);
+  const plans = f.plansPlace;
   const outside = await f.transfer({ mode: "copy", from: { place: { kind: "home" }, path: "/files/chat/plan.txt" }, to: { place: plans, folder: "/files/chat" } });
   assert.deepEqual(said(outside), [400, "files_path_outside"], "a path outside the place's own folder");
   const mismatched = [
@@ -226,8 +253,11 @@ test("a private chat's file goes wider only with a yes, and every other refusal 
     { mode: "copy", from: { place: { kind: "home" }, path: "/files/shared/plan.txt" }, to: { place: { kind: "home" }, folder: "/files/chat" } }
   ];
   for (const body of mismatched) assert.deepEqual(said(await f.transfer(body)), [400, "files_path_outside"], "a path whose folder isn't the place's kind");
+});
 
-  // Onto itself: a move into the folder it's in, and a folder into itself or one of its own folders.
+// A move into the folder it's in, and a folder into itself or one of its own folders.
+test("a move or copy onto itself is refused", async (context) => {
+  const f = await planned(context);
   const home = { kind: "home" };
   await f.put(f.places.home, "/files/shared/Team/Inner/notes.txt", "notes");
   const same = [
@@ -237,20 +267,30 @@ test("a private chat's file goes wider only with a yes, and every other refusal 
     { mode: "copy", from: { place: home, path: "/files/shared/Team" }, to: { place: home, folder: "/files/shared/Team/Inner" } }
   ];
   for (const body of same) assert.deepEqual(said(await f.transfer(body)), [409, "files_transfer_same"], `${body.mode} ${body.from.path} → ${body.to.folder}`);
-  // A copy beside the original is a copy, numbered.
-  assert.deepEqual((await f.transfer({ mode: "copy", from: { place: home, path: "/files/shared/plan.txt" }, to: { place: home, folder: "/files/shared" } })).body, { path: "/files/shared/plan (2).txt" });
+});
 
-  // An archived chat takes nothing in, and gives nothing up to a move.
+test("a copy beside its original is a copy, numbered", async (context) => {
+  const f = await planned(context);
+  const home = { kind: "home" };
+  assert.deepEqual((await f.transfer({ mode: "copy", from: { place: home, path: "/files/shared/plan.txt" }, to: { place: home, folder: "/files/shared" } })).body, { path: "/files/shared/plan (2).txt" });
+});
+
+test("an archived chat takes nothing in and gives nothing up to a move, while a copy out of it is fine", async (context) => {
+  const f = await planned(context);
+  const home = { kind: "home" };
   await f.knex("conversations").where({ id: f.family.id }).update({ archived_at: f.knex.fn.now() });
   await f.put(f.places.chat(f.family.id), "/files/chat/old.txt", "old");
   const family = { kind: "chat", chatId: f.family.id };
   assert.deepEqual(said(await f.transfer({ mode: "copy", from: { place: home, path: "/files/shared/plan.txt" }, to: { place: family, folder: "/files/chat" } })), [409, "bots_chat_archived"]);
   assert.deepEqual(said(await f.transfer({ mode: "move", from: { place: family, path: "/files/chat/old.txt" }, to: { place: home, folder: "/files/shared" } })), [409, "bots_chat_archived"]);
   assert.equal((await f.transfer({ mode: "copy", from: { place: family, path: "/files/chat/old.txt" }, to: { place: home, folder: "/files/shared" } })).status, 200, "a copy out of it is fine");
+});
 
-  // While the home's files are being moved to other storage, nothing is copied or moved (D-80).
+// D-80: while the home's files are being moved to other storage, nothing is copied or moved.
+test("nothing is copied or moved while the home's files move to other storage", async (context) => {
+  const f = await planned(context);
   f.moving.on = true;
-  assert.deepEqual(said(await f.transfer({ mode: "copy", from: { place: home, path: "/files/shared/plan.txt" }, to: { place: { kind: "bot", botId: f.chef }, folder: "/files/bot" } })), [409, "files_storage_moving"]);
+  assert.deepEqual(said(await f.transfer({ mode: "copy", from: { place: { kind: "home" }, path: "/files/shared/plan.txt" }, to: { place: { kind: "bot", botId: f.chef }, folder: "/files/bot" } })), [409, "files_storage_moving"]);
   f.moving.on = false;
   assert.equal(await f.read(f.places.bot(f.chef), "/files/bot/plan.txt"), null);
 });
@@ -310,6 +350,30 @@ test("moving a folder of pages sends the same statements at 2 pages and at 40, a
     return statements;
   };
   assert.equal(await movedFolder(40), await movedFolder(2), "a page more is no statement more");
+});
+
+// Each page a copy brings is given a key of its own (pages.copied). Asked a page at a time, that read where the home keeps
+// its files twice for each page and sent the whole home's files on once for each, so copying a Pages folder cost what
+// the pages times the home's files cost.
+test("copying a folder of pages asks where the home keeps its files, and sends them on, as often for 2 pages as for 40, and each copy has a key of its own", async (context) => {
+  const copiedFolder = async (count) => {
+    const f = await transferHome(context);
+    const saved = [];
+    for (let index = 0; index < count; index += 1) {
+      saved.push(await f.pages.save({ place: f.places.bot(f.tripbot), title: `Page ${index}`, slug: `page-${index}`, content: `<h1>Page ${index}</h1>` }));
+    }
+    await f.put(f.places.bot(f.tripbot), "/files/bot/Pages/notes.txt", "not a page");
+    const keys = await Promise.all(saved.map(async (page) => pageKeyOf(readPage(await f.read(f.places.bot(f.tripbot), page.path)))));
+    Object.assign(f.asked, { storage: 0, settled: 0 });
+    const copied = await f.transfer({ mode: "copy", from: { place: { kind: "bot", botId: f.tripbot }, path: "/files/bot/Pages" }, to: { place: { kind: "bot", botId: f.chef }, folder: "/files/bot" } });
+    assert.deepEqual(copied.body, { path: "/files/bot/Pages" });
+    const asked = { ...f.asked };
+    const copyKeys = await Promise.all(saved.map(async (page) => pageKeyOf(readPage(await f.read(f.places.bot(f.chef), page.path)))));
+    assert.ok(copyKeys.every((key, index) => key && key !== keys[index]), "every copy has a key of its own");
+    assert.equal(await f.read(f.places.bot(f.chef), "/files/bot/Pages/notes.txt"), "not a page");
+    return asked;
+  };
+  assert.deepEqual(await copiedFolder(40), await copiedFolder(2), "a page more asks nothing more");
 });
 
 test("a moved page keeps its versions and link, a copied page is a page of its own, and pictures wait for a check", async (context) => {
@@ -422,6 +486,24 @@ test("the places a person can open list their newest 30 chats, in the same few s
   assert.equal(searched, searchedSmall, "a search takes the same statements at 300 more chats");
 });
 
+test("the places list the chat the Files page's address names, past their newest 30, only when the person can open it", async (context) => {
+  const f = await transferHome(context);
+  const answer = async (userId, query = {}) => (await f.call("GET", "/places", { homeId: f.homeId, userId, query })).body;
+  const chats = (list) => list.places.filter((place) => place.kind === "chat").map(({ chatId, title }) => [chatId, title]);
+  const bens = await seedChat(f.knex, { homeId: f.homeId, kind: "private", title: "Ben's", people: [f.ben] });
+  const rooms = Array.from({ length: 40 }, (_, index) => ({ workspace_id: f.homeId, kind: "public", title: `Room ${index}`, made_by: f.anna }));
+  await f.knex("conversations").insert(rooms);
+  const newest = Array.from({ length: 30 }, (_, index) => `Room ${39 - index}`);
+
+  assert.deepEqual(chats(await answer(f.anna)).map(([, title]) => title), newest, "Family is older than the newest 30");
+  const named = await answer(f.anna, { chat: f.family.id });
+  assert.deepEqual(chats(named).map(([, title]) => title), [...newest, "Family"], "the chat the address names, after the newest");
+  assert.equal(named.more, true);
+  assert.deepEqual(chats(await answer(f.anna, { chat: bens.id })).map(([, title]) => title), newest, "never a private room she isn't in");
+  const listed = await f.knex("conversations").where({ workspace_id: f.homeId, title: "Room 39" }).first("id");
+  assert.deepEqual(chats(await answer(f.anna, { chat: String(listed.id) })).map(([, title]) => title), newest, "a chat among the newest, listed once");
+});
+
 /** The rows the reads of chats (conversations) `work` sends answer, all told. */
 async function chatRowsDuring(knex, work) {
   let rows = 0;
@@ -450,4 +532,39 @@ test("a transfer card's room is found by its name in the same statements among 3
   assert.equal(many, few);
   assert.equal(await chatRowsDuring(f.knex, () => transfer.chatNamed("Family", { userId: f.anna }, call)), 1, "the one chat so named, not every chat she can open");
   await assert.rejects(transfer.chatNamed("Room", { userId: f.anna }, call), { code: "files_place_not_found" }, "only a whole name finds a room");
+});
+
+// A chat between two people is named by the other person, as the person sees it: their own name never matches every chat
+// of theirs, so a room called like them is found however many newer chats with people they have.
+test("a transfer card's room named like the person is found behind 3 and behind 25 newer chats of theirs with other people", async (context) => {
+  const f = await transferHome(context);
+  const call = memberOptions({ userId: f.anna, homeId: f.homeId });
+  const transfer = createFileTransfer({ files: { store: f.store, pages: f.pages, media: null }, records: f.records });
+  const anna = await f.knex("users").where({ id: f.anna }).first("display_name", "email");
+  const name = anna.display_name || anna.email.split("@")[0];
+  const room = await seedChat(f.knex, { homeId: f.homeId, kind: "public", title: name, people: [f.anna] });
+  const others = [];
+  // Before the home goes (newest first): their chats and places in it, then them.
+  f.cleanup.after(async () => {
+    await f.knex("conversations").whereIn("direct_person_id", others).del();
+    await f.knex("workspace_memberships").whereIn("user_id", others).del();
+    await f.knex("users").whereIn("id", others).del();
+  });
+  /** Chats of Anna's with `count` more people of the home, each newer than the room. */
+  const chatsWithPeople = async (count) => {
+    for (let index = 0; index < count; index += 1) {
+      const at = others.length;
+      const [user] = await newPeople({ knex: f.knex }, [`Person ${at}`]);
+      others.push(user);
+      await f.knex("workspace_memberships").insert({ workspace_id: f.homeId, user_id: user, role_sid: "member", status: "active" });
+      const [chat] = await f.knex("conversations").insert({ workspace_id: f.homeId, kind: "private", made_by: f.anna, direct_user_id: f.anna, direct_person_id: user }).returning("id");
+      await f.knex("chat_people").insert([f.anna, user].map((userId) => ({ conversation_id: chat.id, workspace_id: f.homeId, user_id: userId })));
+    }
+  };
+  await chatsWithPeople(3);
+  assert.equal(await transfer.chatNamed(name, { userId: f.anna }, call), room.id, "behind 3");
+  await chatsWithPeople(22);
+  assert.equal(await transfer.chatNamed(name, { userId: f.anna }, call), room.id, "behind 25");
+  assert.equal(await chatRowsDuring(f.knex, () => transfer.chatNamed(name, { userId: f.anna }, call)), 1, "only the room so named is read");
+  assert.equal(await transfer.chatNamed("Person 7", { userId: f.anna }, call), (await f.knex("conversations").where({ workspace_id: f.homeId, direct_person_id: others[7] }).first("id")).id.toString(), "a chat with a person by their name");
 });

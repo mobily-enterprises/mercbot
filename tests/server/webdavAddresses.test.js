@@ -17,7 +17,14 @@ function publicOnly(answers) {
     fileStorage: { queryAll: async () => [] },
     systemContext: () => ({ forWorkspace: () => ({}) }),
     env: { MERCBOT_VAULT_KEY: randomBytes(32).toString("base64") },
-    mounts: { folder: async () => { reached.push("mount"); return "/mounts/x"; } },
+    mounts: {
+      folder: async () => { reached.push("mount"); return "/mounts/x"; },
+      // The storage's own check: here it ends the choice, having noted that it was reached.
+      check: async (settings) => {
+        reached.push(`check ${settings.url}`);
+        throw new Error("The storage's own check was reached.");
+      }
+    },
     drive: { accounts: async () => [] },
     moves: { start: async () => reached.push("move") },
     webdavPrivate: false,
@@ -44,4 +51,16 @@ test("where private addresses are off, a WebDAV address on a private or loopback
     });
   }
   assert.deepEqual(reached, ["resolve nas.example.com", "resolve mixed.example.com", "resolve localhost"]);
+});
+
+test("where private addresses are off, a WebDAV address on the internet, or a name that doesn't resolve, goes on to the storage's own check", async () => {
+  const { storage, reached } = publicOnly({ "dav.example.com": ["93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"] });
+  for (const url of ["https://dav.example.com/remote.php/dav", "https://93.184.216.34/dav", "https://nowhere.example.invalid/dav"]) {
+    await assert.rejects(storage.choose("7", { kind: "webdav", url, user: "pat", password: "pw" }, OPTIONS), { message: "The storage's own check was reached." }, url);
+  }
+  assert.deepEqual(reached, [
+    "resolve dav.example.com", "check https://dav.example.com/remote.php/dav",
+    "check https://93.184.216.34/dav",
+    "resolve nowhere.example.invalid", "check https://nowhere.example.invalid/dav"
+  ]);
 });

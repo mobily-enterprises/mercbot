@@ -7,7 +7,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // a home deleted (ON DELETE CASCADE from chat_bots, bots and workspaces) would read every finished goal of every home.
 // Each look-up uses its own index (20261218120000_agent_goals_indexes.cjs, 20270110150100_home_indexes.cjs). On rows
 // of the test's own, at a realistic size, in a transaction that's rolled back.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const knex = await connectTestDatabase();
 

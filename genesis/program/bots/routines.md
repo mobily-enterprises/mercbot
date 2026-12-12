@@ -60,7 +60,8 @@ server, and runs missed while every server was down collapse into one. The next 
 now and the run just claimed (due by the database's clock), so a server whose own clock is behind never sets the
 claimed run as the next one and runs it twice (D-15). A run is a bot reply in the routine's seat, as
 its maker, to a scheduler prompt; it reads the routine's instructions and its own last 3 runs, not the chat or its
-summary (D-57). It posts an ordinary message (marking the chat unread), nothing when the bot calls `nothing_new`, or a
+summary (D-57), nor its bot's hand-off thread from the chat, which only a turn on the chat's history carries (D-291,
+amended 2026-12-12). It posts an ordinary message (marking the chat unread), nothing when the bot calls `nothing_new`, or a
 short failure message. A claimed run holds its routine with a run id and a 90-second lease its server renews every 20
 seconds (`runLease.js`) and saves its steps; when nothing is due, the loop takes over a run whose lease lapsed under a
 new run id and carries it on from its saved steps, so the stopped server's result is never posted, and one tried three
@@ -87,8 +88,8 @@ watches they made are paused first with a "Paused: its maker left" line (`workPa
   with `?bot=<botId>`, that bot's routines there alone, as its card in the chat shows them.
 - `GET …/bots/:botId/routines`: a bot's routines in the chats the person can open, and no others (R11).
 - Each routine is shown as `{ id, name, schedule, enabled, once, failures, nextRunAt, lastRunAt, botId, chatId, chatTitle,
-  madeBy, canResume }`, naming its
-  bot and chat (a direct chat by its person, "you" or their name): two reads for any number of chats.
+  madeBy, waitingForBot, canResume }`, naming its
+  bot and chat (a direct chat by its person, "you" or their name): three reads for any number of chats.
 - `PATCH …/routines/:routineId {enabled}` (400 `bots_routine_enabled` without a boolean): anyone who can open its
   chat pauses it; only the person it runs as resumes it (403 `bots_routine_resume_forbidden` "Only the person who made
   this routine can resume it: it runs as them."), never while its bot (409 `bots_bot_archived`) or chat (409

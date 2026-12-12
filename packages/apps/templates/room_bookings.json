@@ -369,7 +369,7 @@
             "name": "booking",
             "title": "=row.title",
             "overline": "=row.room",
-            "supporting": "=booking_line(row.starts, row.ends, row.booked_by)",
+            "supporting": "=hours(row.starts, row.ends)",
             "open": "booking",
             "groupBy": "=day_group(row.starts)",
             "image": "=row.room",
@@ -544,7 +544,7 @@
             "name": "booking",
             "title": "=row.title",
             "overline": "=row.room",
-            "supporting": "=booking_line(row.starts, row.ends, row.booked_by)",
+            "supporting": "=hours(row.starts, row.ends)",
             "open": "booking",
             "label": "Coming up",
             "icon": "calendar",
@@ -553,7 +553,6 @@
               "booked_by": "=me.id"
             },
             "fields": [
-              "room",
               "title",
               "starts",
               "ends",
@@ -594,14 +593,6 @@
           "screen"
         ],
         "formula": "=(seats > 0.0 ? string(int(seats)) + \" seats\" : \"\") + (screen ? \" · screen\" : \"\")"
-      },
-      "booking_line": {
-        "params": [
-          "starts",
-          "ends",
-          "booked_by"
-        ],
-        "formula": "=hours(starts, ends) + (booked_by != \"\" ? \" · \" + booked_by : \"\")"
       }
     },
     "tests": [
@@ -634,6 +625,108 @@
                 "Planning",
                 "Garden room",
                 "10:00 – 11:00"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A booking that started before today and still runs stays under Earlier",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "rooms",
+            "values": {
+              "name": "Garden room",
+              "seats": 8
+            }
+          },
+          {
+            "table": "room_bookings",
+            "values": {
+              "room": "Garden room",
+              "title": "Conference",
+              "starts": "2026-06-05T09:00:00.000Z",
+              "ends": "2026-06-09T17:00:00.000Z"
+            }
+          },
+          {
+            "table": "room_bookings",
+            "values": {
+              "room": "Garden room",
+              "title": "Old meeting",
+              "starts": "2026-06-07T09:00:00.000Z",
+              "ends": "2026-06-07T10:00:00.000Z"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Earlier",
+                "Conference"
+              ],
+              "hides": [
+                "Old meeting"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A booking added on a room's page books that room",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "rooms",
+            "values": {
+              "name": "Garden room",
+              "seats": 8
+            }
+          },
+          {
+            "table": "rooms",
+            "values": {
+              "name": "Atlas",
+              "seats": 4
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "rooms",
+            "press": "content/0/onOpen",
+            "row": {
+              "name": "Garden room"
+            },
+            "expect": {
+              "screen": "room"
+            }
+          },
+          {
+            "press": "Add a booking"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "title": "Interview",
+              "starts": "2026-06-09T10:00:00.000Z",
+              "ends": "2026-06-09T11:00:00.000Z"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "room_bookings",
+                  "action": "create",
+                  "values": {
+                    "room": "Garden room",
+                    "title": "Interview"
+                  }
+                }
+              ],
+              "shows": [
+                "Interview"
               ]
             }
           }

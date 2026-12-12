@@ -1,10 +1,6 @@
-import { createSSRApp, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-import { createVuetify } from "vuetify";
-import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
-import { theme } from "../../src/theme/index.js";
+import { keyEvent, pressOf, renderedWithPresses } from "./ssrPresses.js";
 
 // A bot renamed in place on its card (MercbotMemberCard.vue), by its maker or the home's owners and admins: its name
 // becomes Vuetify's field, named Bot name, holding the bot's name. Enter, or leaving the field, keeps what's typed,
@@ -33,7 +29,6 @@ vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => none);
 const { default: MercbotMemberCard } = await import("../../src/components/mercbot/MercbotMemberCard.vue");
 
 const CHEF = { id: "7", name: "Chef", canArchive: true, madeBy: "2" };
-const key = (name) => ({ key: name, preventDefault: () => {}, stopPropagation: () => {} });
 
 afterEach(() => {
   shellPreferences.detailsTab = "details";
@@ -46,22 +41,16 @@ afterEach(() => {
 async function renaming() {
   shellPreferences.detailsTab = "details";
   const renamed = [];
-  let field = null;
-  const app = createSSRApp({ render: () => h(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF], onRename: (name) => renamed.push(name) }) });
-  app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: true }));
-  app.mixin({
-    serverPrefetch() {
-      if (this.$.type === MercbotMemberCard) this.$.setupState.startEdit();
-      if (this.$.type.name === "VTextField" && this.$.vnode.props["aria-label"] === "Bot name") field = this.$.vnode.props;
-    }
+  const { html, drawn } = await renderedWithPresses(MercbotMemberCard, { member: { kind: "bot", bot: CHEF }, me: "2", allBots: [CHEF], onRename: (name) => renamed.push(name) }, {
+    drive: (setup) => setup.startEdit()
   });
-  const html = (await renderToString(app)).replaceAll("&#39;", "'");
+  const field = (event) => pressOf(drawn, "VTextField", "Bot name", event);
   return {
     html,
     renamed,
-    type: (words) => field["onUpdate:modelValue"](words),
-    press: (name) => field.onKeydown(key(name)),
-    leave: () => field.onBlur(new Event("blur"))
+    type: (words) => field("onUpdate:modelValue")(words),
+    press: (name) => field("onKeydown")(keyEvent(name)),
+    leave: () => field("onBlur")(new Event("blur"))
   };
 }
 

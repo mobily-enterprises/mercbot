@@ -135,8 +135,8 @@ function chooseFiles(event) {
       <p v-else class="mb-knowledge__note">Only the person who made {{ bot.name }} and the home's owners and admins change what it knows.</p>
     </template>
 
-    <v-dialog v-model="editorOpen" width="auto" :fullscreen="phone" :persistent="Boolean(editor?.saving)">
-      <div v-if="editor" class="mb-kedit" :class="{ 'mb-kedit--phone': phone }" role="dialog" aria-labelledby="mb-kedit-title">
+    <v-dialog v-model="editorOpen" width="auto" :fullscreen="phone" :persistent="Boolean(editor?.saving)" aria-labelledby="mb-kedit-title">
+      <div v-if="editor" class="mb-kedit" :class="{ 'mb-kedit--phone': phone }">
         <div class="mb-kedit__head">
           <button v-if="phone" type="button" class="mb-kedit__close" aria-label="Close" :disabled="editor.saving" @click="editorOpen = false">
             <v-icon icon="$close" size="18" />

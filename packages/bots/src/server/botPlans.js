@@ -269,14 +269,18 @@ function pickFresh(list, taken) {
  *   the model's answer to one call
  */
 export function createBotPlans({ records, workspaces, meter, write }) {
-  const { chats, newBots, homeTemplates } = records;
+  const { directory, newBots, homeTemplates } = records;
   const { homeOf: homeIdOf } = createCallerReaders();
 
-  /** The home as the planner is told it, and what its plan is checked against: a few reads, whatever its size. */
+  /**
+   * The home as the planner is told it, and what its plan is checked against: a few reads, whatever its size. Whether it
+   * has several people is asked of the database (at most two memberships read). Its own templates are read whole, as
+   * summaries: a new bot's tag is checked against every one of them (`taken`), and a listed bot's may be any of them.
+   */
   async function homeOf(options) {
-    const [home, people, listed, own] = await Promise.all([
+    const [home, shared, listed, own] = await Promise.all([
       workspaces.findById(homeIdOf(options), passedOn(options)),
-      chats.everyoneIn(options),
+      directory.sharedHome(options),
       newBots.homeBots(PLAN_LIMITS.homeBots, options),
       homeTemplates.list(options)
     ]);
@@ -288,7 +292,7 @@ export function createBotPlans({ records, workspaces, meter, write }) {
     const told = own.slice(0, PLAN_LIMITS.homeTemplates).map(summary);
     return {
       homeName: home?.name || "Home",
-      shared: people.length > 1,
+      shared,
       bots: listed.bots.map((bot) => ({ ...bot, tag: templateOf(bot).tag, description: templateOf(bot).description })),
       moreBots: listed.more,
       homeTemplates: told,

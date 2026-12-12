@@ -1,4 +1,4 @@
-import { HOME, answered, deleteBot, directChat, expect, shell, test, type Page } from "./harness";
+import { HOME, answered, deleteBot, directChat, expect, homeApi, shell, test, type Page } from "./harness";
 
 // The bot templates' honest badge (D-43, D-79), where people choose a bot: the gallery, a template's page, and the
 // preview before Add bot. A Test Preview's own results (tests/support/start-test-app.mjs) have Pantry, the weekly meal
@@ -29,12 +29,13 @@ test("the gallery shows every template's badge, on a computer and on a phone", a
   const { templates, tested } = await gallery(page);
   // The Mercbot team's chip lists every template, in the API's order.
   await page.getByRole("button", { name: "Mercbot team" }).click();
-  const rows = page.locator(".mb-tbrowse__row");
+  // Each template's row (the link to its page) shows its name and its badge.
+  const rows = page.locator("[data-template-entry]");
   await expect(rows).toHaveCount(templates.length);
-  const shown = await rows.evaluateAll((links) => links.map((row) => [row.querySelector("strong")?.textContent?.trim(), row.querySelector("[data-tested-badge]")?.textContent?.trim()]));
-  expect(shown).toEqual(templates.map((entry) => [entry.name, entry.slug === TESTED ? tested : "Not tested yet"]));
-  // Its title says what the badge means.
-  await expect(rows.filter({ hasText: "Pantry" }).locator("[data-tested-badge]")).toHaveAttribute("title", /checked this bot end to end/u);
+  for (const [index, entry] of templates.entries()) await expect(rows.nth(index).getByText(entry.name, { exact: true })).toBeVisible();
+  await expect(rows.locator("[data-tested-badge]")).toHaveText(templates.map((entry) => (entry.slug === TESTED ? tested : "Not tested yet")));
+  // Its title says what the badge means (templatesApi.js testedMeaning).
+  await expect(rows.filter({ hasText: "Pantry" }).locator("[data-tested-badge]")).toHaveAttribute("title", "The Mercbot team checked this bot end to end: it gets to work on what you ask, asks only what it needs, and makes no routine and sends nothing without a yes.");
 
   // On a phone the badge wraps under the name instead of widening the page.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -48,27 +49,27 @@ test("the gallery shows every template's badge, on a computer and on a phone", a
 test("a template's page shows its badge", async ({ page }) => {
   // People see the badge only: no check, no reasons.
   await page.goto(`/templates/${UNTESTED}`);
-  await expect(page.locator(".mb-tpage__name")).toHaveText("Fernhill");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Fernhill");
   await expect(page.locator("[data-tested-badge]")).toHaveText("Not tested yet");
-  await expect(page.locator(".mb-tpage")).not.toContainText("The judge");
+  await expect(page.locator("body")).not.toContainText("The judge");
 
   await page.goto(`/templates/${TESTED}`);
   const { tested } = await gallery(page);
-  await expect(page.locator(".mb-tpage__name")).toHaveText("Pantry");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pantry");
   await expect(page.locator("[data-tested-badge]")).toHaveText(tested);
 });
 
-/** Mercbot opened from a template's link: Add bots, on the template's preview, past the introduction a new account sees once. */
+/**
+ * Mercbot opened from a template's link: Add bots, on the template's preview. The person's welcome chat is made first,
+ * as their first visit makes it (POST /chats/welcome, made once), so the home has a chat and its page opens on the shell,
+ * never on the intro slides, whichever spec opened the home before.
+ */
 async function openPreview(page: Page, slug: string) {
+  await (await homeApi(page)).post("/chats/welcome");
   await page.goto(`${HOME}?template=${slug}`);
-  const next = page.locator(".mb-intro").getByRole("button", { name: "Next" });
   const preview = page.getByRole("dialog", { name: "Add bots" });
-  await expect(preview.or(next).first()).toBeVisible();
-  if (await next.isVisible()) {
-    for (let slide = 0; slide < 2; slide += 1) await next.click();
-    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
-  }
   await expect(preview.getByRole("button", { name: "Next" })).toBeEnabled();
+  await expect(page.getByText("Slide 1 of 3: Meet your bot")).toHaveCount(0);
   return preview;
 }
 
@@ -97,7 +98,8 @@ test("the preview in Add bots shows the badge, and adding still works", async ({
     // The new bot's direct chat opens (D-112), where its greeting already is.
     const chat = await directChat(page, String(bot.id));
     await expect(page).toHaveURL(new RegExp(`[?&]chat=${chat.id}\\b`, "u"));
-    await expect(shell.chat(page)).toContainText("I'm Pantry");
+    // Its template's greeting (bot-templates/weekly-meal-planner.json), after "Hi <the person's first name>,".
+    await expect(shell.chat(page)).toContainText("I'm Pantry. I plan the week's dinners and write the shopping list, grouped by aisle. Tell me what you need, for example \"plan dinners for this week\", \"what can I make with chicken and rice?\" or \"we're vegetarian on Mondays\".");
   } finally {
     await deleteBot(page, String(bot.id));
   }

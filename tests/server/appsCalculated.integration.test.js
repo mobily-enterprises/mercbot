@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { appsHome, appsParts, botsOf } from "../support/appsHome.mjs";
+import { appsHome, appsParts, botDirectoryOf } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -13,8 +13,6 @@ const READ_GUIDE = new Set(["Building apps"]);
 // Calculated fields and named formulas (D-78), as the Builder makes them and everyone reads them: a calculated field is
 // never stored, so every read works it out from the record as it is now, through the data gate (lists, records,
 // totals), in screens, in a draft tried on practice data, and in the bots' tools.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const definition = {
   home: "list",
@@ -41,7 +39,7 @@ test("calculated fields and named formulas", async (context) => {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const records = botsOf(knex);
+  const records = botDirectoryOf(knex);
   const home = await appsHome(cleanup, { slug: "apps-calc", knex, records });
   const { apps, userId, workspaceId, options: call } = home;
   const { registry, gate, runtime } = apps;
@@ -165,7 +163,7 @@ test("calculated fields and named formulas", async (context) => {
 
 test("a calculated field's totals by week or month of a date fold into periods, as a stored field's do", async (context) => {
   const home = await appsHome(context, { slug: "apps-calc-periods" });
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: String(home.userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "data" });
   const sales = await registry.createTable(person, {
@@ -199,8 +197,8 @@ test("a calculated field's totals by week or month of a date fold into periods, 
 test("a calculated sum past its bound is refused unread, and two formula changes at once can't make a loop", async (context) => {
   const home = await appsHome(context, { slug: "apps-calc-bounds" });
   const { knex, userId, options } = home;
-  // A sum is worked out from at most 3 records here (5,000 on the server); only the work's own queries are counted.
-  const { registry, gate } = appsParts(home, { trustMs: Infinity, calculatedTotalsMax: 3 });
+  // A sum is worked out from at most 5,000 records; only the work's own queries are counted.
+  const { registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: String(userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "data" });
   const lines = await registry.createTable(person, {
@@ -216,13 +214,26 @@ test("a calculated sum past its bound is refused unread, and two formula changes
   }, options);
   const id = (key) => lines.fields.find((field) => field.key === key).id;
   for (const [item, price] of [["A", 100], ["B", 200], ["C", 300], ["D", 400]]) await gate.create(ctx, "lines", { item, price, quantity: 2 });
+  // 4,997 more, at 1 each, in one statement into the table's own slots (each with its id, as the record store gives
+  // one): 5,001 in all, one past the bound.
+  const tenant = `ws:${home.workspaceId}`;
+  const slots = new Map((await knex("any_field_configs as f").join("any_resource_configs as r", "r.id", "f.resource_config_id")
+    .where({ "r.tenant_id": tenant, "r.resource": lines.id }).select("f.field_name", "f.slot_column")).map((row) => [row.field_name, row.slot_column]));
+  await knex.raw(
+    "insert into any_records (tenant_id, resource, logical_id, ??, ??, ??) select ?, ?, 'filler-' || n, 'filler', 1, 1 from generate_series(1, 4997) as n",
+    [slots.get(id("item")), slots.get(id("price")), slots.get(id("quantity")), tenant, lines.id]
+  );
 
   // Past the bound, the records are counted and the sum refused without reading them.
   const sum = (where = null) => gate.grandTotal(ctx, "lines", { where, measure: "sum", field: id("total") });
-  const sent = await queriesDuring(knex, () => assert.rejects(sum(), (error) => error.code === "apps_calculated_totals_too_many" && /more than 3: filter them first/u.test(error.message)));
+  const sent = await queriesDuring(knex, () => assert.rejects(sum(), {
+    code: "apps_calculated_totals_too_many",
+    message: "Total is calculated, so its sum is worked out from the records, and there are more than 5000: filter them first."
+  }));
   assert.equal(sent, 1, "one count, no page of records");
+  // At the bound, every one of its 5,000 records is read and added up: A, B and C at 2 each, and the 4,997 at 1.
   const plan = compileWhere({ [id("item")]: "string" }, `=${id("item")} != "D"`);
-  assert.deepEqual(await sum({ plan, variables: {}, values: {} }), { count: 3, total: 1200 });
+  assert.deepEqual(await sum({ plan, variables: {}, values: {} }), { count: 5000, total: 1200 + 4997 });
 
   // Each change checks the table's fields as the other left them, on any server (D-15): a loop is never stored.
   const changes = await Promise.allSettled([

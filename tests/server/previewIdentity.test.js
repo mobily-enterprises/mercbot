@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { executeManagedPreviewIdentityRequest } from "@jskit-ai/auth-web/server/managedPreviewIdentity";
 import { SINGLE_USER_EMAIL } from "../../packages/account/src/server/thisCopy.js";
 import { loadKey } from "../../packages/single-user/src/server/key.js";
-import { openWithKey } from "../../packages/single-user/src/server/previewIdentity.js";
+import { PREVIEW_HOSTNAMES, openWithKey } from "../../packages/single-user/src/server/previewIdentity.js";
 import { tempFolder } from "../support/tempFolder.mjs";
 
 // Vibe64's Preview opens a person's own copy (D-81) with its key, as `mercbot open` does (tools/preview-identity), and
@@ -57,6 +57,36 @@ test("the Preview opens the copy with its key as its one person, and closes it b
   assert.deepEqual([turnedBack.ok, turnedBack.code, turnedBack.statusCode, turnedBack.setCookie], [false, "mercbot_not_opened", 502, []]);
 });
 
+/** The Preview's sign-in at `origin`, as tools/preview-identity runs it, in this process: the copy's answers kept. */
+async function signInAt(t, origin) {
+  const dir = await tempFolder(t, "mercbot-preview-origin-");
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(url);
+    return new Response("Open Mercbot", { status: 200, headers: { "set-cookie": "mercbot_key=k; Path=/; HttpOnly; SameSite=Strict" } });
+  };
+  const answer = await executeManagedPreviewIdentityRequest({ ...ask("login-as", SINGLE_USER_EMAIL), target: { origin } }, {
+    protocol: PROTOCOL,
+    fetchImpl,
+    localHostnames: PREVIEW_HOSTNAMES,
+    exchange: openWithKey({ MERCBOT_DATA_DIR: dir })
+  });
+  return { answer, asked, key: loadKey({ MERCBOT_DATA_DIR: dir }) };
+}
+
+test("the Preview sends the copy's key nowhere but this computer or the host's own launch address", async (t) => {
+  // Another host, the host's launch name inside another name or with more to it, or this computer over https.
+  for (const origin of ["http://mercbot.invalid", "http://vibe64-launch-0123456789ab.invalid", "http://x.vibe64-launch-0123456789ab", "http://vibe64-launch-0123456789abc", "https://127.0.0.1:3001"]) {
+    const { answer, asked } = await signInAt(t, origin);
+    assert.deepEqual([answer.ok, answer.code, answer.statusCode, asked], [false, "jskit_managed_preview_identity_target_invalid", 400, []], origin);
+  }
+});
+
+test("the Preview opens the copy at the host's own launch address with its key", async (t) => {
+  const { answer, asked, key } = await signInAt(t, "http://vibe64-launch-0123456789ab:3001");
+  assert.deepEqual([answer.ok, asked], [true, [`http://vibe64-launch-0123456789ab:3001/open?key=${key}`]]);
+});
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** tools/preview-identity run as the host runs it, with the copy's data folder and one request; answers its reply. */
@@ -77,7 +107,9 @@ function previewIdentityCommand(dataFolder, request) {
   });
 }
 
-test("the Preview's command sends the copy's key only to this computer or the host's own launch address", async (t) => {
+// The command's own wiring (its data folder, protocol, hostnames and exchange); the addresses it refuses are the tests
+// above, in this process.
+test("the Preview's command opens the copy on this computer with the key of the data folder it is given", async (t) => {
   const dir = await tempFolder(t, "mercbot-preview-command-");
   const asked = [];
   const copy = http.createServer((request, response) => {
@@ -87,16 +119,6 @@ test("the Preview's command sends the copy's key only to this computer or the ho
   await new Promise((resolve) => copy.listen(0, "127.0.0.1", resolve));
   t.after(() => copy.close());
   const key = loadKey({ MERCBOT_DATA_DIR: dir });
-  const signIn = (origin) => ({ ...ask("login-as", SINGLE_USER_EMAIL), target: { origin } });
-
-  // Nowhere else: another host, the host's launch name inside another name, or this computer over https.
-  for (const origin of ["http://mercbot.invalid", "http://vibe64-launch-0123456789ab.invalid", "http://x.vibe64-launch-0123456789ab.invalid", `https://127.0.0.1:${copy.address().port}`]) {
-    const refused = await previewIdentityCommand(dir, signIn(origin));
-    assert.deepEqual([refused.ok, refused.code], [false, "jskit_managed_preview_identity_target_invalid"], origin);
-  }
-  assert.deepEqual(asked, []);
-
-  const opened = await previewIdentityCommand(dir, signIn(`http://127.0.0.1:${copy.address().port}`));
-  assert.equal(opened.ok, true);
-  assert.deepEqual(asked, [`/open?key=${key}`]);
+  const opened = await previewIdentityCommand(dir, { ...ask("login-as", SINGLE_USER_EMAIL), target: { origin: `http://127.0.0.1:${copy.address().port}` } });
+  assert.deepEqual([opened.ok, opened.setCookie, asked], [true, ["mercbot_key=k; Path=/; HttpOnly; SameSite=Strict"], [`/open?key=${key}`]]);
 });

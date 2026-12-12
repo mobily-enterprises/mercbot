@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { templateChipOf, templateOf } from "../../packages/bots/src/server/botTemplate.js";
+import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { GALLERY, LIBRARY, checkLibrary, checkTemplate } from "../../packages/bots/src/server/templates.js";
 import { TEAMS, checkTeams } from "../../packages/bots/src/server/teams.js";
+import { turnDoubles } from "../support/botDoubles.mjs";
 
 // One Planner (D-212, the owner, 2 Dec 2026: "ONE planner bot whose job is to look after a calendar"): Planner is the
 // gallery's bot that changes calendars, Kitbag is folded into it, and every other bot reads calendars but hands event
@@ -66,8 +68,9 @@ test("every other bot that changed hands event changes to Planner with message_b
   // Only the bots whose own job spots clashes say so (templatesWords.test.js: "a bot's changes line says it reads
   // calendars to spot clashes only when its job spots clashes").
   const spotsClashes = new Set(["appointment-bookings", "school-admin-helper", "time-off-tracker"]);
+  // Its changes line from that day, which a later change goes above.
   for (const slug of HANDING_OVER) {
-    assert.deepEqual(LIBRARY.get(slug).changes[0], {
+    assert.deepEqual(LIBRARY.get(slug).changes.find((change) => change.text.startsWith("Hands calendar changes to Planner")), {
       date: "2026-12-02",
       text: `Hands calendar changes to Planner, the home's one bot that adds, moves and removes events; it still reads calendars${spotsClashes.has(slug) ? " to spot clashes" : ""}.`
     }, slug);
@@ -85,4 +88,22 @@ test("no other bot in the gallery adds, moves or removes events itself when aske
 
 test("Planner changes events with the calendar tools", () => {
   assert.match(words(LIBRARY.get("planner")), /add_calendar_event, change_calendar_event or delete_calendar_event/u);
+});
+
+// Other bots hand event changes to Planner with message_bot (D-212), and a hand-off is worked outside the Calendar app's
+// chat, as Planner's own chat is: there it has no app_call, which an app's bot has only in its chat inside its app
+// (D-164). A Calendar app event, linked or not, changes as a record, its calendar first (D-253, write-through).
+test("Planner changes a Calendar app event with tools it has in a hand-off and its own chat, never only app_call", () => {
+  // Planner (bot 3) in its private chat 5 with person 7 of home 1, a chat no app holds.
+  const { tools } = buildTools(turnDoubles({
+    approvals: {},
+    computer: null,
+    seat: { id: "3", workspace_id: "1", user_id: "7", chat_id: "5", chat_bot_id: "11", chat: { id: "5", kind: "private" } }
+  }));
+  const offered = new Set(Object.values(tools).map((tool) => tool.id));
+  assert.equal(offered.has("app_call"), false, "outside its app's chat a bot has no app_call (D-164)");
+  const change = LIBRARY.get("planner").skills.find((skill) => skill.name === "Change the calendar").instructions;
+  const named = [...new Set(change.match(/\b[a-z]+(?:_[a-z]+)+\b/gu))];
+  assert.deepEqual(named.filter((id) => !offered.has(id)), [], "every tool Change the calendar names is one Planner has there");
+  assert.match(change, /\bdata_update\b/u, "a Calendar app event changes as a record");
 });

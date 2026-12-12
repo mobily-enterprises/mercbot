@@ -9,7 +9,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // was made is never overwritten: two cards answered at once both showed the same "before", so only the first one's
 // change is written and the other is refused, plainly, by the write itself (an UPDATE that holds only while the
 // additions are still what the card showed), whichever server each yes reached (D-15).
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 
 test("two cards changing a bot's additions, approved at once, change them once and refuse the other", async (context) => {
   const knex = await connectTestDatabase();
@@ -31,12 +30,13 @@ test("two cards changing a bot's additions, approved at once, change them once a
     { before: "Answer in English.", additions }
   );
 
-  const answers = await Promise.all([approve("Answer in French."), approve("Answer in German.")]);
+  const asked = ["Answer in French.", "Answer in German."];
+  const answers = await Promise.all(asked.map(approve));
 
-  assert.deepEqual(answers.map((answer) => answer.body.text), [
-    "Changed Ada's additions",
-    "Ada's additions changed after this card was made, so they were left as they are."
-  ]);
-  assert.equal(answers[1].body.detail, "Ada's additions changed after this card was made, so they were left as they are. Nothing was changed.");
-  assert.equal((await knex("bots").where({ id: bot.id }).first("additions")).additions, "Answer in French.");
+  // Either may land first: one is written, the other refused.
+  const refusal = "Ada's additions changed after this card was made, so they were left as they are.";
+  assert.deepEqual(answers.map((answer) => answer.body.text).sort(), [refusal, "Changed Ada's additions"].sort());
+  const won = answers.findIndex((answer) => answer.body.text === "Changed Ada's additions");
+  assert.equal(answers[1 - won].body.detail, `${refusal} Nothing was changed.`);
+  assert.equal((await knex("bots").where({ id: bot.id }).first("additions")).additions, asked[won], "the change written is the one its answer says");
 });

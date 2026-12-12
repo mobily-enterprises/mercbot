@@ -90,10 +90,17 @@ test("an id that is no bot id is refused without a read", async () => {
 });
 
 test("a bot the person sees reaches the route's work", async () => {
-  const { call } = routesWith((botId) => ({ id: botId, name: "Found" }));
+  const listed = [];
+  const listedBot = async (botId, options) => {
+    listed.push({ botId, options });
+    return { id: botId, name: "Listed" };
+  };
+  const { call, asked } = routesWith((botId) => ({ id: botId, name: "Found" }), { service: { listedBot } });
   const answer = await call("GET /api/w/:workspaceSlug/bots/:botId", { workspaceSlug: "home-3", botId: "12" });
   assert.equal(answer.status, 200);
-  assert.deepEqual(answer.body, { bot: { id: "12", name: "Found" } });
+  assert.deepEqual(answer.body, { bot: { id: "12", name: "Listed" } }, "the work's answer");
+  assert.deepEqual(listed.map((entry) => entry.botId), ["12"], "the work read the bot the guard found");
+  assert.equal(listed[0].options, asked[0].options, "in the request's own options, as the guard read it");
 });
 
 /** A service whose every member named records that it ran, and answers so. */

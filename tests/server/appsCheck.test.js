@@ -127,30 +127,53 @@ test("a screen, step, form field or chip of the wrong shape is refused at its pl
   }
 });
 
-test("mistakes are reported where they are, with suggestions", () => {
+// Each mistake a save check finds is reported where it is, in words, with a suggestion where a name is near one.
+const PARTS = "row, grid, text, chip, spacer, button, input, table, list, chips, select, fab, field, form, totals, chart, progress, tabs, dialog, view, calendars, address_books, " +
+  "lines, cards, gallery, feed, header, focus, notice, board, calendar, timeline, supporting, actions";
+const MISTAKES = [
+  ["a home that names no screen is refused, listing the screens", (broken) => { broken.home = "start"; },
+    { path: "home", message: '"start" must name one of the screens: list, edit, sales.' }],
+  ["a misspelt field in a query's where is refused, with the field it's near", (broken) => { broken.screens.list.data.people.where = '=stauts == "Active"'; },
+    { path: "screens.list.data.people.where", message: 'users has no field "stauts". Did you mean "status"?' }],
+  ["a misspelt sort is refused, with the field it's near", (broken) => { broken.screens.list.data.people.sort = "nmae"; },
+    { path: "screens.list.data.people.sort", message: 'users has no field "nmae". Did you mean "name"?' }],
+  ["a form's field the table doesn't have is refused at the field", (broken) => { broken.screens.edit.content[1].fields.push("phone"); },
+    { path: "screens.edit.content[1].fields[4]", message: 'users has no field "phone".' }],
+  ["a query of a table that doesn't exist is refused, with the table it's near", (broken) => { broken.screens.sales.data.won.from = "deal"; },
+    { path: "screens.sales.data.won.from", message: 'there is no table "deal". Did you mean "deals"?' }],
+  ["a where the database can't run is refused", (broken) => { broken.screens.list.data.long = { from: "users", where: "=name.size() > 3" }; },
+    { path: "screens.list.data.long.where", message: '"name.size() > 3" can\'t be turned into a database query' }],
+  ["a formula of the wrong types is refused in the formula engine's words", (broken) => { broken.screens.list.content[1].columns[0].value = "=row.name + 1"; },
+    { path: "screens.list.content[1].columns[0].value", message: "no such overload: string + int" }],
+  ["going to a screen without the params it needs is refused", (broken) => { broken.screens.list.content[1].onRowClick = [{ go: { screen: "edit" } }]; },
+    { path: "screens.list.content[1].onRowClick[0].go.params", message: 'screen "edit" needs "id".' }],
+  ["a part that isn't one is refused, listing the parts", (broken) => { broken.screens.edit.content.push({ type: "marquee" }); },
+    { path: "screens.edit.content[2]", message: `"marquee" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${PARTS}.` }],
+  ["a setting a part doesn't take is refused", (broken) => { broken.screens.edit.content.push({ type: "text", value: "Hi", style: "color: red" }); },
+    { path: "screens.edit.content[2].style", message: '"style" isn\'t a setting of text.' }]
+];
+for (const [title, breakIt, mistake] of MISTAKES) {
+  test(title, () => {
+    const broken = app();
+    breakIt(broken);
+    assert.deepEqual(checkApp(broken, tables), [mistake]);
+  });
+}
+
+test("a save reports every mistake at once, in the definition's order", () => {
   const broken = app();
-  broken.home = "start";
-  broken.screens.list.data.people.where = '=stauts == "Active"';
-  broken.screens.list.data.people.sort = "nmae";
-  broken.screens.list.content[1].columns[0].value = "=row.name + 1";
-  broken.screens.list.content[1].onRowClick = [{ go: { screen: "edit" } }];
-  broken.screens.edit.content.push({ type: "marquee" }, { type: "text", value: "Hi", style: "color: red" });
-  broken.screens.edit.content[1].fields.push("phone");
-  broken.screens.sales.data.won.from = "deal";
-  broken.screens.list.data.long = { from: "users", where: "=name.size() > 3" };
-  const parts = "row, grid, text, chip, spacer, button, input, table, list, chips, select, fab, field, form, totals, chart, progress, tabs, dialog, view, calendars, address_books, " +
-    "lines, cards, gallery, feed, header, focus, notice, board, calendar, timeline, supporting, actions";
-  assert.deepEqual(checkApp(broken, tables), [
-    { path: "home", message: '"start" must name one of the screens: list, edit, sales.' },
-    { path: "screens.list.data.people.where", message: 'users has no field "stauts". Did you mean "status"?' },
-    { path: "screens.list.data.people.sort", message: 'users has no field "nmae". Did you mean "name"?' },
-    { path: "screens.edit.content[1].fields[4]", message: 'users has no field "phone".' },
-    { path: "screens.sales.data.won.from", message: 'there is no table "deal". Did you mean "deals"?' },
-    { path: "screens.list.data.long.where", message: '"name.size() > 3" can\'t be turned into a database query' },
-    { path: "screens.list.content[1].columns[0].value", message: "no such overload: string + int" },
-    { path: "screens.list.content[1].onRowClick[0].go.params", message: 'screen "edit" needs "id".' },
-    { path: "screens.edit.content[2]", message: `"marquee" isn't a known part. Parts: records (a ready-made piece showing a table's records), ${parts}.` },
-    { path: "screens.edit.content[3].style", message: '"style" isn\'t a setting of text.' }
+  for (const [, breakIt] of MISTAKES) breakIt(broken);
+  assert.deepEqual(checkApp(broken, tables).map((mistake) => mistake.path), [
+    "home",
+    "screens.list.data.people.where",
+    "screens.list.data.people.sort",
+    "screens.edit.content[1].fields[4]",
+    "screens.sales.data.won.from",
+    "screens.list.data.long.where",
+    "screens.list.content[1].columns[0].value",
+    "screens.list.content[1].onRowClick[0].go.params",
+    "screens.edit.content[2]",
+    "screens.edit.content[3].style"
   ]);
 });
 
@@ -207,44 +230,55 @@ test("charts draw only totals, and a total needs a summed or averaged query", ()
   ]);
 });
 
-test("public screens stay public, never wake a bot, and save exactly what their forms show", () => {
-  const publicApp = () => ({
-    public: {
-      home: "contact",
-      signIn: "required",
-      tables: {
-        users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["name"], write: ["name"] },
-        deals: { can: ["list"], rows: '=stage == "Won"', read: ["stage"] }
-      }
-    },
-    home: "list",
-    screens: {
-      ...app().screens,
-      sales: { ...app().screens.sales, parent: "list" },
-      contact: {
-        public: true,
-        content: [
-          { type: "text", value: '="Hello " + visitor.email', size: "title" },
-          { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Send", do: [{ create: { table: "users", values: "=form.values" } }, { go: { screen: "mine" } }] }] }
-        ]
-      },
-      mine: {
-        public: true,
-        data: { me: { from: "users" }, won: { from: "deals", groupBy: "stage" } },
-        content: [
-          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit_me", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
-          { type: "chart", rows: "=data.won" }
-        ]
-      },
-      edit_me: {
-        public: true,
-        params: { id: { type: "string" } },
-        data: { me: { record: "users", id: "=params.id" } },
-        content: [{ type: "form", record: "=data.me", fields: ["name"], buttons: [{ type: "button", label: "Save", do: [{ update: { record: "=data.me", set: "=form.values" } }] }] }]
-      }
+const publicApp = () => ({
+  public: {
+    home: "contact",
+    signIn: "required",
+    tables: {
+      users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["name"], write: ["name"] },
+      deals: { can: ["list"], rows: '=stage == "Won"', read: ["stage"] }
     }
-  });
+  },
+  home: "list",
+  screens: {
+    ...app().screens,
+    sales: { ...app().screens.sales, parent: "list" },
+    contact: {
+      public: true,
+      content: [
+        { type: "text", value: '="Hello " + visitor.email', size: "title" },
+        { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Send", do: [{ create: { table: "users", values: "=form.values" } }, { go: { screen: "mine" } }] }] }
+      ]
+    },
+    mine: {
+      public: true,
+      data: { me: { from: "users" }, won: { from: "deals", groupBy: "stage" } },
+      content: [
+        { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit_me", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
+        { type: "chart", rows: "=data.won" }
+      ]
+    },
+    edit_me: {
+      public: true,
+      params: { id: { type: "string" } },
+      data: { me: { record: "users", id: "=params.id" } },
+      content: [{ type: "form", record: "=data.me", fields: ["name"], buttons: [{ type: "button", label: "Save", do: [{ update: { record: "=data.me", set: "=form.values" } }] }] }]
+    }
+  }
+});
+/** The save check's words for a public app broken by `breakIt`, each "path: message". */
+const publicMistakes = (breakIt) => {
+  const broken = publicApp();
+  breakIt(broken);
+  return checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
+};
+const PUBLIC_STEPS = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.";
+
+test("a public app whose screens fit its visitor access passes the save check", () => {
   assert.deepEqual(checkApp(publicApp(), tables), []);
+});
+
+test("a public app's visitor access and forms are stored by ids and read back by names", () => {
   const { definition } = toIds(publicApp(), tables);
   assert.deepEqual(definition.public.tables, {
     t_users: { can: ["list", "get", "create", "update"], rows: "own", owner: "f_email", read: ["f_name"], write: ["f_name"] },
@@ -252,40 +286,123 @@ test("public screens stay public, never wake a bot, and save exactly what their 
   });
   assert.equal(definition.screens.contact.content[1].table, "t_users");
   assert.deepEqual(toNames(definition, tables).public, publicApp().public);
+});
 
-  const broken = publicApp();
-  broken.public.home = "list";
-  broken.public.signIn = "none";
-  broken.public.tables.deals = { read: "=stagee", create: "yes", delete: true };
-  broken.public.tables.users.owner = "name";
-  broken.public.tables.users.can = ["get", "create", "update"];
-  const mine = broken.screens.mine;
-  mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ askBot: { bot: "Otto", task: '="x"' } }, { markObsolete: { record: "=data.me" } }, { go: { screen: "list" } }] }];
-  broken.screens.contact.content[1].buttons[0].do[0].create.values = { name: '="x"' };
-  broken.screens.edit_me.content.push({ type: "button", label: "Sneak", do: [{ update: { record: "=data.me", set: { name: '="x"' } } }] });
-  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
-  assert.deepEqual(messages, [
-    'public.tables.deals.read: deals has no field "stagee". Did you mean "stage"?',
-    'public.home: must name a public screen: contact, mine, edit_me.',
-    'public.tables.users.owner: must name an email field of this table.',
-    'public.signIn: "own" records need visitors to sign in: set signIn to required.',
-    "public.tables.users.write: name is the owner, which the server fills in with the visitor's email: leave it out of write.",
+test("a public app's home must be one of its public screens", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.home = "list"; }), ["public.home: must name a public screen: contact, mine, edit_me."]);
+});
+
+test("visitors reaching their own records must sign in", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.signIn = "none"; }), ['public.signIn: "own" records need visitors to sign in: set signIn to required.']);
+});
+
+test("a table on the earlier visitor rules is refused, saying how to list what visitors may reach", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.tables.deals = { read: '=stage == "Won"', create: "yes", delete: true }; }), [
     'public.tables.deals: uses the earlier visitor rules (read, owner, create, update). List what visitors may reach instead: can (any of list, get, create, update, delete), rows (all, own or a formula), owner, and the fields they read and write, e.g. { "can": ["list", "get", "update"], "rows": "own", "owner": "email", "read": ["name", "status"], "write": ["name"] }.',
-    "screens.mine.data.me: visitors can't list users: add \"list\" to public.tables.users.can.",
-    "screens.contact.content[1].fields[1]: visitors can't write users.email: add \"email\" to public.tables.users.write.",
     "screens.mine.data.won: visitors can't list deals: add \"list\" to public.tables.deals.can.",
-    "screens.mine.data.won.groupBy: visitors can't read deals.stage: add \"stage\" to public.tables.deals.read.",
-    'screens.contact.content[1].buttons[0].do[0].create.values: on a public screen, a form adds exactly what it shows: "=form.values".',
-    'screens.mine.content[0].rowActions[0].do[1].markObsolete.record: must name a single-record query.',
-    'screens.mine.content[0].rowActions[0].do[0]: on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.',
-    'screens.mine.content[0].rowActions[0].do[1]: on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.',
-    'screens.mine.content[0].rowActions[0].do[2].go.screen: a public screen can only go to another public screen.',
+    "screens.mine.data.won.groupBy: visitors can't read deals.stage: add \"stage\" to public.tables.deals.read."
+  ]);
+});
+
+test("a field visitor access names must be one of the table's, with the field it's near", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.tables.deals.read = ["stagee"]; }), [
+    'public.tables.deals.read[0]: deals has no field "stagee". Did you mean "stage"?',
+    "screens.mine.data.won.groupBy: visitors can't read deals.stage: add \"stage\" to public.tables.deals.read."
+  ]);
+});
+
+test("the owner of visitors' own records must be an email field, which visitors never write", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.tables.users.owner = "name"; }), [
+    "public.tables.users.owner: must name an email field of this table.",
+    "public.tables.users.write: name is the owner, which the server fills in with the visitor's email: leave it out of write.",
+    "screens.contact.content[1].fields[1]: visitors can't write users.email: add \"email\" to public.tables.users.write."
+  ]);
+});
+
+test("a public screen's query needs its table's list in visitor access", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.public.tables.users.can = ["get", "create", "update"]; }), [
+    "screens.mine.data.me: visitors can't list users: add \"list\" to public.tables.users.can."
+  ]);
+});
+
+test("a public form adds exactly what it shows", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.screens.contact.content[1].buttons[0].do[0].create.values = { name: '="x"' }; }), [
+    'screens.contact.content[1].buttons[0].do[0].create.values: on a public screen, a form adds exactly what it shows: "=form.values".'
+  ]);
+});
+
+test("a public screen's step never asks a bot", () => {
+  assert.deepEqual(publicMistakes((broken) => {
+    broken.screens.mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ askBot: { bot: "Otto", task: '="x"' } }] }];
+  }), [`screens.mine.content[0].rowActions[0].do[0]: ${PUBLIC_STEPS}`]);
+});
+
+test("a public screen's step never marks records obsolete", () => {
+  assert.deepEqual(publicMistakes((broken) => {
+    broken.screens.mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ markObsolete: { record: "=data.me" } }] }];
+  }), [
+    "screens.mine.content[0].rowActions[0].do[0].markObsolete.record: must name a single-record query.",
+    `screens.mine.content[0].rowActions[0].do[0]: ${PUBLIC_STEPS}`
+  ]);
+});
+
+test("a public screen goes only to another public screen", () => {
+  assert.deepEqual(publicMistakes((broken) => {
+    broken.screens.mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ go: { screen: "list" } }] }];
+  }), ["screens.mine.content[0].rowActions[0].do[0].go.screen: a public screen can only go to another public screen."]);
+});
+
+test("on a public screen, a button outside the edit form never changes its record", () => {
+  assert.deepEqual(publicMistakes((broken) => {
+    broken.screens.edit_me.content.push({ type: "button", label: "Sneak", do: [{ update: { record: "=data.me", set: { name: '="x"' } } }] });
+  }), [
     "screens.edit_me.content[1].do[0]: on a public screen, only an edit form's button can change its record.",
     'screens.edit_me.content[1].do[0].update.set: on a public screen, a form saves exactly what it shows: "=form.values".'
   ]);
+});
+
+test("a public edit form saves exactly what it shows", () => {
+  assert.deepEqual(publicMistakes((broken) => { broken.screens.edit_me.content[0].buttons[0].do[0].update.set = { name: '="x"' }; }), [
+    'screens.edit_me.content[0].buttons[0].do[0].update.set: on a public screen, a form saves exactly what it shows: "=form.values".'
+  ]);
+});
+
+test("a form is either an edit form or an add form, never both", () => {
   const both = app();
   both.screens.edit.content[1].table = "users";
   assert.deepEqual(checkApp(both, tables).map((error) => error.message), ["a form needs exactly one of record (to edit) or table (to add a new record)."]);
+});
+
+test("a public app broken many ways reports every mistake at once, in order", () => {
+  const messages = publicMistakes((broken) => {
+    broken.public.home = "list";
+    broken.public.signIn = "none";
+    broken.public.tables.deals = { read: "=stagee", create: "yes", delete: true };
+    broken.public.tables.users.owner = "name";
+    broken.public.tables.users.can = ["get", "create", "update"];
+    broken.screens.mine.content[0].rowActions = [{ type: "button", label: "x", do: [{ askBot: { bot: "Otto", task: '="x"' } }, { markObsolete: { record: "=data.me" } }, { go: { screen: "list" } }] }];
+    broken.screens.contact.content[1].buttons[0].do[0].create.values = { name: '="x"' };
+    broken.screens.edit_me.content.push({ type: "button", label: "Sneak", do: [{ update: { record: "=data.me", set: { name: '="x"' } } }] });
+  });
+  assert.deepEqual(messages.map((line) => line.slice(0, line.indexOf(": "))), [
+    "public.tables.deals.read",
+    "public.home",
+    "public.tables.users.owner",
+    "public.signIn",
+    "public.tables.users.write",
+    "public.tables.deals",
+    "screens.mine.data.me",
+    "screens.contact.content[1].fields[1]",
+    "screens.mine.data.won",
+    "screens.mine.data.won.groupBy",
+    "screens.contact.content[1].buttons[0].do[0].create.values",
+    "screens.mine.content[0].rowActions[0].do[1].markObsolete.record",
+    "screens.mine.content[0].rowActions[0].do[0]",
+    "screens.mine.content[0].rowActions[0].do[1]",
+    "screens.mine.content[0].rowActions[0].do[2].go.screen",
+    "screens.edit_me.content[1].do[0]",
+    "screens.edit_me.content[1].do[0].update.set"
+  ]);
 });
 
 // The Calendars and Address books parts (D-246, D-249) link the home's own calendars and books, as a member of the home:
@@ -303,50 +420,62 @@ test("a public screen can't hold a Calendars or Address books part, which are fo
   }
 });
 
-test("visitor access lists what visitors may reach, and every public screen must fit in it", () => {
-  const access = () => ({
+// Visitor access lists what visitors may reach (D-66), and every public screen must fit in it.
+const access = () => ({
+  home: "mine",
+  public: {
     home: "mine",
-    public: {
-      home: "mine",
-      signIn: "required",
-      tables: {
-        users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["name", "status"], write: ["name", "status"] },
-        deals: { can: ["list"], rows: '=stage == "Won"', read: ["salesperson", "amount"] }
-      }
-    },
-    screens: {
-      inside: { parent: "mine", data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }], empty: "No one has left." }] },
-      mine: {
-        public: true,
-        data: { me: { from: "users", sort: "name" }, won: { from: "deals", groupBy: "salesperson", sum: "amount" } },
-        content: [
-          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
-          { type: "chart", rows: "=data.won", measure: "total" },
-          { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "users", values: "=form.values", preset: { status: "Active" } } }] }] }
-        ]
-      },
-      edit: {
-        public: true,
-        params: { id: { type: "string" } },
-        data: { me: { record: "users", id: "=params.id" } },
-        content: [{ type: "form", record: "=data.me", fields: ["name", { field: "status", showIf: '=form.name != ""' }], buttons: [{ type: "button", label: "Save", do: [{ update: { record: "=data.me", set: "=form.values" } }] }] }]
-      }
+    signIn: "required",
+    tables: {
+      users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["name", "status"], write: ["name", "status"] },
+      deals: { can: ["list"], rows: '=stage == "Won"', read: ["salesperson", "amount"] }
     }
-  });
+  },
+  screens: {
+    inside: { parent: "mine", data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }], empty: "No one has left." }] },
+    mine: {
+      public: true,
+      data: { me: { from: "users", sort: "name" }, won: { from: "deals", groupBy: "salesperson", sum: "amount" } },
+      content: [
+        { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }], onRowClick: [{ go: { screen: "edit", params: { id: "=row.id" } } }], empty: "You haven't joined yet." },
+        { type: "chart", rows: "=data.won", measure: "total" },
+        { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "users", values: "=form.values", preset: { status: "Active" } } }] }] }
+      ]
+    },
+    edit: {
+      public: true,
+      params: { id: { type: "string" } },
+      data: { me: { record: "users", id: "=params.id" } },
+      content: [{ type: "form", record: "=data.me", fields: ["name", { field: "status", showIf: '=form.name != ""' }], buttons: [{ type: "button", label: "Save", do: [{ update: { record: "=data.me", set: "=form.values" } }] }] }]
+    }
+  }
+});
+/** The save check's words for `access()` broken as the next tests break it, each "path: message". */
+const brokenAccessMistakes = () => {
+  const broken = access();
+  broken.public.signIn = "none";
+  Object.assign(broken.public.tables.users, { can: ["list", "create", "update", "remove"], read: ["name"], write: ["name", "email"] });
+  broken.public.tables.deals = { can: ["list", "update"], rows: "=stagee", read: "salesperson", create: true };
+  return checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
+};
+const linkedTables = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
+const notesApp = (tablesListed) => ({ home: "add", public: { home: "add", tables: tablesListed }, screens: { add: { public: true, content: [{ type: "text", value: "Hi" }] } } });
+
+test("listed visitor access passes the save check, with a form showing the owner, which the server fills in", () => {
   assert.deepEqual(checkApp(access(), tables), [], "a form may show the owner: the server fills it in");
+});
+
+test("listed visitor access is stored by ids and read back by names", () => {
   const { definition } = toIds(access(), tables);
   assert.deepEqual(definition.public.tables, {
     t_users: { can: ["list", "get", "create", "update"], rows: "own", owner: "f_email", read: ["f_name", "f_status"], write: ["f_name", "f_status"] },
     t_deals: { can: ["list"], rows: '=f_stage == "Won"', read: ["f_who", "f_amount"] }
   });
   assert.deepEqual(toNames(definition, tables).public, access().public);
+});
 
-  const broken = access();
-  broken.public.signIn = "none";
-  Object.assign(broken.public.tables.users, { can: ["list", "create", "update", "remove"], read: ["name"], write: ["name", "email"] });
-  broken.public.tables.deals = { can: ["list", "update"], rows: "=stagee", read: "salesperson", create: true };
-  const messages = checkApp(broken, tables).map((error) => `${error.path}: ${error.message}`);
-  assert.deepEqual(messages, [
+test("visitor access's own settings are refused where they're wrong", () => {
+  assert.deepEqual(brokenAccessMistakes().filter((line) => line.startsWith("public.")), [
     'public.tables.deals.rows: deals has no field "stagee". Did you mean "stage"?',
     'public.tables.users.can: lists what visitors may do: any of list, get, create, update, delete.',
     'public.signIn: "own" records need visitors to sign in: set signIn to required.',
@@ -354,17 +483,31 @@ test("visitor access lists what visitors may reach, and every public screen must
     "public.tables.deals.create: isn't a visitor setting; settings are can, rows, owner, read, write.",
     'public.tables.deals.rows: Unknown variable: stagee',
     'public.tables.deals.can: visitors may only change their own records: update needs rows: own.',
-    'public.tables.deals.read: lists field names, like ["name", "email"].',
+    'public.tables.deals.read: lists field names, like ["name", "email"].'
+  ]);
+});
+
+test("a public screen reaching past visitor access is refused at the part, saying what to add", () => {
+  assert.deepEqual(brokenAccessMistakes().filter((line) => line.startsWith("screens.")), [
     "screens.mine.content[0]: visitors can't open records of users: add \"get\" to public.tables.users.can.",
     "screens.edit.content[0].fields[1]: visitors can't read users.status: add \"status\" to public.tables.users.read.",
     "screens.edit.content[0].fields[1]: visitors can't write users.status: add \"status\" to public.tables.users.write.",
     "screens.mine.data.won.groupBy: visitors can't read deals.salesperson: add \"salesperson\" to public.tables.deals.read.",
     "screens.mine.data.won.sum: visitors can't read deals.amount: add \"amount\" to public.tables.deals.read."
   ]);
-  assert.doesNotMatch(messages.join("\n"), /left_on/u, "screens visitors never see aren't held to it");
-  // A public form's fixed preset (status "Active") is written by the server past the fence (D-66, amended 2026-12-02),
-  // so it needs no place in write; a preset of the page's param is the visitor's to pick, so it does.
-  assert.doesNotMatch(messages.join("\n"), /create\.preset/u, "a fixed preset is never the visitor's to write");
+});
+
+test("a screen visitors never see isn't held to visitor access", () => {
+  assert.deepEqual(brokenAccessMistakes().filter((line) => line.startsWith("screens.inside") || line.includes("left_on")), []);
+});
+
+// A public form's fixed preset (status "Active") is written by the server past the fence (D-66, amended 2026-12-02),
+// so it needs no place in write; a preset of the page's param is the visitor's to pick, so it does.
+test("a public form's fixed preset needs no place in write", () => {
+  assert.deepEqual(brokenAccessMistakes().filter((line) => line.includes("create.preset")), [], "status, preset Active, though write lacks it");
+});
+
+test("a public form's preset of the page's param is the visitor's to write, so it needs its place in write", () => {
   const picked = access();
   picked.screens.mine.params = { team: { type: "string" } };
   picked.screens.mine.content[2].buttons[0].do[0].create.preset = { status: "Active", left_on: "=params.team" };
@@ -372,69 +515,93 @@ test("visitor access lists what visitors may reach, and every public screen must
   assert.deepEqual(checkApp(picked, tables).map((error) => `${error.path}: ${error.message}`).filter((line) => line.includes("create.preset")), [
     "screens.mine.content[2].buttons[0].do[0].create.preset.left_on: visitors can't write users.left_on: add \"left_on\" to public.tables.users.write."
   ]);
-
-  const linked = [...tables, { id: "t_notes", key: "notes", label: "Notes", obsolete: false, fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
-  const notes = { home: "add", public: { home: "add", tables: { notes: { can: ["create"], write: ["note", "deal"] } } }, screens: { add: { public: true, content: [{ type: "text", value: "Hi" }] } } };
-  assert.deepEqual(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`), ["public.tables.notes.write: deal links to deals: list deals in public.tables too."]);
-  notes.public.tables.deals = { can: [] };
-  assert.deepEqual(checkApp(notes, linked), [], "a create-only table needs no rows, and a listed table no operations");
-  // A table listed for its link labels alone says whose records: a link reaches only the rows.
-  notes.public.tables.deals = { can: [], read: ["title"] };
-  assert.deepEqual(checkApp(notes, linked).map((error) => `${error.path}: ${error.message}`), ['public.tables.deals.rows: says which records visitors reach: all, own, or a formula like "=listed == true".']);
-  notes.public.tables.deals.rows = "all";
-  assert.deepEqual(checkApp(notes, linked), []);
-  notes.public.tables.deals = { can: ["create"], read: ["title"] };
-  assert.deepEqual(checkApp(notes, linked), [], "a create-only table, as an earlier contact form derives, needs no rows for what it gives back");
 });
 
-test("an app on the earlier visitor rules can't be saved any more, and reaches what its public screens use", () => {
-  const legacy = {
-    home: "mine",
-    public: { home: "mine", signIn: "required", tables: { users: { read: "own", owner: "email", create: true, update: "own" }, deals: { read: '=stage == "Won"' } } },
-    screens: {
-      inside: { data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }] }] },
-      mine: {
-        public: true,
-        data: { me: { from: "users", where: '=status != "Left"' }, won: { from: "deals", groupBy: "stage" } },
-        content: [
-          { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }] },
-          { type: "chart", rows: "=data.won" },
-          { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "users", values: "=form.values", preset: { started: "=today()" } } }] }] }
-        ]
-      }
+test("a link visitors write needs its target table listed in visitor access", () => {
+  assert.deepEqual(checkApp(notesApp({ notes: { can: ["create"], write: ["note", "deal"] } }), linkedTables).map((error) => `${error.path}: ${error.message}`), [
+    "public.tables.notes.write: deal links to deals: list deals in public.tables too."
+  ]);
+});
+
+test("a create-only table needs no rows, and a table listed for its links no operations", () => {
+  assert.deepEqual(checkApp(notesApp({ notes: { can: ["create"], write: ["note", "deal"] }, deals: { can: [] } }), linkedTables), []);
+});
+
+// A table listed for its link labels alone says whose records: a link reaches only the rows.
+test("a table listed for its link labels says which records visitors reach", () => {
+  const labels = (deals) => checkApp(notesApp({ notes: { can: ["create"], write: ["note", "deal"] }, deals }), linkedTables).map((error) => `${error.path}: ${error.message}`);
+  assert.deepEqual(labels({ can: [], read: ["title"] }), ['public.tables.deals.rows: says which records visitors reach: all, own, or a formula like "=listed == true".']);
+  assert.deepEqual(labels({ can: [], read: ["title"], rows: "all" }), []);
+});
+
+test("a create-only table, as an earlier contact form derives, needs no rows for what it gives back", () => {
+  assert.deepEqual(checkApp(notesApp({ notes: { can: ["create"], write: ["note", "deal"] }, deals: { can: ["create"], read: ["title"] } }), linkedTables), []);
+});
+
+// An app on the earlier visitor rules (before D-66's listed access).
+const legacy = () => ({
+  home: "mine",
+  public: { home: "mine", signIn: "required", tables: { users: { read: "own", owner: "email", create: true, update: "own" }, deals: { read: '=stage == "Won"' } } },
+  screens: {
+    inside: { data: { all: { from: "users" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Left", value: "=row.left_on" }] }] },
+    mine: {
+      public: true,
+      data: { me: { from: "users", where: '=status != "Left"' }, won: { from: "deals", groupBy: "stage" } },
+      content: [
+        { type: "table", rows: "=data.me", columns: [{ label: "Name", value: "=row.name" }] },
+        { type: "chart", rows: "=data.won" },
+        { type: "form", table: "users", fields: ["name", "email"], buttons: [{ type: "button", label: "Join", do: [{ create: { table: "users", values: "=form.values", preset: { started: "=today()" } } }] }] }
+      ]
     }
-  };
-  assert.equal(isListed(legacy.public), false);
-  const refused = checkApp(legacy, tables).map((error) => `${error.path}: ${error.message}`).join("\n");
+  }
+});
+// A linked table that isn't listed is, for its records' titles alone, so link labels keep showing.
+const titledTables = [...tables.map((table) => ({ ...table, titleFieldId: table.fields[0].id })), { id: "t_notes", key: "notes", label: "Notes", obsolete: false, titleFieldId: "f_note", fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
+const legacyNotes = { home: "all", public: { home: "all", tables: { notes: { read: "all" } } }, screens: { all: { public: true, data: { all: { from: "notes" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.deal" }] }] } } };
+const listedNotes = { ...legacyNotes, public: { home: "all", tables: { notes: { can: ["list"], rows: "all", read: ["deal"] } } } };
+
+test("an app on the earlier visitor rules isn't listed, and can't be saved any more", () => {
+  assert.equal(isListed(legacy().public), false);
+  const refused = checkApp(legacy(), tables).map((error) => `${error.path}: ${error.message}`).join("\n");
   const earlier = (table) => `public.tables.${table}: uses the earlier visitor rules (read, owner, create, update). List what visitors may reach instead: ` +
     'can (any of list, get, create, update, delete), rows (all, own or a formula), owner, and the fields they read and write, ' +
     'e.g. { "can": ["list", "get", "update"], "rows": "own", "owner": "email", "read": ["name", "status"], "write": ["name"] }.';
   assert.deepEqual(refused.split("\n").filter((line) => line.startsWith("public.")), [earlier("users"), earlier("deals")]);
-  assert.deepEqual(listedAccess(legacy, tables), {
+});
+
+test("an app on the earlier visitor rules reaches what its public screens use", () => {
+  assert.deepEqual(listedAccess(legacy(), tables), {
     users: { can: ["list", "get", "create", "update"], rows: "own", owner: "email", read: ["status", "name", "email"], write: ["name"] },
     deals: { can: ["list", "get"], rows: '=stage == "Won"', read: ["stage"], write: [] }
   });
-  // A linked table that isn't listed is, for its records' titles alone, so link labels keep showing.
-  const linked = [...tables.map((table) => ({ ...table, titleFieldId: table.fields[0].id })), { id: "t_notes", key: "notes", label: "Notes", obsolete: false, titleFieldId: "f_note", fields: [field("f_note", "note", "text"), field("f_deal", "deal", "link", { target: "t_deals" })] }];
-  const notes = { home: "all", public: { home: "all", tables: { notes: { read: "all" } } }, screens: { all: { public: true, data: { all: { from: "notes" } }, content: [{ type: "table", rows: "=data.all", columns: [{ label: "Deal", value: "=row.deal" }] }] } } };
-  assert.deepEqual(listedAccess(notes, linked), {
+});
+
+test("an app on the earlier visitor rules reaches a linked table it doesn't list, for its records' titles", () => {
+  assert.deepEqual(listedAccess(legacyNotes, titledTables), {
     notes: { can: ["list", "get"], rows: "all", read: ["deal", "note"], write: [] },
     deals: { can: [], rows: "all", read: ["title"], write: [] }
   });
   const form = { home: "add", public: { home: "add", tables: { notes: { create: true } } }, screens: { add: { public: true, content: [{ type: "form", table: "notes", fields: ["note", "deal"], buttons: [{ type: "button", label: "Add", do: [{ create: { table: "notes", values: "=form.values" } }] }] }] } } };
-  assert.deepEqual(listedAccess(form, linked), {
+  assert.deepEqual(listedAccess(form, titledTables), {
     notes: { can: ["create"], read: ["note"], write: ["note", "deal"] },
     deals: { can: [], rows: "all", read: ["title"], write: [] }
   }, "a form can still link to a table it doesn't list");
-  const listed = { ...notes, public: { home: "all", tables: { notes: { can: ["list"], rows: "all", read: ["deal"] } } } };
-  assert.equal(listedAccess(listed, linked), listed.public.tables, "an app already listed is taken as it is");
+});
 
-  // The same derivation on a stored definition (by ids), as restoring and the upgrade use it.
-  const stored = toIds(legacy, tables).definition;
-  assert.deepEqual(listedStored(stored, tables).public.tables, toIds({ public: { tables: listedAccess(legacy, tables) } }, tables).definition.public.tables);
+test("an app already on listed visitor access is taken as it is", () => {
+  assert.equal(listedAccess(listedNotes, titledTables), listedNotes.public.tables);
+});
+
+// The same derivation on a stored definition (by ids), as restoring and the upgrade use it.
+test("a stored definition on the earlier visitor rules gets the same listed access, its screens as they were", () => {
+  const stored = toIds(legacy(), tables).definition;
+  assert.deepEqual(listedStored(stored, tables).public.tables, toIds({ public: { tables: listedAccess(legacy(), tables) } }, tables).definition.public.tables);
   assert.deepEqual(listedStored(stored, tables).screens, stored.screens);
-  const storedListed = toIds(listed, linked).definition;
-  assert.equal(listedStored(storedListed, linked), storedListed);
+});
+
+test("a stored definition already on listed visitor access is taken as it is", () => {
+  const storedListed = toIds(listedNotes, titledTables).definition;
+  assert.equal(listedStored(storedListed, titledTables), storedListed);
 });
 
 test("visitor access compared: what widens it, narrowing it, and a draft losing what was taken away", () => {
@@ -590,4 +757,49 @@ test("a go step that isn't { screen } says what it takes, never a screen called 
   assert.deepEqual(goes({ go: "edit" }), [{ path: "screens.list.content[1].onRowClick[0].go", message: takes }]);
   assert.deepEqual(goes({ go: { page: "edit" } }), [{ path: "screens.list.content[1].onRowClick[0].go", message: takes }]);
   assert.deepEqual(goes({ go: { screen: "nowhere" } }), [{ path: "screens.list.content[1].onRowClick[0].go.screen", message: 'screen "nowhere" doesn\'t exist.' }]);
+});
+
+// A screen value a step sets and the words a step celebrates with are formulas like any other (D-35): stored by field
+// ids, so renaming a field reaches them, as it reaches a notice's words beside them.
+test("a set step's value and a celebration name their fields by id when stored, so a rename reaches them", () => {
+  const named = app();
+  named.screens.edit.state = { greeted: { type: "string", default: "" } };
+  named.screens.edit.content[1].buttons[0].do.splice(1, 0, { set: { state: "greeted", value: "=data.person.name" } }, { celebrate: '="Welcome " + form.name' });
+  assert.deepEqual(checkApp(named, tables), []);
+  const { definition, errors } = toIds(named, tables);
+  assert.deepEqual(errors, []);
+  const [, set, celebrate] = definition.screens.edit.content[1].buttons[0].do;
+  assert.deepEqual([set.set.value, celebrate.celebrate], ["=data.person.f_name", '="Welcome " + form.f_name']);
+  assert.deepEqual(toNames(definition, tables), named);
+  const renamed = structuredClone(tables);
+  renamed[0].fields[0].key = "full_name";
+  const [, shownSet, shownCelebrate] = toNames(definition, renamed).screens.edit.content[1].buttons[0].do;
+  assert.deepEqual([shownSet.set.value, shownCelebrate.celebrate], ["=data.person.full_name", '="Welcome " + form.full_name']);
+});
+
+// Cards, a gallery or a feed on a public screen (D-177's shown records): opening one runs steps as a visitor, which the save
+// check holds to a public screen's steps as it holds a table's row click (Program public.md: never a bot, never obsolete).
+test("a public screen's cards never wake a bot or mark records obsolete when one is opened", () => {
+  const definition = {
+    home: "join",
+    public: { home: "join", tables: { users: { can: ["list"], rows: "all", read: ["name"] } } },
+    screens: {
+      join: {
+        public: true,
+        data: { people: { from: "users" } },
+        content: [{
+          type: "cards",
+          rows: "=data.people",
+          title: "=row.name",
+          empty: "No one yet.",
+          onOpen: [{ askBot: { bot: "Otto", task: '="Call " + row.name' } }, { markObsolete: { record: "=row" } }]
+        }]
+      }
+    }
+  };
+  const never = "on a public screen, steps can go, notify, open or close a dialog, set a screen value, or save a form; never ask a bot or mark records obsolete.";
+  assert.deepEqual(checkApp(definition, tables, { bots: ["Otto"] }).filter((error) => error.path.includes(".onOpen")), [
+    { path: "screens.join.content[0].onOpen[0]", message: never },
+    { path: "screens.join.content[0].onOpen[1]", message: never }
+  ]);
 });

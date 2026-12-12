@@ -56,3 +56,12 @@ test("a stand-in step that needs the person's agreement is refused once a comput
     ask: { userId: "12", title: "Agree to the test copy's terms", body: "This test copy asks you to agree before that step goes through.", actionLabel: "Agree", code: "test_terms" }
   }, { success: true }]);
 });
+
+// D-282 in the Test Preview: the person in control's paste goes where the computer runs (computers.js `insert`, the
+// manager's `paste`), so a stand-in computer takes it as a real one's browser does, put in while it's awake.
+test("a paste into a stand-in computer goes in while it's awake, and not while it's asleep", async () => {
+  const manager = standInDesktops({ MERCBOT_TEST_DESKTOPS: "stand-in", APP_ENV: "test" })({ changed: async () => {}, store: async () => "" });
+  assert.deepEqual(await manager.paste("4", "Hello"), { inserted: false }, "asleep: nothing is put in");
+  await manager.wake("4");
+  assert.deepEqual(await manager.paste("4", "Hello"), { inserted: true });
+});

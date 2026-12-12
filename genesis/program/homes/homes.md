@@ -103,9 +103,11 @@ routes (`config/public.js`), and a copy built on Mercbot that serves many people
 - **Content policy (D-266):** staging and production enforce `config/server.js`'s policy, Mercbot's own scripts and
   frames only. A copy that shows another service, such as a human check, adds its https origins in
   `config/extensions.js` (`contentPolicy: { scriptAndFrameSources: ["https://challenges.cloudflare.com"] }`, `[]` in
-  Mercbot): each goes into `script-src` and, beside `'self'`, into `frame-src` (`withScriptAndFrameSources`), and nothing
-  else changes. A source that isn't an https origin and nothing more (http, a wildcard, a path, a keyword such as
-  `'unsafe-inline'`), or sources that aren't a list, stop the start, saying how to write one.
+  Mercbot): each goes into `script-src` and, beside `'self'`, into `frame-src`; an API its pages' scripts call goes in
+  `connectSources` (`["https://api.stripe.com"]`, `[]` in Mercbot), into `connect-src` beside `'self'` (D-266, amended
+  2026-12-07; `server/lib/contentPolicy.js` `withContentSources`), and nothing else changes. A source that isn't an
+  https origin and nothing more (http, a wildcard, a path, a keyword such as `'unsafe-inline'`), or sources that aren't
+  a list, stop the start, saying how to write one.
 - **People in a home:** `homesApi.js` reads a home's whole list of people (JSKIT answers a page at a time; the page
   reads every page, 100 at a time, `peopleApi.members`) for the sidebar's People, Invite and Chat details
   (`useTeam.js`), read again when its people change (`homeChanges`), and offers the parts a copy's own people screen

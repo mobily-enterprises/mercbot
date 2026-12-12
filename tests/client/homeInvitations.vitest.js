@@ -79,7 +79,6 @@ beforeEach(async () => {
   world.calls = [];
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
   config.workspaceInvitations.enabled = false;
 });
 

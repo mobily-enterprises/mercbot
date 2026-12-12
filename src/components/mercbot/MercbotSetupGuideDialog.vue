@@ -6,7 +6,7 @@ import MercbotPill from "./MercbotPill.vue";
 // How to set up an app connected with credentials, provider by provider (an Email account's "How to set it up", plan
 // item 14): the steps plugin.json's `credentials.setup` lists for each, the provider's own page beside them. It opens on
 // the provider of the address typed (`guess`), or on the first, and one provider's steps show at a time, picked with
-// Mercbot's filter chips (docs/ui-style.md, section 6).
+// tabs drawn as Mercbot's filter chips (docs/ui-style.md, section 6) and moved between with the arrow keys.
 const props = defineProps({
   open: { type: Boolean, required: true },
   plugin: { type: Object, required: true },
@@ -18,6 +18,18 @@ const shown = ref("");
 watch(() => props.open, (open) => {
   if (open) shown.value = props.guess || props.plugin.credentials.setup[0]?.id || "";
 }, { immediate: true });
+
+// The providers are tabs, as WAI-ARIA's tabs pattern has them: only the one shown is in the Tab order, the arrow keys move
+// to the one before or after (round from either end), Home and End to the first and last, each shown as it takes the focus.
+const STEPS = { ArrowLeft: -1, ArrowRight: 1 };
+function moveTab(event, index) {
+  const count = props.plugin.credentials.setup.length;
+  const to = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : event.key in STEPS ? (index + STEPS[event.key] + count) % count : -1;
+  if (to < 0) return;
+  event.preventDefault();
+  shown.value = props.plugin.credentials.setup[to].id;
+  event.currentTarget.parentElement.children[to]?.focus();
+}
 </script>
 
 <template>
@@ -25,14 +37,16 @@ watch(() => props.open, (open) => {
     <p class="mb-setup__lead">Pick your provider to see its steps. Each takes a few minutes, once.</p>
     <div class="mb-setup__providers" role="tablist" aria-label="Providers">
       <button
-        v-for="provider in plugin.credentials.setup"
+        v-for="(provider, index) in plugin.credentials.setup"
         :key="provider.id"
         type="button"
         role="tab"
         class="mb-filter-chip"
         :class="{ 'mb-filter-chip--chosen': shown === provider.id }"
         :aria-selected="shown === provider.id"
+        :tabindex="shown === provider.id ? 0 : -1"
         @click="shown = provider.id"
+        @keydown="moveTab($event, index)"
       >
         {{ provider.name }}
       </button>

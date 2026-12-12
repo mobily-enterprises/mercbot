@@ -1,5 +1,6 @@
 import { effectScope, nextTick } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Unsent messages, one per chat, kept on this device: each chat shows its own, an emptied one is forgotten, and a draft
 // another window leaves (Ask Builder, D-185) shows at once. They're kept once typing pauses (400 ms), not with every
@@ -8,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const stored = new Map();
 const listeners = new Set();
 let writes = 0;
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   localStorage: { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => { writes += 1; stored.set(key, value); } },
   addEventListener: (_name, listener) => listeners.add(listener),
   removeEventListener: (_name, listener) => listeners.delete(listener)

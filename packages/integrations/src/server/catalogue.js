@@ -18,8 +18,8 @@ async function readSkill(file) {
 /**
  * The catalogue (docs/architecture.md §3.6, D-33): the apps Mercbot connects to, one
  * plugins/<id>/plugin.json folder each, plus plugins/coming-soon.json for apps on the owner's list
- * whose connection isn't built yet. Every app has one or two categories, a badge (b, ✓ or ★, set
- * by the owner's tests) and a rank, the owner's order, which also picks "Recommended for you".
+ * whose connection isn't built yet. Every app has one or two categories and a rank, the owner's order, which also
+ * picks "Recommended for you"; a built one has a badge too (b, ✓ or ★, set by the owner's tests).
  * @param {string} [root]
  */
 export async function loadCatalogue(root = path.resolve(process.cwd(), "plugins")) {
@@ -70,7 +70,10 @@ export async function loadCatalogue(root = path.resolve(process.cwd(), "plugins"
     .map((plugin) => {
       const categories = plugin.categories || [plugin.category];
       const image = !plugin.logo && images.has(plugin.id) ? { logoImage: `/api/plugins/${plugin.id}/logo.png` } : {};
-      return { badge: "b", rank: 10000, ...plugin, ...image, categories, category: categories[0] };
+      // A badge says how far a built app has been tried (b, ✓, ★): an app that's coming has none.
+      const { badge, ...listed } = plugin;
+      const tried = plugin.soon ? {} : { badge: badge || "b" };
+      return { rank: 10000, ...tried, ...listed, ...image, categories, category: categories[0] };
     })
     .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }

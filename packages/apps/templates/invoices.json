@@ -986,7 +986,6 @@
               "screen": "quote",
               "shows": [
                 "New signage",
-                "Accepted",
                 "Accepted: make its invoice when the work is done.",
                 "Make the invoice"
               ]
@@ -1029,10 +1028,11 @@
               "screen": "quote",
               "shows": [
                 "Window lettering",
-                "Invoice"
+                "INV-1050"
               ],
               "hides": [
-                "Accepted: make its invoice when the work is done."
+                "Accepted: make its invoice when the work is done.",
+                "Make the invoice"
               ]
             }
           }
@@ -1046,6 +1046,281 @@
             "expect": {
               "shows": [
                 "No invoices yet: add one with the button."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a draft invoice as sent",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1043",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-20",
+              "status": "Draft"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/content/1/onOpen",
+            "row": {
+              "number": "INV-1043"
+            },
+            "expect": {
+              "screen": "invoice"
+            }
+          },
+          {
+            "press": "Mark as sent",
+            "expect": {
+              "saved": [
+                {
+                  "table": "invoices",
+                  "action": "update",
+                  "values": {
+                    "status": "Sent"
+                  }
+                }
+              ],
+              "notify": "Marked as sent."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Cancelling a sent invoice",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "invoices",
+            "values": {
+              "number": "INV-1044",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-01",
+              "due": "2026-06-20",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/0/onOpen",
+            "row": {
+              "number": "INV-1044"
+            },
+            "expect": {
+              "screen": "invoice"
+            }
+          },
+          {
+            "press": "Cancel invoice",
+            "expect": {
+              "saved": [
+                {
+                  "table": "invoices",
+                  "action": "update",
+                  "values": {
+                    "status": "Cancelled"
+                  }
+                }
+              ],
+              "notify": "Invoice cancelled."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a draft quote as sent",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0321",
+              "title": "Shop sign",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-20",
+              "valid_until": "2026-06-20",
+              "status": "Draft"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Shop sign"
+            },
+            "expect": {
+              "screen": "quote"
+            }
+          },
+          {
+            "press": "Mark as sent",
+            "expect": {
+              "saved": [
+                {
+                  "table": "quotes",
+                  "action": "update",
+                  "values": {
+                    "status": "Sent"
+                  }
+                }
+              ],
+              "notify": "Marked as sent."
+            }
+          }
+        ]
+      },
+      {
+        "name": "Marking a sent quote as accepted",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0321",
+              "title": "Shop sign",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-20",
+              "valid_until": "2026-06-20",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Shop sign"
+            },
+            "expect": {
+              "screen": "quote"
+            }
+          },
+          {
+            "press": "Mark as accepted",
+            "expect": {
+              "saved": [
+                {
+                  "table": "quotes",
+                  "action": "update",
+                  "values": {
+                    "status": "Accepted"
+                  }
+                }
+              ],
+              "notify": "Marked as accepted."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A sent quote past its date says to mark it expired",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0321",
+              "title": "Shop sign",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-20",
+              "valid_until": "2026-06-01",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Shop sign"
+            },
+            "expect": {
+              "screen": "quote",
+              "shows": [
+                "It was valid until 1 Jun: edit it to mark it expired, or send a new one."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A sent quote still valid says nothing of expiring",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "organisations",
+            "values": {
+              "name": "Greenleaf Café"
+            }
+          },
+          {
+            "table": "quotes",
+            "values": {
+              "number": "Q-0321",
+              "title": "Shop sign",
+              "customer": "Greenleaf Café",
+              "issued": "2026-05-20",
+              "valid_until": "2026-06-20",
+              "status": "Sent"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "quotes",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Shop sign"
+            },
+            "expect": {
+              "screen": "quote",
+              "shows": [
+                "Shop sign"
+              ],
+              "hides": [
+                "It was valid until"
               ]
             }
           }
@@ -1249,7 +1524,7 @@
       "kind": "action",
       "summary": "Makes an accepted quote's invoice: a draft with the next number, due in 30 days, and the quote's lines.",
       "settings": {},
-      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\n// The quote keeps its invoice (a link no two quotes share), so it's invoiced once.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  if (quote.invoice) {\n    const invoiced = await records.get(\"invoices\", String(quote.invoice));\n    return { notify: invoiced ? \"This quote is already invoiced, as \" + invoiced.number + \".\" : \"This quote is already invoiced.\" };\n  }\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices, making the invoice and\n  // linking the quote to it leave room for 45 lines, so a longer quote is refused before anything is made, never half\n  // invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 46 });\n  if (lines.length > 45) return { notify: \"This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text); the number is unique, so a clash is refused, never saved twice.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const invoice = await records.create(\"invoices\", { number: \"INV-\" + (last + 1), customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  // Its lines in one call (each still counts as a record call).\n  if (lines.length) await records.createMany(\"invoice_lines\", lines.map((line) => ({ invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price })));\n  await records.update(\"quotes\", quote.id, { invoice: invoice.id });\n  return { notify: \"Made \" + invoice.number + \" from this quote, as a draft: check it, then mark it as sent.\", go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
+      "code": "// An accepted quote's invoice: a draft with the next number, for the same customer, due in 30 days, with the quote's lines.\n// The quote keeps its invoice (a link no two quotes share), so it's invoiced once.\nasync function main(input) {\n  const quote = await records.get(\"quotes\", String((input && input.quote) || \"\"));\n  if (!quote) return { notify: \"That quote is no longer there.\" };\n  if (quote.status !== \"Accepted\") return { notify: \"Only an accepted quote becomes an invoice.\" };\n  if (quote.invoice) {\n    const invoiced = await records.get(\"invoices\", String(quote.invoice));\n    return { notify: invoiced ? \"This quote is already invoiced, as \" + invoiced.number + \".\" : \"This quote is already invoiced.\" };\n  }\n  // A button's run makes at most 50 record calls: reading the quote, its lines and the invoices, making the invoice and\n  // linking the quote to it leave room for 45 lines, so a longer quote is refused before anything is made, never half\n  // invoiced.\n  const lines = await records.list(\"quote_lines\", { where: \"=quote == params.quote\", params: { quote: quote.id }, limit: 46 });\n  if (lines.length > 45) return { notify: \"This quote has more than 45 lines, too many to make its invoice at once. Make the invoice by hand.\" };\n  // The next number follows the highest among the newest page of invoices (the store can't take the highest of a number\n  // inside a text): one numbered higher but issued before that page can hold it already. The number is unique, so the\n  // clash is refused before anything is made, and the person numbers this invoice by hand.\n  const invoices = await records.list(\"invoices\", { sort: \"-issued\" });\n  const last = invoices.reduce((most, row) => Math.max(most, Number((/(\\d+)\\D*$/u.exec(String(row.number || \"\")) || [])[1] || 0)), 1000);\n  const issued = today();\n  const due = new Date(issued + \"T00:00:00Z\");\n  due.setUTCDate(due.getUTCDate() + 30);\n  const number = \"INV-\" + (last + 1);\n  let invoice;\n  try {\n    invoice = await records.create(\"invoices\", { number, customer: quote.customer || null, contact: quote.contact || null, issued, due: due.toISOString().slice(0, 10), status: \"Draft\", notes: \"From quote \" + quote.number + \": \" + quote.title });\n  } catch (error) {\n    // The gate's words for a value another record holds, whatever the Number field is called now.\n    if (!/: another record already has that, and each record's must be different\\.$/u.test(String((error && error.message) || \"\"))) throw error;\n    return { notify: number + \" is another invoice's number already, so this quote's invoice wasn't made. Make it by hand, with a number no invoice has.\" };\n  }\n  // Its lines in one call (each still counts as a record call).\n  if (lines.length) await records.createMany(\"invoice_lines\", lines.map((line) => ({ invoice: invoice.id, item: line.item, quantity: line.quantity, unit_price: line.unit_price })));\n  await records.update(\"quotes\", quote.id, { invoice: invoice.id });\n  return { notify: \"Made \" + invoice.number + \" from this quote, as a draft: check it, then mark it as sent.\", go: { screen: \"invoice\", params: { id: invoice.id } } };\n}\n",
       "tests": [
         {
           "name": "an accepted quote becomes a draft invoice with its lines",
@@ -1335,6 +1610,24 @@
           },
           "expect": {
             "notify": "This quote is already invoiced, as INV-1042."
+          }
+        },
+        {
+          "name": "a quote no longer there isn't invoiced",
+          "input": {
+            "quote": "9"
+          },
+          "records": {
+            "quotes": [
+              {
+                "number": "Q-0318",
+                "title": "Logo",
+                "status": "Accepted"
+              }
+            ]
+          },
+          "expect": {
+            "notify": "That quote is no longer there."
           }
         }
       ]

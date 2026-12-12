@@ -3,25 +3,30 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { __testables, catalogue, findSkill, pickable, useAddedSkills } from "../../packages/bots/src/server/skills.js";
+import { catalogue, findSkill, pickable, useAddedSkills } from "../../packages/bots/src/server/skills.js";
 
-const { library } = __testables;
+/** The library as a bot reads it: each skill its catalogue lists ("- <name>: <description>"), found by its name. */
+const library = () => catalogue().split("\n").map((line) => findSkill(line.slice("- ".length, line.indexOf(": "))));
 
 // The skill library: every skill has a name, a description and guidance; some are
 // background-only; the person's own skills sit beside Mercbot's.
 test("every skill in the library is complete", () => {
   assert.equal(library().length, 35, "Mercbot's own skills, every one checked below");
-  for (const skill of library()) {
-    assert.ok(skill.name && skill.description && skill.instructions, skill.id);
-    assert.ok(catalogue().includes(skill.name));
-  }
+  for (const skill of library()) assert.ok(skill?.name && skill.description && skill.instructions, skill?.id);
 });
 
 test("the picker offers the person's skills and Mercbot's pickable ones, not background ones", () => {
   const own = [{ id: "12", name: "Weekly report", description: "Builds my weekly report", instructions: "1. …" }];
   const offered = pickable(own);
-  assert.equal(offered[0].id, "u-12");
-  assert.ok(offered.some((skill) => skill.name === "Shopping"));
+  // The person's own first, then Mercbot's pickable ones by id.
+  assert.deepEqual(offered.map((skill) => skill.id), [
+    "u-12", "b-coding", "b-command-line", "b-computer-and-browser", "b-connecting-apps", "b-files-and-documents",
+    "b-first-conversation", "b-flights", "b-food-delivery", "b-groceries", "b-job-search", "b-learning-by-demo",
+    "b-orders-returns", "b-paying", "b-pictures", "b-restaurant-booking", "b-restaurant-ideas", "b-rides", "b-saving-skills",
+    "b-scheduling", "b-shopping", "b-sign-in", "b-slides", "b-spoken-answers", "b-stays", "b-website-lookups", "b-whats-new",
+    "b-writing-as-you"
+  ]);
+  assert.deepEqual(offered[0], { id: "u-12", name: "Weekly report", description: "Builds my weekly report", own: true });
   for (const background of library().filter((skill) => !skill.pickable)) {
     assert.ok(!offered.some((skill) => skill.id === background.id), background.name);
   }

@@ -56,7 +56,7 @@ const tab = computed({
 });
 
 // A list that couldn't be read says so (`problem`, `tablesProblem`), with Try again, never an empty home.
-const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [] });
+const state = reactive({ loading: true, problem: "", apps: [], pins: [], builder: null, tables: [], tablesLoading: true, tablesProblem: "", retired: [], retiredProblem: "" });
 // A confirmation goes after 3 seconds; what went wrong, often naming apps to go and open, stays 10 (useSnackbar).
 const { snackbar, notify, timeout: snackbarTimeout } = useSnackbar();
 const pinned = computed(() => new Set(state.pins));
@@ -103,12 +103,23 @@ watch(tab, (shown) => {
   if (shown === "data" && !tablesRead) loadTables();
 });
 
+// The Removed list (removed apps and retired views): one that couldn't be read says so in the server's words, with Try
+// again, rather than the home seeming to have nothing to bring back.
+async function loadRetired() {
+  state.retiredProblem = "";
+  try {
+    state.retired = removedTiles(await appsApi.retiredViews());
+  } catch (error) {
+    state.retiredProblem = errorText(error, "Removed apps and views couldn't load.");
+  }
+}
+
 async function load() {
   Object.assign(state, { loading: true, problem: "" });
   tablesRead = false;
   if (tab.value === "data") loadTables();
   // The Removed list is asked for with the apps, not after them.
-  appsApi.retiredViews().then((removed) => (state.retired = removedTiles(removed)), () => {});
+  loadRetired();
   try {
     Object.assign(state, await appsApi.list());
   } catch {
@@ -298,11 +309,15 @@ async function newApp() {
       </v-tabs>
     </header>
 
-    <main class="apps-home__main">
+    <main class="apps-home__main" aria-label="BotApp Center">
       <template v-if="tab === 'apps'">
         <v-alert v-if="state.problem" type="error" variant="tonal" density="compact" class="mb-4">
           {{ state.problem }}
           <template #append><v-btn variant="text" size="small" @click="load">Try again</v-btn></template>
+        </v-alert>
+        <v-alert v-if="state.retiredProblem" type="error" variant="tonal" density="compact" class="mb-4" data-testid="apps-retired-problem">
+          {{ state.retiredProblem }}
+          <template #append><v-btn variant="text" size="small" @click="loadRetired">Try again</v-btn></template>
         </v-alert>
         <div v-if="state.loading" class="apps-home__grid">
           <v-skeleton-loader v-for="index in 4" :key="index" type="card" height="140" />
@@ -313,11 +328,12 @@ async function newApp() {
           <!-- A returning person's way to start an app (D-235): straight to the Builder's chat. -->
           <MercbotPill v-if="createEntry" data-testid="create-app-entry" @click="newApp"><v-icon icon="$add" size="16" aria-hidden="true" />Create an app</MercbotPill>
         </div>
-        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" aria-label="Show">
-          <v-chip value="all" size="small" filter>All</v-chip>
-          <v-chip value="apps" size="small" filter>Apps</v-chip>
-          <v-chip value="views" size="small" filter>Views</v-chip>
-          <v-chip v-if="state.retired.length" value="retired" size="small" filter>Removed</v-chip>
+        <!-- Filter chips: to a screen reader a group named Show of toggle buttons, the one chosen pressed. -->
+        <v-chip-group v-if="(state.apps.length && hasViews) || state.retired.length" v-model="showing" mandatory class="mb-2" role="group" aria-label="Show">
+          <v-chip value="all" size="small" filter role="button" :aria-pressed="showing === 'all'">All</v-chip>
+          <v-chip value="apps" size="small" filter role="button" :aria-pressed="showing === 'apps'">Apps</v-chip>
+          <v-chip value="views" size="small" filter role="button" :aria-pressed="showing === 'views'">Views</v-chip>
+          <v-chip v-if="state.retired.length" value="retired" size="small" filter role="button" :aria-pressed="showing === 'retired'">Removed</v-chip>
         </v-chip-group>
         <div v-if="showing === 'retired'" class="apps-home__grid">
           <v-card v-for="tile in state.retired" :key="tile.key" flat class="pa-4 apps-home__tile" :data-removed="tile.key">
@@ -353,12 +369,13 @@ async function newApp() {
                 <template #activator="{ props: menuProps }">
                   <v-btn v-bind="menuProps" icon="$moreVert" variant="text" size="small" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`" @click.prevent />
                 </template>
-                <v-list density="compact">
-                  <v-list-item v-if="state.canManage" :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
-                  <v-list-item v-if="app.draftVersionId" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
-                  <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$edit" title="Rename" @click="renaming = app" />
-                  <v-list-item prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
-                  <v-list-item v-if="state.canManage && app.kind !== 'view'" prepend-icon="$archive" title="Remove app" @click="removing = app" />
+                <!-- To a screen reader a menu named as its button is, of menu items. -->
+                <v-list density="compact" role="menu" :aria-label="`${app.kind === 'view' ? 'View menu' : 'App menu'}: ${app.name}`">
+                  <v-list-item v-if="state.canManage" role="menuitem" :prepend-icon="pinned.has(app.id) ? '$keepOffFilled' : '$keepFilled'" :title="pinned.has(app.id) ? 'Unpin from sidebar' : 'Pin to sidebar'" @click="togglePin(app)" />
+                  <v-list-item v-if="app.draftVersionId" role="menuitem" title="Preview the draft" @click="openApp(app, `/apps/${app.slug}?version=draft`)" />
+                  <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$edit" title="Rename" @click="renaming = app" />
+                  <v-list-item role="menuitem" prepend-icon="$photoCameraFilled" title="Change picture" @click="picking = app" />
+                  <v-list-item v-if="state.canManage && app.kind !== 'view'" role="menuitem" prepend-icon="$archive" title="Remove app" @click="removing = app" />
                 </v-list>
               </v-menu>
             </div>

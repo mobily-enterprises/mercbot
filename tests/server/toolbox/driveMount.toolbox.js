@@ -6,8 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import Fastify from "fastify";
-import { driveStandIn } from "../../../packages/files/src/server/driveStorage.js";
-import { answerDriveToken, registerDriveTokenRoute } from "../../../packages/files/src/server/driveTokenRoute.js";
+import { registerDriveTokenRoute } from "../../../packages/files/src/server/driveTokenRoute.js";
 import { createRemoteMounts } from "../../../packages/files/src/server/remoteMounts.js";
 import { startFakeDrive } from "../../support/fakeDrive.mjs";
 import { moduleClock } from "../../support/moduleClock.mjs";
@@ -92,48 +91,6 @@ async function until(check, ms, why) {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 }
-
-test("the token route answers only this machine's own key requests, as a token endpoint does", async () => {
-  const mounts = { token: async (key) => ({ access_token: `for-${key}`, token_type: "Bearer", expires_in: 300 }) };
-  const form = { grant_type: "refresh_token", refresh_token: "mount-key" };
-  const ask = (request) => answerDriveToken(mounts, { socket: { remoteAddress: "127.0.0.1", localAddress: "127.0.0.1" }, headers: {}, form, ...request });
-  assert.deepEqual(await ask({}), { status: 200, body: { access_token: "for-mount-key", token_type: "Bearer", expires_in: 300 } });
-  assert.equal((await ask({ socket: { remoteAddress: "10.1.2.3", localAddress: "10.1.2.3" } })).status, 200, "the server's own address");
-  assert.deepEqual(await ask({ socket: { remoteAddress: "203.0.113.5", localAddress: "10.1.2.3" } }), { status: 403, body: { error: "access_denied" } });
-  assert.equal((await ask({ headers: { "x-forwarded-for": "203.0.113.5" } })).status, 403, "came through the proxy");
-  assert.equal((await ask({ headers: { forwarded: "for=203.0.113.5" } })).status, 403, "came through the proxy");
-  assert.deepEqual(await ask({ form: { grant_type: "authorization_code", code: "x" } }), { status: 400, body: { error: "unsupported_grant_type" } });
-});
-
-// The app's own hooks finish a reply later (@fastify/cookie's onSend), and a route that sends without returning the
-// reply is answered a second time: in a Test Preview each key rclone asked for logged a 500 and "Reply was already sent".
-test("the token route answers each key request once, with the app's later-finishing hooks", async (context) => {
-  const logged = [];
-  const server = Fastify({ logger: { level: "warn", stream: { write: (line) => void logged.push(JSON.parse(line).msg) } } });
-  context.after(() => server.server.listening && server.close());
-  server.addHook("onSend", async (_request, _reply, payload) => {
-    await new Promise((resolve) => setImmediate(resolve));
-    return payload;
-  });
-  await registerDriveTokenRoute(server, { token: async (key) => ({ access_token: `for-${key}`, token_type: "Bearer", expires_in: 300 }) });
-  // Over a real connection, as rclone asks: Fastify sends a second time only to a request with a socket.
-  const origin = await server.listen({ host: "127.0.0.1", port: 0 });
-  const answer = await fetch(`${origin}/api/files/drive-token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: "grant_type=refresh_token&refresh_token=mount-key"
-  });
-  assert.deepEqual([answer.status, await answer.json()], [200, { access_token: "for-mount-key", token_type: "Bearer", expires_in: 300 }]);
-  await server.close();
-  assert.deepEqual(logged, []);
-});
-
-test("the stand-in Drive, its proxy and its test authority are never used in staging or production", () => {
-  const standIn = { MERCBOT_TEST_GOOGLE_DRIVE_URL: "http://127.0.0.1:9", MERCBOT_TEST_GOOGLE_DRIVE_PROXY: "http://127.0.0.1:8", MERCBOT_TEST_GOOGLE_DRIVE_CA: "/tmp/ca.pem", APP_ENV: "test" };
-  assert.deepEqual(driveStandIn(standIn), { url: "http://127.0.0.1:9", proxy: "http://127.0.0.1:8", ca: "/tmp/ca.pem" });
-  for (const where of ["staging", "production"]) assert.equal(driveStandIn({ ...standIn, APP_ENV: where }), null, where);
-  assert.equal(driveStandIn({}), null);
-});
 
 const SKIP = toolboxSkip(["rclone"]) || (has("openssl") ? false : "openssl isn't installed, which the stand-in Drive's certificate needs");
 
@@ -432,6 +389,26 @@ test("on a server listening on a Unix socket, in its key's last minute a Drive m
   assert.equal(drive.named("second.txt").data.toString("utf8"), "Saved with the fresh key.");
   assert.deepEqual(uploadKeys(drive, from), [keys[1].accessToken]);
   assert.equal(rclones(), 1, "one rclone is left");
+});
+
+// A key good for longer than Node can time a wait (2^31 - 1 ms, about 24.8 days; a longer timer runs after 1 ms) waits
+// for its last minute all the same: the mount keeps its rclone and asks for no key, never swapping it at once, again
+// and again.
+test("on a server listening on a Unix socket, a Drive key good for 30 days keeps its rclone, not swapped at once", { skip: SKIP }, async (context) => {
+  let asked = 0;
+  const { clock, open, rclones } = await socketDrive(context, async (standIn, at) => {
+    asked += 1;
+    return { accessToken: standIn.issue(7200).access, expiresAt: at + 30 * 86_400_000 };
+  });
+  await open();
+  // The mount's timers run on real time, so a timer Node fires at once shows only in real time: real time for any rclone
+  // a swap would start, the mount's clock moved a little meanwhile (short of its first check).
+  for (let step = 0; step < 20; step += 1) {
+    // jskit-test: fixed-wait - the window in which an overflowed timer would swap the mount's rclone, which must not happen
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await clock.advance(150);
+  }
+  assert.deepEqual([asked, rclones()], [1, 1], "the key read once as it started, and its one rclone");
 });
 
 test("on a server listening on a Unix socket, a key Drive turns down is renewed and handed to a new rclone at once, and the save arrives", { skip: SKIP }, async (context) => {

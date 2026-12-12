@@ -5,6 +5,7 @@ import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { nextTurn } from "./settle.js";
 import { FakeEvents, streamsOpened } from "./fakeEvents.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // What the open page reads from the chat routes when news comes (D-15, D-112): a chat's news reads that chat alone, its
 // messages only from where they were read up to, and only messages in a chat the page doesn't know yet bring the whole
@@ -18,7 +19,7 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-vi.stubGlobal("EventSource", FakeEvents);
+stubGlobalForFile("EventSource", FakeEvents);
 
 /**
  * The page's chats as useChatMessages keeps them, a stand-in recording what it's given, with chat 4's messages loaded.
@@ -101,27 +102,32 @@ describe("news of a chat's messages (D-15)", () => {
 });
 
 describe("news that a chat changed (D-112)", () => {
-  it("reads that chat alone, takes it off the list once the person can no longer open it, and keeps it when the read failed otherwise", async () => {
+  it("reads that chat alone", async () => {
     chatsApi.get.mockResolvedValue({ chat: { id: "4", title: "Renamed", place: null } });
-    const { store, dropped, events } = await listening(["4", "5"]);
+    const { store, events } = await listening(["4", "5"]);
     events.send("chat", { chatId: 4, change: "renamed" });
     await nextTurn();
     expect(chatsApi.get.mock.calls).toEqual([["4"]]);
     expect(chatsApi.list).not.toHaveBeenCalled();
     expect(store.updateChat).toHaveBeenCalledWith({ id: "4", title: "Renamed", place: null });
     expect(store.catchUp, "its messages aren't read for it").not.toHaveBeenCalled();
+  });
 
+  it("takes it off the list once the person can no longer open it", async () => {
+    const { store, dropped, events } = await listening(["4", "5"]);
     // Taken out of a private chat: reading it is refused.
     chatsApi.get.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
     events.send("chat", { chatId: "5", change: "members" });
     await nextTurn();
     expect([store.dropChat.mock.calls, dropped]).toEqual([[["5"]], ["5"]]);
+  });
 
-    // A read that failed for any other reason leaves the chat where it is.
+  it("keeps it on the list when reading it failed for any other reason", async () => {
+    const { store, dropped, events } = await listening(["4", "5"]);
     chatsApi.get.mockRejectedValue(Object.assign(new Error("Bad gateway"), { status: 502 }));
     events.send("chat", { chatId: "4", change: "renamed" });
     await nextTurn();
-    expect(store.dropChat).toHaveBeenCalledTimes(1);
+    expect([chatsApi.get.mock.calls, store.dropChat.mock.calls, dropped]).toEqual([[["4"]], [], []]);
   });
 
   it("drops a deleted chat without reading it, and reads only the chat someone started with the person, which joins the list", async () => {

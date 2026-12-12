@@ -40,6 +40,18 @@ test("the office apps, in gVisor, save only into the bot's folders", { skip: too
   }
 });
 
+test("a record's document is made from its page into a PDF by the documents app, in gVisor", { skip: toolboxSkip(["gvisor", "apps"]) }, async (context) => {
+  const dir = await tempFolder(context, "mercbot-document-test-");
+  const apps = createOfficeApps({ store: fileStoreIn(dir), env: testServerEnv() });
+  const target = path.join(dir, "homes/3/chats/12/invoice.pdf");
+  await fs.mkdir(path.dirname(target), { recursive: true });
+
+  await apps.htmlToPdf(at(3, 12, 7), "<h1>Invoice</h1>", target);
+
+  assert.equal((await fs.readFile(target)).subarray(0, 4).toString(), "%PDF");
+  assert.equal((await apps.textOf(at(3, 12, 7), "/files/chat/invoice.pdf")).trim(), "Invoice");
+});
+
 // The voice memos' speech (piper, which scripts/install-tools.sh installs with the toolbox): where this machine lacks it,
 // the test says so rather than passing over its memo.
 const PIPER = existsSync(path.join(toolsDir(process.env), "piper", "piper")) ? false : `piper isn't installed (${path.join(toolsDir(process.env), "piper")}): npm run tools:install`;

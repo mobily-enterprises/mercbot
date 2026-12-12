@@ -39,14 +39,19 @@ everything they read or write goes through the data gate, audited as the script.
 - `migrations/20261221120000_app_webhooks.cjs`
 - `packages/apps/src/server/appsRuntime.js`
 - `packages/apps/src/server/registerRoutes.js`
+- `packages/apps/src/server/totalsRead.js`
 
 ## Public contract
 
 - A script (`app_scripts`, one per app and key, versioned and audited as action `script`) has a
   kind, a summary people read, code defining `main`, tests and settings. It is saved only when
   `checkScript` passes and every test passes against an in-memory stand-in of the record
-  functions (seeded by the test's `records`, answering `web.fetch` from its `web`); people read
-  scripts in the app's Logic tab and never edit them.
+  functions (seeded by the test's `records`, answering `web.fetch` from its `web`; its `records.totals` answers as the
+  gate's does, the largest first and ties by the group, `all` and `page` alike, `tests/server/scriptTestTotals.test.js`,
+  D-164 amended 2026-12-12); people read scripts in the app's Logic tab and never edit them. `checkScript` refuses a
+  `records.totals` call whose options object's own settings say neither `all: true` nor `page` (`TOTALS_UNSAID`, the
+  script guide's words): one inside another setting (`params: { page }`) is that setting's, options in a variable are
+  out of sight, and a comment or text naming `records.totals(` is no call (2026-12-12).
 - Kinds: `action` (button step `{ runScript: { script, input } }`, returns notify / go /
   openDialog; not on public screens), `source` (screen query `{ script, input }`: a list for
   tables, `[{ label, value }]` for totals and charts, one object for single values; allowed on
@@ -71,7 +76,9 @@ everything they read or write goes through the data gate, audited as the script.
 - Sandbox: fresh QuickJS runtime per run in pooled worker threads (2 warm, 4 top-level runs per
   server; runs started while another script's call is answered skip the queue); 1 s of the
   script's own running time, 32 MB, 256 KB stack, worker heap 64 MB, wall watchdog 30 s (rules
-  10 s) that replaces the worker; 50 record calls and 5 web calls per run; JSON only in and out;
+  10 s) that replaces the worker; 50 record calls (each `route.order` and `layers.refresh` one of them, 2026-12-11) and
+  5 web calls per run; a run still waiting for its turn when the server stops is refused ("scripts are stopping on this
+  server") and starts no worker; JSON only in and out;
   `console.log` kept with the run. Formula functions run in the main thread (100 ms, 8 MB).
 - A run that fails is refused in a person's words (422 `apps_script_failed`, a rule's 400 `apps_rule_failed`, the
   run's own error kept in `params.reason` and the run): a JavaScript fault (a TypeError and the like) says
@@ -84,13 +91,23 @@ everything they read or write goes through the data gate, audited as the script.
   `records.list` and `records.get` adds `titles: { <link field>: <its record's title> }` from the labels the read
   already has, and on `records.query` each group's `title` from one read of the linked table (`gate.getMany`);
   without it records keep their shape. A table with a field called `titles` refuses it.
-- `web.fetch(url, options)` reaches only https origins on the home's list (`app_web_access`,
-  owners and admins: `GET /api/w/:slug/apps-scripts`, `PUT /api/w/:slug/apps-web-access`, else 403
-  `apps_web_access_manage_forbidden`), never
+  `records.totals(table, { groupBy, sum | avg, where, params, all: true | page })` (D-164, amended 2026-12-12): with
+  `all: true` every group `[{ key, count, total? }]`, the largest first and ties by the group, one grouped statement and
+  one of the run's record calls for each 100 groups (past the calls left, refused as any call past them); with `page`
+  (1, 2, …) that page's 100 as `{ totals, capped, next }`; a call saved before with neither answers the 100 largest as a
+  list (`gate.totals`). `tests/server/appsScriptTotals.integration.test.js`.
+- `web.fetch(url, options)` reaches only https origins on the home's list (`app_web_access`, which everyone in the home
+  reads with the Scripts tab, `GET /api/w/:slug/apps-scripts`, and only owners and admins change, `PUT
+  /api/w/:slug/apps-web-access`, else 403 `apps_web_access_manage_forbidden`), never
   private addresses (checked on the connected address), no redirects, 10 s and 1 MB per call;
-  secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again. A server without
+  secret headers are sealed with `MERCBOT_VAULT_KEY`, added by the server and never shown again. A script never sets
+  the headers the server sets itself (`Host`, `Connection`, `Content-Length`, `Transfer-Encoding` and the like,
+  `webAccess.js` `SERVER_HEADERS`): its own Host would send the address's secret headers to another site behind the same
+  server or CDN, so such a call is refused in words naming the header, before anything is sent (2026-12-11). A server without
   that key, or with another, still lists the address, its headers marked `secretHeadersUnavailable`, and the Scripts
-  tab says they can't be read on this server and that whoever runs the copy sets `MERCBOT_VAULT_KEY`.
+  tab says they can't be read on this server and that whoever runs the copy sets `MERCBOT_VAULT_KEY`; saving the list
+  with such an address given no headers keeps them sealed as they were (2026-12-11: the save failed, 503 or 500). A
+  secret header the server sets itself is refused when saved, 400 `apps_web_header_server`, naming it (2026-12-11).
   In a test copy (`APP_ENV` development, test or staging, D-69, D-87) any method but GET is logged,
   not sent, and answers status 200 with no body; a copy without `APP_ENV` is refused.
 - App Center's Scripts tab (`AppsScripts.vue`, `scriptsList.js`, D-202): every published script of the home from
@@ -112,7 +129,8 @@ everything they read or write goes through the data gate, audited as the script.
 - Runs are kept (`app_script_runs`, last 200 per script) with time, calls, error and log, a row
   per run; a save records its rules' runs at once, an import (`beforeSaveEach`'s `flush`) records
   all of its rows' rule runs together once the rows are checked, a dry or failed import's too;
-  `GET /api/w/:slug/apps/:app/scripts` returns an app's scripts, runs and coding-loop rounds.
+  `GET /api/w/:slug/apps/:app/scripts` returns an app's scripts, each with its latest 20 runs, and coding-loop rounds;
+  the Logic tab names them Latest runs (`AppLogic.vue`), never a count that reads as every run.
 
 - **Drafts (D-139, `scriptDrafts.js`):** saving or removing a script writes the app's draft row (`app_scripts.draft`,
   `removed`; unique app, key and draft); the live app runs live rows only, a draft's preview the draft's (rules
@@ -123,8 +141,8 @@ everything they read or write goes through the data gate, audited as the script.
   `WHOLE_RUNS`); the gate's writes and the record store's calls join it (`boundTo`), and so does queued AI work. A
   job's budget (`LIMITS.job`) is 5 s, 60 s and 200 record calls.
 - **Who acted (D-140, `scriptPeople.js`):** a rule's `actor` is `{ type, id, name, role }`, and buttons', screens' and
-  jobs' scripts get `people.me()` (null for a visitor); the role comes from the request's membership, else the home's
-  (`roleOf`, a required collaborator).
+  jobs' scripts get `people.me()` (null for a visitor), worked out once a run however often it's asked; the role comes from
+  the request's membership, else the home's (`roleOf`, a required collaborator).
 - **Values (D-140):** scripts read tags as a list, a file or picture as `{ name, size, type }` and a link as its id.
 - **Personal tables (D-145):** a button's, screen's or rule's run reaches only its person's records of a personal table;
   a job's run is marked `everyone` and names `whose` on what it adds. A button's script may return `celebrate`.
@@ -183,7 +201,9 @@ everything they read or write goes through the data gate, audited as the script.
   zone (`execute()` passes the zone, `homeZone.zoneOf`; `sandbox.js` `dayIn` works it out in the worker), a date as it
   is, "" for none, and `today()` with no value: a date and time is kept in UTC, so its first ten characters are UTC's
   day. A script's tests work it out in UTC. The Publishing desk takes a post's day so (`posted_on` when it goes out,
-  its ideal time's day in `channel_week` and `due_now`; `tests/server/appsPublishingDesk.test.js`).
+  its ideal time's day in `channel_week` and `due_now`; `tests/server/appsPublishingDesk.test.js`): `channel_week` reads
+  a week's times from the home's own Monday midnight, found with `homeDay`, as a store compares a time with a day at
+  midnight UTC (`appsContentCalendarData.integration.test.js`, 2026-12-11).
 
 - **Webhooks (D-213, `appWebhooks.js`):** a button's or job's script, live only (never practice), opens an address with
   `webhooks.address(name, { table })` (the open one again, or a new generation when it was closed or names another
@@ -196,9 +216,10 @@ everything they read or write goes through the data gate, audited as the script.
   `appLive` filter; brought back, the app's addresses answer again, as it was), 403 `apps_webhook_refused` ("This
   webhook isn't taking calls.", never the check's own words) for a home a copy's publish check refuses
   (`mercbot.publish-check`, D-267, AppsFeature's optional capability, asked with `kind: "webhook"` and the app's id
-  before anything of the call is read or kept), 413 past 256 KB, 429 at 60 calls
-  in the minute or 2,000 in the day before it (counted on `app_webhook_calls` by the server's clock, two counts a call
-  however many came), 200 `{ received, repeat }` for a call already kept (by `x-goog-channel-id` and
+  before anything of the call is read or kept), 413 past 256 KB, 429 `apps_webhook_busy` ("This webhook takes at most
+  60 calls a minute and 2,000 a day: send this call again later.", nothing recorded) at 60 calls in the minute or 2,000 in the day before it (counted on `app_webhook_calls` by the database's clock, as each call is kept at the database's time and pruned past 30 days by it, D-15, never a server's own, which may be off (2026-12-11); two counts a call
+  however many came, in the transaction that keeps the call under the address's row lock, so calls at once on any
+  server are counted one after another and the limits hold), 200 `{ received, repeat }` for a call already kept (by `x-goog-channel-id` and
   `x-goog-message-number`, else `x-request-id`, `x-github-delivery` or `x-delivery-id`, kept as given up to 190
   characters and a longer one by its SHA-256, `goog-sha256:`/`id-sha256:`, so the key fits its column; else the body's
   SHA-256), else
@@ -223,6 +244,10 @@ everything they read or write goes through the data gate, audited as the script.
 - `tests/server/appsDates.integration.test.js`
 - `tests/server/appsPublishingDesk.test.js`
 - `tests/server/appsSandbox.test.js`
+- `tests/server/scriptTestTotals.test.js`
+- `tests/server/appsScriptTotals.integration.test.js` (records.totals past 100 groups: `all: true` and `page`, D-164
+  amended 2026-12-12)
+- `tests/server/scriptPoolClose.test.js`
 - `tests/server/appsScripts.integration.test.js`
 - `tests/server/appsScriptDrafts.integration.test.js`
 - `tests/server/appsWholeRuns.integration.test.js`

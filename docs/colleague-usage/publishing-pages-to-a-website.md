@@ -59,7 +59,7 @@ publish.
 
 A folder website works on the Preview's own machine: make an empty folder, serve it with any static web server, enter
 the folder and the server's address in Settings → Website, and publish a page. Never use a real cloud account to try
-the S3 kind; the tests use a stand-in (`tests/support/fakeS3.mjs`).
+the S3 kind; the tests use a stand-in (`tests/support/s3Bucket.mjs`), which serves its bucket as a website too.
 
 Colleague can explain each step and offer to open Settings → Website or a page's Share; setting the keys, confirming
 the first publish and publishing itself stay with the person.

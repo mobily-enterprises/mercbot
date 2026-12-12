@@ -7,8 +7,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // D-112's migration (20261122120000_chats_core.cjs) on the migrated test database: the old chat tables and bot modes
 // are gone, chats and their members keep their rules in the database itself, and readable_from(chat) is D12's one
 // reading rule. Each test makes its own home, so it runs beside any other file.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // One connection pool for the file, closed after every test's own cleanup has run.
 const knex = await connectTestDatabase();

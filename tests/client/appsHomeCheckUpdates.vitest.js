@@ -1,6 +1,12 @@
-import { ref } from "vue";
+import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
+import { createSSRApp, h, ref } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { createVuetify } from "vuetify";
 import { describe, expect, it, vi } from "vitest";
+import { theme } from "../../src/theme/index.js";
 import { bareMount } from "./bareMount.js";
+import { elements } from "./ssrRendered.js";
+import { promiseSteps } from "./settle.js";
 
 // Check for updates (D-248): anyone in the home asks the BotApps repository again now; the list is read again so each
 // app's Has updates shows at once, and the snackbar says what came of it. The apps routes are stand-ins.
@@ -16,8 +22,8 @@ for (const part of ["AppIconPicker", "AppRenameDialog", "AppsActivity", "AppsLoo
   vi.doMock(`../../src/components/apps/${part}.vue`, () => ({ default: { render: () => null } }));
 }
 vi.mock("../../src/components/mercbot/MercbotConfirmDialog.vue", () => ({ default: { render: () => null } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({
-  errorText: (error, fallback) => error?.message || fallback,
+vi.mock("../../src/components/apps/appsApi.js", async (original) => ({
+  errorText: (await original()).errorText,
   appsApi: {
     // Study has an update once the repository has been checked again.
     list: async () => (calls.lists += 1, {
@@ -41,12 +47,9 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
 }));
 
 const { default: AppsHome } = await import("../../src/components/apps/AppsHome.vue");
-const settle = async () => {
-  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-};
 async function mounted() {
   const page = bareMount(AppsHome);
-  await settle();
+  await promiseSteps();
   return page;
 }
 
@@ -75,7 +78,7 @@ describe("Check for updates", () => {
     calls.pending = new Promise((resolve) => (answer = resolve));
     Object.assign(calls, { checks: 0, answer: { checked: true, finished: true, updates: [] } });
     const first = page.setup.checkUpdates();
-    await settle();
+    await promiseSteps();
     const during = page.setup.checkLabel;
     await page.setup.checkUpdates();
     answer();
@@ -160,18 +163,21 @@ describe("Check for updates", () => {
     calls.answer = null;
     page.unmount();
   });
+
+  it("says the check couldn't run, never the words of a failure on the server's side", async () => {
+    const page = await mounted();
+    calls.answer = Object.assign(new Error("Server error"), { status: 500 });
+    await page.setup.checkUpdates();
+    expect([page.setup.snackbar.text, page.setup.snackbar.color, page.setup.checkLabel]).toEqual(["The check couldn't run. Try again.", "error", "Check for updates"]);
+    calls.answer = null;
+    page.unmount();
+  });
 });
 
 // The quality pass (2026-12-06): a grid of tiles has a menu button on each; each names its app, so a screen reader's
 // list of buttons tells them apart ("App menu: Study"), as the tile's own words do.
 describe("a tile's menu", () => {
   it("is named with its app", async () => {
-    const { createSSRApp, h } = await import("vue");
-    const { renderToString } = await import("vue/server-renderer");
-    const { createVuetify } = await import("vuetify");
-    const { createMaterialVuetifyOptions } = await import("@jskit-ai/material-web/client");
-    const { theme } = await import("../../src/theme/index.js");
-    const { elements } = await import("./ssrRendered.js");
     // The page registers v-pending for every screen (main.js); its server rendering adds nothing here.
     const app = createSSRApp({ render: () => h(AppsHome) });
     app.directive("pending", { getSSRProps: () => ({}) });

@@ -12,8 +12,6 @@ import { startAppJobRunner } from "../../packages/bots/src/server/appJobRunner.j
 
 // Bot tasks from Apps (D-35, D-15): two servers' runners share the queue and each task runs once, each end claiming the
 // next at once (their timers are the product's own, which never tick here); a failing task is marked failed.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * One server's runner parts on its own connection, as the server wires them: apps.jobs (createAppJobs on AppsFeature's
@@ -47,22 +45,45 @@ test("each queued task runs once across servers", async (context) => {
   const rows = Array.from({ length: 12 }, (_, index) => ({ workspace_id: workspaceId, kind: "handoff", bot_id: bot.id, user_id: userId, title: `Task ${index}`, prompt: index === 5 ? "fail" : "ok" }));
   const ids = (await knex("app_jobs").insert(rows).returning("id")).map((row) => String(row.id));
 
+  // Each runner's first tasks wait at a gate released once both runners hold one, so their runs certainly overlap; the
+  // test then waits for the twelfth task's end to be written (apps.jobs' finish), never for time.
   const ran = [];
-  const run = async (job) => {
+  const ranBy = { one: [], two: [] };
+  let finishedBeforeOverlap = null;
+  let bothHoldOne;
+  const overlap = new Promise((resolve) => { bothHoldOne = resolve; });
+  const finished = [];
+  let allFinished;
+  const lastFinished = new Promise((resolve) => { allFinished = resolve; });
+  const runOn = (runner) => async (job) => {
     ran.push(String(job.id));
-    // jskit-test: fixed-wait - the time a job takes, which this stand-in simulates, so the runs overlap
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    ranBy[runner].push(String(job.id));
+    if (ranBy.one.length && ranBy.two.length && finishedBeforeOverlap === null) {
+      finishedBeforeOverlap = finished.length;
+      bothHoldOne();
+    }
+    await overlap;
     if (job.prompt === "fail") throw new Error("boom");
   };
+  /** One server's runner parts, with its apps.jobs' finish heard once written. */
+  const heard = async (knexOfServer) => {
+    const server = await serverOn(knexOfServer, cleanup);
+    const finish = async (...args) => {
+      const written = await server.jobs.finish(...args);
+      finished.push(String(args[0].id));
+      if (finished.length === ids.length) allFinished();
+      return written;
+    };
+    return { ...server, jobs: { ...server.jobs, finish } };
+  };
   const notices = { publish: async () => {}, subscribe: () => () => {} };
-  const one = startAppJobRunner({ ...(await serverOn(knex, cleanup)), notices, run });
-  const two = startAppJobRunner({ ...(await serverOn(other, cleanup)), notices, run });
-  const deadline = Date.now() + 15000;
-  while (Date.now() < deadline && Number((await knex("app_jobs").whereIn("id", ids).whereIn("status", ["queued", "running"]).count("* as n").first()).n) > 0) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  const one = startAppJobRunner({ ...(await heard(knex)), notices, run: runOn("one") });
+  const two = startAppJobRunner({ ...(await heard(other)), notices, run: runOn("two") });
+  await lastFinished;
   await Promise.all([one.drain(), two.drain()]);
 
+  assert.deepEqual([ranBy.one.length > 0, ranBy.two.length > 0, finishedBeforeOverlap], [true, true, 0], "both servers held a task before any ended");
+  assert.deepEqual([...finished].sort(), [...ids].sort(), "every task's end was written once");
   assert.deepEqual([...ran].sort(), [...ids].sort(), "every task ran exactly once");
   const statuses = Object.fromEntries((await knex("app_jobs").whereIn("id", ids).select("id", "status", "finished_at")).map((row) => [String(row.id), row]));
   assert.equal(statuses[ids[5]].status, "failed");

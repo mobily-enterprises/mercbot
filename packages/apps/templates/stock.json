@@ -95,7 +95,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "items",
-                "where": "=quantity <= reorder_at",
+                "where": "=quantity <= reorder_at || quantity <= 0.0 || quantity == 0.0",
                 "sort": "quantity",
                 "label": "Running low",
                 "icon": "alert",
@@ -227,7 +227,7 @@
         ]
       }
     },
-    "brief": "You help with Stock. Answer how much of each item is left, what's running low and where things are kept from the app's own items (name, sku, quantity, reorder_at, location), never from memory. An item is running low at or below its reorder level.",
+    "brief": "You help with Stock. Answer how much of each item is left, what's running low and where things are kept from the app's own items (name, sku, quantity, reorder_at, location), never from memory. An item is running low at or below its reorder level, or when none is left.",
     "suggestions": {
       "items": [
         "What's running low?",
@@ -326,6 +326,67 @@
                     "quantity": 11
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An item at its reorder level says to reorder",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "items",
+            "values": {
+              "name": "Printer paper",
+              "quantity": 5,
+              "reorder_at": 5,
+              "location": "Store room"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Printer paper"
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "Running low: reorder at 5."
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An item with none left can't have one used",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "items",
+            "values": {
+              "name": "Printer paper",
+              "quantity": 0,
+              "reorder_at": 5,
+              "location": "Store room"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Printer paper"
+            },
+            "expect": {
+              "screen": "item",
+              "shows": [
+                "One more"
+              ],
+              "hides": [
+                "One used"
               ]
             }
           }

@@ -127,7 +127,6 @@
         {
           "key": "unit_price",
           "type": "money",
-          "required": true,
           "min": 0
         },
         {
@@ -516,16 +515,35 @@
               "ordered_on": "2026-06-05",
               "status": "Paid"
             }
+          },
+          {
+            "table": "products",
+            "values": {
+              "name": "Tea",
+              "price": 500,
+              "active": true
+            }
+          },
+          {
+            "table": "order_lines",
+            "values": {
+              "order": "1001",
+              "product": "Tea",
+              "quantity": 2,
+              "unit_price": 500,
+              "amount": 1000
+            }
           }
         ],
         "steps": [
           {
             "expect": {
               "shows": [
-                "Order 1001",
+                "1001",
                 "Jonas Weber",
+                "10.00 · 5 Jun",
                 "Paid",
-                "To pack"
+                "Order 1001"
               ]
             }
           }
@@ -643,6 +661,152 @@
             }
           }
         ]
+      },
+      {
+        "name": "A new order is marked as paid",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "New"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order"
+            }
+          },
+          {
+            "press": "Mark as paid",
+            "expect": {
+              "saved": [
+                {
+                  "table": "orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Paid"
+                  }
+                }
+              ],
+              "notify": "Marked as paid."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A packed order is marked as shipped",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contacts",
+            "values": {
+              "name": "Jonas Weber"
+            }
+          },
+          {
+            "table": "orders",
+            "values": {
+              "number": "1001",
+              "customer": "Jonas Weber",
+              "ordered_on": "2026-06-05",
+              "status": "Packed"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "number": "1001"
+            },
+            "expect": {
+              "screen": "order"
+            }
+          },
+          {
+            "press": "Mark as shipped",
+            "expect": {
+              "saved": [
+                {
+                  "table": "orders",
+                  "action": "update",
+                  "values": {
+                    "status": "Shipped"
+                  }
+                }
+              ],
+              "notify": "Marked as shipped."
+            }
+          }
+        ]
+      },
+      {
+        "name": "A product off sale says Not on sale",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "products",
+            "values": {
+              "name": "Beeswax candle",
+              "price": 1650,
+              "active": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "products",
+            "expect": {
+              "shows": [
+                "Beeswax candle",
+                "Not on sale"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A product on sale says nothing of it",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "products",
+            "values": {
+              "name": "Beeswax candle",
+              "price": 1650,
+              "active": true
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "products",
+            "expect": {
+              "shows": [
+                "Beeswax candle"
+              ],
+              "hides": [
+                "Not on sale"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -717,7 +881,7 @@
     {
       "key": "order_lines_amount",
       "kind": "rule",
-      "summary": "Keeps each line's amount as its quantity times its price",
+      "summary": "Fills a line's empty price from its product, and keeps its amount as its quantity times its price",
       "settings": {
         "table": "order_lines",
         "on": [
@@ -725,7 +889,7 @@
           "update"
         ]
       },
-      "code": "function main(input) {\n  const line = input.record || {};\n  return { set: { amount: Math.round(Number(line.quantity || 0) * Number(line.unit_price || 0)) } };\n}",
+      "code": "// A line's price, when it's left empty, is its product's (one read: the product); one typed in stays, 0 too. With no\n// price on either, the line is refused, saying what to do. Its amount is its quantity times its price.\nasync function main(input) {\n  const line = input.record || {};\n  const empty = (value) => value === null || value === undefined || value === \"\";\n  let price = line.unit_price;\n  const set = {};\n  if (empty(price) && line.product) {\n    const product = await records.get(\"products\", String(line.product));\n    if (!product || empty(product.price)) {\n      return { refuse: (product && product.name ? product.name : \"This product\") + \" has no price: type this line's price, or give the product one.\" };\n    }\n    price = product.price;\n    set.unit_price = price;\n  }\n  set.amount = Math.round(Number(line.quantity || 0) * Number(price || 0));\n  return { set };\n}\n",
       "tests": [
         {
           "name": "two at 15.00",
@@ -743,17 +907,85 @@
           }
         },
         {
-          "name": "no price yet",
+          "name": "no price yet takes the product's",
           "input": {
             "action": "create",
             "record": {
+              "product": "1",
               "quantity": 3
             }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Tea",
+                "price": 500
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "unit_price": 500,
+              "amount": 1500
+            }
+          }
+        },
+        {
+          "name": "a price typed in stays",
+          "input": {
+            "action": "create",
+            "record": {
+              "product": "1",
+              "quantity": 2,
+              "unit_price": 0
+            }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Tea",
+                "price": 500
+              }
+            ]
           },
           "expect": {
             "set": {
               "amount": 0
             }
+          }
+        },
+        {
+          "name": "no price on the line or its product is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "product": "1",
+              "quantity": 1
+            }
+          },
+          "records": {
+            "products": [
+              {
+                "name": "Sample"
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "Sample has no price: type this line's price, or give the product one."
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "unit-price-optional",
+      "note": "A line's Unit price is no longer required: left empty, it's the product's price, which the line's rule fills in.",
+      "steps": [
+        {
+          "optional": {
+            "table": "order_lines",
+            "field": "unit_price"
           }
         }
       ]

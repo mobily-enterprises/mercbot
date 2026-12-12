@@ -18,11 +18,11 @@ import { STARTER_APP_BOTS } from "@local/apps/server/starterApps";
 export const DEFAULT_BOT_NAME = MAIN_BOT.name;
 const NAME_IDEAS = ["Juno", "Milo", "Iris", "Otto", "Nova", "Remy", "Ada", "Tansy", "Wren", "Theo"];
 
-function pickNameOptions(random = Math.random) {
+function pickNameOptions() {
   const pool = [...NAME_IDEAS];
   const picked = [];
   while (picked.length < 2) {
-    picked.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+    picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   }
   return [...picked, DEFAULT_BOT_NAME];
 }
@@ -33,6 +33,13 @@ export function firstNameOf(displayName) {
 }
 
 const text = (body) => ({ kind: "text", role: "bot", body });
+
+/**
+ * Why a step's standard words stood in for what a bot would have written, for the log: a model call's failure in a few
+ * words (modelFailure), anything else (an answer that didn't fit, a fault of Mercbot's own) by its own message.
+ * @param {unknown} error
+ */
+const standardBecause = (error) => (isModelFailure(error) ? modelFailure(error) : `it failed: ${/** @type {any} */ (error)?.message || error}`);
 
 // Phase 3 of a new home's welcome chat (D-109, D-112): once the main bot is named, while the home has no bot but it, it
 // asks what the home is for. DESCRIBE opens Add bots on Describe what you need, SHOW_TEAMS on its ready-made sets;
@@ -181,7 +188,7 @@ export const ONBOARDING_STEPS = {
     try {
       greeting = model ? await writeGreeting(model, bot, firstName) : "";
     } catch (error) {
-      if (isModelFailure(error)) console.warn(`Bot ${bot.id}'s welcome is the standard one: ${modelFailure(error)}`);
+      console.warn(`Bot ${bot.id}'s welcome is the standard one: ${standardBecause(error)}`);
       greeting = "";
     }
     return {
@@ -191,17 +198,15 @@ export const ONBOARDING_STEPS = {
   },
   "intro-ask": async ({ bot, model }) => {
     const multi = Math.random() < 0.5;
-    let card;
-    try {
-      if (!model) throw new Error("No AI for the first question: the home's work is paused.");
-      card = await writeFirstQuestion(model, bot, { multi });
-    } catch (error) {
-      if (isModelFailure(error)) console.warn(`Bot ${bot.id}'s first question is the standard one: ${modelFailure(error)}`);
-      card = {
-        question: "Where should I start helping?",
-        options: ["Research a topic", "Keep an eye on prices", "Sort out bookings"],
-        multi
-      };
+    const standard = { question: "Where should I start helping?", options: ["Research a topic", "Keep an eye on prices", "Sort out bookings"], multi };
+    // A paused home has no AI for it (D-73): its standard question, which is no failure.
+    let card = standard;
+    if (model) {
+      try {
+        card = await writeFirstQuestion(model, bot, { multi });
+      } catch (error) {
+        console.warn(`Bot ${bot.id}'s first question is the standard one: ${standardBecause(error)}`);
+      }
     }
     return {
       next: null,

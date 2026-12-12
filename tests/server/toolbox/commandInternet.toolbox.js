@@ -206,14 +206,15 @@ node -e 'fetch("http://files.example.test/hello.txt").then((r) => r.text()).then
 NODE_EXTRA_CA_CERTS=/files/chat/ca.pem node -e 'fetch("https://git.example.test/demo.git/HEAD").then((r) => r.text()).then((t) => console.log("node https:", t.trim()))'
 ${CONNECT}
 connect db.example.test:5432
-python3 -c 'import socket; socket.create_connection(("1.1.1.1", 80), 3)' 2>&1 | tail -1
+python3 -c 'import socket; socket.create_connection(("192.0.2.1", 80), 3)' 2>&1 | tail -1
 `);
   assert.equal(result.status, "done", result.output);
   assert.match(result.output, new RegExp(`^python: ${HELLO}$`, "mu"));
   assert.match(result.output, new RegExp(`^node: ${HELLO}$`, "mu"), "Node's own fetch follows the proxy");
   assert.match(result.output, /^node https: ref: refs\/heads\/main$/mu, "https goes through CONNECT, its certificate checked end to end");
   assert.match(result.output, /^db\.example\.test:5432 => HTTP\/1\.1 200 Connection Established \| plain tcp reached$/mu, "plain TCP to another port of a public address");
-  assert.match(result.output, /Network is unreachable/u, "a direct connection, around the gateway, finds no network");
+  // A TEST-NET address (RFC 5737), routed nowhere, so no real host is named: around the gateway there is no route at all.
+  assert.match(result.output, /^OSError: \[Errno 101\] Network is unreachable$/mu, "a direct connection, around the gateway, finds no network");
 });
 
 test("a private, loopback or cloud metadata address is refused, even with a server listening there", { skip }, async () => {

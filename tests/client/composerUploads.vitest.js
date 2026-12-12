@@ -1,7 +1,8 @@
-import { nextTick, ref } from "vue";
+import { ref } from "vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setCurrentHome } from "../../src/components/mercbot/homeApi.js";
 import { useComposerFiles } from "../../src/components/mercbot/useComposerFiles.js";
+import { nextTurn } from "./settle.js";
 
 // A file attached in a chat shows the moment it's chosen, with how much has gone up (the person, 1 Dec: a 74 MB file
 // showed nothing until it was up, so they chose it again and it went up twice). The same file chosen again goes up
@@ -32,7 +33,6 @@ function stubBrowser() {
   });
 }
 afterEach(() => {
-  vi.unstubAllGlobals();
   sending.length = 0;
 });
 
@@ -45,17 +45,13 @@ function composer() {
   const cards = () => attachments.value.map(({ name, uploading, progress, path }) => ({ name, uploading, progress, path }));
   return { ...files, attachments, failures, cards };
 }
-const settle = async () => {
-  for (let turn = 0; turn < 5; turn += 1) await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-};
 
 describe("a file attached in a chat", () => {
   it("shows at once, says how much has gone up, and has its path once it's up", async () => {
     const { addFileList, cards } = composer();
     const done = addFileList([new File(["x".repeat(100)], "pack.tgz")]);
     expect(cards()).toEqual([{ name: "pack.tgz", uploading: true, progress: 0, path: undefined }]);
-    await settle();
+    await nextTurn();
     sending[0].progress(37);
     expect(cards()[0].progress).toBe(37);
     sending[0].finish("/files/chat/Uploads/pack.tgz");
@@ -68,7 +64,7 @@ describe("a file attached in a chat", () => {
     const file = new File(["x".repeat(100)], "pack.tgz");
     const first = addFileList([file]);
     const again = addFileList([file]);
-    await settle();
+    await nextTurn();
     expect(sending).toHaveLength(1);
     sending[0].finish("/files/chat/Uploads/pack.tgz");
     await Promise.all([first, again]);
@@ -78,7 +74,7 @@ describe("a file attached in a chat", () => {
   it("stops going up when its card is taken away, and says nothing went wrong", async () => {
     const { addFileList, remove, attachments, failures } = composer();
     const done = addFileList([new File(["x"], "pack.tgz")]);
-    await settle();
+    await nextTurn();
     remove(attachments.value[0].id);
     await done;
     expect([sending[0].aborted, attachments.value, failures]).toEqual([true, [], []]);
@@ -107,7 +103,7 @@ describe("an image attached in a chat", () => {
     const { addFileList, attachments } = composer();
     const done = addFileList([new File(["x"], "WoDC7 Freo poster - for sharing.jpg", { type: "image/jpeg" }), new File(["y"], "notes.zip", { type: "application/zip" })]);
     expect(attachments.value.map(({ name, thumb }) => [name, thumb])).toEqual([["WoDC7 Freo poster - for sharing.jpg", "blob:mercbot/1"], ["notes.zip", undefined]]);
-    await settle();
+    await nextTurn();
     sending.forEach((upload, index) => upload.finish(`/files/chat/Uploads/${index}`));
     await done;
     expect([urls.made, attachments.value[0].thumb]).toEqual([["WoDC7 Freo poster - for sharing.jpg"], "blob:mercbot/1"]);
@@ -117,14 +113,14 @@ describe("an image attached in a chat", () => {
     const urls = objectUrls();
     const { addFileList, attachments, remove } = composer();
     const done = addFileList([new File(["x"], "poster.jpg", { type: "image/jpeg" }), new File(["y"], "cat.png", { type: "image/png" })]);
-    await settle();
+    await nextTurn();
     remove(attachments.value[0].id);
-    await settle();
+    await nextTurn();
     const afterRemove = [...urls.revoked];
     sending[1].finish("/files/chat/Uploads/cat.png");
     await done;
     attachments.value = [];
-    await settle();
+    await nextTurn();
     expect([afterRemove, urls.revoked]).toEqual([["blob:mercbot/1"], ["blob:mercbot/1", "blob:mercbot/2"]]);
   });
 });

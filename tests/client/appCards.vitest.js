@@ -174,20 +174,31 @@ describe("a feed", () => {
     { id: 12, who: "Sam", headline: "Aloe", said: "Left alone.", posted: "2026-11-10T18:05:00Z", day: "2026-11-10", photo: null }
   ];
   const node = { type: "feed", rows: "=data.all", time: "posted", by: "=row.who", title: "=row.headline", text: "=row.said", empty: "Nothing posted." };
-  const moment = (iso) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  // The viewer is in en-US and UTC (viewerDefaults.js): each entry's time as the feed writes it.
+  const times = (html) => [...html.matchAll(/<time class="app-feed__time"[^>]*>([^<]*)<\/time>/gu)].map(([, shown]) => shown);
 
   it("shows each entry's by, time, title and text, in the order the rows come", async () => {
     const { html } = await drawn(node, { rows: ENTRIES });
     expect(count(html, /class="[^"]*\bapp-feed__entry\b/gu)).toBe(2);
-    expect(words(html)).toBe(`M Mia ${moment(ENTRIES[0].posted)} Fern ${SAID.replace("\n", " ")} S Sam ${moment(ENTRIES[1].posted)} Aloe Left alone.`);
+    expect(words(html)).toBe(`M Mia 12 Nov 2026, 09:30 Fern ${SAID.replace("\n", " ")} S Sam 10 Nov 2026, 18:05 Aloe Left alone.`);
   });
 
-  it("shows a datetime in friendly words and a date as the person's locale writes it", async () => {
-    const withDay = await drawn({ ...node, time: "day" }, { rows: ENTRIES });
-    const day = (text) => new Date(`${text}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", dateStyle: "medium" });
-    expect(withDay.html).toContain(day("2026-11-12"));
-    expect(withDay.html).toContain(day("2026-11-10"));
-    expect(words(withDay.html)).not.toContain("2026-11-12");
+  it("shows a datetime in friendly words, in the viewer's time zone", async () => {
+    expect(times((await drawn(node, { rows: ENTRIES })).html)).toEqual(["12 Nov 2026, 09:30", "10 Nov 2026, 18:05"]);
+  });
+
+  it("shows a date as the person's locale writes it", async () => {
+    expect(times((await drawn({ ...node, time: "day" }, { rows: ENTRIES })).html)).toEqual(["Nov 12, 2026", "Nov 10, 2026"]);
+    // The same feed for a reader in Germany.
+    const original = Date.prototype.toLocaleDateString;
+    const german = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (_viewer, options) {
+      return original.call(this, "de-DE", options);
+    });
+    try {
+      expect(times((await drawn({ ...node, time: "day" }, { rows: ENTRIES })).html)).toEqual(["12.11.2026", "10.11.2026"]);
+    } finally {
+      german.mockRestore();
+    }
   });
 
   it("shows the whole text, with its line breaks kept and nothing cut", async () => {

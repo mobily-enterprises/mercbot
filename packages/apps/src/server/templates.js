@@ -192,6 +192,9 @@ async function prepareTables({ registry, catalog }, ctx, template) {
  */
 export async function installTemplate(parts, ctx, key, { sample = false, again = false, fresh = false, allowAi = false } = {}) {
   const { registry, apps, gate, catalog, scripts, connected, connectedAccess, roleOf, today } = parts;
+  // The sample is made-up records showing the app at work: they stay the home's own, never sent to a linked calendar or
+  // address book chosen for the home's new events or contacts (D-253), so its gate is the one past that write-through.
+  const sampleGate = parts.sampleGate ?? gate;
   const named = templateNamed(key);
   if (!named) throw new AppError(404, `There's no template "${key}".`, { code: "apps_template_missing", params: { key } });
   const { options, actor } = ctx;
@@ -268,7 +271,7 @@ export async function installTemplate(parts, ctx, key, { sample = false, again =
       // the rows that link to it.
       for (const row of rows) {
         const values = sampleLinks(row, made);
-        const record = values && await gate.create(sampleCtx, tableKey, values).catch((error) => {
+        const record = values && await sampleGate.create(sampleCtx, tableKey, values).catch((error) => {
           if (!isRefusal(error)) throw error;
           return null;
         });
@@ -357,8 +360,9 @@ async function mustManage(roleOf, ctx, message) {
  * All or nothing (D-169). A table's or field's making can't join a transaction: AnyAPI gives it its slots in a
  * transaction of its own, and every later read of the home's tables (the registry's cache) is outside the caller's.
  * So they're made first, each as it always was: only ever added, never a record changed, and found there by the next
- * try. Then one transaction holds the rest: the upgrades, each recorded as it's run, the scripts, the draft, the
- * version, and (`then`, Has updates' publishing) what follows. The new version's tests run before it ends (D-175). Any failure
+ * try. Then one transaction holds the rest: first (`first`, Has updates' claim of the app, D-162) what must still hold,
+ * the upgrades, each recorded as it's run, the scripts, the draft, the version, and (`then`, Has updates' publishing)
+ * what follows. The new version's tests run before it ends (D-175). Any failure
  * rolls it all back, the records and the app exactly as they were: an upgrade that fails throws apps_template_upgrade_failed,
  * naming it, its step and why; with `strict`, a draft or script that doesn't pass, or a test that fails, throws UpdateDoesntFit.
  * The bot it comes with is made before, as its making locks the home, which the transaction holds shared, first, before its
@@ -368,9 +372,9 @@ async function mustManage(roleOf, ctx, message) {
  * @param {object} parts registry, apps, catalog, scripts, gate, connected, roleOf
  * @param {{ actor: object, options: object }} ctx a gate ctx
  * @param {string} slugOrId the app
- * @param {{ strict?: boolean, then?: (txOptions: object) => Promise<unknown> }} [how]
+ * @param {{ strict?: boolean, first?: (txOptions: object) => Promise<unknown>, then?: (txOptions: object) => Promise<unknown> }} [how]
  */
-export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, then = null } = {}) {
+export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false, first = null, then = null } = {}) {
   const { registry, apps, catalog, scripts, gate, connected, appTests, roleOf } = parts;
   const { options, actor } = ctx;
   const before = await apps.get(slugOrId, { version: "draft" }, options);
@@ -391,8 +395,8 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   // The bot it comes with (D-144), for an app made before its template brought one: the home's, made if it has none.
   // Its home is told once, in its Activity, as the app takes it ("Budget now comes with Nest Egg", D-148). The template's
   // other bots (D-297) are the home's too, each made if the home hasn't one, and told as it's made.
-  const [first, ...others] = connected ? botsOf(found.template) : [];
-  const bot = first && !before.app.botId ? await connected().appBot(first, options) : null;
+  const [firstBot, ...others] = connected ? botsOf(found.template) : [];
+  const bot = firstBot && !before.app.botId ? await connected().appBot(firstBot, options) : null;
   const joined = [];
   for (const slug of others) {
     const other = await connected().appBot(slug, options);
@@ -400,6 +404,7 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
   }
   const updated = await gate.withTransaction(ctx, async (txOptions) => {
     await apps.holdHome(txOptions);
+    if (first) await first(txOptions);
     const inside = { ...ctx, options: txOptions, txOptions, via: { kind: "upgrade", app: before.app.slug, template: template.key } };
     const upgrades = [];
     for (const upgrade of pending) {
@@ -437,8 +442,9 @@ export async function updateFromTemplate(parts, ctx, slugOrId, { strict = false,
     if (then) await then(txOptions);
     return { app: before.app, template: template.key, errors, previous: before.definition, upgrades, tests };
   });
-  // A table an upgrade made each person's own reads so once the update committed: the home's cached tables go.
-  if (pending.some((upgrade) => upgrade.steps.some((step) => step.own))) await registry.changed(options);
+  // A table an upgrade made each person's own, or a field it made optional, reads so once the update committed: the home's
+  // cached tables go.
+  if (pending.some((upgrade) => upgrade.steps.some((step) => step.own || step.optional))) await registry.changed(options);
   return updated;
 }
 
@@ -651,7 +657,8 @@ function sampleLinks(row, made) {
 /** What a template does, for its card: line items, a board, a calendar, a timeline, a public page, sending, private details. */
 function abilitiesOf(definition, tables = []) {
   const parts = JSON.stringify(definition.screens || {});
-  const has = (type) => parts.includes(`"type":"${type}"`);
+  // A part of its own, or a ready-made records piece of that kind (D-177: `{ "type": "records", "kind": "calendar" }`).
+  const has = (type) => parts.includes(`"type":"${type}"`) || parts.includes(`"kind":"${type}"`);
   return [
     ...(has("lines") ? ["lines"] : []),
     ...(has("board") ? ["board"] : []),

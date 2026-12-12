@@ -183,11 +183,18 @@ export function lookingRuns(runs, agentRuns, options) {
     const run = await agentRuns.get(String(conversationId), { fields: ["stop_asked_at"] }, { ...options, missing: "skip" });
     return Boolean(run?.stop_asked_at);
   }
-  /** Whether a turn a person may stop is under way in any of these seats, whoever it works for. */
+  /**
+   * Whether a turn a person may stop is under way in any of these seats, whoever it works for: one whose server stopped
+   * beating isn't, as nobody's to protect until another server takes it over. Two counts, together: the seats'
+   * stoppable runs, and those of them gone stale.
+   */
   async function anyStoppableIn(conversationIds) {
     if (!conversationIds.length) return false;
-    const filters = { id: conversationIds.map(String), stoppable: true };
-    return (await agentRuns.query({ filters, fields: ["id"], page: { size: 1 } }, options)).records.length > 0;
+    const stoppable = { id: conversationIds.map(String), stoppable: true };
+    const counted = (filters) => agentRuns.aggregate({ measures: { n: { count: "*" } }, filters }, options)
+      .then(([row]) => Number(row?.n || 0));
+    const [all, stale] = await Promise.all([counted(stoppable), counted({ ...stoppable, staleFor: Number(runs.limits.staleSeconds) })]);
+    return all > stale;
   }
   return Object.freeze({
     ...runs,

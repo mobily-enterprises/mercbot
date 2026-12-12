@@ -7,8 +7,8 @@ import { turnDoubles } from "../support/botDoubles.mjs";
 
 // A turn's tools as the model is offered them cost the turn no work a turn before it already did (speed pass): each
 // tool's input schema is made once (at its module's top, or once per form for one that follows what's switched on,
-// toolInputs.js), and the agent converts each schema object to the model's form once (@jskit-ai/agent's toolSchema, a
-// patch in patches/). Every connected app is on in turnDoubles, so every tool a turn can have is built.
+// toolInputs.js), and the agent converts each schema object to the model's form once (@jskit-ai/agent's toolSchema).
+// Every connected app is on in turnDoubles, so every tool a turn can have is built.
 
 const SEAT = { id: "13", workspace_id: "11", user_id: "12", chat_id: "14", chat_bot_id: "15", chat: { id: "14", kind: "public" }, name: "Bot" };
 

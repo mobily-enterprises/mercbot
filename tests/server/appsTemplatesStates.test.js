@@ -102,3 +102,44 @@ test("a public page's button that sends what a visitor typed waits until the for
     ["visitor_log/sign_in/Sign in", "=!form.valid"]
   ]);
 });
+
+test("Customer feedback's notice to the owners names its topic only when it has one, never \"about :\"", () => {
+  const form = partOf("feedback", "give", (part) => part.type === "form");
+  const notice = form.onSubmit.find((step) => step.notify).notify.text;
+  const words = (about) => said("feedback", notice, { record: { about, comments: "It came late." } });
+  assert.deepEqual([words("Delivery"), words("")], ["New feedback about Delivery: It came late.", "New feedback: It came late."]);
+});
+
+test("IT helpdesk's line for a ticket without a priority starts with its category, never a dot", () => {
+  const lines = partsIn(definitionOf("helpdesk").screens.tickets.content).filter((part) => part.type === "records" && part.from === "tickets");
+  const line = (overline, priority, category) => said("helpdesk", overline, { row: { priority, category } });
+  for (const { overline } of lines) {
+    assert.deepEqual([line(overline, "", "Hardware"), line(overline, "Urgent", "Hardware"), line(overline, "Urgent", ""), line(overline, "", "")], ["Hardware", "Urgent · Hardware", "Urgent", ""]);
+  }
+  assert.equal(lines.length, 3, "Tickets, Assigned to me and Resolved");
+});
+
+test("Family calendar's Coming up puts a plan with no date under No date, with no day on its line", (context) => {
+  useDaySource(() => "2026-06-08");
+  context.after(() => useDaySource(() => null));
+  const list = partOf("family_calendar", "upcoming", (part) => part.type === "records");
+  const shown = (starts) => [said("family_calendar", list.groupBy, { row: { starts } }), said("family_calendar", list.supporting, { row: { starts } })];
+  assert.deepEqual([shown(""), shown("2026-06-08T16:00:00.000Z"), shown("2026-06-20T16:00:00.000Z")], [["No date", ""], ["Today", "8 Jun"], ["Later", "20 Jun"]]);
+});
+
+test("Event sign-ups' Confirm opens sign-ups, and an event's page opens or closes them and says when visitors don't see it", () => {
+  const page = partOf("event_signups", "event", (part) => part.type === "record");
+  const action = (label) => page.actions.find((entry) => entry.label === label);
+  assert.deepEqual(action("Confirm").do[0].update.set, { status: "Confirmed", signups_open: true });
+  assert.deepEqual(action("Cancel event").do[0].update.set, { status: "Cancelled", signups_open: false });
+  const states = [["Planned", false], ["Confirmed", false], ["Confirmed", true], ["Cancelled", false]];
+  const each = (formula) => states.map(([status, open]) => said("event_signups", formula, { row: { status, signups_open: open } }));
+  assert.deepEqual(each(action("Open sign-ups").showIf), [false, true, false, false]);
+  assert.deepEqual(each(action("Close sign-ups").showIf), [false, false, true, false]);
+  const [notice] = page.notices;
+  assert.deepEqual(each(notice.showIf), [true, true, false, false]);
+  assert.deepEqual(each(notice.text).slice(0, 2), [
+    "Visitors don't see this event yet: confirm it to open sign-ups.",
+    "Sign-ups are closed, so visitors don't see this event: open sign-ups to put it on the public page."
+  ]);
+});

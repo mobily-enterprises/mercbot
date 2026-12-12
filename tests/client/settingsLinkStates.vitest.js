@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { nextTurn } from "./settle.js";
-import { rendered, textOf } from "./ssrRendered.js";
+import { childrenIn, elements, rendered, textOf } from "./ssrRendered.js";
 
 // Settings → Mercbot account (D-31) as it loads and fails: while the copy's link is read, the section holds the shape of
 // its card; a read that failed says so in its place, with Try again, never a blank section; and a Link or Unlink the
@@ -23,13 +23,13 @@ async function shown(status) {
   return (await rendered(MercbotSettingsLink, { onFailure: () => {} }, (setup) => setup.load())).html;
 }
 
-afterEach(() => vi.unstubAllGlobals());
-
 describe("Settings → Mercbot account, loading and failing", () => {
   it("holds the shape of its card while the link is read", async () => {
     hub.status = new Promise(() => {});
     const { html } = await rendered(MercbotSettingsLink);
-    expect(html).toContain("v-skeleton-loader");
+    // The card, said to be loading, holds one placeholder in its shape.
+    expect(elements(html, /aria-busy/u)).toEqual([{ class: "mb-set-card", "aria-busy": "true", "aria-label": "Loading this copy's link" }]);
+    expect(childrenIn(html, /aria-busy="true"/u)).toHaveLength(1);
     expect(textOf(html)).toBe("This copy of Mercbot");
   });
 

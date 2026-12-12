@@ -5,13 +5,11 @@ import { startIntegrations } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { callRoute, registeredRoutes } from "../support/routeStandIn.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 
 // A person's private skill is theirs in a home (D-112): Connect apps saves and deletes it through the routes of the
 // home it's open in, each called as JSKIT calls a route of its kind (the home only on a home's route), and the same
 // person's skill in another home isn't reached from there. Against the disposable test database.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const SAVE = "PATCH /api/w/:workspaceSlug/skills/:skillId";
 const DELETE = "DELETE /api/w/:workspaceSlug/skills/:skillId";
@@ -70,4 +68,23 @@ test("a skill deleted meanwhile, saved or deleted again from a page still showin
   const said = "That skill isn't there any more: it was deleted, perhaps in another tab.";
   await assert.rejects(integrations.updateSkill(gone.id, { name: "Renamed" }, as), { statusCode: 404, code: "integrations_skill_not_found", message: said });
   await assert.rejects(integrations.deleteSkill(gone.id, as), { statusCode: 404, code: "integrations_skill_not_found", message: said });
+});
+
+test("a skill renamed to nothing is refused in words, and keeps its name", async (context) => {
+  const knex = await connectTestDatabase();
+  const pat = String((await knex("users").first()).id);
+  const homeId = await separateHome(knex, pat);
+  context.after(async () => {
+    await knex("workspaces").where({ id: homeId }).del();
+    await knex.destroy();
+  });
+  const [skill] = await knex("user_skills")
+    .insert({ workspace_id: homeId, user_id: pat, name: "Weekly report", description: "", instructions: "Steps." })
+    .returning("id");
+  const { integrations } = await startIntegrations(knex, context, { catalogue: [] });
+  const as = requestContextOptions({ user: { id: pat }, workspace: { id: homeId } });
+  await assert.rejects(integrations.updateSkill(skill.id, { name: "   " }, as), {
+    statusCode: 400, code: "integrations_skill_name_missing", message: "A skill needs a name."
+  });
+  assert.equal((await knex("user_skills").where({ id: skill.id }).first()).name, "Weekly report");
 });

@@ -39,6 +39,8 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `packages/apps/src/server/appsNews.js`
 - `migrations/20270122130000_home_app_pins.cjs`
 - `src/components/apps/AppRenameDialog.vue`
+- `src/components/apps/MercbotAppDraftCard.vue`
+- `packages/apps/src/server/validate.js`
 
 ## Public contract
 
@@ -55,7 +57,12 @@ publishes and can restore, and fields removed from every app in one save (D-35).
   copy in the same transaction (practice.md). Both hold the version made live to the save's own checks first (D-283,
   2026-12-08: `findingsOf`, the one copy of the rules a save, a publish and a restore run, waiving D-211's parents as a
   save that moves no screen does, and passing an app of scripts alone, with no screens): a failing one is refused, 409 `apps_check_failed` with the findings in the save's
-  words (`params.errors`), and the live version stays. Creation and publishing are audited.
+  words (`params.errors`), and the live version stays. A publish, a practice copy, an `app_try` or an app's tests with
+  no draft (published or replaced meanwhile) is refused 409 `apps_draft_missing` ("There is no draft to publish.", "…to
+  practise with.", "This app has no draft to try: save one with app_save_draft first.", and "to test" for its tests),
+  by which code, never the
+  words, the draft card knows its draft is gone (`MercbotAppDraftCard.vue`, 2026-12-11). Creation and publishing are
+  audited.
 - An app's own tests (D-175; `packages/apps/src/shared/appTests.js` and `server/appTests.js`) are `tests` in its definition,
   stored, forked and published with it: `[{ name, steps, expect?, given? }]`, at most 20 tests of at most 10 steps, each step
   `app_try`'s own inputs with a row named by what it shows, `expect` holding `saved`, `shows`, `hides`, `notify` and `screen`.
@@ -101,14 +108,21 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `mercbot.apps`' `acrossHomes` reads every home the options reach (a system context's; a request's reads its own):
   `madeBy(userId, limit, options)`, the apps a person made, newest first, retired ones left out, each with its home
   and `publicAt`; `publicCounts(workspaceIds, options)`, how many public apps each home has, in one statement.
-- `fieldImpact` lists every app version that uses a field and which list filters would widen, with each screen's name
+- `fieldImpact` lists every app version that uses a field, removed apps' and retired views' too (they come back as
+  they were, D-149, so never with a field removed meanwhile), and which list filters would widen, with each screen's name
   (`screenNames`), which FieldRemoval.vue says in plain words (`fieldUseLine`, `widenedLines` in `appRemoval.js`);
   `removeField` marks the field obsolete (data kept), gives each affected app a new version
-  without it (drafts rewritten), audits it once, then retires the field in AnyAPI.
+  without it (drafts rewritten), audits it once, then retires the field in AnyAPI. Without it means everywhere
+  (2026-12-11): steps lose it wherever they sit (a list's tick, button, menu and open, a card's click, a record page's
+  actions), a record page's Edit and a form's fields drop it, a form's send using it goes (`send`), a list whose tick
+  reads it loses only the tick (`tick`, D-35 amended 2026-12-12), and any part whose other settings still read it goes,
+  each named.
 - Routes under `/api/w/:workspaceSlug/apps` (list with pins and Builder, `pins`, `builder`,
   `:slug`, `:slug/publish`, `:slug/versions`, `:slug/restore`, `:slug/name`) and
   `app-data/fields/:id/impact|remove`. Versions come 50 at a time, newest first, without their
-  definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions"). The details
+  definitions: `{ versions, more }`, and `before=<version id>` asks for the next page ("Older versions"; one that isn't an id is refused 400
+  `apps_page_before_invalid`). A version restored is the app's own: another app's id is no version of it (404
+  `apps_version_not_found`). The details
   panel shows the versions' shape until the first page is in, and says a read that failed (details, older versions) in
   the server's words or its own, with Try again.
 - Renaming (D-180, `appIcon.js` `rename`, with the tile's picture and colour): owners and admins (403 `apps_rename_forbidden` first) give an app a name, trimmed,
@@ -167,6 +181,7 @@ publishes and can restore, and fields removed from every app in one save (D-35).
 - `tests/server/appsRules.test.js`
 - `tests/server/appsCheck.test.js`
 - `tests/server/appsVersions.integration.test.js`
+- `tests/server/appsForeignIds.integration.test.js`
 - `tests/server/appsRemoval.test.js`
 - `tests/server/appsRemoval.integration.test.js`
 - `tests/server/appsIcons.integration.test.js`

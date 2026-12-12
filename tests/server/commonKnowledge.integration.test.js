@@ -9,8 +9,6 @@ import { plansDuring, queriesAndAnswer } from "../support/queryCount.mjs";
 // The home's common knowledge (D-113; B2's test 5): an entry is written only from the always-ask card its person said
 // yes to, never with contact or card details or a password; its author and the home's owners and admins remove it,
 // nobody else; and a removed entry is gone from every bot's next turn. A stand-in for the model; no provider.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const ADMIN = ["workspace.settings.update"];
 

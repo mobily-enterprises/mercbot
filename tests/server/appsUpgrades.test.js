@@ -57,6 +57,16 @@ test("a fill may find a link by words: a text field's value matched to the linke
   assert.deepEqual(upgradesProblems(byWords({ from: undefined, value: "Jam" })), [`${at}a fill by words takes them from another field of the record (from).`]);
 });
 
+// Event sign-ups' "signups-open" (the review, 11 Dec 2026): a fill may leave out the records another table links to, by a
+// link field of that table aimed at the filled one, such as the events a linked calendar keeps (calendar_events.event).
+test("a fill may leave out the records another table links to, by that table's link to the filled one", () => {
+  const unlinked = (by) => one(fill({ unlinkedBy: by }));
+  assert.deepEqual(upgradesProblems(unlinked({ table: "pantry_notes", link: "thing" })), []);
+  assert.deepEqual(upgradesProblems(unlinked({ table: "pantry_shelves", link: "thing" })), [`${at}there's no table "pantry_shelves" whose links leave records out.`]);
+  assert.deepEqual(upgradesProblems(unlinked({ table: "pantry_notes", link: "text" })), [`${at}pantry_notes has no link "text" to pantry_things to leave records out by.`]);
+  assert.deepEqual(upgradesProblems(unlinked({ table: "pantry_notes" })), [`${at}unlinkedBy names a table and its link to pantry_things: { "table", "link" }.`]);
+});
+
 test("a fill may key a unique text field by two or three of the record's own fields, joined", () => {
   const notes = { key: "pantry_notes", fields: [...base.tables[1].fields, { key: "key", type: "text", unique: true }, { key: "kept", type: "date" }] };
   const keyed = (step) => ({ ...one({ fill: { table: "pantry_notes", field: "key", from: ["thing", "text"], ...step } }), tables: [base.tables[0], notes, base.tables[2]] });
@@ -68,6 +78,22 @@ test("a fill may key a unique text field by two or three of the record's own fie
   assert.deepEqual(upgradesProblems(keyed({ from: ["thing", "key"] })), [`${at}a fill takes from other fields.`]);
   assert.deepEqual(upgradesProblems(keyed({ field: "text", from: ["thing", "kept"] })), [`${at}text (text) isn't unique: a fill joins fields into a unique text field only.`]);
   assert.deepEqual(upgradesProblems(keyed({ value: "x" })), [`${at}a fill sets either a value or from (another field), one of them.`]);
+});
+
+// Contracts and renewals' notice dates (the person's answer to the review's question, 2026-12-12): a fill may set a date
+// to another date of the record so many whole days before it, by a number field of the record, as a rule keeps it.
+test("a fill may set a date to another date of the record so many days before it, by a number field", () => {
+  const notes = { key: "pantry_notes", fields: [...base.tables[1].fields, { key: "ends", type: "date" }, { key: "notice", type: "number" }, { key: "notice_on", type: "date" }, { key: "worked", type: "date", formula: "=ends" }] };
+  const before = (step) => ({ ...one({ fill: { table: "pantry_notes", field: "notice_on", from: "ends", daysBefore: "notice", ...step } }), tables: [base.tables[0], notes, base.tables[2]] });
+  assert.deepEqual(upgradesProblems(before()), []);
+  assert.deepEqual(upgradesProblems(before({ where: "=notice > 0.0" })), []);
+  assert.deepEqual(upgradesProblems(before({ field: "text" })), [`${at}text is a text field: a fill so many days before another date fills a date.`]);
+  assert.deepEqual(upgradesProblems(before({ from: "text" })), [`${at}text (text) isn't a date to count days back from.`]);
+  assert.deepEqual(upgradesProblems(before({ from: "worked" })), [`${at}pantry_notes has no stored field "worked" to fill from.`]);
+  assert.deepEqual(upgradesProblems(before({ daysBefore: "text" })), [`${at}pantry_notes has no stored number field "text" to count the days by.`]);
+  assert.deepEqual(upgradesProblems(before({ daysBefore: "colour" })), [`${at}pantry_notes has no stored number field "colour" to count the days by.`]);
+  assert.deepEqual(upgradesProblems(before({ from: undefined, value: "2026-01-01" })), [`${at}a fill so many days before another date takes that date from another field of the record (from).`]);
+  assert.deepEqual(upgradesProblems(before({ by: "name" })), [`${at}a fill so many days before another date finds no link by words.`]);
 });
 
 test("an upgrade naming a table or field that isn't there is refused, naming them", () => {
@@ -107,7 +133,7 @@ test("upgrade ids are unique and never reused, each has a note, and there are at
   assert.deepEqual(upgradesProblems(many), ['Template "pantry": its upgrades are a list of at most 20.']);
   const long = one(...Array.from({ length: STEPS_MAX + 1 }, () => fill()));
   assert.deepEqual(upgradesProblems(long), ['Template "pantry", upgrade "one", its steps are a list of 1 to 5.']);
-  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } }, { "copy": { … } } or { "own": { … } }.']);
+  assert.deepEqual(upgradesProblems(one({ fill: fill().fill, copy: {} })), ['Template "pantry", upgrade "one", step 1: a step is { "fill": { … } }, { "copy": { … } }, { "own": { … } } or { "optional": { … } }.']);
 });
 
 test("a template's upgrades are part of its version only when it has some, and an app runs those it hasn't", () => {
@@ -137,6 +163,23 @@ test("an own step makes a table of the template's each person's own, only one wi
   assert.deepEqual(upgradesProblems(one({ own: { table: "contacts" } })), ['Template "pantry", upgrade "one", step 1: Contacts isn\'t one of this template\'s tables, so its upgrades can\'t change it.']);
   assert.deepEqual(upgradesProblems(one({ own: { table: "pantry_mine", where: "=name != ''" } })), ['Template "pantry", upgrade "one", step 1: an own step has no "where".']);
   assert.equal(stepWords({ own: { table: "pantry_mine" } }), "make pantry_mine each person's own");
+});
+
+// Customer orders' Unit price (the person's answer to the deep review, 12 Dec 2026; D-169 amended): an update may relax
+// a check, never add one. An optional step makes a field of the template's own that its new version no longer requires
+// optional, so the apps installed before take it too; it changes no record, and keeps the field's other checks.
+test("an optional step makes a field the template no longer requires optional, and nothing else", () => {
+  const notes = { key: "pantry_notes", fields: [{ key: "text", type: "text" }, ...base.tables[1].fields.slice(1)] };
+  const relaxed = (step) => ({ ...one({ optional: { table: "pantry_notes", field: "text", ...step } }), tables: [base.tables[0], notes, base.tables[2]] });
+  assert.deepEqual(upgradesProblems(relaxed()), []);
+  assert.deepEqual(upgradesProblems(one({ optional: { table: "pantry_things", field: "name" } })), [`${at}name is still required in this template: an optional step makes optional only a field it no longer requires.`]);
+  assert.deepEqual(upgradesProblems(relaxed({ field: "colour" })), [`${at}pantry_notes has no field "colour".`]);
+  assert.deepEqual(upgradesProblems(one({ optional: { table: "pantry_mine", field: "whose" } })), [`${at}whose is worked out by the app, so it has no checks to relax.`]);
+  assert.deepEqual(upgradesProblems(one({ optional: { table: "contacts", field: "name" } })), [`${at}Contacts isn't one of this template's tables, so its upgrades can't change it.`]);
+  assert.deepEqual(upgradesProblems(one({ optional: { table: "list_items", field: "title" } })), [`${at}List items is a table the home's apps share: its checks are the home's, never one app's update to relax.`]);
+  assert.deepEqual(upgradesProblems(relaxed({ required: true })), [`${at}an optional step has no "required".`]);
+  assert.equal(stepWords({ optional: { table: "pantry_notes", field: "text" } }), "make pantry_notes' text optional");
+  assert.deepEqual(ownCopy(relaxed(), 2).upgrades[0].steps, [{ optional: { table: "pantry_notes_copy_2", field: "text" } }]);
 });
 
 // Journal and Workouts read as each person's own, and are (the review's Q20): new apps make their tables personal, and an

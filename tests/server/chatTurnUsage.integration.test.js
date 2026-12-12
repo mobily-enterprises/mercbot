@@ -10,8 +10,6 @@ import { seedChat } from "../support/chatFixtures.mjs";
 // causes is recorded with that message as its turn, its chat and the chat's kind, the reply's own model calls, the steps
 // of its tool loop and the work nested inside it (a browser step) alike. Against the disposable test database, with a
 // meter whose recorder keeps what each call was opened with, and a stand-in reply that makes its calls through it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // The provider's stand-in: every call answers with its figures.
 const answer = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 2 } }), { headers: { "content-type": "application/json" } });

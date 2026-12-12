@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { APP_SCREEN_KEY } from "../../src/components/apps/screenKeys.js";
 import AppChips from "../../src/components/apps/AppChips.vue";
 import { rendered } from "./ssrRendered.js";
+import { nextTurn } from "./settle.js";
 
 // Filter chips (D-167): one chip a row, picked by the row's `selected`; a tap runs the part's steps on the chip's row
 // (its record's id, or a script's row itself), the chip pending while they run and taking no second tap meanwhile. The
@@ -48,8 +49,11 @@ describe("filter chips", () => {
     expect(chips.map((chip) => chip.includes("v-chip--variant-outlined"))).toEqual([false, true]);
   });
 
-  it("hold a skeleton while their rows are read, and say there's nothing to choose from without rows", async () => {
+  it("hold a skeleton while their rows are read", async () => {
     expect(await draw(runtimeFor({ loading: ["shops"] }))).toContain("v-skeleton-loader");
+  });
+
+  it("say there's nothing to choose from without rows", async () => {
     expect(words(await draw(runtimeFor({ rows: [] })))).toBe("Nothing to choose from yet.");
   });
 
@@ -103,7 +107,7 @@ describe("filter chips past 6 rows", () => {
       const changed = setup.choose(["0", "4"]);
       for (let tap = 0; tap < 3; tap += 1) {
         runtime.finish();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await nextTurn();
       }
       await changed;
     }, { provide: { [APP_SCREEN_KEY]: reactive(runtime) } });

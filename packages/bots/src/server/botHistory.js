@@ -44,10 +44,9 @@ function withoutStateNotes(text) {
  * @param {import("./types.js").ChatModel} dependencies.model
  * @param {import("@local/account/server/types").Meter} dependencies.meter
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
- * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
  * @param {(work: Promise<unknown>) => void} dependencies.background runs work that outlives the request (backgroundWork.js)
  */
-export function createBotHistory({ records, systemContext, model, meter, notices, summarize, background }) {
+export function createBotHistory({ records, systemContext, model, meter, notices, background }) {
   const { messages, chats, directory } = records;
 
   /** Messages as the bots read them, each with its author's name: one read of the people's, one of the bots'. */
@@ -122,14 +121,14 @@ export function createBotHistory({ records, systemContext, model, meter, notices
 
   // Summaries between turns (@jskit-ai/agent-runtime), one per chat: every message under its author's name, as the
   // chat's bots read it (summarised's reader).
-  const summarizing = summarize ?? ((input) => writeSummary({ model, app: "Mercbot", ...input, limits: HISTORY_LIMITS }));
   const compaction = records.agent.createSummaries({
     notices,
     model,
     app: "Mercbot",
     limits: HISTORY_LIMITS,
     // Its system text is the same in every home, so its calls are routed together (D-274); it reads no state note.
-    summarize: (input) => sendingFixedStart("chat-summary", () => summarizing({ ...input, text: withoutStateNotes(input.text) })),
+    summarize: (input) =>
+      sendingFixedStart("chat-summary", () => writeSummary({ model, app: "Mercbot", ...input, text: withoutStateNotes(input.text), limits: HISTORY_LIMITS })),
     async history(chatId, { after }) {
       const found = await summarised(chatId);
       const from = found ? Math.max(Number(after) || 0, found.before - 1) : 0;

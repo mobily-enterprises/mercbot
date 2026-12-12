@@ -56,6 +56,7 @@ const named = computed(() => props.expandable && (menuOpen.value || !props.colla
 // A picture that doesn't load (its storage is unavailable, say) gives way to the initials until the picture changes.
 const brokenPicture = ref("");
 const showsPicture = computed(() => Boolean(props.picture) && brokenPicture.value !== props.picture);
+const pictureFailed = () => { brokenPicture.value = props.picture; };
 
 function setMenuOpen(value) {
   menuOpen.value = value;
@@ -142,7 +143,7 @@ function choose(item) {
         :class="{ 'mb-account--rail': rail, 'mb-account--expanded': named }"
         :aria-label="displayName"
       >
-        <img v-if="showsPicture" class="mb-account__picture" :src="picture" alt="" @error="brokenPicture = picture">
+        <img v-if="showsPicture" class="mb-account__picture" :src="picture" alt="" @error="pictureFailed">
         <span v-else class="mb-account__initials">{{ initials }}</span>
         <span v-if="named" class="mb-account__name">{{ displayName }}</span>
       </button>

@@ -7,7 +7,7 @@ import { nextTurn } from "./settle.js";
 // didn't load said on One bot, with Try again; a plan being asked for that a stray click can't throw away; and Create
 // keeping its focus while the bot is made. The routes are stand-ins; the parts with screens of their own render nothing,
 // and the dialog renders in place, as it does once it's open in a browser.
-const server = vi.hoisted(() => ({ template: null, homeTemplates: null, homeReads: 0 }));
+const server = vi.hoisted(() => ({ template: null, homeTemplates: null, homeReads: 0, apps: null }));
 vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   botsApi: {
     homeTemplates: () => {
@@ -19,7 +19,7 @@ vi.mock("../../src/components/mercbot/botsApi.js", () => ({
   }
 }));
 vi.mock("../../src/components/templates/templatesApi.js", () => ({ templatesApi: { template: () => server.template() } }));
-vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { templates: async () => ({ templates: [] }) } }));
+vi.mock("../../src/components/apps/appsApi.js", () => ({ appsApi: { templates: async () => server.apps } }));
 vi.mock("vuetify/components/VDialog", async () => {
   const { defineComponent, h } = await import("vue");
   return {
@@ -54,6 +54,7 @@ beforeEach(() => {
   server.homeReads = 0;
   server.homeTemplates = async () => ({ templates: [] });
   server.template = () => new Promise(() => {});
+  server.apps = { templates: [] };
 });
 
 describe("a template chosen in Add bots", () => {
@@ -159,12 +160,8 @@ describe("the last step of One bot", () => {
 describe("a template that works with an app, for a member", () => {
   it("says an owner or admin adds the app from BotApp Center → Get BotApps", async () => {
     server.template = async () => ({ tag: "meals", name: "Meal planner", description: "Plans the week.", appTemplate: "meals", skills: [] });
-    const { text } = await addBots({}, async (setup) => {
-      setup.chosen = { library: "meals" };
-      setup.step = "preview";
-      setup.detail = { tag: "meals", name: "Meal planner", description: "Plans the week.", appTemplate: "meals", skills: [] };
-      setup.appChoice = { key: "meals", name: "Meals", canManage: false };
-    });
+    server.apps = { templates: [{ key: "meals", name: "Meals" }], canManage: false };
+    const { text } = await addBots({}, (setup) => setup.choose({ library: "meals" }));
     expect(text).toContain("It works with a Meals app, which an owner or admin of this home can add from BotApp Center → Get BotApps.");
   });
 });

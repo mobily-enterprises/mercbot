@@ -299,7 +299,7 @@
     },
     "tests": [
       {
-        "name": "Logging time dates it today and shows its hours",
+        "name": "Logging time dates it today, billable, and shows its hours",
         "today": "2026-06-08",
         "steps": [
           {
@@ -318,7 +318,8 @@
                   "action": "create",
                   "values": {
                     "worked_on": "2026-06-08",
-                    "task": "Design review"
+                    "task": "Design review",
+                    "billable": true
                   }
                 }
               ],
@@ -326,6 +327,95 @@
                 "8 Jun 2026",
                 "Design review",
                 "2 hours"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An hour logged reads 1 hour",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "press": "Add an entry"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "task": "Stand-up",
+              "hours": 1
+            },
+            "expect": {
+              "shows": [
+                "Stand-up",
+                "1 hour"
+              ],
+              "hides": [
+                "1 hours"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A billable entry's page says so and what it's worth",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "time_entries",
+            "values": {
+              "worked_on": "2026-06-08",
+              "task": "Design review",
+              "hours": 2,
+              "billable": true,
+              "rate": 7500
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "task": "Design review"
+            },
+            "expect": {
+              "screen": "entry",
+              "shows": [
+                "Billable",
+                "Worth",
+                "150.00"
+              ],
+              "hides": [
+                "Not billable"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "An entry that isn't billable says so on its page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "time_entries",
+            "values": {
+              "worked_on": "2026-06-08",
+              "task": "Design review",
+              "hours": 2,
+              "billable": false
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "task": "Design review"
+            },
+            "expect": {
+              "screen": "entry",
+              "shows": [
+                "Not billable"
               ]
             }
           }

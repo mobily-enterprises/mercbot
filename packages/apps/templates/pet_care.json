@@ -209,7 +209,7 @@
                 "type": "records",
                 "kind": "list",
                 "from": "pet_care_events",
-                "where": "=next_due != \"\" && next_due <= addDays(today(), 45) && next_due >= addDays(today(), -30)",
+                "where": "=next_due != \"\" && next_due <= addDays(today(), 45)",
                 "sort": "next_due",
                 "label": "Due soon",
                 "icon": "calendar",
@@ -269,7 +269,7 @@
                 ],
                 "add": false,
                 "groupBy": "=due_group(row.next_due)",
-                "empty": "Nothing due in the next six weeks."
+                "empty": "Nothing overdue or due in the next six weeks."
               }
             ]
           }
@@ -361,7 +361,7 @@
             "type": "records",
             "kind": "list",
             "from": "pet_care_events",
-            "where": "=pet == params.id && next_due != \"\" && next_due >= addDays(today(), -30)",
+            "where": "=pet == params.id && next_due != \"\"",
             "sort": "next_due",
             "label": "Coming up",
             "icon": "calendar",
@@ -478,7 +478,7 @@
             "type": "records",
             "kind": "list",
             "from": "pet_care_events",
-            "where": "=next_due != \"\" && next_due <= addDays(today(), 45) && next_due >= addDays(today(), -30)",
+            "where": "=next_due != \"\" && next_due <= addDays(today(), 45)",
             "sort": "next_due",
             "title": "=row.kind",
             "supporting": "=row.pet",
@@ -535,7 +535,7 @@
             ],
             "add": false,
             "groupBy": "=due_group(row.next_due)",
-            "empty": "Nothing due from last month to six weeks ahead.",
+            "empty": "Nothing overdue or due in the next six weeks.",
             "name": "reminder"
           },
           {
@@ -903,6 +903,208 @@
               ],
               "hides": [
                 "· Labrador"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A reminder long overdue stays until it's ticked",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2025-04-20",
+              "kind": "Vaccination",
+              "next_due": "2026-04-20"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Vaccination",
+                "49 days late"
+              ]
+            }
+          },
+          {
+            "screen": "care",
+            "expect": {
+              "shows": [
+                "Overdue",
+                "Vaccination",
+                "49 days late"
+              ]
+            }
+          },
+          {
+            "screen": "pets",
+            "press": "content/1/onOpen",
+            "row": {
+              "name": "Biscuit"
+            },
+            "expect": {
+              "screen": "pet",
+              "shows": [
+                "49 days late"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A pet under a year says its age in months",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Pip",
+              "species": "Cat",
+              "birthday": "2026-01-08"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Pip",
+                "Cat · 5 months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A pet a month old says 1 month old",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Pip",
+              "species": "Cat",
+              "birthday": "2026-05-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Cat · 1 month old"
+              ],
+              "hides": [
+                "months old"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Reminders due in 45 days are listed, and none later",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2025-07-23",
+              "kind": "Vaccination",
+              "next_due": "2026-07-23"
+            }
+          },
+          {
+            "table": "pet_care_events",
+            "values": {
+              "pet": "Biscuit",
+              "on": "2025-07-24",
+              "kind": "Grooming",
+              "next_due": "2026-07-24"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "care",
+            "expect": {
+              "shows": [
+                "Vaccination",
+                "In 45 days"
+              ],
+              "hides": [
+                "Grooming",
+                "In 46 days"
+              ]
+            }
+          },
+          {
+            "screen": "pets",
+            "expect": {
+              "shows": [
+                "Vaccination",
+                "In 45 days"
+              ],
+              "hides": [
+                "Grooming",
+                "In 46 days"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Care added under Recent care is dated today",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "pets",
+            "values": {
+              "name": "Biscuit",
+              "species": "Dog"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "screen": "care",
+            "press": "Add a care record"
+          },
+          {
+            "press": "Add",
+            "values": {
+              "pet": "Biscuit",
+              "kind": "Grooming"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "pet_care_events",
+                  "action": "create",
+                  "values": {
+                    "kind": "Grooming",
+                    "on": "2026-06-08"
+                  }
+                }
               ]
             }
           }

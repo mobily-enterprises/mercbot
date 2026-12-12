@@ -6,8 +6,6 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 
 // Inside a home there's nothing private (D-66): every member sees every app and view, and reads,
 // changes and imports into every table. Owners and admins only choose the home's settings.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a member sees every app and changes every table", async (context) => {
   const knex = await connectTestDatabase();

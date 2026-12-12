@@ -161,20 +161,20 @@ export function createRoomsMemoryRepository(resources) {
       onConflict: ONE_A_BOT,
       returning: "none"
     });
-    // One statement per distinct wait (usually one): the due time only ever moves sooner.
-    const byWait = new Map();
-    for (const [botId, minutes] of byBot) byWait.set(minutes, [...(byWait.get(minutes) || []), botId]);
-    for (const [minutes, botIds] of byWait) {
-      await queue.patchWhere(
-        { botIds },
-        {
-          asks: queue.raw("?? + 1", [queue.column("asks")]),
-          dueAt: queue.raw("least(??, now() + make_interval(mins => ?))", [queue.column("dueAt"), minutes]),
-          ...(rebuild ? { rebuild: true } : {})
-        },
-        { ...passedOn(options), returning: "none" }
-      );
-    }
+    // One statement for every bot, each with its own wait (by bot id, in a JSON object): the due time only ever moves
+    // sooner.
+    const waits = JSON.stringify(Object.fromEntries(byBot));
+    await queue.patchWhere(
+      { botIds: [...byBot.keys()] },
+      {
+        asks: queue.raw("?? + 1", [queue.column("asks")]),
+        dueAt: queue.raw("least(??, now() + make_interval(secs => 60 * (?::jsonb ->> (??)::text)::double precision))", [
+          queue.column("dueAt"), waits, queue.column("botId")
+        ]),
+        ...(rebuild ? { rebuild: true } : {})
+      },
+      { ...passedOn(options), returning: "none" }
+    );
   }
 
   /**
@@ -293,6 +293,16 @@ export function createRoomsMemoryRepository(resources) {
     .whereRaw("?? <> 'system'", [messages.column("role", alias)])
     .whereRaw("coalesce(?? ->> 'text', '') <> ''", [messages.column("body", alias)])
     .whereRaw("?? ->> 'lead' is null", [messages.column("body", alias)]);
+  // The same lines, for recall's full-text search, written so ix_messages_words's condition doesn't follow from it: the
+  // lead read by its path (`#>> '{lead}'`) is `->> 'lead'` for every body, which PostgreSQL doesn't prove. It guesses
+  // that 0.5% of the lines have no lead, so that index looked almost empty and recall walked every words line of the
+  // chats it reads, testing each one's words (the test pass, 12 Dec 2026: 30,003 rows read for 3 lines among 30,000),
+  // instead of asking the recall index for the lines that say them.
+  const recallWords = (query, alias) => query
+    .whereRaw("?? = 'text'", [messages.column("kind", alias)])
+    .whereRaw("?? <> 'system'", [messages.column("role", alias)])
+    .whereRaw("coalesce(?? ->> 'text', '') <> ''", [messages.column("body", alias)])
+    .whereRaw("?? #>> '{lead}' is null", [messages.column("body", alias)]);
   // Where each chat is read from: past where the digest read it, or past the home's newest message when it was made.
   const pastRead = (query, alias, { covers = {}, upTo = null }) => query.whereRaw(
     "?? > coalesce((?::jsonb ->> ??::text)::bigint, ?::bigint, 0)",
@@ -541,7 +551,7 @@ export function createRoomsMemoryRepository(resources) {
     const body = messages.column("body", "m");
     // The words as a tsquery that matches a line holding any of them (plainto_tsquery's would need them all), stemmed
     // and without the stop words, as the recall index makes them.
-    lineFields(wordsOnly(query, "m"), "m")
+    lineFields(recallWords(query, "m"), "m")
       .whereRaw("to_tsvector('english', ?? ->> 'text') @@ replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')::tsquery", [body, words])
       .orderByRaw("ts_rank(to_tsvector('english', ?? ->> 'text'), replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')::tsquery) desc, ?? desc", [body, words, messages.column("id", "m")])
       .limit(Number(limit));

@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { currentHome } from "./homeApi.js";
 import { homeChanges, homeInitial as initial, homeTileStyle as tileStyle, switcherRole, useHomes, useInvitations } from "./homesApi.js";
 import MercbotHomeInvitations from "./MercbotHomeInvitations.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotNewHomeDialog from "./MercbotNewHomeDialog.vue";
 import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 
@@ -15,6 +16,9 @@ import { usePaths } from "@jskit-ai/shell-web/client/navigation/usePaths";
 // rail, and a line naming the home ("Tonymobily's home invited you", "2 homes invited you") at the top of the menu and as
 // the switcher's description. Never a popup: it waits until the person opens the menu. The invitations are read as the
 // switcher starts, each time it opens and whenever the person's homes change.
+// It is a menu (docs/ui-style.md, "Menus"), named by the switcher: the homes a group named Your homes of choices, the one
+// the person is in checked, then Create a home; the invitations a group of Reject and Accept above them. The line saying
+// who invited the person is hidden from a screen reader in the menu: the switcher's own description says it.
 const paths = usePaths();
 const props = defineProps({
   rail: { type: Boolean, default: false }
@@ -25,8 +29,9 @@ const { homes, current, load } = useHomes();
 const { invitations, line, answering, refusals, loadInvitations, answerInvitation } = useInvitations();
 const open = ref(false);
 const newHome = ref(false);
-// The ids of the switcher's own controls, which focus moves to as invitations are answered.
+// The ids of the menu's own controls, which focus moves to as invitations are answered; the switcher's is the menu's.
 const uid = useId();
+const switcherMenu = ref(null);
 
 onMounted(() => loadInvitations().catch(() => {}));
 watch(homeChanges, () => loadInvitations().catch(() => {}));
@@ -56,7 +61,7 @@ async function answer(invitation, decision) {
   const at = invitations.value.findIndex((entry) => entry.token === invitation.token);
   if (!(await answerInvitation(invitation, decision))) return;
   if (decision === "accept") {
-    focus(`${uid}-activator`);
+    switcherMenu.value?.opener()?.focus();
     go(invitation);
     return;
   }
@@ -72,12 +77,12 @@ function startNewHome() {
 </script>
 
 <template>
-  <v-menu
+  <MercbotMenu
+    ref="switcherMenu"
     :model-value="open"
     location="bottom start"
     :offset="6"
     :close-on-content-click="false"
-    content-class="mb-popover"
     @update:model-value="setOpen"
   >
     <template #activator="{ props: menuProps }">
@@ -86,7 +91,6 @@ function startNewHome() {
         type="button"
         class="mb-home"
         :class="{ 'mb-home--rail': props.rail }"
-        :id="`${uid}-activator`"
         :aria-label="current ? `Home: ${current.name}. Switch home` : 'Switch home'"
         :aria-describedby="line ? `${uid}-invited` : undefined"
       >
@@ -102,51 +106,54 @@ function startNewHome() {
       </button>
     </template>
 
-    <div class="mb-home-menu">
-      <p v-if="line" class="mb-home-menu__invited">
-        <v-icon icon="$mail" size="16" />
-        <span>{{ line }}</span>
-      </p>
-      <p class="mb-home-menu__label">Your homes</p>
-      <MercbotHomeInvitations
-        v-if="invitations.length"
-        :invitations="invitations"
-        :answering="answering"
-        :refusals="refusals"
-        :id-prefix="uid"
-        @answer="answer"
-      />
-      <v-list density="compact" class="py-0">
-        <v-list-item
-          v-for="(home, index) in homes || []"
-          :id="`${uid}-home-${index}`"
-          :key="home.id"
-          min-height="40"
-          class="mb-home-menu__item px-3"
-          :aria-current="home.slug === currentHome() ? 'page' : undefined"
-          @click="go(home)"
-        >
-          <template #prepend>
-            <span class="mb-home__tile mb-home__tile--small" :style="tileStyle(home)">{{ initial(home) }}</span>
-          </template>
-          <span class="mb-home-menu__text">
-            <span class="mb-home-menu__name">{{ home.name }}</span>
-            <span v-if="switcherRole(home, homes)" class="mb-home-menu__role">{{ switcherRole(home, homes) }}</span>
-          </span>
-          <template #append>
-            <v-icon v-if="home.slug === currentHome()" icon="$check" size="16" />
-          </template>
-        </v-list-item>
-      </v-list>
-      <v-divider class="my-1" />
-      <v-list density="compact" class="py-0">
-        <v-list-item min-height="36" class="mb-home-menu__item px-3" @click="startNewHome">
-          <template #prepend><v-icon icon="$add" size="16" /></template>
-          <span class="mb-home-menu__text">Create a home</span>
-        </v-list-item>
-      </v-list>
-    </div>
-  </v-menu>
+    <template #default="{ menu }">
+      <div v-bind="menu" class="mb-home-menu">
+        <p v-if="line" class="mb-home-menu__invited" aria-hidden="true">
+          <v-icon icon="$mail" size="16" />
+          <span>{{ line }}</span>
+        </p>
+        <p :id="`${uid}-homes`" class="mb-home-menu__label" aria-hidden="true">Your homes</p>
+        <MercbotHomeInvitations
+          v-if="invitations.length"
+          :invitations="invitations"
+          :answering="answering"
+          :refusals="refusals"
+          :id-prefix="uid"
+          @answer="answer"
+        />
+        <v-list density="compact" class="py-0" role="group" :aria-labelledby="`${uid}-homes`">
+          <v-list-item
+            v-for="(home, index) in homes || []"
+            :id="`${uid}-home-${index}`"
+            :key="home.id"
+            min-height="40"
+            class="mb-home-menu__item px-3"
+            role="menuitemradio"
+            :aria-checked="String(home.slug === currentHome())"
+            @click="go(home)"
+          >
+            <template #prepend>
+              <span class="mb-home__tile mb-home__tile--small" :style="tileStyle(home)">{{ initial(home) }}</span>
+            </template>
+            <span class="mb-home-menu__text">
+              <span class="mb-home-menu__name">{{ home.name }}</span>
+              <span v-if="switcherRole(home, homes)" class="mb-home-menu__role">{{ switcherRole(home, homes) }}</span>
+            </span>
+            <template #append>
+              <v-icon v-if="home.slug === currentHome()" icon="$check" size="16" />
+            </template>
+          </v-list-item>
+        </v-list>
+        <v-divider class="my-1" />
+        <v-list density="compact" class="py-0" role="none">
+          <v-list-item min-height="36" class="mb-home-menu__item px-3" role="menuitem" @click="startNewHome">
+            <template #prepend><v-icon icon="$add" size="16" /></template>
+            <span class="mb-home-menu__text">Create a home</span>
+          </v-list-item>
+        </v-list>
+      </div>
+    </template>
+  </MercbotMenu>
   <MercbotNewHomeDialog v-model:open="newHome" />
 </template>
 

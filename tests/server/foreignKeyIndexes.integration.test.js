@@ -8,7 +8,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // months, Q14, and bot requests for good), so each look-up an ordinary action makes (a bot taken out of a chat, a bot, a watch or a
 // sidebar section deleted, a request going with its chat) must use an index, never read every row of every home. On
 // rows of the test's own, at a realistic size, in a transaction that's rolled back.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const knex = await connectTestDatabase();
 

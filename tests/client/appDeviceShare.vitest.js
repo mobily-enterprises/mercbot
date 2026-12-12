@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
+import { rendered } from "./ssrRendered.js";
 
 // What another app shares into Mercbot (D-133) opens a picker of the person's chats. With nothing listed, it says why: a
 // person with no chats yet is told so, and "No chat by that name." is only for a search that found none.
@@ -10,6 +11,8 @@ vi.mock("vue-router", async () => {
   return { useRoute: () => reactive({ query: { ...opening.query } }), useRouter: () => ({ replace: () => {} }) };
 });
 vi.mock("../../src/components/mercbot/MercbotNotifyNudge.vue", () => ({ default: { render: () => null } }));
+// The picker's dialog renders its content in place, as it does once it's open in a browser.
+vi.mock("vuetify/components/VDialog", () => import("./inPlaceDialog.js"));
 const { default: MercbotAppDevice } = await import("../../src/components/mercbot/MercbotAppDevice.vue");
 
 const KITCHEN = { id: "9", kind: "public", title: "Kitchen reno", directBotId: null, people: [], bots: [], archivedAt: null };
@@ -30,6 +33,27 @@ describe("the share picker with no chat to list", () => {
     shown.setup.sharedFilter = "garden";
     expect(shown.setup.emptyWords).toBe("No chat by that name.");
     shown.unmount();
+  });
+});
+
+// The picker lists 50 chats at most; past them it says how many there are and to type a name, never a first 50 shown as
+// all the person's chats (Review pass, 2026-12-11).
+describe("the share picker with more chats than it lists", () => {
+  const room = (index) => ({ ...KITCHEN, id: String(index), title: `Room ${index}` });
+
+  it("lists the first 50 and says how many there are", async () => {
+    const { text } = await rendered(MercbotAppDevice, {
+      newChat: () => {}, chats: Array.from({ length: 60 }, (_, index) => room(index + 1)), selectChat: () => {}, openChatId: () => null, attach: () => {}
+    }, (setup) => { setup.shared = { text: "A link", files: [] }; });
+    expect([text.includes("Room 50 "), text.includes("Room 51 ")]).toEqual([true, false]);
+    expect(text).toContain("Showing 50 of 60 chats. Type more of a chat's name to find it.");
+  });
+
+  it("finds a chat past the first 50 by its name, and says nothing of more then", async () => {
+    const { text } = await rendered(MercbotAppDevice, {
+      newChat: () => {}, chats: Array.from({ length: 60 }, (_, index) => room(index + 1)), selectChat: () => {}, openChatId: () => null, attach: () => {}
+    }, (setup) => { setup.shared = { text: "A link", files: [] }; setup.sharedFilter = "Room 60"; });
+    expect([text.includes("Room 60 "), text.includes("Showing")]).toEqual([true, false]);
   });
 });
 

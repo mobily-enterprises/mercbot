@@ -9,8 +9,6 @@ import { TABLE_ACTIONS } from "../../packages/bots/src/server/tableTools.js";
 // Bots build on the shared tables (D-130), on the test database: any bot adds a shared table the home lacks, with the
 // tables it links to, in one line and no card, and another bot reuses it; fields and one-to-one extensions wait for the
 // person's yes on a card; nobody makes a second table for what a shared one is for; data_tables shows the links.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context) {
   const home = await appsHome(context, { slug: "apps-table-tools" });

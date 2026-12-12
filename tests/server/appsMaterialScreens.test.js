@@ -108,16 +108,17 @@ test("filter chips have a label and a picked state from the row, and steps on it
   ]);
 });
 
-// The chips' picks narrow a list by the records' ids (D-167, amended): a record's id is matched as ids are, with == or in.
-test("a list query matches the records picked by their ids, and only with == or in", () => {
+// The chips' picks narrow a list by the records' ids (D-167, amended): a record's id is matched as ids are, with ==, != or in.
+test("a list query matches the records picked by their ids, and only with ==, != or in", () => {
   const picked = (where) => {
     const definition = app([list()]);
     definition.screens.list.data.picked = { from: "items", where };
     return messages(definition);
   };
   assert.deepEqual(picked("=id in state.picked.split(\",\")"), []);
+  assert.deepEqual(picked("=id != state.picked"), []);
   assert.deepEqual(picked("=id < state.picked"), [
-    'screens.list.data.picked.where: a record\'s id is matched with == or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".'
+    'screens.list.data.picked.where: a record\'s id is matched with ==, != or in, like "=id == params.id" or "=id in state.picked.split(\\",\\")".'
   ]);
 });
 

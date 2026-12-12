@@ -25,7 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   for (const view of views.splice(0)) view.unmount();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 /** A screen on the page, named `name`, noting what it reads again. */

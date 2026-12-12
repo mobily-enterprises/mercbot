@@ -10,8 +10,6 @@ import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 
 // The apps' lists and batches cost what the rows they handle cost, never one statement per app, script or record: each
 // is counted at a few rows and at as many as a home really holds, and the counts are the same.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const DEALS = {
   key: "deals",
@@ -27,7 +25,7 @@ async function home(context, slug) {
   const started = await appsHome(context, { slug });
   const lookUpRules = () => started.knex.raw("select 1");
   const parts = appsParts(started, {
-    trustMs: Infinity,
+    context,
     beforeSave: async (_ctx, _table, _action, values) => (await lookUpRules(), values),
     beforeSaveEach: async () => (await lookUpRules(), { apply: async (values) => values, flush: async () => {} })
   });

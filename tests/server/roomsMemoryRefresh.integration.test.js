@@ -8,14 +8,13 @@ import { botsOf, homeOfPeople, startChatTurns } from "../support/botDoubles.mjs"
 import { moduleClock } from "../support/moduleClock.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // When a bot's rooms memory is refreshed, and how (D-113; B2's test 3): soon once a public chat's new words pass the
 // threshold, else a day after the last; one server at a time, whose lease is renewed while it writes; never over a
 // digest written meanwhile; again later, waiting longer each time, when it fails; and made again from the chats
 // themselves once a public chat is deleted, without it, at once on a serving server. A stand-in writes every digest;
 // no provider is called.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** A promise and its resolve, for a stand-in to wait on. */
 function gate() {
@@ -26,10 +25,53 @@ function gate() {
 
 /**
  * A home with Anna, Ben, Chef, and Garden, a public chat of theirs with Chef; `write` stands in for the digest's writer.
- * `say(text)` is Anna's message in Garden, or `by` Ben's, or in `chatId`.
+ * `say(text)` is Anna's message in Garden, or `by` Ben's, or in `chatId`. `asked` holds each ask's due times, in minutes
+ * from the ask itself, and `renewals` each lease renewal.
  */
 async function gardenHome(context, write) {
-  const kit = await startChatTurns(context, { writeMemory: (...args) => write(...args) });
+  // Each ask's waits as the ask wrote them (`asked`, one list of [bot, minutes] an ask): a trigger of this file's own
+  // database copy tells each bot's due time as minutes from the writing statement's own now(), and the ask waits to hear
+  // of each of its bots. Each lease renewal as it asks, a promise of whether the run still held it (`renewals`).
+  const asked = [];
+  const renewals = [];
+  const heard = new Map();
+  const hearDue = (botId) => new Promise((resolve) => heard.set(botId, resolve));
+  const records = (real) => ({
+    ...real,
+    roomsMemory: {
+      ...real.roomsMemory,
+      ask: async (bots, how, options) => {
+        const ids = [...new Set(bots.map((bot) => String(bot.botId)))].sort();
+        const due = ids.map(hearDue);
+        await real.roomsMemory.ask(bots, how, options);
+        asked.push(await Promise.all(due));
+      },
+      renew: (...args) => {
+        const renewal = real.roomsMemory.renew(...args);
+        renewals.push(renewal);
+        return renewal;
+      }
+    }
+  });
+  const kit = await startChatTurns(context, { writeMemory: (...args) => write(...args), records });
+  await kit.knex.raw(`create or replace function test_rooms_memory_due() returns trigger language plpgsql as $$
+    begin perform pg_notify('test_rooms_memory_due', new.bot_id || ' ' || (extract(epoch from new.due_at - now()) / 60)::text); return new; end $$`);
+  await kit.knex.raw("drop trigger if exists test_rooms_memory_due on rooms_memory_queue");
+  await kit.knex.raw("create trigger test_rooms_memory_due after update of due_at on rooms_memory_queue for each row execute function test_rooms_memory_due()");
+  const listening = await kit.knex.client.acquireConnection();
+  listening.on("notification", ({ channel, payload }) => {
+    if (channel !== "test_rooms_memory_due") return;
+    const [botId, minutes] = payload.split(" ");
+    heard.get(botId)?.([botId, Number(minutes)]);
+    heard.delete(botId);
+  });
+  await listening.query("listen test_rooms_memory_due");
+  kit.cleanup.after(async () => {
+    await listening.query("unlisten test_rooms_memory_due");
+    await kit.knex.client.releaseConnection(listening);
+    await kit.knex.raw("drop trigger if exists test_rooms_memory_due on rooms_memory_queue");
+    await kit.knex.raw("drop function if exists test_rooms_memory_due()");
+  });
   const { homeId, people: [anna, ben] } = await homeOfPeople(kit, ["Anna", "Ben"]);
   const [chef] = await botsOf(kit, homeId, anna, ["Chef"]);
   const garden = await seedChat(kit.knex, { homeId, title: "Garden", people: [anna, ben], bots: [chef], madeBy: anna });
@@ -43,7 +85,7 @@ async function gardenHome(context, write) {
   const digest = () => kit.knex("rooms_memories").where({ bot_id: chef }).first();
   const due = () => kit.records.roomsMemory.ask([{ botId: chef, minutes: 0 }], {}, home);
   const say = (text, { chatId = garden.id, by = "Anna" } = {}) => seedMessage(kit.knex, { homeId, chatId, userId: by === "Ben" ? ben : anna, body: { text, authorName: by } });
-  return { kit, homeId, anna, ben, chef, garden, home, row, dueIn, digest, due, say };
+  return { kit, homeId, anna, ben, chef, garden, home, row, dueIn, digest, due, say, asked, renewals };
 }
 
 // A message whose words alone pass a refresh's threshold (ROOMS_MEMORY_LIMITS.threshold tokens of four characters).
@@ -52,16 +94,15 @@ const PAST_THRESHOLD = "We agreed: the tomatoes go in on the fourteenth, the bea
 
 test("a public chat's words ask for a refresh: soon past the threshold, else a day after the last", async (context) => {
   const f = await gardenHome(context, async () => "## Garden\n- [Garden · Anna] tomatoes");
-  const { say } = f;
-  const near = (minutes, expected, what) => assert.ok(Math.abs(minutes - expected) < 2, `${what}: due in ${minutes} minutes, not ${expected}`);
+  const { say, chef } = f;
 
   // No digest yet: a few words wait a day; words past the threshold (4,000 tokens, about 16,000 characters) are due now.
   await say("Tomatoes on the fourteenth");
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
-  near(await f.dueIn(), ROOMS_MEMORY_LIMITS.dailyMinutes, "a few words");
+  assert.deepEqual(f.asked.pop(), [[chef, ROOMS_MEMORY_LIMITS.dailyMinutes]], "a few words: a day from the ask");
   await say(PAST_THRESHOLD);
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
-  near(await f.dueIn(), 0, "past the threshold, with no digest");
+  assert.deepEqual(f.asked.pop(), [[chef, 0]], "past the threshold, with no digest: now");
   assert.equal((await f.row()).asks, 2, "each ask counts");
 
   // Refreshed: the asks it ran for are done.
@@ -72,10 +113,10 @@ test("a public chat's words ask for a refresh: soon past the threshold, else a d
   // Just refreshed: a few words wait a day from it; past the threshold, the spacing from it (30 minutes).
   await say("And the basil");
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
-  near(await f.dueIn(), ROOMS_MEMORY_LIMITS.dailyMinutes, "a few words after a refresh");
+  assert.deepEqual(f.asked.pop(), [[chef, ROOMS_MEMORY_LIMITS.dailyMinutes]], "a few words after a refresh: a day from it");
   await say(`Then the courgettes. ${PAST_THRESHOLD}`);
   await f.kit.roomsMemory.noticed(f.homeId, f.garden.id);
-  near(await f.dueIn(), ROOMS_MEMORY_LIMITS.spacingMinutes, "past the threshold, just after a refresh");
+  assert.deepEqual(f.asked.pop(), [[chef, ROOMS_MEMORY_LIMITS.spacingMinutes]], "past the threshold, just after a refresh: the spacing");
 
   // A private chat's words never go in a digest: they ask for nothing.
   await f.kit.knex("rooms_memory_queue").where({ bot_id: f.chef }).del();
@@ -85,7 +126,7 @@ test("a public chat's words ask for a refresh: soon past the threshold, else a d
   assert.equal(await f.row(), undefined, "a private chat asks for no refresh");
 });
 
-test("a public message asks for its bots' refreshes in the same statements with 1 bot in the room as with 10", async (context) => {
+test("a public message asks for its bots' refreshes in the same statements with 1 bot in the room as with 10, whenever each was last refreshed", async (context) => {
   const f = await gardenHome(context, async () => "");
   await f.say("Tomatoes on the fourteenth");
   const counted = () => queriesDuring(f.kit.knex, () => f.kit.roomsMemory.noticed(f.homeId, f.garden.id));
@@ -103,6 +144,11 @@ test("a public message asks for its bots' refreshes in the same statements with 
   const newest = String((await f.kit.knex("messages").where({ conversation_id: f.garden.id }).max("id as id").first()).id);
   // Helper 1 has read the Garden up to its newest message: nothing new for it there.
   await f.kit.records.roomsMemory.saveDigest(more[0], null, { text: "", covers: { [f.garden.id]: newest }, upTo: null, tokens: 0 }, f.home);
+  // The others' last refreshes were at different times, so each one's next is due at a different time.
+  for (const [index, botId] of more.slice(1).entries()) {
+    await f.kit.records.roomsMemory.saveDigest(botId, null, { text: "", covers: {}, upTo: null, tokens: 0 }, f.home);
+    await f.kit.knex("rooms_memories").where({ bot_id: botId }).update({ made_at: f.kit.knex.raw("now() - make_interval(mins => ?)", [(index + 1) * 7]) });
+  }
   const tens = await counted();
   assert.equal(tens, one, "the same statements");
   const asked = await f.kit.knex("rooms_memory_queue").whereIn("bot_id", [f.chef, ...more]).select("bot_id", "asks");
@@ -140,8 +186,9 @@ test("two servers claim one refresh once, and a digest written meanwhile isn't w
   const kept = await f.digest();
   assert.equal(kept.text, "## Garden\n- written meanwhile", "the first server's digest is refused");
   assert.equal(Number(kept.version), Number(read.version) + 1);
-  const again = await f.row();
-  assert.ok(again && again.claimed_by === null && (await f.dueIn()) <= 0, "and its refresh is due again, from the newer digest");
+  assert.equal((await f.row()).claimed_by, null, "the first server's lease is given up");
+  const next = await f.kit.records.roomsMemory.claim("another server", 60, { context: f.kit.systemContext("memory refresh test") });
+  assert.deepEqual(next, { botId: f.chef, workspaceId: f.homeId, asks: 1, attempts: 0, rebuild: false, runId: "another server" }, "and its refresh is due again, from the newer digest");
 });
 
 test("a deleted public chat is gone from the digest at once, and from the one made again", async (context) => {
@@ -159,8 +206,8 @@ test("a deleted public chat is gone from the digest at once, and from the one ma
 
   await f.kit.chats.remove(shed.id, f.kit.as(f.anna, f.homeId));
   assert.equal((await f.digest()).text, "", "forgotten at once: no turn reads it");
-  const asked = await f.row();
-  assert.ok(asked.rebuild && (await f.dueIn()) <= 0, "made again from the chats now");
+  assert.equal((await f.row()).rebuild, true, "made again from the chats");
+  assert.deepEqual(f.asked.pop(), [[f.chef, 0]], "now");
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
   assert.match(inputs.at(-1), /There is no earlier memory/u, "from the chats themselves, not the old digest");
   assert.ok(!inputs.at(-1).includes("blade") && !inputs.at(-1).includes("Shed"), "the deleted chat isn't read");
@@ -197,7 +244,17 @@ test("a slow write keeps its lease, renewed past its first end, so no other serv
   // has reached the database, so a busy machine's slow queries never make the server give the run up.
   const clock = moduleClock(context, "bots/src/server/runLease.js");
   let checked = null;
+  // An assertion failing in the writer fails its refresh, which the runner catches: kept here, and thrown after the run.
+  let writeFailed = null;
   const f = await gardenHome(context, async () => {
+    try {
+      return await slowWrite();
+    } catch (error) {
+      writeFailed = error;
+      throw error;
+    }
+  });
+  async function slowWrite() {
     const { knex } = f.kit;
     const queued = () => knex("rooms_memory_queue").where({ bot_id: f.chef });
     const { claimed_until: firstEnd } = await queued().first("claimed_until");
@@ -213,16 +270,19 @@ test("a slow write keeps its lease, renewed past its first end, so no other serv
         break;
       }
       // The beat: its renewal moves the lease's end to a whole lease from now, further than a beat's time ago left it.
+      const beats = f.renewals.length;
       await clock.advance(lease.heartbeatMs);
-      const renewed = () => queued().where("claimed_until", ">", knex.raw("now() + make_interval(secs => ?)", [lease.seconds - lease.heartbeatMs / 1000])).first();
-      for (let tries = 0; tries < 500 && !(await renewed()); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-      assert.ok(await renewed(), `the beat at ${moved / 1000} s renewed the lease`);
+      assert.equal(f.renewals.length, beats + 1, `the beat at ${moved / 1000} s asked for a renewal`);
+      assert.equal(await f.renewals.at(-1), true, `the beat at ${moved / 1000} s renewed the lease`);
+      const renewed = await queued().where("claimed_until", ">", knex.raw("now() + make_interval(secs => ?)", [lease.seconds - lease.heartbeatMs / 1000])).first();
+      assert.notEqual(renewed, undefined, `the beat at ${moved / 1000} s moved the lease's end a whole lease on`);
     }
     return "## Garden\n- slow";
-  });
+  }
   await f.say("Tomatoes on the fourteenth");
   await f.due();
   assert.equal(await f.kit.roomsMemory.runner.runOne(), true);
+  if (writeFailed) throw writeFailed;
   assert.equal(checked.held, true, "the lease was renewed past its first end");
   assert.equal(checked.other, null, "and no other server could claim the refresh");
   assert.equal((await f.digest()).text, "## Garden\n- slow", "the slow write is saved");
@@ -290,15 +350,11 @@ test("an archived bot keeps what it remembers, and remembers nothing new until i
 // model, on a stand-in provider (a fetch that keeps each request body).
 test("two homes' digests are written under one key of their own, after the same system text", async (context) => {
   const sent = [];
-  const realFetch = globalThis.fetch;
-  context.after(() => {
-    globalThis.fetch = realFetch;
-  });
-  globalThis.fetch = async (_input, init) => {
+  installFetch(context, async (_input, init) => {
     sent.push(JSON.parse(init.body));
     const content = `## Garden\n- [Garden · Anna] digest ${sent.length}`;
     return Response.json({ id: `stand-in-${sent.length}`, object: "chat.completion", created: 1, model: "stand-in", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
-  };
+  });
   const model = createChatModel(testServerEnv({ AI_ECONOMY_PROVIDER: "deepinfra", AI_ECONOMY_API_KEY: "stand-in-key" }));
   const write = (system, content) => generateOnce({ model, system, messages: [{ role: "user", content }] });
   for (const words of ["Tomatoes on the fourteenth", "The beans a week later"]) {

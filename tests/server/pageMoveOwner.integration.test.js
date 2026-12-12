@@ -16,9 +16,8 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // bot's versions at its path. A person's plain move (POST …/files/move) from the home's folder into the bot's folder
 // of the place it names makes the page that bot's, versions and all, so another bot's own page at the same path never
 // lists the moved page's versions, nor Restore puts their content into it. Moves out of a bot's folder, and Move to…
-// between two bots' folders (fileTransfer.js, which names the destination's bot), keep the page's own history.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
+// between two bots' folders (fileTransfer.js, which names the destination's bot), keep the page's own history; moved
+// into the home's folder, the page is any bot's, so its history is listed whichever bot is named (2026-12-11).
 
 const SHARED = "/files/shared/Pages/plan.html";
 const MINE = "/files/bot/Pages/plan.html";
@@ -88,7 +87,7 @@ test("a shared page moved into a bot's folder becomes that bot's, and another bo
   assert.deepEqual(await ids(otto, MINE), movedIds);
 });
 
-test("a page moved out of a bot's folder into the home's keeps its history, listed for that bot only", async (context) => {
+test("a page moved out of a bot's folder into the home's keeps its history, the home's page's, whichever bot is named", async (context) => {
   const { paige, otto, move, save, history } = await setup(context);
   await save(otto, MINE, "Otto's plan, first");
   await save(otto, MINE, "Otto's plan, second");
@@ -96,7 +95,7 @@ test("a page moved out of a bot's folder into the home's keeps its history, list
   assert.deepEqual(await move(otto, MINE, SHARED), { status: 200, body: { path: SHARED } });
 
   assert.deepEqual(await history(otto, SHARED), ["Otto's plan, first", "Otto's plan, second"]);
-  assert.deepEqual(await history(paige, SHARED), [], "another bot lists none of it");
+  assert.deepEqual(await history(paige, SHARED), ["Otto's plan, first", "Otto's plan, second"], "the home's page is any bot's (D-74)");
   assert.deepEqual(await history(otto, MINE), [], "nor is any left at its old path");
 });
 

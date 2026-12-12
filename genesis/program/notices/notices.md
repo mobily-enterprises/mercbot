@@ -23,7 +23,11 @@ bot starting a routine run (`bots`, keyed by person), a computer changing state
 (`computer`, keyed by bot) or a home's tables changing (`apps-data`, keyed by
 home); listeners read the state itself from the database.
 `publishIn(transaction, topic, key, event)` sends one as part of a transaction,
-so it goes out only if that commits.
+so it goes out only if that commits, and `publishEachIn(transaction, topic, key, events)` several for one key the same
+way, in one statement however many (a change to several of a home's apps at once tells the home of each). `HOME_APPS`
+(`home-apps`, keyed by home) is the topic of a home's apps changing (D-35). `subscribeAll(topic, listener)` hears every
+notice of a topic whatever its key, as `listener(event, key)`, for a background loop whose work any home's writes may
+make (the apps' watches, D-222), and returns an unsubscribe function.
 
 Telling many keys costs one statement however many there are, so its cost never
 grows with a home: `publishEach(topic, keys, event)` sends the same event to

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MercbotArchivedBotBanner from "../../src/components/mercbot/MercbotArchivedBotBanner.vue";
 import MercbotBotArchive from "../../src/components/mercbot/MercbotBotArchive.vue";
 import MercbotBotMain from "../../src/components/mercbot/MercbotBotMain.vue";
@@ -28,17 +28,33 @@ const buttons = (page) => [...page.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g
 const chips = (page) => [...page.matchAll(/data-chip="([^"]*)"/gu)].map(([, chip]) => chip);
 
 describe("the home's main bot and Builder on a bot's card", () => {
-  it("shows a chip when the bot is one, and a link to Settings for the home's owners and admins only", async () => {
+  beforeEach(() => {
     builderBotId.value = "3";
-    const main = await htmlOf(MercbotBotMain, { bot: bot("1", { isMain: true }), manages: true });
-    expect(chips(main)).toEqual(["main"]);
-    expect(buttons(main)).toEqual(["Change in Settings →"]);
-    expect(buttons(await htmlOf(MercbotBotMain, { bot: bot("1", { isMain: true }), manages: false })), "not theirs to choose").toEqual([]);
-    expect(chips(await htmlOf(MercbotBotMain, { bot: bot("3"), manages: false }))).toEqual(["builder"]);
-    expect(buttons(await htmlOf(MercbotBotMain, { bot: bot("2"), manages: true }))).toEqual(["Main bot and Builder in Settings →"]);
-    expect(await htmlOf(MercbotBotMain, { bot: bot("2"), manages: false }), "neither, and not theirs to choose: nothing").not.toContain("mb-bot-main");
-    expect(await htmlOf(MercbotBotMain, { bot: bot("2", { archivedAt: "2026-11-20T10:00:00.000Z" }), manages: true }), "it has left").not.toContain("Settings");
+  });
+  afterEach(() => {
     builderBotId.value = null;
+  });
+
+  it("marks the main bot with its chip", async () => {
+    expect(chips(await htmlOf(MercbotBotMain, { bot: bot("1", { isMain: true }), manages: true }))).toEqual(["main"]);
+  });
+
+  it("marks the Builder with its chip", async () => {
+    expect(chips(await htmlOf(MercbotBotMain, { bot: bot("3"), manages: false }))).toEqual(["builder"]);
+  });
+
+  it("links the home's owners and admins to Settings, to change the main bot or choose one", async () => {
+    expect(buttons(await htmlOf(MercbotBotMain, { bot: bot("1", { isMain: true }), manages: true }))).toEqual(["Change in Settings →"]);
+    expect(buttons(await htmlOf(MercbotBotMain, { bot: bot("2"), manages: true }))).toEqual(["Main bot and Builder in Settings →"]);
+  });
+
+  it("links no one else to Settings, and shows nothing on a bot that is neither", async () => {
+    expect(buttons(await htmlOf(MercbotBotMain, { bot: bot("1", { isMain: true }), manages: false })), "not theirs to choose").toEqual([]);
+    expect(await htmlOf(MercbotBotMain, { bot: bot("2"), manages: false }), "neither, and not theirs to choose: nothing").not.toContain("mb-bot-main");
+  });
+
+  it("links no one to Settings from a bot that has left", async () => {
+    expect(await htmlOf(MercbotBotMain, { bot: bot("2", { archivedAt: "2026-11-20T10:00:00.000Z" }), manages: true }), "it has left").not.toContain("Settings");
   });
 });
 

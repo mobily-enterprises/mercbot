@@ -178,11 +178,12 @@ export function createHubLink({ bridgeLink, env, hubFor, sealed, opened, account
   /**
    * Unlinks this copy from its hub: every account that borrowed the hub's sign-in is signed out, in
    * every home, and the call's home's Activity trail records who did it. A link still waiting for
-   * approval is simply withdrawn.
+   * approval is simply withdrawn, by whoever may start one (mayLink).
    */
   async function unlink(options) {
     const row = await linkRow(options);
     if (!row) return linkStatus(options);
+    if (!row.token) await mayLink(options);
     if (row.token && !(await mayUnlink(row, options, unlinkRules))) {
       throw new ConnectionError(403, "Only the person who linked this copy, or an owner or admin of a home they're in, can unlink it.", {
         code: "integrations_unlink_forbidden"

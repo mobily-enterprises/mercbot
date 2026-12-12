@@ -221,7 +221,6 @@
         ]
       },
       "book": {
-        "parent": "shelf",
         "params": {
           "id": {
             "type": "string"
@@ -349,7 +348,6 @@
         "title": "=data.item.title"
       },
       "new_book": {
-        "parent": "shelf",
         "content": [
           {
             "type": "form",

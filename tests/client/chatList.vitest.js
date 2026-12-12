@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildSidebarModel, toChatRow } from "../../src/components/mercbot/chatDirectory.js";
 import { shellPreferences } from "../../src/components/mercbot/shellPreferences.js";
 import { stylesOf } from "./componentStyles.js";
+import { keyEvent } from "./ssrPresses.js";
 import { PLACE_ALERT, rendered, textOf } from "./ssrRendered.js";
 
 // The sidebar as it renders (D-112, plan 4.1, D-135, D-207): the person's pinned chats with people and bots as tiles,
@@ -87,9 +88,11 @@ function list(chats, { sections = [], hiddenExpanded = false, archivedExpanded =
   return htmlOf(MercbotChatList, { model, sections, me: "1", hiddenExpanded, archivedExpanded, folded, homeName: "Rossi family", ...props });
 }
 
+// The language the file starts with, which a test that chooses one gives back.
+const LANGUAGE = shellPreferences.language;
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
+  shellPreferences.language = LANGUAGE;
 });
 
 describe("the chat list", () => {
@@ -156,13 +159,18 @@ describe("the chat list", () => {
   // ui-style.md section 10: every control the keyboard reaches shows the 2px secondary ring; section 8: rows that slide
   // when they reorder stay still when reduced motion is asked for.
   // The rename box is Vuetify's field (docs/ui-style.md, section 6), which shows its own focused outline.
-  it("rings a section heading when the keyboard is on it, keeps the rename box's outline, and slides no rows with reduced motion", () => {
-    const source = stylesOf("MercbotChatList.css");
+  it("rings a section heading when the keyboard is on it", () => {
     const ring = /([^{}]+)\{\s*outline: 2px solid rgb\(var\(--v-theme-secondary\)\);\s*outline-offset: -2px;\s*\}/gu;
-    const ringed = [...source.matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
+    const ringed = [...stylesOf("MercbotChatList.css").matchAll(ring)].flatMap(([, selectors]) => selectors.split(",").map((selector) => selector.trim()));
     expect(ringed).toEqual(expect.arrayContaining([".mb-header--toggle:focus-visible"]));
-    expect(/\.mb-inline-name \{[^}]*outline: none/u.test(source)).toBe(false);
-    expect(source).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mb-reorder-move \{\s*transition: none;\s*\}\s*\}/u);
+  });
+
+  it("keeps the rename box's own focused outline", () => {
+    expect(/\.mb-inline-name \{[^}]*outline: none/u.test(stylesOf("MercbotChatList.css"))).toBe(false);
+  });
+
+  it("slides no rows as they reorder when reduced motion is asked for", () => {
+    expect(stylesOf("MercbotChatList.css")).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.mb-reorder-move \{\s*transition: none;\s*\}\s*\}/u);
   });
 
   it("styles the template name muted and smaller, shrinking long before the bot's name", () => {
@@ -386,7 +394,6 @@ describe("a sidebar row's name", () => {
 // A section renamed in place (its menu's Rename): Vuetify's field under its heading, named for a screen reader, with the
 // section's name to change. Enter keeps the new name, trimmed; Escape, or a name left empty, keeps the old one.
 describe("a section renamed in place", () => {
-  const key = (name) => ({ key: name, preventDefault: () => {}, stopPropagation: () => {} });
   /** The list with Renovations being renamed, `typed` into its field, then `keys` pressed: its HTML and its commands. */
   async function renamed(typed, keys = []) {
     vi.stubGlobal("document", { querySelector: () => null });
@@ -395,7 +402,7 @@ describe("a section renamed in place", () => {
     const { html } = await rendered(MercbotChatList, { model, sections: SECTIONS, me: "1", onCommand: (entry) => commands.push(entry) }, (setup) => {
       setup.startSectionRename(SECTIONS[0]);
       if (typed !== null) setup.renameValue = typed;
-      for (const name of keys) setup.onRenameKeydown(key(name));
+      for (const name of keys) setup.onRenameKeydown(keyEvent(name));
     });
     return { html, commands };
   }

@@ -8,7 +8,7 @@ import { startFakeDrive } from "../support/fakeDrive.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 import { insertRows } from "./characterization/seed.mjs";
-import { testBot, testHome } from "./testHome.js";
+import { testBot, testHome } from "../support/homes.mjs";
 
 // A server's role (D-131). A web server serves the pages and the API, and claims the work every web server shares, each
 // piece once across them: due routines, Apps' jobs, bots' requests, goals and replies to carry on (those claims are
@@ -18,7 +18,6 @@ import { testBot, testHome } from "./testHome.js";
 // work a server claims there is answered "its AI isn't set up" in place of being done. No web server here listens: its
 // loops' JSKIT drains (agent-runtime's runs, goals and summaries) each leave a 20 s timer as it closes, which would keep
 // the file alive past its bound.
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must be this file's own test database copy: run it with npm test.");
 const settings = {
   AUTH_LOCAL_SESSION_SECRET: "server-roles-test-only-session-secret",
   DB_CLIENT: "pg",
@@ -175,6 +174,30 @@ test("a computers server renews a Google Drive home's key with this copy's Googl
     await knex("plugin_accounts").where({ id: account.id }).del();
     await drive.close();
   });
+  // The renewed key's look at the Drive, which the server keeps as it lands (file_storage.drive_look): a trigger of this
+  // file's own database copy tells of it, dropped after; one that fails says so in the server's log, which ends the wait.
+  await knex.raw(`create or replace function test_drive_looked() returns trigger language plpgsql as $$
+    begin perform pg_notify('test_drive_looked', new.workspace_id::text); return new; end $$`);
+  await knex.raw("create trigger test_drive_looked after update of drive_look on file_storage for each row when (new.drive_look is not null) execute function test_drive_looked()");
+  const listening = await knex.client.acquireConnection();
+  let looked;
+  const lookKept = new Promise((resolve) => { looked = resolve; });
+  listening.on("notification", ({ channel, payload }) => channel === "test_drive_looked" && payload === homeId && looked());
+  await listening.query("listen test_drive_looked");
+  context.after(async () => {
+    await listening.query("unlisten test_drive_looked");
+    await knex.client.releaseConnection(listening);
+    await knex.raw("drop trigger if exists test_drive_looked on file_storage");
+    await knex.raw("drop function if exists test_drive_looked()");
+  });
+  let lookFailed;
+  const lookRefused = new Promise((_resolve, reject) => { lookFailed = reject; });
+  lookRefused.catch(() => {});
+  const warn = console.warn;
+  context.mock.method(console, "warn", (...args) => {
+    if (String(args[0]).startsWith("Looking at a home's Google Drive after renewing its key failed")) lookFailed(new Error(args.join(" ")));
+    else warn(...args);
+  });
   const withoutGoogle = Object.fromEntries(Object.entries(runtimeEnv).filter(([name]) => !/^GOOGLE_(TEST_)?CLIENT_/u.test(name)));
   const given = { ...withoutGoogle, MERCBOT_VAULT_KEY: vault.toString("base64"), MERCBOT_TEST_GOOGLE_DRIVE_URL: drive.url };
   /** What a mount's key request gets from a computers server on `env`: the key, or the refusal's code. */
@@ -183,10 +206,7 @@ test("a computers server renews a Google Drive home's key with this copy's Googl
     try {
       const key = await storage.driveKey(homeId, mounted).catch((error) => ({ code: error.code }));
       // Renewed, it looks at the Drive once and keeps what it saw: waited for, so nothing is left running at close.
-      for (let waited = 0; key.renewed && !(await knex("file_storage").where({ workspace_id: homeId }).first("drive_look")).drive_look; waited += 50) {
-        assert.ok(waited < 5000, "the renewed key's look at the Drive is kept within 5 seconds");
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+      if (key.renewed) await Promise.race([lookKept, lookRefused]);
       return key;
     } finally {
       await app.close();
@@ -204,13 +224,17 @@ test("a computers server renews a Google Drive home's key with this copy's Googl
   // With this copy's Google app the key is renewed there, once.
   const key = await renewal({ ...given, GOOGLE_CLIENT_ID: drive.client.id, GOOGLE_CLIENT_SECRET: drive.client.secret });
   assert.deepEqual([key.renewed, key.accessToken === issued.access, drive.state.refreshes], [true, false, 1]);
+  const { drive_look: look } = await knex("file_storage").where({ workspace_id: homeId }).first("drive_look");
+  assert.equal(look.folderId, folder.id, "and what it saw of the Drive is kept, about the folder in use");
 });
 
 test("a server doesn't start without its role, or with one there isn't, and says which to give", async () => {
   const saved = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
-  Object.assign(process.env, settings);
+  // Port 0, as startServer takes it, for a free one: PORT=0 isn't a port, and the environment's would stop the start
+  // before its role is read, so the environment's is left blank (3001).
+  Object.assign(process.env, settings, { PORT: "" });
   try {
-    for (const role of [undefined, "", "worker"]) {
+    for (const [role, given] of [[undefined, "none was given"], ["", "none was given"], ["worker", "\"worker\" isn't one"]]) {
       const outcome = await startServer({ host: "127.0.0.1", port: 0, gate: false, ...(role === undefined ? {} : { role }) }).then(
         async (app) => {
           await app.close();
@@ -218,7 +242,8 @@ test("a server doesn't start without its role, or with one there isn't, and says
         },
         (error) => error.message
       );
-      assert.match(outcome, /^A Mercbot server needs its role: "web" .+ or "computers" .+ serve\(\{ role: "web" \}\)/u, `role ${JSON.stringify(role)}`);
+      assert.equal(outcome, "A Mercbot server needs its role: \"web\" (pages, the API and the bots' work) or \"computers\" (only bots' computers, " +
+        `for the other servers), and ${given}. Its start gives it: serve({ role: "web" }).`, `role ${JSON.stringify(role)}`);
     }
   } finally {
     for (const [name, value] of Object.entries(saved)) {

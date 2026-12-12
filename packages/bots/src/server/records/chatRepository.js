@@ -244,6 +244,38 @@ async function managersOf(memberships, homeId, options) {
 }
 
 /**
+ * Which of `userIds` are active members of a home, as a Set of ids: one read of their own memberships in it, whatever
+ * the home's size. An id that isn't one is no one's.
+ * @param {import("@jskit-ai/workspaces-core/server/types").WorkspaceMembershipsRepository} memberships workspaces.memberships
+ * @param {string} homeId
+ * @param {unknown[]} userIds
+ * @param {CallOptions} options
+ * @returns {Promise<Set<string>>}
+ */
+export async function membersAmong(memberships, homeId, userIds, options) {
+  const ids = [...new Set(userIds.map(String))].filter(isId);
+  if (!ids.length) return new Set();
+  const found = await memberships.listActiveWorkspaceIdsByUserIdsAmong(ids, [homeId], passedOn(options));
+  return new Set([...found].filter(([, homes]) => homes.length).map(([id]) => id));
+}
+
+/**
+ * Whether a home has more than one active member, in one statement answering at most two of them, whatever its size.
+ * @param {import("@jskit-ai/workspaces-core/server/types").WorkspaceMembershipsRepository} memberships workspaces.memberships
+ * @param {string} homeId
+ * @param {CallOptions} options
+ */
+// Knex: report - two of the home's active memberships, rooted at the memberships' join source
+// (uq_workspace_memberships_workspace_user leads with the home)
+export async function severalIn(memberships, homeId, options) {
+  const member = await memberships.joinSource(
+    { alias: "m", filters: { workspace: String(homeId), status: "active" }, columns: ["userId"] },
+    passedOn(options)
+  );
+  return (await member.query.limit(2).select({ userId: member.column("userId") })).length > 1;
+}
+
+/**
  * The chats as the home's people and bots see them (D-112): chats, their people and bots, a person's place in each,
  * sections, and the chat seam a home's joins and leaves call. Every method reads through the bots' handles in the
  * call's `options`, so ownership keeps it in the home and the row policies (rowPolicies.js) decide what the caller
@@ -659,18 +691,20 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     await conversations.delete(String(chat.id), passedOn(options));
   }
 
-  /** Changes to the caller's own place in a chat (read point, unread, pin, section, hidden, muted); read clears a mention. */
+  /** Changes to the caller's own place in a chat (read point, unread, pin, ...); read clears a mention. 404 if not in it. */
   async function updatePlace(chatId, changes, options) {
     const fields = Object.fromEntries(Object.entries(changes).filter(([field]) => PLACE_CHANGES.has(field)));
     if (!Object.keys(fields).length) return place(chatId, options);
     if (fields.unread === false) fields.mentionedAt = null;
     const mine = await place(chatId, options);
-    if (!mine) throw chatNotFound();
-    return asRow(await chatPeople.patch(String(mine.id), fields, passedOn(options)), options);
+    if (!mine) throw new BotsError(404, "You aren't in this chat.", { code: "bots_chat_not_in" });
+    return asRow((await chatPeople.patchWhere({ id: String(mine.id) }, fields, { ...passedOn(options), returning: "records" }))[0], options);
   }
 
-  /** The caller has read the chat up to a message: no longer unread. */
-  const markRead = (chatId, messageId, options) => updatePlace(chatId, { readUpTo: Number(messageId) || null, unread: false }, options);
+  /** The caller has read the chat up to a message: unread no more; the point only moves on (an older one or none keeps it). */
+  const markRead = (chatId, messageId, options) =>
+    updatePlace(chatId, { ...(Number(messageId) > 0 ? { readUpTo: forwardTo(Number(messageId)) } : {}), unread: false }, options);
+  const forwardTo = (id) => chatPeople.raw("greatest(coalesce(??, 0), ?)", [chatPeople.column("readUpTo"), id]);
 
   /** The next pin position among the person's chats: after the last one. */
   async function nextPinPosition(options) {
@@ -780,7 +814,7 @@ export function createChatRepository({ resources, systemContext, profiles, membe
     const departed = [...new Set(stale.map((row) => String(row.userId)))];
     const everyone = await everyoneChat(home);
     if (!everyone) return { departed, joined: [], everyoneChatId: null };
-    const seated = new Set((await people(everyone.id, home)).map((person) => String(person.user_id)));
+    const seated = new Set(await shared.peopleIds(everyone.id, home));
     const joined = active.filter((id) => !seated.has(id));
     if (joined.length) await seatPeople(everyone.id, joined, null, home);
     return { departed, joined, everyoneChatId: String(everyone.id) };

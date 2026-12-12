@@ -33,51 +33,40 @@ export function withTemplateState(app, { known = () => true } = {}) {
 export function createTemplateFollow({ resources, apps, updating, connected }) {
   const { apps: appRows } = resources;
 
+  /** An update that's no longer this call's to take: another took it first, or the app was forked meanwhile. */
+  class NotDue extends Error {}
+
   /**
-   * Takes the app's update to `version`, once, whichever page or server asks first: its recorded version moves on under
-   * the row's lock, so another finds it current. Answers false when it already was, or when the app was forked meanwhile.
+   * The app's claim, first in the update's own transaction (D-162, D-19): its row locked, so a second update of it waits
+   * and then finds it current, and nothing is marked before the update is in. A server that stops part way leaves the
+   * app as it was, still having its update. Throws NotDue when another took it or the app was forked meanwhile.
    */
-  async function claim(app, version, options) {
-    return appRows.withTransaction(options, async (txOptions) => {
-      const row = await appRows.lock(String(app.id), txOptions);
-      if (row.forkedAt || row.templateVersion !== app.templateVersion) return false;
-      await appRows.patch(String(app.id), { templateVersion: version }, { ...txOptions, returning: "none" });
-      return true;
-    });
+  async function stillDue(app, txOptions) {
+    const row = await appRows.lock(String(app.id), txOptions);
+    if (row.forkedAt || row.templateVersion !== app.templateVersion) throw new NotDue();
   }
 
   /**
-   * An update that didn't go through: nothing of it stayed, and the app goes back to the version it had, so it still has
-   * its update. It isn't a fork: its screens and scripts are as they were, and its forkedAt is left alone.
-   */
-  async function giveUp(app, why, options) {
-    console.warn(`${app.name}'s update to its template's new version didn't go through, so it's as it was: ${why}`);
-    await appRows.patch(String(app.id), { templateVersion: app.templateVersion }, { ...options, returning: "none" });
-  }
-
-  /**
-   * One app's update, claimed: its template's screens, scripts and upgrades, published as the person taking it when it
-   * was live, all in one transaction (updateFromTemplate). Answers `{ updated: true }`, or, when it failed,
-   * `{ updated: false, failure }`: `failure.stopped` (apps_template_upgrade_failed's params) when its upgrades couldn't
-   * bring the records along, else `failure.unfit` (the save check's words, or a table's) when it doesn't fit the home as
-   * it is. Anything else (the database, say) is thrown on, the version put back first, for the person to try again.
+   * One app's update: its claim, its template's screens, scripts and upgrades, its new version noted and, when it was
+   * live, published as the person taking it, all in one transaction (updateFromTemplate). Answers `{ updated: true }`;
+   * `{ updated: false }` when it was no longer due; or, when it failed, `{ updated: false, failure }`:
+   * `failure.stopped` (apps_template_upgrade_failed's params) when its upgrades couldn't bring the records along, else
+   * `failure.unfit` (the save check's words, or a table's) when it doesn't fit the home as it is. Anything else (the
+   * database, say) is thrown on, for the person to try again. Whatever failed, nothing of it stayed.
    */
   async function update(app, actor, options) {
     const ctx = { options, actor, via: { kind: "template" } };
     // Published only when it was live: an app not published yet stays a draft, brought up to date.
     const then = app.liveVersionId ? (txOptions) => apps.publish(actor, app.slug, { canManage: true }, txOptions) : null;
     try {
-      await updateFromTemplate(updating, ctx, app.id, { strict: true, then });
+      await updateFromTemplate(updating, ctx, app.id, { strict: true, first: (txOptions) => stillDue(app, txOptions), then });
       return { updated: true };
     } catch (error) {
+      if (error instanceof NotDue) return { updated: false };
       const unfit = error instanceof UpdateDoesntFit
         ? error.errors.slice(0, 3).map((entry) => entry.message).join(" ")
         : error?.message;
-      try {
-        await giveUp(app, unfit, options);
-      } catch (putBack) {
-        console.warn(`${app.name}'s version couldn't be put back after its update failed.`, putBack);
-      }
+      console.warn(`${app.name}'s update to its template's new version didn't go through, so it's as it was: ${unfit}`);
       if (error?.code === "apps_template_upgrade_failed") return { updated: false, failure: { stopped: { message: error.message, ...error.params } } };
       // A refusal in words (a field the home's own table has otherwise): the update doesn't fit the home as it is.
       if (error instanceof UpdateDoesntFit || (error?.status >= 400 && error?.status < 500)) return { updated: false, failure: { unfit } };
@@ -162,7 +151,7 @@ export function createTemplateFollow({ resources, apps, updating, connected }) {
         params: { app: app.slug }
       });
     }
-    if (app.templateVersion === version || !(await claim(app, version, options))) return { updated: false, forked: false };
+    if (app.templateVersion === version) return { updated: false, forked: false };
     const { updated, failure } = await update(app, actor, options);
     if (!failure) return { updated, forked: false };
     const builder = toBuilder ? await handOff(app, failure, options) : null;

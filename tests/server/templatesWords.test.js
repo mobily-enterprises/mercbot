@@ -56,12 +56,8 @@ test("Staff records says everyone sees private details until they're made privat
   assert.ok(!texts.some((text) => /Data tab|\(Data →/u.test(text)), "no place named only Data");
 });
 
-// A record's buttons sit in its bar and its ⋮ menu, where a bare state ("Won", "Bought", "Resolved") reads as what the
-// record is, not what the button does: each says what it does, a status one "Mark as …", as the second templates
-// chunk's apps say theirs (appsTemplates.test.js). These are the ready-made apps of the first templates chunk.
-const MINE = ["budget", "chores", "crm", "event_signups", "expenses", "feedback", "gift_ideas", "helpdesk", "home_maintenance", "incidents", "journal",
-  "meal_planner", "pet_care", "plants", "pocket_money", "policies", "projects", "purchase_requests", "reading_list", "recipes", "room_bookings",
-  "shopping_list", "staff", "study", "subscriptions", "timesheets", "training", "workouts"];
+// A record's buttons say what they do, never the bare state they set ("Won", "Bought", "Resolved"): every ready-made
+// app's are checked in appsTemplates.test.js; these tests read some apps' buttons by name.
 /** A definition's record buttons, each with the fixed values its steps set. */
 const actionsIn = (definition) =>
   partsOf(definition).flatMap((part) => (Array.isArray(part.actions) ? part.actions : [])).map((action) => ({
@@ -69,22 +65,13 @@ const actionsIn = (definition) =>
     sets: partsOf(action.do || []).flatMap((step) => (step.set && typeof step.set === "object" ? Object.values(step.set) : [])).filter((value) => typeof value === "string" && !value.startsWith("="))
   }));
 
-test("a ready-made app's record buttons say what they do, never the bare state they set, marking as Mark as", () => {
-  for (const key of MINE) {
-    for (const { label, sets } of actionsIn(app(key).definition)) {
-      assert.ok(!sets.some((value) => value.toLowerCase() === label.toLowerCase()), `${key}: "${label}" is the state it sets`);
-      assert.doesNotMatch(label, /^Mark (?!as )|^Cancel it$|^(?:Paid|Renewed|Reviewed|Watered|Favourite|Cancelled it|Started again)$/u, `${key}: "${label}"`);
-    }
-  }
-});
-
 /** The labels of a ready-made app's screen's record buttons. */
 const actionLabels = (key, screen) => actionsIn(app(key).definition.screens[screen]).map((action) => action.label);
 
 test("a lead's and a deal's buttons mark them, and an event's page cancels it with Cancel event", () => {
   assert.deepEqual(actionLabels("crm", "lead"), ["Mark as qualified", "Mark as customer", "Mark as lost"]);
   assert.deepEqual(actionLabels("crm", "deal"), ["Mark as proposal sent", "Mark as won", "Mark as lost"]);
-  assert.deepEqual(actionLabels("event_signups", "event"), ["Confirm", "Cancel event"]);
+  assert.deepEqual(actionLabels("event_signups", "event"), ["Confirm", "Open sign-ups", "Close sign-ups", "Cancel event"]);
   assert.deepEqual(actionLabels("event_signups", "signup"), ["Mark as going", "Move to the waiting list"]);
 });
 

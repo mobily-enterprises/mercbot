@@ -80,6 +80,12 @@ export async function cards(ctx, kind, bot = ctx.bot) {
   return ctx.knex("messages").where({ workspace_id: ctx.workspaceId, author_bot_id: bot.id, kind }).orderBy("id");
 }
 
+/** The home's tables as stored, removed ones too, oldest first: `key (id)` each, to compare before and after a run. */
+export async function homeTables(ctx) {
+  const rows = await ctx.knex("app_tables").where({ workspace_id: ctx.workspaceId }).orderBy("created_at").orderBy("id").select("id", "key");
+  return rows.map((row) => `${row.key} (${row.id})`);
+}
+
 /** The tools a bot called in the home's chats. */
 export async function toolsCalled(ctx, bot = ctx.bot) {
   const messages = await ctx.knex("messages").where({ workspace_id: ctx.workspaceId, author_bot_id: bot.id, kind: "text", role: "bot" });

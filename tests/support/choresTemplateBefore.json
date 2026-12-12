@@ -251,7 +251,6 @@
         ]
       },
       "chore": {
-        "parent": "board",
         "params": {
           "id": {
             "type": "string"
@@ -379,7 +378,6 @@
         "title": "=data.item.task"
       },
       "new_chore": {
-        "parent": "board",
         "content": [
           {
             "type": "form",

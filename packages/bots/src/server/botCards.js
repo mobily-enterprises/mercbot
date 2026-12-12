@@ -61,6 +61,13 @@ function sendFailed(thrown, app) {
   });
 }
 
+/** A draft's Send refused because sending drafts is switched off for its app (`app`, by name) in Connect apps. */
+const draftSwitchedOff = (app) =>
+  new BotsError(403, `Sending drafts is switched off for ${app} in this home's Connect apps, so it wasn't sent. An owner or admin can switch it on there.`, {
+    code: "bots_draft_send_switched_off",
+    params: { app }
+  });
+
 /** A draft card waiting again after its Send failed: marked `unsure` while it isn't known whether that try went. */
 const pendingAgain = (body, failure) => ({ ...body, status: "pending", ...(failure?.code === "bots_draft_send_unsure" ? { unsure: true } : {}) });
 
@@ -235,10 +242,14 @@ export function createBotCards({
       const place = placeOf(seat);
       let outcome;
       try {
+        // Connect apps' per-app switches as they are at the yes, not as they were when the card was made: an action an
+        // owner or admin switched off for an app since isn't run in that app's accounts (connectedApps.js `skip`).
+        const skip = approved ? (await integrations.toolSwitches(options)).skip[choice.body.action.id] ?? [] : [];
         outcome = approved
           ? await ACTIONS[choice.body.action.id].run(
             {
               call: options,
+              skip,
               env,
               work,
               bots: records.bots,
@@ -459,14 +470,19 @@ export function createBotCards({
         // The mailbox it comes from, named by its app and address ("Gmail pat@example.com"), so one address connected in
         // two mail apps sends from the draft's own (2026-12-06); disconnected since the bot wrote it, said by its address.
         const mailbox = message.body.via ? `${message.body.via} ${message.body.from}` : message.body.from;
-        const entry = await connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", mailbox).catch((error) => {
-          if (!(error instanceof ConnectedAppError)) throw error;
-          throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
-            code: "bots_draft_mailbox_gone",
-            params: { from: message.body.from }
-          });
-        });
+        const [entry, switches] = await Promise.all([
+          connectedKey({ integrations, call: options }, Object.keys(MAIL), "email", mailbox).catch((error) => {
+            if (!(error instanceof ConnectedAppError)) throw error;
+            throw new BotsError(409, `${message.body.from} isn't connected any more, so it wasn't sent. Connect it again in Connect apps, then press Send.`, {
+              code: "bots_draft_mailbox_gone",
+              params: { from: message.body.from }
+            });
+          }),
+          integrations.toolSwitches(options)
+        ]);
         app = entry.app;
+        // Connect apps' switch for sending drafts as it is at Send, not as it was when the bot wrote the draft.
+        if ((switches.skip.send_draft ?? []).includes(entry.pluginId)) throw draftSwitchedOff(entry.app);
         const cc = addresses(body.cc);
         await sendOrSimulate(
           { env },
@@ -500,6 +516,9 @@ export function createBotCards({
     if (!addresses(body.to).length) {
       throw new BotsError(400, "This draft has no email address to send to. Ask the bot to add one.", { code: "bots_draft_recipient_missing" });
     }
+    // Connect apps' switch for Sedna's drafts as it is at Send, as an email draft's is: refused before the card is
+    // claimed, so it waits to be sent once it's on again.
+    if (((await integrations.toolSwitches(options)).skip.sedna_draft ?? []).includes("sedna")) throw draftSwitchedOff("Sedna");
     if (!(await messages.claimBody(message.id, "pending", { ...body, status: "sending" }, options))) throw draftClosed();
     let sent;
     try {

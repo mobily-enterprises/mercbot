@@ -3,7 +3,8 @@ import test from "node:test";
 import { z } from "zod";
 import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { createSednaCredentials, sednaTenant } from "../../packages/integrations/src/server/sednaCredentials.js";
-import { appKey } from "../support/appKey.mjs";
+import { appKey, pacerClock } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // Bots reading the home's Sedna (D-93), against a stand-in for Sedna's API: only the asking person's own teams, a message
 // read by its id checked against them, outside text kept as information, and a busy Sedna waited out once at most, by the
@@ -11,21 +12,24 @@ import { appKey } from "../support/appKey.mjs";
 const API = "https://acme.sednanetwork.com/platform/2019-01-01";
 const PAT = { id: "201", name: "Pat Doe", email: "pat@acme.example", teams: [{ id: "11", name: "Chartering" }] };
 
-/** Sedna's API as a table of "METHOD /path" to [status, body, headers?], matched on the whole path below API. */
+/**
+ * Sedna's API as a table of "METHOD /path" to [status, body, headers?] (or a function of the URL answering one, or
+ * nothing), matched on the whole path below API; each request kept as `{ url, method, key }`. What nothing answers is
+ * Sedna's 404.
+ */
 function fakeSedna(context, routes) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    const address = new URL(String(url));
-    calls.push({ url: address, method: options.method || "GET", key: options.headers?.authorization });
-    const path = address.href.startsWith(API) ? address.pathname.slice(new URL(API).pathname.length) : address.href;
-    const route = routes[`${options.method || "GET"} ${path}`];
-    const answer = typeof route === "function" ? route(address) : route;
-    const [status, body, headers = {}] = answer || [404, { errors: [{ status: "404" }] }];
-    return new Response(JSON.stringify(body), { status, headers });
+  const NOT_FOUND = [404, { errors: [{ status: "404" }] }];
+  const asked = ({ method, url }) => {
+    const address = new URL(url);
+    return `${method} ${address.href.startsWith(API) ? address.pathname.slice(new URL(API).pathname.length) : address.href}`;
   };
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  const answers = Object.fromEntries(Object.entries(routes).map(([pattern, route]) =>
+    [pattern, typeof route === "function" ? (url) => route(url) ?? NOT_FOUND : route]));
+  return routeFetch(context, answers, {
+    match: (pattern, request) => pattern === asked(request),
+    record: ({ url, method, headers }) => ({ url: new URL(url), method, key: headers?.authorization }),
+    otherwise: NOT_FOUND
+  });
 }
 
 /** A list Sedna narrows by filter[name], the words anywhere in the name, any case. */
@@ -62,8 +66,8 @@ const NOW = Date.parse("2026-11-19T09:00:00Z");
  * The tools for a person, with the account's key and who they are in Sedna as integrations would give them: one account,
  * whose requests all go through its own paced fetch (`paced.sent` counts them).
  */
-function tools({ person = PAT, who = null, removed = [], renewed = [], places = new Map(), keep = null } = {}) {
-  const paced = appKey("9", { app: "Sedna", now: () => NOW });
+function tools({ person = PAT, who = null, removed = [], renewed = [], places = new Map(), keep = null, clock = null } = {}) {
+  const paced = appKey("9", { app: "Sedna", now: () => NOW, clock });
   const integrations = {
     reachableAccounts: async () => [{ id: "9", pluginId: "sedna", name: "", label: "Acme Shipping", status: "connected", home: true }],
     connections: {
@@ -158,7 +162,7 @@ test("reads stay in the person's own teams: lists ask Sedna for them, a message 
   assert.deepEqual((await sednaLists.execute({ action: "jobs" })).result.map((job) => job.name), ["VOY-101"]);
   assert.deepEqual((await sednaLists.execute({ action: "teams" })).result, [{ id: "11", name: "Chartering" }]);
   assert.deepEqual((await sednaLists.execute({ action: "contacts" })).result.map((contact) => contact.name), ["Kim Broker", "Shared Desk"]);
-  assert.ok(attempted.includes("sedna_messages") && attempted.includes("sedna_lists"));
+  assert.deepEqual(attempted, [...Array(4).fill("sedna_messages"), ...Array(4).fill("sedna_lists")], "each read noted, by its tool");
   assert.equal(paced.sent, calls.length, "every request to Sedna went through the account's paced fetch");
 });
 
@@ -246,7 +250,7 @@ test("a message whose answer doesn't name its teams is checked against Sedna's l
   });
   assert.equal((await tools().sednaMessages.execute({ action: "read", id: "1002" })).error,
     "That message isn't in any of the person's Sedna teams, so it can't be read here, and nothing of it was shown. Say so plainly; don't guess what it says.");
-  assert.ok(calls.some((call) => call.url.pathname.endsWith("/message/1002/team")));
+  assert.deepEqual(calls.map((call) => call.url.href), [`${API}/message/1002`, `${API}/message/1002/team`], "the message, then its teams");
 });
 
 test("a person who is no one in Sedna reads nothing, and is told what to do", async (context) => {
@@ -277,7 +281,8 @@ test("a busy Sedna is waited out once when it asks briefly, then reported; a ref
     "GET /job-reference": [429, { errors: [] }, { "retry-after": "120" }],
     "GET /contact": [401, {}]
   });
-  const { sednaLists } = tools();
+  // Sedna's short wait passes on the pacer's clock, at its full length.
+  const { sednaLists } = tools({ clock: pacerClock(context) });
   // The tool hands the busy app to `failed`, which gives the bot its answer (calendarInfo.test.js checks the real one).
   assert.equal((await sednaLists.execute({ action: "tags" })).error, "Sedna is busy: try again in 1 second. Nothing was done.");
   assert.equal(calls.filter((call) => call.url.pathname.endsWith("/category-tag")).length, 2, "one wait and one more try, no loop");
@@ -351,4 +356,67 @@ test("a message's sender, as Sedna names it, reaches the bot as information only
   const { sednaMessages } = tools();
   const read = await sednaMessages.execute({ action: "read", id: "1001" });
   assert.equal(read.result.from, "<<Kim Broker <kim@brokers.example>>>");
+});
+
+// Sedna's tag, job reference and contact lists can't be asked for one team's (only a job reference's single team), so
+// another team's are left out here: a list is read on past a full page, so they never hide the person's own.
+test("a list or a pick read past Sedna's first page: another team's on it never hide the person's own", async (context) => {
+  const ops = (id, name) => ({ id, attributes: { name }, relationships: teams("12") });
+  const pageOf = (entries, url, by = "page[offset]") => {
+    const limit = Number(url.searchParams.get("page[limit]"));
+    const start = by === "page[offset]" ? Number(url.searchParams.get("page[offset]") || 0) : (Number(url.searchParams.get("page[page]") || 1) - 1) * limit;
+    const words = String(url.searchParams.get("filter[name]") || "").toLowerCase();
+    return [200, { data: entries.filter((entry) => (entry.attributes.name || entry.attributes.firstName).toLowerCase().includes(words)).slice(start, start + limit) }];
+  };
+  const TAGS = [...Array.from({ length: 120 }, (_, at) => ops(String(9000 + at), `Ops fixtures ${at}`)), { id: "301", attributes: { name: "Fixtures" }, relationships: teams("11") }];
+  const JOBS = [...Array.from({ length: 60 }, (_, at) => ops(String(8000 + at), `VOY-9${at}`)), { id: "401", attributes: { name: "VOY-101" }, relationships: teams("11") }];
+  const CONTACTS = [
+    ...Array.from({ length: 30 }, (_, at) => ({ id: String(7000 + at), attributes: { firstName: `Agent${at}`, lastName: "Ops" }, relationships: teams("12") })),
+    { id: "501", attributes: { firstName: "Kim", lastName: "Broker" }, relationships: teams("11") }
+  ];
+  const calls = fakeSedna(context, {
+    ...MESSAGES,
+    "GET /category-tag": (url) => pageOf(TAGS, url),
+    "GET /job-reference": (url) => pageOf(JOBS, url),
+    "GET /contact": (url) => pageOf(CONTACTS, url, "page[page]"),
+    "GET /category-tag/301/messageV2": [200, { data: [message("1001", "11", "Fixture recap")] }]
+  });
+  const { sednaLists, sednaMessages } = tools();
+  assert.deepEqual((await sednaLists.execute({ action: "tags" })).result.map((tag) => tag.name), ["Fixtures"]);
+  assert.deepEqual((await sednaLists.execute({ action: "jobs" })).result.map((job) => job.name), ["VOY-101"]);
+  assert.deepEqual((await sednaLists.execute({ action: "contacts" })).result.map((contact) => contact.name), ["Kim Broker"]);
+  assert.deepEqual((await sednaMessages.execute({ action: "by_tag", tag: "fixtures" })).result.messages.map((entry) => entry.id), ["1001"]);
+  const asked = (path) => calls.filter((call) => call.url.pathname.endsWith(path)).map((call) => call.url.searchParams.get("page[offset]") ?? call.url.searchParams.get("page[page]") ?? "");
+  assert.deepEqual(asked("/category-tag"), ["", "100", "", "50", "100"], "each list read until a page comes back short");
+  assert.deepEqual(asked("/job-reference"), ["", "50"]);
+  assert.deepEqual(asked("/contact"), ["", "2"]);
+});
+
+// Sedna answers a tag's or job reference's messages in the order and number asked (sort, order, page[limit]); unasked,
+// as they were made, oldest first, every one.
+test("by_tag and by_job answer the newest with it, newest first, as many as asked", async (context) => {
+  const tagged = Array.from({ length: 30 }, (_, at) => message(String(5000 + at), "11", `Fixture ${at}`, { receivedAt: new Date(Date.UTC(2026, 10, 1 + at)).toISOString() }));
+  const answered = (url) => {
+    const newest = url.searchParams.get("sort") === "received_date" && url.searchParams.get("order") === "desc";
+    const ordered = newest ? [...tagged].reverse() : tagged;
+    return [200, { nextPageCursor: null, response: { data: ordered.slice(0, Number(url.searchParams.get("page[limit]")) || ordered.length) } }];
+  };
+  fakeSedna(context, { "GET /category-tag/301/messageV2": answered, "GET /job-reference/401/messageV2": answered });
+  const { sednaMessages } = tools();
+  const ids = async (input) => (await sednaMessages.execute(input)).result.messages.map((entry) => entry.id);
+  assert.deepEqual(await ids({ action: "by_tag", tag: "301" }), ["5029", "5028", "5027", "5026", "5025", "5024", "5023", "5022", "5021", "5020"]);
+  assert.deepEqual(await ids({ action: "by_job", job: "401", limit: 3 }), ["5029", "5028", "5027"]);
+});
+
+test("a list longer than the pages read says there's more, rather than passing for all of it", async (context) => {
+  const many = Array.from({ length: 1100 }, (_, at) => ({ id: String(10000 + at), attributes: { name: `Fixture ${at}` }, relationships: teams("11") }));
+  fakeSedna(context, {
+    "GET /category-tag": (url) => {
+      const start = Number(url.searchParams.get("page[offset]") || 0);
+      return [200, { data: many.slice(start, start + Number(url.searchParams.get("page[limit]"))) }];
+    }
+  });
+  const read = (await tools().sednaLists.execute({ action: "tags" })).result;
+  assert.equal(read.tags.length, 1000);
+  assert.equal(read.more, "Sedna has more tags than the 1,000 read here: give words from the name to narrow them.");
 });

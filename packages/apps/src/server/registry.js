@@ -8,7 +8,7 @@ import { STORAGE_TYPES, fieldStorage } from "./anyapi.js";
 import { homeIdOf } from "./callOptions.js";
 import { fillRollup, rollupWhere } from "./rollups.js";
 import { ACCESS_LEVELS, OWNER_KEY, isPersonal, ownerFieldOf } from "../shared/tableAccess.js";
-import { LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
+import { CASELESS_TYPES, LIMITED_TYPES, PATTERN_TYPES, UNIQUE_TYPES, patternProblem } from "../shared/fieldChecks.js";
 import { cleanValueOf } from "./validate.js";
 import { INDEXED_SLOTS, SLOTS } from "./schema.js";
 import { loadTables, toField } from "./tables.js";
@@ -157,6 +157,23 @@ export function frozen(value) {
 export const holdHomeOf = (homes) => (txOptions) => homes.lock(homeIdOf(txOptions), { ...passedOn(txOptions), lockMode: "share" });
 
 /**
+ * A field no longer required (D-169 amended, 2026-12-12), the registry's `makeOptional`: only for a template's upgrade
+ * whose new version no longer requires it (dataUpgrades.js optional), in the update's transaction, whose caller drops the
+ * cached tables once that commits. It only relaxes: its other checks stay, and nothing is ever made required here.
+ * Audited as changeChecks is; one already optional stays as it is (answers false).
+ * @param {{ appFields: object, audit: Function }} registry the registry's fields handle and its audit
+ */
+async function relaxRequired({ appFields, audit }, actor, tableId, fieldId, txOptions) {
+  const record = await appFields.get(String(fieldId), {}, { ...txOptions, missing: "skip" });
+  if (!record || record.obsoleteAt || record.tableId !== tableId) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
+  if (!record.options?.required) return false;
+  const { required: _required, ...options } = record.options;
+  await appFields.patch(record.id, { options }, { ...txOptions, returning: "none" });
+  await audit(actor, record.tableId, { changedChecks: { id: record.id, key: record.key, from: record.options, to: options } }, txOptions);
+  return true;
+}
+
+/**
  * A home's tables and fields: made, changed and marked obsolete, never deleted (see above). Every
  * method takes the call's options last; the handles keep each read and write in that home.
  * @param {object} dependencies
@@ -166,9 +183,8 @@ export const holdHomeOf = (homes) => (txOptions) => homes.lock(homeIdOf(txOption
  * @param {import("@local/notices/server/types").Notices} dependencies.notices
  * @param {{ lock: Function }} dependencies.homes JSKIT's workspaces repository: a formula's change, which locks its table's
  *   row first, holds the home before it (holdHomeOf, D-130)
- * @param {number} [dependencies.trustMs] How long cached tables are used without news (see above).
  */
-export function createRegistry({ resources, anyapi, notices, homes, trustMs = TRUST_MS }) {
+export function createRegistry({ resources, anyapi, notices, homes }) {
   const { appTables, appFields, auditEvents } = resources;
   const holdHome = holdHomeOf(homes);
   const cached = new Map(); // home id → { tables: Promise<object[]>, at }
@@ -203,7 +219,7 @@ export function createRegistry({ resources, anyapi, notices, homes, trustMs = TR
   function tablesOf(options) {
     const key = homeIdOf(options);
     const entry = cached.get(key);
-    if (entry && Date.now() - entry.at < trustMs) return entry.tables;
+    if (entry && Date.now() - entry.at < TRUST_MS) return entry.tables;
     listen(key);
     const kept = (loaded) => {
       const before = last.get(key);
@@ -650,17 +666,17 @@ export function createRegistry({ resources, anyapi, notices, homes, trustMs = TR
       if (JSON.stringify(next) === JSON.stringify(record.options)) return toField(record);
       keepLayerField(record, await liveTable(record.tableId, txOptions), "takes no checks of its own");
       if (next.unique && !record.options.unique) {
-        const filled = { plan: { kind: "compare", op: "<>", field: { name: record.id, lower: false }, value: "null" }, variables: {}, values: {} };
-        // On a personal table each person's values are their own (D-145): two people may hold the same one.
-        const owner = ownerFieldOf(tables.find((table) => table.id === record.tableId));
-        const { data: [top] = [] } = await api.resources[record.tableId].aggregate(
-          { groupBy: [...(owner ? [owner.id] : []), record.id], measures: { count: { count: "*" } }, queryParams: { sort: ["-count"], page: { size: 1 } } },
-          { where: filled }
-        );
-        if (top && Number(top.count) > 1) {
-          throw new RegistryError(409, `${record.key} can't be unique yet: ${top.count} records have "${top[record.id]}". Change them first.`, {
+        const table = tables.find((entry) => entry.id === record.tableId);
+        // Compared as every save checks a unique value: text without case, and on a personal table each person's values
+        // their own (D-145), as two people may hold the same one.
+        const top = await anyapi.sharedValue(api, table, record.id, {
+          lower: CASELESS_TYPES.has(record.type),
+          owner: ownerFieldOf(table)?.id ?? null
+        });
+        if (top) {
+          throw new RegistryError(409, `${record.key} can't be unique yet: ${top.count} records have "${top.value}". Change them first.`, {
             code: "apps_field_unique_shared",
-            params: { field: record.key, value: String(top[record.id]), count: Number(top.count) }
+            params: { field: record.key, value: String(top.value), count: top.count }
           });
         }
       }
@@ -750,10 +766,13 @@ export function createRegistry({ resources, anyapi, notices, homes, trustMs = TR
     return toField({ ...record, options, label: "Whose" });
   }
 
+  const makeOptional = (actor, tableId, fieldId, txOptions) => relaxRequired({ appFields, audit }, actor, tableId, fieldId, txOptions);
+
   return Object.freeze({
     loadTables: tablesOf,
     chooseAccess,
     makeOwner,
+    makeOptional,
     changed,
     createTable,
     addField,

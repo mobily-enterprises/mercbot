@@ -85,25 +85,34 @@ async function botEventsOn(server) {
   };
 }
 
-test("a new version published through server A reaches the home's bot events on server B as the app and its live version", { timeout: 30_000 }, async () => {
+/** How often bothListening reads PostgreSQL's sessions again: another server's LISTEN tells this process nothing. */
+const LISTEN_POLL_MS = 25;
+
+/**
+ * Until both servers' notices connections listen (their `LISTEN mercbot_notices` done, notices.js), as PostgreSQL shows
+ * them: a notice sent before B listens is never heard. Nothing tells this process when another connection's LISTEN is
+ * done, so it reads the sessions again every LISTEN_POLL_MS; it fails in words after 3 seconds, which only a hang takes,
+ * well inside the test's own time limit with the stream opened before it (a failing run took 9.2 s at 5 seconds).
+ */
+async function bothListening() {
+  const end = Date.now() + 3_000;
+  for (;;) {
+    const { rows: [{ listening }] } = await knex.raw(
+      "select count(*)::int as listening from pg_stat_activity where datname = current_database() and state = 'idle' and query = 'LISTEN mercbot_notices'"
+    );
+    if (listening === 2) return;
+    if (Date.now() > end) assert.fail(`Never: both servers listening for the home's notices (${listening} of 2 listen).`);
+    await new Promise((resolve) => setTimeout(resolve, LISTEN_POLL_MS));
+  }
+}
+
+test("a new version published through server A reaches the home's bot events on server B as the app and its live version", async () => {
   const [app] = await insertRows(knex, "apps", { id: "a-update-two", slug: "notes", name: "Notes" }, home.id);
   const [draft] = await insertRows(knex, "app_versions", { app_id: app.id, definition: SCREENS, summary: "First" }, home.id);
   await knex("apps").where({ id: app.id }).update({ draft_version_id: draft.id });
   const events = await botEventsOn(b);
   try {
-    // B hears PostgreSQL once its listening connection is up: a home's notice sent straight to the channel, again until
-    // the stream brings it, shows it is.
-    let probed = null;
-    events.heard("apps", (data) => data.slug === "probe").then((data) => (probed = data));
-    const deadline = Date.now() + 10_000;
-    while (!probed) {
-      if (Date.now() > deadline) throw new Error("never: server B hearing the home's notices");
-      await knex.raw("select pg_notify('mercbot_notices', ?)", [JSON.stringify({ topic: "home-apps", key: home.id, event: { type: "apps", slug: "probe", liveVersionId: null } })]);
-      // jskit-test: fixed-wait - a notice crosses PostgreSQL in the background: polled, not waited out
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.deepEqual(probed, { slug: "probe", liveVersionId: null });
-
+    await bothListening();
     const heard = events.heard("apps", (data) => data.slug === "notes");
     const published = await pat.post(`${home.url}/apps/notes/publish`);
     assert.equal(published.status, 200, JSON.stringify(published.body));

@@ -12,7 +12,7 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, s
 // and it is held still while rest and the hidden tab are measured, their timers due then run after, so the test's own
 // clock isn't counted.
 // Chrome's own counters are read over windows of real time, each the measurement itself, not a wait for the product:
-// one whole rhythm of the slowest bot while the faces glance (17 seconds, logged for the before and after: its CPU goes
+// one whole rhythm of the slowest bot while the faces glance (17 seconds, attached for the before and after: its CPU goes
 // on the frames drawn while an iris moves), five seconds of rest and five hidden (gated): the renderer's and the GPU
 // process's CPU time (SystemInfo), and the page's style recalculations, layouts and main-thread time (the DevTools
 // Performance domain), against the glances seen in the window. While the faces glance the bound is on the page's own
@@ -21,6 +21,8 @@ import { connectTestDb, expect, homeWithBen, openShell, seedChat, seedMessage, s
 // work stays the same (2026-12-07, one test machine: 0.24 s alone and 0.53 s busy, both with 0.63 s of renderer CPU and
 // 116 recalculations; the page's own work 0.09 s there and 0.10 s on the VPS).
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/idle-cpu.spec.ts
+
+test.use({ apiGuard: true });
 
 type Metrics = Record<string, number>;
 const GLANCING_MS = 17000;
@@ -36,7 +38,6 @@ const playingInFaces = (page: Page, forGood = false) => page.evaluate((endless) 
   }).length, forGood);
 
 test("an idle chat's bot faces glance with nothing running between glances, rest after a minute with no input at next to no cost, glance again on input, and hold still while the tab is hidden", async ({ page }, testInfo) => {
-  test.setTimeout(120000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
   const knex = connectTestDb();
@@ -73,7 +74,7 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
       const after = await read();
       const delta = (name: string) => Math.round((after[name] - before[name]) * 1000) / 1000;
       // The page's own work: its scripts, style recalculations and layouts (ownWork). TaskDuration is every main-thread
-      // task's wall time, Chrome's own frames included, and grows with whatever else the machine runs: logged, not bound.
+      // task's wall time, Chrome's own frames included, and grows with whatever else the machine runs: attached, not bound.
       const ownWork = Math.round((delta("ScriptDuration") + delta("RecalcStyleDuration") + delta("LayoutDuration")) * 1000) / 1000;
       return { rendererCpu: delta("renderer"), gpuCpu: delta("gpu"), RecalcStyleCount: delta("RecalcStyleCount"), LayoutCount: delta("LayoutCount"), ownWork, TaskDuration: delta("TaskDuration") };
     };
@@ -138,7 +139,6 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     const faceChanges = await page.evaluate(() => (window as unknown as { faceChanges: { count: number } }).faceChanges.count);
     const endless = await playingInFaces(page, true);
     const seen = await glancing();
-    console.log(`idle-cpu over ${GLANCING_MS / 1000} s, glancing: ${JSON.stringify({ ...shown, endlessFaceAnimations: endless, facesGlanced: seen.faces, glances: seen.glances, faceChanges })}`);
     expect(endless, "animations on the faces that never end").toBe(0);
     expect(seen.faces, "idle faces that glanced in one rhythm").toBe(count);
 
@@ -147,7 +147,7 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     await settled();
     await expect.poll(() => playingInFaces(page)).toBe(0);
     const { still, due, spent: resting } = await stillOver(QUIET_MS);
-    console.log(`idle-cpu over ${QUIET_MS / 1000} s, resting: ${JSON.stringify({ ...resting, still: still.TaskDuration, timers: due.TaskDuration, facesResting: await page.locator(".mb-face--resting").count() })}`);
+    const facesResting = await page.locator(".mb-face--resting").count();
 
     // The next input: the faces glance again.
     const woken = await glanced();
@@ -164,8 +164,15 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     await expect.poll(() => playingInFaces(page)).toBe(0);
     const quiet = await stillOver(QUIET_MS);
     const hidden = quiet.spent;
-    console.log(`idle-cpu over ${QUIET_MS / 1000} s, hidden: ${JSON.stringify({ ...hidden, still: quiet.still.TaskDuration, timers: quiet.due.TaskDuration })}`);
-    await testInfo.attach("idle-cpu.json", { body: JSON.stringify({ shown, resting, hidden }, null, 2), contentType: "application/json" });
+    // The counters, for the before and after of a change (the run's report keeps them; a passing run prints none).
+    await testInfo.attach("idle-cpu.json", {
+      body: JSON.stringify({
+        glancing: { seconds: GLANCING_MS / 1000, ...shown, endlessFaceAnimations: endless, facesGlanced: seen.faces, glances: seen.glances, faceChanges },
+        resting: { seconds: QUIET_MS / 1000, ...resting, still: still.TaskDuration, timers: due.TaskDuration, facesResting },
+        hidden: { seconds: QUIET_MS / 1000, ...hidden, still: quiet.still.TaskDuration, timers: quiet.due.TaskDuration }
+      }, null, 2),
+      contentType: "application/json"
+    });
     await visibility(false);
 
     expect(shown.LayoutCount, "layouts in 17 seconds of glancing").toBeLessThanOrEqual(2);
@@ -173,7 +180,7 @@ test("an idle chat's bot faces glance with nothing running between glances, rest
     expect(shown.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 17 seconds of glancing").toBeLessThanOrEqual(0.3);
     expect(resting.RecalcStyleCount, "style recalculations in 5 seconds of rest").toBeLessThanOrEqual(2);
     expect(resting.LayoutCount, "layouts in 5 seconds of rest").toBeLessThanOrEqual(2);
-    // The page's own work at rest, as while glancing: all main-thread wall time (TaskDuration, logged above) grows with
+    // The page's own work at rest, as while glancing: all main-thread wall time (TaskDuration, attached above) grows with
     // whatever else the machine runs (0.073 s on a busy test machine with 0.001 s of the page's own).
     expect(resting.ownWork, "seconds of the page's own scripts, style recalculations and layouts in 5 seconds of rest").toBeLessThanOrEqual(0.01);
     expect(resting.rendererCpu, "renderer CPU seconds in 5 seconds of rest, the floor of a page with nothing moving (about 0.04 s here, hidden or not)").toBeLessThanOrEqual(0.1);

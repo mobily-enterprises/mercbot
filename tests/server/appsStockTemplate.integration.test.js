@@ -3,6 +3,7 @@ import test from "node:test";
 import { createRuntime } from "../../packages/apps/src/server/runtime.js";
 import { appsHome, appsParts } from "../support/appsHome.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { freshTemplateApp } from "../support/freshTemplateApp.mjs";
 import { oldTemplateApp, templateBefore } from "../support/templateTests.mjs";
 
 // Stock, remade on the ready-made pieces: an app made from the old template takes the new version with Has updates and
@@ -56,4 +57,16 @@ test("Stock's One used pressed twice at once counts both, and so does One more",
   assert.equal(await quantity(), 8);
   await Promise.all([press(1), press(1)]);
   assert.equal(await quantity(), 10);
+});
+
+// Running low lists what's at or below its reorder level, and what's run out whatever its level: an item at 0 (or with
+// no quantity, which reads "0 left") and no reorder level showed "0 left" in red and was missing from Running low.
+test("Stock's Running low lists an item that's run out though it has no reorder level", async (context) => {
+  const { gate, ctx, query: read } = await freshTemplateApp(context, "stock", "stock-run-out");
+  await gate.create(ctx, "items", { name: "Paper", quantity: 3, reorder_at: 5 });
+  await gate.create(ctx, "items", { name: "Beans", quantity: 12, reorder_at: 4 });
+  await gate.create(ctx, "items", { name: "Tape", quantity: 0 });
+  await gate.create(ctx, "items", { name: "Glue" });
+  await gate.create(ctx, "items", { name: "Pens", quantity: 9 });
+  assert.deepEqual((await read("items", "items_shown_2")).records.map((row) => row.name).sort(), ["Glue", "Paper", "Tape"]);
 });

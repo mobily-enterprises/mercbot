@@ -8,8 +8,6 @@ import { queriesDuring } from "../support/queryCount.mjs";
 // A home's shared tables from the catalog (D-130), on the test database: each is made once with the tables it needs
 // first, seeded only when made, and reused after; a home's own table of the same key keeps everything and gains only
 // what it lacks. An extension holds one row at most per record of its base, and never takes a shared table's name.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 async function setup(context, slug, parts = {}) {
   const home = await appsHome(context, { slug });
@@ -129,9 +127,9 @@ test("a template's own table comes after the shared tables it links to, and a se
 });
 
 test("a record's related records come by table and link, a page of each, in a fixed number of queries", async (context) => {
-  // The registry never refreshes its cached tables here (trustMs: Infinity), so the counts hold only the reads' own
+  // The registry never refreshes its cached tables here (its clock held), so the counts hold only the reads' own
   // queries, however long adding the 37 takes (past TRUST_MS's 5 s on a busy machine, a refresh's two queries came in).
-  const { home, gate, ctx, catalog } = await setup(context, "apps-catalog-related", { trustMs: Infinity });
+  const { home, gate, ctx, catalog } = await setup(context, "apps-catalog-related", { context });
   await catalog.ensureTable(ctx, "todos");
   await catalog.ensureTable(ctx, "deals");
   await catalog.ensureTable(ctx, "crm_contacts");
@@ -165,9 +163,9 @@ test("a record's related records come by table and link, a page of each, in a fi
 
 test("making a shared table, or finding it made, costs the same queries in a home of 3 tables or 40", async (context) => {
   const cost = async (slug, own) => {
-    // The registry never refreshes its cached tables on its own here (trustMs: Infinity), so "kept" holds only the
+    // The registry never refreshes its cached tables on its own here (its clock held), so "kept" holds only the
     // ensure's own reads, however long the 40 tables take; `changed` still drops them, as another server's change does.
-    const { registry, ctx, person, catalog, home } = await setup(context, slug, { trustMs: Infinity });
+    const { registry, ctx, person, catalog, home } = await setup(context, slug, { context });
     for (let at = 0; at < own; at += 1) {
       await registry.createTable(person, { key: `own_${at}`, fields: Array.from({ length: 8 }, (_, field) => ({ key: `f${field}`, type: "text" })) }, home.options);
     }

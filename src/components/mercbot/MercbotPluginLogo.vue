@@ -2,6 +2,7 @@
 import { serverUrl } from "@jskit-ai/http-web/client";
 import { computed } from "vue";
 import { ON_IDENTITY, PAPER } from "@/theme/palettes.js";
+import { TILE_GLYPHS } from "./appsCatalogue.js";
 
 // Plugin tiles: the app's own logo on its brand colour (D-33), or, when we have no logo we may use,
 // a generic icon for the kind of app.
@@ -10,25 +11,7 @@ const props = defineProps({
   size: { type: Number, default: 40 }
 });
 
-const ICONS = {
-  email: "$mail",
-  calendar: "$calendarToday",
-  folder: "$folder",
-  chat: "$chat",
-  notes: "$stickyNote2",
-  code: "$dataObject",
-  crm: "$handshake",
-  finance: "$showChart",
-  search: "$search",
-  data: "$database",
-  slides: "$coPresent",
-  support: "$headphones",
-  marketing: "$trendingUp",
-  vault: "$encrypted",
-  inbox: "$inbox",
-  contacts: "$accountBox"
-};
-const icon = computed(() => ICONS[props.plugin.icon] || "$extension");
+const icon = computed(() => TILE_GLYPHS[props.plugin.icon] || "$extension");
 // A maker's own icon is full colour, so it sits on a white tile with a thin border (D-34).
 const style = computed(() => {
   const makersIcon = !props.plugin.logo && props.plugin.logoImage;

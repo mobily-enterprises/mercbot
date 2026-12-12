@@ -106,8 +106,9 @@ function addConsole(context, logs) {
   consoleObject.dispose();
 }
 
-// A script that leaves a call unanswered (it didn't await it) can leave handles behind; QuickJS
-// then refuses to free its runtime. The memory is the worker's, which is retired (`leaked`).
+// A handle still alive when a run ends makes QuickJS refuse to free its runtime (it aborts, printing "Assertion
+// failed: list_empty(&rt->gc_obj_list)"): runFunction and runScript free every one they take, however they end. Should
+// one ever be left, the memory is the worker's, which is retired (`leaked`).
 let leaked = false;
 export const hasLeaked = () => leaked;
 function release(context, runtime) {
@@ -186,13 +187,38 @@ function addToday(context, day, zone) {
   homeDay.dispose();
 }
 
+// A script's clock (2026-12-12): `Date.now()` and `new Date()` answer the host's moment, as `today()` answers its day,
+// so what a script stamps is the server's time, which a test holds still. Any other use of Date is the sandbox's own.
+const CLOCK = `(now) => {
+  const Real = globalThis.Date;
+  const Clock = function Date(...args) {
+    if (!new.target) return new Real(now()).toString();
+    return args.length ? new Real(...args) : new Real(now());
+  };
+  Clock.prototype = Real.prototype;
+  Real.prototype.constructor = Clock;
+  Clock.now = () => now();
+  Clock.parse = Real.parse;
+  Clock.UTC = Real.UTC;
+  globalThis.Date = Clock;
+}`;
+
+/** Sets the script's clock to `now()`, the host's moment in ms (CLOCK). */
+function addClock(context, now) {
+  const clock = context.unwrapResult(context.evalCode(CLOCK));
+  const reading = context.newFunction("now", () => context.newNumber(now()));
+  context.unwrapResult(context.callFunction(clock, context.undefined, reading)).dispose();
+  reading.dispose();
+  clock.dispose();
+}
+
 /**
  * A script run: `main(input)` may await the host's functions, given as { group: { name: true } }
  * (e.g. { records: { list: true } }) and served one at a time by `call(group, name, args)`. `today` is the day its
  * `today()` answers, "YYYY-MM-DD": the home's (scripts.js), or a test's own; `timeZone` the zone its `homeDay()` is in:
- * the home's, or UTC in a test.
+ * the home's, or UTC in a test; `now`, when given, answers the host's moment in ms, which its Date reads (CLOCK).
  */
-export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call, today = null, timeZone = "UTC" }) {
+export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 32 * 1024 * 1024, host = {}, call, today = null, timeZone = "UTC", now = null }) {
   const runtime = limited(quickjs, { memory });
   const timer = clock(cpuMs);
   runtime.setInterruptHandler(() => timer.over());
@@ -209,6 +235,9 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
     resolve(outcome);
   }));
   let promise = null;
+  // The handles it takes besides main()'s promise, freed however it ends (as runFunction's): its main, its input and its
+  // answer, each of which a refusal to hand in or read out (a BigInt, a cycle, out of time) would otherwise leave.
+  const held = [];
 
   /** Runs the script's ready work, then sees whether main() has settled or is stuck. */
   const pump = () => {
@@ -225,6 +254,7 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
   try {
     addConsole(context, logs);
     if (today) addToday(context, today, timeZone);
+    if (now) addClock(context, now);
     for (const [group, names] of Object.entries(host)) {
       const object = context.newObject();
       for (const name of Object.keys(names)) {
@@ -268,10 +298,10 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
     }
     const started = timer.timed(() => {
       const main = loadMain(context, code, timer);
+      held.push(main);
       const inputHandle = toHandle(context, input);
+      held.push(inputHandle);
       const called = context.callFunction(main, context.undefined, inputHandle);
-      main.dispose();
-      inputHandle.dispose();
       if (called.error) throw new ScriptError(errorText(context, called.error));
       return called;
     });
@@ -280,11 +310,11 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
     const outcome = await finished;
     if (outcome.stuck) throw new ScriptError("it waited for something that never happens");
     if (outcome.failure) throw new ScriptError(outcome.failure);
+    if (outcome.own) held.push(outcome.value);
     const value = timer.timed(() => {
       if (outcome.error) throw new ScriptError(errorText(context, outcome.error));
       return fromHandle(context, outcome.value);
     });
-    if (outcome.own) outcome.value.dispose();
     return { value, logs, calls, cpuMs: timer.spent() };
   } catch (error) {
     if (error instanceof ScriptError) Object.assign(error, { logs, calls, cpuMs: timer.spent() });
@@ -292,6 +322,7 @@ export async function runScript(quickjs, { code, input, cpuMs = 1000, memory = 3
   } finally {
     // Calls the script never awaited are dropped with it.
     for (const deferred of unanswered) deferred.dispose();
+    for (const handle of held) if (handle.alive) handle.dispose();
     promise?.dispose();
     release(context, runtime);
   }

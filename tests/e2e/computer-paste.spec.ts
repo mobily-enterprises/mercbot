@@ -8,6 +8,7 @@ import { chromium, expect, test, type Page } from "@playwright/test";
 import puppeteer, { type Browser } from "puppeteer-core";
 import { createComputerManager } from "../../packages/computer/src/server/computerManager.js";
 import { attachVncBridge } from "../../packages/computer/src/server/vncBridge.js";
+import { program } from "../../packages/computer/src/server/desktop.js";
 import { freePort } from "../support/freePort.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
@@ -21,9 +22,9 @@ import { testServerEnv } from "../support/testEnv.mjs";
 // person was told before it was sent. At 1280 and 390 px.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/computer-paste.spec.ts
 
-const onPath = (name: string) => (process.env.PATH || "").split(":").map((dir) => path.join(dir, name)).find((file) => existsSync(file)) || "";
-const XVFB = process.env.MERCBOT_XVFB || onPath("Xvfb");
-const X11VNC = process.env.MERCBOT_X11VNC || onPath("x11vnc");
+// Found as Mercbot finds them on a server (desktop.js program): in the tools' desktop, else on PATH.
+const XVFB = process.env.MERCBOT_XVFB || program(process.env, "Xvfb") || "";
+const X11VNC = process.env.MERCBOT_X11VNC || program(process.env, "x11vnc") || "";
 const COMPUTER = "32";
 const NOVNC = path.resolve("node_modules/@novnc/novnc");
 const PASTE_CODE = path.resolve("src/components/mercbot/computerPaste.js");
@@ -52,9 +53,10 @@ let debugPort = 0;
 let site = "";
 const tickets = new Set<string>();
 
-test.skip(!XVFB || !X11VNC, "Xvfb or x11vnc isn't installed (README → Hosting requirements)");
-
 test.beforeAll(async () => {
+  // A hosting requirement (README → Hosting requirements): a machine without it fails here, naming what it lacks.
+  const missing = [["Xvfb", XVFB], ["x11vnc", X11VNC]].filter(([, found]) => !found).map(([name]) => name);
+  if (missing.length) throw new Error(`${missing.join(" and ")} isn't installed (README → Hosting requirements): not in the tools' desktop nor on PATH, nor MERCBOT_XVFB or MERCBOT_X11VNC`);
   dir = await mkdtemp(path.join(os.tmpdir(), "mercbot-computer-paste-"));
   const launcher = path.join(dir, "chrome.sh");
   await writeFile(launcher, `#!/bin/sh\nexec '${chromium.executablePath()}' --no-sandbox "$@"\n`);
@@ -151,11 +153,11 @@ for (const width of [1280, 390]) {
       await bot.empty();
       const plain = `Order #4521: 3 x "Blue" mugs @ $12.50 = $37.50\nShip to 10 Downing St, London (by ${width}px)\nThanks!`;
       await pasteCopied(page, plain);
-      await expect.poll(bot.value, { timeout: 15_000 }).toBe(plain);
+      await expect.poll(bot.value).toBe(plain);
 
       await bot.empty();
       await pasteCopied(page, "Café menu 😀 Ελλάδα ok");
-      await expect.poll(bot.value, { timeout: 15_000 }).toBe("Caf menu   ok");
+      await expect.poll(bot.value).toBe("Caf menu   ok");
     } finally {
       await bot.done();
     }

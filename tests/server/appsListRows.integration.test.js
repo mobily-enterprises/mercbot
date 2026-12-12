@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // A Material 3 list's steps through a screen (D-167): its checkbox ticks and unticks, its open, its trailing button and
 // each of its menu's buttons run on the item's row, read again from the table by its id; a row the browser sends whole
 // is never taken for a table's row; and a draft's try lists each as something to press.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a list's checkbox, open, trailing button and menu run their steps on the item's row", async (context) => {
   const home = await appsHome(context, { slug: "apps-list-rows" });
@@ -158,9 +156,11 @@ test("a long list's pages hold every record once, in its order, with the whole c
   const ctx = home.ctx(person);
   await registry.createTable(person, { key: "things", fields: [{ key: "name", type: "text", required: true }, { key: "aisle", type: "text" }] }, options);
   const AISLES = ["Bakery", "Dairy", "Pantry"];
-  for (let start = 0; start < 250; start += 25) {
-    await Promise.all(Array.from({ length: 25 }, (_, index) => gate.create(ctx, "things", { name: `Thing ${String(start + index + 1).padStart(3, "0")}`, aisle: AISLES[(start + index) % 3] })));
-  }
+  // An import takes rows by field id, in one transaction (as appsLists.integration.test.js makes its 250).
+  const things = (await registry.loadTables(options)).find((table) => table.key === "things");
+  const idOf = Object.fromEntries(things.fields.map((field) => [field.key, field.id]));
+  const imported = await gate.importRecords(ctx, "things", Array.from({ length: 250 }, (_, index) => ({ [idOf.name]: `Thing ${String(index + 1).padStart(3, "0")}`, [idOf.aisle]: AISLES[index % 3] })));
+  assert.deepEqual(imported, { imported: 250, errors: [] });
   await apps.createApp(person, { name: "Things" }, options);
   const definition = {
     home: "list",

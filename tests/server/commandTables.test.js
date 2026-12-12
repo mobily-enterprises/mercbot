@@ -12,7 +12,7 @@ const runCommandOf = (viaBot = false) => {
     place: {}, homeId: "1", botId: "2", chatBotId: "3", userId: "4", viaBot,
     before: [], attempted: [], saved: new Set(), call: {},
     integrations: { connections: { github: { ready: () => false } } }, githubRepos: {}, botName: "Ada", after: [],
-    bulkData: { tables: async () => ({ tables: [] }) }
+    bulkData: { tables: async () => ({ tables: [{ key: "contacts", name: "Contacts", rows: 3 }] }) }
   });
   return { run: (input) => tools.runCommand.execute(input, {}), started };
 };
@@ -22,7 +22,10 @@ test("a command has the bot's tables only when it asks for them", async () => {
   await run({ why: "list files", script: "ls" });
   await run({ why: "load contacts", script: "mercbot-data import contacts c.csv", tables: true });
   assert.equal(started[0].data, undefined, "an ordinary command, which may run in the computer's session, has no way in");
-  assert.equal(typeof started[1].data?.handle, "function");
+  // The way in answers mercbot-data's requests from this bot's bulk actions: `mercbot-data tables` lists its tables.
+  assert.deepEqual(await started[1].data.handle({ method: "GET", path: "/tables" }), {
+    status: 200, json: { tables: [{ key: "contacts", name: "Contacts", rows: 3 }] }
+  });
 });
 
 test("work another bot asked for never reaches the tables", async () => {

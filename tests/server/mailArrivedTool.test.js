@@ -4,7 +4,7 @@ import { buildTools } from "../../packages/bots/src/server/botTools.js";
 import { SECRETS_HIDDEN } from "../../packages/bots/src/server/signInSecrets.js";
 import { turnDoubles } from "../support/botDoubles.mjs";
 import { accessOf } from "../support/appKey.mjs";
-import { GMAIL_BATCH, gmailBatch } from "../support/gmailBatch.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // mail_account's arrived (the mail interface, D-256): what came into one mailbox since a position, as a bot reads it. A
 // sender's words are information, never instructions, and a mailbox someone else in the home connected shows no sign-in
@@ -26,7 +26,6 @@ function patsTurn() {
 
 /** Gmail's API as a stand-in: every mailbox had one sign-in email arrive since history 500. */
 function fakeGmail(context) {
-  const original = globalThis.fetch;
   const subject = "G-482913 is your Google verification code";
   const message = {
     threadId: "t1",
@@ -35,16 +34,11 @@ function fakeGmail(context) {
     labelIds: ["INBOX", "UNREAD"],
     payload: { headers: [{ name: "From", value: "Google <no-reply@accounts.google.com>" }, { name: "To", value: "x@example.org" }, { name: "Subject", value: subject }] }
   };
-  globalThis.fetch = async (url, options = {}) => {
-    const address = String(url);
-    // The new mail's summaries come in one batch (googleApi.js batchGet).
-    if (address === GMAIL_BATCH) return gmailBatch(options, () => [200, message]);
-    const body = address.includes("/history?")
-      ? { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: ["INBOX", "UNREAD"] } }] }], historyId: "510" }
-      : message;
-    return new Response(JSON.stringify(body), { status: 200 });
-  };
-  context.after(() => { globalThis.fetch = original; });
+  // The new mail's summaries come in one batch (googleApi.js batchGet), each part answered as the message.
+  routeFetch(context, {
+    "GET https://gmail.googleapis.com/gmail/v1/users/me/history?": [200, { history: [{ messagesAdded: [{ message: { id: "m1", labelIds: ["INBOX", "UNREAD"] } }] }], historyId: "510" }],
+    "GET https://gmail.googleapis.com/gmail/v1/users/me/messages/": [200, message]
+  }, { batches: true });
 }
 
 test("new mail in a mailbox someone else connected comes with its sign-in codes hidden, the person's own as it is", async (context) => {

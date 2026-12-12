@@ -1,11 +1,11 @@
 <script setup>
 import { computed, inject, ref, watch } from "vue";
 import { useShellWindowSizeClass } from "@jskit-ai/shell-web/client/composables/useShellWindowSizeClass";
-import { homeDay, showValue } from "@local/apps/shared";
+import { showValue } from "@local/apps/shared";
 import AppBoardCard from "./AppBoardCard.vue";
 import { APP_SCREEN_KEY } from "./screenKeys.js";
 import { TIMELINE_DAYS, addDay, daysApart, mondayOf } from "./partDays.js";
-import { useBoardCards } from "./useBoardCards.js";
+import { useBoardCards, useToday } from "./useBoardCards.js";
 
 // A timeline (D-140): four weeks of days, each record a row with its title on the left and a bar from its start to its
 // end (in the home's time zone), in lanes by `groupBy` when it's set. A bar dragged to another day, or moved with its
@@ -23,14 +23,20 @@ const { queryName, cards, loading, shownNote, fieldOf, titleOf, subtitleOf, dayO
 
 const { isCompact } = useShellWindowSizeClass();
 const DAYS = computed(() => (isCompact.value ? WEEK : TIMELINE_DAYS));
-const today = homeDay(new Date().toISOString());
-const cursor = ref(mondayOf(today));
+// Today moves on at midnight; a timeline still on today's week moves on when a new week starts, one stepped elsewhere stays.
+const { today } = useToday((before, now) => {
+  if (cursor.value === mondayOf(before)) cursor.value = mondayOf(now);
+});
+const cursor = ref(mondayOf(today.value));
 const days = computed(() => Array.from({ length: DAYS.value }, (_, index) => addDay(cursor.value, index)));
 const last = computed(() => days.value.at(-1));
 const placedBy = () => ({ start: props.node.start, ...(props.node.end ? { end: props.node.end } : {}) });
 watch(days, (shown) => runtime.showDays(queryName.value, placedBy(), shown[0], shown.at(-1)), { immediate: true });
 const lane = computed(() => fieldOf("groupBy"));
 const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { timeZone: "UTC", day: "numeric", month: "short" });
+// A bar's lane: its record's value of `groupBy` as the field shows it, "" (the "(none)" lane) for a record with none,
+// never the "—" a field shows for nothing.
+const laneOf = (value) => (value === null || value === undefined || value === "" ? "" : showValue(lane.value, value));
 
 // Each record shown in the days on show: its lane, and the columns its bar spans (clipped to the weeks shown).
 const bars = computed(() => cards.value
@@ -42,7 +48,7 @@ const bars = computed(() => cards.value
   .filter(({ start, end }) => start && end >= days.value[0] && start <= last.value)
   .map((bar) => ({
     ...bar,
-    lane: lane.value ? showValue(lane.value, bar.record[lane.value.key]) : "",
+    lane: lane.value ? laneOf(bar.record[lane.value.key]) : "",
     from: Math.max(0, daysApart(days.value[0], bar.start)),
     span: daysApart(bar.start < days.value[0] ? days.value[0] : bar.start, bar.end > last.value ? last.value : bar.end) + 1
   })));

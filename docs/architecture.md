@@ -97,8 +97,11 @@ Rejected, with reasons:
    `shell`, `files`. The backend can move from processes to Firecracker without the app changing.
 4. **Every user action is a command with an ID.** The UI, keyboard shortcuts, the HTTP API and Mercbot's own
    MCP server all dispatch through the same command layer.
-5. **Treat all content from email, web pages and files as untrusted data,** never as instructions. Test this
-   in the benchmark with prompt-injection cases.
+5. **Treat all content from email, web pages and files as untrusted data,** never as instructions. Mercbot
+   fences what it reads from outside as information only (`packages/account/src/shared/fenced.js`), and its tests
+   prove the fence holds and the words are marked (`tests/server/fencedData.test.js`,
+   `tests/server/outsideWordsMarked.test.js`); whether a model then heeds the mark is a model's behaviour, which only
+   an agent evaluation with a real model can judge (`docs/agent-loop.md`, §11 and §13).
 6. **Never import from Mastra `ee/` paths** (section 9.2).
 
 ### 3.2 Orchestrator: Mastra on Postgres
@@ -227,9 +230,9 @@ almost daily.
 
 ### 3.8 Usage and limits
 - **Meter every model call** per user, bot and home, counting cache-hit, cache-miss and output tokens
-  separately, with what the call cost at its provider. **Count a computer's day** (UTC, once however often it
-  wakes) and **its commands' running time** as use, with no cost of their own (D-73, D-56's design:
-  docs/usage-tracking-design.md).
+  separately, with what the call cost at its provider. **Count a computer's time awake** (D-206, which replaced
+  D-73's once-a-day count) and **its commands' running time** as use, with no cost of their own (D-73, D-56's
+  design: docs/usage-tracking-design.md).
 - **Counting never stops work** (D-73): Mercbot's own recorder (`usage.js`) never holds, pauses or refuses
   anything. A copy built on Mercbot may record work its own way through the optional `mercbot.usage-recorder`
   capability, which may refuse work before it starts; a refusal is a 402 whose message says why.
@@ -305,6 +308,12 @@ good seed for the benchmark (§7).
 
 ## 7. How to build (method)
 
+> **Superseded (2026-12-12):** this was the method before the first release, and no longer how Mercbot is built.
+> There is no `docs/features.md`: what Mercbot does is `genesis/blueprint.md` and the Program, and its decisions
+> `docs/decisions.md`. Tests never reach a real model, and the whole suite runs once at the end of a change, with the
+> person's OK (AGENTS.md, "Tests"; README, "Check changes"); the agent evaluations, with real models, run after
+> changes to the agent loop (`docs/agent-loop.md`, §13). The list below records the original method.
+
 - **Spec and catalogue:** keep `docs/features.md`, a catalogue of Mercbot features. Each one gets an ID, a
   one-line spec written from Mercbot's requirements, a status, and a test. The number of passing tests only
   goes up.
@@ -376,8 +385,8 @@ Open code is a trust feature for bots that act in people's accounts: anyone can 
 ### 9.2 Mastra `ee/` rule
 - Some Mastra code ships *inside* the normal packages under a separate, non-free license, in `ee/` folders:
   `@mastra/core/auth/ee`, `@mastra/core/agent-builder/ee`, `@mastra/editor/ee`.
-- **Never import from any `ee/` path.** A lint rule plus a CI check fails on any `@mastra/*` import containing
-  `/ee/`.
+- **Never import from any `ee/` path.** *Superseded (D-52, 2026-10-31): Mercbot no longer uses Mastra, so
+  nothing imports `@mastra/*`, and the planned lint rule and CI check for its `/ee/` paths were never needed.*
 - Mercbot doesn't need them: users and sign-in come from JSKIT, bot permissions are our approval rules, the
   bot editor is our own screen, and Studio is a developer tool.
 - **Never read or port `ee/` source.** Write any similar feature from our own requirements.

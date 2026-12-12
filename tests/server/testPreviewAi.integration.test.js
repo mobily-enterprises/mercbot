@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import test, { after, before } from "node:test";
+import test, { after, before, mock } from "node:test";
 import { createServer } from "../../server.js";
 import { AI_KINDS } from "../../packages/account/src/server/providers/index.js";
 import { checkCopyEnv, signUpPerson } from "../support/templateCheck.mjs";
@@ -30,14 +30,14 @@ let person;
 let dataDir;
 
 before(async () => {
-  globalThis.fetch = async (input, init) => {
+  mock.method(globalThis, "fetch", async (input, init) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     if (PROVIDER_HOSTS.has(url.host)) {
       reached.push(`${init?.method || "GET"} ${url.origin}${url.pathname}`);
       throw new Error(`A test copy's AI tried to reach ${url.host}.`);
     }
     return original(input, init);
-  };
+  });
   dataDir = await mkdtemp(path.join(os.tmpdir(), "mercbot-preview-ai-"));
   ai = await startPreviewAi();
   const env = testServerEnv({ ...ai.env, AUTH_LOCAL_SESSION_SECRET: "test-preview-ai-test-only-session-secret", NODE_ENV: "test", APP_ENV: "test", HOST: "127.0.0.1", PORT: "0" });
@@ -48,7 +48,7 @@ before(async () => {
 after(async () => {
   await app?.close();
   await ai?.stop();
-  globalThis.fetch = original;
+  mock.restoreAll();
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 

@@ -56,7 +56,7 @@ const appIcons = ["$calendarToday", "$mail", "$description"];
 // The home's apps, the list's Apps section above People (the person, 28 Nov: not in the top row, which keeps the home's
 // name its room): its pinned apps, then its other live apps and the apps whose bot the person talks to (D-147; D-35,
 // 2026-12-07), past seven "N more", which opens BotApp Center.
-const { pinned: pinnedApps, more: moreApps, canGetApps, open: openApp, press: pressApp, letGo: letGoApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
+const { pinned: pinnedApps, more: moreApps, canGetApps, problem: appsProblem, retry: retryApps, open: openApp, press: pressApp, letGo: letGoApp } = usePinnedApps({ appChats: () => props.model.appChats || [] });
 // The Apps heading's + goes to BotApp Center's Get BotApps (D-202), for those who may install apps.
 const router = useRouter();
 const paths = usePaths();
@@ -103,6 +103,8 @@ const paths = usePaths();
         :apps="pinnedApps"
         :more-apps="moreApps || 0"
         :can-get-apps="Boolean(canGetApps)"
+        :apps-problem="appsProblem"
+        @retry-apps="retryApps"
         @open-app="openApp"
         @press-app="pressApp"
         @let-go-app="letGoApp"

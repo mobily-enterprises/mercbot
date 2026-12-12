@@ -2,39 +2,52 @@ import { join } from "node:path";
 import knexLib from "knex";
 import type { Knex } from "knex";
 import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page, type Request as PageRequest, type Route, type TestInfo } from "@playwright/test";
+import { newHome as homeOfItsOwn, newPeople } from "../support/homes.mjs";
+import { settledScreen, stillAnimatingFindings } from "./readable";
 
 /** The header a test puts on an answer it makes up itself (route.fulfill), so the API guard leaves it alone. */
 export const MADE_UP = "x-e2e-made-up";
+
+/** Whether this run keeps pictures (SHOTS_DIR set). */
+export const keepsShots = () => Boolean(String(process.env.SHOTS_DIR || "").trim());
 
 /**
  * A picture of the page for a person to look at, kept only when the run asks for them (SHOTS_DIR set, e.g. a UI pass):
  * no test checks them, and taking them cost about 47 s a whole run. A test that checks a picture takes its own.
  */
 export async function keepShot(target: { screenshot: (options: Record<string, unknown>) => Promise<unknown> }, path: string, options: Record<string, unknown> = {}) {
-  if (!String(process.env.SHOTS_DIR || "").trim()) return;
+  if (!keepsShots()) return;
   await target.screenshot({ path, ...options });
 }
 
 /** Where a screenshot goes: SHOTS_DIR when a run collects them, else the test's own output folder. */
 export const shotPath = (info: TestInfo, name: string) => (process.env.SHOTS_DIR ? join(process.env.SHOTS_DIR, name) : info.outputPath(name));
 
-/** Light and dark, each once the page's theme shows it, then light at a phone's width (390 by 844) once `atPhone` has shown the screen there. */
+/**
+ * Light and dark, each once the page's theme shows it, then light at a phone's width (390 by 844) once `atPhone` has shown
+ * the screen there, where shotPath puts them. A run that keeps no pictures switches no scheme (2.5 s a call, test pass
+ * 2026-12-12), and goes to a phone's width only for `atPhone`, whose checks it keeps; it leaves the page as one that
+ * does: light, reduced motion, at its own size.
+ */
 export async function shots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`), { animations: "disabled" });
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await lightAndDarkShots(page, testInfo, name);
+  if (!keepsShots() && !atPhone) return;
   const size = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await atPhone?.();
-  await keepShot(page, testInfo.outputPath(`${name}-phone.png`), { animations: "disabled" });
+  await keepShot(page, shotPath(testInfo, `${name}-phone.png`), { animations: "disabled" });
   if (size) await page.setViewportSize(size);
 }
 
-/** Light and dark, each once the page's theme shows it, where shotPath puts them; no phone. */
+/**
+ * Light and dark, each once the page's theme shows it, where shotPath puts them; no phone. A run that keeps no pictures
+ * switches no scheme (0.8 s a call, test pass 2026-12-12), and leaves the page as one that does: light, reduced motion.
+ */
 export async function lightAndDarkShots(page: Page, testInfo: TestInfo, name: string) {
+  if (!keepsShots()) {
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    return;
+  }
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await expect(page.locator(".v-application")).toHaveClass(new RegExp(`\\bv-theme--(workspace-)?${scheme}\\b`, "u"));
@@ -45,12 +58,16 @@ export async function lightAndDarkShots(page: Page, testInfo: TestInfo, name: st
 
 /**
  * Add bots, light, dark (transitions off), then light at phone width, 390 by 844, once the dialog fills the screen
- * there, and `atPhone` after that picture.
+ * there, and `atPhone` after that picture. A run that keeps no pictures switches no scheme, as `shots` doesn't, and
+ * still goes to a phone's width for the dialog's check there and `atPhone`'s; it leaves the page as one that does:
+ * light, reduced motion, at its own size.
  */
 export async function addBotsShots(page: Page, testInfo: TestInfo, name: string, atPhone?: () => Promise<unknown>) {
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
+  if (keepsShots()) {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await keepShot(page, testInfo.outputPath(`${name}-${scheme}.png`));
+    }
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   const size = page.viewportSize();
@@ -237,44 +254,10 @@ export function expectRefusal(...calls: string[]) {
   for (const call of calls) test.info().annotations.push({ type: REFUSAL, description: call });
 }
 
-/** How long a contrast read waits for the animations and transitions of what it reads to end. */
-const ANIMATIONS_BOUND_MS = 10_000;
-
-/**
- * Waits until no finite animation or transition runs, or waits for its delay, on the element, its ancestors, its
- * descendants or anything drawn at it: read part way, a text fading in or a dialog still opening has colours it never
- * keeps. An infinite one (a progress bar's slide) never ends and isn't waited for, nor is a bot face's glance (its
- * irises' transform: an animation the face starts, or a transition, one of an idle face's glances that never end, D-44),
- * which changes no colour. Past ANIMATIONS_BOUND_MS it throws, naming each still running. It polls from the test, so a
- * page whose clock a test holds (page.clock) still settles.
- */
-async function settledAnimations(target: Locator) {
-  const deadline = Date.now() + ANIMATIONS_BOUND_MS;
-  for (;;) {
-    const running = await target.evaluate((element) => {
-      const name = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}`;
-      const rect = element.getBoundingClientRect();
-      const drawn = new Set(document.elementsFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-      const related = (node: Element) => node.contains(element) || element.contains(node) || drawn.has(node);
-      return document.getAnimations().flatMap((animation) => {
-        const effect = animation.effect as KeyframeEffect | null;
-        const node = effect?.target;
-        if (!node || !related(node) || effect.getComputedTiming().endTime === Infinity) return [];
-        if (animation.playState !== "running" && !animation.pending) return [];
-        if (node.classList.contains("mb-face__pupil") && !(animation instanceof CSSAnimation) && (!(animation instanceof CSSTransition) || animation.transitionProperty === "transform")) return [];
-        const what = animation instanceof CSSTransition ? `${animation.transitionProperty} transition` : animation instanceof CSSAnimation ? `${animation.animationName} animation` : "animation";
-        return [`${what} on ${name(node)}`];
-      });
-    });
-    if (running.length === 0) return;
-    if (Date.now() > deadline) throw new Error(`Still animating ${ANIMATIONS_BOUND_MS / 1000} s after the contrast read was due: ${running.join("; ")}`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
-
 /**
  * The contrast ratio (WCAG 2) of an element's text, or of its focus ring, against what shows behind it, read once the
- * animations of what it reads have ended (settledAnimations): the text (or the ring, drawn outside the element) and
+ * animations of what it shows are finished (readable.ts settledScreen, near the element; it throws, naming each, when
+ * they never settle): the text (or the ring, drawn outside the element) and
  * each background under it, from its own (for the ring, its parent's) out to the first that leaves nothing showing
  * through, composed as the browser composes them, each element's opacity on all it holds. Any colour the page computes
  * (rgb(), color(srgb ...), oklch() ...) is read as the pixel it paints. Also the ring's style and width.
@@ -285,7 +268,8 @@ async function settledAnimations(target: Locator) {
  */
 async function contrastBehind(target: Locator, ring: boolean) {
   await target.scrollIntoViewIfNeeded();
-  await settledAnimations(target);
+  const [stillAnimating] = stillAnimatingFindings(await settledScreen(target.page(), target));
+  if (stillAnimating) throw new Error(`The contrast read is ${stillAnimating}`);
   const read = await target.evaluate((element, ring) => {
     type Colour = { r: number; g: number; b: number; a: number };
     const name = (node: Element) => `${node.tagName.toLowerCase()}${node.id ? `#${node.id}` : ""}${[...node.classList].slice(0, 3).map((name) => `.${name}`).join("")}`;
@@ -405,7 +389,7 @@ export async function holdDraftReads(page: Page, path: string, which: (read: Rec
   };
 }
 
-/** The fixtures' home: the personal home of the copy's one person (tests/support/fixtures.mjs). */
+/** The fixtures' home: the first home of the copy's one person, at the address "you" (tests/support/fixtures.mjs). */
 export const HOME = "/w/you";
 
 /**
@@ -547,11 +531,13 @@ export async function openShell(page: Page, query = "", home = HOME) {
 /** The shell, once it shows, past the intro slides a person sees in their first home (a second home skips them, D-36). */
 export async function pastIntro(page: Page) {
   const next = page.getByRole("button", { name: "Next" });
-  const shown = page.locator(".mb-shell");
+  // The shell shows its sidebar, or on a phone the sidebar, the open chat, or what covers it: Details (a member's card) or
+  // a dialog (Settings).
+  const shown = shell.sidebar(page).or(shell.chat(page)).or(page.getByRole("complementary")).or(page.getByRole("dialog")).filter({ visible: true }).first();
   await expect(shown.or(next).first()).toBeVisible();
   if (await next.isVisible()) {
     for (let slide = 0; slide < 2; slide += 1) await next.click();
-    await page.locator(".mb-intro").getByRole("button", { name: "Get started" }).click();
+    await page.getByRole("button", { name: "Get started" }).click();
   }
   await expect(shown).toBeVisible();
 }
@@ -562,6 +548,18 @@ export async function settingsFromPalette(page: Page, section: string) {
   await page.keyboard.type(`Settings: ${section}`);
   await page.keyboard.press("Enter");
 }
+
+/** A name as a regular expression matches it, its special characters escaped. */
+const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/** The end of a faded row's description (a public room the person isn't in), as a screen reader hears it after its tip. */
+export const FADED = /You're not in it yet: opening it joins you\.$/u;
+
+/** What a draft's banner over its preview says: it works on practice data (D-71). */
+export const PRACTICE_BANNER = "Practice data: changes here are thrown away when you publish.";
+
+/** A draft's banner over its preview, by what it says (PRACTICE_BANNER). */
+export const practiceBanner = (page: Page) => page.getByRole("alert").filter({ hasText: PRACTICE_BANNER });
 
 /** The shell's parts as a person finds them (D-112): the sidebar, a chat's row, the open chat and Details. */
 export const shell = {
@@ -574,17 +572,43 @@ export const shell = {
   /** A chat's row or pinned chip in the sidebar, by the name it shows ("<title>, private" for a private chat). */
   // A row is named by its chat and then its marks (", unread", ", mentioned you", ", draft"), so the name starts it.
   chatRow: (page: Page, name: string) =>
-    shell.sidebar(page).getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(, |$)`, "u") }),
-  /** The chat panel: the open chat, or where to start. */
-  chat: (page: Page) => page.locator("main.mb-chat"),
-  /** The open chat's composer. */
-  composer: (page: Page) => page.locator("textarea.mb-composer__input"),
+    shell.sidebar(page).getByRole("button", { name: new RegExp(`^${escaped(name)}(, |$)`, "u") }),
+  /** A sidebar section's rows, in order: the buttons in its lists, but its "N more" and "Show fewer". */
+  rows: (section: Locator) => section.getByRole("listitem").getByRole("button", { name: /^(?!\d+ more$|Show fewer$)/u }),
+  /**
+   * The section lists exactly `names`, in this order, each row's name its own, then its marks (", unread"…), as chatRow
+   * anchors it. With `openMore`, its "N more" is opened first when it shows (People's and Bots' entries not talked with
+   * in the last 14 days are under it).
+   */
+  async expectRows(section: Locator, names: string[], { openMore = false }: { openMore?: boolean } = {}) {
+    const more = section.getByRole("button", { name: /^\d+ more$/u });
+    if (openMore && await more.isVisible()) await more.click();
+    const rows = shell.rows(section);
+    await expect(rows).toHaveCount(names.length);
+    for (const [at, name] of names.entries()) await expect(rows.nth(at)).toHaveAccessibleName(new RegExp(`^${escaped(name)}(, |$)`, "u"));
+  },
+  /** The page's address naming the chat `chatId` as the one open (?chat=<id>). */
+  chatInAddress: (chatId: string) => new RegExp(`[?&]chat=${chatId}(&|$)`, "u"),
+  /**
+   * The chat panel: the open chat, named by its title, or "Chat" where to start (`name` picks one). It is the shell's one
+   * named main landmark: an app's or Home files' own main has no name.
+   */
+  chat: (page: Page, name: string | RegExp = /\S/u) => page.getByRole("main", { name }),
+  /** The open chat's composer, the panel's "Message <chat>" field. */
+  composer: (page: Page) => shell.chat(page).getByRole("textbox", { name: /^Message /u }),
   /** Details beside what's shown: "Chat details", or "<Name>'s card". */
   details: (page: Page, name: string | RegExp) => page.getByRole("complementary", { name }),
-  /** The open context menu's items. */
-  menuItems: (page: Page) => page.locator(".v-overlay--active .mb-menu .mb-menu__text"),
-  /** The open question (Archive, Leave, Delete…). */
-  question: (page: Page) => page.locator(".v-overlay--active .mb-confirm")
+  /** A bot's card in Details, by the bot's name ("<Name>'s card"). */
+  botCard: (page: Page, name: string) => shell.details(page, `${name}'s card`),
+  /** The open chat's chip in its header, by the chat's title ("<title> details"), which opens its Details. */
+  chatChip: (page: Page, title: string) => shell.chat(page).getByRole("button", { name: `${title} details`, exact: true }),
+  /** The open context menu's items, a submenu's too: the menu items of the menus showing. */
+  menuItems: (page: Page) => page.getByRole("menu").getByRole("menuitem"),
+  /**
+   * The open question (Archive, Leave, Delete…), a dialog named by its question: the one named `name`, or the last opened,
+   * above any it was asked from.
+   */
+  question: (page: Page, name?: string | RegExp) => (name === undefined ? page.getByRole("dialog").last() : page.getByRole("dialog", { name, exact: true }))
 };
 
 /**
@@ -594,11 +618,20 @@ export const shell = {
 export async function sidebarEntry(page: Page, section: "People" | "Bots", name: string) {
   const part = shell.section(page, section);
   const row = part.getByRole("button", { name, exact: true });
-  const more = part.locator("button.mb-more", { hasText: /\d+ more/u });
+  const more = part.getByRole("button", { name: /^\d+ more$/u });
   await expect(row.or(more).first()).toBeVisible();
   if (!(await row.isVisible())) await more.click();
   await expect(row).toBeVisible();
   return row;
+}
+
+/** Attaches `files` in the open chat with the "+" button's Attach files, as a person does, and waits until each is up. */
+export async function attachWithPlus(page: Page, files: Array<{ name: string; mimeType: string; buffer: Buffer }>) {
+  const chooser = page.waitForEvent("filechooser");
+  await shell.chat(page).getByRole("button", { name: "Add files and more" }).click();
+  await page.getByText("Attach files", { exact: true }).click();
+  await (await chooser).setFiles(files);
+  for (const file of files) await expect(shell.chat(page).getByRole("button", { name: `Preview ${file.name}` })).not.toHaveAttribute("aria-disabled", "true");
 }
 
 /** A new home of the copy's one person, named `name`, made as New home makes it: its slug and address. */
@@ -623,41 +656,216 @@ export async function homeOpened(page: Page, path: string) {
 }
 
 /**
- * A home of the test's own, made as New home makes it, with Ben Rossi a member, the owner's bot Chef, and what its first
- * open makes (homeOpened): its main bot Mercbot, and Calendar with Planner.
+ * Removes a home a test made, and the people it made for it (`users`): the page, if given, leaves first, so it reads
+ * nothing of the home while it goes (a test that timed out has no page left). Its chats and bots go first (a bot's
+ * template keeps its home's templates until the bot goes) and its usage (no foreign key), then the home, which takes
+ * every other row with its workspace_id (ON DELETE CASCADE), then its AnyAPI records and practice copies (tenant ws:<home>), which name it only in their tenant.
  */
-export async function homeWithBen(page: Page, knex: Knex) {
+export async function removeHome(knex: Knex, homeId: string, { page, users = [] }: { page?: Page; users?: string[] } = {}) {
+  if (page && !page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
+  await knex("conversations").where({ workspace_id: homeId }).del();
+  await knex("bots").where({ workspace_id: homeId }).del();
+  // Usage is kept by home with no foreign key (its tables are partitioned by day and month), so it goes by hand.
+  for (const table of ["usage_events", "usage_daily", "usage_monthly"]) await knex(table).where({ workspace_id: homeId }).del();
+  await knex("workspaces").where({ id: homeId }).del();
+  for (const table of ["any_links", "any_records"]) await ofTenant(knex(table), homeId).del();
+  await ofTenant(knex("any_resource_configs"), homeId).del();
+  if (users.length) await knex("users").whereIn("id", users).del();
+}
+
+/** `query` narrowed to a home's AnyAPI rows: its own tenant (ws:<home>) and its practice copies' (ws:<home>:p:<copy>). */
+const ofTenant = (query: Knex.QueryBuilder, homeId: string) => query.where({ tenant_id: `ws:${homeId}` }).orWhereLike("tenant_id", `ws:${homeId}:p:%`);
+
+/**
+ * Someone else's home, as one the copy's person was invited into: its owner, a person made for it called `owner`, and
+ * the copy's one person (the fixtures' home's owner) a member. Named `<name> <stamp>`, at `<slug>-<stamp>`. `remove`
+ * deletes it with everything in it, and its owner (removeHome; the page, if given, leaves first).
+ */
+export async function othersHome(knex: Knex, { owner = "Kim", name, slug }: { owner?: string; name: string; slug: string }) {
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+  const person = String((await knex("workspaces").where({ slug: HOME.split("/").pop() }).first()).owner_user_id);
+  const [ownerId] = await newPeople({ knex }, [owner], { stamp });
+  const { homeId, slug: homeSlug } = await homeOfItsOwn({ knex }, ownerId, { members: [person], name: `${name} ${stamp}`, slug, settings: true, stamp });
+  const remove = (page?: Page) => removeHome(knex, homeId, { page, users: [ownerId] });
+  return { homeId, slug: homeSlug, path: `/w/${homeSlug}`, name: `${name} ${stamp}`, owner: ownerId, person, stamp, remove };
+}
+
+/** A chat between two people of a home, as the server makes one: Private, untitled, the pair in one order. Its id. */
+export async function personChat(knex: Knex, homeId: string, one: string, other: string) {
+  const [low, high] = [one, other].sort((a, b) => Number(a) - Number(b));
+  const [chat] = await knex("conversations").insert({
+    workspace_id: homeId, kind: "private", title: null, made_by: one, direct_user_id: low, direct_person_id: high
+  }).returning("id");
+  await knex("chat_people").insert([one, other].map((userId) => ({ conversation_id: chat.id, workspace_id: homeId, user_id: userId })));
+  return String(chat.id);
+}
+
+/** The people homeWithBen makes members, in order; past them, "Person N". */
+const PEOPLE = ["Ben Rossi", "Cara Bianchi", "Dario Conti", "Elena Greco", "Fabio Ricci", "Giulia Marino", "Hugo Bruno"];
+/** The owner's bots homeWithBen makes, in order, with their colours; past them, "Bot NN". */
+const BOTS = [["Chef", "#E65100"], ["Shopper", "#1E86FC"]];
+
+/**
+ * A home of the test's own, made as New home makes it, with `people` members (the first Ben Rossi, then Cara Bianchi…),
+ * `bots` of the owner's (the first Chef, then Shopper, then Bot 03…), the first of them the home's main bot when `main`,
+ * and what its first open makes (homeOpened): its main bot Mercbot when none of its own is, and Calendar with Planner.
+ * `remove` deletes it with everything in it, and the people.
+ */
+export async function homeWithBen(page: Page, knex: Knex, { people = 1, bots = 1, main = false }: { people?: number; bots?: number; main?: boolean } = {}) {
   const stamp = Date.now().toString(36);
   const { slug } = await newHome(page, `Hilltop ${stamp}`);
   const home = await knex("workspaces").where({ slug }).first();
   const homeId = String(home.id);
   const owner = String(home.owner_user_id);
-  const [ben] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `ben-${stamp}`, email: `ben-${stamp}@example.test`, username: `ben${stamp}`, display_name: "Ben Rossi"
-  }).returning("id");
-  const benId = String(ben.id);
-  await knex("workspace_memberships").insert({ workspace_id: homeId, user_id: benId, role_sid: "member", status: "active" });
-  const chef = String((await knex("bots").insert({ made_by: owner, workspace_id: homeId, name: "Chef", color: "#E65100", library_template: "general" }).returning("id"))[0].id);
+  const peopleIds: string[] = people ? await newPeople({ knex }, Array.from({ length: people }, (_, at) => PEOPLE[at] || `Person ${at + 1}`), { stamp }) : [];
+  if (peopleIds.length) {
+    await knex("workspace_memberships").insert(peopleIds.map((userId) => ({ workspace_id: homeId, user_id: userId, role_sid: "member", status: "active" })));
+  }
+  const botIds: string[] = [];
+  for (let at = 0; at < bots; at += 1) {
+    const [name, color] = BOTS[at] || [`Bot ${String(at + 1).padStart(2, "0")}`, "#E65100"];
+    const [row] = await knex("bots").insert({ made_by: owner, workspace_id: homeId, name, color, library_template: "general", is_main: main && at === 0 }).returning("id");
+    botIds.push(String(row.id));
+  }
   await homeOpened(page, `/w/${slug}`);
-  const remove = async () => {
-    // Away from the home first, so the page reads nothing of it while it goes; a test that timed out has no page left.
-    if (!page.isClosed() && page.url() !== "about:blank") await page.goto("about:blank").catch(() => null);
-    await knex("conversations").where({ workspace_id: homeId }).del();
-    await knex("bots").where({ workspace_id: homeId }).del();
-    for (const table of ["usage_events", "usage_daily", "usage_monthly", "workspace_settings", "workspace_memberships"]) {
-      await knex(table).where({ workspace_id: homeId }).del();
-    }
-    await knex("workspaces").where({ id: homeId }).del();
-    await knex("users").where({ id: benId }).del();
-  };
-  return { slug, path: `/w/${slug}`, homeId, name: String(home.name), owner, ben: benId, chef, stamp, remove };
+  const remove = () => removeHome(knex, homeId, { page, users: peopleIds });
+  return { slug, path: `/w/${slug}`, homeId, name: String(home.name), owner, ben: peopleIds[0], people: peopleIds, chef: botIds[0], bots: botIds, stamp, remove };
 }
 
 /** A home of the test's own (homeWithBen), with Ben Rossi a member and two bots of the owner's, Chef and Shopper. */
 export async function homeWithShopper(page: Page, knex: Knex) {
-  const home = await homeWithBen(page, knex);
-  const [shopper] = await knex("bots").insert({ made_by: home.owner, workspace_id: home.homeId, name: "Shopper", color: "#1E86FC", library_template: "general" }).returning("id");
-  return { ...home, shopper: String(shopper.id) };
+  const home = await homeWithBen(page, knex, { bots: 2 });
+  return { ...home, shopper: home.bots[1] };
+}
+
+type HomeTable = { table: string; key: string[]; json: string[]; generated: string[]; byHome: boolean; unkept?: string[] };
+type HomeRows = Map<string, Map<string, Json>>;
+/** What a home's first open makes, once (starterApps.js): its starter apps, then Calendar, each marked done in its app settings. */
+const FIRST_OPEN_DONE = ["starter_apps_at", "sample_calendar_at"];
+
+/**
+ * A home's rows kept once its first open's work is done, for a spec that changes the fixtures' home and must leave it as
+ * it found it for the files after it on the same Test Preview. That work (To-dos, List items, Calendar with Planner:
+ * seconds of installs, D-130, D-277) is started by the home's first read of its apps, homeOpened's, a page's, and
+ * finished here before anything is kept, whichever read started it. Kept without it, each test's first open of the home
+ * started it again, the test ended first, and `restore()` deleted a table the work was still adding a field to: the
+ * work's transaction waits on AnyAPI's own, on another connection, which waited on the restore's, a wait PostgreSQL can't
+ * see as a deadlock; the restore hung, and with it the server's reads of the home (fix-hang.md). Kept are every table
+ * with a workspace_id (partitioned ones by their parent), and its AnyAPI records and practice copies (tenant ws:<home>,
+ * ws:<home>:p:<copy>), with their resources' field and relationship slots (by resource_config_id: a slot left behind by
+ * a field the file added would make AnyAPI refuse the table's next declaration, and every read of the home's records
+ * with it). A slot is kept by what names it in its resource (AnyAPI's own unique keys), not its id or its times: a server
+ * declaring a table again writes the same slots under new ids, which is nothing to put back, and a restore by id would
+ * miss the slot it replaced and bring back one its new row holds.
+ * `restore()` puts back each row that changed, brings back each that went and deletes each that came, then, when it
+ * changed anything, tells the servers the home's apps changed (the "apps-registry" notice, as a registry change sends
+ * it), so none keeps the changed tables in memory.
+ * `changes()` names each table whose rows differ from those kept.
+ */
+export async function keepHome(page: Page, knex: Knex, slug: string) {
+  const { id } = await knex("workspaces").where({ slug }).first("id");
+  const homeId = String(id);
+  await homeOpened(page, `/w/${slug}`);
+  // A read begun before homeOpened's (a page's, an earlier file's) may have taken the work: its marks are waited for.
+  await expect.poll(async () => {
+    const settings = await knex("app_settings").where({ workspace_id: homeId }).first(FIRST_OPEN_DONE);
+    return FIRST_OPEN_DONE.filter((mark) => !settings?.[mark]);
+  }, { message: `the home /w/${slug}: its first open's work isn't done, and keepHome keeps a home only once it is: open it first (homeOpened, fix-hang.md)` }).toEqual([]);
+  const { rows: tables } = await knex.raw(`
+    select c.relname as "table",
+      coalesce((select array_agg(a.attname::text order by a.attnum) from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = c.oid and i.indisprimary), '{}') as "key",
+      coalesce((select array_agg(a.attname::text) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.atttypid in ('json'::regtype, 'jsonb'::regtype)), '{}') as "json",
+      coalesce((select array_agg(a.attname::text) from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped and a.attgenerated <> ''), '{}') as "generated",
+      exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped) as "byHome"
+    from pg_class c
+    where c.relnamespace = current_schema()::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
+      and (c.relname in ('any_records', 'any_links', 'any_resource_configs', 'any_field_configs', 'any_relationship_configs')
+        or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped))
+    order by 1`) as { rows: HomeTable[] };
+  const slots = new Set(["any_field_configs", "any_relationship_configs"]);
+  const SLOT_KEYS: Record<string, string[]> = { any_field_configs: ["resource_config_id", "field_name"], any_relationship_configs: ["resource_config_id", "relationship_name"] };
+  for (const spec of tables) if (SLOT_KEYS[spec.table]) Object.assign(spec, { key: SLOT_KEYS[spec.table], unkept: ["id", "created_at", "updated_at"] });
+  const scoped = (db: Knex, { table, byHome }: HomeTable) => {
+    if (byHome) return db(table).where({ workspace_id: homeId });
+    if (slots.has(table)) return db(table).whereIn("resource_config_id", ofTenant(db("any_resource_configs").select("id"), homeId));
+    return ofTenant(db(table), homeId);
+  };
+  // Each row by its key's values (its primary key, a slot's SLOT_KEYS); a table with none (usage's), by the whole row, counted.
+  const rowKey = (spec: HomeTable, row: Json) => JSON.stringify(spec.key.length ? spec.key.map((column) => row[column]) : row);
+  const read = async (): Promise<HomeRows> => {
+    const all: HomeRows = new Map();
+    for (const spec of tables) {
+      const rows = new Map<string, Json>();
+      for (const found of await scoped(knex, spec)) {
+        const row = spec.unkept ? Object.fromEntries(Object.entries(found).filter(([column]) => !spec.unkept!.includes(column))) : found;
+        const at = rowKey(spec, row);
+        rows.set(spec.key.length ? at : `${at}#${[...rows.keys()].filter((seen) => seen.startsWith(at)).length}`, row);
+      }
+      all.set(spec.table, rows);
+    }
+    return all;
+  };
+  const kept = await read();
+  const same = (first: Json, second: Json) => JSON.stringify(first) === JSON.stringify(second);
+  const changed = (now: HomeRows) => tables.filter(({ table }) => {
+    const [before, after] = [kept.get(table)!, now.get(table)!];
+    return before.size !== after.size || [...before].some(([at, row]) => !after.has(at) || !same(row, after.get(at)!));
+  });
+  // A row as written back: its JSON columns as JSON text (an array would go as a PostgreSQL array), no generated column.
+  const written = (spec: HomeTable, row: Json) => Object.fromEntries(Object.entries(row)
+    .filter(([column]) => !spec.generated.includes(column))
+    .map(([column, value]) => [column, spec.json.includes(column) && value !== null ? JSON.stringify(value) : value]));
+  const byKey = (spec: HomeTable, row: Json) => Object.fromEntries(spec.key.map((column) => [column, row[column]]));
+  /**
+   * Puts the rows kept back, in one transaction. The server's own work on the home was done before they were kept (its
+   * first open's), so a put-back has no work of the server's to race (fix-hang.md).
+   */
+  async function restore() {
+    const now = await read();
+    type Step = { what: string; run: (db: Knex) => Promise<unknown> };
+    const inserts: Step[] = [];
+    const updates: Step[] = [];
+    const deletes: Step[] = [];
+    for (const spec of changed(now)) {
+      const [before, after] = [kept.get(spec.table)!, now.get(spec.table)!];
+      if (!spec.key.length) {
+        deletes.push({ what: `${spec.table}: its rows`, run: (db) => scoped(db, spec).del() });
+        for (const row of before.values()) inserts.push({ what: `${spec.table}: a row back`, run: (db) => db(spec.table).insert(written(spec, row)) });
+        continue;
+      }
+      for (const [at, row] of before) {
+        if (!after.has(at)) inserts.push({ what: `${spec.table} ${at} back`, run: (db) => db(spec.table).insert(written(spec, row)) });
+        else if (!same(row, after.get(at)!)) updates.push({ what: `${spec.table} ${at} as it was`, run: (db) => db(spec.table).where(byKey(spec, row)).update(written(spec, row)) });
+      }
+      for (const [at, row] of after) if (!before.has(at)) deletes.push({ what: `${spec.table} ${at} away`, run: (db) => db(spec.table).where(byKey(spec, row)).del() });
+    }
+    if (!updates.length && !deletes.length && !inserts.length) return;
+    // Rows point at each other (an app at its versions, a message at its chat): each step is tried in turn, one that
+    // fails for a row not yet back or not yet gone tried again after the others, until a round leaves nothing to do.
+    await knex.transaction(async (trx) => {
+      let pending = [...updates, ...deletes, ...inserts];
+      while (pending.length) {
+        const failed: Array<Step & { error: unknown }> = [];
+        for (const step of pending) {
+          try {
+            await trx.transaction((point) => step.run(point));
+          } catch (error) {
+            failed.push({ ...step, error });
+          }
+        }
+        if (failed.length === pending.length) {
+          throw new Error(`The home couldn't be put back: ${failed.map(({ what, error }) => `${what}: ${(error as Error).message}`).join("; ")}`);
+        }
+        pending = failed;
+      }
+    });
+    await knex.raw("select pg_notify('mercbot_notices', ?)", [JSON.stringify({ topic: "apps-registry", key: homeId, event: {} })]);
+  }
+  return {
+    homeId,
+    changes: async () => changed(await read()).map(({ table }) => table),
+    restore
+  };
 }
 
 /**

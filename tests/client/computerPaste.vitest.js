@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
 import { rendered } from "./ssrRendered.js";
@@ -59,7 +59,6 @@ beforeEach(() => {
   pastes.answers = [];
   vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
 });
-afterEach(() => vi.unstubAllGlobals());
 
 describe("what a paste types", () => {
   it("types each plain character with its own key", () => {

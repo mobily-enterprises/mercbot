@@ -18,7 +18,8 @@ import { createWorkFolders } from "./workFolders.js";
 //   { homeId, home: true }: the home's own folder alone (homePlace).
 // What a bot makes in a chat belongs to that chat (D13): in a private chat, whose people are fewer than the home's,
 // /files/bot and /files/shared only read, in the store and in every sandbox, unless the place is widened (`widened`):
-// a person's own action, or the card a person taps, never the bot alone.
+// a person's own action, or the card a person taps, never the bot alone. Work another bot asked for (D-46) only reads
+// /files/chat and /files/shared, as its commands do (D-47, D-112 amended 2026-12-12): its place is `asked`.
 export const CHAT = "/files/chat";
 export const BOT = "/files/bot";
 export const SHARED = "/files/shared";
@@ -30,6 +31,10 @@ export const SHARED = "/files/shared";
 export const DB = "/files/db";
 // A widened place: only `widened` sets it, so nothing a bot sends (and nothing stored as JSON) can be one.
 const WIDE = Symbol("mercbot.files.widened");
+// A place of work another bot asked for: only `asked` sets it, on the place a turn is given.
+const ASKED = Symbol("mercbot.files.asked");
+// The folders work another bot asked for only reads: the chat's and the home's, as its commands do (commandTools.js).
+const ASKED_READS = Object.freeze(["chat", "shared"]);
 const MARKER = ".mercbot-files";
 const LIST_LIMIT = 300;
 // A folder's walk stops after this many entries, so one that holds something huge (an unpacked
@@ -58,15 +63,43 @@ export class FilesError extends AppError {
 }
 
 /**
- * The refusal for writing in a folder the place may only read: a private chat's bot and home folders (D13), which more
- * people can open than its own.
+ * The refusal for writing in a folder the place (its folders, `dirs`) may only read: a private chat's bot and home
+ * folders (D13), which more people can open than its own, or, in work another bot asked for, the chat's and the home's.
  */
-const onlyReads = (prefix) => (prefix === DB ? dbProtected() : new FilesError(
+const onlyReads = (prefix, dirs) => {
+  if (prefix === DB) return dbProtected();
+  if (dirs.askedReads.includes(prefix.slice("/files/".length))) return askedOnlyReads(prefix);
+  return new FilesError(
+    403,
+    `This is a private chat, so its bots only read ${prefix}: what they make stays in ${CHAT}. ` +
+      "Putting it where more people can open it is for a person to do.",
+    { code: "files_wider_needs_card", params: { folder: prefix } }
+  );
+};
+
+/** The refusal for writing in /files/chat or /files/shared in work another bot asked for, which only reads them. */
+const askedOnlyReads = (prefix) => new FilesError(
   403,
-  `This is a private chat, so its bots only read ${prefix}: what they make stays in ${CHAT}. ` +
-    "Putting it where more people can open it is for a person to do.",
-  { code: "files_wider_needs_card", params: { folder: prefix } }
-));
+  `This is work another bot asked for, so you only read ${prefix}: nothing was changed there. Do the job without changing it, or say what's needed.`,
+  { code: "files_asked_only_reads", params: { folder: prefix } }
+);
+
+/**
+ * The same place, for work another bot asked for (D-46): it only reads /files/chat and /files/shared, as that work's
+ * commands do (D-47, D-112 amended 2026-12-12), whatever writes (a file tool, a picture, an office app's sandbox), and
+ * writes /files/bot as the chat allows. Server code only, like the store's `widened`.
+ */
+const asked = (place) => Object.freeze({ ...place, [ASKED]: true });
+
+/**
+ * The folders a place only reads (`readOnly`): Database files, wherever they're reached from (DB); a private chat's bot
+ * and home folders unless it's widened (`narrowed`, D13); and the chat's and the home's in work another bot asked for
+ * (`asked`), which `askedReads` names again, so the refusal says why.
+ */
+function onlyRead(place, narrowed) {
+  const askedReads = place[ASKED] ? ASKED_READS : [];
+  return { readOnly: [...new Set([...(narrowed ? ["bot", "shared"] : []), ...askedReads, "db"])], askedReads };
+}
 
 /** The refusal for changing Database files by hand. */
 const dbProtected = () => new FilesError(
@@ -113,7 +146,7 @@ async function landsWritable(dirs, real) {
   for (const [prefix, dir, name] of rootsOf(dirs)) {
     const root = await linkFree(dir);
     if (!target || !root || !target.startsWith(root + path.sep)) continue;
-    if (dirs.readOnly.includes(name)) throw onlyReads(prefix);
+    if (dirs.readOnly.includes(name)) throw onlyReads(prefix, dirs);
     return;
   }
   throw outside();
@@ -126,7 +159,7 @@ function realIn(dirs, virtualPath, { reading }) {
     if (!value.startsWith(`${prefix}/`)) continue;
     const real = path.join(dir, value.slice(prefix.length + 1));
     if (!real.startsWith(dir + path.sep)) return null;
-    if (!reading && dirs.readOnly.includes(name)) throw onlyReads(prefix);
+    if (!reading && dirs.readOnly.includes(name)) throw onlyReads(prefix, dirs);
     return real;
   }
   return null;
@@ -138,6 +171,12 @@ const nameTaken = (target) => new FilesError(409, `There's already a file or fol
   params: { name: path.basename(target) }
 });
 const fileGone = () => new FilesError(404, "That file isn't there any more.", { code: "files_file_gone" });
+// A folder asked for by its path that isn't there: the same code, which callers branch on, in a folder's own words.
+const folderGone = () => new FilesError(404, "That folder isn't there any more.", { code: "files_file_gone" });
+/** Throws `error`, or, when it's fileGone's, folderGone: for a folder asked for as one. */
+const asFolderGone = (error) => {
+  throw error instanceof FilesError && error.code === "files_file_gone" ? folderGone() : error;
+};
 
 /**
  * A file's text replaced with `text` only while it still holds `was`, as read before the change was worked out: false
@@ -170,7 +209,7 @@ async function entryAt(dirs, allowed, real, stat, { reading }) {
   const within = allowed.find(([, dir]) => canonical.startsWith(dir + path.sep));
   if (!within) throw outside();
   // A change goes where the link leads, so a folder the place only reads refuses it there too (D13, D-130).
-  if (!reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2]);
+  if (!reading && dirs.readOnly.includes(within[0])) throw onlyReads(within[2], dirs);
   return { real: canonical, stat, folder: within[0] };
 }
 
@@ -184,6 +223,41 @@ async function outputKept({ runsRoot, bucket, available }, chatBotId, name) {
   if ((await fs.stat(path.join(runsRoot, String(chatBotId), name)).catch(() => null))?.isFile()) return true;
   if (!bucket?.tree) return false;
   return Boolean((await bucket.tree.children(`runs/${chatBotId}`).catch(() => null))?.includes(name));
+}
+
+/**
+ * The bots' whole command outputs (D-48), wherever they're kept: in `runsRoot` here, else in the files bucket's tree.
+ * `runOutputs()` lists them, `{ chatBotId, name, modified }` (ms); `removeRunOutput` removes one, and `removeRunOutputs`
+ * many at once, from the bucket in as few requests as it takes (a request per 1,000), so the hourly sweep's cost
+ * doesn't grow with the old outputs it finds.
+ */
+function runOutputsIn({ runsRoot, bucket, available }) {
+  async function runOutputs() {
+    if (bucket?.tree) {
+      if (!await available()) return [];
+      return (await bucket.tree.entries("runs")).filter((entry) => !entry.dir && entry.path.split("/").length === 3)
+        .map((entry) => ({ chatBotId: entry.path.split("/")[1], name: entry.path.split("/")[2], modified: entry.modified }));
+    }
+    const found = [];
+    for (const chatBotId of await fs.readdir(runsRoot).catch(() => [])) {
+      for (const name of await fs.readdir(path.join(runsRoot, chatBotId)).catch(() => [])) {
+        const stat = await fs.stat(path.join(runsRoot, chatBotId, name)).catch(() => null);
+        if (stat?.isFile()) found.push({ chatBotId, name, modified: stat.mtimeMs });
+      }
+    }
+    return found;
+  }
+  async function removeRunOutput(chatBotId, name) {
+    if (bucket?.tree) return bucket.tree.removeFile(`runs/${chatBotId}/${name}`);
+    await fs.rm(path.join(runsRoot, String(chatBotId), String(name)), { force: true });
+    await fs.rmdir(path.join(runsRoot, String(chatBotId))).catch(() => {});
+  }
+  /** @param {{ chatBotId: string, name: string }[]} outputs runOutputs' */
+  async function removeRunOutputs(outputs) {
+    if (bucket?.tree) return bucket.tree.removeFiles(outputs.map(({ chatBotId, name }) => `runs/${chatBotId}/${name}`));
+    for (const { chatBotId, name } of outputs) await removeRunOutput(chatBotId, name);
+  }
+  return { runOutputs, removeRunOutput, removeRunOutputs };
 }
 
 /**
@@ -283,7 +357,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
 
   /**
    * The real folders of a place: `chat`, `bot` and `shared`, each null when the place has none, and `readOnly`, the
-   * ones the place may only read (a private chat's bot and home folders, unless widened, D13). Only `reading` gets them
+   * ones the place may only read (onlyRead: a private chat's bot and home folders, unless widened, D13). Only `reading` gets them
    * while the home's files are being moved to other storage (D-80): every other call is refused then, so whatever writes
    * is refused unless it says it only reads.
    */
@@ -309,8 +383,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
       bot: !homeOnly && botId != null ? path.join(home, "bots", String(botId), "everyone") : null,
       shared: path.join(home, "shared"),
       db: path.join(home, "db"),
-      // Database files are only read, wherever they're reached from (DB).
-      readOnly: narrow(place) ? ["bot", "shared", "db"] : ["db"]
+      ...onlyRead(place, narrow(place))
     };
     const roots = rootsOf(dirs).map(([, dir]) => dir);
     if (pull) await pullFolders(roots, own, homeId, { fresh });
@@ -441,27 +514,8 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     if (own) await settle(homeId);
   }
 
-  /** The command outputs kept, wherever they are: `{ chatBotId, name, modified }` (ms), and how to remove one (D-48). */
-  async function runOutputs() {
-    if (bucket?.tree) {
-      if (!await available()) return [];
-      return (await bucket.tree.entries("runs")).filter((entry) => !entry.dir && entry.path.split("/").length === 3)
-        .map((entry) => ({ chatBotId: entry.path.split("/")[1], name: entry.path.split("/")[2], modified: entry.modified }));
-    }
-    const found = [];
-    for (const chatBotId of await fs.readdir(runsRoot).catch(() => [])) {
-      for (const name of await fs.readdir(path.join(runsRoot, chatBotId)).catch(() => [])) {
-        const stat = await fs.stat(path.join(runsRoot, chatBotId, name)).catch(() => null);
-        if (stat?.isFile()) found.push({ chatBotId, name, modified: stat.mtimeMs });
-      }
-    }
-    return found;
-  }
-  async function removeRunOutput(chatBotId, name) {
-    if (bucket?.tree) return bucket.tree.removeFile(`runs/${chatBotId}/${name}`);
-    await fs.rm(path.join(runsRoot, String(chatBotId), String(name)), { force: true });
-    await fs.rmdir(path.join(runsRoot, String(chatBotId))).catch(() => {});
-  }
+  /** The command outputs kept, wherever they are, and how to remove them (D-48): runOutputsIn. */
+  const { runOutputs, removeRunOutput, removeRunOutputs } = runOutputsIn({ runsRoot, bucket, available });
 
   // People's profile pictures (D-19, profilePictures.js), on Mercbot's own shared volume as well,
   // outside every person's folders, never on a server's own disk.
@@ -543,18 +597,17 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /**
    * An existing folder the bot may reach and change, one of its folders ("/files/chat") or a folder in one, by its
    * link-free real path and the path the bot gives it: what a coding run's own sandbox is given (D-77), so a link can't
-   * lead it anywhere else. A folder the place only reads is refused (D13).
+   * lead it anywhere else. A folder the place only reads is refused (D13); one that isn't there, or is a link, is refused in
+   * a folder's words (folderGone).
    */
   async function existingFolder(place, virtualPath) {
     const value = path.posix.normalize(String(virtualPath || "").trim()).replace(/(.)\/$/u, "$1");
     const dirs = await folders(place);
     const root = rootsOf(dirs).find(([prefix]) => prefix === value);
-    if (!root) return { real: (await existingEntry(place, value, { folder: true })).real, virtualPath: value };
-    if (dirs.readOnly.includes(root[2])) throw onlyReads(root[0]);
+    if (!root) return { real: (await existingEntry(place, value, { folder: true }).catch(asFolderGone)).real, virtualPath: value };
+    if (dirs.readOnly.includes(root[2])) throw onlyReads(root[0], dirs);
     const real = await fs.realpath(root[1]).catch(() => null);
-    if (!real || !(await fs.lstat(real)).isDirectory()) {
-      throw new FilesError(404, "That folder isn't there any more.", { code: "files_file_gone" });
-    }
+    if (!real || !(await fs.lstat(real)).isDirectory()) throw folderGone();
     return { real, virtualPath: value };
   }
 
@@ -616,20 +669,22 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   }
 
   /**
-   * Every file in the place's folders and their sub-folders, hidden ones too, changed at or after `since` (a time in
-   * ms), by its path. Unlike `list` it has no limit, so it costs what the place holds: only a copy that checks pictures
-   * and videos asks it, once a command ends, for every file the command may have written (D-90).
+   * Every file in the place's folders and their sub-folders, hidden ones too unless `hidden` is false (as `list` leaves
+   * them out), changed at or after `since` (a time in ms), by its path, newest first. Unlike `list` it has no limit, so it
+   * costs what the place holds: a copy that checks pictures and videos asks it, once a command ends, for every file the
+   * command may have written (D-90), and the shell when a command's place holds a folder `list` stopped in (shell.js).
+   * Database files are left out: a command only reads them, and the apps' gate checks what it writes there (D-130).
    */
-  async function changedSince(place, since) {
+  async function changedSince(place, since, { hidden = true } = {}) {
     const changed = [];
     async function walkAll(dir, prefix) {
-      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+      const entries = (hidden ? (all) => all : visible)(await fs.readdir(dir, { withFileTypes: true }).catch(() => []));
       const files = await filesIn(dir, prefix, entries.filter((entry) => entry.isFile()));
-      changed.push(...files.filter((file) => Date.parse(file.modified) >= since).map((file) => file.path));
+      changed.push(...files.filter((file) => Date.parse(file.modified) >= since));
       for (const entry of entries.filter((each) => each.isDirectory())) await walkAll(path.join(dir, entry.name), `${prefix}/${entry.name}`);
     }
-    for (const [, dir, prefix] of sectionsOf(await prepare(place, { reading: true }))) await walkAll(dir, prefix);
-    return changed;
+    for (const [key, dir, prefix] of sectionsOf(await prepare(place, { reading: true }))) if (key !== "db") await walkAll(dir, prefix);
+    return changed.sort(byNewest).map((file) => file.path);
   }
 
   /**
@@ -662,9 +717,9 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
   /**
    * What's directly in one of the place's folders, for the file browser: { path, entries, left, partial }. `entries` are
    * its sub-folders ({ path, folder: true }, by name), then its newest 300 files ({ path, size, modified }); `left` counts
-   * its older files left out. Only its first 5,000 entries are read, and `partial` then says it has more. A folder that
-   * isn't there (any more) is empty. With `q` (Find), only the entries whose name has it, in any case, chosen from the
-   * whole folder before the newest 300 are taken; the others are never looked at.
+   * its older files left out. Its first 5,000 files are looked at, and apart from them its first 5,000 sub-folders by
+   * name, which Copy to… and Move to… go into; `partial` says it has more. A folder that isn't there (any more) is empty.
+   * With `q` (Find), only the entries whose name has it, in any case, chosen from the whole folder before the newest 300.
    */
   async function listFolder(place, virtualFolder, { q = "" } = {}) {
     const at = path.posix.normalize(String(virtualFolder || "").trim()).replace(/(?<=.)\/+$/u, "");
@@ -672,22 +727,21 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     const words = String(q).trim().toLowerCase();
     const entries = (dir ? visible(await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) : [])
       .filter((entry) => entry.name.toLowerCase().includes(words));
-    const read = entries.slice(0, WALK_LIMIT);
-    const folders = read.filter((entry) => entry.isDirectory()).map((entry) => ({ path: `${at}/${entry.name}`, folder: true }))
-      .sort((a, b) => a.path.localeCompare(b.path));
-    const files = (await filesIn(dir, at, read.filter((entry) => entry.isFile()))).sort(byNewest);
+    const allFolders = entries.filter((entry) => entry.isDirectory()).map((entry) => `${at}/${entry.name}`).sort((a, b) => a.localeCompare(b));
+    const allFiles = entries.filter((entry) => entry.isFile());
+    const files = (await filesIn(dir, at, allFiles.slice(0, WALK_LIMIT))).sort(byNewest);
     return {
       path: at,
-      entries: [...folders, ...files.slice(0, LIST_LIMIT)],
+      entries: [...allFolders.slice(0, WALK_LIMIT).map((folder) => ({ path: folder, folder: true })), ...files.slice(0, LIST_LIMIT)],
       left: Math.max(0, files.length - LIST_LIMIT),
-      partial: entries.length > WALK_LIMIT
+      partial: allFiles.length > WALK_LIMIT || allFolders.length > WALK_LIMIT
     };
   }
 
   /**
-   * Every sub-folder of the place's folders, for Move to…: { chat, bot and shared, each when the
-   * place has it }, each a list of folder paths in name order. Only folders are read, at most
-   * 5,000 in each of the place's folders.
+   * The sub-folders of the place's folders (GET …/files/folders): { chat, bot and shared, each when the place has it }, in
+   * name order, the first 5,000 found in each, nothing saying more were left out. No page asks it any more: Copy to… and
+   * Move to… read one folder at a time (listFolder), which lists every sub-folder.
    */
   async function folderTree(place) {
     const dirs = await prepare(place, { reading: true });
@@ -822,6 +876,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     botPlace,
     homePlace,
     widened,
+    asked,
     removeChatFolder,
     runsFolder,
     runOutputKept,
@@ -830,6 +885,7 @@ export function createFileStore({ root, fallback, volume = null, ownStorage, set
     settleRuns,
     runOutputs,
     removeRunOutput,
+    removeRunOutputs,
     work: createWorkFolders({ base, bucket, available, bucketFolder, pushFolder }), // a bot's working folders (D-184)
     computerFolder: computers.computerFolder,
     computerFile: computers.computerFile,

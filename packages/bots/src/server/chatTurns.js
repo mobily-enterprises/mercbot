@@ -81,7 +81,6 @@ export function replyModel(model) {
  * @param {import("./types.js").HomeTones} dependencies.tones the home's tone, which each turn's state note says (D-276)
  * @param {typeof generateReply} [dependencies.reply] one bot's reply
  * @param {((text: string, record: string) => Promise<string[]>) | null} [dependencies.checkClaims] the final-reply check
- * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
  */
 export function createChatTurns({
   records,
@@ -105,8 +104,7 @@ export function createChatTurns({
   onboarding,
   tones,
   reply = generateReply,
-  checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null,
-  summarize
+  checkClaims = reply === generateReply ? claimsCheckWith(model, meter) : null
 }) {
   // A reply's model calls that don't send the shared start are routed under a fixed start of their own (replyModel).
   const asideModel = model ? replyModel(model) : model;
@@ -118,7 +116,6 @@ export function createChatTurns({
     model,
     meter,
     notices,
-    summarize,
     background: background.add
   });
 
@@ -159,12 +156,16 @@ export function createChatTurns({
       ? seats.working(seat, event.working, event.status, seats.readerOf(seat))
       : seats.tell(seat.chat_id, event, seats.readerOf(seat))),
     owner: (seat) => ({ workspace_id: seat.workspace_id, bot_id: seat.id, user_id: seat.user_id }),
-    // What a job has spent on the model: this person's use of this bot since the goal began.
-    spent: async (goal) =>
-      Number(await meter.spentSince(
-        { workspaceId: String(goal.workspace_id), userId: String(goal.user_id), botId: String(goal.bot_id), since: goal.created_at },
-        { context: systemContext("goal rounds").forWorkspaceUser(String(goal.workspace_id), String(goal.user_id), { actorId: String(goal.user_id) }) }
-      )) || 0,
+    // What a job has spent on the model: this person's use of this bot in the goal's chat since the goal began (D-48,
+    // amended 2026-12-12), its seat's chat; nothing once the seat is gone, as its round then stops.
+    spent: async (goal) => {
+      const home = String(goal.workspace_id);
+      const seat = await records.chats.chatBot(String(goal.conversation_id), { context: systemContext("goal rounds").forWorkspace(home) });
+      if (!seat) return 0;
+      const [userId, botId, chatId] = [String(goal.user_id), String(goal.bot_id), String(seat.conversation_id)];
+      const as = { context: systemContext("goal rounds").forWorkspaceUser(home, userId, { actorId: userId }) };
+      return Number(await meter.spentSince({ workspaceId: home, userId, botId, chatId, since: goal.created_at }, as)) || 0;
+    },
     track: (goal, run) =>
       meter.track({
         userId: String(goal.user_id), botId: String(goal.bot_id), workspaceId: String(goal.workspace_id), work: "background", purpose: "goal_round", turnId: null

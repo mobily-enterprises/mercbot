@@ -5,8 +5,6 @@ import { appsHome } from "../support/appsHome.mjs";
 // Moving a card (D-140): a board's card to another column, a calendar's to another day and a timeline's bar along
 // change their record through the data gate, so the table's rule on saving can refuse one, with its reason; a part
 // that doesn't move, or a path that isn't such a part, is refused.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const NEEDS_AMOUNT = `async function main(input) {
   if (input.record.stage === "Won" && !input.record.amount) return { refuse: "A won deal needs its amount." };

@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { nanoMoney } from "../../src/components/mercbot/accountApi.js";
 import { EVERYONE_SECTIONS } from "../../src/components/mercbot/settingsSections.js";
 import { paletteCommands } from "../../src/components/mercbot/paletteEntries.js";
 import { costWords, groupsOf, kept, summaryParts, whenWords } from "../../src/components/mercbot/recurringTasksView.js";
-import { rendered } from "./ssrRendered.js";
+import { buttonNamed, elements, rendered, textOf, wordsIn } from "./ssrRendered.js";
 
 // Settings → Recurring tasks (D-132): every routine, watch and app job the person can see, grouped by bot (apps' jobs
 // last), each with its schedule in words, its last and next run, its state and its cost; filters by kind and state, and
@@ -26,6 +25,13 @@ const { useSidebarCommands } = await import("../../src/components/mercbot/useSid
 
 /** The section's HTML, its route read before it renders. */
 const section = async (props = {}) => (await rendered(MercbotSettingsRecurringTasks, props)).html;
+/** Each task's row as drawn, its words by its key ("routine:1"), in order. */
+const rowsOf = (html) => [...html.matchAll(/<li[^>]*data-task="([^"]*)"[^>]*>([\s\S]*?)<\/li>/gu)].map(([, key, inside]) => [key, textOf(inside)]);
+/** The words of the element marked `data-testid="<id>"` (one without another of its tag inside), or null when none is. */
+function partOf(html, id) {
+  const part = new RegExp(`<(\\w+)[^>]*data-testid="${id}"[^>]*>([\\s\\S]*?)</\\1>`, "u").exec(html);
+  return part ? textOf(part[2]) : null;
+}
 
 const scout = { id: "1", name: "Scout", color: "#1E86FC", shape: "cloud", archived: false };
 const ada = { id: "2", name: "Ada", color: "#1E86FC", shape: "cloud", archived: false };
@@ -52,7 +58,7 @@ describe("the recurring tasks' words", () => {
   });
 
   it("say a task's cost and runs, or that a job runs without AI, or nothing the person can't see", () => {
-    expect(costWords(TASKS[0])).toBe(`${nanoMoney(80e6)} · 30 runs`);
+    expect(costWords(TASKS[0])).toBe("$0.08 · 30 runs");
     expect(costWords(TASKS[2])).toBe("");
     expect(costWords(task({ cost: { nano: 0, runs: 0 } }))).toBe("No cost yet");
     expect(costWords(TASKS[3])).toBe("Runs without AI");
@@ -61,15 +67,15 @@ describe("the recurring tasks' words", () => {
   it("count the running, paused and failing tasks, and add up what the person sees", () => {
     const { parts, spent } = summaryParts({ tasks: TASKS, others: { count: 1, costNano: 20e6 }, notListedNano: 0 });
     expect(parts).toEqual(["2 running", "1 paused", "1 needs attention"]);
-    expect(spent).toBe(nanoMoney(300e6));
+    expect(spent).toBe("$0.30");
   });
 
   it("count calls of unknown cost apart, never as $0 (D-272)", () => {
     expect(costWords(task({ cost: { nano: 0, runs: 0, unknownCalls: 2 } }))).toBe("Unknown");
-    expect(costWords(task({ cost: { nano: 80e6, runs: 3, unknownCalls: 1 } }))).toBe(`${nanoMoney(80e6)} + unknown · 3 runs`);
-    expect(summaryParts({ tasks: TASKS, others: null, notListedNano: 0, notListedUnknownCalls: 4 }).spent).toBe(`${nanoMoney(280e6)} + unknown`);
-    expect(summaryParts({ tasks: TASKS, others: { count: 1, costNano: 0, unknownCalls: 1 }, notListedNano: 0 }).spent).toBe(`${nanoMoney(280e6)} + unknown`);
-    expect(summaryParts({ tasks: [], others: null, notListedNano: 0, notListedUnknownCalls: 0 }).spent).toBe(nanoMoney(0));
+    expect(costWords(task({ cost: { nano: 80e6, runs: 3, unknownCalls: 1 } }))).toBe("$0.08 + unknown · 3 runs");
+    expect(summaryParts({ tasks: TASKS, others: null, notListedNano: 0, notListedUnknownCalls: 4 }).spent).toBe("$0.28 + unknown");
+    expect(summaryParts({ tasks: TASKS, others: { count: 1, costNano: 0, unknownCalls: 1 }, notListedNano: 0 }).spent).toBe("$0.28 + unknown");
+    expect(summaryParts({ tasks: [], others: null, notListedNano: 0, notListedUnknownCalls: 0 }).spent).toBe("$0.00");
   });
 
   it("group by bot, apps' jobs last; filter by kind or state; sort by cost", () => {
@@ -98,12 +104,23 @@ describe("Settings → Recurring tasks", () => {
   it("lists the tasks grouped by bot, with their schedule, cost, state and controls", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: { count: 2, costNano: 10e6 }, notListedNano: 0 };
     const html = await section();
-    expect(html).toContain("2 running · 1 paused · 1 needs attention");
-    expect(html).toContain(`${nanoMoney(290e6)} in the last 30 days`);
-    for (const text of ["Weather", "Digest", "New deals", "Close stale deals", "Every day at 7:00", "When Deals records are added", "Paused after firing more than 30 times in an hour", "Runs without AI", "Apps' jobs", "CRM", "Team"]) {
-      expect(html).toContain(text);
-    }
-    expect(html).toContain("2 more tasks in chats you can't open");
+    // Each group as drawn: its heading's words and its rows' tasks, in order.
+    const groups = html.split('<div class="mb-tasks__group"').slice(1).map((group) => [
+      textOf(/mb-tasks__group-head[^>]*>([\s\S]*?)<\/p>/u.exec(group)?.[1]),
+      [...group.matchAll(/data-task="([^"]*)"/gu)].map(([, key]) => key)
+    ]);
+    expect(groups).toEqual([["Ada", ["routine:2"]], ["Scout", ["watch:3", "routine:1"]], ["Apps' jobs", ["job:s1"]]]);
+    // Each row: its name and kind (and Paused), where it runs, its schedule, why it needs attention, its cost.
+    expect(rowsOf(html)).toEqual([
+      ["routine:2", "Digest Routine Team Every day at 7:00 $0.20 · 4 runs"],
+      ["watch:3", "New deals Watch Team When Deals records are added Paused after firing more than 30 times in an hour —"],
+      ["routine:1", "Weather Routine Team Every day at 7:00 $0.08 · 30 runs"],
+      ["job:s1", "Close stale deals App job Paused CRM Every day at 02:00 (UTC) Runs without AI"]
+    ]);
+    expect(partOf(html, "recurring-summary")).toBe("2 running · 1 paused · 1 needs attention $0.29 in the last 30 days");
+    expect(partOf(html, "recurring-others")).toBe(
+      "2 more tasks in chats you can't open They run as the people who set them up, in chats only they and the people there can open. $0.01"
+    );
     expect(html).toContain('aria-label="Pause Weather"');
     expect(html).toContain('aria-label="Resume Close stale deals"');
   });
@@ -117,53 +134,70 @@ describe("Settings → Recurring tasks", () => {
   it("tells a member they see their own tasks' costs", async () => {
     listed.value = { tasks: [TASKS[0]], costScope: "own", others: null, notListedNano: 0 };
     const html = await section();
-    expect(html).toContain("on tasks that run as you");
-    expect(html).not.toContain("in chats you can't open");
+    expect(partOf(html, "recurring-summary")).toBe("1 running $0.08 in the last 30 days, on tasks that run as you");
+    expect(partOf(html, "recurring-others")).toBe(null);
   });
 
   it("is one card with an example to ask for when there's none", async () => {
     listed.value = { tasks: [], costScope: "home", others: null, notListedNano: 0 };
     const html = await section();
-    expect(html).toContain("No recurring tasks yet");
-    expect(html).toContain("Check the weather every morning at 7.");
+    expect(partOf(html, "recurring-empty")).toBe("No recurring tasks yet Ask a bot in any chat, for example: “Check the weather every morning at 7.”");
+    expect(rowsOf(html)).toEqual([]);
     expect(html).not.toContain("By bot");
   });
 
-  it("a bot's card's link opens it at that bot", async () => {
+  it("the openSettings command opens Recurring tasks filtered to the bot it names", async () => {
     const opened = [];
     const { runCommand } = useSidebarCommands({ open: { settings: (section, how) => opened.push([section, how.bot]) }, reportFailure: () => {} });
     await runCommand({ name: "openSettings", args: { section: "recurring-tasks", bot: "7" } });
     expect(opened).toEqual([["recurring-tasks", "7"]]);
   });
 
+  // To a screen reader the filter chips are a group named Show of toggle buttons, the one chosen pressed (a name on the
+  // chip group alone, with no role, is never read).
+  it("are a group named Show of filter chips, each a toggle button, the one chosen pressed", async () => {
+    listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
+    const { html } = await rendered(MercbotSettingsRecurringTasks, {}, (setup) => (setup.filter = "watch"));
+    const words = wordsIn(html, /aria-pressed="/u);
+    expect([elements(html, /aria-label="Show"/u).map((group) => group.role), elements(html, /aria-pressed="/u).map((chip, index) => [words[index], chip.role, chip["aria-pressed"]])]).toEqual([["group"], [
+      ["All", "button", "false"], ["Routines", "button", "false"], ["Watches", "button", "true"], ["App jobs", "button", "false"], ["Paused", "button", "false"], ["Needs attention", "button", "false"]
+    ]]);
+  });
+
   it("offers every task again when a filter leaves none", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
     const html = await section({ bot: "99" });
-    expect(html).toContain("Nothing here with this filter.");
-    expect(html).toContain("Show every task");
+    expect(textOf(/<p class="mb-tasks__none">([\s\S]*?)<\/p>/u.exec(html)?.[1])).toBe("Nothing here with this filter. Show every task");
+    expect(buttonNamed(html, "Show every task")).toEqual({ type: "button", class: "mb-tasks__where" });
+    expect(rowsOf(html)).toEqual([]);
   });
 
   it("says a running task's overdue next run is due now, not that it was", async () => {
-    const overdue = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    listed.value = { tasks: [task({ nextRunAt: overdue })], costScope: "home", others: null, notListedNano: 0 };
-    const html = await section();
-    expect(html).toContain("Next: due now");
-    expect(html).not.toMatch(/Next 1 h ago/u);
+    // The section reads today's date itself: held an hour after the run was due.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-24T10:00:00.000Z") });
+    try {
+      listed.value = { tasks: [task({ nextRunAt: "2026-11-24T09:00:00.000Z" })], costScope: "home", others: null, notListedNano: 0 };
+      expect(rowsOf(await section())).toEqual([["routine:1", "Weather Routine Team Every day at 7:00 · Next: due now $0.08 · 30 runs"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says why a cost isn't shown, to everyone and to screen readers", async () => {
     listed.value = { tasks: [task({ cost: null })], costScope: "own", others: null, notListedNano: 0 };
     const html = await section();
-    expect(html).toContain('aria-label="Cost not shown: it runs as someone else"');
+    expect(elements(html, /mb-tasks__cost/u).map((cost) => [cost["aria-label"], cost.title])).toEqual([
+      ["Cost not shown: it runs as someone else", "Only the home's owners and admins, and the person it runs as, see its cost"]
+    ]);
+    expect(rowsOf(html)).toEqual([["routine:1", "Weather Routine Team Every day at 7:00 —"]]);
   });
 
   it("keeps the server's words in place when the list can't load, with Try again", async () => {
     listed.error = Object.assign(new Error("Recurring tasks are resting for a minute."), { status: 503, code: "bots_routines_resting" });
     try {
-      const html = await section();
-      expect(html).toContain("Recurring tasks are resting for a minute.");
-      expect(html).toContain("Try again");
-      expect(html).not.toContain("Check your connection");
+      const { html, text } = await rendered(MercbotSettingsRecurringTasks);
+      expect(text).toBe("The recurring tasks couldn't load. Recurring tasks are resting for a minute. Try again");
+      expect(buttonNamed(html, "Try again")).not.toBe(null);
     } finally {
       listed.error = null;
     }
@@ -172,8 +206,8 @@ describe("Settings → Recurring tasks", () => {
   it("opens filtered to one bot from its card", async () => {
     listed.value = { tasks: TASKS, costScope: "home", others: null, notListedNano: 0 };
     const html = await section({ bot: "1" });
-    expect(html).toContain("Only Scout");
-    expect(html).toContain("1 running · 1 needs attention");
-    expect(html).not.toContain("Digest");
+    expect(textOf(/<div class="mb-tasks__only">([\s\S]*?)<\/div>/u.exec(html)?.[1])).toBe("Only Scout");
+    expect(partOf(html, "recurring-summary")).toBe("1 running · 1 needs attention $0.08 in the last 30 days");
+    expect(rowsOf(html).map(([key]) => key)).toEqual(["watch:3", "routine:1"]);
   });
 });

@@ -13,7 +13,7 @@ import {
 } from "../../packages/bots/src/server/records/tableResources.js";
 import { seedMessage } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot, testHome } from "./testHome.js";
+import { testBot, testHome } from "../support/homes.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 
 // The handle calls the bots' work makes, on PostgreSQL: claim() with SKIP LOCKED and a custom `due`
@@ -21,8 +21,6 @@ import { cleanupStack } from "../support/cleanupStack.mjs";
 // createMany upserts on bot_policies (a person's in a home), and deleteWhere's count. Each bot is in its direct chat
 // with the person (testBot), so a request runs from one bot's seat in its chat to another bot, and a routine is a
 // bot's in a chat (D-112). Fixtures are seeded with Knex.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const FEATURE = "mercbot.bots.records";
 
@@ -228,8 +226,7 @@ test("bot_policies upsert on their key; a rule outside the person's own reads as
   await policies.addRule({ action: `send email ${tag}`, behaviour: "ask" }, member);
   const [theirs] = await knex("approval_rules").insert({ workspace_id: probe.homeId, user_id: otherId, action: `theirs ${tag}`, behaviour: "allow" }).returning("id");
   const { rules } = await policies.policy(member);
-  assert.ok(rules.some((rule) => rule.action === `send email ${tag}`));
-  assert.ok(!rules.some((rule) => rule.action === `theirs ${tag}`), "another person's rules stay theirs");
+  assert.deepEqual(rules.map((rule) => [rule.action, rule.behaviour]), [[`send email ${tag}`, "ask"]], "their own rule, and another person's stays theirs");
   assert.equal(await policies.updateRule(String(theirs.id), { action: "x", behaviour: "allow" }, member), false);
   await policies.deleteRule(String(theirs.id), member);
   assert.ok(await knex("approval_rules").where({ id: theirs.id }).first(), "another person's rule is not deleted");

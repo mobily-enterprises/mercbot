@@ -43,5 +43,6 @@ test("a record page's parts show the screen's own query of its record", () => {
   const { screens } = expandApp(hiring.definition, tablesOf(hiring));
   const own = Object.entries(hiring.definition.screens.candidate.data).find(([, query]) => query.record === "candidates")[0];
   assert.deepEqual(Object.keys(screens.candidate.data).filter((name) => screens.candidate.data[name].record === "candidates"), [own]);
-  assert.equal(screens.candidate.content.find((part) => part.type === "header").title.startsWith(`=data.${own}.`), true);
+  assert.equal(own, "item");
+  assert.equal(screens.candidate.content.find((part) => part.type === "header").title, "=data.item.name");
 });

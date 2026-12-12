@@ -18,7 +18,10 @@ const checks = (turn, about, text = "Done.") => CLAIM_CHECKS.map((check) => chec
 test("an unasked spreadsheet is sent back once, for the home's tables", () => {
   assert.deepEqual(checks(run(["/files/chat/Household bills.xlsx"]), "Keep track of our bills, please"), [SPREADSHEET_CHECK]);
   assert.deepEqual(checks(run(["/files/chat/guests.csv"]), "Who's coming on Saturday?", "Nothing saved."), [SPREADSHEET_CHECK], "whatever the reply says");
-  assert.match(SPREADSHEET_CHECK, /data_tables and table_ensure/u);
+  assert.equal(
+    SPREADSHEET_CHECK,
+    "(Check from Mercbot: you saved a spreadsheet nobody asked for. Keep these records in the home's tables: use data_tables and table_ensure, add the rows, and remove the spreadsheet you made.)"
+  );
 });
 
 test("a spreadsheet the person asked for, other files, and a copy without apps aren't sent back", () => {

@@ -6,8 +6,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // The home's views are found by part of their name (the bots' Library search, apps.js searchViews): what was typed is
 // matched as written, so a % or _ in it is a character of the name, never a wildcard.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a view searched by name takes a typed % or _ as itself, not as a wildcard", async (context) => {
   const knex = await connectTestDatabase();

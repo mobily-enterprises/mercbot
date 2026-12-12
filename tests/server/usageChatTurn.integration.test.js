@@ -3,6 +3,7 @@ import test from "node:test";
 import { ACCOUNT_OWNS } from "../../packages/account/src/server/AccountFeature.js";
 import { createMeter, createMeteredFetch } from "../../packages/account/src/server/meter.js";
 import { createUsageRecorder } from "../../packages/account/src/server/usage.js";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
@@ -13,17 +14,16 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 /** A home of its own with a person and a bot, and a meter recording into the test database through Mercbot's recorder. */
 async function setup(context) {
   const knex = await connectTestDatabase();
-  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  const [person] = await knex("users").insert({
-    auth_provider: "test", auth_provider_user_sid: `turn-${stamp}`, email: `turn-${stamp}@example.com`, username: `turn${stamp}`, display_name: "Tia"
-  }).returning("id");
-  const [home] = await knex("workspaces").insert({ slug: `turns-${stamp}`, name: `Turns ${stamp}`, owner_user_id: person.id, is_personal: false }).returning("id");
-  const [bot] = await knex("bots").insert({ made_by: person.id, workspace_id: home.id, name: "Scout", color: "#1E86FC" }).returning("*");
+  // The file's own copy of the database: its people and home stay until the copy goes.
+  const stamp = newStamp();
+  const [personId] = await newPeople({ knex }, ["Tia"], { stamp });
+  const { homeId } = await newHome({ knex }, personId, { ownerMember: false, name: `Turns ${stamp}`, slug: "turns", stamp });
+  const [bot] = await knex("bots").insert({ made_by: personId, workspace_id: homeId, name: "Scout", color: "#1E86FC" }).returning("*");
   const { features } = await ownedHandles(knex, context, { "mercbot.account": ACCOUNT_OWNS });
   const { resources, systemContext } = features["mercbot.account"];
   context.after(() => knex.destroy());
   const directory = {
-    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: String(person.id), workspaceId: String(home.id), name: bot.name } : null)
+    botMaker: async (botId) => (String(botId) === String(bot.id) ? { madeBy: personId, workspaceId: homeId, name: bot.name } : null)
   };
   const recorder = createUsageRecorder({ resources, systemContext, directory });
   const meter = createMeter({ recorder });
@@ -31,9 +31,9 @@ async function setup(context) {
   const answer = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 10, completion_tokens: 2 } }), { headers: { "content-type": "application/json" } });
   const client = (purpose) => createMeteredFetch({}, "together", { kind: "premium", purpose }, answer);
   const call = (purpose = "chat") => client(purpose)("https://stand-in.invalid/v1/chat/completions", { method: "POST", body: "{}" });
-  const rows = () => knex("usage_events").where({ workspace_id: home.id }).orderBy("id")
+  const rows = () => knex("usage_events").where({ workspace_id: homeId }).orderBy("id")
     .select("purpose", "chat_id", "chat_kind", "app_id", "turn_id");
-  return { knex, meter, recorder, call, rows, homeId: String(home.id), personId: String(person.id), botId: String(bot.id) };
+  return { knex, meter, recorder, call, rows, homeId, personId, botId: String(bot.id) };
 }
 
 /** A row's chat and turn, as strings, for exact comparison. */
@@ -99,7 +99,9 @@ test("track refuses a chat kind, an id or a purpose it doesn't know, before any 
     ran += 1;
   };
   for (const bad of [{ chatKind: "public" }, { chatId: "chat-1" }, { turnId: "0" }, { appId: "x".repeat(25) }, { purpose: "Reply Now" }, { purpose: "a".repeat(21) }]) {
-    assert.throws(() => meter.track(bad, work), TypeError, JSON.stringify(bad));
+    // Each refusal names the field and the value it was given.
+    const [[field, value]] = Object.entries(bad);
+    assert.throws(() => meter.track(bad, work), { name: "TypeError", message: `track() was given a ${field} it doesn't know: ${JSON.stringify(value)}.` }, JSON.stringify(bad));
   }
   assert.equal(ran, 0);
 });

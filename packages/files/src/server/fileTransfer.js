@@ -1,6 +1,7 @@
 import path from "node:path";
 import { CHAT_ARCHIVED } from "./chatArchived.js";
 import { BOT, CHAT, DB, FilesError, SHARED } from "./fileStore.js";
+import { isPagePath } from "./pageDocument.js";
 
 // Copy to… and Move to… between any two places a person can open in a home (D-120): the home's files, a bot's files and
 // a chat's. Each place is named as `{ kind: "home" } | { kind: "bot", botId } | { kind: "chat", chatId }`, and its
@@ -86,17 +87,22 @@ export function createFileTransfer({ files, records }) {
    * The places the caller can open in the home, for the file browser and Copy to…: the home's files, its bots that
    * aren't archived (`main` on the home's main bot), and their newest PLACES_CHATS chats (their own, hidden and archived
    * ones too, and the public rooms they aren't in), each named as they see it; `more` says there are older ones, which
-   * `q` searches for on the server, by a room's title or a direct chat's bot or person (the chats only, then). Three
-   * reads (the bots, the chats, the other people's names) however many chats the home has.
-   * @param {{ userId: string, q?: string }} caller
+   * `q` searches for on the server, by a room's title or a direct chat's bot or person (the chats only, then). `chat`
+   * (the chat the Files page's address names) is listed after the newest too when it's older and the caller can open
+   * it, so its address opens it. Three reads (the bots, the chats, the other people's names) however many chats the
+   * home has, and that chat's own when one is named.
+   * @param {{ userId: string, q?: string, chat?: string }} caller
    * @param {object} options the caller's call options
    */
-  async function places({ userId, q = "" }, options) {
-    const [bots, { chats, more }] = await Promise.all([
-      records.directory.homeBotFaces(options),
-      records.directory.openableChats(options, { q, size: PLACES_CHATS })
-    ]);
+  async function places({ userId, q = "", chat = "" }, options) {
     const searching = Boolean(String(q).trim());
+    const named = !searching && /^\d+$/u.test(String(chat)) ? String(chat) : "";
+    const [bots, { chats: newest, more }, addressed] = await Promise.all([
+      records.directory.homeBotFaces(options),
+      records.directory.openableChats(options, { q, size: PLACES_CHATS }),
+      named ? records.directory.openableChats(options, { id: named, size: 1 }) : { chats: [] }
+    ]);
+    const chats = [...newest, ...addressed.chats.filter((found) => !newest.some((listed) => listed.id === found.id))];
     return {
       places: [
         ...(searching ? [] : [{ kind: "home", label: "Home files" }]),
@@ -116,7 +122,8 @@ export function createFileTransfer({ files, records }) {
 
   /**
    * The chat the caller can open by the name they see it by (a room's title, a direct chat's other side), in any case:
-   * where a bot's transfer_file card names a room. Only the chats so named are read (`namedExactly`). One not archived
+   * where a bot's transfer_file card names a room. Only the chats so named are read, a chat between two people by the
+   * other's name alone (`namedExactlyBy`), so the caller's own name never matches every chat of theirs. One not archived
    * wins over archived ones; none, or two of the same name, is a refusal that says so.
    * @param {string} name
    * @param {{ userId: string }} caller
@@ -124,12 +131,11 @@ export function createFileTransfer({ files, records }) {
    */
   async function chatNamed(name, { userId }, options) {
     const wanted = String(name ?? "").trim().toLowerCase();
-    const exactly = { q: wanted, exactly: true, size: NAMED_MOST };
+    const exactly = { q: wanted, exactly: true, me: String(userId), size: NAMED_MOST };
     const [bots, { chats }] = wanted
       ? await Promise.all([records.directory.homeBotFaces(options), records.directory.openableChats(options, exactly)])
       : [[], { chats: [] }];
-    // A chat between two people is matched by either's name: the one the caller sees it by is the other's.
-    // readable-check: allow narrow-in-query - data: the query matched either person of a chat between two; this keeps the other's
+    // readable-check: allow narrow-in-query - data: the query matches a room's title or its direct bot's name; this keeps the name the caller sees it by
     const named = (await chatPlaces(chats, bots, userId, options)).filter((place) => place.title.toLowerCase() === wanted);
     const open = named.filter((place) => !place.archived);
     const found = open.length ? open : named;
@@ -223,8 +229,10 @@ export function createFileTransfer({ files, records }) {
       await media.filesLater({ place: destination.place, paths: arrived.splice(0), workspaceId: caller.homeId, userId: caller.userId });
     };
     const moving = mode === "move";
-    // The pages a move takes follow it together once the files have moved: one batch however many there are.
+    // The pages a move takes follow it together once the files have moved, and the pages a copy brings get keys of their
+    // own together once they're copied: one batch however many there are.
     const moved = [];
+    const copiedPages = [];
     const { path: landed } = await store.transfer({
       from: { place: source.place, path: fromPath },
       to: { place: destination.place, folder },
@@ -237,12 +245,13 @@ export function createFileTransfer({ files, records }) {
           if (arrived.length >= QUEUE_BATCH) await queue();
         }
         if (moving) moved.push({ from: was, to: now });
-        else await pages.copied({ place: destination.place, path: now });
+        else if (isPagePath(now)) copiedPages.push(now);
       }
     });
     if (moved.length) {
       await pages.pathsChanged({ homeId: caller.homeId, botId: source.botId ?? null, toBotId: destination.botId ?? null, moves: moved });
     }
+    if (copiedPages.length) await pages.copied({ place: destination.place, paths: copiedPages });
     await store.settle(caller.homeId);
     await queue();
     return { path: landed };

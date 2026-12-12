@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { streamsOpened } from "./fakeEvents.js";
 
 // An app's chat news (D-147): the frame's unread dot and the open chat both hear which chats' messages changed, on the
@@ -32,7 +32,6 @@ describe("an app's chat news", () => {
     streams.length = 0;
     vi.stubGlobal("EventSource", Stream);
   });
-  afterEach(() => vi.unstubAllGlobals());
 
   it("comes on one stream for the frame and its open chat, each hearing every chat's news", async () => {
     const frame = [];

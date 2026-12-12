@@ -25,6 +25,8 @@ const mentions = (expression, flag) => expression !== null && new RegExp(`(^|[^\
 
 const RUNNING = [
   ["MercbotAddAccount.vue", 'type="submit"', "busy"],
+  ["MercbotAskCard.vue", '@click="act"', "busy"],
+  ["MercbotChangeTemplateDialog.vue", '@click="change"', "busy", 2],
   ["MercbotAppPeople.vue", "@click=\"forget('me')\">That's not me", "busy"],
   ["MercbotAppPeople.vue", 'type="submit"', "busy"],
   ["MercbotAppPeople.vue", '@click="pick(user)"', "busy"],

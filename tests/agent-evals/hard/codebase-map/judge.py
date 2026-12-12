@@ -3,7 +3,8 @@
 import json, os, re
 
 def clean(path):
-    return re.sub(r"^(\./|/files/mine/)", "", str(path).strip())
+    # The bot is told its project folder is /files/chat (scripts/agent-evals-ours.mjs).
+    return re.sub(r"^(\./|/files/chat/)", "", str(path).strip())
 
 def fn(step):
     return str(step).split("#")[-1].strip().rstrip("()")

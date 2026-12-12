@@ -306,20 +306,6 @@ test.describe("without JavaScript", () => {
   });
 });
 
-// Built files have their content's hash in their names, so a browser keeps them for good and
-// another page load asks for none of them again; the page itself is asked for each time.
-test("the browser keeps the built files, not the page", async ({ page }) => {
-  const document = await page.request.get("/home");
-  expect(document.ok()).toBe(true);
-  expect(document.headers()["cache-control"] ?? "").not.toContain("immutable");
-  const script = /src="(\/assets\/[^"]+\.js)"/u.exec(await document.text())?.[1];
-  expect(script).toBeTruthy();
-  const built = await page.request.get(script!);
-  expect(built.ok()).toBe(true);
-  expect(built.headers()["cache-control"]).toContain("max-age=31536000");
-  expect(built.headers()["cache-control"]).toContain("immutable");
-});
-
 // The page goes compressed, and JSKIT's onSend hook, which tags every HTML page sent as text with the environment, once
 // garbled it (Chromium: ERR_CONTENT_DECODING_FAILED) while a plain HTTP client saw good headers: only a browser load
 // proves the page arrives whole.

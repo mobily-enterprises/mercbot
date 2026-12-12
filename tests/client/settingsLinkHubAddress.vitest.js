@@ -33,7 +33,6 @@ async function linkWith(approveUrl) {
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

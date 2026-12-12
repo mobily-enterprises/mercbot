@@ -11,8 +11,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // Which of a person's homes keep their files in a Google Drive account the person added (D-80, D-111), for a batch of
 // homes at once, as an account deleted leaves every home it is in: the homes' storage in one statement however many
 // homes, and each home a Drive of theirs holds asks its account once. Drive is a stand-in that answers every account.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const KEY = randomBytes(32);
 const env = Object.freeze({ MERCBOT_VAULT_KEY: KEY.toString("base64") });

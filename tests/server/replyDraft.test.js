@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildDraftTools } from "../../packages/bots/src/server/draftTools.js";
 import { accessOf } from "../support/appKey.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // show_draft's reply to an email (draftTools.js): To is the email's reply-to address, else its sender's. An email with
 // neither (a sender Gmail shows as a name alone) has no one to reply to: the bot is told so, and no card goes to no one.
 // Gmail is a stand-in answering the email `from`.
 
 function draftTools(context, from) {
-  const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({
+  installFetch(context, async () => new Response(JSON.stringify({
     threadId: "t1",
     payload: { headers: [{ name: "From", value: from }, { name: "Subject", value: "Your parcel" }], mimeType: "text/plain", body: { data: "" } }
-  }), { status: 200, headers: { "content-type": "application/json" } });
-  context.after(() => { globalThis.fetch = original; });
+  }), { status: 200, headers: { "content-type": "application/json" } }));
   const rows = [{ id: 8, pluginId: "gmail", name: "", label: "pat@example.com", status: "connected" }];
   const app = { integrations: { reachableAccounts: async () => rows, connections: { accessToken: async () => accessOf("key-8") } }, reach: { userId: 7 }, skip: [] };
   const after = [];

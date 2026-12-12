@@ -1,6 +1,8 @@
 import { HOME, connectTestDb, deleteBot, expect, homeApi, test } from "./harness";
 import { homeAdditions } from "../support/homeAdditions.mjs";
 
+test.use({ apiGuard: true });
+
 // A calendar adds as a list does, with its floating button (library.js), and an app's dialog gives focus back to what
 // opened it when it closes (AppDialog.vue), so someone on the keyboard keeps their place: Tab to Add a plan, Enter opens
 // its form, Escape closes it, and Add a plan has focus again. The calendar is a Family calendar installed for the test

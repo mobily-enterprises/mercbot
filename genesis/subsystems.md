@@ -2,7 +2,8 @@
 
 ## `application` Application shell
 
-Owns the private home and adaptive navigation around authenticated features.
+Owns the private home and adaptive navigation around authenticated features, and the apps tour's page half (D-278).
+Its code is the browser's: it reads and changes the data below only through its owners' routes.
 
 ### Source
 
@@ -32,10 +33,19 @@ Owns the private home and adaptive navigation around authenticated features.
 - Table `database` `default` `user_skills`
 - Table `database` `default` `bot_policies`
 - Table `database` `default` `approval_rules`
+- Table `database` `default` `apps`
+- Table `database` `default` `home_app_pins`
+- Table `database` `default` `person_tours`
 
 ## `accounts` Accounts and authentication
 
-Owns local authentication and self-service profiles through installed JSKIT packages.
+Owns local authentication and self-service profiles through installed JSKIT packages, with their tables: the local
+accounts, sessions and sign-in facts of JSKIT's auth-provider-local-db-core (`auth_local_*`, the connection tickets a
+page's event streams and websocket open with among them, kept in PostgreSQL so a ticket one server gave opens on any
+other, once, D-15, D-280) and
+users-core's `users` and `user_settings`. Its directory also holds the app's route pages (`src/pages`): thin files that
+put the screens of `src/components` at their addresses (a home, its apps and files, account, help, templates and public
+pages).
 
 ### Source
 
@@ -56,6 +66,7 @@ Owns local authentication and self-service profiles through installed JSKIT pack
 - Table `database` `default` `auth_local_second_factors`
 - Table `database` `default` `auth_local_sign_in_failures`
 - Table `database` `default` `auth_local_used_passes`
+- Table `database` `default` `auth_local_connection_tickets`
 - Table `database` `default` `users`
 - Table `database` `default` `user_settings`
 
@@ -73,7 +84,8 @@ route and every bot turn reads through (the row policies and `readable_from`). I
 commands, watches and app jobs of other subsystems key to; each chat has one leader bot (`conversations.lead_chat_bot_id`,
 D-197) that alone uses the chat's computer and runs its routines. It owns who speaks and the turns (DeepSeek replies,
 run on the agent loop of the installed JSKIT agent packages, whose tables it owns through them), the bots' tools,
-the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
+hand-offs between bots, each carrying the asked bot's earlier hand-offs from the same chat and a bot brought into that
+chat reading from its first one (D-291), the sidebar's People and Bots and each member's card, Library and archive, bot templates and teams (D-98, D-105), what a bot knows (D-107), what
 each bot remembers of the home's public chats (its rooms memory) and the home's common knowledge (D-113, D-119), routines run as their maker, the home's list of its recurring tasks (every routine and watch in the
 chats a person can open and every app's job, with what each cost, D-132), the scripted welcome chat, and the start
 every home's bots send the same way, which it keeps warm in the providers' prompt caches through the account's meter
@@ -133,9 +145,22 @@ subsystems read chats, seats and bots.
 - Table `database` `default` `users`
 - Table `database` `default` `workspaces`
 - Table `database` `default` `workspace_memberships`
+- Table `database` `default` `home_tones`
+- Table `database` `default` `apps`
 - Table `database` `default` `app_settings`
 - Table `database` `default` `app_jobs`
 - Table `database` `default` `app_watches`
+- Table `database` `default` `plugin_accounts`
+- Table `database` `default` `plugin_actions_off`
+- Table `database` `default` `user_skills`
+- Table `database` `default` `connector_apps`
+- Table `database` `default` `chat_computers`
+- Table `database` `default` `page_versions`
+- Table `database` `default` `shell_runs`
+- Table `database` `default` `usage_events`
+- Table `database` `default` `vault_items`
+- Table `database` `default` `push_devices`
+- Table `database` `default` `push_settings`
 
 ## `integrations` Connect apps and skills
 
@@ -143,7 +168,9 @@ Owns the plugin catalogue (the app's `plugins/<id>/plugin.json` folders), which 
 accounts (the home's, used by everyone and every bot in it in any chat, D-111), the home's Tools switches, each
 person's private skills and the apps they asked for (Request), connected accounts' tokens, a copy's side of the bridge
 between copies of Mercbot (D-31), and the general connector to apps that host their own connection point (D-34),
-with an address per account, held event streams and what a person asked to be told of through them (D-265), the
+with an address per account, held event streams and what a person asked to be told of through them (D-265), and a key
+instead of a sign-in for an app that acts as its users: a person's own key, used only on their own turns, or the
+home's, which its owners and admins add and which names the person whose turn it is (D-288, D-290), the
 typed credentials of Email, CalDAV, CardDAV and calendar-feed accounts (D-257 to D-260), and the tries of a typed
 password, counted for every server (`credential_tests`, each row an account's and its person's, a Test or a save): each
 account's Tests, and each person's saves and Tests together across all their accounts and homes (D-257, amended
@@ -184,7 +211,8 @@ account's Tests, and each person's saves and Tests together across all their acc
 Owns each chat's computer (D-197: one per chat, keyed by the chat, run by the chat's leader bot, used by everyone who
 can open the chat, D16: taken over and handed back): Chrome and the Craft apps in a gVisor desktop sandbox on its own
 Xvfb display, with internet only through Mercbot's gateway (D-49), the live screen stream, the person's input during takeover, the
-screenshots the bot takes, its coding runs, each in a gVisor sandbox of its own (D-77), and which server runs each computer (D-15),
+screenshots the bot takes, its coding runs, each in a gVisor sandbox of its own (D-77), how each start goes (`computer_starts`:
+its phases, cold or warm, how it ended, the one start under way across servers and Retry taken once, D-280), which server runs each computer (D-15),
 or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85), and who hears when computers run out of room
 (`mercbot.computer-events`, D-88).
 
@@ -207,9 +235,13 @@ or the one a copy built on Mercbot chooses (`mercbot.computer-placement`, D-85),
 
 ### Data used
 
+- Table `database` `default` `users`
 - Table `database` `default` `bots`
 - Table `database` `default` `conversations`
+- Table `database` `default` `chat_people`
 - Table `database` `default` `chat_bots`
+- Table `database` `default` `messages`
+- Table `database` `default` `usage_events`
 
 ## `files` Bots' files and office apps
 
@@ -252,11 +284,16 @@ files folder.
 
 ### Data used
 
+- Table `database` `default` `users`
 - Table `database` `default` `bots`
 - Table `database` `default` `workspaces`
+- Table `database` `default` `workspace_memberships`
 - Table `database` `default` `conversations`
+- Table `database` `default` `chat_people`
 - Table `database` `default` `chat_bots`
+- Table `database` `default` `messages`
 - Table `database` `default` `plugin_accounts`
+- Table `database` `default` `usage_events`
 
 ## `websites` A home's own website
 
@@ -305,6 +342,7 @@ source is in `operations`' directory.
 
 - Table `database` `default` `auth_local_users`
 - Table `database` `default` `auth_local_sessions`
+- Table `database` `default` `users`
 
 ## `notices` Notices between servers
 
@@ -337,7 +375,7 @@ D-132), the meter around that work and the recorder that counts it, which a copy
 call that sent the shared start, `usage_events.shared_start`, and each provider's turn in `usage_jobs`, D-274), a picture request's output limit at its size
 (`providers/pictureLimit.js`), the spending reports (D-76), the archive of old usage, Mercbot's three kinds of AI and
 their providers (D-16, D-72), who runs this copy (whom `mercbot.copy-runners` names: Mercbot's one person, or a copy built on Mercbot's
-own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, else OpenBao when its settings are given, D-285, else Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices` and `push_settings` they are, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the phone app's live updates through JSKIT's mobile-live-updates-core (D-261), whose `mobile_bundles` and `mobile_bundle_channels` they are, the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
+own), the server's role (web or computers, D-131), the Vault (D-17, D-263: the home's password and secret manager, which its owners and admins change and everyone in it sees, the bots reading it only through this feature's `mercbot.account`; D-264: each home's own key, locked by a copy's keeper, `mercbot.vault-keeper`, else OpenBao when its settings are given, D-285, else Mercbot's own under `MERCBOT_VAULT_KEY`), people's notifications on their devices and Mercbot as an installed app (D-133; since D-262 sent and kept by JSKIT's push-core and push-web, whose `push_devices`, `push_settings` and `push_pauses` (when each kind of sender may send again after its push service said to slow down) they are, owned here through push-core, with the keys made here from `MERCBOT_PUSH_SECRET`, `pushKeys.js`, and Mercbot's own screens on push-core's routes), the phone app's live updates through JSKIT's mobile-live-updates-core (D-261), whose `mobile_bundles` and `mobile_bundle_channels` they are, owned here through it, the check a copy built on Mercbot may make of every picture and video (`mercbot.media-check`, its
 guard and the sniffer of what a file is, D-90; the Vault's photos are checked here), the account menu, About and help
 pages that show them,
 and Settings' sections, the account menu, Settings → General and help, to which a copy built on Mercbot may add
@@ -366,6 +404,11 @@ their welcome chat is over, `person_tours`, by the tours feature, `mercbot.accou
 - Table `database` `default` `vault_items`
 - Table `database` `default` `vault_home_keys`
 - Table `database` `default` `person_tours`
+- Table `database` `default` `push_devices`
+- Table `database` `default` `push_settings`
+- Table `database` `default` `push_pauses`
+- Table `database` `default` `mobile_bundles`
+- Table `database` `default` `mobile_bundle_channels`
 
 ### Data used
 
@@ -379,7 +422,13 @@ their welcome chat is over, `person_tours`, by the tours feature, `mercbot.accou
 
 Owns startup, health checks, and preparation of the application's database, and the configuration that keeps
 JSKIT's local accounts for a copy built on Mercbot while Mercbot's one person needs none
-(`config/public.js`, `server/lib/runtimeEnv.js`).
+(`config/public.js`, `server/lib/runtimeEnv.js`). The server it composes owns two of JSKIT's infrastructure tables, which
+JSKIT's packages create and keep outside resources and no Mercbot feature reads: database-runtime's `http_rate_limits`
+(the routes' rate-limit counts, shared by every server) and realtime's `realtime_deliveries` (each realtime event on its
+way to the other servers, D-15). Its directory also holds the developers' scripts, among them the agent evaluations
+(`scripts/agent-evals-ours.mjs`), which make and clear a disposable home, bot and chat with direct queries, on a
+database copy of their own (`scripts/agentEvalDatabase.mjs`), each case's setup given only PATH, HOME and LANG
+(`scripts/agentEvalCase.mjs`).
 
 ### Source
 
@@ -392,7 +441,8 @@ JSKIT's local accounts for a copy built on Mercbot while Mercbot's one person ne
 
 ### Data owned
 
-- Nothing.
+- Table `database` `default` `http_rate_limits`
+- Table `database` `default` `realtime_deliveries`
 
 ### Data used
 
@@ -401,6 +451,14 @@ JSKIT's local accounts for a copy built on Mercbot while Mercbot's one person ne
 - Table `database` `default` `auth_local_recovery`
 - Table `database` `default` `users`
 - Table `database` `default` `user_settings`
+- Table `database` `default` `workspaces`
+- Table `database` `default` `workspace_memberships`
+- Table `database` `default` `workspace_settings`
+- Table `database` `default` `bots`
+- Table `database` `default` `chat_bots`
+- Table `database` `default` `messages`
+- Table `database` `default` `agent_runs`
+- Table `database` `default` `agent_goals`
 
 ## `homes` Homes
 
@@ -438,11 +496,14 @@ and versions, the screens that run them, bots' watches and the tasks they queue 
 public screens and the visitor access that fences them, who may use what (with private tables, D-138), how apps look,
 templates, scripts with the web addresses they may call (saved into an app's draft, D-139), what an app sends by
 itself (D-137), and the shared tables' catalog every home builds on, with the Contacts and To-dos apps each home starts
-with (D-130). A home's owners and admins can propose one of its published apps to the BotApps repository: its design
-only, written as a ready-made app's file and checked as the repository checks it, filed by a copy's
-`mercbot.app-proposals` provider or else posted by Mercbot's own sender to Mercbot Online's address (only in production),
-with the link kept in the app's Activity (D-300). Records are stored with json-rest-api's AnyAPI, one tenant per
-home; nothing is ever deleted. A record's files and pictures are set only through its data gate, which has the files
+with (D-130), and the home's one ordered list of pinned apps, the same for everyone in it (`home_app_pins`, D-35
+amended 2026-12-07; `app_pins`, each person's own pins before, is kept as it was and read by nothing). A home's owners
+and admins can propose one of its published apps to the BotApps repository: its design only, written as a ready-made
+app's file and checked as the repository checks it, filed by a copy's `mercbot.app-proposals` provider or else posted by
+Mercbot's own sender to Mercbot Online's address (only in production), with the link kept in the app's Activity (D-300).
+Records are stored with json-rest-api's AnyAPI, one tenant per home; nothing is ever deleted. `app_catalogues` and
+`app_catalogue_claims` are retired (D-221): no code reads or writes them, and they stay until a later release's migration
+drops them. A record's files and pictures are set only through its data gate, which has the files
 subsystem write them to the home's Database files.
 
 ### Source
@@ -474,6 +535,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `apps`
 - Table `database` `default` `app_versions`
 - Table `database` `default` `app_pins`
+- Table `database` `default` `home_app_pins`
 - Table `database` `default` `audit_events`
 - Table `database` `default` `app_watches`
 - Table `database` `default` `app_jobs`
@@ -503,5 +565,7 @@ subsystem write them to the home's Database files.
 - Table `database` `default` `users`
 - Table `database` `default` `bots`
 - Table `database` `default` `conversations`
+- Table `database` `default` `chat_people`
 - Table `database` `default` `chat_bots`
+- Table `database` `default` `messages`
 - Table `database` `default` `workspace_memberships`

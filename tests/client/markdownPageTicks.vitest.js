@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 
 // An old Markdown page's checklist (D-74): each tick is saved into the page. The save route is a stand-in that refuses,
@@ -20,8 +20,6 @@ class Box {
     this.dataset = { line: "2" };
   }
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe("a checklist tick on an old Markdown page", () => {
   it("that the server refuses unticks and says the tick didn't save", async () => {

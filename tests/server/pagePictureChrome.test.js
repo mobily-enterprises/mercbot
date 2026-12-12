@@ -8,7 +8,9 @@ import { moduleClock } from "../support/moduleClock.mjs";
 // The owner's report: the bot opened X's sign-in page in a new tab and the picture under its reply was a plain white box,
 // as X draws nothing until its scripts have run, while the page counted as open once it had loaded and its text had
 // stayed the same, empty, for a second. Here /late draws its sign-in 1.5 seconds after it has loaded (its own delay, the
-// subject here) and /never draws nothing at all. Each picture the computer keeps is kept by the test, in order.
+// subject here) and /never draws nothing at all. Each picture the computer keeps is kept by the test, in order. The
+// picture's waits for /late run on the real clock, as the page's own delay runs in the browser's: a clock the test moved
+// would pass the picture's whole wait before the browser's 1.5 seconds were up.
 
 const pictures = [];
 const kept = async (_computerId, jpeg) => {
@@ -81,10 +83,11 @@ test("a page that draws nothing within the wait for it is pictured never, and th
   const opening = computer.browse(BOT, `${site}/never`, { newTab: true }).then((said) => {
     answer = said;
   });
-  // A tenth of a second of the picture's clock at a time, each after a real moment for the browser to answer.
+  // Each wait the picture sets passes at its whole length once it's set; between them the browser answers in its time.
   while (!answer) {
-    await clock.advance(100);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    const next = Math.min(...[...clock.pending].map((timer) => timer.at));
+    if (Number.isFinite(next)) await clock.advance(next - clock.now());
+    else await new Promise((resolve) => setImmediate(resolve));
   }
   await opening;
   assert.deepEqual([answer.url, answer.screenshot, answer.stillLoading], [`${site}/never`, null, true]);

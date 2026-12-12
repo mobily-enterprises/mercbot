@@ -1,5 +1,5 @@
 import { dayStart, zoneInUse } from "./homeZone.js";
-import { GateError } from "./validate.js";
+import { GateError, pageBefore } from "./validate.js";
 import { refuse } from "./visitorAccess.js";
 
 // The Activity filter's actors: every person, bot and script of a home that changed something.
@@ -16,16 +16,12 @@ const ACTORS_MAX = 1000;
  *   person fields read back (recordChecks.js labelPeople)
  * @param {{ loadTables: (options: object) => Promise<object[]> }} dependencies.registry the home's tables: which fields
  *   hold people
- * @param {{ zoneOf: (options: object) => Promise<string> }} [dependencies.homeZone] the home's time zone, whose days the
- *   From and To filters are (D-140): by default the one the call runs in, as the runtime runs the Activity read in its
- *   home's zone (appsRuntime.js zoned)
  */
 export function createAuditReads({
   auditEvents,
   repository,
   people,
   registry,
-  homeZone = { zoneOf: async () => zoneInUse() },
   masked = async (_ctx, entries) => entries
 }) {
   /** The newest audit entries the filters select, up to `limit`: one page. */
@@ -68,23 +64,25 @@ export function createAuditReads({
 
   /**
    * The audit trail of a home, newest first, by table, app or person; `before` pages by id. From and To are whole days
-   * in the home's time zone: To runs to its next midnight there.
+   * in the home's time zone (D-140), the one the call runs in: the runtime runs the Activity read in its home's zone
+   * (appsRuntime.js zoned). To runs to its next midnight there.
    */
   async function activity(ctx, { table = null, app = null, actor = null, from = null, to = null, before = null, limit = 50 } = {}) {
     refuse(ctx);
+    const older = pageBefore(before, "a change");
     for (const day of [from, to].filter(Boolean)) {
       if (!/^\d{4}-\d{2}-\d{2}$/u.test(String(day)) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
         throw new GateError(400, `"${day}" isn't a day such as 2026-12-01.`, { code: "apps_activity_day_invalid", params: { day: String(day) } });
       }
     }
-    const zone = from || to ? await homeZone.zoneOf(ctx.options) : "UTC";
+    const zone = zoneInUse();
     const filters = {
       ...(table ? { tableId: table } : {}),
       ...(app ? { viaApp: String(app) } : {}),
       ...(actor ? { actorId: String(actor) } : {}),
       ...(from ? { atFrom: dayStart(from, zone).toISOString() } : {}),
       ...(to ? { atBefore: dayStart(nextDay(to), zone).toISOString() } : {}),
-      ...(before ? { beforeId: String(before) } : {})
+      ...(older ? { beforeId: older } : {})
     };
     const entries = (await newestAudits(filters, Math.min(Number(limit) || 50, 200), ctx.options)).map((entry) => ({
       id: String(entry.id),
@@ -109,19 +107,28 @@ export function createAuditReads({
    * who changed something long ago is the whole history.
    */
   async function actors(ctx) {
+    return (await actorsListed(ctx)).actors;
+  }
+
+  /**
+   * As actors() reads them, with `more` when there were more than ACTORS_MAX: the filter lists the first ones and says so
+   * (its step past the last one listed finds another).
+   */
+  async function actorsListed(ctx) {
     refuse(ctx);
     const found = [];
-    // One statement per actor, the loose index scan's steps (nextActor); past ACTORS_MAX the filter lists the first ones.
-    for (let actor = await repository.nextActor(null, ctx.options); actor && found.length < ACTORS_MAX; ) {
+    // One statement per actor, the loose index scan's steps (nextActor).
+    let actor = await repository.nextActor(null, ctx.options);
+    for (; actor && found.length < ACTORS_MAX; actor = await repository.nextActor(String(actor.id), ctx.options)) {
       found.push({ id: String(actor.id), type: actor.type ?? null, name: actor.name ?? null });
-      actor = await repository.nextActor(String(actor.id), ctx.options);
     }
-    return found;
+    return { actors: found, more: Boolean(actor) };
   }
 
   return Object.freeze({
     newestAudits,
     activity,
-    actors
+    actors,
+    actorsListed
   });
 }

@@ -3,44 +3,29 @@ import test from "node:test";
 import { createAppMessages } from "../../packages/bots/src/server/appMessages.js";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
+import { newHome, newPeople, newStamp } from "../support/homes.mjs";
 import { queriesDuring, rowsDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 
 // Whom an app's notice may reach (D-137), as the bots' records read the home's memberships on the disposable test
 // database: "owners" is the home's owners and admins, and a notice to a person goes only to a member now; someone whose
 // membership was taken away, or who is in another home only, is neither. appMessages.test.js has the notices themselves.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * A home of `people` ([name, role, status]) and another home of Sam's alone; their ids by name, and the home's id. With
  * `members`, that many more active members beside them, each a "member", named Member 1 on.
  */
 async function twoHomes(knex, cleanup, people, { members = 0 } = {}) {
-  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const stamp = newStamp();
   people = [...people, ...Array.from({ length: members }, (_, index) => [`Member${index + 1}`, "member", "active"])];
   const names = [...people.map(([name]) => name), "Sam"];
-  const rows = await knex("users").insert(names.map((name) => ({
-    auth_provider: "test",
-    auth_provider_user_sid: `${name}-${stamp}`,
-    email: `${name.toLowerCase()}-${stamp}@example.com`,
-    username: `${name.toLowerCase()}${stamp}`,
-    display_name: name
-  }))).returning("id");
-  const ids = Object.fromEntries(names.map((name, index) => [name, String(rows[index].id)]));
-  const [home, other] = await knex("workspaces").insert([
-    { slug: `audience-${stamp}`, name: "Audience test", owner_user_id: ids.Pat, is_personal: false },
-    { slug: `audience-other-${stamp}`, name: "Sam's home", owner_user_id: ids.Sam, is_personal: false }
-  ]).returning("id");
-  await knex("workspace_memberships").insert([
-    ...people.map(([name, role, status]) => ({ workspace_id: home.id, user_id: ids[name], role_sid: role, status })),
-    { workspace_id: other.id, user_id: ids.Sam, role_sid: "owner", status: "active" }
-  ]);
-  cleanup.after(async () => {
-    await knex("workspaces").whereIn("id", [home.id, other.id]).del();
-    await knex("users").whereIn("id", Object.values(ids)).del();
+  const kit = { knex, cleanup };
+  const ids = Object.fromEntries((await newPeople(kit, names, { stamp })).map((id, index) => [names[index], id]));
+  const { homeId } = await newHome(kit, ids.Pat, {
+    members: people.map(([name, role, status]) => [ids[name], role, status]), ownerMember: false, name: "Audience test", slug: "audience", stamp
   });
-  return { ids, homeId: String(home.id) };
+  await newHome(kit, ids.Sam, { name: "Sam's home", slug: "audience-other", stamp });
+  return { ids, homeId };
 }
 
 test("an app's notice to owners reaches the home's owners and admins, and one to a person only its members now", async (context) => {

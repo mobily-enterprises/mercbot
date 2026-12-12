@@ -24,7 +24,12 @@ test("build-toolbox.sh unpacks Ubuntu's base and Node.js into the toolbox, and n
 // only the builder, as gVisor does, so tar keeping 42 or 43 fails there as it would leave them as root.
 test("the toolbox's base and Node.js unpacked as root belong to the builder, whatever owners their archives give", (t) => {
   const asRoot = process.getuid() === 0 ? [] : ["unshare", "-r"];
-  if (asRoot.length && spawnSync("unshare", ["-r", "true"]).status !== 0) return t.skip("this host lets no process make a user namespace (unshare -r)");
+  // Covered where the host allows unshare -r (npm test on the Vibe64 VPS does), and by the toolbox build itself
+  // (npm run tools:install), whose install in gVisor fails on the owners tar kept.
+  if (asRoot.length && spawnSync("unshare", ["-r", "true"]).status !== 0) {
+    return t.skip("this host lets no process make a user namespace (unshare -r): covered by npm test on a host that allows it, " +
+      "such as the Vibe64 VPS, and by npm run tools:install, whose install in gVisor fails on the owners tar kept");
+  }
   const place = mkdtempSync(path.join(os.tmpdir(), "mb-toolbox-owners-"));
   try {
     const base = path.join(place, "base");

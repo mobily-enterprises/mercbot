@@ -61,7 +61,7 @@ reloads it; its Try again tries at once, saying "Trying…" (and doing nothing m
 that failed its status line says "Mercbot still can't be reached. It keeps trying by itself.". The worker keeps the built files under `/assets/` that the server marks `immutable` (a release's, named by their content; never a development server's bundle, D-160) and nothing else, in a cache
 named by its release, which the build writes into the worker (`server/lib/workerRelease.js`, `vite.config.mjs`) so
 each release's worker is installed anew and, activating, drops the last release's cache, and turns a share of at most 10 files and 100 MB in all (`SHARE_FILES`, `SHARE_BYTES`; D-133 amended 2026-12-06: any site's page can open the share target) into `/?go=share&key=<key>`; past either cap nothing of it is kept (a body far past it is refused before it's read) and the app opens at `/?go=share&refused=files|size`, the shell's message saying "Mercbot takes up to 10 files in one share. Share fewer from the other app." or "Mercbot takes up to 100 MB in one share. Share less from the other app." (`MercbotAppDevice.vue`; any other reason the existing "couldn't be read" words). Otherwise, at `/?go=share&key=<key>`, the shell asks **Send to a chat** (with no chats it says "No chats yet.", a search that finds none "No chat by
-that name."): the share, kept an hour under
+that name."; past its first 50 chats it says "Showing 50 of N chats. Type more of a chat's name to find it."): the share, kept an hour under
 its one-time key, is read once a chat is chosen and goes into that chat's message box once it's the chat open, or says
 it's gone (`sharedIn.js`).
 

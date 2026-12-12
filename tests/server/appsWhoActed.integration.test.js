@@ -9,8 +9,6 @@ import { createScripts } from "../../packages/apps/src/server/scripts.js";
 // Who acted, as scripts see them (D-140): a rule on saving gets the actor's id and role in the home, so an expense app
 // can refuse a claimant approving their own claim and a member approving anyone's; a button's script asks
 // `people.me()` for the person pressing it. Never anything the browser sends.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const APPROVAL = `async function main(input) {
   const approving = input.record.approved && !(input.previous && input.previous.approved);
@@ -33,10 +31,16 @@ test("scripts know who acted, from the home, never from the browser", async (con
   const lee = await addMember(home, cleanup, "Lee", "admin");
   let scripts = null;
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
-  scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
+  // How often the home is asked for someone's role.
+  let rolesAsked = 0;
+  const countedRoleOf = (...args) => {
+    rolesAsked += 1;
+    return roleOf(...args);
+  };
+  scripts = createScripts({ roleOf: countedRoleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());
   const owner = { type: "person", id: userId, name: "Pat" };
   const asPerson = (id, name, role) => ({
@@ -90,5 +94,24 @@ test("scripts know who acted, from the home, never from the browser", async (con
     kimPressing.context.actor.displayName = "Kim";
     const pressed = await scripts.runNamed("action", appId, "whoami", {}, { kind: "button" }, null, kimPressing);
     assert.equal(pressed.notify, "Kim (member)");
+  });
+
+  // A script asking people.me() for each record it looks at (the person never changes within a run) costs one read.
+  await context.test("a run asks the home for its person's role once, however often it calls people.me()", async () => {
+    assert.deepEqual((await scripts.save(owner, "claims", {
+      key: "whoami_often", kind: "action", summary: "Asks who pressed, three times",
+      code: "async function main() { const names = []; for (let i = 0; i < 3; i++) { const me = await people.me(); names.push(me.name + ' (' + me.role + ')') } return { notify: names.join(', ') } }",
+      tests: [{ name: "t", input: {}, me: { id: "1", name: "Ann", role: "member" }, expect: { notify: "Ann (member), Ann (member), Ann (member)" } }]
+    }, home.options)).errors, []);
+    await apps.publish(owner, "claims", {}, home.options);
+    const appId = (await apps.find("claims", home.options)).id;
+    // A bot's call for Kim (its app_call): her id, with no membership of the request's, so her role is the home's.
+    const forKim = home.memberOptions(kim, workspace, { role: "member", permissions: [] });
+    forKim.context.actor.displayName = "Kim";
+    forKim.context.membership = null;
+    const before = rolesAsked;
+    const pressed = await scripts.runNamed("action", appId, "whoami_often", {}, { kind: "button" }, null, forKim);
+    assert.equal(pressed.notify, "Kim (member), Kim (member), Kim (member)");
+    assert.equal(rolesAsked - before, 1, "one read of the home for the run's person");
   });
 });

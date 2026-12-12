@@ -5,7 +5,8 @@
 // button's name hides what's inside it), as the compact rail's faces say ", unread"; its full name and latest
 // message are its description (`tip`), shown on hover. A bot's row shows its template's name (`detail`) after its own,
 // muted and smaller, and cut short first when there's no room. The home's everyone chat, pinned for everyone, has a pin
-// mark after its name (`pinned`, D-135).
+// mark after its name (`pinned`, D-135), as a chat the person pinned has; a screen reader hears "Pinned" at the end of
+// its description, as the mark itself is hidden from it.
 import { computed } from "vue";
 import MercbotTypingDots from "./MercbotTypingDots.vue";
 
@@ -37,6 +38,8 @@ const named = computed(() => {
   const news = props.waiting ? `waiting for you: ${props.waiting}` : props.mentioned ? "mentioned you" : props.unread ? "unread" : "";
   return [props.label, props.draft && "draft", news].filter(Boolean).join(", ");
 });
+// Its description, the tip, ends with "Pinned" when it's pinned; any other row's is its tip (title) alone.
+const described = computed(() => (props.pinned ? [props.tip, "Pinned"].filter(Boolean).join("\n") : undefined));
 </script>
 
 <template>
@@ -47,6 +50,7 @@ const named = computed(() => {
     :class="{ 'mb-row--selected': selected, 'mb-switching': switching, 'mb-dragging': dragging, 'mb-row--faded': faded }"
     :aria-current="selected ? 'page' : undefined"
     :aria-label="named"
+    :aria-description="described"
     :title="tip || undefined"
   >
     <span class="mb-row__avatar"><slot /></span>

@@ -203,6 +203,8 @@ async function restore() {
     await load();
     emit("restored", result);
   } catch (error) {
+    // The dialog closes, so the reason shows in the panel's place for what didn't work rather than behind it.
+    confirm.value = null;
     failed(error, "Restoring didn't work. Try again.");
   } finally {
     restoring.value = false;

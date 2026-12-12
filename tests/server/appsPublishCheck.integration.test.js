@@ -58,7 +58,8 @@ async function homeWith(cleanup, slug, check) {
     notice: (query = "") => call("POST", `/api/hooks/layers/${workspaceId}.cal-1.${seal}${query}`, null),
     calls: async () => Number((await knex("app_webhook_calls").where({ workspace_id: workspaceId }).count({ n: "*" }))[0].n),
     pushes: async () => (await apps.gate.read(home.ctx(owner), "pushes", { page: { size: 10, number: 1 } })).records.length,
-    turn: async () => (await knex("layer_links").where({ workspace_id: workspaceId, record_id: "cal-1" }).first("next_sync_at")).next_sync_at.toISOString()
+    turn: async () => (await knex("layer_links").where({ workspace_id: workspaceId, record_id: "cal-1" }).first("next_sync_at")).next_sync_at.toISOString(),
+    databaseNow: async () => (await knex.raw("select clock_timestamp() as at")).rows[0].at.toISOString()
   };
 }
 
@@ -93,8 +94,12 @@ test("a home the copy's publish check refuses takes no calendar notice, and its 
   assert.deepEqual(await refused.notice("?validationToken=Validation%3A%201"), NOTICE_REFUSED);
   assert.equal(await refused.turn(), FUTURE, "its turn is where it was");
 
+  // The turn is the database's now() as the notice is taken: between its clock read just before and just after.
+  const before = await other.databaseNow();
   assert.deepEqual(await other.notice(), { status: 202, body: {}, location: null });
-  assert.ok(Date.parse(await other.turn()) <= Date.now(), "the other home's turn is now");
+  const after = await other.databaseNow();
+  const turn = await other.turn();
+  assert.ok(before <= turn && turn <= after, `the other home's turn is now: ${before} <= ${turn} <= ${after}`);
   assert.deepEqual(check.asked, [
     { kind: "layer-notice", workspaceId: refused.workspaceId, subjectId: "cal-1", path: null, userId: null },
     { kind: "layer-notice", workspaceId: refused.workspaceId, subjectId: "cal-1", path: null, userId: null },

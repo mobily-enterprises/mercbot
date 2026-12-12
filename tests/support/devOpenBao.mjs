@@ -1,16 +1,17 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { accessSync, constants, mkdtempSync, rmSync } from "node:fs";
-import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { freePort } from "./freePort.mjs";
 
 // A real OpenBao for keyKeeperOpenBao.integration.test.js. A run given a store of its own (PROVIDED_OPENBAO: its five
 // settings as JSON, and its private authority's certificate when it has one, under a name the node suites' setup leaves
 // alone, while it empties the settings themselves) uses it, reached as the keeper reaches it (`reaching`). Elsewhere, `bao server -dev` (in memory, unsealed, a root token the test picks) on a port of its own, set up
 // as a deployment would be: AppRole, a transit engine at its own mount, the key made with derived=true, and a policy
 // allowing exactly encrypt, decrypt and rewrap on that key and reading its metadata; only where the `bao` program is
-// installed, and stopped by its pid when the test ends.
+// installed (the project's own, `.tools/bin/bao`, from `npm run tools:test-install`, a Workspace setup step; else one on
+// PATH), and stopped by its pid when the test ends.
 
 /** Where a run's own OpenBao store waits for this test: the five MERCBOT_OPENBAO_* settings (and the CA's), as JSON. */
 export const PROVIDED_OPENBAO = "MERCBOT_TEST_OPENBAO_STORE";
@@ -44,9 +45,10 @@ export async function reaching({ caCertificate = "" }) {
   return (address, init) => undiciFetch(address, { ...init, dispatcher });
 }
 
-/** The `bao` program on PATH, or null. */
+/** The project's own `bao` (`.tools/bin`, scripts/install-tools.sh --test-tools), else one on PATH, else null. */
 export function baoProgram() {
-  for (const folder of String(process.env.PATH || "").split(path.delimiter)) {
+  const tools = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../.tools/bin");
+  for (const folder of [tools, ...String(process.env.PATH || "").split(path.delimiter)]) {
     const candidate = path.join(folder, "bao");
     try {
       accessSync(candidate, constants.X_OK);
@@ -56,14 +58,6 @@ export function baoProgram() {
     }
   }
   return null;
-}
-
-async function freePort() {
-  const server = net.createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }
 
 /**

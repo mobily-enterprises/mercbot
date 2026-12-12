@@ -16,6 +16,7 @@ import { registerRoutes } from "./registerRoutes.js";
 import { createSednaCredentials } from "./sednaCredentials.js";
 import { cappedFetch, createDavCredentials } from "./davCredentials.js";
 import { createEmailCredentials } from "./emailCredentials.js";
+import { firstMembers } from "./homePeopleRepository.js";
 import { createIcsCredentials } from "./icsCredentials.js";
 import { CREDENTIAL_TEST_FILTERS, testCredentials } from "./credentials.js";
 import { publicFetch, publicHost } from "@local/account/public-address";
@@ -40,7 +41,7 @@ import {
  * and one it doesn't know is refused invalid_client. Otherwise nothing changes.
  * @param {import("@jskit-ai/kernel/server/types").RuntimeEnv} env
  */
-function standInGoogle(env) {
+export function standInGoogle(env) {
   const url = String(env.MERCBOT_TEST_GOOGLE_DRIVE_URL || "").trim();
   if (!url || isStagingOrProduction(env)) return {};
   const google = {
@@ -69,25 +70,35 @@ function credentialKinds(env) {
     carddav: createDavCredentials({ service: "carddav", fetch: davFetch }),
     ics: createIcsCredentials({ fetch: davFetch }),
     // Mail servers are the person's to name too: a test copy's stand-ins on this machine only with MERCBOT_TEST_LOCAL_SERVERS.
-    email: createEmailCredentials({
-      connecting: local ? { resolve: (host) => publicHost(host, true) } : {},
-      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-    })
+    email: createEmailCredentials({ connecting: local ? { resolve: (host) => publicHost(host, true) } : {} })
   };
 }
 
 /**
- * The call's home's people, `[{ id, name, email }]`, a person's sign-in address, and the person of the home who signs in
- * with an address: whom an app connected with the home's API credentials matches to its users (D-93, appPeople.js).
- * JSKIT confirms an address before it is a person's.
+ * The call's home's people as Connect apps reads them, each `{ id, name, email }`, a person's sign-in address, and the
+ * person of the home who signs in with an address: whom an app connected with the home's API credentials matches to its
+ * users (D-93, appPeople.js). Each read asks for the people it uses, never every member of the home: `firstPeople(limit)`
+ * the first by id and how many the home has (`{ people, total }`), `peopleAmong(ids)` those of `ids` in the home. JSKIT
+ * confirms an address before it is a person's.
  * @param {{ memberships: import("@jskit-ai/workspaces-core/server/types").WorkspacesMemberships,
  *   profiles: import("@jskit-ai/users-core/server/types").UsersProfiles }} capabilities
  */
 export function homeDirectory({ memberships, profiles }) {
+  const homeOf = (options) => options.context?.workspace?.id;
+  /** The people of `ids`, in that order, as Connect apps shows them. */
+  const named = async (ids, options) => {
+    if (!ids.length) return [];
+    const byId = new Map((await profiles.listByIds(ids, passedOn(options))).map((user) => [String(user.id), user]));
+    return ids.filter((id) => byId.has(id)).map((id) => ({ id, name: personName(byId.get(id)), email: String(byId.get(id).email || "") }));
+  };
   return {
-    homePeople: async (options) => {
-      const ids = await memberships.activeMemberIds(options.context?.workspace?.id, passedOn(options));
-      return (await profiles.listByIds(ids, passedOn(options))).map((user) => ({ id: String(user.id), name: personName(user), email: String(user.email || "") }));
+    firstPeople: async (limit, options) => {
+      const { ids, total } = await firstMembers(memberships, homeOf(options), limit, options);
+      return { people: await named(ids, options), total };
+    },
+    peopleAmong: async (userIds, options) => {
+      const homes = await memberships.listActiveWorkspaceIdsByUserIdsAmong(userIds, [homeOf(options)], passedOn(options));
+      return named([...homes].filter(([, among]) => among.length).map(([id]) => id), options);
     },
     emailOf: async (userId, options) => String((await profiles.findById(userId, passedOn(options)))?.email || ""),
     memberWithEmail: async (email, options) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, before, describe, mock } from "node:test";
 import { appsHome } from "../support/appsHome.mjs";
+import { cleanupStack } from "../support/cleanupStack.mjs";
 import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 
 // The Publishing desk's scripts (D-198) at a busy desk's size: each reads every record it acts on, a page of 100 at a
@@ -8,7 +9,6 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 // left. One home, installed once: 101 channels and the newsletter, and more posts than any of the old caps (a page or
 // two of due posts, 300 of a week, 40 of a story's drafts, 50 of a brand's week). This home has no time zone, so its day
 // is UTC's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
 
 const TODAY = new Date().toISOString().slice(0, 10);
 const dayFrom = (day, days) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
@@ -34,12 +34,11 @@ async function deskHome(context, slug) {
   return { home, ctx, app, ids };
 }
 
-test("the Publishing desk's scripts read every record they act on at a busy desk's size", async (context) => {
-  // Today stands still at noon, the day every post is dated from, which the scripts' today() is too.
-  context.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
-  const { home, ctx, app, ids } = await deskHome(context, "publishing-desk-data");
-  const { gate, apps, scripts } = home.apps;
-  const appId = (await apps.find(app.slug, home.options)).id;
+// One desk, installed and loaded once, and its scripts' checks in order, each its own test: the later ones add posts of
+// their own beside the ones loaded here.
+describe("the Publishing desk's scripts read every record they act on at a busy desk's size", () => {
+  const cleanup = cleanupStack({ after });
+  let home, ctx, ids, gate, scripts, appId, brand;
   const run = (kind, key, input = {}) => scripts.runNamed(kind, appId, key, input, { kind: "button" }, null, home.options);
   // Rows as a sheet gives them, by the fields' ids, links by their records' names: 500 at a time, every one taken.
   const load = async (table, rows) => {
@@ -49,22 +48,40 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
     }
   };
 
-  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
-  await load("publishing_kinds", [{ name: "X post", family: "Social", max_characters: "280" }, { name: "Newsletter issue", family: "Newsletter" }]);
-  await load("publishing_channels", [
-    ...CHANNELS.map((name, index) => ({ name, brand: "Lantern Coffee", kind: "X post", handle: `@c${number(index + 1)}`, per_week: name === "Channel 002" ? "3" : "0" })),
-    { name: "Lantern newsletter", brand: "Lantern Coffee", kind: "Newsletter issue" }
-  ]);
-  // Due: one post on each channel yesterday, Channel 101's the last; 310 queued for next week on Channel 001; one at any
-  // time; and last of all, Channel 002's one post next week, on its Sunday.
-  await load("publishing_posts", [
-    ...CHANNELS.map((channel, index) => ({ channel, title: `Due ${number(index + 1)}`, text: "Out today.", status: "Queued", ideal_at: at(dayFrom(TODAY, -1), index) })),
-    ...Array.from({ length: 310 }, (_, index) => ({ channel: "Channel 001", title: `Next week ${number(index + 1)}`, text: "Soon.", status: "Queued", ideal_at: at(NEXT_MONDAY, index) })),
-    { channel: "Channel 001", title: "Any time", text: "Whenever suits.", status: "Queued" },
-    { channel: "Channel 002", title: "Sunday", text: "On Sunday.", status: "Queued", ideal_at: at(NEXT_SUNDAY, 0) }
-  ]);
+  before(async () => {
+    // Today stands still at noon, the day every post is dated from, which the scripts' today() is too.
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(`${TODAY}T12:00:00Z`) });
+    cleanup.after(() => mock.timers.reset());
+    let app;
+    ({ home, ctx, app, ids } = await deskHome(cleanup, "publishing-desk-data"));
+    ({ gate, scripts } = home.apps);
+    appId = (await home.apps.apps.find(app.slug, home.options)).id;
+  });
 
-  await context.test("due_now lists every due post, one at any time after 400 queued, each with its channel's way in", async () => {
+  before(async () => {
+    brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+    await load("publishing_kinds", [{ name: "X post", family: "Social", max_characters: "280" }, { name: "Newsletter issue", family: "Newsletter" }]);
+    await load("publishing_channels", [
+      ...CHANNELS.map((name, index) => ({ name, brand: "Lantern Coffee", kind: "X post", handle: `@c${number(index + 1)}`, per_week: name === "Channel 002" ? "3" : "0" })),
+      { name: "Lantern newsletter", brand: "Lantern Coffee", kind: "Newsletter issue" }
+    ]);
+  });
+
+  // Time limit: 25 s, its own: 413 posts at a busy desk's size, the size these checks are about, each saved through
+  // the desk's own rule (publishing_post_checks copies its channel's brand, kind and limit); measured past 10.0 s with 12
+  // files at a time (tl-node.log); with 9 (tl-node-rerun.log) the suite's three hooks took 9.6 s together, 12 Dec 2026.
+  before(async () => {
+    // Due: one post on each channel yesterday, Channel 101's the last; 310 queued for next week on Channel 001; one at any
+    // time; and last of all, Channel 002's one post next week, on its Sunday.
+    await load("publishing_posts", [
+      ...CHANNELS.map((channel, index) => ({ channel, title: `Due ${number(index + 1)}`, text: "Out today.", status: "Queued", ideal_at: at(dayFrom(TODAY, -1), index) })),
+      ...Array.from({ length: 310 }, (_, index) => ({ channel: "Channel 001", title: `Next week ${number(index + 1)}`, text: "Soon.", status: "Queued", ideal_at: at(NEXT_MONDAY, index) })),
+      { channel: "Channel 001", title: "Any time", text: "Whenever suits.", status: "Queued" },
+      { channel: "Channel 002", title: "Sunday", text: "On Sunday.", status: "Queued", ideal_at: at(NEXT_SUNDAY, 0) }
+    ]);
+  }, { timeout: 25_000 });
+
+  test("due_now lists every due post, one at any time after 400 queued, each with its channel's way in", async () => {
     const due = await run("source", "due_now");
     assert.deepEqual(
       due.map((post) => [post.title, post.channel, post.handle]),
@@ -72,7 +89,7 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
     );
   });
 
-  await context.test("channel_week has every channel, and a short channel's days taken past 300 posts in the week", async () => {
+  test("channel_week has every channel, and a short channel's days taken past 300 posts in the week", async () => {
     const rows = await run("source", "channel_week", { week: "next" });
     assert.equal(rows.length, 102);
     assert.deepEqual(rows.filter((row) => row.name === "Channel 101" || row.name === "Lantern newsletter").map((row) => row.name), ["Channel 101", "Lantern newsletter"]);
@@ -80,23 +97,27 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
     assert.deepEqual([quiet.queued, quiet.short, quiet.state, quiet.free_days], [1, 2, "2 short", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]]);
   });
 
-  await context.test("Approve all queues a draft that fits though 41 before it don't, and stops within its record calls", async () => {
+  // Two stories' drafts, 40 days on: Launch's 41 too long for X and one that fits, and Big's 60 that all fit.
+  const later = dayFrom(TODAY, 40);
+  test("Approve all queues a draft that fits though 41 before it don't", async () => {
     const launch = await gate.create(ctx, "publishing_stories", { title: "Launch", brand: brand.id });
-    const big = await gate.create(ctx, "publishing_stories", { title: "Big", brand: brand.id });
-    const later = dayFrom(TODAY, 40);
     await load("publishing_posts", [
       ...Array.from({ length: 41 }, (_, index) => ({ channel: "Channel 003", story: String(launch.id), title: `Long ${number(index + 1)}`, text: "x".repeat(281), status: "Draft", ideal_at: at(later, index) })),
-      { channel: "Channel 003", story: String(launch.id), title: "Fits", text: "Short and sweet.", status: "Draft", ideal_at: at(later, 60) },
-      ...Array.from({ length: 60 }, (_, index) => ({ channel: "Channel 004", story: String(big.id), title: `Big ${number(index + 1)}`, text: "Fits.", status: "Draft", ideal_at: at(later, index) }))
+      { channel: "Channel 003", story: String(launch.id), title: "Fits", text: "Short and sweet.", status: "Draft", ideal_at: at(later, 60) }
     ]);
     assert.deepEqual(await run("action", "approve_story", { story: String(launch.id) }), { notify: "1 post queued · 41 stay drafts (Long 001: too long for X post…)" });
+  });
+
+  test("Approve all stops within its record calls, says to press again, and queues the rest when pressed", async () => {
+    const big = await gate.create(ctx, "publishing_stories", { title: "Big", brand: brand.id });
+    await load("publishing_posts", Array.from({ length: 60 }, (_, index) => ({ channel: "Channel 004", story: String(big.id), title: `Big ${number(index + 1)}`, text: "Fits.", status: "Draft", ideal_at: at(later, index) })));
     // A button's run makes at most 50 record calls: the story, its drafts and their kinds read, 47 queued.
     assert.deepEqual(await run("action", "approve_story", { story: String(big.id) }), { notify: "47 posts queued · 13 more fit: press Approve all again" });
     assert.deepEqual(await run("action", "approve_story", { story: String(big.id) }), { notify: "13 posts queued" });
     assert.deepEqual(await run("action", "approve_story", { story: String(big.id) }), { notify: "Nothing to approve in this story." });
   });
 
-  await context.test("Draft this week's newsletter takes every post the brand put out this week, 51 of them, and no newsletter", async () => {
+  test("Draft this week's newsletter takes every post the brand put out this week, 51 of them, and no newsletter", async () => {
     const yesterday = dayFrom(TODAY, -1);
     await load("publishing_posts", [
       ...Array.from({ length: 51 }, (_, index) => ({ channel: "Channel 005", title: `Out ${number(index + 1)}`, text: "Out.", status: "Posted", posted_on: yesterday, posted_at: at(yesterday, index) })),
@@ -106,7 +127,8 @@ test("the Publishing desk's scripts read every record they act on at a busy desk
     assert.equal(made.notify, "Newsletter drafted from 51 posts");
     const issue = await gate.get(ctx, "publishing_posts", made.go.params.id);
     const text = issue[ids["publishing_posts.text"]];
-    assert.deepEqual([text.includes("• Out 001 (Channel 005)"), text.includes("• Out 051 (Channel 005)"), text.includes("Last issue")], [true, true, false]);
+    const lines = Array.from({ length: 51 }, (_, index) => `• Out ${number(index + 1)} (Channel 005)`);
+    assert.equal(text, `Hello!\n\nHere's what we shared this week:\n\n${lines.join("\n")}\n\nSee you next week.`, "every post out, in order, and not the last issue");
   });
 });
 
@@ -146,6 +168,30 @@ test("the Publishing desk's posts not yet out follow a change to their channel's
   await followed();
   assert.deepEqual(await copy(draft), [String(lantern.id), "Short post", "Social", 10]);
   assert.deepEqual(await copy(twenty), [String(lantern.id), "X post", "Social", 280], "too long for the new limit, it keeps its old details");
+});
+
+// A week runs from the home's Monday midnight, not UTC's (D-166 amended, homeDay): in Sydney (UTC+10 in June) a post
+// at 9am on Monday is still Sunday in UTC, and channel_week, comparing times with days at midnight UTC, counted it in
+// the week before, left Monday free, and counted the next Monday's 9am post in this week instead.
+test("channel_week counts a post in the week it falls in in the home's time zone, Monday morning included", async (context) => {
+  // 7am on Monday 8 June 2026 in Sydney: 21:00 UTC on Sunday the 7th.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-06-07T21:00:00.000Z") });
+  const { home, ctx, app } = await deskHome(context, "publishing-week-zone");
+  const { gate, apps, scripts, homeZone } = home.apps;
+  await homeZone.chooseZone(ctx.actor, "Australia/Sydney", home.options);
+  const appId = (await apps.find(app.slug, home.options)).id;
+  const brand = await gate.create(ctx, "publishing_brands", { name: "Lantern Coffee" });
+  const kind = await gate.create(ctx, "publishing_kinds", { name: "X post", family: "Social", max_characters: 280 });
+  const channel = await gate.create(ctx, "publishing_channels", { name: "Lantern on X", brand: brand.id, kind: kind.id, per_week: 3 });
+  // 9am in Sydney on this Monday (the 8th) and on next Monday (the 15th).
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "This Monday", text: "Beans.", status: "Queued", ideal_at: "2026-06-07T23:00:00.000Z" });
+  await gate.create(ctx, "publishing_posts", { channel: channel.id, title: "Next Monday", text: "More beans.", status: "Draft", ideal_at: "2026-06-14T23:00:00.000Z" });
+  const week = async (which) => {
+    const [row] = await scripts.runNamed("source", appId, "channel_week", { week: which }, { kind: "button" }, null, home.options);
+    return [row.queued, row.drafts, row.short, row.free_days, row.words];
+  };
+  assert.deepEqual(await week("this"), [1, 0, 2, ["Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "0 of 3 out · 1 queued"]);
+  assert.deepEqual(await week("next"), [0, 1, 3, ["Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "0 of 3 queued · 1 draft"]);
 });
 
 // The Insights screen's This week list shows the rows of the screen's own channel_week query (data.week), which its

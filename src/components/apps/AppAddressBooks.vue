@@ -86,6 +86,8 @@ const logos = useProviderLogos();
 /** The name a book's row shows: an account's whole contacts are "All contacts". */
 const nameOf = (book) => (book.primary ? "All contacts" : book.name);
 const labelOf = (book) => switchLabel(book.linked, nameOf(book), book.account);
+/** A card's name, as a screen reader says the group: its account and provider, or the provider it can't reach. */
+const cardName = (group) => (group.problem ? PROVIDERS[group.provider].name : `${group.account}, ${PROVIDERS[group.provider].name}`);
 /** Whether a linked book can be made the one new contacts go to: read whole, with no problem. */
 const canTakeNew = (book) => Boolean(book.linked && !statusOf(book).busy && !book.status?.problem && keeper(book).mine);
 /** A row's lines (its name, its status, then its progress or its New contacts line), for the list item's height. */
@@ -123,7 +125,7 @@ const linesOf = (book) => rowLines(statusOf(book).text, keeper(book).words, stat
       <span class="d-sr-only">Reading your address books…</span>
     </div>
     <template v-else>
-      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card">
+      <div v-for="(group, groupIndex) in cards" :key="group.key" class="app-layer__card" role="group" :aria-label="cardName(group)">
         <div v-if="!group.problem" class="app-layer__account">
           <img
             v-if="logos.src(PROVIDERS[group.provider].plugin)"

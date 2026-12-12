@@ -77,7 +77,6 @@ class RequestCancelled extends Error {
  * @param {(seat: object) => Promise<boolean>} dependencies.claimReply
  * @param {import("@jskit-ai/agent-runtime/server/types").AgentRuns} dependencies.runs
  * @param {(work: Promise<unknown>) => void} dependencies.background
- * @param {typeof REQUEST_LIMITS} [dependencies.limits]
  */
 export function createBotRequests({
   records,
@@ -88,8 +87,7 @@ export function createBotRequests({
   respond,
   claimReply,
   runs,
-  background,
-  limits = REQUEST_LIMITS
+  background
 }) {
   const { work, directory } = records;
   // Set once this server is stopping: it claims no more steps, and the step in progress (`stepping`) is handed over.
@@ -138,7 +136,7 @@ export function createBotRequests({
       return { error: `${target.name} is archived, so it can't be asked. Whoever made it, or an owner or admin, can resume it under Archived bots in Bots.` };
     }
     const depth = parent ? parent.depth + 1 : 0;
-    if (depth > limits.depth) {
+    if (depth > REQUEST_LIMITS.depth) {
       return { error: "This job has already been passed on as far as it can go. Do it yourself, or tell the person what's needed." };
     }
     const chain = parent ? [...parent.chain, fromSeat.id] : [fromSeat.id];
@@ -240,7 +238,7 @@ export function createBotRequests({
     const closed = { status: "closed", note: "That request was cancelled or already finished." };
     const fresh = await work.request(request.id, options);
     if (!fresh || !isOpen(fresh)) return closed;
-    if (fresh.questions >= limits.questions) {
+    if (fresh.questions >= REQUEST_LIMITS.questions) {
       return {
         error: "You've asked enough questions about this request. Decide for yourself with what you have, or answer with what you could do."
       };
@@ -293,7 +291,7 @@ export function createBotRequests({
     // Only while it still waits for the approval: a Cancel that landed meanwhile stands.
     await change(
       request,
-      { status: "working", nextStep: "target_turn", runAfter: work.secondsFromNow(limits.resumeMs / 1000) },
+      { status: "working", nextStep: "target_turn", runAfter: work.secondsFromNow(REQUEST_LIMITS.resumeMs / 1000) },
       { status: "working" },
       options,
       { status: "waiting_approval" }
@@ -407,7 +405,7 @@ export function createBotRequests({
     if (!fromBot || !toBot) return failed();
     const person = await personName(request.userId, options);
     // A request past its time stops, and the asking bot hears so.
-    if (target && (new Date(request.deadlineAt) < new Date() || request.turns >= limits.turns)) {
+    if (target && (new Date(request.deadlineAt) < new Date() || request.turns >= REQUEST_LIMITS.turns)) {
       await unfinished();
       return;
     }
@@ -419,7 +417,7 @@ export function createBotRequests({
     // asking chat has no reply there to wait for; the request's own lease keeps it to one server.
     const claimed = seat.chat_bot_id ? await claimReply(seat) : true;
     if (!claimed) {
-      await work.changeRequest(request.id, { leaseUntil: null, runAfter: work.secondsFromNow(limits.retryMs / 1000) }, options);
+      await work.changeRequest(request.id, { leaseUntil: null, runAfter: work.secondsFromNow(REQUEST_LIMITS.retryMs / 1000) }, options);
       return;
     }
     // This server's stop ends the step at its next step (drain), for another server to carry on. The person's Cancel of
@@ -432,7 +430,7 @@ export function createBotRequests({
     // step is counted or carried on.
     const letGo = () => work.changeRequest(request.id, { leaseUntil: null }, options);
     const keep = setInterval(() => {
-      work.extendLease(request.id, limits.leaseSeconds, options).catch(() => {});
+      work.extendLease(request.id, REQUEST_LIMITS.leaseSeconds, options).catch(() => {});
       if (seat.chat_bot_id) runs.heartbeat(seat.chat_bot_id).catch((error) => console.warn("A run's heartbeat failed; the next one renews it.", error));
       if (cancellable) {
         work.request(request.id, options).then(
@@ -493,7 +491,7 @@ export function createBotRequests({
             after,
             pendingApproval(appended)
               ? { status: "waiting_approval", nextStep: null, leaseUntil: null }
-              : { nextStep: "target_turn", leaseUntil: null, runAfter: work.secondsFromNow(limits.nextTurnMs / 1000) },
+              : { nextStep: "target_turn", leaseUntil: null, runAfter: work.secondsFromNow(REQUEST_LIMITS.nextTurnMs / 1000) },
             pendingApproval(appended) ? { status: "waiting_approval" } : null,
             options
           );
@@ -577,7 +575,7 @@ export function createBotRequests({
   }
 
   /** The next due step of any home, leased to this server; claimed in the runner's system context. */
-  const claim = () => work.claimRequest(limits.leaseSeconds, { context: systemContext("bot request runner") });
+  const claim = () => work.claimRequest(REQUEST_LIMITS.leaseSeconds, { context: systemContext("bot request runner") });
 
   // Runs every due step this server can claim. Safe to call often and from any server: a call while it runs (a notice)
   // has it look again before it ends.

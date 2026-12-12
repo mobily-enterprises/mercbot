@@ -57,6 +57,12 @@
           "key": "summary",
           "type": "text",
           "label": "Note"
+        },
+        {
+          "key": "till_day",
+          "type": "text",
+          "unique": true,
+          "label": "Till and day"
         }
       ]
     }
@@ -153,6 +159,7 @@
           },
           "byMonth": {
             "from": "takings",
+            "where": "=day >= startOfMonth(addMonths(today(), -23))",
             "groupBy": "day",
             "by": "month",
             "sum": "total"
@@ -169,7 +176,7 @@
           {
             "type": "chart",
             "kind": "bar",
-            "label": "Takings each month",
+            "label": "Takings each month, the last two years",
             "rows": "=data.byMonth",
             "measure": "total"
           }
@@ -350,5 +357,188 @@
         "card": 22900
       }
     ]
-  }
+  },
+  "scripts": [
+    {
+      "key": "one_cash_up_a_day",
+      "kind": "rule",
+      "summary": "Keeps each till cashed up at most once a day.",
+      "settings": {
+        "table": "takings",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A till is cashed up once a day: a second cash-up of the same till on the same day is refused, however it's made\n// (a form, the Data tab, a bot), in one read, so a day's takings are never counted twice. The cash-up keeps its till and\n// day as one value (Till and day), which no two cash-ups share: two made at the same moment both pass the read, and the\n// second is refused as it's saved. A cash-up with no till has no such value and isn't checked.\nasync function main(input) {\n  const record = input.record || {};\n  const till = String(record.till || \"\");\n  const day = String(record.day || \"\");\n  if (!till || !day) return { set: { till_day: null } };\n  const set = { till_day: till + \":\" + day };\n  const previous = input.previous;\n  if (previous && String(previous.till || \"\") === till && String(previous.day || \"\") === day) return { set };\n  const others = await records.list(\"takings\", { where: \"=till == params.till && day == params.day\", params: { till, day }, limit: 2 });\n  if (others.some((other) => String(other.id) !== String(record.id || \"\"))) {\n    return { refuse: \"This till is already cashed up for that day: open that cash-up to change it.\" };\n  }\n  return { set };\n}\n",
+      "tests": [
+        {
+          "name": "a second cash-up of a till on a day it's cashed up is refused",
+          "input": {
+            "action": "create",
+            "record": {
+              "day": "2026-06-08",
+              "till": "Main till"
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 1000
+              },
+              {
+                "day": "2026-06-07",
+                "till": "Main till",
+                "cash": 900
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "This till is already cashed up for that day: open that cash-up to change it."
+          }
+        },
+        {
+          "name": "a cash-up moved to a day its till is cashed up is refused",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "2",
+              "day": "2026-06-08",
+              "till": "Main till"
+            },
+            "previous": {
+              "id": "2",
+              "day": "2026-06-07",
+              "till": "Main till"
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 1000
+              },
+              {
+                "day": "2026-06-07",
+                "till": "Main till",
+                "cash": 900
+              }
+            ]
+          },
+          "expect": {
+            "refuse": "This till is already cashed up for that day: open that cash-up to change it."
+          }
+        },
+        {
+          "name": "another till the same day keeps its till and day",
+          "input": {
+            "action": "create",
+            "record": {
+              "day": "2026-06-08",
+              "till": "Web shop"
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 1000
+              },
+              {
+                "day": "2026-06-07",
+                "till": "Main till",
+                "cash": 900
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "till_day": "Web shop:2026-06-08"
+            }
+          }
+        },
+        {
+          "name": "a cash-up changed on its own day keeps its till and day",
+          "input": {
+            "action": "update",
+            "record": {
+              "id": "1",
+              "day": "2026-06-08",
+              "till": "Main till",
+              "cash": 1200
+            },
+            "previous": {
+              "id": "1",
+              "day": "2026-06-08",
+              "till": "Main till"
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "till": "Main till",
+                "cash": 1000
+              },
+              {
+                "day": "2026-06-07",
+                "till": "Main till",
+                "cash": 900
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "till_day": "Main till:2026-06-08"
+            }
+          }
+        },
+        {
+          "name": "a cash-up with no till isn't checked",
+          "input": {
+            "action": "create",
+            "record": {
+              "day": "2026-06-08",
+              "cash": 500
+            }
+          },
+          "records": {
+            "takings": [
+              {
+                "day": "2026-06-08",
+                "cash": 1000
+              }
+            ]
+          },
+          "expect": {
+            "set": {
+              "till_day": null
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "till-day-keys",
+      "note": "Each cash-up keeps its till and day as one value, so a till is cashed up once a day even when two come at once. Where a till was cashed up twice on one day, both stay, with that value left empty; nothing is removed.",
+      "steps": [
+        {
+          "fill": {
+            "table": "takings",
+            "field": "till_day",
+            "from": [
+              "till",
+              "day"
+            ]
+          }
+        }
+      ]
+    }
+  ]
 }

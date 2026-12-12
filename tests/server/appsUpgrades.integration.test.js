@@ -3,8 +3,8 @@ import test from "node:test";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { withTemplateState } from "../../packages/apps/src/server/templateFollow.js";
 import { buildAppTools } from "../../packages/bots/src/server/appTools.js";
-import { appsHome, holdRegistryClock } from "../support/appsHome.mjs";
-import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
+import { appsHome, holdRegistryClock, startAppsOnce } from "../support/appsHome.mjs";
+import { NO_CONNECTED_APPS, startApps } from "../support/appsFeatures.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { queriesDuring } from "../support/queryCount.mjs";
@@ -14,8 +14,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // by the update that first meets them, in the update's own transaction, all or nothing; Has updates warns the person
 // and hands a failure to the Builder; the Builder runs the same steps by hand. On the test database, through the apps
 // feature as the server starts it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const { TEMPLATES } = __testables;
 
@@ -70,13 +68,40 @@ const CODES = Object.freeze({
   ]
 });
 
-/** A home for one test with the lab installed and published, as its owner, and the reads the checks make. */
-async function labHome(context, slug, { key, records, extras } = {}) {
-  const cleanup = cleanupStack(context);
+// The apps features started once for the file (each test's home, lab and rows are its own): on a home without bots,
+// and with the bots' real records. A lab whose Builder takes over its own way (`extras`), or whose statements a test
+// counts (`alone`), starts its own, on a connection nothing else in the file uses.
+const fileCleanup = cleanupStack({ after: test.after });
+let withoutBots = null;
+let withBots = null;
+test.before(async () => {
+  withoutBots = await startAppsOnce();
+  fileCleanup.after(() => withoutBots.stop());
   const knex = await connectTestDatabase();
-  cleanup.after(() => knex.destroy());
-  const botRecords = records === "real" ? await startBotRecords(knex, cleanup) : undefined;
-  const home = await appsHome(cleanup, { slug, knex, ...(botRecords ? { records: botRecords } : {}), extras });
+  fileCleanup.after(() => knex.destroy());
+  const records = await startBotRecords(knex, fileCleanup);
+  const started = await startApps({ knex, records });
+  fileCleanup.after(() => started.stop());
+  withBots = { knex, started, records };
+});
+
+/** A home for one test with the lab installed and published, as its owner, and the reads the checks make. */
+async function labHome(context, slug, { key, records, extras, alone = false } = {}) {
+  const cleanup = cleanupStack(context);
+  let knex;
+  let botRecords;
+  let home;
+  if (extras || alone) {
+    knex = await connectTestDatabase();
+    cleanup.after(() => knex.destroy());
+    botRecords = records === "real" ? await startBotRecords(knex, cleanup) : undefined;
+    home = await appsHome(cleanup, { slug, knex, ...(botRecords ? { records: botRecords } : {}), extras });
+  } else {
+    const shared = records === "real" ? withBots : withoutBots;
+    knex = shared.knex;
+    botRecords = shared.records;
+    home = await appsHome(cleanup, { slug, shared });
+  }
   const { workspaceId, userId, options, apps: capability } = home;
   await knex("workspace_memberships").insert({ workspace_id: workspaceId, user_id: userId, role_sid: "owner", status: "active" }).onConflict(["workspace_id", "user_id"]).merge();
   const template = labTemplate(key ?? slug);
@@ -118,7 +143,7 @@ const builderTools = (lab, call) => buildAppTools({ apps: lab.capability, direct
 
 test("an install marks every upgrade its template has as done", async (context) => {
   const cleanup = cleanupStack(context);
-  const home = await appsHome(cleanup, { slug: "upg-install" });
+  const home = await appsHome(cleanup, { slug: "upg-install", shared: withoutBots });
   const template = labTemplate("upg-install");
   template.upgrades = [MOVE_OLD, PLACES];
   const ctx = home.ctx({ type: "person", id: String(home.userId), name: "Pat" });
@@ -278,7 +303,7 @@ test("the compare counts the records of 1 table and of 5 in the same statements"
   // A new field in each of `extended` (left empty in their records), and the old tables, which the live version showed,
   // left behind by the new version.
   const compared = async (slug, extended, old) => {
-    const lab = await labHome(context, slug);
+    const lab = await labHome(context, slug, { alone: true });
     for (const [table, values] of [["lab_old_groups", { name: "Dairy" }], ["lab_old_items", { title: "Jam" }], ["lab_groups", { name: "Fridge" }], ["lab_things", { name: "Milk" }], ["lab_codes", { code: "M1" }]]) {
       await lab.add(table, values);
     }
@@ -306,7 +331,7 @@ test("an upgrade's queries are as many for 500 records as for 5", async (context
   // The registry's cache clock held, so a refresh of the home's tables never lands in one count and not another.
   holdRegistryClock(context);
   const counted = async (slug, count) => {
-    const lab = await labHome(context, slug);
+    const lab = await labHome(context, slug, { alone: true });
     const api = await lab.capability.anyapi.instanceFor(lab.workspaceId);
     const tables = await lab.capability.registry.loadTables(lab.options);
     const id = (table, field) => tables.find((entry) => entry.key === table).fields.find((entry) => entry.key === field).id;
@@ -381,8 +406,15 @@ test("an update taken by Update all that fails warns, changes nothing and hands 
   lab.template.upgrades = [CODES];
   lab.template.definition = { home: "main", screens: { main: { content: [{ type: "text", value: "Lab, improved" }] } } };
   const result = await lab.capability.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options, { handOff: false });
-  assert.deepEqual([result.updated, result.failed, "builder" in result, turns.length], [false, true, false, 0]);
-  assert.match(result.warning, /Ask your Builder to finish the update: Ask Builder in Lab upg-all-fail\./u);
+  assert.deepEqual(result, {
+    updated: false,
+    failed: true,
+    warning: "Lab upg-all-fail's update couldn't bring your records along, so nothing changed: Lab upg-all-fail and its records are as they were. " +
+      `The step that failed: copy Lab old items to Lab codes (${CODES.note}): Code: another record already has that, and each record's must be different. ` +
+      "Ask your Builder to finish the update: Ask Builder in Lab upg-all-fail. That's AI work, counted in Spending.",
+    failure: { upgrade: "codes", note: CODES.note, step: 2, what: "copy Lab old items to Lab codes", why: "Code: another record already has that, and each record's must be different." }
+  });
+  assert.equal(turns.length, 0);
   assert.equal((await lab.knex("conversations").where({ workspace_id: lab.workspaceId, app_id: lab.app.id }).first("id")), undefined, "no chat made for it");
   assert.deepEqual(await lab.shown(), { forked: false, templateUpdate: true });
 });

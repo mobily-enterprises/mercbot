@@ -3,7 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
 import { rendered, textOf } from "./ssrRendered.js";
 
@@ -65,10 +65,6 @@ async function renderApp(path) {
 
 /** The main content of the rendered app: what comes inside Vuetify's layout wrapper, in order. */
 const content = (html) => html.slice(html.indexOf('<div class="v-application__wrap">') + '<div class="v-application__wrap">'.length);
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe("the invitation to install, on a phone", () => {
   it("opens the home page, signed out, at its top, above the page there, with its button", async () => {

@@ -19,8 +19,6 @@ const refusal = () => refuseWork("This home's work is paused.", { code: "work_pa
 // Routines that keep failing pause (docs/usage-tracking-design.md, question 4), and runs whose server
 // stopped are taken over once (D-59, D-15), against the disposable test database. A task waiting for
 // an app is connectFollowUps.integration.test.js's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /**
  * The turns with `reply` for the model, and Pat's bot in their direct chat: its routines are in the bot's seat there,
@@ -144,13 +142,14 @@ test("a routine run whose server stopped is taken over once, carries on from its
   let release;
   const stuck = new Promise((resolve) => { release = resolve; });
   const seen = [];
-  let stepSaved = false;
+  let stepSaved;
+  const saved = new Promise((resolve) => { stepSaved = resolve; });
   const { knex, bot, runner, bots, records } = await setup(context, async (_bot, history, _tools, _state, prompt, options) => {
     seen.push({ history, prompt });
     if (seen.length === 1) {
       // The first server saves a step, then stops answering (its machine went away).
       await options.onSteps([{ role: "assistant", content: "Looked up the news." }]);
-      stepSaved = true;
+      stepSaved();
       await stuck;
       return { text: "The first server's news.", transcript: [] };
     }
@@ -161,7 +160,7 @@ test("a routine run whose server stopped is taken over once, carries on from its
   assert.equal(String(first.id), String(routine.id));
   assert.equal(await records.work.claimRoutine(() => null, 90, runner), null, "a routine with a run going isn't due again");
   const running = bots.runRoutine(first);
-  while (!stepSaved) await new Promise((resolve) => setTimeout(resolve, 20));
+  await saved;
   assert.equal(await records.work.claimStalledRoutine(90, runner), null, "a run whose lease holds isn't taken over");
 
   // Its lease lapses: another server takes the run over, once, with a new run id.
@@ -206,17 +205,18 @@ test("a stopped run its routine no longer wants ends unrun, and one tried three 
 });
 
 test("a run that loses its lease stops at its next step: it posts nothing, and its run, a one-off's too, is left to the server holding it", async (context) => {
-  let asked = 0;
+  let modelAsked;
+  const asked = new Promise((resolve) => { modelAsked = resolve; });
   // As the agent loop does: a model call ends at once when the run's signal aborts, with its reason.
   const { knex, bot, bots } = await setup(context, (_bot, _history, _tools, _state, _prompt, options) => {
-    asked += 1;
+    modelAsked();
     return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true }));
   });
   const routine = await routineOf(knex, bot, { once: true });
   const claimed = await claimedRun(knex, routine.id);
   const lease = new AbortController();
   const running = bots.runRoutine(claimed, lease.signal);
-  while (!asked) await new Promise((resolve) => setTimeout(resolve, 20));
+  await asked;
   // Another server took the run over (this one was paused): its heartbeat finds out and stops it.
   const theirs = randomUUID();
   await knex("bot_routines").where({ id: routine.id }).update({ run_id: theirs });

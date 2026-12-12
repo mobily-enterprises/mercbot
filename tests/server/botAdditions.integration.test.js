@@ -3,7 +3,7 @@ import test from "node:test";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { createBotsService } from "../../packages/bots/src/server/botsService.js";
 import { buildTools } from "../../packages/bots/src/server/botTools.js";
-import { testBot, testHome } from "./testHome.js";
+import { newHome, newPeople, newStamp, testBot, testHome } from "../support/homes.mjs";
 import { serviceDoubles, turnDoubles } from "../support/botDoubles.mjs";
 import { memberOptions, startBotRecords } from "../support/botRecords.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
@@ -20,18 +20,17 @@ async function setup(context) {
   const knex = await connectTestDatabase();
   const cleanup = cleanupStack(context);
   cleanup.after(() => knex.destroy());
-  const pat = (await knex("users").first()).id;
-  const stamp = Date.now();
-  const person = (name) => ({ auth_provider: "test", auth_provider_user_sid: `${name}-${stamp}`, email: `${name}-${stamp}@example.com`, username: `${name}${stamp}`, display_name: name });
-  const [kim, ada, sam] = await knex("users").insert([person("kim"), person("ada"), person("sam")]).returning("id");
+  const pat = (await knex("users").orderBy("id").first()).id;
+  const stamp = newStamp();
+  // Made without their own cleanup: the test's rows go in the order below.
+  const [kim, ada, sam] = await newPeople({ knex }, ["kim", "ada", "sam"], { stamp });
   const homeId = await testHome(knex, pat);
   await knex("workspace_memberships").insert([
-    { workspace_id: homeId, user_id: kim.id, role_sid: "member", status: "active" },
-    { workspace_id: homeId, user_id: ada.id, role_sid: "admin", status: "active" }
+    { workspace_id: homeId, user_id: kim, role_sid: "member", status: "active" },
+    { workspace_id: homeId, user_id: ada, role_sid: "admin", status: "active" }
   ]);
   // Sam's own home: a member of another home.
-  const [elsewhere] = await knex("workspaces").insert({ slug: `sam-${stamp}`, name: "Sam's home", owner_user_id: sam.id, is_personal: true }).returning("id");
-  await knex("workspace_memberships").insert({ workspace_id: elsewhere.id, user_id: sam.id, role_sid: "owner", status: "active" });
+  const { homeId: elsewhere } = await newHome({ knex }, sam, { name: "Sam's home", slug: "sam", personal: true, stamp });
   const bot = await testBot(knex, pat, { name: `Pantry ${stamp}`, library_template: "weekly-meal-planner", additions: "Plan the week's meals." });
   const scratch = await testBot(knex, pat, { name: `Scratch ${stamp}`, library_template: "general" });
   // The chats a test seeds besides the bots' direct ones, deleted before the connection closes.
@@ -39,16 +38,16 @@ async function setup(context) {
   cleanup.after(async () => {
     await knex("conversations").whereIn("id", chats).del();
     await knex("bots").whereIn("id", [bot.id, scratch.id]).del();
-    await knex("workspace_memberships").whereIn("user_id", [kim.id, ada.id, sam.id]).del();
-    await knex("workspaces").where({ id: elsewhere.id }).del();
-    await knex("users").whereIn("id", [kim.id, ada.id, sam.id]).del();
+    await knex("workspace_memberships").whereIn("user_id", [kim, ada, sam]).del();
+    await knex("workspaces").where({ id: elsewhere }).del();
+    await knex("users").whereIn("id", [kim, ada, sam]).del();
   });
   const records = await startBotRecords(knex, cleanup);
   const bots = createBotsService(serviceDoubles({ knex, records, approvals: { decide: async () => "allow" } }));
   const as = (userId, { home = homeId, manages = false } = {}) =>
     memberOptions({ userId, homeId: home, role: manages ? "admin" : "member", permissions: manages ? ["workspace.settings.update"] : [] });
   const stored = async (botId) => knex("bots").where({ id: botId }).first("additions", "library_template", "home_template_id");
-  return { knex, records, bots, as, stored, homeId, elsewhere: elsewhere.id, pat, kim: kim.id, ada: ada.id, sam: sam.id, bot, scratch, chats };
+  return { knex, records, bots, as, stored, homeId, elsewhere, pat, kim, ada, sam, bot, scratch, chats };
 }
 
 test("Details: its maker and the home's admins change a bot's additions; another member and another home can't", async (context) => {

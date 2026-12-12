@@ -57,7 +57,9 @@ test("an app's CSS loads nothing through image-set's addresses or an escaped url
 test("any part can carry class names for the app's CSS", () => {
   const app = (node) => ({ home: "a", screens: { a: { content: [node] } } });
   assert.deepEqual(checkApp(app({ type: "text", value: "Hi", class: "hero wide" }), []), []);
-  assert.match(JSON.stringify(checkApp(app({ type: "text", value: "Hi", class: "Hero!" }), [])), /names for the app's CSS/u);
+  assert.deepEqual(checkApp(app({ type: "text", value: "Hi", class: "Hero!" }), []), [
+    { path: "screens.a.content[0].class", message: 'is one or more names for the app\'s CSS, like "hero" or "hero wide" (a–z, 0–9, -).' }
+  ]);
 });
 
 // The area's own fence (contain: paint, isolation: isolate) comes first, so the area itself (`:root`, `html` and `body`)

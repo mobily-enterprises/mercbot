@@ -4,11 +4,12 @@ import { createVuetify } from "vuetify";
 import { createMaterialVuetifyOptions } from "@jskit-ai/material-web/client";
 import { describe, expect, it, vi } from "vitest";
 import { theme } from "../../src/theme/index.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // A change in a connected app that a button asked for and the person's approval rules ask about (D-136): its
 // confirmation's button says Go ahead, as a bot's card does, never a bare "Confirm" (UX pass). The frame's collaborators
 // are stand-ins; the confirmation dialogs are caught with what they're given.
-vi.stubGlobal("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
+stubGlobalForFile("window", { history: { state: null }, localStorage: { getItem: () => null, setItem: () => {} } });
 const caught = vi.hoisted(() => ({ closes: null, path: [], route: null, update: null, dialogs: [] }));
 vi.mock("vue-router", () => ({
   useRoute: () => caught.route || ({ params: { workspaceSlug: "home", slug: "shop", path: caught.path }, query: {}, fullPath: "/w/home/apps/shop", path: "/w/home/apps/shop" }),

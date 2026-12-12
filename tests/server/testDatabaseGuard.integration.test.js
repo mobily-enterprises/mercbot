@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createKnexMigrationConfig } from "@jskit-ai/database-runtime/server/knexMigrationConfig";
+import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A node test file's process (npm test, `jskit test --databases`) may open only its own copy of TEST_DB_NAME, and the
@@ -11,7 +12,8 @@ import { testServerEnv } from "../support/testEnv.mjs";
 test("a test file, and the servers it starts, open its own copy and never the development database", (context) => {
   const guard = process.env.JSKIT_TEST_DATABASE_GUARD;
   context.after(() => {
-    process.env.JSKIT_TEST_DATABASE_GUARD = guard;
+    if (guard === undefined) delete process.env.JSKIT_TEST_DATABASE_GUARD;
+    else process.env.JSKIT_TEST_DATABASE_GUARD = guard;
   });
   const development = { ...testServerEnv({ APP_ENV: "test" }), DB_NAME: "mercbot_development" };
   const refused = /DB_NAME names mercbot_development, which is not one of the test databases this test file was given by `jskit test --databases`/u;
@@ -20,4 +22,32 @@ test("a test file, and the servers it starts, open its own copy and never the de
   // A server a test starts in its own process, given only testServerEnv(), refuses it too.
   delete process.env.JSKIT_TEST_DATABASE_GUARD;
   assert.throws(() => createKnexMigrationConfig({ client: "pg", environment: development }), refused);
+});
+
+// Test files no longer check DB_NAME themselves: every connection through tests/support (connectTestDatabase and the
+// helpers on it) goes through testDatabaseConfig(), which refuses first. These two tests are that check, once.
+/** Runs `check` with `settings` in this process's environment, then puts the environment back. */
+async function withSettings(context, settings, check) {
+  const before = Object.fromEntries(Object.keys(settings).map((name) => [name, process.env[name]]));
+  context.after(() => {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  Object.assign(process.env, settings);
+  await check();
+}
+
+test("a test's connection refuses a DB_NAME other than its own copy of TEST_DB_NAME, before connecting", async (context) => {
+  const copy = process.env.TEST_DB_NAME;
+  await withSettings(context, { DB_NAME: "mercbot_development" }, () =>
+    assert.rejects(connectTestDatabase(), {
+      message: `DB_NAME (mercbot_development) must be TEST_DB_NAME (${copy}), a disposable test database: run the file with npm test -- <file>, which gives it its own copy.`
+    }));
+});
+
+test("a test's connection refuses when TEST_DB_NAME names no database", async (context) => {
+  await withSettings(context, { TEST_DB_NAME: "  ", DB_NAME: "  " }, () =>
+    assert.rejects(connectTestDatabase(), { message: "TEST_DB_NAME must name a disposable test database." }));
 });

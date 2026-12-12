@@ -281,7 +281,6 @@
         ]
       },
       "email": {
-        "parent": "urgent",
         "params": {
           "id": {
             "type": "string"

@@ -138,7 +138,7 @@
           },
           "spent": {
             "from": "transactions",
-            "where": "=direction == \"Out\" && on >= startOfMonth(today())",
+            "where": "=direction != \"In\" && on >= startOfMonth(today())",
             "groupBy": "category",
             "sum": "amount",
             "grandTotal": true
@@ -287,7 +287,7 @@
         "data": {
           "spent": {
             "from": "transactions",
-            "where": "=direction == \"Out\" && on >= addDays(today(), -365)",
+            "where": "=direction != \"In\" && on >= addDays(today(), -365)",
             "groupBy": "on",
             "by": "month",
             "sum": "amount"
@@ -356,7 +356,7 @@
         "data": {
           "spent": {
             "from": "transactions",
-            "where": "=category == params.id && direction == \"Out\" && on >= startOfMonth(today())",
+            "where": "=category == params.id && direction != \"In\" && on >= startOfMonth(today())",
             "groupBy": "category",
             "sum": "amount"
           }
@@ -537,6 +537,81 @@
             }
           }
         ]
+      },
+      {
+        "name": "A category's page says what it spent this month, of its limit",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "budget_categories",
+            "values": {
+              "name": "Groceries",
+              "kind": "Needs",
+              "monthly_limit": 40000
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-03",
+              "description": "Supermarket",
+              "category": "Groceries",
+              "direction": "Out",
+              "amount": 3000
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-05",
+              "description": "Market",
+              "category": "Groceries",
+              "direction": "Out",
+              "amount": 3420
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-06-06",
+              "description": "Refund",
+              "category": "Groceries",
+              "direction": "In",
+              "amount": 1000
+            }
+          },
+          {
+            "table": "transactions",
+            "values": {
+              "on": "2026-05-28",
+              "description": "Last month's shop",
+              "category": "Groceries",
+              "direction": "Out",
+              "amount": 5000
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "(open an item)",
+            "row": {
+              "name": "Groceries"
+            },
+            "expect": {
+              "screen": "category",
+              "shows": [
+                "64.20",
+                "Spent this month, of 400.00",
+                "Its transactions",
+                "Last month's shop"
+              ],
+              "hides": [
+                "74.20",
+                "114.20"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -600,7 +675,7 @@
       "kind": "source",
       "summary": "Each spending category with what's been spent in it this month, against its monthly limit.",
       "settings": {},
-      "code": "// Each spending category with what's been spent in it this month (money out), against its monthly limit.\nasync function main() {\n  // A read gives one page (at most 100), so a long list of categories is read page by page.\n  const categories = [];\n  for (let page = 1; ; page += 1) {\n    const rows = await records.list(\"budget_categories\", { sort: \"name\", limit: 100, page });\n    categories.push(...rows);\n    if (rows.length < 100) break;\n  }\n  if (!categories.length) return [];\n  const first = today().slice(0, 8) + \"01\";\n  // Added up in the store, every transaction out this month: a list gives one page of them.\n  const out = await records.totals(\"transactions\", { groupBy: \"category\", sum: \"amount\", where: \"=direction == \\\"Out\\\" && on >= params.first\", params: { first } });\n  return categories.filter((category) => category.kind !== \"Income\").map((category) => {\n    const spent = Number((out.find((group) => String(group.key) === category.id) || {}).total || 0);\n    return { id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent };\n  });\n}\n",
+      "code": "// Each spending category with what's been spent in it this month (money out: anything not marked In), against its\n// monthly limit.\nasync function main() {\n  const first = today().slice(0, 8) + \"01\";\n  const rows = [];\n  // A read gives one page (at most 100), so a long list of categories is read page by page, and each page's spending is\n  // added up in the store for that page's categories alone, every one of them (all: true): each sum reads no more groups\n  // than the page has categories, and none for money in an Income category or in none.\n  for (let page = 1; ; page += 1) {\n    const categories = await records.list(\"budget_categories\", { where: \"=kind != \\\"Income\\\"\", sort: \"name\", limit: 100, page });\n    if (categories.length) {\n      const ids = categories.map((category) => String(category.id));\n      const out = await records.totals(\"transactions\", { groupBy: \"category\", all: true, sum: \"amount\", where: \"=direction != \\\"In\\\" && on >= params.first && category in params.ids\", params: { first, ids } });\n      const spent = new Map(out.map((group) => [String(group.key), Number(group.total || 0)]));\n      rows.push(...categories.map((category) => ({ id: category.id, name: category.name, kind: category.kind || \"\", limit: Number(category.monthly_limit || 0), spent: spent.get(String(category.id)) || 0 })));\n    }\n    if (categories.length < 100) return rows;\n  }\n}\n",
       "tests": [
         {
           "name": "each spending category, income and last year left out",

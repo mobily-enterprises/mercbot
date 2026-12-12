@@ -27,16 +27,22 @@ for arg; do case "$arg" in --file=*) echo "the database at $(cat "$STATE/databas
   // pg_restore's call, and kept as the database unless it ends with the statement that fails.
   psql: `input="$(cat)"
 echo "psql $*" >>"$CALLS"
+[ -z "\${PSQL_STATUS:-}" ] || exit "$PSQL_STATUS"
 case "$input" in *"RAISE EXCEPTION"*) exit 3 ;; esac
 printf '%s\n' "$input" | grep -v -e '^SET client_min_messages' -e '^DROP SCHEMA public' -e '^CREATE SCHEMA public' >"$STATE/database"`,
   pg_restore: `echo "pg_restore $* password:\${PGPASSWORD:+set}" >>"$CALLS"
 for arg; do last="$arg"; done
 cat "$last"`,
   npm: `echo "npm $* in $PWD" >>"$CALLS"
+[ "$*" != "run --silent deploy:prepare" ] || exit "\${PREPARE_STATUS:-0}"
+[ "$*" != "run --silent build" ] || exit "\${BUILD_STATUS:-0}"
 [ "$*" != "run --silent db:migrate" ] || exit "\${MIGRATE_STATUS:-0}"`,
   "xdg-open": 'echo "xdg-open $*" >>"$CALLS"',
-  // start's wait asks again every second: here the next ask comes at once, as a clock moved on would have it.
-  sleep: "exit 0"
+  // The computer's clock, in seconds, once a test sets it ($STATE/clock); every other date is the real one's.
+  date: `if [ "$*" = "+%s" ] && [ -e "$STATE/clock" ]; then cat "$STATE/clock"; else PATH="\${PATH#*:}" exec date "$@"; fi`,
+  // start's wait asks again every second: here the next ask comes at once, and the clock a test set moves on by the
+  // second it slept.
+  sleep: `[ ! -e "$STATE/clock" ] || echo "$(($(cat "$STATE/clock") + $1))" >"$STATE/clock"`
 };
 
 const ENABLE = "systemctl --user --quiet enable --now mercbot.service";
@@ -164,7 +170,7 @@ test("open takes the browser in with the key, through a page only the person can
   const renewed = await mercbot(["new-key"]);
   assert.equal(renewed.status, 0, renewed.stderr);
   assert.equal(renewed.stdout, "Mercbot has a new key, and every browser is signed out. Open it again with: mercbot open\n");
-  assert.ok(renewed.calls.includes("systemctl --user restart mercbot.service"), "Mercbot restarts to read it");
+  assert.deepEqual(renewed.calls, [IS_ACTIVE, "systemctl --user restart mercbot.service"], "it runs, so Mercbot restarts to read it");
   const key = readFileSync(path.join(home, "data", "mercbot.key"), "utf8");
   assert.match(key, /^[0-9a-f]{64}\n$/u);
   assert.notEqual(key.trim(), KEY);
@@ -222,8 +228,23 @@ test("a backup holds the database, the data and the settings, for the person alo
   assert.equal(unread.stderr.split("\n").at(-2), `${path.join(home, "mercbot.env")} can't be read as a backup.`);
 });
 
+test("restore on a computer whose settings name no database (its defaults) brings the backup's settings back, none of its DB_", async (context) => {
+  const { home, state, mercbot } = await computer(context);
+  const archive = path.join(home, "kept.tar.gz");
+  assert.equal((await mercbot(["backup", archive])).status, 0);
+  writeFileSync(path.join(home, "mercbot.env"), readFileSync(path.join(home, "mercbot.env"), "utf8").replace(/^DB_.*\n/gmu, ""), { mode: 0o600 });
+  writeFileSync(path.join(state, "database"), "later data");
+  const restored = await mercbot(["restore", archive]);
+  assert.equal(restored.status, 0, restored.stderr);
+  assert.equal(readFileSync(path.join(state, "database"), "utf8"), "the database at 0.1.0's data\n");
+  const settings = readFileSync(path.join(home, "mercbot.env"), "utf8");
+  assert.match(settings, new RegExp(`^MERCBOT_VAULT_KEY=${"cd".repeat(32)}$`, "mu"), "the backup's vault key");
+  assert.doesNotMatch(settings, /^DB_/mu, "this computer's settings named no database, and still name none");
+  assert.equal(statSync(path.join(home, "mercbot.env")).mode & 0o777, 0o600);
+});
+
 test("a backup and the settings restore brings back stay the person's alone in a folder whose ACL lets its group in", {
-  skip: !HAS_SETFACL && "this machine has no setfacl (the acl package), so it can't make such a folder"
+  skip: !HAS_SETFACL && "this machine has no setfacl (the acl package), so it can't make such a folder: covered by `npm test` on a machine with setfacl"
 }, async (context) => {
   const { home, mercbot } = await computer(context, { groupAcl: true });
   writeFileSync(path.join(home, "made-plainly"), "");
@@ -270,13 +291,23 @@ test("upgrade prepares the new release beside the old, backs up, migrates and sw
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /Mercbot 0\.2\.0 couldn't migrate the database, so the database is as it was and Mercbot 0\.1\.0 runs on\.\n$/u);
   assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
-  assert.ok(failed.calls.some((call) => call.startsWith("pg_restore")), "the database is put back");
-  assert.equal(withoutWaiting(failed.calls).at(-1), ENABLE, "and Mercbot started again");
+  const next = path.join(home, "releases", "0.2.0");
+  assert.deepEqual(withoutWaiting(failed.calls).map((call) => call.replace(/--file=\/\S+/u, "--file=…").replace(/ \/\S+\/restore\.\w+ /u, " … ")), [
+    `npm run --silent deploy:prepare in ${next}`,
+    `npm run --silent build in ${next}`,
+    IS_ACTIVE,
+    "systemctl --user stop mercbot.service",
+    "pg_dump --format=custom --no-owner --file=… password:set",
+    `npm run --silent db:migrate in ${next}`,
+    "pg_restore --no-owner --no-privileges --exit-on-error --file=- … password:set",
+    "psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction --file=-",
+    "systemctl --user daemon-reload",
+    ENABLE
+  ], "the database is put back from the backup just made, and Mercbot started again");
 
   writeFileSync(path.join(state, "database"), "0.1.0's data");
   const upgraded = await mercbot(["upgrade", await release(root, "0.2.0")]);
   assert.equal(upgraded.status, 0, upgraded.stderr);
-  const next = path.join(home, "releases", "0.2.0");
   assert.deepEqual(withoutWaiting(upgraded.calls).filter((call) => !call.startsWith("systemctl --user daemon-reload")).map((call) => call.replace(/--file=\S+/u, "--file=…")), [
     `npm run --silent deploy:prepare in ${next}`,
     `npm run --silent build in ${next}`,
@@ -498,4 +529,74 @@ test("a restore whose database can't be brought up to date says Mercbot wasn't s
   ].join("\n"));
   assert.equal(readFileSync(path.join(home, data, "files", "notes.txt"), "utf8"), "changed later");
   assert.ok(!failed.calls.includes(ENABLE), "Mercbot isn't started on a database not brought up to date");
+});
+
+test("start waits three minutes on the computer's clock for Mercbot to answer, then says it hasn't and where to see why", async (context) => {
+  const { state, address, server, mercbot } = await computer(context);
+  writeFileSync(path.join(state, "clock"), "1000");
+  let checks = 0;
+  server.healthy = false;
+  // Mercbot never answers; its first health check takes 177 seconds, and each wait after one a second (the sleep), so
+  // the checks come at 177, 178, 179 and 180 seconds after the start.
+  server.asked = () => {
+    checks += 1;
+    if (checks === 1) writeFileSync(path.join(state, "clock"), "1177");
+  };
+  const started = await mercbot(["start"]);
+  assert.equal(started.status, 1);
+  assert.equal(checks, 4, "it asks at 179 seconds, and stops at 180");
+  assert.equal(started.stdout, "");
+  assert.equal(started.stderr, [
+    `Waiting for Mercbot to answer at ${address}. It can take a minute.`,
+    `Mercbot hasn't answered at ${address} in three minutes. See why with: journalctl --user -u mercbot.service -n 50`,
+    ""
+  ].join("\n"));
+});
+
+test("start before Mercbot is installed says to run the installer, and touches nothing", async (context) => {
+  const { home, mercbot } = await computer(context);
+  rmSync(path.join(home, "current"));
+  const refused = await mercbot(["start"]);
+  assert.deepEqual([refused.status, refused.stdout, refused.calls], [1, "", []]);
+  assert.equal(refused.stderr, `Mercbot isn't installed in ${home}. Run Mercbot's installer.\n`);
+});
+
+test("an upgrade whose release can't be prepared or built says so, and stops nothing: the copy runs on", async (context) => {
+  const { root, home, mercbot, running } = await computer(context);
+  running(true);
+  const next = path.join(home, "releases", "0.2.0");
+  for (const [failing, calls] of [
+    [{ PREPARE_STATUS: "1" }, [`npm run --silent deploy:prepare in ${next}`]],
+    [{ BUILD_STATUS: "1" }, [`npm run --silent deploy:prepare in ${next}`, `npm run --silent build in ${next}`]]
+  ]) {
+    const failed = await mercbot(["upgrade", await release(root, "0.2.0")], failing);
+    assert.deepEqual([failed.status, failed.stdout, failed.calls], [1, "", calls], Object.keys(failing)[0]);
+    assert.equal(failed.stderr, [
+      "Preparing Mercbot 0.2.0 beside 0.1.0, which runs on meanwhile. This takes a few minutes.",
+      "Mercbot 0.2.0 couldn't be prepared; this copy still runs 0.1.0.",
+      ""
+    ].join("\n"), Object.keys(failing)[0]);
+    assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
+  }
+});
+
+test("an upgrade whose migration fails and whose backup can't be put back names the backup to restore, and starts nothing", async (context) => {
+  const { root, home, mercbot, running } = await computer(context);
+  running(true);
+  const failed = await mercbot(["upgrade", await release(root, "0.2.0")], { MIGRATE_STATUS: "1", PSQL_STATUS: "2" });
+  assert.equal(failed.status, 1);
+  const [backup] = readdirSync(path.join(home, "backups"));
+  assert.match(backup, /^mercbot-0\.1\.0-\d{8}-\d{6}\.tar\.gz$/u);
+  assert.equal(failed.stdout, "");
+  assert.equal(failed.stderr, [
+    "Preparing Mercbot 0.2.0 beside 0.1.0, which runs on meanwhile. This takes a few minutes.",
+    "Stopping Mercbot 0.1.0 to back it up and move it to 0.2.0.",
+    "Backing up Mercbot's database, data and settings.",
+    "Bringing the database up to date for Mercbot 0.2.0.",
+    `Mercbot 0.2.0 couldn't migrate the database, nor put it back. Bring it back with: mercbot restore ${path.join(home, "backups", backup)}`,
+    ""
+  ].join("\n"));
+  assert.equal(failed.calls.at(-1), "psql --quiet --no-psqlrc -v ON_ERROR_STOP=1 --single-transaction --file=-");
+  assert.ok(!failed.calls.includes(ENABLE), "Mercbot isn't started on a database neither migrated nor put back");
+  assert.equal(readlinkSync(path.join(home, "current")), "releases/0.1.0");
 });

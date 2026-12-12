@@ -85,7 +85,8 @@ export function itemMeta(item) {
  * per day until "Show more". Each row opens its viewer; "…" pins or unpins it, and for a page opens, shares or deletes
  * it. It's read while the tab is open, and again as the open chat's activity changes. A first read that fails is said in
  * place (`libraryProblem`, with the card's Try again: `loadLibrary`), never as an empty Library; a later one keeps the
- * rows shown and is told to `onFailure`.
+ * rows shown and is told to `onFailure`. `libraryOlder` says the server left older things out (botLibrary.js: the
+ * newest 400 and every pinned one), so the card never shows them as all the bot made.
  * @param {{
  *   bot: () => import("../../types.js").Bot,
  *   tab: import("vue").ComputedRef<string>,
@@ -99,12 +100,20 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
   const libraryItems = ref([]);
   const libraryLoaded = ref(false);
   const libraryProblem = ref("");
+  const libraryOlder = ref(false);
   const expandedDays = ref(new Set());
   const openItem = ref(null);
   // The page whose Share dialog is open, and the one waiting for its delete to be confirmed.
   const sharingItem = ref(null);
   const pendingDelete = ref(null);
   const itemMenu = ref({ open: false, target: [0, 0], path: "", items: [] });
+
+  /** The Library as the server answered it, for the bot it was asked for. */
+  function shown(botId, { items, older }) {
+    if (bot().id !== botId) return;
+    libraryItems.value = items;
+    libraryOlder.value = Boolean(older);
+  }
 
   async function loadLibrary() {
     const botId = bot().id;
@@ -114,8 +123,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
       libraryLoaded.value = false;
     }
     try {
-      const { items } = await botsApi.library(botId);
-      if (bot().id === botId) libraryItems.value = items;
+      shown(botId, await botsApi.library(botId));
     } catch (error) {
       if (bot().id !== botId) return;
       if (libraryItems.value.length) onFailure(error);
@@ -143,8 +151,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
   async function togglePin(item) {
     const botId = bot().id;
     try {
-      const { items } = await botsApi.pinItem(botId, item, !item.pinned);
-      if (bot().id === botId) libraryItems.value = items;
+      shown(botId, await botsApi.pinItem(botId, item, !item.pinned));
     } catch (error) {
       onFailure(error);
     }
@@ -157,7 +164,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
     const botId = bot().id;
     try {
       const answer = await botsApi.deletePage(botId, item);
-      if (bot().id === botId) libraryItems.value = answer.items;
+      shown(botId, answer);
       onMessages({ chatId: item.chatId ?? null, messages: answer.messages });
     } catch (error) {
       onFailure(error);
@@ -185,6 +192,7 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
     libraryLoaded.value = false;
     libraryProblem.value = "";
     libraryItems.value = [];
+    libraryOlder.value = false;
     expandedDays.value = new Set();
     sharingItem.value = null;
     pendingDelete.value = null;
@@ -193,5 +201,5 @@ export function useBotLibrary({ bot, tab, activity, onFailure, onMessages }) {
     if (tab.value === "library") loadLibrary();
   }, { immediate: true });
 
-  return { libraryItems, libraryLoaded, libraryProblem, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage };
+  return { libraryItems, libraryLoaded, libraryProblem, libraryOlder, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage };
 }

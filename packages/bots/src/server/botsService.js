@@ -58,7 +58,6 @@ import { createBotTeaching } from "./botTeaching.js";
  * @param {(system: string, messages: Array<{ role: string, content: string }>) => Promise<string>} [dependencies.writeNote]
  *   the model's answer to the one call writing a hand-over note, for Continue with others (D-114)
  * @param {(system: string, content: string) => Promise<string>} [dependencies.writeMemory] replaces a digest's model call (D-113)
- * @param {(input: { previous: string, text: string }) => Promise<string>} [dependencies.summarize] replaces the summary's model call
  */
 export function createBotsService({
   records,
@@ -83,8 +82,7 @@ export function createBotsService({
   writeTemplate = writeWith(model),
   writePlan = writeWith(model),
   writeNote = writeNoteWith(model),
-  writeMemory,
-  summarize
+  writeMemory
 }) {
   // One queue of work left running after a request answers (summaries, teaching, indexing): drain waits for all of it.
   const background = createBackgroundWork();
@@ -141,8 +139,7 @@ export function createBotsService({
     tones,
     // Left out (undefined), each takes the turns' own default: the agent's reply, and its claims check.
     reply,
-    checkClaims,
-    summarize
+    checkClaims
   });
   // A sign-in finishing on this server marks the connect follow-ups it reaches, as it is saved, and starts them here.
   integrations.connections.whenConnected(turns.connectFollowUps.connected);

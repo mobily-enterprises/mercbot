@@ -753,7 +753,6 @@
         ]
       },
       "meal": {
-        "parent": "week",
         "params": {
           "id": {
             "type": "string"
@@ -956,7 +955,6 @@
         "title": "=data.item.dish"
       },
       "new_meal": {
-        "parent": "week",
         "content": [
           {
             "type": "form",

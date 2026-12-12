@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { execFile } from "node:child_process";
+import { test } from "node:test";
+import { promisify } from "node:util";
 import { createMeter, withoutSecrets } from "../../packages/account/src/server/meter.js";
 import { deepinfra } from "../../packages/account/src/server/providers/deepinfra.js";
 import { gemini } from "../../packages/account/src/server/providers/gemini.js";
@@ -7,6 +9,11 @@ import { AI_KINDS, WORK, aiFetch, aiKind, aiReady, aiSettingsNeeded, aiSettingsP
 import { together } from "../../packages/account/src/server/providers/together.js";
 import { botsMeter } from "../../packages/bots/src/server/model.js";
 import { makePicture } from "../../packages/bots/src/server/pictureMaker.js";
+import { tempFolder } from "../support/tempFolder.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
+import { testServerEnv } from "../support/testEnv.mjs";
+
+const runFile = promisify(execFile);
 
 // The three kinds of AI from settings (D-72): what startup asks for, where each kind of work runs, how a provider's
 // failures are kept (through the meter's recordError), the balances providers report and the pictures' layer.
@@ -21,13 +28,16 @@ const ALL = Object.freeze({
 const SECRETS = ["premium-secret", "economy-secret", "images-secret"];
 /** The premium and economy AI set up, and no images. */
 const { AI_IMAGES_PROVIDER: _type, AI_IMAGES_API_KEY: _key, ...TWO_KINDS } = ALL;
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-/** Until `kept` holds `count` failures: the meter records a call's failure after the call, without holding it up. */
+/**
+ * Until `kept` holds `count` failures, a turn of the event loop at a time: the meter records a call's failure after the
+ * call, without holding it up. Fails in words after 5 seconds, which only a hang takes.
+ */
 async function recorded(kept, count) {
-  for (const by = Date.now() + 2000; kept.length < count && Date.now() < by;) await new Promise((resolve) => setTimeout(resolve, 5));
+  const end = Date.now() + 5000;
+  while (kept.length < count) {
+    if (Date.now() > end) assert.fail(`Never kept ${count} failures: ${JSON.stringify(kept)}`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 }
 
 test("any kind of AI may be left out without stopping startup", () => {
@@ -105,12 +115,12 @@ test("the meter bots run on pauses every home with that notice, and is the accou
   assert.equal(off.track, meter.track);
 });
 
-test("a kind of AI without its type or key sends nothing, and says which setting is missing", async () => {
+test("a kind of AI without its type or key sends nothing, and says which setting is missing", async (context) => {
   let sent = 0;
-  globalThis.fetch = async () => {
+  installFetch(context, async () => {
     sent += 1;
     return new Response("{}");
-  };
+  });
   await assert.rejects(aiFetch({ ...ALL, AI_PREMIUM_API_KEY: "" }, "chat")("https://api.together.xyz/v1/chat/completions", { body: "{}" }), {
     message: "Premium AI isn't set up here: AI_PREMIUM_API_KEY isn't set."
   });
@@ -120,20 +130,21 @@ test("a kind of AI without its type or key sends nothing, and says which setting
   assert.equal(sent, 0);
 });
 
-test("a server refuses to start while a kind of AI names a type it doesn't accept", async () => {
-  const saved = Object.fromEntries(Object.keys(ALL).map((name) => [name, process.env[name]]));
-  // An empty value counts as set for .env, which then leaves it alone.
-  for (const name of Object.keys(ALL)) process.env[name] = "";
-  process.env.AI_PREMIUM_PROVIDER = "deepseek";
-  try {
-    const { startServer } = await import("../../server.js");
-    await assert.rejects(startServer({ host: "127.0.0.1", port: 0 }), /^Error: Mercbot's AI isn't set up\. AI_PREMIUM_PROVIDER is "deepseek", which Premium AI doesn't support/u);
-  } finally {
-    for (const [name, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  }
+// Started as `npm start` starts it (server.js startServer), in a process of its own given only the test's environment and
+// run in an empty folder, so it reads no .env: were the check gone, what it started would hold no real key.
+test("a server refuses to start while a kind of AI names a type it doesn't accept", async (context) => {
+  const folder = await tempFolder(context, "ai-kinds-");
+  const start = `import { startServer } from ${JSON.stringify(new URL("../../server.js", import.meta.url).href)};
+    try {
+      const app = await startServer({ host: "127.0.0.1", port: 0 });
+      await app.close();
+      console.log("started");
+    } catch (error) {
+      console.log(String(error));
+    }`;
+  const env = testServerEnv({ APP_ENV: "test", AI_PREMIUM_PROVIDER: "deepseek", AI_PREMIUM_API_KEY: "premium-secret" });
+  const { stdout } = await runFile(process.execPath, ["--input-type=module", "-e", start], { cwd: folder, env });
+  assert.equal(stdout, "Error: Mercbot's AI isn't set up. AI_PREMIUM_PROVIDER is \"deepseek\", which Premium AI doesn't support: it can be \"together\".\n");
 });
 
 test("every kind of work runs on one of the three kinds, from one table", () => {
@@ -149,19 +160,19 @@ test("every kind of work runs on one of the three kinds, from one table", () => 
   );
 });
 
-/** A meter whose failures go to `kept`, and a fetch whose answer is `provider.answer(url, init)`. */
-function failingProvider() {
+/** A meter whose failures go to `kept`, and a fetch whose answer is `provider.answer(url, init)`, for the test. */
+function failingProvider(context) {
   const kept = [];
   // Recorded nowhere: what these calls used isn't what's checked here.
   const recorder = { open: async () => ({}), finish: async () => {} };
   const meter = createMeter({ recorder, recordError: async (failure) => kept.push(failure) });
   const provider = { kept, meter, answer: null };
-  globalThis.fetch = async (url, init) => provider.answer(url, init);
+  installFetch(context, async (url, init) => provider.answer(url, init));
   return provider;
 }
 
-test("a provider's failure is kept in its own words, without the key or any part of it", async () => {
-  const provider = failingProvider();
+test("a provider's failure is kept in its own words, without the key or any part of it", async (context) => {
+  const provider = failingProvider(context);
   const { kept, meter } = provider;
   provider.answer = () => new Response(JSON.stringify({ error: { message: "Invalid API key provided: premium-secret (request 0123456789abcdef0123456789abcdef42)" } }), { status: 401 });
   const send = aiFetch(ALL, "chat");
@@ -178,8 +189,8 @@ test("a provider's failure is kept in its own words, without the key or any part
   assert.equal(withoutSecrets("Key ****-premium-secret!", "premium-secret"), "Key [key]");
 });
 
-test("a call that got no answer is a failure, unless its caller stopped it; one outside tracked work is kept nowhere", async () => {
-  const provider = failingProvider();
+test("a call that got no answer is a failure, unless its caller stopped it; one outside tracked work is kept nowhere", async (context) => {
+  const provider = failingProvider(context);
   const { kept, meter } = provider;
   const send = aiFetch(ALL, "chat");
   provider.answer = () => {
@@ -205,8 +216,8 @@ test("a call that got no answer is a failure, unless its caller stopped it; one 
   );
 });
 
-test("a Flex call DeepInfra refused and then answered at Standard is no failure", async () => {
-  const provider = failingProvider();
+test("a Flex call DeepInfra refused and then answered at Standard is no failure", async (context) => {
+  const provider = failingProvider(context);
   const { kept, meter } = provider;
   let tries = 0;
   provider.answer = () => new Response("{}", { status: (tries += 1) === 1 ? 429 : 200 });
@@ -232,13 +243,13 @@ test("DeepInfra's balance comes from its billing checklist; Together and Gemini 
   assert.equal(Object.hasOwn(gemini, "balance"), false);
 });
 
-test("pictures are drawn by the images kind's layer, and a refusal says why in the bot's words", async () => {
+test("pictures are drawn by the images kind's layer, and a refusal says why in the bot's words", async (context) => {
   const sent = [];
   let answer = { status: 200, body: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] } };
-  globalThis.fetch = async (url, init) => {
+  installFetch(context, async (url, init) => {
     sent.push({ url: String(url), key: new Headers(init.headers).get("x-goog-api-key"), body: JSON.parse(init.body) });
     return new Response(JSON.stringify(answer.body), { status: answer.status });
-  };
+  });
   const picture = await makePicture(ALL, "A cake", [{ type: "image/jpeg", data: Buffer.from("jpg") }]);
   assert.deepEqual(picture, { data: Buffer.from("png"), type: "image/png" });
   assert.equal(sent[0].url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent");
@@ -270,7 +281,7 @@ test("pictures are drawn by the images kind's layer, and a refusal says why in t
   );
 });
 
-test("a test copy with a stand-in model sends every kind there, needs no key, and never reaches a provider; staging and production ignore it", async () => {
+test("a test copy with a stand-in model sends every kind there, needs no key, and never reaches a provider; staging and production ignore it", async (context) => {
   const standIn = "http://127.0.0.1:4999";
   const types = { AI_PREMIUM_PROVIDER: "together", AI_ECONOMY_PROVIDER: "deepinfra", AI_IMAGES_PROVIDER: "gemini" };
   const env = { ...types, MERCBOT_TEST_AI_URL: `${standIn}/`, APP_ENV: "test" };
@@ -284,10 +295,10 @@ test("a test copy with a stand-in model sends every kind there, needs no key, an
   assert.equal(modelSettings(env, "chat").baseURL, `${standIn}/premium`);
 
   const sent = [];
-  globalThis.fetch = async (url) => {
+  installFetch(context, async (url) => {
     sent.push(String(url));
     return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "cG5n" } }] } }] }), { status: 200 });
-  };
+  });
   await makePicture(env, "A cake");
   assert.deepEqual(sent, [`${standIn}/images/models/gemini-3.1-flash-image:generateContent`], "pictures go to the stand-in too");
   await assert.rejects(aiFetch(env, "chat")("https://api.together.xyz/v1/chat/completions", { body: "{}" }), /stand-in model at http:\/\/127\.0\.0\.1:4999\/premium, so a request for https:\/\/api\.together\.xyz wasn't sent/u);

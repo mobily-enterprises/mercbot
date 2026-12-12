@@ -156,6 +156,8 @@ export const appWatcheResource = defineTableResource({
     pauseReason: { type: "string", maxLength: 32, noTrim: true, nullable: true },
     runsHourStart: { type: "dateTime", nullable: true },
     runsInHour: { type: "integer" },
+    // Claims running whose changed records failed to be read (watches.js READ_TRIES pauses it, "read_failed").
+    readFailures: { type: "integer" },
     tableId: { type: "string", maxLength: 24, noTrim: true, required: true },
     updatedAt: { type: "dateTime" },
     workspaceId: { type: "id", hidden: true, search: true }
@@ -214,6 +216,9 @@ export const appSettingResource = defineTableResource({
     starterAppsAt: { type: "dateTime", nullable: true },
     // When the home got Calendar, the sample app (D-277), or found it had one: once, never again after it's removed.
     sampleCalendarAt: { type: "dateTime", nullable: true },
+    // When a server took the home's turn to add each (starterApps.js, D-19): another takes it once it's ten minutes old.
+    starterAppsClaimedAt: { type: "dateTime", nullable: true },
+    sampleCalendarClaimedAt: { type: "dateTime", nullable: true },
     // The home's time zone for its apps (D-140): "today", a job's day, weeks and months in totals; null is UTC.
     timeZone: { type: "string", maxLength: 64, noTrim: true, nullable: true },
     createdAt: { type: "dateTime" },

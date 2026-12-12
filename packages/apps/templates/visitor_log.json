@@ -468,6 +468,99 @@
             }
           }
         ]
+      },
+      {
+        "name": "Marking a visitor left from their page",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "office_visits",
+            "values": {
+              "name": "Dan Lee",
+              "company": "Acme",
+              "visiting": "Ana",
+              "purpose": "Meeting",
+              "arrived": "2026-06-08T09:15:00.000Z",
+              "status": "Here"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/0/onOpen",
+            "row": {
+              "name": "Dan Lee"
+            },
+            "expect": {
+              "screen": "visit",
+              "shows": [
+                "Here",
+                "Mark as left"
+              ]
+            }
+          },
+          {
+            "press": "Mark as left",
+            "expect": {
+              "saved": [
+                {
+                  "table": "office_visits",
+                  "action": "update",
+                  "values": {
+                    "status": "Left"
+                  }
+                }
+              ],
+              "notify": "Dan Lee has left.",
+              "shows": [
+                "Left"
+              ],
+              "hides": [
+                "Mark as left"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A visitor who signs in is welcomed, and the page is ready for the next",
+        "today": "2026-06-08",
+        "steps": [
+          {
+            "screen": "sign_in",
+            "press": "Sign in",
+            "values": {
+              "name": "Dan Lee",
+              "visiting": "Ana"
+            },
+            "expect": {
+              "saved": [
+                {
+                  "table": "office_visits",
+                  "action": "create",
+                  "values": {
+                    "name": "Dan Lee",
+                    "visiting": "Ana",
+                    "status": "Here"
+                  }
+                }
+              ],
+              "screen": "welcome",
+              "shows": [
+                "Thanks, you're signed in."
+              ]
+            }
+          },
+          {
+            "press": "Sign in someone else",
+            "expect": {
+              "screen": "sign_in",
+              "shows": [
+                "Welcome. Please sign in."
+              ]
+            }
+          }
+        ]
       }
     ]
   },

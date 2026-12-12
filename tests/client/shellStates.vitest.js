@@ -88,7 +88,6 @@ beforeEach(() => {
 afterEach(() => {
   shell?.unmount();
   shell = null;
-  vi.unstubAllGlobals();
 });
 
 /** What the person reads when the shell reports `cause` with the caller's `fallback`. */

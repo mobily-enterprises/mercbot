@@ -8,8 +8,6 @@ import { asOwner } from "../support/templateTests.mjs";
 // What the Calendar app's Today costs as a day fills (the templates review, 5 Dec): its `events_shown` reads the days
 // around today, then the events' links to their calendars and those calendars, each in one read, so a day of 40 events,
 // with 40 more on the days beside it, costs the statements a day of 3 does.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const DAY_MS = 86_400_000;
 

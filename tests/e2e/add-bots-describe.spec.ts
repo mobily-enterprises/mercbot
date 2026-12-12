@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, shell, test } from "./harness";
+import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newHome, noApps, openShell, removeHome, shell, test } from "./harness";
 
 // Add bots' Describe what you need and Suggested bots (D-109) as a person meets it, on the Test Preview target, in a
 // home of the test's own. The target's AI is the stand-in model (tools/standInModel.mjs): it plans the library bots
@@ -8,13 +8,30 @@ import { addBotsShots, addedNote, answered, connectTestDb, expect, homeApi, newH
 // Rota, its template written meanwhile, with what it learns as it works and all of it on Read it all; Not quite right? adds a
 // Payroll, keeping Rota's template; Add 3 bots makes Restock, Rota and Payroll, in the order suggested, new templates
 // with them, listed in the sidebar's Bots beside Planner, the bot of the home's Calendar (D-277), with no chats of their
-// own (D-112): the welcome chat introduces them, and not Planner. Opened again, the home is asked
-// what's missing and Restock says it's already there. A request too short to plan from gets a question. Screenshots
-// light, dark and phone. The test deletes the home it makes.
+// own (D-112): the welcome chat introduces them, and not Planner. In a home with Restock, Add bots asks what's missing
+// and Restock says it's already there (a request too short to plan from gets a question: addBotsPlanQuestion.vitest.js,
+// botPlans.test.js). Screenshots light, dark and phone. Each test deletes the home it makes.
 // Run with: vibe64-helper playwright --target test-app test tests/e2e/add-bots-describe.spec.ts
 test.use({ apiGuard: true });
 
 const REQUEST = "I run a small shop and need help with stock, reviews and the staff rota";
+
+type Db = ReturnType<typeof connectTestDb>;
+
+/**
+ * A home of the test's own, made as New home makes it, with the person's welcome chat with Mercbot, as their first visit
+ * makes it, its welcome put aside for the test, and the home's everyone chat made with it (D-294). The shell opens on
+ * the welcome chat, as at that first visit.
+ */
+async function shopHome(page: Page, knex: Db) {
+  const { slug, path } = await newHome(page, `Shop ${Date.now().toString(36)}`);
+  const homeId = String((await knex("workspaces").where({ slug }).first()).id);
+  const api = await homeApi(page, path);
+  const { chat: welcome } = await api.post("/chats/welcome");
+  await knex("conversations").where({ id: welcome.id }).update({ onboarding_step: null });
+  const everyone = String((await knex("conversations").where({ workspace_id: homeId, everyone: true }).first()).id);
+  return { path, homeId, api, welcome, everyone };
+}
 
 /** Bots' + (Add bots), which opens on Describe what you need. */
 async function openAddBots(page: Page) {
@@ -28,15 +45,10 @@ test("Describe what you need suggests library and new bots, checked before Add m
   const knex = connectTestDb();
   let homeId = "";
   try {
-    const { slug } = await newHome(page, `Shop ${Date.now().toString(36)}`);
-    homeId = String((await knex("workspaces").where({ slug }).first()).id);
-    // The person's welcome chat with Mercbot, as their first visit makes it, its welcome put aside for this test, and the
-    // home's everyone chat made with it (D-294). The shell opens on the welcome chat, as at that first visit.
-    const api = await homeApi(page, `/w/${slug}`);
-    const { chat: welcome } = await api.post("/chats/welcome");
-    await knex("conversations").where({ id: welcome.id }).update({ onboarding_step: null });
-    const everyone = String((await knex("conversations").where({ workspace_id: homeId, everyone: true }).first()).id);
-    await openShell(page, `?chat=${welcome.id}`, `/w/${slug}`);
+    const home = await shopHome(page, knex);
+    homeId = home.homeId;
+    const { api, welcome, everyone } = home;
+    await openShell(page, `?chat=${welcome.id}`, home.path);
 
     const drafts: Array<{ bot: { name: string } }> = [];
     page.on("request", (request) => {
@@ -92,12 +104,13 @@ test("Describe what you need suggests library and new bots, checked before Add m
     // A section of seven or fewer shows every entry, with none under "N more" (4c94837). Planner came with the home's
     // Calendar as the page first opened it (D-277).
     const bots = shell.section(page, "Bots");
-    await expect(bots.locator(".mb-row__name"), "Mercbot, then the three and Calendar's Planner by name")
-      .toHaveText(["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
+    // Mercbot, then the three and Calendar's Planner by name, in order.
+    await shell.expectRows(bots, ["Mercbot", "Payroll", "Planner", "Restock", "Rota"]);
     await expect(bots.getByRole("button", { name: /^\d+ more$/u })).toHaveCount(0);
     await expect(shell.chat(page), "no chat opens: the welcome chat stays").toHaveAttribute("aria-label", "Mercbot");
-    expect((await api.get("/chats?hidden=1&archived=1")).chats.map((chat: { id: string }) => String(chat.id)).sort(), "they make no chats")
+    expect((await api.get("/chats?hidden=1")).chats.map((chat: { id: string }) => String(chat.id)).sort(), "they make no chats")
       .toEqual([String(welcome.id), everyone].sort());
+    expect((await api.get("/chats?archived=only")).chats, "not even archived ones").toEqual([]);
     await shell.chatRow(page, "Mercbot").click();
     await expect(shell.chat(page).getByText("Your home's new bots are here: Restock, Rota and Payroll. Start a chat with one of them whenever you like."))
       .toBeVisible();
@@ -105,8 +118,23 @@ test("Describe what you need suggests library and new bots, checked before Add m
     expect(templates.map((row) => row.tag)).toEqual(["payroll", "rota"]);
     const onThem = await knex("bots").where({ workspace_id: homeId }).whereIn("home_template_id", templates.map((row) => row.id)).count("* as n").first();
     expect(Number(onThem?.n)).toBe(2);
+  } finally {
+    if (homeId) await removeHome(knex, homeId, { page });
+    await knex.destroy();
+  }
+});
 
-    // Again: the home is asked what's missing, and Restock says it's here already.
+test("in a home with Restock, Add bots asks what's missing, and its suggestion shows Restock already there, unticked", async ({ page }, testInfo) => {
+  const knex = connectTestDb();
+  let homeId = "";
+  try {
+    const home = await shopHome(page, knex);
+    homeId = home.homeId;
+    // Restock, from the library, as Add bots adds it.
+    const { added } = await home.api.post("/bots/batch", { bots: [{ library: "shop-stock-keeper" }] });
+    expect(added).toHaveLength(1);
+    await openShell(page, `?chat=${home.welcome.id}`, home.path);
+
     const again = await openAddBots(page);
     await expect(again.getByRole("textbox", { name: "Describe what you need" })).toHaveAttribute("placeholder", "What's missing? For example, help with payroll");
     await again.getByRole("textbox", { name: "Describe what you need" }).fill("stock and reviews");
@@ -117,21 +145,8 @@ test("Describe what you need suggests library and new bots, checked before Add m
     await expect(again.getByRole("checkbox", { name: "Add Kindly" })).toBeChecked();
     await expect(again.getByRole("button", { name: "Add 1 bot" })).toBeEnabled();
     await addBotsShots(page, testInfo, "suggested-bots-more");
-
-    // Too short to plan from: a question above the box, and nothing suggested.
-    await again.getByRole("button", { name: "Back", exact: true }).click();
-    await again.getByRole("textbox", { name: "Describe what you need" }).fill("a shop");
-    await again.getByRole("button", { name: "Suggest bots" }).click();
-    await expect(again.getByText("What kind of work is it, and what takes up most of your time?")).toBeVisible();
-    await expect(again.getByRole("heading", { name: "Add bots" })).toBeVisible();
   } finally {
-    if (page.url() !== "about:blank") await page.goto("about:blank");
-    if (homeId) {
-      await knex("bots").where({ workspace_id: homeId }).del();
-      await knex("workspace_settings").where({ workspace_id: homeId }).del();
-      await knex("workspace_memberships").where({ workspace_id: homeId }).del();
-      await knex("workspaces").where({ id: homeId }).del();
-    }
+    if (homeId) await removeHome(knex, homeId, { page });
     await knex.destroy();
   }
 });

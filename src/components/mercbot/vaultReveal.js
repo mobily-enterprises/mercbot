@@ -13,10 +13,7 @@ export const SHOWN_FOR = 60 * 1000;
 /** The kinds with hidden values: a login's password, a secret's value, a card's number. Contact info has none. */
 export const HAS_HIDDEN = Object.freeze(new Set(["login", "secret", "card"]));
 
-/**
- * @param {{ reveal?: (itemId: string) => Promise<{ values: Record<string, string> }> }} [options] how values are asked for
- */
-export function useVaultReveal({ reveal = accountApi.revealVaultItem } = {}) {
+export function useVaultReveal() {
   // The item shown and its values, the item being asked for, and the item whose asking failed with what to say.
   const shownId = ref("");
   const values = ref(null);
@@ -51,7 +48,7 @@ export function useVaultReveal({ reveal = accountApi.revealVaultItem } = {}) {
     pending.value = item.id;
     problem.value = { id: "", text: "" };
     try {
-      const answer = await reveal(item.id);
+      const answer = await accountApi.revealVaultItem(item.id);
       if (ask !== asked) return;
       values.value = answer.values;
       shownId.value = item.id;

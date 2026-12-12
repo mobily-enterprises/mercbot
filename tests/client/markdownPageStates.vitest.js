@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bareMount } from "./bareMount.js";
 import { buttonNamed, rendered } from "./ssrRendered.js";
 
@@ -8,8 +8,9 @@ import { buttonNamed, rendered } from "./ssrRendered.js";
 vi.mock("@jskit-ai/shell-web/client/error", () => ({ useShellWebErrorRuntime: () => ({ report() {} }) }));
 vi.mock("../../src/components/mercbot/filesApi.js", () => ({ previewUrl: () => "/preview", checkPageItem: async () => ({}) }));
 const { default: MercbotMarkdownPage } = await import("../../src/components/mercbot/MercbotMarkdownPage.vue");
+/** The skeleton's bones, in order, each named by its type (Vuetify's v-skeleton-loader__<type>). */
+const bones = (html) => [...html.matchAll(/v-skeleton-loader__bone v-skeleton-loader__([\w-]+)/gu)].map(([, type]) => type);
 
-afterEach(() => vi.unstubAllGlobals());
 const PROPS = { botId: "1", path: "/files/bot/Pages/list.md" };
 
 /** What the page says once the stand-in `fetch` answered. */
@@ -70,6 +71,6 @@ describe("an old Markdown page while its text is on its way", () => {
   it("shows lines in the shape of a document, said to be loading", async () => {
     const { html } = await rendered(MercbotMarkdownPage, PROPS);
     expect(html).toMatch(/<div class="mb-md-page__loading"[^>]* aria-busy="true" aria-label="Loading the page"[^>]*>/u);
-    expect(html).toContain("v-skeleton-loader__heading");
+    expect(bones(html)).toEqual(["heading", "paragraph", "text", "text", "text", "paragraph", "text", "text", "text"]);
   });
 });

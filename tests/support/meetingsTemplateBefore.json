@@ -181,7 +181,6 @@
         ]
       },
       "meeting": {
-        "parent": "meetings",
         "params": {
           "id": {
             "type": "string"

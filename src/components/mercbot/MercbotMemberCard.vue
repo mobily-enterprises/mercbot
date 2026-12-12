@@ -207,7 +207,7 @@ watch(memberKey, () => {
 });
 
 // Its Library (R11): what it made in the chats the person can open; a page opens in place of the chat (D-74).
-const { libraryItems, libraryLoaded, libraryProblem, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage } =
+const { libraryItems, libraryLoaded, libraryProblem, libraryOlder, loadLibrary, expandedDays, openItem, libraryGroups, sharingItem, pendingDelete, itemMenu, openItemMenu, deletePage } =
   useBotLibrary({
     bot: shown,
     tab,
@@ -258,6 +258,8 @@ watch(pendingRoutineDelete, (routine) => {
 watch(pendingDelete, (item) => {
   if (item) asking.value = { ...asking.value, page: item.name };
 }, { flush: "sync" });
+// Settings' Recurring tasks, showing this bot's: what each of its routines costs.
+const openRecurringTasks = () => emit("open-settings", { section: "recurring-tasks", bot: String(bot.value.id) });
 const routineLine = (routine) => {
   const when = routine.enabled ? routine.schedule : "Paused";
   return props.chat || !routine.chatTitle ? when : `${when} · ${routine.chatTitle}`;
@@ -568,7 +570,7 @@ async function openInstructions() {
                 </button>
               </div>
             </div>
-            <button type="button" class="mb-routines__all" data-recurring-tasks @click="emit('open-settings', { section: 'recurring-tasks', bot: String(bot.id) })">
+            <button type="button" class="mb-routines__all" data-recurring-tasks @click="openRecurringTasks">
               All of {{ bot.name }}'s recurring tasks, with what they cost →
             </button>
             <MercbotContextMenu v-model="routineMenu.open" :target="routineMenu.target" :items="routineMenu.items" />
@@ -601,46 +603,54 @@ async function openInstructions() {
           <div v-if="libraryItems.length" class="mb-library">
             <section v-for="group in libraryGroups" :key="group.label" class="mb-library__group">
               <p class="mb-library__day">{{ group.label }}</p>
-              <!-- Hovering a row shows its card above it. -->
-              <v-tooltip v-for="item in group.shown" :key="item.path" location="top start" :offset="2" :open-delay="450" content-class="mb-hover-card">
-                <template #activator="{ props: cardProps }">
-                  <div v-bind="cardProps" class="mb-library__row" @contextmenu.prevent="openItemMenu($event, item)">
-                    <button type="button" class="mb-library__open" :aria-label="`Open ${item.name}`" @click="openItem = item">
-                      <img
-                        v-if="item.kind === 'picture' && !failedThumbs[item.path] && thumbOf(item)"
-                        class="mb-library__icon mb-library__thumb"
-                        :src="thumbOf(item)"
-                        alt=""
-                        @error="thumbFailed(item.path)"
+              <!-- A day's things are a list named by the day, each row one of them. Hovering a row shows its card above it. -->
+              <div role="list" :aria-label="group.label">
+                <v-tooltip v-for="item in group.shown" :key="item.path" location="top start" :offset="2" :open-delay="450" content-class="mb-hover-card">
+                  <template #activator="{ props: cardProps }">
+                    <div v-bind="cardProps" class="mb-library__row" role="listitem" @contextmenu.prevent="openItemMenu($event, item)">
+                      <button type="button" class="mb-library__open" :aria-label="`Open ${item.name}`" @click="openItem = item">
+                        <img
+                          v-if="item.kind === 'picture' && !failedThumbs[item.path] && thumbOf(item)"
+                          class="mb-library__icon mb-library__thumb"
+                          :src="thumbOf(item)"
+                          alt=""
+                          @error="thumbFailed(item.path)"
+                        >
+                        <span v-else class="mb-library__icon"><v-icon :icon="itemIcon(item)" size="18" /></span>
+                        <span class="mb-library__text">
+                          <span class="mb-library__name">{{ item.name }}</span>
+                          <span class="mb-library__meta">{{ itemMeta(item) }}</span>
+                        </span>
+                        <v-icon v-if="item.pinned" icon="$keepFilled" size="14" class="mb-library__pin" />
+                        <span class="mb-library__age">{{ itemAge(item.createdAt) }}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mb-library__more"
+                        :aria-label="`More for ${item.name}`"
+                        aria-haspopup="menu"
+                        :aria-expanded="itemMenu.open && itemMenu.path === item.path"
+                        @click="openItemMenu($event, item)"
                       >
-                      <span v-else class="mb-library__icon"><v-icon :icon="itemIcon(item)" size="18" /></span>
-                      <span class="mb-library__text">
-                        <span class="mb-library__name">{{ item.name }}</span>
-                        <span class="mb-library__meta">{{ itemMeta(item) }}</span>
-                      </span>
-                      <v-icon v-if="item.pinned" icon="$keepFilled" size="14" class="mb-library__pin" />
-                      <span class="mb-library__age">{{ itemAge(item.createdAt) }}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="mb-library__more"
-                      :aria-label="`More for ${item.name}`"
-                      aria-haspopup="menu"
-                      :aria-expanded="itemMenu.open && itemMenu.path === item.path"
-                      @click="openItemMenu($event, item)"
-                    >
-                      <v-icon icon="$moreHoriz" size="16" />
-                    </button>
-                  </div>
-                </template>
-                <span class="mb-hover-card__type">{{ itemType(item) }}</span>
-                <span class="mb-hover-card__title">{{ item.name }}</span>
-                <span class="mb-hover-card__line"><MercbotAvatar :bot="bot" :size="16" still />{{ bot.name }}</span>
-                <span class="mb-hover-card__line">{{ madeAt.format(new Date(item.createdAt)) }}</span>
-                <span v-if="item.kind === 'page'" class="mb-hover-card__line"><v-icon :icon="accessOf(item).icon" size="14" />{{ accessOf(item).title }}</span>
-              </v-tooltip>
+                        <v-icon icon="$moreHoriz" size="16" />
+                      </button>
+                    </div>
+                  </template>
+                  <span class="mb-hover-card__type">{{ itemType(item) }}</span>
+                  <span class="mb-hover-card__title">{{ item.name }}</span>
+                  <span class="mb-hover-card__line"><MercbotAvatar :bot="bot" :size="16" still />{{ bot.name }}</span>
+                  <span class="mb-hover-card__line">{{ madeAt.format(new Date(item.createdAt)) }}</span>
+                  <span v-if="item.kind === 'page'" class="mb-hover-card__line"><v-icon :icon="accessOf(item).icon" size="14" />{{ accessOf(item).title }}</span>
+                </v-tooltip>
+              </div>
               <button v-if="group.more" type="button" class="mb-library__show-more" @click="expandedDays = new Set([...expandedDays, group.label])">Show more</button>
             </section>
+            <!-- The server lists the newest things and every pinned one (botLibrary.js): older ones left out are said, never
+                 shown as all it made. -->
+            <p v-if="libraryOlder" class="mb-card__quiet" data-library-older>
+              Only {{ bot.name }}'s newest things and every pinned one are listed here. Older ones are still in the files of the
+              chats they were made in.
+            </p>
           </div>
           <v-alert v-else-if="libraryProblem" type="error" variant="tonal" density="compact">
             {{ libraryProblem }}

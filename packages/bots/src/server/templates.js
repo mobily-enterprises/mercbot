@@ -31,7 +31,7 @@ export { TAG, setupSkillOf };
 
 /**
  * The connected apps a template's setup needs before it can go on ("Check that GitHub is connected"), by name: its
- * end-to-end check skips it while the check's home can't connect them (D-79).
+ * end-to-end check connects a stand-in for GitHub in the check's home and skips one needing any other (D-79).
  */
 export function setupNeeds(template) {
   return [...setupSkillOf(template).instructions.matchAll(/^\d+\.\s+Check that ([A-Z][\w ]+?) is connected\b/gmu)].map((match) => match[1]);

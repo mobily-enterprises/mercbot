@@ -1,5 +1,6 @@
 import { isObject } from "./definitions.js";
-import { buttonsOf, pressNames } from "./presses.js";
+import { expandLines } from "./lines.js";
+import { buttonsOf, listNames, onList, pressNames } from "./presses.js";
 
 // An app's own tests (D-175): `tests` in its definition, versioned, forked and published with it. A test is a short
 // replay of what a person does and sees, run with no AI and no browser on a fresh practice copy (server/appTests.js).
@@ -14,12 +15,15 @@ export const TEST_LIMITS = Object.freeze({ tests: 20, steps: 10, given: 30, name
 export const SAVED_ACTIONS = Object.freeze(["create", "update", "markObsolete"]);
 const TEST_KEYS = ["name", "today", "given", "steps", "expect"];
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const STEP_KEYS = ["screen", "params", "state", "press", "values", "row", "typed", "expect"];
+// A day that is on the calendar: Date.parse takes "2026-02-30" as 2 March, so the day must read back as written.
+function isDay(value) {
+  const time = typeof value === "string" && DAY.test(value) ? Date.parse(`${value}T00:00:00Z`) : NaN;
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+const STEP_KEYS = ["screen", "params", "state", "press", "list", "values", "row", "typed", "expect"];
 const EXPECT_KEYS = ["saved", "shows", "hides", "notify", "screen"];
 const isPlain = (value) => value === null || ["string", "number", "boolean"].includes(typeof value);
 const listOf = (items, limit = 12) => `${items.slice(0, limit).join(", ")}${items.length > limit ? ", ..." : ""}`;
-// A definition with line items, whose buttons the runtime adds as it runs: their presses aren't known here.
-const hasLines = (screen) => JSON.stringify(screen ?? {}).includes('"type":"lines"');
 
 /** The name a test is told apart by: its words, trimmed and lower case. */
 export const testKey = (name) => String(name ?? "").trim().toLowerCase();
@@ -36,10 +40,11 @@ export function checkAppTests(definition, { report }) {
   const screens = isObject(definition.screens) ? definition.screens : {};
   const screenKeys = Object.keys(screens);
   const screenWords = `Screens: ${listOf(screenKeys)}.`;
-  // Each screen's line items and buttons, found once for all the steps that press on it.
-  const found = { lines: new Map(), buttons: new Map() };
-  const linesOn = (key) => (found.lines.has(key) ? found.lines.get(key) : found.lines.set(key, hasLines(screens[key])).get(key));
-  const buttonsOn = (key) => (found.buttons.has(key) ? found.buttons.get(key) : found.buttons.set(key, buttonsOf(screens[key])).get(key));
+  // Each screen as it runs (its line items as the buttons and lists they stand for, lines.js) and its buttons, found once
+  // for all the steps that press on it.
+  const found = { running: new Map(), buttons: new Map() };
+  const runningOf = (key) => (found.running.has(key) ? found.running.get(key) : found.running.set(key, expandLines(screens[key])).get(key));
+  const buttonsOn = (key) => (found.buttons.has(key) ? found.buttons.get(key) : found.buttons.set(key, buttonsOf(runningOf(key))).get(key));
   if (tests.length > TEST_LIMITS.tests) {
     report("tests", `At most ${TEST_LIMITS.tests} tests, and this app has ${tests.length}: keep the few that guard what people do most, and fold or drop the rest.`);
   }
@@ -106,18 +111,28 @@ export function checkAppTests(definition, { report }) {
         report(`${path}.row`, 'names the row the press is on by its values, such as { "name": "Milk" }; never by a fixed id.');
       }
     }
+    // A press on one of a screen's lists (D-175, amended 2026-12-12): the list named by its query, heading or tab's title.
+    const listed = typeof step.list === "string" && step.list.trim() && step.list.length <= 200;
+    if (step.list !== undefined && (!listed || step.press === undefined)) {
+      report(`${path}.list`, 'names the list a press is on, by the heading above it, its tab\'s title or its query, with the press: { "list": "Got today", "press": "(untick)" }.');
+    }
     if (step.press !== undefined) {
       if (typeof step.press !== "string" || !step.press.trim() || step.press.length > 200) return report(`${path}.press`, "is a button's label or its press path.");
+      const list = listed ? step.list : null;
+      const onIts = (key) => onList(runningOf(key), buttonsOn(key), list);
       // The screen the step is on is known when it says so, or for the first step, on the app's home screen.
       const on = step.screen ?? (first ? definition.home : null);
       if (on !== null && screens[on]) {
-        if (linesOn(on)) return;
-        const buttons = buttonsOn(on);
-        if (!pressNames(buttons, step.press)) {
-          report(`${path}.press`, `no button "${step.press}" on the screen ${on}. Buttons: ${listOf(buttons.map((button) => `"${button.label}"`))}. If a button was renamed, change the test's press to match.`);
+        const buttons = onIts(on);
+        if (list !== null && !buttons.length) {
+          const lists = [...new Set(buttonsOn(on).flatMap((button) => listNames(runningOf(on), button.press)))].map((name) => `"${name}"`);
+          report(`${path}.list`, `no list "${list}" with a button to press on the screen ${on}. Its lists, by their query, heading or tab: ${listOf(lists)}.`);
+        } else if (!pressNames(buttons, step.press)) {
+          const place = list === null ? `the screen ${on}` : `the list "${list}" of the screen ${on}`;
+          report(`${path}.press`, `no button "${step.press}" on ${place}. Buttons: ${listOf(buttons.map((button) => `"${button.label}"`))}. If a button was renamed, change the test's press to match.`);
         }
-      } else if (on === null && !screenKeys.some((key) => linesOn(key) || pressNames(buttonsOn(key), step.press))) {
-        report(`${path}.press`, `no screen has a button "${step.press}".`);
+      } else if (on === null && !screenKeys.some((key) => pressNames(onIts(key), step.press))) {
+        report(`${path}.press`, `no screen has a button "${step.press}"${list === null ? "" : ` on a list "${list}"`}.`);
       }
     }
     if (step.expect !== undefined) checkExpect(`${path}.expect`, step.expect);
@@ -129,7 +144,7 @@ export function checkAppTests(definition, { report }) {
     if (!isObject(test)) return report(path, 'is a test: { "name": "...", "steps": [...], "expect"?: {...} }.');
     unknownKeys(path, test, TEST_KEYS, "a test");
     // The day it runs on, for a test about dates: replayed tomorrow, it sees the same (D-175, amended).
-    if (test.today !== undefined && !(typeof test.today === "string" && DAY.test(test.today) && !Number.isNaN(Date.parse(`${test.today}T00:00:00Z`)))) {
+    if (test.today !== undefined && !isDay(test.today)) {
       report(`${path}.today`, 'is the day the test runs on, "YYYY-MM-DD", such as "2026-06-01": give it to a test about dates, so it passes on any day it\'s run.');
     }
     const name = typeof test.name === "string" ? test.name.trim() : "";

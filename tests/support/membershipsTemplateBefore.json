@@ -169,7 +169,6 @@
         ]
       },
       "member": {
-        "parent": "members",
         "params": {
           "id": {
             "type": "string"

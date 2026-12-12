@@ -1,4 +1,4 @@
-import { HOME, answered, connectTestDb, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
+import { HOME, answered, deleteBot, expect, homeApi, openShell, shell, skipPause, test, type Page } from "./harness";
 
 // Add bots (D-109, which was New bot) as a person first meets it (D-112): from the + of the sidebar's Bots, it
 // opens on two ways to choose, and One bot's templates are calm: an area menu, no featured cards, no byline, and no
@@ -14,7 +14,6 @@ const created = (page: Page) => answered(page, "POST", `/api${HOME}/bots`);
 const directOpened = (page: Page) => page.waitForResponse((response) =>
   response.request().method() === "POST" && new RegExp(`^/api${HOME}/bots/\\d+/direct$`, "u").test(new URL(response.url()).pathname));
 const teamRead = (page: Page) => answered(page, "GET", `/api${HOME}/bots`);
-const chatNamed = (chatId: string) => new RegExp(`[?&]chat=${chatId}(&|$)`, "u");
 
 // Add bots, from the + of the sidebar's Bots.
 async function openAddBots(page: Page) {
@@ -42,23 +41,14 @@ async function createBot(page: Page, name: string) {
   return { bot: bot as { id: string }, chat: chat as { id: string } };
 }
 
-// A new bot's first question is multi-select one time in two (packages/bots/src/server/onboarding.js).
-// This makes it multi-select, both as the page receives it and as it is saved, so the test always
-// meets that card. Resolves with the cleanup.
-async function serveMultiSelect(page: Page) {
-  const knex = connectTestDb();
-  await page.route(`**/api${HOME}/chats/*/onboarding/advance`, async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    for (const message of json.messages || []) {
-      if (message.kind !== "choice" || message.body.multi) continue;
-      message.body = { ...message.body, multi: true, subline: "Pick as many as you like" };
-      await knex("messages").where({ id: message.id }).update({ body: JSON.stringify(message.body) });
-    }
-    await route.fulfill({ response, json });
-  });
-  return () => knex.destroy();
-}
+// The release's job areas (packages/bots/src/server/templates.js CATEGORIES), each with the rows Add bots shows under All
+// areas: the first six of its templates (galleryView.js SECTION_SIZE) of bot-templates/'s 7, 6 or 5 (Marketing's sixth,
+// social-poster, came with 4d2c1763).
+const AREAS: Array<[string, number]> = [
+  ["Home and family", 6], ["Personal", 6], ["Small business", 6], ["Sales", 5], ["Marketing", 6], ["Hiring and people", 5],
+  ["Operations and finance", 5], ["Engineering and product", 5], ["Design and writing", 5]
+];
+const anyArea = new RegExp(`^(${AREAS.map(([name]) => name).join("|")})$`, "u");
 
 // 21 November (D-109): the screen was too busy. It opens on One bot and A ready-made set; One bot has the search and
 // an area menu, General helper first, no featured cards, no "by the Mercbot team" and no "Not tested yet" (every
@@ -78,20 +68,21 @@ test("Add bots opens on two ways to choose, and One bot's templates are calm", a
   const area = dialog.getByRole("combobox", { name: "Area" });
   await area.press("Enter");
   const areas = page.getByRole("listbox").getByRole("option");
-  await expect(areas.first()).toHaveText("All areas");
-  await expect(areas.filter({ hasText: "Mercbot team" })).toHaveCount(0);
+  // All areas, then each area that has a template; no Mercbot team (every template is the team's).
+  await expect(areas).toHaveText(["All areas", ...AREAS.map(([name]) => name)]);
   await areas.first().click();
-  const rows = dialog.locator(".mb-tbrowse__row");
-  await expect(rows.first()).toBeVisible();
+  // Each area's section, in order, with its first six templates at most.
+  await expect(dialog.getByRole("region", { name: anyArea })).toHaveText(AREAS.map(([name]) => new RegExp(`^${name}`, "u")));
+  for (const [name, count] of AREAS) await expect(dialog.getByRole("region", { name, exact: true }).locator("[data-template-entry]")).toHaveCount(count);
   await expect(dialog.getByRole("button", { name: /^General helper/u })).toBeVisible();
-  await expect(dialog.locator(".mb-tbrowse__card"), "no featured cards").toHaveCount(0);
-  await expect(dialog.locator(".mb-tbrowse__list"), "no byline").not.toContainText("by the Mercbot team");
-  await expect(dialog.locator(".mb-tbrowse__list")).not.toContainText("Not tested yet");
+  await expect(dialog.getByRole("region", { name: "Featured" }), "no featured cards").toHaveCount(0);
+  await expect(dialog, "no byline").not.toContainText("by the Mercbot team");
+  await expect(dialog).not.toContainText("Not tested yet");
   // An area shows only its own.
   await area.press("Enter");
   await page.getByRole("option", { name: "Home and family" }).click();
   await expect(dialog.getByRole("region", { name: "Home and family" })).toBeVisible();
-  await expect(dialog.locator(".mb-tbrowse__section")).toHaveCount(1);
+  await expect(dialog.getByRole("region", { name: anyArea })).toHaveCount(1);
   await dialog.getByRole("button", { name: "Add bots", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Add bots" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -112,9 +103,9 @@ test("a new bot's direct chat opens once the bot exists, and it greets the perso
   const name = `Pip ${Date.now().toString(36)}`;
   const { bot, chat } = await createBot(page, name);
   try {
-    await expect(page, "its chat is named in the address").toHaveURL(chatNamed(String(chat.id)));
+    await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
     await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
-    await expect(shell.chat(page).getByRole("button", { name: `${name} details` })).toBeVisible();
+    await expect(shell.chatChip(page, name)).toBeVisible();
     // Its greeting, onboarding's first step, comes into its chat after its pause (intro-greet, 2.5 s).
     await skipPause(page, 2500, () => expect(shell.chat(page).getByText(`I'm ${name}.`)).toBeVisible({ timeout: 1_000 }));
     expect(earlyCalls).toEqual([]);
@@ -124,41 +115,19 @@ test("a new bot's direct chat opens once the bot exists, and it greets the perso
 });
 
 // On a phone, the sidebar is a drawer: Add bots is reached through "Your chats", and the new bot's chat shows once
-// it's made.
-test("on a phone, a new bot's multi-select question takes picks, and Done answers with them", async ({ page }) => {
+// it's made. Its first question, a multi-select card one time in two (onboarding.js), takes picks and Done:
+// tests/client/multiChoiceAnswered.vitest.js, and both of its branches tests/server/multiChoiceAnswer.integration.test.js.
+test("on a phone, Add bots is reached through Your chats, and the new bot's chat opens once it's made", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const cleanup = await serveMultiSelect(page);
-  await page.clock.install();
   await openShell(page);
   await page.getByRole("button", { name: "Your chats" }).click();
-  const { bot, chat } = await createBot(page, `Picky ${Date.now().toString(36)}`);
+  const name = `Picky ${Date.now().toString(36)}`;
+  const { bot, chat } = await createBot(page, name);
   try {
-    const card = shell.chat(page).locator(".mb-choice").filter({ hasText: "Pick as many as you like" });
-    const options = card.locator(".mb-choice__option:not(.mb-choice__option--open)");
-    const done = card.getByRole("button", { name: "Done" });
-    // The question comes after the greeting, each after its pause (intro-greet, 2.5 s, then intro-ask, 1.5 s).
-    await skipPause(page, 2500, () => expect(options).toHaveCount(3, { timeout: 1_000 }));
-    await expect(done).toBeDisabled();
-    await options.nth(0).click();
-    await options.nth(2).click();
-    await expect(options.nth(0)).toHaveAttribute("aria-pressed", "true");
-    await expect(options.nth(2)).toHaveAttribute("aria-pressed", "true");
-    await options.nth(0).click();
-    await expect(options.nth(0), "a second click takes the pick back").toHaveAttribute("aria-pressed", "false");
-    await expect(done).toBeEnabled();
-    const picked = await options.nth(2).locator("span").last().innerText();
-    const answer = page.waitForRequest((request) => request.method() === "POST" && /\/chats\/\d+\/choices\/\d+$/u.test(new URL(request.url()).pathname));
-    const reply = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith(`/chats/${chat.id}/reply`));
-    await done.click();
-    expect((await answer).postDataJSON()).toEqual({ selected: [picked] });
-    await expect(card).toHaveClass(/mb-choice--answered/u);
-    await expect(card.locator(".mb-choice__option"), "an answered card shows only the pick").toHaveCount(1);
-    await expect(card.locator(".mb-choice__option")).toContainText(picked);
-    // The answer asks the bot to reply; that's done before the bot goes.
-    await reply;
+    await expect(page, "its chat is named in the address").toHaveURL(shell.chatInAddress(String(chat.id)));
+    await expect(shell.chat(page, name).getByRole("textbox", { name: `Message ${name}`, exact: true })).toBeVisible();
   } finally {
     await deleteBot(page, bot.id);
-    await cleanup();
   }
 });
 
@@ -207,9 +176,9 @@ test("a new bot joins the home's bots and its chat opens when news reads them ag
     await expect(newBotDialog(page)).toBeHidden();
     await expect(shell.chatRow(page, name)).toHaveCount(1);
     await expect(shell.chatRow(page, name)).toHaveAttribute("aria-current", "page");
-    await expect(page).toHaveURL(chatNamed(String(chat.id)));
-    await shell.chat(page).getByRole("button", { name: `${name} details` }).click();
-    await expect(shell.details(page, `${name}'s card`), "the bots as read have the new bot").toBeVisible();
+    await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
+    await shell.chatChip(page, name).click();
+    await expect(shell.botCard(page, name), "the bots as read have the new bot").toBeVisible();
   } finally {
     create.open();
     if (made) await deleteBot(page, made.id);
@@ -258,9 +227,9 @@ test("a new bot stays in the home's bots, its chat open, when a read of them beg
     // The held read's answer, as the page receives it.
     await (await held.read?.response())?.finished();
     await expect(shell.chatRow(page, name), "the new bot's chat stays listed and open").toHaveAttribute("aria-current", "page");
-    await expect(page).toHaveURL(chatNamed(String(chat.id)));
-    await shell.chat(page).getByRole("button", { name: `${name} details` }).click();
-    await expect(shell.details(page, `${name}'s card`), "the new bot stays in the home's bots").toBeVisible();
+    await expect(page).toHaveURL(shell.chatInAddress(String(chat.id)));
+    await shell.chatChip(page, name).click();
+    await expect(shell.botCard(page, name), "the new bot stays in the home's bots").toBeVisible();
   } finally {
     create.open();
     teamAnswer.open();

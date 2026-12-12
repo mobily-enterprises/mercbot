@@ -3,6 +3,7 @@ import test from "node:test";
 import { z } from "zod";
 import { buildSednaTools } from "../../packages/bots/src/server/sednaTools.js";
 import { appKey } from "../support/appKey.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 
 // A Sedna attachment is saved under /files/chat/Sedna/<the message's subject>/<the attachment's name> (sednaTools.js
 // `save`). Both names are written by whoever sent the email, outside the home, so a name that is only dots and spaces
@@ -11,16 +12,20 @@ import { appKey } from "../support/appKey.mjs";
 const API = "https://acme.sednanetwork.com/platform/2019-01-01";
 const PAT = { id: "201", name: "Pat Doe", email: "pat@acme.example", teams: [{ id: "11", name: "Chartering" }] };
 
-/** Sedna's API as a table of "METHOD /path" to [status, body], matched on the whole path below API. */
-function fakeSedna(context, routes) {
-  const original = globalThis.fetch;
-  globalThis.fetch = async (url, options = {}) => {
-    const address = new URL(String(url));
-    const path = address.pathname.slice(new URL(API).pathname.length);
-    const [status, body] = routes[`${options.method || "GET"} ${path}`] || [404, { errors: [{ status: "404" }] }];
-    return new Response(JSON.stringify(body), { status });
+/**
+ * Sedna's API as a table of "METHOD /path" to [status, body], matched on the whole path below API: one stand-in for the
+ * test, whose table `serve(routes)` swaps.
+ */
+function fakeSedna(context) {
+  const routes = {};
+  const asked = ({ method, url }) => `${method} ${new URL(url).pathname.slice(new URL(API).pathname.length)}`;
+  routeFetch(context, routes, { match: (pattern, request) => pattern === asked(request), otherwise: [404, { errors: [{ status: "404" }] }] });
+  return {
+    serve: (table) => {
+      for (const pattern of Object.keys(routes)) delete routes[pattern];
+      Object.assign(routes, table);
+    }
   };
-  context.after(() => { globalThis.fetch = original; });
 }
 
 /** The Sedna tools for Pat, the paths each saved attachment was kept at listed in `kept`. */
@@ -62,7 +67,7 @@ const message = (subject) => ({
 });
 
 test("a Sedna attachment whose subject or name is only dots and spaces is saved inside the Sedna folder, never over the chat's files", async (context) => {
-  const kept = [];
+  const sedna = fakeSedna(context);
   for (const [subject, name, path] of [
     [" ..", "recap.pdf", "/files/chat/Sedna/message 1001/recap.pdf"],
     [". ..", "recap.pdf", "/files/chat/Sedna/message 1001/recap.pdf"],
@@ -70,15 +75,15 @@ test("a Sedna attachment whose subject or name is only dots and spaces is saved 
     ["Fixture recap", " ..", "/files/chat/Sedna/Fixture recap/attachment 701"],
     ["Fixture recap", ". .", "/files/chat/Sedna/Fixture recap/attachment 701"]
   ]) {
-    fakeSedna(context, {
+    sedna.serve({
       "GET /message/1001": [200, { data: message(subject) }],
       "GET /message/1001/document": [200, { data: [{ id: "701", attributes: { name, type: "application/pdf", size: 20 } }] }],
       "GET /download/document/701": [200, { pdf: "recap" }]
     });
-    const sedna = tools();
-    const saved = await sedna.sednaAttachments.execute({ action: "save_all", id: "1001" });
-    assert.deepEqual(saved.result?.saved, [path], `${JSON.stringify(subject)} / ${JSON.stringify(name)}`);
-    kept.push(...sedna.kept);
+    const { sednaAttachments, kept } = tools();
+    const saved = await sednaAttachments.execute({ action: "save_all", id: "1001" });
+    const named = `${JSON.stringify(subject)} / ${JSON.stringify(name)}`;
+    assert.deepEqual(saved.result?.saved, [path], named);
+    assert.deepEqual(kept, [path], `${named}: kept where it says it was saved`);
   }
-  assert.ok(kept.every((path) => path.startsWith("/files/chat/Sedna/") && !path.split("/").some((part) => part === "." || part === "..")));
 });

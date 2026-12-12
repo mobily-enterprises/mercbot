@@ -166,6 +166,26 @@
                     "empty": "No reviews due in the next two months."
                   }
                 ]
+              },
+              {
+                "title": "Retired",
+                "content": [
+                  {
+                    "type": "records",
+                    "kind": "list",
+                    "from": "policies",
+                    "where": "=status == \"Retired\"",
+                    "sort": "title",
+                    "name": "policy",
+                    "title": "=row.title",
+                    "supporting": "=row.version != \"\" ? \"Version \" + row.version : \"\"",
+                    "groupBy": "=row.area",
+                    "image": "=row.title",
+                    "open": "policy",
+                    "add": false,
+                    "empty": "Nothing retired: a policy you retire waits here, in case it comes back."
+                  }
+                ]
               }
             ]
           }
@@ -356,6 +376,121 @@
                     "approved_on": "2026-06-08"
                   }
                 }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A retired policy waits under Retired",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "policies",
+            "values": {
+              "title": "Fax use",
+              "area": "Other",
+              "status": "Retired"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Retired",
+                "Fax use"
+              ]
+            }
+          },
+          {
+            "press": "content/0/tabs/2/content/0/onOpen",
+            "row": {
+              "title": "Fax use"
+            },
+            "expect": {
+              "screen": "policy"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Reviewing a policy with no Review every keeps its next review",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "policies",
+            "values": {
+              "title": "Expenses",
+              "area": "Finance",
+              "next_review": "2026-07-01",
+              "status": "Draft"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/0/content/1/onOpen",
+            "row": {
+              "title": "Expenses"
+            },
+            "expect": {
+              "screen": "policy",
+              "shows": [
+                "In 23 days"
+              ]
+            }
+          },
+          {
+            "press": "Mark as reviewed",
+            "expect": {
+              "saved": [
+                {
+                  "table": "policies",
+                  "action": "update",
+                  "values": {
+                    "status": "Approved",
+                    "approved_on": "2026-06-08"
+                  }
+                }
+              ],
+              "notify": "Reviewed. Set Review every to plan its next review.",
+              "shows": [
+                "In 23 days"
+              ],
+              "hides": [
+                "Today"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A retired policy can't be marked as reviewed",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "policies",
+            "values": {
+              "title": "Fax use",
+              "area": "Other",
+              "status": "Retired"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/0/tabs/2/content/0/onOpen",
+            "row": {
+              "title": "Fax use"
+            },
+            "expect": {
+              "screen": "policy",
+              "shows": [
+                "Fax use"
+              ],
+              "hides": [
+                "Mark as reviewed"
               ]
             }
           }

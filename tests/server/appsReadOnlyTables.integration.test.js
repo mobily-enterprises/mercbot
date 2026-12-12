@@ -6,8 +6,6 @@ import { addMember, ownerMember } from "../support/homeMembers.mjs";
 
 // A table the person may only read (D-138): the running app's tables say so (`canChange`), so its screens offer them no
 // change (appReadOnly.js). An owner keeps a family's list theirs to change; a child in the home reads it.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a running app says which of its tables the person may change", async (context) => {
   const cleanup = cleanupStack(context);

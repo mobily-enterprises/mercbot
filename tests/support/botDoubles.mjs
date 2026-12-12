@@ -28,6 +28,8 @@ import { testFeatureEnv, testServerEnv } from "./testEnv.mjs";
 const testModel = () => createChatModel(testServerEnv());
 
 export { FREE_RECORDER };
+// A home of people of the test's own and its bots, which most bots tests stand on (tests/support/homes.mjs).
+export { botsOf, homeOfPeople } from "./homes.mjs";
 
 const missing = (what) => async () => {
   throw new Error(`There's no ${what} in this test.`);
@@ -93,6 +95,8 @@ const neutral = {
       existingFile: missing("file"),
       resolve: missing("file store"),
       widened: missing("file store"),
+      // Work another bot asked for (D-112 amended 2026-12-12): no files here to only read.
+      asked: (place) => place,
       settle: async () => {},
       move: missing("file store")
     },
@@ -269,6 +273,22 @@ const turnsNeutral = {
 };
 
 /**
+ * Notices that keep what was published, each as `{ topic, keys, event }` (keys as strings) in `told`, and tell no
+ * one: for a test that reads which pages were told of what.
+ * @param {Array<{ topic: string, keys: string[], event: unknown }>} [told]
+ */
+export function recordingNotices(told = []) {
+  return {
+    told,
+    publish: async (topic, key, event) => { told.push({ topic, keys: [String(key)], event }); },
+    publishEach: async (topic, keys, event) => { told.push({ topic, keys: keys.map(String), event }); },
+    publishMany: async (topic, news) => { for (const { keys, event } of news) told.push({ topic, keys: keys.map(String), event }); },
+    subscribe: () => () => {},
+    onMissed: () => () => {}
+  };
+}
+
+/**
  * Notices as servers share them (packages/notices' LISTEN/NOTIFY), for two or more servers in one test: what any of
  * them publishes reaches every listener at once. `published` lists the [topic, key] of each publish().
  */
@@ -308,13 +328,15 @@ export function sharedNotices() {
  * read) for it to list and remove with.
  * @param {import("node:test").TestContext} context
  * @param {object} [options] createChatTurns's collaborators over the neutral ones; `reply` stands in for the model;
- *   `records`, given the bots' records, answers the records the turns use (a stand-in around one of them)
+ *   `records`, given the bots' records, answers the records the turns use (a stand-in around one of them); `shared`,
+ *   the connection and bots' parts its file started once (startChatTurnsOnce), which the test then uses rather than
+ *   starting its own, and leaves to the file to stop
  */
-export async function startChatTurns(context, options = {}) {
+export async function startChatTurns(context, { shared = null, ...options } = {}) {
   const cleanup = cleanupStack(context);
-  const knex = await connectTestDatabase();
-  cleanup.after(() => knex.destroy());
-  const parts = await startBotParts(knex, cleanup);
+  const knex = shared?.knex ?? (await connectTestDatabase());
+  if (!shared) cleanup.after(() => knex.destroy());
+  const parts = shared?.parts ?? (await startBotParts(knex, cleanup));
   const filled = { env: testFeatureEnv, model: testModel(), ...parts, ...options };
   filled.records = options.records ? options.records(parts.records) : parts.records;
   // A recurring task's run is counted without the run waiting for it (backgroundRuns.js): each count under way is kept
@@ -377,35 +399,29 @@ export async function startChatTurns(context, options = {}) {
 }
 
 /**
- * People of a test's own, with names, and a home of its own they are members of (owner first), removed with it.
- * @param {{ knex: import("knex").Knex, cleanup: { after: (work: () => unknown) => void } }} kit
- * @param {string[]} names
- * @returns {Promise<{ homeId: string, people: string[] }>}
+ * What startChatTurns starts that no test changes, started once for a test file: a connection to the test database and
+ * the bots' records with what BotsFeature gives beside them (startBotParts). Each test passes it to startChatTurns (or
+ * askingChat) as `shared`, which builds only the test's own turns, doubles and background work on it, so a test pays for
+ * its own home alone ("a server starts once per file"). The file stops it after its tests: `after(() => shared.stop())`.
  */
-export async function homeOfPeople({ knex, cleanup }, names) {
-  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const rows = await knex("users").insert(names.map((name) => ({
-    auth_provider: "test",
-    auth_provider_user_sid: `${name}-${stamp}`,
-    email: `${name.toLowerCase()}-${stamp}@example.com`,
-    username: `${name.toLowerCase()}${stamp}`,
-    display_name: name
-  }))).returning("id");
-  const people = rows.map((row) => String(row.id));
-  const [home] = await knex("workspaces").insert({ slug: `turns-${stamp}`, name: "Turns test", owner_user_id: people[0], is_personal: false }).returning("id");
-  await knex("workspace_memberships").insert(people.map((userId, index) => ({
-    workspace_id: home.id, user_id: userId, role_sid: index ? "member" : "owner", status: "active"
-  })));
-  await knex("workspace_settings").insert({ workspace_id: home.id });
-  cleanup.after(async () => {
-    await knex("workspaces").where({ id: home.id }).del();
-    await knex("users").whereIn("id", people).del();
-  });
-  return { homeId: String(home.id), people };
-}
-
-/** Bots of a home, made by `madeBy`, in the order named; their ids. */
-export async function botsOf({ knex }, homeId, madeBy, names) {
-  const rows = await knex("bots").insert(names.map((name) => ({ made_by: madeBy, workspace_id: homeId, name, color: "#1E86FC" }))).returning("id");
-  return rows.map((row) => String(row.id));
+export async function startChatTurnsOnce() {
+  const knex = await connectTestDatabase();
+  const stopping = [];
+  try {
+    const parts = await startBotParts(knex, { after: (work) => stopping.push(work) });
+    return Object.freeze({
+      knex,
+      parts,
+      async stop() {
+        try {
+          while (stopping.length) await stopping.pop()();
+        } finally {
+          await knex.destroy();
+        }
+      }
+    });
+  } catch (error) {
+    await knex.destroy();
+    throw error;
+  }
 }

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { connectTestDatabase } from "../../support/testDatabase.mjs";
-import { testBot, testHome } from "../testHome.js";
-import { stalledClaims, sweepAppJobs, sweepBotRequests, sweepRoutines } from "./harness.mjs";
+import { testBot, testHome } from "../../support/homes.mjs";
+import { inStep, stalledClaims, sweepAppJobs, sweepBotRequests, sweepRoutines } from "./harness.mjs";
 import { insertRows } from "./seed.mjs";
 
 // The three queues every server claims from (D-15): routines, Apps' jobs and bot requests. No route reaches their claims
@@ -86,9 +86,10 @@ const request = (fields) => ({
   ...fields
 });
 
-/** Two sweeps at once, on two pools: every row once between them, and each claimed some (they overlapped). */
+/** Two sweeps at once, on two pools, their claims in step: every row once between them, and each claimed some. */
 async function claimedOnceBetweenTwo(sweep, ids) {
-  const [first, second] = (await Promise.all([sweep(knex, { pauseMs: 20 }), sweep(other, { pauseMs: 20 })])).map(only(ids));
+  const together = inStep();
+  const [first, second] = (await Promise.all([sweep(knex, { step: together.side() }), sweep(other, { step: together.side() })])).map(only(ids));
   assert.deepEqual([...first, ...second].sort(), [...ids].sort(), "every due row is claimed exactly once");
   assert.ok(first.length > 0 && second.length > 0, `both claimers took some (${first.length} and ${second.length})`);
 }

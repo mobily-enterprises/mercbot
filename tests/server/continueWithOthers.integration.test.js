@@ -13,8 +13,6 @@ import { seedChat, seedMessage, seedMessages } from "../support/chatFixtures.mjs
 // person asks for it; a chat that isn't a direct one, a chat the caller can't open and a bot that's archived are refused,
 // and a direct chat with nothing said yet gets an empty note without a model call. Against the disposable test
 // database, with a stand-in for the model that keeps what it was given.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const CANARY = /CANARY-[a-z]+-[a-z]+/gu;
 
@@ -79,7 +77,14 @@ test("the direct chat's bot writes the note from what people saw there, and the 
   assert.equal(note, "Continuing from my chat with Chef: dinner for six on Saturday, risotto. Ideas welcome.");
   assert.equal(notes.calls.length, 1, "one call");
   const [call] = notes.calls;
-  assert.ok(call.system.startsWith(NOTE_WRITER), "the note writer's instructions");
+  assert.equal(call.system, [
+    NOTE_WRITER,
+    "The chat so far is between the person and a bot, which the message names. The person is taking it on into a new chat " +
+      "with other people and bots, who haven't seen it. Write the person's first message there, in the first person, as the " +
+      "person: start as the message says, then say in a few short lines what it's about, what was decided and what is still " +
+      "open. Under 150 words, plain text, no greeting or sign-off.",
+    "Use only what the chat below says. The person reads and changes the note before sending it."
+  ].join("\n"), "the note writer's instructions, the same for every bot of every home (D-274)");
   // The canary: only what people see of the direct chat, every line of it, under its author's name.
   assert.deepEqual([...new Set(call.text.match(CANARY))].sort(), ["CANARY-direct-answer", "CANARY-direct-message"]);
   assert.match(call.text, /^Anna: Dinner for six on Saturday CANARY-direct-message$/mu);

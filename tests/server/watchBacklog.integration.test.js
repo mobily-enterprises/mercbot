@@ -17,8 +17,6 @@ import { earlierTransactionsEnded, testDatabaseConfig } from "../support/testDat
 // more than 30 in the hour; once it's paused its waiting tasks end with their one line, without the bot, and another
 // home's tasks queued meanwhile aren't left behind them. The watches, the jobs table and the runner's runs are the
 // server's; only the bot's turn is a stand-in, its two AI calls metered as a real turn's are.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const TICKS = 120; // 10 minutes of 5-second ticks
 const RUNNER_EVERY = 3; // one bot's run ends every 15 seconds
@@ -50,15 +48,14 @@ test("a watch fired every 5 seconds for 10 minutes runs at most 30 times in the 
   const system = spam.home.systemContext;
 
   // The runner's parts: the server's jobs and watches, a meter that counts each run once its first AI call goes out.
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } });
-  cleanup.after(() => (globalThis.fetch = realFetch));
+  // The provider's answer, given to each metered call as its way out (never the process's own fetch).
+  const answer = async () => new Response(JSON.stringify({ usage: { prompt_tokens: 1, completion_tokens: 1 } }), { headers: { "content-type": "application/json" } });
   const counted = [];
   const meter = {
     ...createMeter({ recorder: { open: async () => ({ id: "1" }), finish: async () => true } }),
     countTaskRun: async (run) => (counted.push(run), true)
   };
-  const aiCall = () => createMeteredFetch({}, "deepinfra")("https://provider", { method: "POST", body: "{}" });
+  const aiCall = () => createMeteredFetch({}, "deepinfra", {}, answer)("https://provider", { method: "POST", body: "{}" });
   const ended = [];
   const seatOf = new Map([spam, shop].map((one) => [one.chatBotId, one]));
   const runs = createBackgroundRuns({

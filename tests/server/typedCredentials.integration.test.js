@@ -13,8 +13,6 @@ import { INTEGRATIONS_OWNS, homeDirectory } from "../../packages/integrations/sr
 // minutes, is counted in PostgreSQL, so every server keeps to the same five and no server's memory grows with it, and
 // the tests older than the window go as the next one is made; and a label a kind finds (a feed's name, a DAV "user at
 // host") is kept to the 200 characters an account's label holds. The kinds are stand-ins: what's under test is Mercbot's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const FIELDS = [{ id: "address", label: "Email address" }, { id: "password", label: "App password" }];
 const PLUGINS = {
@@ -79,11 +77,11 @@ async function setup(context) {
       check: async ({ values }) => signedIn.push(values.server) && { label: "tess at dav.example", matched: [], unmatched: [], more: false }
     }
   };
-  /** One server's way to the Test button, on its own accounts service, as each server builds it. */
-  const server = () => {
+  /** One server's way to the Test button, on its own accounts service, as each server builds it (`tests`: its handle). */
+  const server = (tests = resources.credentialTests) => {
     const accounts = createAccounts({ pluginAccounts: resources.pluginAccounts, systemContext });
     return (accountId, options) => testCredentials(
-      { accounts, pluginOf: (id) => PLUGINS[id], credentialKinds: kinds, tests: resources.credentialTests, systemContext },
+      { accounts, pluginOf: (id) => PLUGINS[id], credentialKinds: kinds, tests, systemContext },
       accountId,
       { address: "pat@shop.example", password: "x" },
       options
@@ -107,7 +105,8 @@ async function setup(context) {
   const rows = (accountId) => knex("credential_tests").where({ account_id: accountId }).count("* as n").first().then((row) => Number(row.n));
   const tries = () => knex("credential_tests").where({ user_id: ownerId }).count("* as n").first().then((row) => Number(row.n));
   return {
-    knex, homeId, ownerId, server, connections, as, asElsewhere, tested, signedIn, rows, tries,
+    knex, homeId, otherHomeId, ownerId, server, connections, as, asElsewhere, tested, signedIn, rows, tries,
+    credentialTests: resources.credentialTests,
     emailId: String(email.id), feedId: String(feed.id), davId: String(dav.id), elsewhereId: String(elsewhere.id)
   };
 }
@@ -192,6 +191,31 @@ test("two tries at once at a person's ninth, on two accounts, keep them to ten",
   assert.deepEqual(answers.map((answer) => answer.status).sort(), ["fulfilled", "rejected"]);
   assert.equal(answers.find((answer) => answer.status === "rejected").reason.code, "integrations_credentials_tests_limit");
   assert.equal(await tries(), 10);
+});
+
+// Two servers taking a try of one person at once, each on an account holding one of the person's tries from before the
+// window: each try runs its first statement on credential_tests before the other goes on (as two servers can), so
+// forgetting old tries inside each try's transaction would lock one account's old row, then wait for the other's
+// (a database deadlock, answered as a server error). Both are counted, and the old ones go.
+test("two tries at once on two accounts holding the person's old tries are both counted, never a database deadlock", async (context) => {
+  const { knex, homeId, otherHomeId, ownerId, server, as, asElsewhere, tries, emailId, elsewhereId, credentialTests } = await setup(context);
+  const old = (accountId, home) => ({ workspace_id: home, account_id: accountId, user_id: ownerId, what: "test", tested_at: knex.raw("now() - interval '11 minutes'") });
+  await knex("credential_tests").insert([old(emailId, homeId), old(elsewhereId, otherHomeId)]);
+  // Each try's first deleteWhere or lockWhere waits, once done, until the other try has made its own.
+  let arrived = 0;
+  let release;
+  const together = new Promise((resolve) => { release = resolve; });
+  const waitForTheOther = (work) => async (...args) => {
+    const done = await work(...args);
+    arrived += 1;
+    if (arrived === 2) release();
+    if (arrived <= 2) await together;
+    return done;
+  };
+  const sideBySide = { ...credentialTests, deleteWhere: waitForTheOther(credentialTests.deleteWhere), lockWhere: waitForTheOther(credentialTests.lockWhere) };
+  const answers = await Promise.allSettled([server(sideBySide)(emailId, as), server(sideBySide)(elsewhereId, asElsewhere)]);
+  assert.deepEqual(answers.map((answer) => answer.status === "fulfilled" ? "counted" : answer.reason?.code || answer.reason?.message), ["counted", "counted"]);
+  assert.equal(await tries(), 2, "the two old tries went, and the two new ones are counted");
 });
 
 test("saving a kind that signs in with no password (a calendar feed) is no try", async (context) => {

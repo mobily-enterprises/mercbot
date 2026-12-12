@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 import { createMeter } from "../../packages/account/src/server/meter.js";
 import { createAppAiWork } from "../../packages/bots/src/server/appAiWork.js";
 import { answerAsBot } from "../../packages/bots/src/server/botWriting.js";
@@ -7,16 +7,12 @@ import { createChatModel } from "../../packages/bots/src/server/model.js";
 import { writeScriptRound } from "../../packages/bots/src/server/scriptWriter.js";
 import { CHAT_ONLY, TONES, TONE_TEXTS, toneLine, turnTone } from "../../packages/homes/src/shared/tones.js";
 import { testServerEnv } from "../support/testEnv.mjs";
+import { installFetch } from "../support/routeFetch.mjs";
 
 // A tone shapes a bot's chat replies only (D-276): each level's fixed text says that what it writes that is kept or
 // sent stays plain; a chat inside an app is never more playful than Neutral; and what isn't a chat reply (an app's
 // batch, the script writer, a one-shot answer in a bot's voice) carries no tone at all, whatever the bot's or its
 // home's. The providers are a stand-in fetch that keeps each request body, as fixedStarts.test.js has them.
-
-const realFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
 
 const ENV = testServerEnv({
   AI_PREMIUM_PROVIDER: "together",
@@ -29,10 +25,13 @@ const RULE =
   "This is for your chat replies only: anything you write that is kept or sent (app records, files, pages, documents, " +
   "emails, messages to other people, drafts, cards) stays plain unless the person asks for a style.";
 
-/** The bots' model on a stand-in provider answering `answer` to every call; `sent` keeps each request body. */
-function provider(answer) {
+/**
+ * The bots' model on a stand-in provider answering `answer` to every call from now on in the test of `context`; `sent`
+ * keeps each request body.
+ */
+function provider(context, answer) {
   const sent = [];
-  globalThis.fetch = async (_input, init) => {
+  const answering = async (_input, init) => {
     sent.push(JSON.parse(init.body));
     return Response.json({
       id: `stand-in-${sent.length}`,
@@ -43,6 +42,8 @@ function provider(answer) {
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
     });
   };
+  // A second provider in the same test answers through the one stand-in, which node:test takes away at its end.
+  installFetch(context, answering);
   const recorder = { open: async () => ({ id: "1" }), finish: async () => {} };
   return { model: createChatModel(ENV), meter: { ...createMeter({ recorder }), pausedMessage: async () => null }, sent };
 }
@@ -86,8 +87,8 @@ test("a chat inside an app is never more playful than Neutral; Serious and Serio
   assert.equal(turnTone({ homeTone: "very_playful", botTone: "balanced", inApp: true }), "balanced");
 });
 
-test("an app's batch for a bot with its own tone, in a Very playful home, carries no tone", async () => {
-  const stand = provider("URGENT");
+test("an app's batch for a bot with its own tone, in a Very playful home, carries no tone", async (context) => {
+  const stand = provider(context, "URGENT");
   const bot = { id: "5", name: "Chef", additions: "Be brief.", tone: "very_playful" };
   const work = createAppAiWork({
     model: stand.model,
@@ -105,11 +106,11 @@ test("an app's batch for a bot with its own tone, in a Very playful home, carrie
   assertNoTone(stand.sent, "an app's batch");
 });
 
-test("the script writer and a one-shot answer in a bot's voice carry no tone", async () => {
-  const writer = provider(JSON.stringify({ summary: "Counts", code: "function main() { return 1 }", tests: [] }));
+test("the script writer and a one-shot answer in a bot's voice carry no tone", async (context) => {
+  const writer = provider(context, JSON.stringify({ summary: "Counts", code: "function main() { return 1 }", tests: [] }));
   await writer.meter.track({ userId: "7", workspaceId: "1", work: "build" }, () => writeScriptRound(writer.model, "Count the notes.", writer.meter));
   assertNoTone(writer.sent, "the script writer");
-  const voice = provider("A bot that plans meals.");
+  const voice = provider(context, "A bot that plans meals.");
   const chef = { id: "5", name: "Chef", tone: "very_playful", template: { tag: "meals", instructions: "You plan meals." } };
   await voice.meter.track({ userId: "7", workspaceId: "1" }, () => answerAsBot(voice.model, chef, "What do you do?"));
   assertNoTone(voice.sent, "a one-shot answer in a bot's voice");

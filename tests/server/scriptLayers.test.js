@@ -11,7 +11,7 @@ function layersFor() {
   const nudged = [];
   const connectedApps = { forRun: () => async () => assert.fail("no connected app is called") };
   const schedule = { forHome: () => ({}), address: () => "", nudge: async (...args) => { nudged.push(args); } };
-  const layers = createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule });
+  const layers = createScriptLayers({ connectedApps, webhooks: { seal: () => "seal" }, schedule, homeZone: { zoneOf: async () => "UTC" } });
   const run = (reach = {}) => layers.forRun({
     ctx: { options: { context: { workspace: { id: "5" } } }, ...reach },
     limits: { data: 50 },

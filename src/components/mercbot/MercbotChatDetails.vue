@@ -187,7 +187,7 @@ function confirmAsked() {
         <ul class="mb-chat-details__members">
           <li v-for="person in people" :key="person.userId">
             <button type="button" class="mb-chat-details__member" @click="emit('open-member', `person:${person.userId}`)">
-              <span class="mb-chat-details__initials">{{ initialsOf(person.name) }}</span>
+              <span class="mb-chat-details__initials" aria-hidden="true">{{ initialsOf(person.name) }}</span>
               <span class="mb-chat-details__member-name">{{ person.name }}<template v-if="String(person.userId) === String(me)"> (you)</template></span>
             </button>
             <button

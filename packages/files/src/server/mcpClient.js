@@ -1,14 +1,17 @@
 import { spawn } from "node:child_process";
 
+// How long one call to an app may take before the app is stopped.
+const CALL_TIMEOUT_MS = 120000;
+
 /**
  * A Model Context Protocol client over a child's stdin and stdout (newline-delimited JSON-RPC),
  * enough to list and call one app's tools. A call that takes too long stops the app. The child gets `env` and nothing
  * else: never the server's environment, where its secrets are, so a server that names none gets none.
  * @param {string} command
  * @param {string[]} args
- * @param {{ env?: Record<string, string>, callTimeoutMs?: number }} [options]
+ * @param {{ env?: Record<string, string> }} [options]
  */
-export function startMcp(command, args, { env = {}, callTimeoutMs = 120000 } = {}) {
+export function startMcp(command, args, { env = {} } = {}) {
   const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "ignore"] });
   const waiting = new Map();
   let buffer = "";
@@ -61,7 +64,7 @@ export function startMcp(command, args, { env = {}, callTimeoutMs = 120000 } = {
         waiting.delete(id);
         reject(new Error("The app took too long, so it was stopped."));
         child.kill("SIGKILL");
-      }, callTimeoutMs);
+      }, CALL_TIMEOUT_MS);
       waiting.set(id, { resolve, reject, timer });
       send({ id, method, params });
     });

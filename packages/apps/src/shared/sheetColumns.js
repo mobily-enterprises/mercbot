@@ -5,6 +5,13 @@ import { isFileField } from "./formulas.js";
 // actions: export writes a cell for each value, import matches a sheet's headers to fields and keys its rows by field id,
 // and the data gate reads each cell as its field takes it (sheetInput.js).
 
+/**
+ * The most rows one import takes, and the most bytes the Data tab's request carrying them may be (the import route's
+ * body limit): a file goes in whole, in one call and one transaction, so a row refused anywhere in it leaves nothing of
+ * it (decision of 2026-12-12, D-183's amendment); a bigger file is refused in words, to be split.
+ */
+export const IMPORT_LIMITS = Object.freeze({ rows: 10000, bytes: 20 * 1024 * 1024 });
+
 // What a cell holds for a value of the field: money in units, dates as real dates in Excel, a
 // link as the linked record's title (the import looks titles up again), a file or picture as its name.
 export function toCell(field, value, excel) {

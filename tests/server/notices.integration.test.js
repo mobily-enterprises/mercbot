@@ -12,16 +12,48 @@ import { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, RECONNECT_MS, createNotices } from 
 // reply in a chat reaches everyone in it, the everyone chat the whole home: chatMembers.js and
 // chatSeats.js tell them through publishEach) goes out in one statement, however many people there
 // are, and still reaches each of them on every server.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-/** Waits until `ready()` holds, failing past a coarse bound. */
+// Each thing a wait below waits for (a notice reaching a listening connection, a connection's LISTEN answered, a
+// catch-up) is something that happened: it wakes the waits, which look again. None sleeps for a time of its own.
+let happened = 0;
+const waking = new Set();
+function happen() {
+  happened += 1;
+  for (const wake of waking) wake(true);
+  waking.clear();
+}
+
+/**
+ * Waits until `ready()` holds, looking again each time something happens; fails naming `what` past a coarse bound,
+ * which only something that never happens takes.
+ */
 async function until(ready, what) {
-  const deadline = Date.now() + 10_000;
-  while (!(await ready())) {
-    if (Date.now() > deadline) throw new Error(`never: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  const giveUpAt = Date.now() + 5_000;
+  for (;;) {
+    const seen = happened;
+    if (await ready()) return;
+    if (happened !== seen) continue;
+    let timer;
+    const woke = await new Promise((resolve) => {
+      waking.add(resolve);
+      timer = setTimeout(resolve, Math.max(0, giveUpAt - Date.now()), false);
+    });
+    clearTimeout(timer);
+    if (!woke) throw new Error(`never: ${what}`);
   }
+}
+
+/** A listening connection whose news wakes the waits: each notice reaching it, and its LISTEN once answered. */
+function watchedClient(config) {
+  const client = new pg.Client(config);
+  client.on("notification", happen);
+  const query = client.query.bind(client);
+  client.query = (...args) => {
+    const result = query(...args);
+    if (/^LISTEN /u.test(String(args[0]))) result.then(happen, () => {});
+    return result;
+  };
+  return client;
 }
 
 /** Resolves once `heard` holds `count` events, failing past a coarse bound (a notice that never arrives). */
@@ -41,7 +73,7 @@ test("news for many people goes out in one statement and reaches each of them", 
   const knex = await connectTestDatabase();
   const sender = createNotices({ knex });
   // Another server: its own listening connection.
-  const elsewhere = createNotices({ knex });
+  const elsewhere = createNotices({ knex, newClient: watchedClient });
   context.after(async () => {
     await sender.close();
     await elsewhere.close();
@@ -76,20 +108,23 @@ const NOTICES = "notices/src/server/notices.js";
 function noticesKeeping(knex, route = (config) => config) {
   const clients = [];
   const notices = createNotices({ knex, newClient: (config) => {
-    const client = new pg.Client(route(config));
+    const client = watchedClient(route(config));
     clients.push(client);
     return client;
   } });
   let missed = 0;
-  notices.onMissed(() => (missed += 1));
+  notices.onMissed(() => {
+    missed += 1;
+    happen();
+  });
   const heard = [];
   notices.subscribe("bots", "pat", (event) => heard.push(event.n));
   return { notices, clients, heard, missed: () => missed };
 }
 
 /**
- * Moves notices' clock a heartbeat at a time, never while a check waits, until `client` (the listening connection)
- * heard `count` of its checks back. Notices heard each first (their listener came first), so none waits after.
+ * Moves notices' clock a heartbeat on, so a check goes out, and waits until `client` (the listening connection) hears it
+ * back, `count` times. Notices heard each first (their listener came first), so none waits after.
  */
 async function checksHeard(clock, client, count) {
   let heard = 0;
@@ -98,27 +133,31 @@ async function checksHeard(clock, client, count) {
   };
   client.on("notification", hear);
   try {
-    await until(async () => {
-      if (heard < count && clock.timeouts() === 0) await clock.advance(HEARTBEAT_MS);
-      return heard >= count;
-    }, `${count} checks heard back`);
+    for (let check = 1; check <= count; check += 1) {
+      await clock.advance(HEARTBEAT_MS);
+      await until(() => heard >= check, `check ${check} of ${count} heard back`);
+    }
   } finally {
     client.off("notification", hear);
   }
 }
 
-/** Moves notices' clock a heartbeat at a time until a check waits to be heard back. */
+/**
+ * Moves notices' clock a heartbeat on, so a check goes out, and waits until it waits to be heard back: notices sets
+ * that wait once the check is sent, which passTimeout waits for, moving the clock no further.
+ */
 async function checkWaiting(clock) {
-  await until(async () => {
-    if (clock.timeouts() === 0) await clock.advance(HEARTBEAT_MS);
-    return clock.timeouts() === 1;
-  }, "a check waiting to be heard back");
+  await clock.advance(HEARTBEAT_MS);
+  await clock.passTimeout(0);
 }
 
-/** Publishes `n` from `sender` until `heard` holds it. */
+/**
+ * Publishes `n` from `sender` until `heard` holds it: again only once something happened, as a notice sent before the
+ * listening connection's LISTEN is answered is never heard.
+ */
 const hears = async (sender, heard, n) => {
   await until(async () => {
-    await sender.publish("bots", "pat", { n });
+    if (!heard.includes(n)) await sender.publish("bots", "pat", { n });
     return heard.includes(n);
   }, `hearing ${n}`);
 };
@@ -154,8 +193,8 @@ test("a listening connection kept alive, replaced when it stops hearing itself o
 
   // Dropped (its server ended it): it connects again, and streams catch up.
   await knex.raw("select pg_terminate_backend(?)", [clients[1].processID]);
-  await until(() => clock.timeouts() === 1, "the reconnect waiting");
-  await clock.advance(RECONNECT_MS);
+  // Once the reconnect waits, its 2 s pass.
+  await clock.passTimeout(RECONNECT_MS);
   await until(() => clients.length === 3 && missed() === 2, "a dropped connection replaced");
   await hears(notices, heard, 3);
 });
@@ -311,7 +350,7 @@ test("closing leaves no timer and never connects again, even when its connection
 test("a listener that throws doesn't stop the others hearing the notice, or the next one", async (context) => {
   const knex = await connectTestDatabase();
   const sender = createNotices({ knex });
-  const elsewhere = createNotices({ knex });
+  const elsewhere = createNotices({ knex, newClient: watchedClient });
   context.after(async () => {
     await sender.close();
     await elsewhere.close();

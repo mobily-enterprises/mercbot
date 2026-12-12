@@ -62,7 +62,9 @@ test("vault secrets are sealed, opened with the key, and refuse tampering", () =
   const sealed = seal({ password: "hunter2" }, key);
   assert.ok(!JSON.stringify(sealed).includes("hunter2"));
   assert.deepEqual(unseal(sealed, key), { password: "hunter2" });
-  assert.throws(() => unseal({ ...sealed, data: Buffer.from("x").toString("base64") }, key));
-  assert.throws(() => unseal(sealed, randomBytes(32)));
-  assert.throws(() => vaultKey({ MERCBOT_VAULT_KEY: "short" }), /32 bytes/u);
+  // AES-GCM's own refusal (node:crypto), for changed data or another key alike.
+  const tampered = { name: "Error", message: "Unsupported state or unable to authenticate data" };
+  assert.throws(() => unseal({ ...sealed, data: Buffer.from("x").toString("base64") }, key), tampered, "changed data");
+  assert.throws(() => unseal(sealed, randomBytes(32)), tampered, "another key");
+  assert.throws(() => vaultKey({ MERCBOT_VAULT_KEY: "short" }), { message: "MERCBOT_VAULT_KEY must be 32 bytes, base64-encoded." });
 });

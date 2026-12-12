@@ -87,6 +87,14 @@
     {
       "file": "packages/files/src/server/filesImport.js",
       "rule": "no-direct-knex"
+    },
+    {
+      "file": "packages/apps/src/server/fileEndings.js",
+      "rule": "no-transaction-reader"
+    },
+    {
+      "file": "scripts/agentEvalDatabase.mjs",
+      "rule": "no-direct-knex"
     }
   ],
   "systemScopes": [

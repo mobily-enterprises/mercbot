@@ -6,13 +6,11 @@ import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { queriesAndAnswer, queriesDuring } from "../support/queryCount.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
-import { seedHome, startSurfaces } from "./surfaceKit.mjs";
+import { seedHome, startSurfaces } from "../support/surfaceKit.mjs";
 
 // Bot templates (D-43, D-98) on chats (D-112): the curated gallery, a bot made with New bot or added from a template,
 // a template a link opens, and changing the template a bot points at. A new bot is a member of the home that greets
 // its maker in their direct chat with it; a changed one says so in the changer's.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const knex = await connectTestDatabase();
 after(() => knex.destroy());
@@ -54,14 +52,17 @@ test("the gallery lists Mercbot's own templates, and a template's page shows all
 test("adding from a template makes a member of the home pointing at it, greeting its maker in their direct chat", async (context) => {
   const kit = await startSurfaces(knex, context, { integrations });
   const { homeId, anna, ben, as } = await seedHome(knex, context);
+  // The server's clock, which the bot's template_since is taken from, held at a moment of the test's.
+  context.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T09:00:00.000Z") });
   const bot = await kit.templates.addFromTemplate("weekly-meal-planner", "Anna Rossi", as("anna"));
+  context.mock.timers.reset();
   assert.equal(bot.name, "Pantry");
   assert.deepEqual(bot.template, { tag: "meals", source: "library", description: bot.template.description });
   assert.deepEqual([bot.hasAdditions, bot.madeBy, bot.madeByName, bot.isMain, bot.archivedAt], [false, anna, "you", false, null]);
   const row = await knex("bots").where({ id: bot.id }).first();
   assert.equal(bot.createdAt, row.created_at.toISOString(), "when it was made, for the sidebar's N more");
   assert.deepEqual([row.library_template, row.home_template_id, row.additions], ["weekly-meal-planner", null, ""], "it points at the template; nothing is copied");
-  assert.ok(row.template_since);
+  assert.equal(row.template_since.toISOString(), "2026-12-01T09:00:00.000Z", "on its template since it was added");
   assert.deepEqual((await templateOf(row, kit.records.homeTemplates, as("anna"))).skills.map((skill) => skill.name), LIBRARY.get("weekly-meal-planner").skills.map((skill) => skill.name));
 
   const { chat, messages } = await directOf(anna, bot.id);
@@ -238,9 +239,8 @@ test("adding, making, changing to or adding a team of templates asks for the tab
   // Billfold keeps its records in the tables of the app it comes with, Bills and subscriptions (D-148).
   assert.deepEqual(kit.calls.tables.splice(0), ["organisations", "bills", "subscriptions"]);
   // As the person adding the bot, by name, as the Activity shows who made each change.
-  const { display_name: annaName } = await knex("users").where({ id: annaId }).first("display_name");
-  assert.ok(annaName, "the test database's first user has a name");
-  assert.deepEqual(kit.calls.tableActors.splice(0), [1, 2, 3].map(() => ({ type: "person", id: annaId, name: annaName })));
+  // Anna is the test database's first user (tests/support/testUsers.mjs).
+  assert.deepEqual(kit.calls.tableActors.splice(0), [1, 2, 3].map(() => ({ type: "person", id: annaId, name: "Test User 1" })));
   // Pantry keeps its records in its apps' tables too: Meal planner's Meals, Family recipes' Recipes and the Shopping list.
   await kit.templates.addFromTemplate("weekly-meal-planner", "Anna", as("anna"));
   assert.deepEqual(kit.calls.tables.splice(0), ["meals", "recipes", "shopping_wants"]);

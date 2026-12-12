@@ -80,8 +80,18 @@ describe("an empty list or table", () => {
 describe("a toolbar row of a search box, a filter and a button", () => {
   it("lays its fields out as a wrapping toolbar, each kept at a width it can be read at", async () => {
     const row = { type: "row", content: [{ type: "input", icon: "search", label: "Search", bind: "state.q" }, { type: "input", label: "Tag", bind: "state.tag" }, { type: "button", label: "New contact", do: [] }] };
-    const html = await render(AppNode, { node: row, path: "content/0" }, emptyRuntime());
-    expect(html).toMatch(/<div class="[^"]*\bapp-row\b[^"]*"/u);
+    const html = (await render(AppNode, { node: row, path: "content/0" }, emptyRuntime())).replace(/<!--[^]*?-->/gu, "");
+    // The row wraps, and its search box and field are the row's own parts, which its rules below size.
+    expect(/<div class="([^"]*\bapp-row\b[^"]*)"/u.exec(html)?.[1].split(" ")).toEqual(expect.arrayContaining(["app-row", "flex-wrap"]));
+    const parts = [...html.matchAll(/<div class="app-node[^"]*"[^>]*data-app-type="input"[^>]*><div [^>]*class="([^"]*)"/gu)].map(([, classes]) => classes.split(" ").find((name) => /^app-(search-bar|input)$/u.test(name)));
+    expect(parts).toEqual(["app-search-bar", "app-input"]);
+    // What the client tests can't draw, read from AppNode.vue's styles: a search box at least 280px wide and a field 160px,
+    // each growing into the line.
+    const { readFileSync } = await import("node:fs");
+    const { parse } = await import("@vue/compiler-sfc");
+    const css = parse(readFileSync(new URL("../../src/components/apps/AppNode.vue", import.meta.url), "utf8")).descriptor.styles.map((style) => style.content).join("\n");
+    const rule = (selector) => /\{([^}]*)\}/u.exec(css.slice(css.indexOf(`${selector} {`)))?.[1].replace(/\s+/gu, " ").trim();
+    expect([rule(".app-row > .app-node > .app-search-bar"), rule(".app-row > .app-node > :is(.app-input, .app-quick-add)")]).toEqual(["flex: 1 1 280px;", "flex: 1 1 160px; min-width: 160px;"]);
   });
 });
 

@@ -9,10 +9,8 @@ import { createWebAccess } from "../../packages/apps/src/server/webAccess.js";
 
 // Spreadsheet import through the data gate (D-35): every row is checked, and one bad row means
 // nothing is written; cells are converted from how a spreadsheet writes them.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
-test("an import adds every row or none", async (context) => {
+test("a spreadsheet import into a home's tables", async (context) => {
   const home = await appsHome(context, { slug: "apps-import" });
   const { knex, userId, workspaceId, options } = home;
   // The gate without scripts' rules: the values as given.
@@ -38,36 +36,109 @@ test("an import adds every row or none", async (context) => {
   const dealCount = async () => (await gate.read(ctx, "deals")).records.length;
   const row = (title, amount, closed, won, contact) => ({ [id("title")]: title, [id("amount")]: amount, [id("closed")]: closed, [id("won")]: won, [id("contact")]: contact });
 
-  // One bad row: errors name the file's rows, and nothing is written.
-  const bad = await gate.importRecords(ctx, "deals", [row("One", "1,250.50", "2026-10-01", "Yes", "ana"), row("", "3", "", "", ""), row("Three", "x", "2026-02-30", "maybe", "Nobody"), row("Four", "", "", "", "twin")], { firstRow: 2 });
-  assert.equal(bad.imported, 0);
-  assert.deepEqual(bad.errors.map((error) => error.row), [3, 4, 5]);
-  assert.deepEqual(bad.errors.map((error) => error.message), ["Title is required.", "Amount: must be an amount like 12.50.", 'Contact: 2 records are called "twin".']);
-  assert.equal(await dealCount(), 0, "nothing was written");
+  // Each subtest goes on from the one before, on the same tables.
+  await context.test("one bad row: the errors name the file's rows in words, and nothing is written", async () => {
+    const bad = await gate.importRecords(ctx, "deals", [row("One", "1,250.50", "2026-10-01", "Yes", "ana"), row("", "3", "", "", ""), row("Three", "x", "2026-02-30", "maybe", "Nobody"), row("Four", "", "", "", "twin")], { firstRow: 2 });
+    assert.equal(bad.imported, 0);
+    assert.deepEqual(bad.errors.map((error) => error.row), [3, 4, 5]);
+    assert.deepEqual(bad.errors.map((error) => error.message), ["Title is required.", "Amount: must be an amount like 12.50.", 'Contact: 2 records are called "twin".']);
+    assert.equal(await dealCount(), 0, "nothing was written");
+  });
 
-  // A dry run checks only; a clean file is written with its values converted.
   const rows = [row("One", "1,250.50", "2026-10-01T00:00:00.000Z", "Yes", "ANA"), {}, row("Two", 12, "", false, ana.id)];
-  assert.deepEqual(await gate.importRecords(ctx, "deals", rows, { dryRun: true }), { imported: 0, errors: [] });
-  assert.equal(await dealCount(), 0, "a dry run writes nothing");
-  assert.deepEqual(await gate.importRecords(ctx, "deals", rows), { imported: 2, errors: [] }, "the empty line is skipped");
-  const { records } = await gate.read(ctx, "deals", { sort: [{ field: id("title") }] });
-  assert.deepEqual(records.map((record) => [record[id("title")], record[id("amount")], record[id("closed")], record[id("won")], record[id("contact")]?.id]), [
-    ["One", 125050, "2026-10-01", true, ana.id],
-    ["Two", 1200, null, false, ana.id]
-  ]);
-  const audit = await knex("audit_events").where({ workspace_id: workspaceId, table_id: deals.id, action: "create" });
-  assert.equal(audit.length, 2, "each record is audited");
-  assert.deepEqual(audit[0].via, { kind: "import", file: "people.csv" });
+  await context.test("a dry run checks every row and writes nothing", async () => {
+    assert.deepEqual(await gate.importRecords(ctx, "deals", rows, { dryRun: true }), { imported: 0, errors: [] });
+    assert.equal(await dealCount(), 0, "a dry run writes nothing");
+  });
+
+  await context.test("a clean file is written, its empty line skipped", async () => {
+    assert.deepEqual(await gate.importRecords(ctx, "deals", rows), { imported: 2, errors: [] }, "the empty line is skipped");
+  });
+
+  await context.test("a file's cells are converted from how a spreadsheet writes them", async () => {
+    const { records } = await gate.read(ctx, "deals", { sort: [{ field: id("title") }] });
+    assert.deepEqual(records.map((record) => [record[id("title")], record[id("amount")], record[id("closed")], record[id("won")], record[id("contact")]?.id]), [
+      ["One", 125050, "2026-10-01", true, ana.id],
+      ["Two", 1200, null, false, ana.id]
+    ]);
+  });
+
+  await context.test("each imported record is audited, naming the file", async () => {
+    const audit = await knex("audit_events").where({ workspace_id: workspaceId, table_id: deals.id, action: "create" });
+    assert.equal(audit.length, 2, "each record is audited");
+    assert.deepEqual(audit[0].via, { kind: "import", file: "people.csv" });
+  });
 
   // A page holds 200 records (PAGE_MAX; json-rest-api's own cap is 100), so export, which stops at
   // the first shorter page, reads every record (audit F6); an import finds a title past the first 200.
-  const name = contacts.fields.find((field) => field.key === "name").id;
-  assert.deepEqual(await gate.importRecords(ctx, "contacts", Array.from({ length: 230 }, (_, index) => ({ [name]: `Contact ${index + 1}` }))), { imported: 230, errors: [] });
-  const pages = await Promise.all([1, 2].map((number) => gate.read(ctx, "contacts", { page: { size: 200, number } })));
-  assert.deepEqual([pages[0].records.length, pages[1].records.length, pages[0].total], [200, 33, 233]);
-  assert.deepEqual(await gate.importRecords(ctx, "deals", [row("Late", "", "", "", "Contact 230")]), { imported: 1, errors: [] });
+  await context.test("a page holds 200 records, so reading page after page reads every record", async () => {
+    const name = contacts.fields.find((field) => field.key === "name").id;
+    assert.deepEqual(await gate.importRecords(ctx, "contacts", Array.from({ length: 230 }, (_, index) => ({ [name]: `Contact ${index + 1}` }))), { imported: 230, errors: [] });
+    const pages = await Promise.all([1, 2].map((number) => gate.read(ctx, "contacts", { page: { size: 200, number } })));
+    assert.deepEqual([pages[0].records.length, pages[1].records.length, pages[0].total], [200, 33, 233]);
+  });
 
-  await assert.rejects(gate.importRecords(ctx, "deals", Array.from({ length: 501 }, () => ({}))), /At most 500 rows/u);
+  await context.test("an import's link finds a record by its title past the first 200", async () => {
+    assert.deepEqual(await gate.importRecords(ctx, "deals", [row("Late", "", "", "", "Contact 230")]), { imported: 1, errors: [] });
+  });
+
+  await context.test("an import of more than 10,000 rows is refused, saying to split the file", async () => {
+    await assert.rejects(gate.importRecords(ctx, "deals", Array.from({ length: 10001 }, () => ({}))), {
+      statusCode: 400,
+      code: "apps_import_too_many",
+      params: { max: 10000 },
+      message: "An import takes at most 10,000 rows: split the file into smaller ones."
+    });
+  });
+});
+
+// A file goes in whole, in one call and one transaction (decision of 2026-12-12): a row refused past the first 1,000
+// leaves nothing of the file, where pages of 500 sent one after another kept the pages before it.
+test("a file of 1,200 rows goes in whole in one call, and a row refused past the first 1,000 leaves the table as it was", async (context) => {
+  const home = await appsHome(context, { slug: "apps-import-whole" });
+  const { knex, userId, workspaceId, options } = home;
+  const { registry, gate } = appsParts(home);
+  const person = { type: "person", id: String(userId), name: "Tester" };
+  const ctx = home.ctx(person, { kind: "import", file: "whole.csv" });
+  const deals = await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text", required: true }, { key: "amount", type: "money" }] }, options);
+  const id = (key) => deals.fields.find((field) => field.key === key).id;
+  const sheet = Array.from({ length: 1200 }, (_, index) => ({ [id("title")]: `Deal ${index + 1}`, [id("amount")]: index === 1149 ? "lots" : "1" }));
+  const total = async () => (await gate.read(ctx, "deals", { page: { size: 1 } })).total;
+
+  const audited = async () => (await knex("audit_events").where({ workspace_id: workspaceId, table_id: deals.id }).count("* as count"))[0].count;
+  const auditedBefore = await audited();
+  assert.deepEqual(await gate.importRecords(ctx, "deals", sheet), { imported: 0, errors: [{ row: 1151, message: "Amount: must be an amount like 12.50." }] });
+  assert.equal(await total(), 0, "none of the 1,200 rows was written");
+  assert.equal(await audited(), auditedBefore, "nor any audit entry");
+
+  sheet[1149][id("amount")] = "2";
+  assert.deepEqual(await gate.importRecords(ctx, "deals", sheet), { imported: 1200, errors: [] });
+  assert.equal(await total(), 1200);
+  assert.equal((await knex("audit_events").where({ workspace_id: workspaceId, table_id: deals.id, action: "create" })).length, 1200);
+});
+
+// Each 500 rows past the first are one more insert of records (and the update giving them their ids as their logical ids,
+// AnyAPI's own) and one more insert of their audit entries: 1,100 rows take 3 statements more than 600, whatever else.
+test("an import past 500 rows costs three more statements for each further 500: its records' insert and id update, and their audit entries'", async (context) => {
+  const home = await appsHome(context, { slug: "apps-import-chunks" });
+  const { knex, userId, options } = home;
+  // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
+  const { registry, gate } = appsParts(home, { context });
+  const person = { type: "person", id: String(userId), name: "Tester" };
+  const deals = await registry.createTable(person, { key: "deals", fields: [{ key: "title", type: "text", required: true }] }, options);
+  const title = deals.fields[0].id;
+  const write = async (size, prefix) => {
+    const call = home.ctx(person, { kind: "import", file: `${prefix}.csv` });
+    const rows = Array.from({ length: size }, (_, index) => ({ [title]: `${prefix} ${index}` }));
+    // A dry run first reads the home's tables into the cache, which the measured import then finds there.
+    await gate.importRecords(call, "deals", rows.slice(0, 1), { dryRun: true });
+    const { answer, queries } = await queriesAndAnswer(knex, () => gate.importRecords(call, "deals", rows));
+    assert.deepEqual(answer, { imported: size, errors: [] });
+    return queries;
+  };
+  const twoChunks = await write(600, "Six hundred");
+  const threeChunks = await write(1100, "Eleven hundred");
+  assert.equal(threeChunks - twoChunks, 3, `1,100 rows took ${threeChunks} statements, 600 took ${twoChunks}`);
 });
 
 test("an import costs the same at 10 rows and at 200: its checks and its writes are a fixed number of statements", async (context) => {
@@ -77,7 +148,7 @@ test("an import costs the same at 10 rows and at 200: its checks and its writes 
   const lookUpRules = () => knex.raw("select 1");
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
   const { registry, gate } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     beforeSave: async (_ctx, _table, _action, values) => (await lookUpRules(), values),
     beforeSaveEach: async () => (await lookUpRules(), { apply: async (values) => values, flush: async () => {} })
   });
@@ -138,7 +209,7 @@ test("an import into fields with checks costs the same at 10 rows and at 200: un
   const home = await appsHome(context, { slug: "apps-import-checks" });
   const { knex, userId, workspaceId, options } = home;
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: String(userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "import", file: "members.csv" });
   // The tester is in the home, so a person field may hold them.
@@ -185,7 +256,7 @@ test("an import reads only the linked records its sheet names, however many the 
   const home = await appsHome(context, { slug: "apps-import-links" });
   const { knex, userId, options } = home;
   // Only the work's own queries are counted here: no refresh of the cached tables after their 5 s (appsRegistry checks that).
-  const { registry, gate } = appsParts(home, { trustMs: Infinity });
+  const { registry, gate } = appsParts(home, { context });
   const person = { type: "person", id: String(userId), name: "Tester" };
   const ctx = home.ctx(person, { kind: "import", file: "deals.csv" });
   const contacts = await registry.createTable(person, { key: "contacts", fields: [{ key: "name", type: "text", required: true }] }, options);

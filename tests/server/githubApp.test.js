@@ -1,37 +1,22 @@
 import assert from "node:assert/strict";
-import { createPublicKey, createVerify, generateKeyPairSync } from "node:crypto";
+import { createPublicKey, createVerify } from "node:crypto";
 import test from "node:test";
 import { GITHUB_CARD, GITHUB_OPTIONS, githubCard, githubEnv } from "../../packages/bots/src/server/githubCommands.js";
 import { secretMask } from "../../packages/files/src/server/secretMask.js";
 import { READ_PERMISSIONS, WRITE_PERMISSIONS, appProof, createGithubApp, githubAppSettings, signedInThroughApp } from "../../packages/integrations/src/server/githubApp.js";
+import { GITHUB_API as API, GITHUB_APP_ENV as ENV, PEM, PUBLIC_KEY, githubAppApi as standInGithub } from "../support/githubAppStandIn.mjs";
 
 // a copy's GitHub App (D-128), against a stand-in for GitHub's API (no request leaves this process): the
 // app's proof, a command's key made for one repository alone and withdrawn, the person's repositories searched a page
 // at a time, a command's key hidden in its output, and the variables a command signed in to GitHub runs with.
 
-const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const PEM = privateKey.export({ type: "pkcs8", format: "pem" });
-const ENV = Object.freeze({ APP_PUBLIC_URL: "https://mercbot.example", GITHUB_APP_ID: "1234567", GITHUB_APP_SLUG: "my-mercbot", GITHUB_APP_PRIVATE_KEY: PEM });
-const API = "https://api.github.test";
-
-/** GitHub's API as `routes` answers it, `[status, body]` by "METHOD path": every request is kept, with its proof. */
-function standInGithub(routes) {
-  const calls = [];
-  const fetch = async (url, init = {}) => {
-    const { pathname, search } = new URL(String(url));
-    const method = init.method || "GET";
-    calls.push({ method, path: `${pathname}${search}`, authorization: init.headers?.authorization || "", body: init.body ? JSON.parse(init.body) : null });
-    const answer = routes[`${method} ${pathname}${search}`] ?? routes[`${method} ${pathname}`];
-    const [status, body] = typeof answer === "function" ? answer(calls.at(-1)) : answer || [404, { message: "Not Found" }];
-    return new Response(status === 204 ? null : JSON.stringify(body), { status });
-  };
-  return { calls, app: createGithubApp({ env: ENV, api: API, fetch }), fetch };
-}
+// GitHub's API as `routes` answers it, `[status, body]` by "METHOD path": every request is kept, with its proof
+// (githubAppStandIn.mjs).
 
 /** A JWT's parts, its signature checked with the app's public key. */
 function opened(jwt) {
   const [head, body, signature] = jwt.split(".");
-  const verified = createVerify("RSA-SHA256").update(`${head}.${body}`).verify(createPublicKey(publicKey.export({ type: "spki", format: "pem" })), Buffer.from(signature, "base64url"));
+  const verified = createVerify("RSA-SHA256").update(`${head}.${body}`).verify(createPublicKey(PUBLIC_KEY), Buffer.from(signature, "base64url"));
   return { verified, head: JSON.parse(Buffer.from(head, "base64url")), body: JSON.parse(Buffer.from(body, "base64url")) };
 }
 
@@ -109,7 +94,8 @@ test("a search reads the person's repositories a few pages at a time, on the ser
   const first = await github.app.searchRepositories([key], { size: 20 });
   assert.deepEqual(first.repositories.map((entry) => entry.fullName), Array.from({ length: 20 }, (_, index) => `pat/repo-${index + 1}`));
   assert.deepEqual(first.repositories[2], { id: "3", fullName: "pat/repo-3", private: false, write: false, defaultBranch: null });
-  assert.ok(first.next);
+  // The place to go on from: the first key, its first installation, GitHub's page 1, after its 20th entry.
+  assert.equal(first.next, Buffer.from(JSON.stringify([0, 0, 1, 20])).toString("base64url"));
   const reads = github.calls.length;
   const second = await github.app.searchRepositories([key], { size: 20, after: first.next });
   assert.equal(second.repositories[0].fullName, "pat/repo-21", "the next page starts where the first stopped");

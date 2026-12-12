@@ -7,12 +7,10 @@ import { claimedWork, memberOptions, startBotParts } from "../support/botRecords
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { seedChat } from "../support/chatFixtures.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { testBot } from "./testHome.js";
+import { testBot } from "../support/homes.mjs";
 
 // Each kind of work says what it is, which decides what the model runs on (D-59). Each bot is in its direct chat with
 // the person (testBot, D-112). Against the disposable test database, with a scripted reply that notes the work it ran as.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("chats, the Builder and background work each run as their own kind", async (context) => {
   const knex = await connectTestDatabase();

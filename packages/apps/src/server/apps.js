@@ -15,6 +15,7 @@ import { createAppChecks } from "./appChecks.js";
 import { homeIdOf } from "./callOptions.js";
 import { internalOnly } from "./appConnectedAccess.js";
 import { RegistryError, frozen, holdHomeOf, keepLayerField, keepOwnerField, newId } from "./registry.js";
+import { pageBefore } from "./validate.js";
 import { asDrafted, createScriptDrafts } from "./scriptDrafts.js";
 import { versionGuide } from "./appBots.js";
 import { createBuilderOf } from "./appBuilder.js";
@@ -542,9 +543,10 @@ export function createApps({ resources, records, registry, anyapi, practices, no
    * one that ended there, and `more` says whether one follows. Each is read without its definition.
    */
   async function versions(slugOrId, { before = null } = {}, options) {
+    const older = pageBefore(before, "a version");
     const app = await find(slugOrId, options);
     const { records: rows, page } = await appVersions.query({
-      filters: { appId: app.id, ...(before ? { beforeId: String(before) } : {}) },
+      filters: { appId: app.id, ...(older ? { beforeId: older } : {}) },
       sort: ["-id"],
       fields: ["number", "summary", "kind", "createdBy", "publishedAt"],
       page: { size: VERSIONS_PAGE }
@@ -643,13 +645,13 @@ export function createApps({ resources, records, registry, anyapi, practices, no
     return new Map([...used].map(([tableId, apps]) => [tableId, [...apps.values()]]));
   }
 
-  /** What removing a field would change, app by app, without changing anything. */
+  /** What removing a field would change, app by app, without changing anything: removed ones too, which come back (D-149). */
   async function fieldUses(fieldId, options) {
     const field = await appFields.get(String(fieldId), {}, { ...passedOn(options), missing: "skip" });
     if (!field) throw new RegistryError(404, "No such field.", { code: "apps_field_not_found" });
     const table = await appTables.get(field.tableId, {}, passedOn(options));
     const uses = [];
-    for (const [app, version] of await liveAndDraftVersions(resources, { retired: false }, options)) {
+    for (const [app, version] of await liveAndDraftVersions(resources, {}, options)) {
       if (!JSON.stringify(version.definition).includes(fieldId)) continue;
       const { definition, changes, widened } = removeFieldFromApp(version.definition, fieldId);
       uses.push({

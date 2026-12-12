@@ -5,6 +5,7 @@ import { useChatEvents } from "../../src/components/mercbot/useChatEvents.js";
 import { useChatMessages } from "../../src/components/mercbot/useChatMessages.js";
 import { useArchivedChats } from "../../src/components/mercbot/useArchivedChats.js";
 import { FakeEvents, streamsOpened } from "./fakeEvents.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // The home's apps changed (D-35, 2026-12-07): someone installed, published, renamed, removed or brought back an app, or
 // changed the home's pins, on any server. Every page open in the home hears it on its bot events (`apps`), and tells
@@ -20,9 +21,9 @@ vi.mock("../../src/components/mercbot/homesApi.js", async () => {
   return { homeChanges: vueRef(0), useHomes: () => ({ current: vueRef(null), load: async () => {} }) };
 });
 
-vi.stubGlobal("EventSource", FakeEvents);
+stubGlobalForFile("EventSource", FakeEvents);
 const told = [];
-vi.stubGlobal("window", {
+stubGlobalForFile("window", {
   dispatchEvent: (event) => told.push([event.type, event.detail ?? null]),
   addEventListener: () => {},
   removeEventListener: () => {}

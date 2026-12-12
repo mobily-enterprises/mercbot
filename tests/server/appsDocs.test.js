@@ -13,7 +13,9 @@ test("a template's places: fields and line items; anything else is refused with 
     { kind: "field", key: "number" },
     { kind: "lines", table: "invoice_lines", link: "invoice", fields: ["item", "price"] }
   ]);
-  assert.throws(() => templatePlaces("{{lines:invoice_lines}}"), /\{\{lines:table:link:field,field\}\}/u);
+  assert.throws(() => templatePlaces("{{lines:invoice_lines}}"), {
+    message: "{{lines:invoice_lines}} is {{lines:table:link:field,field}}, e.g. {{lines:invoice_lines:invoice:item,quantity,price}}"
+  });
 });
 
 test("a lines place's table and link are read whatever their spaces, as its key is", () => {
@@ -27,10 +29,10 @@ test("filled from the record as screens show it, escaped, with its lines as a ta
   const rows = new Map([["lines:invoice_lines:invoice:item,price", { table: lines, records: [{ id: "9", f_item: "Desk", f_price: 120000 }, { id: "10", f_item: "Lamp", f_price: 5050 }] }]]);
   const page = fillTemplate("<h1>Invoice {{number}}</h1><p>To {{client}}, due {{due}}: {{total}}</p>{{lines:invoice_lines:invoice:item, price}}", invoices, record, rows);
   assert.match(page, /^<!doctype html><html><head><meta charset="utf-8"><style>/u);
-  assert.match(page, /<h1>Invoice INV-7<\/h1>/u);
-  assert.match(page, /To Bolt &#38; &#60;Sons&#62;, due 1 Dec 2026: 1,250.50/u, "escaped, a date and an amount as screens show them");
-  assert.match(page, /<th>Item<\/th><th>Price<\/th><\/tr><\/thead><tbody><tr><td>Desk<\/td><td>1,200.00<\/td><\/tr><tr><td>Lamp<\/td><td>50.50<\/td><\/tr>/u);
-  assert.throws(() => fillTemplate("{{nope}}", invoices, record), /invoices has no field "nope" \(its fields: number, total, due, client\)/u);
+  assert.equal(page.slice(page.indexOf("<body>")), "<body><h1>Invoice INV-7</h1><p>To Bolt &#38; &#60;Sons&#62;, due 1 Dec 2026: 1,250.50</p>" +
+    "<table><thead><tr><th>Item</th><th>Price</th></tr></thead><tbody><tr><td>Desk</td><td>1,200.00</td></tr><tr><td>Lamp</td><td>50.50</td></tr></tbody></table>" +
+    "</body></html>", "escaped, a date and an amount as screens show them, and the lines as a table");
+  assert.throws(() => fillTemplate("{{nope}}", invoices, record), { message: "invoices has no field \"nope\" (its fields: number, total, due, client)" });
   assert.equal(fillTemplate("<html><body>{{number}}</body></html>", invoices, record), "<html><body>INV-7</body></html>", "a whole page stays as it is");
 });
 
@@ -47,5 +49,5 @@ test("a document prints a moment in the home's time zone, whatever the server's"
   };
   const docs = createScriptDocs({ gate, homeZone: { zoneOf: async () => "Australia/Sydney" } }).forRun({ options: {}, via: { script: "print" } });
   assert.deepEqual(await docs("pdf", [{ template: "<p>{{name}} starts {{starts}}</p>", record: { table: "events", id: "1" }, into: "doc", name: "launch" }]), { file: { name: "launch.pdf", size: 9 } });
-  assert.match(printed, /<p>Launch starts 4 Dec 2026, 09:30<\/p>/u, "22:30 UTC is 09:30 the next day in Sydney");
+  assert.equal(printed.slice(printed.indexOf("<body>")), "<body><p>Launch starts 4 Dec 2026, 09:30</p></body></html>", "22:30 UTC is 09:30 the next day in Sydney");
 });

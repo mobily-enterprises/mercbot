@@ -7,8 +7,6 @@ import { createStarterApps } from "../../packages/apps/src/server/starterApps.js
 // Every home gets Contacts and To-dos (D-130) and Calendar, the sample app (D-277), empty and published, the first time
 // its list of apps is read, as its sidebar does when it opens: once, whoever asks and however often, and tried again at
 // the next open when adding them failed. A home that has them pays one read.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 test("a home's first open", async (context) => {
   const home = await appsHome(context, { slug: "apps-starter" });
@@ -62,6 +60,31 @@ test("adding them failing never stops the home opening, and they're added at its
   broken = false;
   await starter.ensure(options);
   assert.deepEqual((await capability.apps.list({}, options)).apps.map((app) => app.name).sort(), ["Calendar", "Contacts", "To-dos"]);
+});
+
+// A server that stops while adding them (D-19) leaves its claim behind: another open a minute later leaves them to it, and
+// one ten minutes on, when the claim is stale and they never came, adds them.
+test("a home whose server stopped while adding its starter apps gets them at an open ten minutes on", async (context) => {
+  const home = await appsHome(context, { slug: "apps-starter-stopped" });
+  const { apps: capability, handles, options } = home;
+  const names = async () => (await capability.apps.list({}, options)).apps.map((app) => app.name).sort();
+  let entered;
+  const adding = new Promise((resolve) => (entered = resolve));
+  const started = Date.now();
+  const starterAt = (installTemplate, minutes) => createStarterApps({
+    ensureTable: async () => {}, appSettings: handles.appSettings, appRows: handles.apps, installTemplate, apps: capability.apps,
+    now: () => new Date(started + minutes * 60_000)
+  });
+  // Its server stops part way: its install never ends.
+  void starterAt(async () => {
+    entered();
+    return new Promise(() => {});
+  }, 0).ensure(options);
+  await adding;
+  await starterAt(capability.installTemplate, 1).ensure(options);
+  assert.deepEqual(await names(), [], "a minute on, they're still another server's to add");
+  await starterAt(capability.installTemplate, 11).ensure(options);
+  assert.deepEqual(await names(), ["Calendar", "Contacts", "To-dos"]);
 });
 
 test("a home with an app of a starter's name keeps its own and gets only the other", async (context) => {

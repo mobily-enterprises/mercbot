@@ -3,15 +3,13 @@ import test from "node:test";
 import { ownedHandles } from "../support/ownedHandles.mjs";
 import { requestContextOptions } from "../support/requestContextOptions.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
-import { separateHome } from "./testHome.js";
+import { separateHome } from "../support/homes.mjs";
 import { createAccounts } from "../../packages/integrations/src/server/accounts.js";
 import { INTEGRATIONS_OWNS } from "../../packages/integrations/src/server/IntegrationsFeature.js";
 
 // The records of homes' connected accounts (D-111), on the disposable test database: a cancelled sign-in never marks an
 // account that is connected, every read is a home's and never a system one's, and what waits for an account to connect
 // failing once it's saved leaves it connected.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 // The provider's callback, which no one is signed in to.
 const NO_ONE = requestContextOptions({});

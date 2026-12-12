@@ -36,8 +36,10 @@ request's method or path (D-284). The request log names no secret an address's q
 `code` and `state`, a screen's `ticket`, JSKIT's `jskit_ticket` and `jskit_link`, an email change's or a password
 reset's `token`, the copy's `key` are logged by name alone (`server/lib/loggerOptions.js`, D-284). A start that
 finds no built page (none yet, or a build emptying `dist` at that moment) serves
-the API without pages. Missing or invalid database configuration stops startup
-or preparation with an error instead of guessing credentials. A start that fails says "Mercbot couldn't start: <why>"
+the API without pages, and answers a page path with a 404 whose `error` says to run `npm run build`, the one 404 in
+other words. Missing or invalid database configuration stops startup
+or preparation with an error instead of guessing credentials, and a `PORT` given that isn't a port from 1 to 65535 stops
+the start ("PORT must be a port number from 1 to 65535; it is <value>.", `runtimeEnv.js` `toPort`); unset or blank it is 3001. A start that fails says "Mercbot couldn't start: <why>"
 once, on its first line, in the refusal's own words (each of Mercbot's says what to set), then where it failed and its
 cause (`server.js` `reportStartFailure`), so the service's journal that `mercbot start` points to reads plainly.
 
@@ -59,7 +61,7 @@ address for the sign-in limits, and a value that would believe anyone stops the 
 port: an absolute path in a folder that exists, else the start stops naming the setting. A socket is local, as
 loopback is, for the http `APP_PUBLIC_URL` rule and a person's own copy (`checkSingleUserHost`), whose gate then
 checks a request's Host against `PORT`, the port in front (`singleUserServer`). Unset, nothing changes. `npm run develop` (`bin/develop.js`, `server/lib/develop.js`), the Preview, runs with
-`APP_ENV=development` whatever `.env` says (a `PORT` that isn't a port stops it: "PORT must be a port number from 1 to
+`APP_ENV=development` whatever `.env` says (a `PORT`, the shell's or else `.env`'s, that isn't a port stops it: "PORT must be a port number from 1 to
 65535; it is <value>.", exit 1), empties every credential-shaped setting, and every live payment key whatever its name, but a payment provider's test-mode
 key (`sk_test_…`, `rk_test_…`, which can't move money, D-116) and the AI keys (`aiKeysOf`, D-118), so its bots use
 their providers; a kind of AI without a key runs on the stand-in model (`tools/previewAi.mjs`, D-83). No other

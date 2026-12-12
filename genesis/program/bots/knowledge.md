@@ -80,6 +80,10 @@ any bot's memory.
   `/files/bot/`), `bots_knowledge_file_text` (a file's text changed by hand); 409 `bots_knowledge_not_failed` for a
   retry of a piece that didn't fail. The limits are counted with the write under the bot's row lock
   (`whileBotHeld`, `knowledgeRepository.js`), so two adds at once, here or on another server, can't both pass them.
+  A file's characters are known only once it's read, so the indexer counts them then, under the same lock: a file that
+  would take the bot past 10,000,000 fails, with no parts written, with "This file has N characters of text, and with
+  what the bot already knows that would make M, past the 10,000,000 a bot can know in all. Remove something it no
+  longer needs, then Try again." (`knowledgeFileTotal.integration.test.js`, 2026-12-12).
 - **Modes** (`modesOf`): pieces in `indexing` or `ready`, oldest first, are `mind` while their characters stay within
   40,000 in all, else `searched`. A piece being read or failed has none.
 - **A turn** (`botTurns.js`): `knowledge.forTurn` gives the in-mind pieces whole and the searched ones by name;
@@ -92,8 +96,10 @@ any bot's memory.
   (`partSource`: `«Title», part N, page(s) X (heading)`), or that nothing matched. With something searched, the turn
   has `search_knowledge` (`words`) and `read_knowledge` (`knowledge`, `from_part`: 8 parts within 12,000
   characters, with `next_part`). In a chat with several bots each speaking bot's turn has its own (R3).
-- **Reading and splitting** (`indexer`): started on every serving server with the other loops (`botLoops.js`), every
-  5 s and at once after a change on this server. A run claims one waiting piece (`reading`, or `indexing` with no
+- **Reading and splitting** (`indexer`): started on every serving server with the other loops (`botLoops.js`): it looks
+  at once after a change on this server, and otherwise sleeps until the first piece waiting is due or a lease on one
+  being read lapses, at most a minute (`wakeLoop.js`, D-222), so a piece added on another server waits up to a minute
+  here. A run claims one waiting piece (`reading`, or `indexing` with no
   live lease) under a 120 s lease, reads a file's text once with `fileText` and keeps it whole on the piece, splits it
   (`splitIntoParts`: paragraphs up to 2,400 characters, a heading line starting a part, pages from form feeds), and
   writes its parts 200 to a statement with `partsDone`. It carries on from `partsDone` after a lapsed lease; a change
@@ -147,11 +153,14 @@ any bot's memory.
   words, through `ix_messages_recall`; the bot's chats, one chat, or every chat the turn's chat may read; 10 lines,
   each `[chat · speaker · time · line N]`), `read_chat` (`chat` by name or number, `around` a line, `lines` up to 40; its
   query counts only lines said in words, a person's or a bot's, never Mercbot's own lines or a bot's one-line lead, so
-  it returns the lines asked for),
+  it returns the lines asked for; an `around` no line can have, not a record id, is answered "There's no line N in that
+  chat: give a line number recall answered." and reads nothing),
   `read_further_back` (a person's turn: the bot's start in a room it joined late moves back, `genesis/program/bots/turns.md`),
   and, in the person's own turn, `share_common_knowledge` (`commonKnowledge.js`, `text`): refused with an email
   address, nine or more digits (a date isn't; `commonKnowledgeRefusal`), or a password (`blankPasswords` and the vault's
-  passwords), else an always-ask card (`ACTIONS.share_common_knowledge`) that writes the entry from the card's own
+  passwords; when the Vault's values can't be read, nothing is asked and the bot is told "The home's Vault didn't
+  answer, so nothing was shared. Say so, and try again in a moment.", D-263), else an always-ask card
+  (`ACTIONS.share_common_knowledge`) that writes the entry from the card's own
   words once its person says Go ahead (`commonKnowledge.addFromCard`: the card must be a share_common_knowledge
   approval for the caller, said yes to; one entry a card).
 - **Digests** (`rooms_memories`, one a bot): written by the background model (`work: "background"`, metered to the home
@@ -199,5 +208,7 @@ any bot's memory.
 - `tests/client/settingsSections.vitest.js`
 - `tests/server/knowledgePrompt.test.js`
 - `tests/server/botKnowledge.integration.test.js`
+- `tests/server/knowledgeFileTotal.integration.test.js`
+- `tests/server/readChatAround.test.js`
 - `tests/client/knowledge.vitest.js`
 - `tests/e2e/knowledge.spec.ts`

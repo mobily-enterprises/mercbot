@@ -7,6 +7,7 @@ import MercbotAddAccount from "./MercbotAddAccount.vue";
 import MercbotAppPeople from "./MercbotAppPeople.vue";
 import MercbotAvatar from "./MercbotAvatar.vue";
 import MercbotCredentialsForm from "./MercbotCredentialsForm.vue";
+import MercbotMenu from "./MercbotMenu.vue";
 import MercbotPill from "./MercbotPill.vue";
 import MercbotPluginLogo from "./MercbotPluginLogo.vue";
 import MercbotRequestPace from "./MercbotRequestPace.vue";
@@ -25,11 +26,13 @@ import {
   MAIN_CATEGORIES,
   MORE_CATEGORIES,
   OVERVIEW_LIMIT,
+  SEARCH_SHOWN,
   accountLine,
   accountTitle,
   actionLabel,
   availability,
   catalogueSections,
+  credentialsSavedWords,
   enabledCount,
   parts,
   removeAppQuestion,
@@ -140,8 +143,9 @@ watch(open, async (value) => {
 const installed = computed(() => plugins.value.filter((plugin) => plugin.installed && !plugin.soon));
 const current = computed(() => plugins.value.find((plugin) => plugin.id === currentId.value) || null);
 const sections = computed(() => catalogueSections(plugins.value, category.value));
-// Search: up to eight apps, then the categories that match.
-const results = computed(() => searchApps(plugins.value, query.value));
+// Search: its first eight apps, how many matched when there are more, then the categories that match.
+const found = computed(() => searchApps(plugins.value, query.value));
+const results = computed(() => found.value.slice(0, SEARCH_SHOWN));
 const categoryResults = computed(() => searchCategories(query.value));
 
 function showToast(text) {
@@ -213,15 +217,14 @@ function credentialsSaved({ credentials, plugins: list }) {
   const accountId = enteringCredentials.value;
   plugins.value = list;
   enteringCredentials.value = "";
-  const { app, label, matched, unmatched } = credentials;
+  const { app, label } = credentials;
   // A key whose kind the person picked (D-290): the home's acts as each person; their own, as them. Nobody is matched.
   const keyKind = list.flatMap((entry) => entry.accounts || []).find((account) => account.id === accountId)?.keyKind;
   if (keyKind) {
     showToast(keyKind === "home" ? `${app} is connected with the home's key: it acts as each person, by their sign-in address.` : `${app} is connected as ${label}, for you and your bots.`);
     return;
   }
-  const missing = unmatched.length ? ` ${unmatched.length} not found by email: they pick themselves on this page.` : "";
-  showToast(`${app} is connected as ${label}. ${matched.length} ${matched.length === 1 ? "person" : "people"} found by email address.${missing}`);
+  showToast(credentialsSavedWords(credentials));
 }
 // The home's account of an app connected with its API credentials, once connected: who each person is there.
 const homeConnected = computed(() => (current.value?.credentials?.home ? current.value.accounts.find((account) => account.status === "connected") || null : null));
@@ -273,6 +276,16 @@ async function copyShareLink(plugin) {
   }
 }
 
+// An app's Information: each fact's term and its value, a pair a screen reader reads together (a description list: a
+// term, then its definition).
+const facts = computed(() => (current.value ? [
+  ["Capabilities", current.value.info.capabilities],
+  ["Developer", current.value.info.developer],
+  ["Category", current.value.category],
+  ["Website", current.value.info.website || "—"],
+  ["Availability", availability(current.value)]
+] : []));
+
 // The dialog's name, as its page's heading says it: the catalogue, Your apps and skills, or the app or skill open.
 const dialogName = computed(() => ({
   catalogue: "Connect apps",
@@ -295,10 +308,10 @@ function openTemplates() {
 </script>
 
 <template>
-  <v-dialog v-model="open" width="auto" scrollable :fullscreen="phone">
+  <v-dialog v-model="open" width="auto" scrollable :fullscreen="phone" :aria-label="dialogName">
     <!-- Mercbot's dialog frame (docs/ui-style.md, section 6): a head with the catalogue's name, or the way back from a page
          inside it, and the close, first on a phone, which it fills. -->
-    <div class="mb-apps-modal mb-ctemp" :class="{ 'mb-apps-modal--phone': phone, 'mb-ctemp--phone': phone }" role="dialog" :aria-label="dialogName">
+    <div class="mb-apps-modal mb-ctemp" :class="{ 'mb-apps-modal--phone': phone, 'mb-ctemp--phone': phone }">
       <div class="mb-ctemp__head">
         <button v-if="phone" type="button" class="mb-ctemp__close" aria-label="Close" @click="open = false">
           <v-icon icon="$close" size="18" />
@@ -350,6 +363,7 @@ function openTemplates() {
                     <span class="mb-apps-modal__result-name">{{ plugin.name }}</span>
                     <v-icon icon="$chevronRight" size="16" />
                   </button>
+                  <p v-if="found.length > results.length" class="mb-apps-modal__no-results" role="status">{{ `Showing ${results.length} of ${found.length} apps. Type more of a name to narrow them.` }}</p>
                   <p v-if="categoryResults.length" class="mb-apps-modal__results-label">Categories</p>
                   <button
                     v-for="name in categoryResults"
@@ -383,7 +397,7 @@ function openTemplates() {
             >
               {{ name }}
             </button>
-            <v-menu location="bottom start" :offset="4" content-class="mb-popover">
+            <MercbotMenu location="bottom start" :offset="4">
               <template #activator="{ props: moreProps }">
                 <button
                   v-bind="moreProps"
@@ -395,12 +409,22 @@ function openTemplates() {
                   <v-icon icon="$expand" size="14" />
                 </button>
               </template>
-              <v-list density="compact" class="py-1" width="180">
-                <v-list-item v-for="name in MORE_CATEGORIES" :key="name" min-height="32" class="px-3" @click="category = name">
-                  <span class="mb-apps-modal__menu-text">{{ name }}</span>
-                </v-list-item>
-              </v-list>
-            </v-menu>
+              <template #default="{ menu }">
+                <v-list v-bind="menu" density="compact" class="py-1" width="180">
+                  <v-list-item
+                    v-for="name in MORE_CATEGORIES"
+                    :key="name"
+                    role="menuitemradio"
+                    :aria-checked="String(category === name)"
+                    min-height="32"
+                    class="px-3"
+                    @click="category = name"
+                  >
+                    <span class="mb-apps-modal__menu-text">{{ name }}</span>
+                  </v-list-item>
+                </v-list>
+              </template>
+            </MercbotMenu>
           </div>
 
           <div class="mb-apps-modal__scroll">
@@ -446,7 +470,8 @@ function openTemplates() {
           <div class="mb-detail__head">
             <MercbotPluginLogo :plugin="current" :size="56" />
             <div class="mb-detail__title">
-              <h2>{{ current.name }} <span class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
+              <!-- The badge says how a built app was tested (D-33): an app that's coming has none yet. -->
+              <h2>{{ current.name }} <span v-if="!current.soon" class="mb-badge" role="img" :aria-label="BADGES[current.badge]" :title="BADGES[current.badge]">{{ BADGE_WORDS[current.badge] || current.badge }}</span> <v-icon icon="$link" size="16" class="mb-detail__glyph" /></h2>
               <a class="mb-detail__source" :href="serverUrl(`/api/plugins/${current.id}/source`)" target="_blank" rel="noopener">
                 View source <v-icon icon="$openInNew" size="12" />
               </a>
@@ -633,13 +658,12 @@ function openTemplates() {
 
           <section class="mb-detail__group">
             <h3>Information</h3>
-            <div class="mb-detail__box">
-              <div class="mb-detail__info"><span>Capabilities</span><span>{{ current.info.capabilities }}</span></div>
-              <div class="mb-detail__info"><span>Developer</span><span>{{ current.info.developer }}</span></div>
-              <div class="mb-detail__info"><span>Category</span><span>{{ current.category }}</span></div>
-              <div class="mb-detail__info"><span>Website</span><span>{{ current.info.website || "—" }}</span></div>
-              <div class="mb-detail__info"><span>Availability</span><span>{{ availability(current) }}</span></div>
-            </div>
+            <dl class="mb-detail__box">
+              <div v-for="[term, value] in facts" :key="term" class="mb-detail__info">
+                <dt>{{ term }}</dt>
+                <dd>{{ value }}</dd>
+              </div>
+            </dl>
           </section>
         </div>
 
@@ -697,18 +721,20 @@ function openTemplates() {
               <h2>{{ skill.name }}</h2>
               <span class="mb-detail__source">Private skill</span>
             </div>
-            <v-menu location="bottom end" :offset="4" content-class="mb-popover">
+            <MercbotMenu location="bottom end" :offset="4">
               <template #activator="{ props: publishProps }">
                 <MercbotPill v-bind="publishProps" class="mb-detail__pill">
                   Publish <v-icon icon="$expand" size="14" />
                 </MercbotPill>
               </template>
-              <v-list density="compact" class="py-1" width="220">
-                <v-list-item min-height="32" class="px-3" disabled>
-                  <span class="mb-apps-modal__menu-text">Sharing skills is coming later</span>
-                </v-list-item>
-              </v-list>
-            </v-menu>
+              <template #default="{ menu }">
+                <v-list v-bind="menu" density="compact" class="py-1" width="220">
+                  <v-list-item role="menuitem" aria-disabled="true" :tabindex="-1" min-height="32" class="px-3" disabled>
+                    <span class="mb-apps-modal__menu-text">Sharing skills is coming later</span>
+                  </v-list-item>
+                </v-list>
+              </template>
+            </MercbotMenu>
             <MercbotPill tone="danger" class="mb-detail__pill" @click="deleteSkill">
               {{ confirmingDelete ? "Delete for good?" : "Delete skill" }}
             </MercbotPill>

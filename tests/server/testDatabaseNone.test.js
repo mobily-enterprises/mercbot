@@ -4,7 +4,7 @@ import { createKnexMigrationConfig } from "@jskit-ai/database-runtime/server/kne
 import { testServerEnv } from "../support/testEnv.mjs";
 
 // A node test file that isn't a database test (<name>.test.js, not <name>.integration.test.js) is given no database by
-// `jskit test --databases` (JSKIT's testDatabaseFile.js, patched: patches/README.md): it holds none while it runs and
+// `jskit test --databases` (JSKIT's testDatabaseFile.js): it holds none while it runs and
 // leaves none to restore after it, and it may open none, so one that tries fails, naming the name a database test has,
 // rather than reaching a database another file is using.
 

@@ -376,12 +376,16 @@ export function createMediaChecks({ guard, mediaChecks, systemContext, store, re
     stopHearing = notices?.subscribe(QUEUED, "all", () => sweeper?.wake()) ?? null;
   }
 
-  /** Stops sweeping here; rows this server took go to another once their lease runs out. */
-  function stop() {
+  /**
+   * Stops sweeping here; rows this server took go to another once their lease runs out. Answers once the look in
+   * progress, if any, has ended, so a server shutting down closes its database after it (D-19).
+   */
+  async function stop() {
     stopHearing?.();
     stopHearing = null;
-    sweeper?.stop();
+    const stopping = sweeper?.stop();
     sweeper = null;
+    await stopping;
   }
 
   return Object.freeze({

@@ -37,9 +37,8 @@ export function firstNeeds(draft) {
  * already in the home; a new bot whose template couldn't be written says so, to try again or leave out. "Change"
  * plans again from the plan before and what to change, keeping the templates already written for the new bots it keeps.
  * Add N bots needs every new bot ticked to be written. Nothing is kept on the server until Add.
- * @param {{ api?: Pick<typeof botsApi, "suggestBots" | "draftTemplate"> }} [options] the routes (botsApi)
  */
-export function useBotPlan({ api = botsApi } = {}) {
+export function useBotPlan() {
   const describe = ref("");
   const plan = ref(null);
   const asking = ref(false);
@@ -63,7 +62,7 @@ export function useBotPlan({ api = botsApi } = {}) {
     if (!bot?.new) return;
     drafts.value = { ...drafts.value, [key]: { state: "writing" } };
     try {
-      const { draft } = await api.draftTemplate({
+      const { draft } = await botsApi.draftTemplate({
         purpose: "plan-bot",
         describe: describe.value,
         bot: { name: bot.name, tag: bot.tag, description: bot.description },
@@ -86,7 +85,7 @@ export function useBotPlan({ api = botsApi } = {}) {
     asking.value = true;
     failure.value = "";
     try {
-      const { plan: next } = await api.suggestBots(change ? { describe: describe.value, plan: plan.value, change } : { describe: words });
+      const { plan: next } = await botsApi.suggestBots(change ? { describe: describe.value, plan: plan.value, change } : { describe: words });
       if (!change) describe.value = words;
       const kept = Object.fromEntries(Object.entries(drafts.value).filter(([key, entry]) => entry.state === "ready" && next.bots.some((bot) => bot.key === key)));
       plan.value = next;

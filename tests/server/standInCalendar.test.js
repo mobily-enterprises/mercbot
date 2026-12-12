@@ -5,7 +5,8 @@ import { startStandInModel } from "../../tools/standInModel.mjs";
 // The stand-in model plays a bot asked, in an ordinary chat, to add an event to the calendar, as the apps tour suggests
 // (D-278): "Add lunch with Sam to my calendar for tomorrow at 1pm" adds it to Calendar's events through data_create,
 // at 1pm tomorrow in the person's time zone (the state note's), for an hour; then the bot says it's there. Through its
-// HTTP API, as the app calls it.
+// HTTP API, as the app calls it, on a clock held at the state note's moment, Monday 7 December 2026 at 10:00 GMT, which
+// the stand-in reads in this process: 9pm that day in Sydney, so tomorrow is the 8th in both.
 
 let standIn;
 before(async () => {
@@ -33,14 +34,15 @@ const called = (message) => message.tool_calls?.map((toolCall) => [toolCall.func
 const wallClock = (moment, zone) => new Intl.DateTimeFormat("en-CA", {
   timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
 }).format(new Date(moment)).replace(", ", " ");
-/** Tomorrow's date in `zone`, read off the real clock as the stand-in reads it. */
-const tomorrowIn = (zone) => wallClock(Date.now() + 24 * 60 * 60 * 1000, zone).slice(0, 10);
+const NOW = Date.parse("2026-12-07T10:00:00Z");
+/** The stand-in's clock, and this test's, held at NOW for `context`'s test. */
+const held = (context) => context.mock.timers.enable({ apis: ["Date"], now: NOW });
 
-test("asked to add lunch with Sam for tomorrow at 1pm, a bot adds it to Calendar's events, 1pm to 2pm in the person's time zone", async () => {
+test("asked to add lunch with Sam for tomorrow at 1pm, a bot adds it to Calendar's events, 1pm to 2pm in the person's time zone", async (context) => {
+  held(context);
   const [[tool, args]] = called(await step("Europe/London"));
   assert.deepEqual([tool, args.table, args.values.title], ["data_create", "events", "Lunch with Sam"]);
-  const day = tomorrowIn("Europe/London");
-  assert.deepEqual([wallClock(args.values.starts, "Europe/London"), wallClock(args.values.ends, "Europe/London")], [`${day} 13:00`, `${day} 14:00`]);
+  assert.deepEqual([args.values.starts, args.values.ends], ["2026-12-08T13:00:00.000Z", "2026-12-08T14:00:00.000Z"]);
 });
 
 test("it reads the person's words as a chat hands them, after their name", async () => {
@@ -48,9 +50,10 @@ test("it reads the person's words as a chat hands them, after their name", async
   assert.deepEqual([tool, args.values.title], ["data_create", "Lunch with Sam"]);
 });
 
-test("in another time zone, it's 1pm there", async () => {
+test("in another time zone, it's 1pm there", async (context) => {
+  held(context);
   const [[, args]] = called(await step("Australia/Sydney"));
-  assert.equal(wallClock(args.values.starts, "Australia/Sydney"), `${tomorrowIn("Australia/Sydney")} 13:00`);
+  assert.deepEqual([args.values.starts, wallClock(args.values.starts, "Australia/Sydney")], ["2026-12-08T02:00:00.000Z", "2026-12-08 13:00"]);
 });
 
 test("once the event is added, the bot says it's in the calendar", async () => {

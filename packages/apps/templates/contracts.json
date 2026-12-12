@@ -68,10 +68,14 @@
           "label": "Notice (days)"
         },
         {
-          "key": "notice_by",
+          "key": "notice_on",
           "type": "date",
-          "label": "Give notice by",
-          "formula": "=addDays(ends, 0.0 - notice_days)"
+          "label": "Give notice by"
+        },
+        {
+          "key": "act_on",
+          "type": "date",
+          "label": "Act by"
         },
         {
           "key": "value",
@@ -96,6 +100,198 @@
         {
           "key": "notes",
           "type": "longtext"
+        }
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "key": "notice_date",
+      "kind": "rule",
+      "summary": "Keeps each contract's notice date, its end less its notice, and the day to act by (the notice date for one that renews by itself, else its end), as it's saved, for Ending soon to list it by.",
+      "settings": {
+        "table": "contracts",
+        "on": [
+          "create",
+          "update"
+        ]
+      },
+      "code": "// A contract's notice date: its end, less its notice in whole days (none: the end itself; at most 36500 either way),\n// kept on the contract as it's saved, so Ending soon lists one that renews by itself by when notice is due, however long\n// its notice (2026-12-12). With it the day to act by, the date Ending soon's chip shows and lists by: the notice date for\n// one that renews by itself, the end for the rest. A contract with no end has neither. The update's notice-dates and\n// act-dates upgrades fill them in, alike, on the contracts made before.\nconst DAY_MS = 86400000;\nconst DAYS_MOST = 36500;\n\nfunction main(input) {\n  const contract = input.record || {};\n  if (!contract.ends) return { set: { notice_on: null, act_on: null } };\n  const days = Math.max(Math.min(Math.trunc(Number(contract.notice_days) || 0), DAYS_MOST), -DAYS_MOST);\n  const ends = String(contract.ends).slice(0, 10);\n  const notice = new Date(Date.parse(ends + \"T00:00:00Z\") - days * DAY_MS).toISOString().slice(0, 10);\n  return { set: { notice_on: notice, act_on: contract.renewal === \"Renews by itself\" ? notice : ends } };\n}",
+      "tests": [
+        {
+          "name": "a contract's notice date is its end less its notice",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": 30
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-31"
+            }
+          }
+        },
+        {
+          "name": "a contract that renews by itself is acted on by its notice date",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": 30,
+              "renewal": "Renews by itself"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-01"
+            }
+          }
+        },
+        {
+          "name": "a contract with no notice gives it by its end",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31"
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2026-12-31",
+              "act_on": "2026-12-31"
+            }
+          }
+        },
+        {
+          "name": "part of a day's notice counts as none",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "ends": "2026-12-31",
+              "notice_days": 30.7
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-31"
+            }
+          }
+        },
+        {
+          "name": "a contract with no end has no notice date",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office cleaning",
+              "notice_days": 30
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": null,
+              "act_on": null
+            }
+          }
+        },
+        {
+          "name": "a notice of more than 100 years counts as 100 years",
+          "input": {
+            "action": "create",
+            "record": {
+              "title": "Office lease",
+              "ends": "2026-12-31",
+              "notice_days": 99999
+            },
+            "actor": {
+              "type": "person",
+              "id": "1",
+              "name": "Pat",
+              "role": "owner"
+            }
+          },
+          "expect": {
+            "set": {
+              "notice_on": "1927-01-25",
+              "act_on": "2026-12-31"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "notice-dates",
+      "note": "Each contract keeps its notice date, its end less its notice, so Ending soon lists one that renews by itself from four months before notice is due, however long its notice.",
+      "steps": [
+        {
+          "fill": {
+            "table": "contracts",
+            "field": "notice_on",
+            "from": "ends",
+            "daysBefore": "notice_days"
+          }
+        }
+      ]
+    },
+    {
+      "id": "act-dates",
+      "note": "Each contract keeps the day to act by, the date Ending soon's chip shows: the notice date for one that renews by itself, its end for the rest, and Ending soon lists by it.",
+      "steps": [
+        {
+          "fill": {
+            "table": "contracts",
+            "field": "act_on",
+            "from": "ends",
+            "daysBefore": "notice_days",
+            "where": "=renewal == \"Renews by itself\""
+          }
+        },
+        {
+          "fill": {
+            "table": "contracts",
+            "field": "act_on",
+            "from": "ends"
+          }
         }
       ]
     }
@@ -183,8 +379,8 @@
                 "type": "records",
                 "kind": "list",
                 "from": "contracts",
-                "where": "=status == \"Active\" && ends >= today() && ends <= addDays(today(), 120)",
-                "sort": "ends",
+                "where": "=status == \"Active\" && ends >= today() && act_on >= today() && act_on <= addDays(today(), 120)",
+                "sort": "act_on",
                 "label": "Ending soon",
                 "icon": "alert",
                 "name": "contract",
@@ -192,12 +388,32 @@
                 "supporting": "=row.organisation",
                 "image": "=row.title",
                 "chip": {
-                  "value": "=row.renewal == \"Renews by itself\" && row.notice_by != \"\" ? \"Notice by \" + formatDate(row.notice_by, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
+                  "value": "=row.renewal == \"Renews by itself\" && row.notice_on != \"\" ? \"Notice by \" + formatDate(row.notice_on, \"d MMM\") : \"Ends \" + formatDate(row.ends, \"d MMM\")",
                   "tone": "warning"
                 },
                 "open": "contract",
                 "add": false,
-                "empty": "Nothing ends in the next four months."
+                "empty": "Nothing ends, and no notice is due, in the next four months."
+              },
+              {
+                "type": "records",
+                "kind": "list",
+                "from": "contracts",
+                "where": "=status == \"Active\" && renewal == \"Renews by itself\" && notice_on < today() && ends >= today() && ends <= addDays(today(), 120)",
+                "sort": "ends",
+                "label": "Renewing by itself",
+                "icon": "calendar",
+                "name": "contract",
+                "title": "=row.title",
+                "supporting": "=row.organisation",
+                "image": "=row.title",
+                "chip": {
+                  "value": "=\"Renews \" + formatDate(row.ends, \"d MMM\")",
+                  "tone": "neutral"
+                },
+                "open": "contract",
+                "add": false,
+                "empty": "Nothing past its notice date renews in the next four months."
               },
               {
                 "type": "totals",
@@ -261,8 +477,8 @@
               {
                 "tone": "warning",
                 "title": "Give notice",
-                "text": "=\"Give notice by \" + formatDate(row.notice_by, \"d MMM yyyy\") + \" if you don't want it to renew.\"",
-                "showIf": "=row.status == \"Active\" && row.renewal == \"Renews by itself\" && row.notice_by != \"\" && row.notice_by >= today() && daysBetween(today(), row.notice_by) <= 60"
+                "text": "=\"Give notice by \" + formatDate(row.notice_on, \"d MMM yyyy\") + \" if you don't want it to renew.\"",
+                "showIf": "=row.status == \"Active\" && row.renewal == \"Renews by itself\" && row.notice_on != \"\" && row.notice_on >= today() && daysBetween(today(), row.notice_on) <= 60"
               }
             ],
             "fields": [
@@ -363,7 +579,7 @@
         ]
       }
     },
-    "brief": "You help with Contracts and renewals. Answer what's ending, when notice must be given, what renews by itself and what contracts are worth from the app's own contracts (title, organisation, kind, owner, starts, ends, renewal, notice_days, notice_by, value, status), never from memory. Money is in cents.",
+    "brief": "You help with Contracts and renewals. Answer what's ending, when notice must be given, what renews by itself and what contracts are worth from the app's own contracts (title, organisation, kind, owner, starts, ends, renewal, notice_days, notice_on (the day notice is due: its end less its notice), act_on (the day to act by: notice_on for one that renews by itself, else its end), value, status), never from memory. Money is in cents.",
     "suggestions": {
       "contracts": [
         "What renews in the next three months?",
@@ -409,7 +625,9 @@
               "ends": "2026-07-31",
               "renewal": "Renews by itself",
               "notice_days": 30,
-              "status": "Active"
+              "status": "Active",
+              "notice_on": "2026-07-01",
+              "act_on": "2026-07-01"
             }
           }
         ],
@@ -439,7 +657,9 @@
               "ends": "2026-07-31",
               "renewal": "Renews by itself",
               "notice_days": 30,
-              "status": "Active"
+              "status": "Active",
+              "notice_on": "2026-07-01",
+              "act_on": "2026-07-01"
             }
           }
         ],
@@ -471,7 +691,9 @@
               "ends": "2026-07-31",
               "renewal": "Ends",
               "notice_days": 30,
-              "status": "Active"
+              "status": "Active",
+              "notice_on": "2026-07-01",
+              "act_on": "2026-07-31"
             }
           },
           {
@@ -482,7 +704,9 @@
               "ends": "2026-07-15",
               "renewal": "Rolling",
               "notice_days": 30,
-              "status": "Active"
+              "status": "Active",
+              "notice_on": "2026-06-15",
+              "act_on": "2026-07-15"
             }
           }
         ],
@@ -533,6 +757,270 @@
             }
           }
         ]
+      },
+      {
+        "name": "A self-renewing contract is ending soon four months before its notice date",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office lease",
+              "kind": "Lease",
+              "ends": "2027-03-31",
+              "renewal": "Renews by itself",
+              "notice_days": 180,
+              "status": "Active",
+              "notice_on": "2026-10-02",
+              "act_on": "2026-10-02"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Ending soon",
+                "Office lease",
+                "Notice by 2 Oct"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "A self-renewing contract past its notice date says when it renews",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "ends": "2026-07-31",
+              "renewal": "Renews by itself",
+              "notice_days": 90,
+              "status": "Active",
+              "notice_on": "2026-05-02",
+              "act_on": "2026-05-02"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "expect": {
+              "shows": [
+                "Renewing by itself",
+                "Office cleaning",
+                "Renews 31 Jul"
+              ],
+              "hides": [
+                "Notice by"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Mark as ending marks an active contract as ending",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active",
+              "ends": "2026-12-31",
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Office cleaning"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Active",
+                "Mark as ending"
+              ],
+              "hides": [
+                "Mark as ended"
+              ]
+            }
+          },
+          {
+            "press": "Mark as ending",
+            "expect": {
+              "saved": [
+                {
+                  "table": "contracts",
+                  "action": "update",
+                  "values": {
+                    "status": "Ending"
+                  }
+                }
+              ],
+              "notify": "Marked as ending.",
+              "shows": [
+                "Ending",
+                "Mark as ended"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Mark as ended marks an ending contract as ended",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Ending",
+              "ends": "2026-12-31",
+              "notice_on": "2026-12-01",
+              "act_on": "2026-12-01"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Office cleaning"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Mark as ended"
+              ],
+              "hides": [
+                "Mark as ending"
+              ]
+            }
+          },
+          {
+            "press": "Mark as ended",
+            "expect": {
+              "saved": [
+                {
+                  "table": "contracts",
+                  "action": "update",
+                  "values": {
+                    "status": "Ended"
+                  }
+                }
+              ],
+              "notify": "Marked as ended.",
+              "hides": [
+                "Mark as ended"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Give notice shows from 60 days before the notice date until that day",
+        "today": "2026-06-08",
+        "given": [
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Office cleaning",
+              "kind": "Supplier",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active",
+              "ends": "2026-09-06",
+              "notice_on": "2026-08-07",
+              "act_on": "2026-08-07"
+            }
+          },
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Cloud hosting",
+              "kind": "Software",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active",
+              "ends": "2026-09-07",
+              "notice_on": "2026-08-08",
+              "act_on": "2026-08-08"
+            }
+          },
+          {
+            "table": "contracts",
+            "values": {
+              "title": "Insurance",
+              "kind": "Insurance",
+              "renewal": "Renews by itself",
+              "notice_days": 30,
+              "status": "Active",
+              "ends": "2026-07-07",
+              "notice_on": "2026-06-07",
+              "act_on": "2026-06-07"
+            }
+          }
+        ],
+        "steps": [
+          {
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Office cleaning"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Give notice by 7 Aug 2026 if you don't want it to renew."
+              ]
+            }
+          },
+          {
+            "screen": "contracts",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Cloud hosting"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Renews on"
+              ],
+              "hides": [
+                "Give notice"
+              ]
+            }
+          },
+          {
+            "screen": "contracts",
+            "press": "content/1/onOpen",
+            "row": {
+              "title": "Insurance"
+            },
+            "expect": {
+              "screen": "contract",
+              "shows": [
+                "Renews on"
+              ],
+              "hides": [
+                "Give notice"
+              ]
+            }
+          }
+        ]
       }
     ]
   },
@@ -561,7 +1049,9 @@
         "renewal": "Renews by itself",
         "notice_days": 30,
         "value": 960000,
-        "status": "Active"
+        "status": "Active",
+        "notice_on": "2026-12-01",
+        "act_on": "2026-12-01"
       },
       {
         "title": "Cloud hosting",
@@ -575,7 +1065,9 @@
         "renewal": "Ends",
         "notice_days": 60,
         "value": 1440000,
-        "status": "Active"
+        "status": "Active",
+        "notice_on": "2027-01-30",
+        "act_on": "2027-03-31"
       }
     ]
   }

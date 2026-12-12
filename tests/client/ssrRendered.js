@@ -8,18 +8,23 @@ import { theme } from "../../src/theme/index.js";
 // (setup's refs and functions) what the person or its reads would: a read started, a press, a reply. The client tests
 // compile components for the server, so a component's onMounted never runs here; `drive` starts what it would start.
 // The window is Vuetify's server default (0 wide, so a phone's) unless `clientWidth` (and `clientHeight`) size it, and
-// the page provides the component what `provide` holds (key: value).
+// the page provides the component what `provide` holds (key: value). The app registers `components` and `directives`
+// (name: definition) as main.js registers the page's own (a RouterLink, v-pending), and with `quiet` says none of Vue's
+// warnings.
 
 /**
  * @param {object} component
  * @param {Record<string, unknown>} [props]
  * @param {(setup: Record<string, any>) => unknown} [drive]
- * @param {{ clientWidth?: number, clientHeight?: number, provide?: Record<string, unknown> }} [page]
+ * @param {{ clientWidth?: number, clientHeight?: number, provide?: Record<string, unknown>, components?: Record<string, object>, directives?: Record<string, object>, quiet?: boolean }} [page]
  */
-export async function rendered(component, props = {}, drive = () => {}, { clientWidth, clientHeight, provide = {} } = {}) {
+export async function rendered(component, props = {}, drive = () => {}, { clientWidth, clientHeight, provide = {}, components = {}, directives = {}, quiet = false } = {}) {
   let setup = null;
   const app = createSSRApp({ render: () => h(component, props) });
   for (const [key, value] of Object.entries(provide)) app.provide(key, value);
+  for (const [name, registered] of Object.entries(components)) app.component(name, registered);
+  for (const [name, registered] of Object.entries(directives)) app.directive(name, registered);
+  if (quiet) app.config.warnHandler = () => {};
   app.use(createVuetify({ ...createMaterialVuetifyOptions(theme), ssr: clientWidth === undefined ? true : { clientWidth, clientHeight } }));
   app.mixin({
     async serverPrefetch() {
@@ -44,6 +49,45 @@ export function buttonNamed(html, words) {
     if (textOf(inside) === words) return attributes(opening);
   }
   return null;
+}
+
+/** The words of every element whose opening tag matches `pattern`, each read to its own closing tag. */
+export function wordsIn(html, pattern) {
+  const found = [];
+  for (const opening of html.matchAll(/<([\w-]+)(?:\s[^>]*)?>/gu)) {
+    if (!pattern.test(opening[0])) continue;
+    const start = opening.index + opening[0].length;
+    const tags = new RegExp(`<(/?)${opening[1]}(?:\\s[^>]*)?>`, "gu");
+    tags.lastIndex = start;
+    let depth = 1;
+    let tag = null;
+    while (depth && (tag = tags.exec(html))) depth += tag[1] ? -1 : 1;
+    found.push(textOf(html.slice(start, tag ? tag.index : html.length)));
+  }
+  return found;
+}
+
+// The elements that have no closing tag.
+const VOID_ELEMENTS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+
+/** The attributes of each element directly inside the first element whose opening tag matches `pattern`, or null. */
+export function childrenIn(html, pattern) {
+  const opening = [...html.matchAll(/<[\w-]+(?:\s[^>]*)?>/gu)].find(([tag]) => pattern.test(tag));
+  if (!opening) return null;
+  const children = [];
+  const tags = /<(\/?)([\w-]+)(?:\s[^>]*)?>/gu;
+  tags.lastIndex = opening.index + opening[0].length;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+    if (tag[1]) {
+      if (depth === 0) break;
+      depth -= 1;
+      continue;
+    }
+    if (depth === 0) children.push(attributes(tag[0]));
+    if (!VOID_ELEMENTS.has(tag[2]) && !tag[0].endsWith("/>")) depth += 1;
+  }
+  return children;
 }
 
 /** The attributes of every element whose opening tag matches `pattern`. */

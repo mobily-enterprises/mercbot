@@ -2,6 +2,7 @@ import { reactive } from "vue";
 import { describe, expect, it, vi } from "vitest";
 import { bareMountChild } from "./bareMount.js";
 import { promiseSteps } from "./settle.js";
+import { stubGlobalForFile } from "./fileGlobals.js";
 
 // Opening a chat reads its newest page (100 messages) and shows its end. The first scroll to that end jumps there: a
 // glide from the top would pass within 600 px of it, where the panel reads the page before (readOlder), and every open of
@@ -17,7 +18,7 @@ vi.mock("../../src/components/mercbot/useSelectionPill.js", async () => {
   const { ref } = await import("vue");
   return { useSelectionPill: () => ({ selectionPill: ref(null), addSelection: () => {} }) };
 });
-vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+stubGlobalForFile("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 
 const { default: MercbotChatPanel } = await import("../../src/components/mercbot/MercbotChatPanel.vue");
 

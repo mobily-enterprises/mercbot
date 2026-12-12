@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { startDesktop } from "../../packages/computer/src/server/desktop.js";
+import { moduleClock } from "../support/moduleClock.mjs";
+import { within } from "../support/within.mjs";
+
+// A computer's desktop (desktop.js startDesktop): its two bars (tint2) copy the wallpaper to look through it, so they
+// start once hsetroot has set it and ended; one that hangs holds them up 5 seconds at most. The programs are stand-ins:
+// hsetroot says it started and sets the wallpaper once the test opens its gate (a file it looks for), and each bar says
+// whether the wallpaper was set as it started. The desktop's own timers run on a clock the test moves.
+
+/** A stand-in program at `file` running `script`. */
+async function standIn(file, script) {
+  await writeFile(file, `#!/bin/sh\n${script}\n`);
+  await chmod(file, 0o755);
+}
+
+/** Resolves once `file` exists: a program the test started has got that far. */
+async function until(file) {
+  while (!existsSync(file)) await new Promise((resolve) => setTimeout(resolve, 10));
+}
+
+/**
+ * A desktop's programs in a folder of the test's own: openbox, hsetroot behind a gate, and the bars. When the test ends,
+ * a hsetroot still waiting is stopped, then the folder goes.
+ */
+async function desktopPrograms(context) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mb-desktop-bars-"));
+  const bin = path.join(dir, "tools", "desktop", "usr", "bin");
+  const seen = {
+    started: path.join(dir, "hsetroot-started"), set: path.join(dir, "wallpaper-set"), bars: path.join(dir, "bars"), gate: path.join(dir, "gate"),
+    pid: path.join(dir, "hsetroot-pid")
+  };
+  context.after(async () => {
+    const pid = Number(await readFile(seen.pid, "utf8").catch(() => ""));
+    if (pid) try { process.kill(pid, "SIGKILL"); } catch { /* it had ended */ }
+    await rm(dir, { recursive: true, force: true });
+  });
+  await mkdir(bin, { recursive: true });
+  await standIn(path.join(dir, "openbox"), "exit 0");
+  await standIn(path.join(bin, "hsetroot"), `echo $$ > '${seen.pid}'\n: > '${seen.started}'\nwhile [ ! -e '${seen.gate}' ]; do sleep 0.01; done\n: > '${seen.set}'`);
+  await standIn(path.join(bin, "tint2"), `if [ -e '${seen.set}' ]; then echo "$2 after the wallpaper"; else echo "$2 before the wallpaper"; fi >> '${seen.bars}'`);
+  const env = { PATH: process.env.PATH, MERCBOT_TOOLS_DIR: path.join(dir, "tools"), MERCBOT_OPENBOX: path.join(dir, "openbox") };
+  const started = (children) => Promise.all(children.map((child) => new Promise((resolve) => (child.exitCode === null ? child.once("exit", resolve) : resolve()))));
+  const bars = async () => (await readFile(seen.bars, "utf8")).split("\n").filter(Boolean).map((line) => line.replace(dir, "")).toSorted();
+  return { dir, seen, env, started, bars };
+}
+
+test("a desktop's bars start once hsetroot has set the wallpaper, however long it takes within its 5 seconds", async (context) => {
+  const { dir, seen, env, started, bars } = await desktopPrograms(context);
+  const clock = moduleClock(context, "computer/src/server/desktop.js");
+  const starting = startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [] });
+  await until(seen.started);
+  await clock.advance(4_999);
+  await writeFile(seen.gate, "");
+  await started(await starting);
+  assert.deepEqual(await bars(), ["/desktop/dock.tint2rc after the wallpaper", "/desktop/top.tint2rc after the wallpaper"]);
+});
+
+test("a desktop's bars start after 5 seconds when hsetroot hasn't ended by then", async (context) => {
+  const { dir, seen, env, started, bars } = await desktopPrograms(context);
+  const clock = moduleClock(context, "computer/src/server/desktop.js");
+  const starting = startDesktop({ dir: path.join(dir, "desktop"), display: 99, env, launchers: [] });
+  await until(seen.started);
+  await clock.advance(5_000);
+  const children = await within(starting, 10_000, null);
+  assert.notEqual(children, null, "the desktop started, its bars with it");
+  await started(children);
+  assert.deepEqual(await bars(), ["/desktop/dock.tint2rc before the wallpaper", "/desktop/top.tint2rc before the wallpaper"]);
+});

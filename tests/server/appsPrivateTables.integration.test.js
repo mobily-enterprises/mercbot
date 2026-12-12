@@ -18,8 +18,6 @@ import { earlierTransactionsEnded } from "../support/testDatabase.mjs";
 // reads and writes (the Data tab, its search and export, bots), a screen's list, a script, a job as its person, links,
 // related records and roll-ups, and a bot's table list and reads as the person it helps; a public app's visitors keep to its visitor access. The check costs the same however
 // many tables are private.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 /** The home's first person made one of its owners, who choose who may read and change a table. */
 const ownerIn = (home) => home.knex("workspace_memberships")
@@ -49,7 +47,7 @@ test("a private table's records reach only whom its owners chose, every way in",
   const lee = await personIn(home, cleanup, "Lee", "admin");
   let scripts = null;
   const { resources, repository, registry, gate, apps, practices, systemContext, roleOf } = appsParts(home, {
-    trustMs: Infinity,
+    context,
     rules: () => scripts
   });
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
@@ -198,7 +196,7 @@ test("a job watching a private table hears its changes as its person, who may re
   const { knex, userId, options } = home;
   await ownerIn(home);
   let scripts = null;
-  const parts = appsParts(home, { trustMs: Infinity, rules: () => scripts });
+  const parts = appsParts(home, { context, rules: () => scripts });
   const { resources, repository, registry, gate, apps, systemContext, roleOf } = parts;
   scripts = createScripts({ roleOf, resources, repository, systemContext, registry, gate, apps, env: testServerEnv({ APP_ENV: "test" }), homeBots: async () => [] });
   cleanup.after(() => scripts.close());

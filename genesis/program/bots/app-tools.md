@@ -38,7 +38,8 @@ chat (D-35).
     the bot's files (`id`, then each live field by its name; at most 50,000, else a filter is asked for); `data_import`
     adds a CSV's rows as new records (the gate's `importRecords`); `data_change_many` changes the records its `id`
     column names (an empty cell leaves the field, an `obsolete` column of yes marks one obsolete; the gate's
-    `changeRecords`). Each is 500 rows a call, every page checked before any is written, refused before the file is
+    `changeRecords`). An import or a change is the whole file in one call, up to 10,000 rows, all or none (2026-12-12).
+    Both are refused before the file is
     read when the person may only read the table, with `check_only`; audited `via { kind: "import", file }`. The same
     operations answer a command's `mercbot-data` (`commandDataHandler`, given to `files.shell.start` as `data` by
     `commandTools.js` for a `run_command` with `tables: true`, which then runs in a sandbox of its own; refused in work
@@ -76,7 +77,9 @@ chat (D-35).
 - The Builder's scripts (genesis/program/apps/scripts.md): `script_list`, `script_remove`, `script_save` (saved
   only when every test passes) and `script_write`, our own small coding loop (`scriptWriter.js`):
   the model drafts code and tests, they run in the sandbox, failures go back, at most 5 rounds and
-  90 s (one round when the model call itself fails, saying why), metered like other model calls, each round kept for the Logic tab; nothing is saved
+  90 s (one round when the model call itself fails: a refusal of the work, such as the spending limit, in its own words, a
+  provider's failure as "The AI provider didn't answer just now." and any other as "Something went wrong on Mercbot's
+  side.", the error itself only in the log), metered like other model calls, each round kept for the Logic tab; nothing is saved
   unless every test passes, and settings the model can't fix fail before any model call. What
   scripts can do is in the Builder's instructions (`BUILDER_RULES`), so a long chat never drops it.
 - `template_list` and `template_install` (genesis/program/apps/templates.md), and `template_check` and

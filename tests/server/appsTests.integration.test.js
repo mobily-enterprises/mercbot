@@ -4,7 +4,7 @@ import { __testables as anyapiTestables } from "../../packages/apps/src/server/a
 import { createAppTests } from "../../packages/apps/src/server/appTests.js";
 import { __testables } from "../../packages/apps/src/server/templates.js";
 import { NO_CONNECTED_APPS } from "../support/appsFeatures.mjs";
-import { appsHome, botsOf } from "../support/appsHome.mjs";
+import { appsHome, botDirectoryOf } from "../support/appsHome.mjs";
 import { startBotRecords } from "../support/botRecords.mjs";
 import { cleanupStack } from "../support/cleanupStack.mjs";
 import { connectTestDatabase } from "../support/testDatabase.mjs";
@@ -12,8 +12,6 @@ import { connectTestDatabase } from "../support/testDatabase.mjs";
 // An app's own tests (D-175), replayed on the test database: each on a practice copy of its own that no other test and
 // no person's preview ever sees, with nothing sent, within a budget; Publish waits for them, and so does a template's
 // update.
-assert.ok(process.env.TEST_DB_NAME?.trim(), "TEST_DB_NAME must identify a disposable test database.");
-assert.equal(process.env.DB_NAME, process.env.TEST_DB_NAME, "DB_NAME must match the dedicated TEST_DB_NAME.");
 
 const { practiceTenantOf, tenantOf } = anyapiTestables;
 
@@ -46,7 +44,7 @@ async function pantryHome(context, slug, tests = [addTest, tickTest]) {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
-  const home = await appsHome(cleanup, { slug, knex, records: botsOf(knex) });
+  const home = await appsHome(cleanup, { slug, knex, records: botDirectoryOf(knex) });
   const { userId, workspaceId, options, apps: capability } = home;
   await knex("bots").insert({ made_by: userId, workspace_id: workspaceId, name: "Otto", color: "#1E86FC" });
   const person = { type: "person", id: String(userId), name: "Pat" };
@@ -276,17 +274,17 @@ test("a template update's test that presses a button running a script writes in 
     screens: { main: { ...lab.template.definition.screens.main, content: [{ type: "input", label: "Note", icon: "add", onEnter: [{ runScript: { script: "add_note", input: { text: "=input.value" } } }] }, lab.template.definition.screens.main.content[1]] } },
     tests: [{ name: "A note is added by its script", given: [{ table: "lab_notes", values: { name: "Call Ana", times: 1 } }], steps: [{ press: "Note (Enter)", typed: "Call Ana", expect: { saved: [{ table: "lab_notes", action: "update", values: { times: 2 } }], shows: ["Call Ana"] } }] }]
   };
-  const started = Date.now();
+  // A script writing on a connection of its own would wait for the update's own locks past its run's time (30 seconds):
+  // its step fails, and the update with it.
   const result = await lab.apps.takeTemplateUpdate(lab.app.slug, lab.ctx.actor, lab.options);
   assert.deepEqual(result, { updated: true, forked: false }, JSON.stringify(result));
-  assert.ok(Date.now() - started < 15_000, `the update took ${Date.now() - started} ms: a script's writes waited for the update's own locks`);
 });
 
 test("a test about dates runs on the day it gives, in its screens' filters and its scripts alike, whatever day it's replayed", async (context) => {
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
-  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-day", knex, records: botsOf(knex) });
+  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-day", knex, records: botDirectoryOf(knex) });
   const person = { type: "person", id: String(userId), name: "Pat" };
   await capability.registry.createTable(person, { key: "chores", fields: [{ key: "name", type: "text", required: true }, { key: "due", type: "date" }] }, options);
   await capability.apps.createApp(person, { name: "Chores" }, options);
@@ -318,7 +316,7 @@ test("a tryout hides what's inside a row its showIf hides, as the screen does", 
   const cleanup = cleanupStack(context);
   const knex = await connectTestDatabase();
   cleanup.after(() => knex.destroy());
-  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-hidden-row", knex, records: botsOf(knex) });
+  const { options, apps: capability, userId } = await appsHome(cleanup, { slug: "tests-hidden-row", knex, records: botDirectoryOf(knex) });
   const person = { type: "person", id: String(userId), name: "Pat" };
   await capability.registry.createTable(person, { key: "notes", fields: [{ key: "name", type: "text", required: true }] }, options);
   await capability.apps.createApp(person, { name: "Notes" }, options);
@@ -353,4 +351,141 @@ test("a tryout finds the row a test names past the query's first 100 rows, and s
     ok: false,
     error: 'No row with {"name":"Nope"} in all\'s rows (149, such as {"name":"Item 001"}, {"name":"Item 002"}, {"name":"Item 003"}, {"name":"Item 004"}, {"name":"Item 005"}).'
   });
+});
+
+// A test presses what a person can press (D-175): a button the screen keeps turned off (its `disabled`, its form not
+// valid yet) is refused as the screen refuses it, so no test proves a path nobody can take.
+test("a button the screen keeps turned off isn't pressed: its form not valid yet, or its own formula", async (context) => {
+  const { capability, ctx, save } = await pantryHome(context, "tests-disabled", []);
+  const list = PANTRY.screens.list;
+  await save({
+    ...PANTRY,
+    screens: {
+      ...PANTRY.screens,
+      list: {
+        ...list,
+        state: { mode: { type: "string", default: "" } },
+        content: [
+          ...list.content,
+          { type: "button", label: "New item", do: [{ openDialog: "add" }] },
+          { type: "button", label: "Clear", disabled: '=state.mode != "edit"', do: [{ notify: "Cleared" }] },
+          { type: "dialog", key: "add", title: "Add an item", content: [{ type: "form", table: "items", fields: ["name"], buttons: [{ type: "button", label: "Add item", disabled: "=!form.valid", do: [{ create: { table: "items", values: "=form.values" } }, { closeDialog: "add" }] }] }] }
+        ]
+      }
+    }
+  });
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry", tests: [
+    { name: "Adding nothing", steps: [{ press: "Add item", values: {}, expect: { saved: [] } }] },
+    { name: "Adding milk", steps: [{ press: "Add item", values: { name: "Milk" }, expect: { saved: [{ table: "items", action: "create", values: { name: "Milk" } }] } }] },
+    { name: "Clearing outside edit", steps: [{ press: "Clear", expect: { notify: "Cleared" } }] },
+    { name: "Clearing in edit", steps: [{ press: "Clear", state: { mode: "edit" }, expect: { notify: "Cleared" } }] }
+  ] });
+  const off = "This button is turned off on the screen right now, so it can't be pressed.";
+  assert.deepEqual(outcome.results, [
+    { name: "Adding nothing", ok: false, step: 1, why: `Test "Adding nothing", step 1: pressing "Add item" was refused: ${off}` },
+    { name: "Adding milk", ok: true },
+    { name: "Clearing outside edit", ok: false, step: 1, why: `Test "Clearing outside edit", step 1: pressing "Clear" was refused: ${off}` },
+    { name: "Clearing in edit", ok: true }
+  ]);
+});
+
+// A form's link is picked as a person picks it, by what its choice shows: a step names the record by the title of one
+// the test started with, as `given` does, since a test never knows a record's id; a title none has fails in words.
+test("a step's form picks a link by the title of a starting record, and a title none has fails in words", async (context) => {
+  const { capability, ctx, person, options, save } = await pantryHome(context, "tests-link-picked", []);
+  await capability.registry.createTable(person, { key: "aisles", fields: [{ key: "name", type: "text", required: true }] }, options);
+  await capability.registry.createTable(person, { key: "stock", fields: [{ key: "name", type: "text", required: true }, { key: "aisle", type: "link", target: "aisles", required: true }] }, options);
+  const list = PANTRY.screens.list;
+  await save({
+    ...PANTRY,
+    screens: {
+      ...PANTRY.screens,
+      list: {
+        ...list,
+        content: [
+          ...list.content,
+          { type: "button", label: "Stock it", do: [{ openDialog: "stock" }] },
+          { type: "dialog", key: "stock", title: "Stock an item", content: [{ type: "form", table: "stock", fields: ["name", "aisle"], buttons: [{ type: "button", label: "Put on the shelf", disabled: "=!form.valid", do: [{ create: { table: "stock", values: "=form.values" } }, { closeDialog: "stock" }] }] }] }
+        ]
+      }
+    }
+  });
+  const given = [{ table: "aisles", values: { name: "Bakery" } }, { table: "aisles", values: { name: "Dairy" } }];
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry", tests: [
+    { name: "Milk goes in Dairy", given, steps: [{ press: "Put on the shelf", values: { name: "Milk", aisle: "Dairy" }, expect: { saved: [{ table: "stock", action: "create", values: { name: "Milk", aisle: "Dairy" } }] } }] },
+    { name: "Peas go in Frozen", given, steps: [{ press: "Put on the shelf", values: { name: "Peas", aisle: "Frozen" }, expect: { saved: [] } }] }
+  ] });
+  assert.deepEqual(outcome.results, [
+    { name: "Milk goes in Dairy", ok: true },
+    { name: "Peas go in Frozen", ok: false, step: 1, why: 'Test "Peas go in Frozen", step 1: no starting record of aisles is called "Frozen" for aisle to pick.' }
+  ]);
+});
+
+// A removed field keeps its name among the table's fields, and a field added after it may take that name: a test's
+// values name the live one, so a link that replaced a removed text field of the same name is still found by its title.
+test("a link that took a removed field's name is named by title in starting records and expected saves", async (context) => {
+  const { capability, ctx, person, options, save } = await pantryHome(context, "tests-link-renamed", []);
+  await capability.registry.createTable(person, { key: "aisles", fields: [{ key: "name", type: "text", required: true }] }, options);
+  const stock = await capability.registry.createTable(person, { key: "stock", fields: [{ key: "name", type: "text", required: true }, { key: "aisle", type: "text" }] }, options);
+  await capability.apps.removeField(person, stock.fields.find((field) => field.key === "aisle").id, options);
+  await capability.registry.addField(person, "stock", { key: "aisle", type: "link", target: "aisles" }, options);
+  const list = PANTRY.screens.list;
+  await save({
+    ...PANTRY,
+    screens: {
+      ...PANTRY.screens,
+      list: {
+        ...list,
+        content: [
+          ...list.content,
+          { type: "button", label: "Stock it", do: [{ openDialog: "stock" }] },
+          { type: "dialog", key: "stock", title: "Stock an item", content: [{ type: "form", table: "stock", fields: ["name", "aisle"], buttons: [{ type: "button", label: "Put on the shelf", disabled: "=!form.valid", do: [{ create: { table: "stock", values: "=form.values" } }, { closeDialog: "stock" }] }] }] }
+        ]
+      }
+    }
+  });
+  const given = [{ table: "aisles", values: { name: "Dairy" } }, { table: "stock", values: { name: "Butter", aisle: "Dairy" } }];
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry", tests: [
+    { name: "Milk goes beside the butter", given, steps: [{ press: "Put on the shelf", values: { name: "Milk", aisle: "Dairy" }, expect: { saved: [{ table: "stock", action: "create", values: { name: "Milk", aisle: "Dairy" } }] } }] }
+  ] });
+  assert.deepEqual(outcome.results, [{ name: "Milk goes beside the butter", ok: true }]);
+});
+
+// A form's file or picture is chosen as a person chooses one (D-175, AppForm.vue): a step names the file, the form sees
+// it filled by that name (a button waiting for one turns on), the record is made without it, and the attach the browser
+// would make once the record exists is listed; it is never saved as an uploaded file, which only an upload makes.
+test("a step's form chooses a picture by its name: the button waiting for one turns on, and the attach is listed, never saved", async (context) => {
+  const { capability, ctx, person, options, save } = await pantryHome(context, "tests-picture-chosen", []);
+  await capability.registry.createTable(person, { key: "snaps", fields: [{ key: "caption", type: "text", required: true }, { key: "picture", type: "image" }] }, options);
+  const list = PANTRY.screens.list;
+  await save({
+    ...PANTRY,
+    screens: {
+      ...PANTRY.screens,
+      list: {
+        ...list,
+        content: [
+          ...list.content,
+          { type: "button", label: "Snap", do: [{ openDialog: "snap" }] },
+          { type: "dialog", key: "snap", title: "Add a snap", content: [{ type: "form", table: "snaps", fields: ["caption", "picture"], buttons: [{ type: "button", label: "Add my snap", disabled: '=!form.valid || form.picture == ""', do: [{ create: { table: "snaps", values: "=form.values" } }, { closeDialog: "snap" }] }] }] }
+        ]
+      }
+    }
+  });
+  const outcome = await capability.appTests.run(ctx, { slug: "pantry", tests: [
+    { name: "A snap with its picture", steps: [{ press: "Add my snap", values: { caption: "Shelf", picture: "shelf.png" }, expect: { saved: [{ table: "snaps", action: "create", values: { caption: "Shelf" } }] } }] },
+    { name: "A snap with no picture", steps: [{ press: "Add my snap", values: { caption: "Shelf" }, expect: { saved: [] } }] },
+    { name: "A picture saved as if uploaded", steps: [{ press: "Add my snap", values: { caption: "Shelf", picture: "shelf.png" }, expect: { saved: [{ table: "snaps", action: "create", values: { picture: "shelf.png" } }] } }] }
+  ] });
+  assert.deepEqual(outcome.results, [
+    { name: "A snap with its picture", ok: true, wouldHave: ["attach shelf.png as its picture"] },
+    { name: "A snap with no picture", ok: false, step: 1, why: 'Test "A snap with no picture", step 1: pressing "Add my snap" was refused: This button is turned off on the screen right now, so it can\'t be pressed.' },
+    {
+      name: "A picture saved as if uploaded",
+      ok: false,
+      step: 1,
+      why: 'Test "A picture saved as if uploaded", step 1: expected a create in snaps with picture shelf.png; it saved a create in snaps (caption Shelf) instead.',
+      wouldHave: ["attach shelf.png as its picture"]
+    }
+  ]);
 });

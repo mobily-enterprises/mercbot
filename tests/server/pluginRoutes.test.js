@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import path from "node:path";
 import test from "node:test";
 import { registerRoutes } from "../../packages/integrations/src/server/registerRoutes.js";
 import { ConnectionError } from "../../packages/integrations/src/server/oauth.js";
@@ -34,6 +33,14 @@ async function call({ handler }, request) {
   return reply;
 }
 
+/** What a sign-in page says (signInPage.js): its title, whether it connected, its heading and its sentence. */
+function pageWords(body) {
+  const [, title] = /<title>([^<]*)<\/title>/u.exec(body) ?? [];
+  const [, result] = /<main data-result="([a-z]+)"/u.exec(body) ?? [];
+  const [, heading, text] = /<h1>([^<]*)<\/h1><p>([^<]*)<\/p>/u.exec(body) ?? [];
+  return { title, result, heading, text };
+}
+
 test("an app's own definition is its catalogue entry as JSON, and an app not in the catalogue has none", async () => {
   const source = routes().get("GET /api/plugins/:pluginId/source");
   const found = await call(source, { params: { pluginId: "github" } });
@@ -53,7 +60,7 @@ test("an app's own site icon is the release's PNG, kept a day, and an app withou
     "x-content-type-options": "nosniff",
     "cache-control": "public, max-age=86400"
   }]);
-  assert.deepEqual(found.body, await readFile(path.resolve("plugins", "logos", "1inch.png")));
+  assert.deepEqual(found.body, await readFile(new URL("../../plugins/logos/1inch.png", import.meta.url)));
   for (const pluginId of ["no-logo", "nowhere"]) {
     const missing = await call(image, { params: { pluginId } });
     assert.deepEqual([missing.status, missing.body], [404, { error: "No logo." }], pluginId);
@@ -73,15 +80,19 @@ test("an app's mark is an SVG kept a day, and an app without one, or not in the 
 
 test("the page after installing Mercbot's GitHub App says it's installed, or that its repositories changed, and is never kept", async () => {
   const installed = routes().get("GET /api/connections/github/installed");
-  const pages = {
-    install: "<title>Mercbot&#39;s GitHub App is installed on GitHub</title>",
-    update: "<title>The repositories Mercbot&#39;s GitHub App reaches are changed</title>"
+  const titles = {
+    install: "Mercbot&#39;s GitHub App is installed on GitHub",
+    update: "The repositories Mercbot&#39;s GitHub App reaches are changed"
   };
-  for (const [action, title] of Object.entries(pages)) {
+  for (const [action, title] of Object.entries(titles)) {
     const page = await call(installed, { query: { installation_id: "1", setup_action: action } });
     assert.deepEqual([page.status, page.headers], [200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }], action);
-    assert.ok(page.body.includes(title), action);
-    assert.ok(page.body.includes("Your bots can ask to use the repositories you chose, and each one asks you first."), action);
+    assert.deepEqual(pageWords(page.body), {
+      title,
+      result: "connected",
+      heading: title,
+      text: "Your bots can ask to use the repositories you chose, and each one asks you first. You can change them on GitHub at any time."
+    }, action);
   }
 });
 
@@ -91,11 +102,16 @@ test("a sign-in that didn't connect ends on a page saying why, in the sign-in's 
     query: { state: "s" }
   });
   assert.deepEqual([said.status, said.headers], [200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }]);
-  assert.ok(said.body.includes("<h1>Couldn&#39;t connect</h1><p>The Google sign-in was cancelled.</p>"));
+  assert.deepEqual(pageWords(said.body), { title: "Couldn&#39;t connect", result: "failed", heading: "Couldn&#39;t connect", text: "The Google sign-in was cancelled." });
 
   const logged = context.mock.method(console, "error", () => {});
   const plain = await call(failing(new Error("the database went away")), { query: { state: "s" } });
   assert.deepEqual([plain.status, plain.headers], [200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }]);
-  assert.ok(plain.body.includes("<p>The sign-in didn&#39;t go through. Try again from Connect apps.</p>"));
+  assert.deepEqual(pageWords(plain.body), {
+    title: "Couldn&#39;t connect",
+    result: "failed",
+    heading: "Couldn&#39;t connect",
+    text: "The sign-in didn&#39;t go through. Try again from Connect apps."
+  });
   assert.deepEqual(logged.mock.calls.map((entry) => entry.arguments), [["Sign-in callback failed: the database went away"]]);
 });

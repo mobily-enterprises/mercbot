@@ -6,10 +6,10 @@ import { createAppConnected } from "../../packages/bots/src/server/appConnected.
 import * as imap from "../../packages/bots/src/server/imapApps.js";
 import { MAIL } from "../../packages/bots/src/server/mailTools.js";
 import { accessOf } from "../support/appKey.mjs";
-import { withGmailBatches } from "../support/gmailBatch.mjs";
 import { fakeMailbox } from "../support/fakeImap.mjs";
 import { startFakeSedna } from "../support/fakeSedna.mjs";
 import { FREE_RECORDER } from "../support/freeRecorder.mjs";
+import { routeFetch } from "../support/routeFetch.mjs";
 import { tempFolder } from "../support/tempFolder.mjs";
 import email from "../../plugins/email/plugin.json" with { type: "json" };
 import gmail from "../../plugins/gmail/plugin.json" with { type: "json" };
@@ -40,24 +40,15 @@ function fakeIntegrations({ connected = ["gmail", "outlook", "google-drive"] } =
   };
 }
 
+/** Gmail's, Drive's and Graph's APIs as a stand-in, Gmail's batches too; each request kept as "METHOD url". */
 function fakeApi(context) {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
-    calls.push(`${options.method || "GET"} ${url}`);
-    const body = String(url).includes("/drive/")
-      ? { files: [{ id: "f1", name: "Plan", mimeType: "text/plain", modifiedTime: "2026-11-20T10:00:00Z" }] }
-      : String(url).includes("/drafts")
-      ? { id: "d1" }
-      : String(url).includes("/messages/m1")
-        ? { id: "m1", snippet: "Server down", payload: { headers: [{ name: "Subject", value: "Urgent" }] } }
-        : String(url).includes("gmail")
-          ? { messages: [{ id: "m1" }] }
-          : { value: [] };
-    return new Response(JSON.stringify(body), { status: 200 });
-  });
-  context.after(() => { globalThis.fetch = original; });
-  return calls;
+  return routeFetch(context, {
+    "/drive/": [200, { files: [{ id: "f1", name: "Plan", mimeType: "text/plain", modifiedTime: "2026-11-20T10:00:00Z" }] }],
+    "/drafts": [200, { id: "d1" }],
+    "/messages/m1": [200, { id: "m1", snippet: "Server down", payload: { headers: [{ name: "Subject", value: "Urgent" }] } }],
+    "gmail": [200, { messages: [{ id: "m1" }] }],
+    "https://graph.microsoft.com/": [200, { value: [] }]
+  }, { batches: true, record: ({ method, url }) => `${method} ${url}` });
 }
 
 const call = { context: { actor: { id: "7" } } };
@@ -122,10 +113,33 @@ test("an Email account offers apps every mail action Gmail does but its filters,
 
 test("the actions a script may call: the allowed, connected apps' own, never the chat's", async () => {
   const listed = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).actions(call, ["gmail", "outlook"]);
-  assert.equal(listed.length, 23);
-  assert.ok(listed.some((entry) => entry.action === "mail_account.arrived"), "new mail since a position, for the mail interface (D-256)");
-  assert.ok(listed.every((entry) => entry.app === "gmail"), "Outlook isn't connected");
-  assert.ok(!listed.some((entry) => ["show_draft", "send_draft"].includes(entry.action)));
+  // Gmail's own, with mail_account.arrived (new mail since a position, D-256) but never the chat's show_draft and
+  // send_draft; nothing of Outlook's, which isn't connected.
+  assert.deepEqual(listed.map((entry) => `${entry.app} ${entry.action}`), [
+    "gmail search_email",
+    "gmail read_email",
+    "gmail mail_account.whoami",
+    "gmail mail_account.labels",
+    "gmail mail_account.arrived",
+    "gmail mail_account.filters",
+    "gmail mail_drafts.list",
+    "gmail mail_drafts.read",
+    "gmail mail_drafts.create",
+    "gmail mail_drafts.update",
+    "gmail mail_drafts.delete",
+    "gmail mail_drafts.send",
+    "gmail forward_email",
+    "gmail organise_email.archive",
+    "gmail organise_email.bin",
+    "gmail organise_email.spam",
+    "gmail organise_email.mark_read",
+    "gmail organise_email.star",
+    "gmail organise_email.label",
+    "gmail organise_email.move",
+    "gmail mail_labels.create",
+    "gmail mail_labels.rename",
+    "gmail mail_labels.delete"
+  ]);
   assert.deepEqual(await connectedApps().actions(call, []), [], "nothing allowed, nothing listed");
 });
 
@@ -146,10 +160,62 @@ test("actions for a chat or a bot's files aren't for apps, and aren't listed", a
     ["sedna", "sedna_attachments.save"]
   ]) await assert.rejects(apps.run(call, { app, action }, "button"), noAction({ "google-drive": "Google Drive", onedrive: "OneDrive", sedna: "Sedna" }[app], action), `${app} ${action}`);
   const listed = (await apps.actions(call, ["google-drive", "onedrive", "sedna"])).map((entry) => `${entry.app} ${entry.action}`);
-  assert.ok(listed.includes("google-drive create_drive_document") && listed.includes("google-drive drive_read.read"));
-  for (const left of ["onedrive create_drive_document", "google-drive save_to_drive", "sedna sedna_draft", "sedna sedna_mail.attach"]) {
-    assert.ok(!listed.includes(left), left);
-  }
+  // Never OneDrive's create_drive_document, Drive's save_to_drive, Sedna's sedna_draft or sedna_mail.attach.
+  assert.deepEqual(listed, [
+    "google-drive list_drive_files",
+    "google-drive drive_find.search",
+    "google-drive drive_find.folder",
+    "google-drive drive_find.details",
+    "google-drive drive_read.read",
+    "google-drive drive_change.create_folder",
+    "google-drive drive_change.create_file",
+    "google-drive drive_change.update",
+    "google-drive drive_change.move",
+    "google-drive drive_change.copy",
+    "google-drive drive_change.share",
+    "google-drive drive_comments.list",
+    "google-drive drive_comments.add",
+    "google-drive drive_comments.reply",
+    "google-drive create_drive_document",
+    "google-drive bin_drive_file",
+    "onedrive list_drive_files",
+    "onedrive drive_find.search",
+    "onedrive drive_find.folder",
+    "onedrive drive_find.details",
+    "onedrive drive_read.read",
+    "onedrive drive_change.create_folder",
+    "onedrive drive_change.create_file",
+    "onedrive drive_change.update",
+    "onedrive drive_change.move",
+    "onedrive drive_change.copy",
+    "onedrive drive_change.share",
+    "onedrive bin_drive_file",
+    "sedna sedna_messages.recent",
+    "sedna sedna_messages.since",
+    "sedna sedna_messages.by_tag",
+    "sedna sedna_messages.by_job",
+    "sedna sedna_messages.read",
+    "sedna sedna_lists.tags",
+    "sedna sedna_lists.jobs",
+    "sedna sedna_lists.teams",
+    "sedna sedna_lists.contacts",
+    "sedna sedna_lists.contact",
+    "sedna sedna_lists.templates",
+    "sedna sedna_lists.template",
+    "sedna sedna_attachments.list",
+    "sedna sedna_mail.send",
+    "sedna sedna_mail.save_draft",
+    "sedna sedna_mail.update_draft",
+    "sedna sedna_mail.send_draft",
+    "sedna sedna_sort.tag",
+    "sedna sedna_sort.untag",
+    "sedna sedna_sort.link_job",
+    "sedna sedna_sort.unlink_job",
+    "sedna sedna_sort.create_job",
+    "sedna sedna_assign.assign",
+    "sedna sedna_contacts.create",
+    "sedna sedna_contacts.update"
+  ]);
 });
 
 test("Sedna sends only as the Sedna user of the person who pressed, whatever the script asks", async (context) => {
@@ -222,6 +288,20 @@ test("a pressed button's change goes through the person's approval rules: one th
   );
 });
 
+// Connect apps' switches hold when a waiting change is confirmed, not only when the button asked for it: one switched off
+// for its app meanwhile isn't made, and the person reads why on the screen they confirmed on.
+test("a waiting change whose action was switched off for its app before the person confirmed it isn't made, saying so", async (context) => {
+  const calls = fakeApi(context);
+  const integrations = fakeIntegrations();
+  integrations.toolSwitches = async () => ({ skip: { "mail_drafts.create": ["gmail"] }, removed: [], turnedOff: ["Create drafts (Gmail)"], connected: ["gmail", "outlook", "google-drive"] });
+  const waiting = { actionId: "mail_drafts.create", args: { to: ["sam@example.com"], subject: "Hi", text: "Hello", personAsked: true } };
+  await assert.rejects(connectedApps(integrations).runConfirmed(call, "gmail", waiting), {
+    code: "apps_connected_refused",
+    message: "This is switched off for Gmail in this home's Connect apps, so it wasn't done. An owner or admin can switch it on there."
+  });
+  assert.deepEqual(calls.filter((line) => line.startsWith("POST")), [], "nothing reached Gmail");
+});
+
 // D-73, amended 7 Dec 2026: matching the person's approval rules to a pressed button's change is an AI call (the rules
 // matcher), recorded for the home and the person who pressed, as "button_rules", never outside tracked work.
 test("a pressed button's rules match is recorded for its home and the person who pressed, as button_rules", async (context) => {
@@ -243,29 +323,41 @@ test("a pressed button's rules match is recorded for its home and the person who
 
 test("the Builder's guide: each allowed, connected app's actions apps may use, with their inputs", async () => {
   const guide = await connectedApps(fakeIntegrations({ connected: ["gmail", "google-drive"] })).guide(call, ["gmail", "outlook", "ai"]);
-  const lines = guide.split("\n");
-  assert.equal(lines[0], "- gmail (Gmail):");
-  assert.ok(lines.includes("  - search_email (Search mail): { query: string, account?: string }"), guide);
-  assert.ok(lines.includes(
-    "  - mail_drafts.create (Create saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string, attach?: { table, id, field }[] (up to 3 record files, 3 MB each) }"
-  ), guide);
-  assert.ok(!/show_draft|send_draft|statusLine|personAsked|acknowledgement/u.test(guide), "nothing a script can't give or use");
-  assert.ok(!guide.includes("outlook") && !guide.includes("google-drive"), "only allowed apps that are connected");
+  // Nothing a script can't give or use (show_draft, send_draft, statusLine, personAsked, acknowledgement), and only
+  // allowed apps that are connected: not Outlook, not Google Drive.
+  assert.deepEqual(guide.split("\n"), [
+    "- gmail (Gmail):",
+    "  - search_email (Search mail): { query: string, account?: string }",
+    "  - read_email (Read messages and conversations): { id: string, whole?: boolean, account?: string }",
+    "  - mail_account.whoami (See the address and send-as addresses): { account?: string, mailbox?: string, position?: string }",
+    "  - mail_account.labels (List labels): { account?: string, mailbox?: string, position?: string }",
+    "  - mail_account.arrived (Read new mail since a position): { account?: string, mailbox?: string, position?: string }",
+    "  - mail_account.filters (List mail filters): { account?: string, mailbox?: string, position?: string }",
+    "  - mail_drafts.list (List saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string }",
+    "  - mail_drafts.read (Read saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string }",
+    "  - mail_drafts.create (Create saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string, attach?: { table, id, field }[] (up to 3 record files, 3 MB each) }",
+    "  - mail_drafts.update (Update saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string, attach?: { table, id, field }[] (up to 3 record files, 3 MB each) }",
+    "  - mail_drafts.delete (Delete saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string }",
+    "  - mail_drafts.send (Send saved drafts): { account?: string, id?: string, to?: string[], cc?: string[], subject?: string, text?: string }",
+    "  - forward_email (Forward email): { id: string, to: string[], note?: string, account?: string }",
+    "  - organise_email.archive (Archive and unarchive): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.bin (Move to the bin and back): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.spam (Mark as spam and not spam): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.mark_read (Mark as read or unread): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.star (Star and unstar): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.label (Add and remove labels): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - organise_email.move (Move to a label): { ids: string[], undo?: boolean, label?: string, account?: string }",
+    "  - mail_labels.create (Create labels): { name: string, newName?: string, account?: string }",
+    "  - mail_labels.rename (Rename labels): { name: string, newName?: string, account?: string }",
+    "  - mail_labels.delete (Delete labels): { name: string, newName?: string, account?: string }"
+  ]);
 });
 
 test("a person's switched-off action is refused and not listed; codes in a mailbox someone else connected stay hidden", async (context) => {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url) => {
-    calls.push(String(url));
-    const body = String(url).includes("/messages/m1")
-      ? { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }
-      : { messages: [{ id: "m1" }] };
-    return new Response(JSON.stringify(body), { status: 200 });
-  });
-  context.after(() => {
-    globalThis.fetch = original;
-  });
+  const calls = routeFetch(context, {
+    "/messages/m1": [200, { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }],
+    "https://gmail.googleapis.com/": [200, { messages: [{ id: "m1" }] }]
+  }, { batches: true, record: ({ url }) => url });
   const switchedOff = fakeIntegrations({ connected: ["gmail"] });
   switchedOff.toolSwitches = async () => ({ skip: { search_email: ["gmail"] }, removed: [], turnedOff: [], connected: ["gmail"] });
   await assert.rejects(connectedApps(switchedOff).run(call, { app: "gmail", action: "search_email", input: { query: "x" } }, "read"), {
@@ -285,17 +377,9 @@ test("a person's switched-off action is refused and not listed; codes in a mailb
 });
 
 test("a test copy logs a send instead of sending it, as a bot's would", async (context) => {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
-    calls.push(`${options.method || "GET"} ${url}`);
-    const draft = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "sam@example.com" }, { name: "Subject", value: "Hi" }], body: { data: "" } } } };
-    return new Response(JSON.stringify(draft), { status: 200 });
-  });
+  const draft = { id: "d1", message: { payload: { mimeType: "text/plain", headers: [{ name: "To", value: "sam@example.com" }, { name: "Subject", value: "Hi" }], body: { data: "" } } } };
+  const calls = routeFetch(context, { "https://gmail.googleapis.com/": [200, draft] }, { batches: true, record: ({ method, url }) => `${method} ${url}` });
   const info = context.mock.method(console, "info", () => {});
-  context.after(() => {
-    globalThis.fetch = original;
-  });
   const answer = await connectedApps().run(call, { app: "gmail", action: "mail_drafts.send", input: { id: "d1" } }, "button");
   assert.deepEqual(answer, { status: "done", result: { simulated: true } });
   assert.deepEqual(calls.filter((line) => /\/send/u.test(line)), [], "nothing sent from a test copy");
@@ -379,13 +463,10 @@ test("an app's mail draft carries its records' files, read through the gate as t
       }
     }
   };
-  const sent = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, options = {}) => {
-    sent.push({ line: `${options.method || "GET"} ${url}`, body: options.body ? JSON.parse(options.body) : null });
-    return new Response(JSON.stringify({ id: "d1" }), { status: 200 });
+  const sent = routeFetch(context, { "https://gmail.googleapis.com/": [200, { id: "d1" }], "https://graph.microsoft.com/": [200, { id: "d1" }] }, {
+    batches: true,
+    record: ({ method, url, body }) => ({ line: `${method} ${url}`, body: body ? JSON.parse(body) : null })
   });
-  context.after(() => { globalThis.fetch = original; });
   const connected = createAppConnected({ integrations: fakeIntegrations(), profiles, env: { APP_ENV: "test" }, records: { work: null, bots: null, turns: null }, apps, approvals: rules("allow"), meter: meterOf() });
   const attach = [{ table: "invoices", id: "42", field: "pdf" }];
   const draft = (app) => ({ app, action: "mail_drafts.create", input: { to: ["sam@example.com"], subject: "Your invoice", text: "Attached.", attach } });
@@ -478,14 +559,10 @@ test("a script's input the tool's checks refuse is refused before anything reach
 // A script's code is the home's: what it reads it can keep in a shared table or its run's log, so it never reads a
 // sign-in code or link, even in the mailbox of the person who pressed (2026-12-06; D-111's hiding, D-136).
 test("a script reading the presser's own mailbox gets its sign-in codes hidden", async (context) => {
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url) => {
-    const body = String(url).includes("/messages/m1")
-      ? { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }
-      : { messages: [{ id: "m1" }] };
-    return new Response(JSON.stringify(body), { status: 200 });
-  });
-  context.after(() => { globalThis.fetch = original; });
+  routeFetch(context, {
+    "/messages/m1": [200, { id: "m1", snippet: "Your verification code is 482913", payload: { headers: [{ name: "Subject", value: "Your sign-in code" }] } }],
+    "https://gmail.googleapis.com/": [200, { messages: [{ id: "m1" }] }]
+  }, { batches: true });
   const answer = await connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, { app: "gmail", action: "search_email", input: { query: "code" } }, "read");
   assert.equal(answer.mailboxes[0].account, "Gmail: pat@example.com", "the presser's own Gmail (person 7)");
   const [email] = answer.mailboxes[0].emails;
@@ -512,14 +589,8 @@ test("a script reading the presser's own Sedna mail gets its sign-in codes hidde
 });
 
 test("a script's forward of an email with a sign-in code is refused, even from the presser's own mailbox, in a script's own words", async (context) => {
-  const calls = [];
-  const original = globalThis.fetch;
-  globalThis.fetch = withGmailBatches(async (url, init = {}) => {
-    calls.push(`${init.method || "GET"} ${url}`);
-    const body = { id: "m1", threadId: "t1", payload: { mimeType: "text/plain", headers: [{ name: "Subject", value: "Your sign-in code" }], body: { data: Buffer.from("Your verification code is 482913").toString("base64url") } } };
-    return new Response(JSON.stringify(body), { status: 200 });
-  });
-  context.after(() => { globalThis.fetch = original; });
+  const message = { id: "m1", threadId: "t1", payload: { mimeType: "text/plain", headers: [{ name: "Subject", value: "Your sign-in code" }], body: { data: Buffer.from("Your verification code is 482913").toString("base64url") } } };
+  const calls = routeFetch(context, { "https://gmail.googleapis.com/": [200, message] }, { batches: true, record: ({ method, url }) => `${method} ${url}` });
   const forward = { app: "gmail", action: "forward_email", input: { id: "m1234", to: ["sam@example.com"] } };
   await assert.rejects(connectedApps(fakeIntegrations({ connected: ["gmail"] })).run(call, forward, "button"), {
     code: "apps_connected_refused",

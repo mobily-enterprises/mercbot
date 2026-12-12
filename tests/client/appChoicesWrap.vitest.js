@@ -15,7 +15,7 @@ import AppChips from "../../src/components/apps/AppChips.vue";
 // ellipsis, its supporting text clamped to the item's lines, a chip on one line and a select's options as list items, all
 // in its own CSS layer, so the app's parts say otherwise in plain rules, which win over any layer: the words take as many
 // lines as they need and every one of them shows. A browser measures the same on a phone and a computer
-// (tests/e2e/app-choices-wrap.spec.ts).
+// (tests/e2e/study-quiz.spec.ts).
 
 const ANSWER = "Right Speech, Right Action and Right Livelihood, the three parts of the Noble Eightfold Path that make up decent conduct";
 const WHY = "Speech, action and livelihood are what the path asks of how you live with others, before the training of the mind begins";

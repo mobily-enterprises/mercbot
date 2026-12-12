@@ -137,6 +137,9 @@ export function useChatActions({ currentChat, store, work, reportFailure, notify
       result = await chatsApi.settleDraft(chatId, message.id, answer);
       appendMessages(chatId, result.messages);
     } catch (error) {
+      // A Send that may have gone all the same: the server keeps the card pending, marked `unsure`, and so does the card
+      // shown here, whose note says where to look before Send is pressed again.
+      if (error?.code === "bots_draft_send_unsure") replaceMessage(chatId, { ...message, body: { ...message.body, unsure: true } });
       onFail();
       reportFailure(saidByServer(error, "That didn't go through. Try again."), error);
       return;

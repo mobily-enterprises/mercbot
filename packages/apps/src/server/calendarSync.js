@@ -210,17 +210,14 @@ export function placed(event) {
 }
 
 /**
- * The home's time zone as a calendar's changes are asked with it, when the layer was given one (`zone`): a CalDAV
- * calendar's or a feed's floating times ("9am") are read in it, not on the server's clock (2026-12-06).
+ * The home's time zone as a calendar's changes are asked with it (`zone`): a CalDAV calendar's or a feed's floating
+ * times ("9am") are read in it, not on the server's clock (2026-12-06).
  * @param {() => Promise<string>} zone
  */
-const zoneInput = async (zone) => {
-  const timezone = await zone();
-  return timezone ? { timezone } : {};
-};
+const zoneInput = async (zone) => ({ timezone: await zone() });
 
 /** Many records written together through `rec`, at most PAGE a call (the gate's own most). */
-const chunked = (rec) => async (operation, table, list) => {
+export const chunked = (rec) => async (operation, table, list) => {
   const done = [];
   for (let start = 0; start < list.length; start += PAGE) done.push(...await rec(operation, table, list.slice(start, start + PAGE)));
   return done;
@@ -263,9 +260,10 @@ function allDayWriter(inChunks) {
  * @param {{ note: (calendar: object) => Promise<void>, forget: (calendarId: string) => Promise<void> }} dependencies.schedule
  *   the platform's schedule (layerSchedule.js, D-254), told of each calendar linked, kept current or unlinked
  * @param {() => Date} [dependencies.now]
- * @param {() => Promise<string>} [dependencies.zone] the home's time zone, which a calendar's changes are read in (zoneInput)
+ * @param {() => Promise<string>} dependencies.zone the home's time zone (homeZone.js zoneOf), which a calendar's changes
+ *   are read in (zoneInput): every layer has its home's, so none reads them on the server's clock
  */
-export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), zone = async () => "" }) {
+export function createCalendarSync({ rec, ask, notices, schedule, budget = { pages: 4, pageSize: 50 }, now = () => new Date(), zone }) {
   const providerName = (calendar) => (LINKED.includes(calendar.provider) ? calendar.provider : "Google");
 
   const inChunks = chunked(rec);

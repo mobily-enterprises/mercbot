@@ -330,8 +330,6 @@ describe("the browser on a wide screen and on a phone", () => {
   });
 });
 
-// A copy or move to another place changes nothing on screen where the person is, so the browser says what went where,
-// with Open to go there; a refused one says why instead (UX pass).
 // Inside a phone app a file's download address is "" until its signed link comes (serverAddress.js): its menu offers no
 // Download meanwhile, never a link to "", which would download the page itself.
 describe("a file's Download while its link is asked for", () => {
@@ -350,6 +348,8 @@ describe("a file's Download while its link is asked for", () => {
   });
 });
 
+// A copy or move to another place changes nothing on screen where the person is, so the browser says what went where,
+// with Open to go there; a refused one says why instead (UX pass).
 describe("what the browser says after Copy to… and Move to…", () => {
   /** What the browser reported while `work(setup)` ran, once its places and first folder came. */
   async function reportsOf(work) {
