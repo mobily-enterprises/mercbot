@@ -267,7 +267,8 @@ function updateAllRoutes(listed, take, read = () => {}, known = () => true, cata
     homePeople: async () => [],
     homeZone: { zoneOf: async () => "UTC" },
     appBots: { botFor: async () => null, chatNews: async () => null },
-    registry: { loadTables: async () => [] }
+    registry: { loadTables: async () => [] },
+    templateSummaries: () => []
   };
   const catalogue = {
     freshen: async (keys) => { freshened.push(...keys); read(keys); },

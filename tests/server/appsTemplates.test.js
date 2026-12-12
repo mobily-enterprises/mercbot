@@ -5,6 +5,7 @@ import { scriptWrites } from "../../packages/apps/src/shared/listParts.js";
 import { evaluateFormula, useDaySource } from "../../packages/apps/src/shared/formulas.js";
 import { withNamedFormulas } from "../../packages/apps/src/shared/namedFormulas.js";
 import { __testables, templateSummaries } from "../../packages/apps/src/server/templates.js";
+import { LIBRARY } from "../../packages/bots/src/server/templates.js";
 import { CATALOG, catalogTablesUsed } from "../../packages/apps/src/server/tableCatalog.js";
 import { expandApp } from "../../packages/apps/src/shared/library.js";
 import { readFileSync, readdirSync } from "node:fs";
@@ -940,4 +941,12 @@ test("Contact form's thanks says what happens next and offers another message", 
     ["text", "We'll reply to the email address you gave."],
     ["button", "Send another message"]
   ]);
+});
+
+// A tile says the bot a template comes with by its name (D-296): every template's bot is a library bot with a name, the
+// one the bots' `botName` gives the Templates tab, so no tile ever says "Comes with" a slug or nothing.
+test("every template's bot is a library bot with a name, as its tile says it", () => {
+  const unnamed = templateSummaries().filter((template) => template.bot && !LIBRARY.get(template.bot)?.name).map((template) => template.key);
+  assert.deepEqual(unnamed, []);
+  assert.equal(LIBRARY.get(templateSummaries().find((template) => template.key === "content_calendar").bot).name, "Chorus");
 });

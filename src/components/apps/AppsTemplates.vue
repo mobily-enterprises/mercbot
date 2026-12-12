@@ -194,6 +194,11 @@ async function install(template, sample, copy = {}) {
           <v-chip v-if="template.public" size="x-small" variant="tonal">Public</v-chip>
         </div>
         <div class="mb-2">{{ template.description }}</div>
+        <!-- The library bot it comes with (D-296): installing adds it, or uses the one the home has. -->
+        <div v-if="template.botName" class="apps-templates__bot text-on-surface-variant mb-2">
+          <v-icon icon="$smartToy" size="18" aria-hidden="true" />
+          <span>Comes with {{ template.botName }}</span>
+        </div>
         <div v-if="template.abilities.length" class="d-flex flex-wrap ga-1 mb-2">
           <v-chip v-for="ability in template.abilities.slice(0, 3)" :key="ability" size="x-small" variant="tonal">{{ ABILITIES[ability] }}</v-chip>
         </div>
@@ -329,6 +334,11 @@ a.apps-shared-tables__name:focus-visible {
   max-width: 320px;
 }
 /* A template's name, as a list's names are: 15px at 600 (docs/ui-style.md, section 2). */
+.apps-templates__bot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .apps-templates__name {
   min-width: 0;
   font-size: 15px;

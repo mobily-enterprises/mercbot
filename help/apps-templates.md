@@ -123,7 +123,7 @@ Everyone else in the home can ask the Builder instead: "Install the Leave reques
 
 ### The bot it comes with
 
-Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot.
+Many templates come with the bot from Mercbot's bot library that naturally does their work, so the app and the bot help each other: the bot is the one you talk to inside the app, and the app's AI work is done in its voice. Installing the app adds the bot to your home, or uses the one your home already has on that template, whatever it's called now; a home never gets a second. Several apps can share one bot. Each template's card in **Get BotApps** says which bot it comes with ("Comes with Chorus"), so you know before you install it.
 
 | Templates | Their bot |
 |---|---|

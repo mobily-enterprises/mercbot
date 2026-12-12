@@ -28,7 +28,7 @@ vi.mock("../../src/components/apps/appsApi.js", () => ({
   errorText: (error, fallback) => error?.message || fallback,
   appsApi: {
     templates: async () => ({
-      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"] })],
+      templates: [template("crm", "CRM", { inHome: "crm" }), template("stock", "Stock", { tables: ["stock_items"], tableNames: ["Stock items"], bot: "inventory", botName: "Restock" })],
       sharedTables: [{ key: "contacts", label: "Contacts", description: "People.", inHome: true, linksTo: [] }],
       canManage: listed.canManage
     }),
@@ -66,6 +66,11 @@ describe("Get BotApps' words", () => {
 // A card names its tables as the home will see them, never their keys; and someone who can't install is given a way to
 // ask the Builder, rather than only told to (UX pass).
 describe("Get BotApps' cards", () => {
+  it("say the bot a template comes with, by name, and nothing for one without (D-296)", async () => {
+    const text = await render();
+    expect(text.match(/Comes with \S+/gu)).toEqual(["Comes with Restock"]);
+  });
+
   it("name a template's tables as the home sees them", async () => {
     const text = await render();
     expect(text).toContain("2 screens · tables: Stock items");

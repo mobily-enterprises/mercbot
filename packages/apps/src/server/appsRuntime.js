@@ -167,6 +167,9 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
       key,
       options
     );
+  // What the Templates tab shows of each, with the name of the library bot it comes with (D-148, D-296), or null.
+  const templateSummariesNamed = () =>
+    templateSummaries().map((template) => ({ ...template, botName: template.bot ? connected().botName(template.bot) : null }));
   // The home's apps made from templates and whether each is up to date; one brought up to date as a draft (D-130).
   const templateStatusFor = (options) => templateStatus({ apps }, options);
   // Someone's role, as an update with upgrades to run is an owner's or admin's (D-169).
@@ -235,7 +238,7 @@ export function createAppsRuntime({ resources, systemContext, records, anyapi, n
     connectedAccess,
     connectedMailboxes,
     installTemplate: installTemplateFor,
-    templateSummaries,
+    templateSummaries: templateSummariesNamed,
     templateStatus: templateStatusFor,
     updateFromTemplate: updateFromTemplateFor,
     compareWithTemplate: compareWithTemplateFor,

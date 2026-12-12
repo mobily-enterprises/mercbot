@@ -6,7 +6,7 @@ import { homeOf } from "@local/homes/server/homeOf";
 import { checkRouteVisibility } from "@jskit-ai/kernel/shared/support/visibility";
 import { fieldByNames, isCalculated } from "../shared/calculated.js";
 import { scopeStyle } from "./appStyle.js";
-import { templateNeedsAi, templateSummaries } from "./templates.js";
+import { templateNeedsAi } from "./templates.js";
 import { withTemplateState } from "./templateFollow.js";
 import { CATALOG, needsOf } from "./tableCatalog.js";
 import { GateError, isRefusal } from "./validate.js";
@@ -712,7 +712,7 @@ export function registerRoutes(http, { appsRuntime, notices, streams, uploads, c
       void catalogue.freshenGallery();
       // Each template's app in this home, if it has one: a template makes one app in a home.
       const made = await apps.templateApps(ctx.options);
-      const templates = templateSummaries().map((template) => ({ ...template, inHome: made.get(template.key)?.[0].slug ?? null }));
+      const templates = appsRuntime.templateSummaries().map((each) => ({ ...each, inHome: made.get(each.key)?.[0].slug ?? null }));
       return { templates, sharedTables, canManage: ctx.canManage };
     })
   );

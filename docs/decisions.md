@@ -11884,3 +11884,23 @@ computer's user name, before anything was asked.
 
 Proved by `tests/client/firstHome.vitest.js`, `tests/client/startPage.vitest.js`, `tests/client/settingsStates.vitest.js`
 (New home), `tests/server/homeAddressRoutes.test.js`, `tests/server/homeRename.integration.test.js` and `tests/e2e/new-home.spec.ts`.
+
+## D-296 — A ready-made app's card says the bot it comes with (the owner, 2026-12-12)
+
+*Completes D-148's "each template's summary carries `bot` … for the Templates tab".*
+
+The owner: "Didn't we show the list of bots automatically coming with an app?!? I AM SURE we did." It was built, but in
+Mercbot Online's own first-run screens (D-142, its `OnboardingPicker.vue`: "Adds <bot>" under each app, "Comes with
+<app>" on a bot), never on Get BotApps' cards, which carried the bot's slug and showed nothing of it.
+
+- **Each card says it** (`AppsTemplates.vue`): under what the template does, the tiny cloud and "Comes with Chorus",
+  for each template whose library bot it brings (D-148); none for one that uses the home's main bot.
+- **Its name comes from the bots** (`mercbot.app-connected` `botName`, `BotsFeature.js`: the library bot's name by its
+  slug), since apps can't import bots; `appsRuntime.templateSummaries` adds it as `botName` for the tab and anyone else
+  reading the summaries.
+- **One bot a template, still.** D-148 kept a single bot per template; an app that would want two (a Publishing desk
+  with a writer and a poster) is a question for the owner, not taken here.
+
+Proved by `tests/client/appsTemplatesWords.vitest.js` (a card says "Comes with Restock", none without; seen failing
+first), `tests/server/appsTemplates.test.js` (every template's bot is a named library bot; Publishing desk's is Chorus)
+and in Preview: 26 cards say their bot, Publishing desk "Comes with Chorus".

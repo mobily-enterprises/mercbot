@@ -122,7 +122,7 @@ Ready-made apps a home installs and adapts (D-35, stage 3).
   (the first 40 found) is kept once, matched by its id among those it already keeps however many that is, and judged by
   the main bot (`ai.work`); `judge_again` sends up to 50 without a verdict, and `draw_it` draws a canary for one.
 - `templateSummaries` answers each template's `icon` (its glyph), `audiences`, `abilities` (lines, board, calendar,
-  timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148); the Templates tab filters by kind of use and searches
+  timeline, public, sends, from its definition), `needs` and `bot` (the library bot it comes with, or null, D-148), and the runtime's `templateSummaries` adds `botName`, its name from the bots' `mercbot.app-connected` `botName` (D-296), which each card shows as "Comes with <bot>"; the Templates tab filters by kind of use and searches
   (`templateFilter.js`), both kept in the address, and a list that couldn't load says so in the tab with Try again,
   never that no template matches; the Builder's `template_list` filters by `audience` and `search`
   and answers `{ key, name, description, audiences, needs, comesWith }` (`comesWith`: its bot's library name).

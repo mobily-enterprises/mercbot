@@ -44,7 +44,9 @@ export const NO_CONNECTED_APPS = Object.freeze({
     throw new Error("These apps tests have no connected apps.");
   },
   // A ready-made app's bot (D-144): a home without bots makes none, so the app has no bot of its own.
-  appBot: async () => null
+  appBot: async () => null,
+  // A library bot's name (D-296): these tests' homes know no library.
+  botName: () => null
 });
 
 /**

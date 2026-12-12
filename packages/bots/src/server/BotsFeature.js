@@ -4,6 +4,7 @@ import { createApprovals, matchRules } from "./approvals.js";
 import { createBotLoops } from "./botLoops.js";
 import { createBotsService } from "./botsService.js";
 import { NO_TEMPLATE_LINKS } from "./botTemplates.js";
+import { LIBRARY } from "./templates.js";
 import { createAppConnected } from "./appConnected.js";
 import { createAppEvents } from "./appEvents.js";
 import { createBuilderTakeover } from "./builderTakeover.js";
@@ -165,6 +166,8 @@ const BotsFeature = defineFeature({
       ...createAppMessages({ records, integrations, env, systemContext, notices }),
       // The bot a ready-made app comes with (D-144), made in the home or the one it has.
       appBot: bots.appBot,
+      // A library bot's name by its slug, or null: what a ready-made app's tile says it comes with (D-296).
+      botName: (slug) => LIBRARY.get(String(slug))?.name ?? null,
       // The Builder takes over an app update whose records couldn't come along (D-169), in its chat for the app.
       ...createBuilderTakeover(bots.chat)
     });
